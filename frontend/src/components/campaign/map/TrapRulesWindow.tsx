@@ -5,8 +5,8 @@
  * from here; the trap goes to the server as it is placed (trapRules.ts trapRuleFields).
  */
 
-import { useState, type ReactNode } from 'react';
-import { Bomb } from 'lucide-react';
+import { Fragment, useState, type ReactNode } from 'react';
+import { Bomb, Crosshair } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
@@ -16,18 +16,24 @@ import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import NumberField from '@/components/ui/NumberField';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import FoldHead from '@/components/campaign/npcEditor/FoldHead';
-import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { AREA_LIMITS } from '@/constants/areaLimits';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { EFFECT_CONDITIONS, type EffectCondition } from '@/utils/rules/effects/model';
+import { GHOST_IN_ROW } from './cardParts';
 import { DICE_BOX } from './SpellAreaCard';
 import { attackWords, conditionWords, extraWords, hasBurst, setOffWords, spellLevelMax, spellWords, trapRulesProblem, type TrapCard, type TrapRules } from './trapRules';
-import { nameOption } from '@/components/ui/nameSymbol';
+import { nameOption, slotPart, symbolPart } from '@/components/ui/nameSymbol';
+import DiceTerm from '@/components/ui/DiceTerm';
+import RuleText from '@/components/ui/RuleText';
+import type { Ability } from '@/utils/levelUp';
+import { cn } from '@/utils/cn';
+import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const ON_SAVE = [['half', 'Half'], ['none', 'None'], ['full', 'Full']] as const;
-const WIDE = `${SELECT_BOX} w-40!`;
-const SHORT = `${SELECT_BOX} w-22!`;
+/** Names of any length (a door's label) wrap inside the row. */
+const WIDE = `${GHOST_IN_ROW} max-w-44`;
 
 /** A number box with its unit or sign beside it, so that every figure says what it is. */
 function Num({ label, value, onChange, unit, before, min = 0, max }: { label: string; value: number; onChange: (n: number) => void; unit?: ReactNode; before?: ReactNode; min?: number; max?: number }) {
@@ -40,9 +46,9 @@ function Num({ label, value, onChange, unit, before, min = 0, max }: { label: st
   );
 }
 
-function AbilitySelect({ label, value, onChange, none }: { label: string; value: AbilityKey | null; onChange: (ability: AbilityKey | null) => void; none?: boolean }) {
+function AbilitySelect({ label, value, onChange, none, className }: { label: string; value: AbilityKey | null; onChange: (ability: AbilityKey | null) => void; none?: boolean; className?: string }) {
   return (
-    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={SHORT}>
+    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={cn(GHOST_IN_ROW, className)}>
       {none && <option value="">None</option>}
       {ABILITY_KEYS.map((a) => <option key={a} value={a} data-hint={ABILITY_LABELS[a]}>{a.toUpperCase()}</option>)}
     </Select>
@@ -55,6 +61,38 @@ function ConditionSelect({ label, value, not, onChange }: { label: string; value
       <option value="">None</option>
       {EFFECT_CONDITIONS.filter((c) => c !== not).map((c) => <option key={c} value={c}>{capitalised(c)}</option>)}
     </Select>
+  );
+}
+
+const SYMBOL = { 'aria-hidden': true, className: `mr-1 inline-block size-4 ${ICON_ON_CAPS_16}` } as const;
+
+/** The card row's second line: what is set, as the window's heads say it, else what the window holds. */
+export function TrapRulesLine({ rules: r, saves }: { rules: TrapRules; saves: boolean }) {
+  const conditions = [r.condition, r.always].filter((c) => !!c).map((c) => capitalised(c!));
+  const setOff = r.setOffBy === 'enter' ? '' : setOffWords({ ...r, burstFt: 0 });
+  const parts: ReactNode[] = [
+    r.attacks && <><Crosshair {...SYMBOL} /><span className="sr-only">Attack </span>{attackWords(r)}</>,
+    saves && r.onSave !== 'half' && (r.onSave === 'none' ? 'No damage on a save' : 'Full damage on a save'),
+    !!r.extraDice.trim() && <DiceTerm groups={[{ expression: r.extraDice.trim(), type: r.extraType }]} size={18} tap={false} fontSpace />,
+    ...conditions.map((name) => symbolPart(name, name)),
+    !!conditions.length && !!r.escapeAbility && <DcPart save dc={r.escapeDc} ability={ABILITY_LABELS[r.escapeAbility].toLowerCase() as Ability} />,
+    setOff && capitalised(setOff),
+    hasBurst(r) && r.burstFt > 0 && <RuleText text={`Burst ${r.burstFt}\u00a0ft`} />,
+    r.spellName.trim(),
+  ].filter(Boolean);
+  if (!parts.length) return 'Attack, condition, set off by, stored spell';
+  return <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
+}
+
+/** The head's summary of the condition: each with its symbol, the escape as "[save] DC 12 [ability] STR". */
+function conditionHead(r: TrapRules): ReactNode {
+  const names = [r.condition, r.always].filter((c) => !!c).map((c) => c!.charAt(0).toUpperCase() + c!.slice(1));
+  if (!names.length) return conditionWords(r);
+  return (
+    <>
+      {names.map((name, i) => <Fragment key={name}>{i > 0 && ', '}{symbolPart(name, name)}</Fragment>)}
+      {r.escapeAbility && <>, <DcPart save dc={r.escapeDc} ability={ABILITY_LABELS[r.escapeAbility].toLowerCase() as Ability} /></>}
+    </>
   );
 }
 
@@ -79,9 +117,9 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
         <Button type="button" variant="soft-accent" disabled={problem !== null} onClick={() => { onDone(draft); onClose(); }}>Done</Button>
       </>}
     >
-      <div className="min-h-0 overflow-y-auto pb-1.5">
-        <ChoiceSegments label="Damage on a made save" value={draft.onSave} options={ON_SAVE} onChange={(onSave) => set({ onSave })} />
-        <FoldHead title="Attack" value={attackWords(draft)}>
+      <div className="-mx-4 min-h-0 overflow-y-auto px-4 pb-1.5">
+        <ChoiceSegments label="Damage on a made save" value={draft.onSave} options={ON_SAVE} onChange={(onSave) => set({ onSave })} className="fields-mid" />
+        <FoldHead title="Attack" value={draft.attacks ? <><Crosshair {...SYMBOL} />{attackWords(draft)}</> : attackWords(draft)}>
           <div>
             <SettingsRow label="It attacks" hint="Rolled against Armor Class when it fires."><OnOff label="It attacks" checked={draft.attacks} onChange={(attacks) => set({ attacks })} /></SettingsRow>
             {draft.attacks && (
@@ -94,7 +132,9 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
             )}
           </div>
         </FoldHead>
-        <FoldHead title="Extra damage" value={extraWords(draft)}>
+        <FoldHead title="Extra damage" value={draft.extraDice.trim()
+          ? <DiceTerm groups={[{ expression: draft.extraDice.trim(), type: draft.extraType }]} size={18} tap={false} fontSpace />
+          : extraWords(draft)}>
           <div>
             <SettingsRow label="Dice and type">
               <span className="flex items-center gap-2">
@@ -105,7 +145,7 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
             <ChoiceSegments className="mt-3" label="On a made save" value={draft.extraOnSave} options={ON_SAVE} onChange={(extraOnSave) => set({ extraOnSave })} />
           </div>
         </FoldHead>
-        <FoldHead title="Condition" value={conditionWords(draft)}>
+        <FoldHead title="Condition" value={conditionHead(draft)}>
           <div>
             <SettingsRow label="On a failed save"><ConditionSelect label="Condition on a failed save" value={condition} not={always} onChange={(c) => set({ condition: c })} /></SettingsRow>
             <SettingsRow label="In any case" hint="Also after a made save."><ConditionSelect label="Condition in any case" value={always} not={condition} onChange={(c) => set({ always: c })} /></SettingsRow>
@@ -120,14 +160,14 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
               // The one check a trap has is for the condition no save prevents, where it gives both (backend areaConditions.ts trapEscape).
               <SettingsRow label="Escape" hint={condition && always ? `To get free of ${always}.` : 'To get free.'}>
                 <span className="flex items-center gap-2">
-                  <AbilitySelect label="Escape ability" value={draft.escapeAbility} none onChange={(escapeAbility) => set({ escapeAbility })} />
+                  <AbilitySelect label="Escape ability" value={draft.escapeAbility} none className={draft.escapeAbility ? 'mr-0!' : undefined} onChange={(escapeAbility) => set({ escapeAbility })} />
                   {draft.escapeAbility && <Num label="Escape DC" value={draft.escapeDc} onChange={(escapeDc) => set({ escapeDc })} before="DC" min={AREA_LIMITS.minTrapDc} max={AREA_LIMITS.maxTrapDc} />}
                 </span>
               </SettingsRow>
             )}
           </div>
         </FoldHead>
-        <FoldHead title="Set off by" value={setOffWords(draft)}>
+        <FoldHead title="Set off by" value={<RuleText text={setOffWords(draft)} />}>
           <div>
             <ChoiceSegments label="Set off by" hideLabel value={draft.setOffBy} options={[['enter', 'A step'], ['door', 'A door'], ['manual', 'By hand']]} onChange={(setOffBy) => set({ setOffBy })} />
             {draft.setOffBy === 'door' && (
@@ -145,7 +185,7 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
           <div>
             <SettingsRow label="Spell" hint="Its card names it when it fires, for you to cast."><input type="text" aria-label="Stored spell" value={draft.spellName} onChange={(e) => set({ spellName: e.target.value })} maxLength={AREA_LIMITS.maxStoredSpellNameLength} placeholder="Hold Person" autoComplete="off" className={`${DICE_BOX} w-40!`} /></SettingsRow>
             <SettingsRow label="Spell level"><Num label="Spell level" value={draft.spellLevel} onChange={(spellLevel) => set({ spellLevel })} min={AREA_LIMITS.minStoredSpellLevel} max={spellLevelMax(draft.glyphSlot)} /></SettingsRow>
-            <SettingsRow label="Glyph slot" hint="3 to 9. Holds a spell up to this level."><Num label="Glyph slot level" value={draft.glyphSlot} onChange={(glyphSlot) => set({ glyphSlot, spellLevel: Math.min(draft.spellLevel, spellLevelMax(glyphSlot)) })} min={AREA_LIMITS.minGlyphSlotLevel} max={AREA_LIMITS.maxGlyphSlotLevel} /></SettingsRow>
+            <SettingsRow label={slotPart('Glyph slot')} hint="3 to 9. Holds a spell up to this level."><Num label="Glyph slot level" value={draft.glyphSlot} onChange={(glyphSlot) => set({ glyphSlot, spellLevel: Math.min(draft.spellLevel, spellLevelMax(glyphSlot)) })} min={AREA_LIMITS.minGlyphSlotLevel} max={AREA_LIMITS.maxGlyphSlotLevel} /></SettingsRow>
           </div>
         </FoldHead>
         {problem && <Hint role="alert" className="mt-4 text-danger-ink">{problem}</Hint>}

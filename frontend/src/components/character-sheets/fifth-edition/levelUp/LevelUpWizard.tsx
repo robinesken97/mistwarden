@@ -96,6 +96,7 @@ import { speciesNamesOf } from '@/utils/featPrerequisite';
 import type { FeatRow } from '@/types/characterOptions';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
+import RuleText from '@/components/ui/RuleText';
 
 const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
@@ -730,7 +731,7 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
   return (
     <StepColumns aside={selected && preview ? (
       <aside aria-label="Selected class" className="flex flex-col gap-5 pt-1.5 [&>.row-group>.group-head]:[--sub-above:1.25rem]">
-        <DetailHead ring={<ClassRing name={selected.name} className="size-13" />} title={`${selected.name} ${preview.classLevel}`}
+        <DetailHead ring={<ClassRing name={selected.name} className="size-13" />} title={selected.name}
           intro={multiclass ? 'A new class: multiclassing.' : detail?.description} />
         <FactList className={FACTS}>
           <Fact label="Hit die" icon={factIcon(Dices)}>d{selected.progression.hitDie}</Fact>
@@ -747,7 +748,8 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
             </EditorField>
           ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
         )}
-        <RowGroup title={`Level ${preview.classLevel}`} icon={Star}>
+        {/* The level stands in the class's row beside it and is said once. */}
+        <RowGroup title="New features" icon={Star}>
           {preview.features.length === 0 && !preview.asi ? <p className={PROSE}>No new class features. The subclass may add some.</p> : (
             <BlockRows>
               {[...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((f) => (
@@ -802,7 +804,7 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, parts, a
   const closed = <span className={cn(PROSE, 'font-normal')}>Not open in this campaign.</span>;
   return (
     <StepColumns halves aside={(
-      <RowGroup title="What you gain" icon={Heart} note={gained !== undefined ? `Current hit points rise by ${gained} too.` : undefined}>
+      <RowGroup title="What you gain" icon={Heart} note={gained !== undefined ? <RuleText text={`Current hit points rise by ${gained} too.`} /> : undefined}>
         <Gains rows={[
           // The die's value, then everything added to it: the lines add up to what is gained.
           { key: 'die', icon: dieIcon(die), label: mode === 'average' ? `Hit die d${die}, average` : `Hit die d${die}, rolled`, now: mode === 'average' ? averageHitDie(die) : rolled ? roll : '–' },

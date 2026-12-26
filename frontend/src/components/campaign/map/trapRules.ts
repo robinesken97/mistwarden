@@ -10,6 +10,7 @@ import type { WallSegment } from '@/types/walls';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import type { DamageType, EffectCondition } from '@/utils/rules/effects/model';
+import { capitalWords } from '@/utils/capitalWords';
 
 export interface TrapRules {
   attacks: boolean;
@@ -84,28 +85,14 @@ export function trapRuleFields(r: TrapRules, card: Pick<TrapCard, 'deals' | 'sav
 // ── What is set, in a few words ──
 
 export const attackWords = (r: TrapRules): string => (r.attacks ? `${formatModifier(r.attack.bonus)}, ${r.attack.count}${r.attack.targets === 'random' ? ' at random' : ''}` : 'none');
-export const extraWords = (r: TrapRules): string => (typed(r.extraDice) ? `${typed(r.extraDice)} ${r.extraType}` : 'none');
+export const extraWords = (r: TrapRules): string => (typed(r.extraDice) ? `${typed(r.extraDice)} ${capitalWords(r.extraType)}` : 'none');
 export const conditionWords = (r: TrapRules): string => {
-  const names = [r.condition, r.always].filter(Boolean).join(', ');
+  const names = [r.condition, r.always].filter(Boolean).map((name) => capitalWords(name!)).join(', ');
   return names ? `${names}${r.escapeAbility ? `, DC ${r.escapeDc} ${r.escapeAbility.toUpperCase()}` : ''}` : 'none';
 };
 export const setOffWords = (r: TrapRules): string =>
-  `${{ enter: 'stepping on it', door: 'a door', manual: 'by hand' }[r.setOffBy]}${hasBurst(r) && r.burstFt > 0 ? `, ${r.burstFt} ft burst` : ''}`;
+  `${{ enter: 'stepping on it', door: 'a door', manual: 'by hand' }[r.setOffBy]}${hasBurst(r) && r.burstFt > 0 ? `, ${r.burstFt}\u00a0ft\u00a0burst` : ''}`;
 export const spellWords = (r: TrapRules): string => r.spellName.trim() || 'none';
-
-/** The row's second line: what is set, else what the window holds. */
-export function trapRulesLine(r: TrapRules, saves: boolean): string {
-  const set = [
-    r.attacks && `attack ${formatModifier(r.attack.bonus)}`,
-    saves && r.onSave !== 'half' && (r.onSave === 'none' ? 'no damage on a save' : 'full damage on a save'),
-    typed(r.extraDice) && extraWords(r),
-    r.condition, r.always,
-    r.setOffBy !== 'enter' && setOffWords({ ...r, burstFt: 0 }),
-    hasBurst(r) && r.burstFt > 0 && `burst ${r.burstFt} ft`,
-    r.spellName.trim(),
-  ].filter(Boolean).join(', ');
-  return set ? set.charAt(0).toUpperCase() + set.slice(1) : 'Attack, condition, set off by, stored spell';
-}
 
 /** The doors of a map a trap can be set on, each by its number and the square it stands at: a door has no name. */
 export function trapDoors(walls: readonly WallSegment[], grid: { gridSize: number; gridOffsetX?: number | null; gridOffsetY?: number | null }): Array<{ id: string; name: string }> {

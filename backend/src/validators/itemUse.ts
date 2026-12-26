@@ -14,7 +14,7 @@ const id = z.string().min(1).max(100);
 const place = z.number().int().min(0).max(10000);
 const name = z.string().trim().min(1).max(200);
 
-/** `item.ammo.spend`: one attack with the weapon at `weaponIndex`, or of the sheet's attack `attack`, fires a piece of `ammoIndex` (else the server picks); `spend: false` keeps it in suggest mode. */
+/** `item.ammo.spend`: one attack with the weapon at `weaponIndex`, or of the sheet's attack `attack`, fires a piece of `ammoIndex` (else the server picks); `spend: false` keeps it in suggest mode; `offerId` is the `id` of the `ammo.offer` taken, which gives one piece. */
 export const AmmoSpendSchema = z.object({
   characterId: id,
   weaponIndex: place.optional(),
@@ -22,6 +22,7 @@ export const AmmoSpendSchema = z.object({
   weaponName: name.optional(),
   ammoIndex: place.optional(),
   spend: z.boolean().optional(),
+  offerId: id.optional(),
 }).strict().refine((d) => (d.weaponIndex === undefined) !== (d.attack === undefined), { error: 'Name the weapon or the attack' });
 export type AmmoSpend = z.infer<typeof AmmoSpendSchema>;
 

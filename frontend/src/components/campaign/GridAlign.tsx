@@ -299,7 +299,7 @@ export default function GridAlign({
       : 'Nudge or drag until the pink grid sits on the printed one.';
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-u12">
+    <div className="fields-mid flex min-h-0 flex-1 flex-col gap-u12">
       <div ref={scrollCue} className={cn('flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain', scrollFade(more, { axis: 'y' }))}>
         <div className="flex shrink-0 flex-col gap-u12">
           <Seg label="Grid type" options={TYPES} value={gridType} onChange={(type) => type && setGridType(type)} />
@@ -331,7 +331,7 @@ export default function GridAlign({
           />
         </div>
         {/* The live region keeps its place when the line is empty (a one-line Hint is 1cap of its 14 px high, as nothing is). */}
-        <div className="mt-u12 flow-root min-h-[1cap] shrink-0 text-sm" aria-live="polite">{hint && <Hint>{hint}</Hint>}</div>
+        <div className="mt-u12 flow-root min-h-[1cap] shrink-0 text-center text-sm" aria-live="polite">{hint && <Hint>{hint}</Hint>}</div>
         <div className="shrink-0">
           <BlockRow label="Cells apart">
             <input

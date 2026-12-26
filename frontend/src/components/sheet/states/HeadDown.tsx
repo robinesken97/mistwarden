@@ -6,7 +6,7 @@
  * hand row while it is open. While a rolled d20 waits for Accept, everything that could start a second save is off.
  */
 import { useId, useState, type FC, type ReactNode } from 'react';
-import { Check, Heart, X } from 'lucide-react';
+import { Check, Heart, Hourglass, X } from 'lucide-react';
 import { INK } from '@/components/sheet-head/types';
 import Button from '@/components/ui/Button';
 import { DieIcon } from '@/components/ui/DieButton';
@@ -25,6 +25,8 @@ import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { SheetCore } from '../model/core';
 import type { SheetRoll } from '../useSheetRoll';
 import type { SheetProps } from '../types';
+import RuleText from '@/components/ui/RuleText';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 
 const SPELLS = ['Revivify', 'Raise Dead', 'Resurrection', 'True Resurrection'];
 const WHY_OFF = 'Accept or dismiss the roll first.';
@@ -56,7 +58,7 @@ const HeadDown: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll; hpOpen
   const off = waiting ? whyId : undefined;
   return (
     <div data-head-down="" className="mt-3 flex flex-col gap-3">
-      {!dying && <p className={cn('text-sm text-ink-muted', INK)}>{down === 'Stable' ? 'Unconscious. 1 HP returns in 1d4 hours.' : `Only magic brings ${name} back.`}</p>}
+      {!dying && <p className={cn('text-sm text-ink-muted', INK)}>{down === 'Stable' ? <RuleText text="Unconscious. 1 HP returns in 1d4 hours." /> : `Only magic brings ${name} back.`}</p>}
       {due && live?.deathSave?.roll && (
         <Why off={off}>
           <Button variant="soft-accent" {...(off ? { 'aria-disabled': true, 'aria-describedby': off } : { title: 'Roll a death saving throw against DC 10.', onClick: live.deathSave.roll })} className={cn(off && OFF)}>
@@ -146,20 +148,26 @@ function HandRow({ off, rollByHand, death }: { off: string | undefined; rollByHa
   );
 }
 
-function Revival({ name, open, onClose, death }: { name: string; open: boolean; onClose: () => void; death: DeathActions }) {
+/** A revival's part behind its symbol: 18 px on the words' capitals (rules §5). */
+const MARK = cn('mr-1 inline-block size-4.5', ICON_ON_CAPS_18);
+
+export function Revival({ name, open, onClose, death }: { name: string; open: boolean; onClose: () => void; death: DeathActions }) {
   return (
-    <Modal open={open} onClose={onClose} title={`Revive ${name}`} icon={Heart} size="sm"
+    <Modal open={open} onClose={onClose} title={`Revive ${name}`} icon={Heart} size="md"
       footer={<Button variant="soft" onClick={onClose}>Cancel</Button>}>
       <p className={cn('text-sm text-ink-muted', INK)}>The penalty counts for attacks, saves and checks. It falls by 1 after each long rest.</p>
       {/* A line over the first row and one under the last, as drawn. */}
-      {/* On a phone the text stands 8 px from "Use" instead of 12, so "200 years" stays on its line. */}
-      <RowGroup as="div" aria-label="Revival spells" role="group" className="mt-3 border-y border-hairline max-sm:[&_.row-trail]:-ml-1">
+      <RowGroup as="div" aria-label="Revival spells" role="group" className="mt-3 border-y border-hairline">
         {SPELLS.map((spell) => {
           const r = revival(spell)!;
           const { src } = spellSymbol({ name: spell, school: 'necromancy' });
           return (
             <SheetRow key={spell} tone="helps" title={spell} symbol={src ? <SymbolGlyph src={src} /> : null}
-              parts={[r.hp === 'full' ? 'All HP' : '1 HP', r.penalty ? `\u2212${r.penalty} penalty` : 'No penalty', r.within.replace(/^up to /, '').replace('a century', '100 years')]}
+              parts={[
+                <><Heart aria-hidden="true" className={MARK} />{r.hp === 'full' ? 'All HP' : '1 HP'}</>,
+                r.penalty ? `\u2212${r.penalty} penalty` : 'No penalty',
+                <><Hourglass aria-hidden="true" className={MARK} />{r.within.replace(/^up to /, '').replace('a century', '100 years')}</>,
+              ]}
               trailing={<SheetRowButton aria-label={`Revive with ${spell}`} onClick={() => { death.revive(spell); onClose(); }}>Use</SheetRowButton>} />
           );
         })}

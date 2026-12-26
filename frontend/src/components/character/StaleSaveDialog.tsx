@@ -90,7 +90,7 @@ export function StaleSaveDialog({
       }
     >
       <Hint>
-        {CHANGED_ELSEWHERE[subject]} Nothing you typed has been saved yet. Your changes have been put onto the newest
+        {CHANGED_ELSEWHERE[subject]} Your changes have been put onto the newest
         version, and nothing is saved until you press <strong>Save my changes</strong>.
       </Hint>
 

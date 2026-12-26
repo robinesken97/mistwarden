@@ -9,7 +9,9 @@
  */
 
 import { useState } from 'react';
-import { Square } from 'lucide-react';
+import { Hourglass, Square } from 'lucide-react';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { cn } from '@/utils/cn';
 import { Block, BlockStack, Button, Hint, Modal, Textarea } from '@/components/ui';
 import { ModalLead } from '@/components/ui/Modal';
 import { formatDuration } from '@/utils/format';
@@ -66,7 +68,7 @@ export default function EndSessionModal({
       open
       onClose={onClose}
       title="End session"
-      subtitle={[`Session ${session.sessionNumber}`, duration]}
+      subtitle={[`Session ${session.sessionNumber}`, <><Hourglass aria-hidden="true" className={cn('mr-1 inline-block size-4.5', ICON_ON_CAPS_18)} />{duration}</>]}
       icon={Square}
       size="sm"
       closeDisabled={isSubmitting}

@@ -16,12 +16,12 @@ export function formOf(sheet: unknown): StoredForm | null {
   return readFormHp(form) ? (form as StoredForm) : null;
 }
 
-/** `next`, a whole sheet saved, with the form `stored` holds, or none where it holds none: a form changes only through this service and the hit points. */
+/** `next`, a whole sheet saved, with the form `stored` holds, or none where it holds none: a form changes only through this service and the hit points. A save that names no hit points gets the stored ones back with it. */
 export function withStoredForm<T>(stored: unknown, next: T): T {
   const kept = formOf(stored);
   const sent = rec(rec(next).hp);
   if (!kept && sent.form === undefined) return next;
-  if (!rec(next).hp) return next;
+  if (!rec(next).hp) return { ...rec(next), hp: rec(stored).hp } as T;
   const { form: _sent, ...hp } = sent;
   return { ...rec(next), hp: kept ? { ...hp, form: kept } : hp } as T;
 }

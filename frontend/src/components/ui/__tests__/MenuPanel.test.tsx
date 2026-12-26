@@ -103,7 +103,10 @@ describe('a menu that scrolls or has group heads', () => {
     vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
     render(<Menu items={ROLLS} columns={2} />);
-    expect(menu().className).toContain('mask-image');
+    // The fade lies over the panel: a mask on the panel would make its own surface see-through.
+    expect(document.querySelector('[data-menu-fade="end"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-menu-fade="start"]')).not.toBeInTheDocument();
+    expect(menu().className).not.toContain('mask-image');
     expect(menu()).toHaveClass('scroll-py-12');
   });
 

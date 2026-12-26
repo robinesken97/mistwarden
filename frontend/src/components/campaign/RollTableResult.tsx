@@ -14,7 +14,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { ListBody, ListGroup, RingSymbol, Value } from '@/components/common/ChangeList';
 import { listed } from '@/components/campaign/combat/CombatCards';
-import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { GHOST_IN_ROW } from './map/cardParts';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
 import { usePending } from '@/hooks/usePending';
@@ -22,6 +22,7 @@ import type { Coin, GiveLootRequest, TableRoll } from '@/types/rollTables';
 import { apiErrorMessage } from '@/utils/errors';
 import { randomId } from '@/utils/uuid';
 import { PartsLine } from '@/components/ui/TermParts';
+import { UnitCoin } from '@/components/ui/Price';
 import { formatCount } from '@/utils/format';
 
 const COINS: readonly Coin[] = ['pp', 'gp', 'ep', 'sp', 'cp'];
@@ -88,6 +89,11 @@ function Rolled({ roll }: { roll: TableRoll }) {
   );
 }
 
+/** A character's coins: the number, then the coin with its unit (rules §5, variant D). */
+const coinAmount = (coin: Coin, amount: string) => (
+  <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><span className="[text-box:trim-both_cap_alphabetic]">{amount}</span> <UnitCoin coin={coin} size={24} /></span>
+);
+
 function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
   campaignId: string; name: string; roll: TableRoll; found: ReadonlyArray<readonly [Coin, number]>; onGiven: (text: string) => void; onClose: () => void;
 }) {
@@ -153,7 +159,7 @@ function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
               bare: true,
               trailing: (
                 <div className="flex items-center gap-4">
-                  <Value words>{shareOf(c.id).length ? <PartsLine spoken center parts={shareOf(c.id).map(([coin, n]) => `+${n} ${coin}`)} /> : `0 ${found[0][0]}`}</Value>
+                  <Value words>{shareOf(c.id).length ? <PartsLine spoken center className="text-base!" parts={shareOf(c.id).map(([coin, n]) => coinAmount(coin, `+${n}`))} /> : coinAmount(found[0][0], '0')}</Value>
                   <OnOff label={`${c.name} shares the coins`} checked={sharing.includes(c)} onChange={(on) => setOut(on ? out.filter((id) => id !== c.id) : [...out, c.id])} />
                 </div>
               ),
@@ -165,7 +171,7 @@ function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
           symbol: item.value === undefined ? <Package className="size-5" aria-hidden="true" /> : <Coins className="size-5" aria-hidden="true" />,
           parts: [`× ${item.count}`, ...(item.value === undefined ? [] : [`${formatCount(item.value)} gp each`])],
           trailing: (
-            <Select aria-label={`Who gets ${item.name}`} value={who[i] ?? ''} onChange={(e) => setWho({ ...who, [i]: e.target.value })} className={`${SELECT_BOX} w-32!`}>
+            <Select aria-label={`Who gets ${item.name}`} value={who[i] ?? ''} onChange={(e) => setWho({ ...who, [i]: e.target.value })} className={`${GHOST_IN_ROW} max-w-40`}>
               <option value="">Nobody</option>
               {characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>

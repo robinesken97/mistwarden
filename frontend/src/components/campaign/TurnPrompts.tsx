@@ -34,7 +34,7 @@ import { useEffectsOfToken } from '@/stores/gameStore';
 import type { TypedRoll } from '@/types';
 import { formatFormula } from '@/utils/rollFormula';
 import { useEffect, useState } from 'react';
-import { ArrowRightFromLine, Dices, Footprints, Hand, Hourglass, Sword, WandSparkles } from 'lucide-react';
+import { ArrowRightFromLine, Crosshair, Dices, Footprints, Hand, Hourglass, Sword, WandSparkles } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -83,7 +83,7 @@ import ActionIcon from '@/components/ui/ActionIcon';
 import { INLINE, REACH_INK } from '@/components/campaign/map/creature/entryParts';
 import { KIND_RING, spellKind } from '@/utils/spellKinds';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
-import { withSymbol } from '@/components/ui/nameSymbol';
+import { slotPart, withSymbol } from '@/components/ui/nameSymbol';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const GREY_RING = spellSymbol(null).ring;
@@ -233,7 +233,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       name={weapons.length > 1 ? 'Melee attack' : weapon?.name ?? 'Melee attack'}
       parts={[
         ...(weapon ? [<span><ArrowRightFromLine aria-hidden="true" {...REACH_INK} className={INLINE} />Reach {weapon.reach} ft</span>] : []),
-        ...(weapon && weapon.bonus !== null ? [<span className="text-brand-ink">{formatModifier(weapon.bonus)} to hit</span>] : []),
+        ...(weapon && weapon.bonus !== null ? [<span className="text-brand-ink"><Crosshair aria-hidden="true" className={INLINE} />{formatModifier(weapon.bonus)} to hit</span>] : []),
       ]}
     />
   ) : hit || opportunity ? (
@@ -243,7 +243,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       name={option?.name ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
       parts={[
         ...(isGm ? [offer.reactorName] : []),
-        ...(slot !== undefined ? [levelLabel(slot)] : []),
+        ...(slot !== undefined ? [slotPart(levelLabel(slot))] : []),
       ]}
     />
   ) : (

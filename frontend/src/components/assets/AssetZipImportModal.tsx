@@ -190,7 +190,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
         {!job && (
           <>
             <p className={cn('text-sm leading-5 text-ink-muted', CAP)}>
-              Every picture becomes an asset, named after its file and tagged with the folders it is in: Beasts/Horses/brown_horse.png becomes “brown horse”, tagged Beasts and Horses.
+              Every picture becomes an asset, named after its file and tagged with the folders it is in: Beasts/Horses/brown_horse.png becomes &quot;brown horse&quot;, tagged Beasts and Horses.
             </p>
 
             <ChoiceSegments label="Import as" value={type} options={TYPES} onChange={setType} disabled={running} />

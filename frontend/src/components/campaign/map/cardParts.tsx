@@ -280,7 +280,7 @@ export function CardMore({ actions }: { actions: MoreAction[] }) {
 }
 
 /** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
-export const GHOST_IN_ROW = '-my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
+export const GHOST_IN_ROW = 'ghost-in-row -my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
 
 /** A setting that is one of many: a row with its name and the closed select at its end. Stands in a BlockRows. */
 export function CardSelect({ label, title, value, onChange, children }: { label: string; title?: string; value: string; onChange: (value: string) => void; children: ReactNode }) {

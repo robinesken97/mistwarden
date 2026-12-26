@@ -110,7 +110,7 @@ function speciesLine(s: SpeciesRow) {
     ...(all ? [`${signed(list[0].value)} to all`] : list.map((b) => abilityBonus(b.ability, b.value))),
     s.data.abilityChoices ? `+1 to ${COUNT_WORDS[s.data.abilityChoices] ?? s.data.abilityChoices}` : null,
     s.data.flexibleAbilities ? '+2 and +1 any' : null,
-    s.data.speed ? `${s.data.speed} ft.` : null,
+    s.data.speed ? `${s.data.speed} ft` : null,
     s.data.subspecies.map((x) => x.name).join(', ') || null,
   ]);
 }
@@ -159,8 +159,8 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   const facts = row && (
     <FactList className={FACTS}>
       <Fact label="Size" icon={factIcon(Ruler)}>{row.data.size ?? '—'}</Fact>
-      <Fact label="Speed" icon={factIcon(Footprints)}>{row.data.speed ? `${row.data.speed} ft.` : '—'}</Fact>
-      <Fact label="Darkvision" icon={factIcon(Moon)}>{numbers.darkvision ? `${numbers.darkvision} ft.` : '—'}</Fact>
+      <Fact label="Speed" icon={factIcon(Footprints)}>{row.data.speed ? `${row.data.speed} ft` : '—'}</Fact>
+      <Fact label="Darkvision" icon={factIcon(Moon)}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
     </FactList>
   );
   const pick = row && row.data.subspecies.length > 0 && (

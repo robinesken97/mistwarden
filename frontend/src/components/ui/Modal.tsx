@@ -74,7 +74,7 @@ export interface ModalProps {
   /** Buttons before the X of a plain head (HEAD_ACTION). */
   headActions?: React.ReactNode;
   /** A line under the title of the plain, left-aligned head; several parts are set apart by short hairlines. */
-  subtitle?: string | readonly string[];
+  subtitle?: string | readonly React.ReactNode[];
   /** A title of one or two lines, 20 px apart and on the tile's middle (the log sketch's questions). */
   titleCentred?: boolean;
   /** A window with labelled boxes: labels, values and notes stand in the middle (index.css .fields-mid). Lists and switch rows stay left. */
@@ -143,7 +143,7 @@ const headAlign = (tile: unknown, subtitle: unknown, centred?: boolean, titleIco
 export function DialogHeading({ icon: Icon, iconInk, title, titleTip, subtitle, centred, titleId, titleIcon, titleRef, baselineRef, as: Heading = 'h2' }: {
   /** 'h1' where the heading is a page's own (the sign-in cards). */
   as?: 'h1' | 'h2';
-  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; titleTip?: string; subtitle?: string | readonly string[]; centred?: boolean; titleId?: string; titleIcon?: React.ReactNode;
+  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; titleTip?: string; subtitle?: string | readonly React.ReactNode[]; centred?: boolean; titleId?: string; titleIcon?: React.ReactNode;
   titleRef?: React.Ref<HTMLHeadingElement>; baselineRef?: React.Ref<HTMLSpanElement>;
 }) {
   const words = titleTip ? <Tooltip content={titleTip} side="bottom" tap className="inline!">{title}</Tooltip> : title;
@@ -180,10 +180,11 @@ export function DialogHeading({ icon: Icon, iconInk, title, titleTip, subtitle, 
  * scrollbar lies on no control; the 4 px up and down are room for a ring at its ends. A window that lays its body out itself
  * (the scene windows, the sheet editor) draws the same area with its own classes.
  */
-export function ScrollBody({ children, className = '-mx-u16 -my-1 min-h-0 overflow-y-auto px-u16 py-1' }: { children: React.ReactNode; className?: string }) {
+export function ScrollBody({ children, className = '-mx-u16 -my-1 min-h-0 overflow-y-auto px-u16 py-1', label }: { children: React.ReactNode; className?: string; /** For a body with nothing to focus: a named region the keyboard can reach and scroll. */ label?: string }) {
   // A last row's 12 px of air may be hidden: a fade there would only dim a row that is all there.
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 12);
-  return <div ref={ref} data-scroll-body="" className={cn(className, scrollFade(more, { axis: 'y' }))}>{children}</div>;
+  const keys = label ? { tabIndex: 0, role: 'region', 'aria-label': label } : {};
+  return <div ref={ref} {...keys} data-scroll-body="" className={cn(className, label && 'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', scrollFade(more, { axis: 'y' }))}>{children}</div>;
 }
 
 /** The text under a dialog's head that says what it asks (14/20 muted, ink to ink 24 px from the head above and 24 to what follows; index.css .modal-lead). */

@@ -170,7 +170,7 @@ describe('a character without a campaign', () => {
     expect(bar).toHaveTextContent('No rolls yet');
     await user.click(screen.getByRole('button', { name: /Intelligence saving throw/ }));
     expect(bar).toHaveAttribute('aria-expanded', 'false');
-    expect(bar.textContent).toMatch(/^Roll logSave Intelligence\d+$/);
+    expect(bar.textContent).toMatch(/^Roll logINT save\d+$/);
     expect(screen.queryByRole('log', { name: 'Rolls and casts' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
@@ -454,7 +454,7 @@ describe('the sheet in one column, with real dice', () => {
     await screen.findByText('Fire Bolt');
     expect(rolls()).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
-    expect(log()).toHaveTextContent('casts Fire Bolt');
+    expect(log()).toHaveTextContent('Fire Bolt');
     expect(mocks.rollDice).not.toHaveBeenCalled();
     // The same rows roll again with the switch off.
     await user.click(screen.getByRole('button', { name: 'Sheet menu' }));

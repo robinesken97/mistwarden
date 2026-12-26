@@ -9,6 +9,12 @@ import { TokenLayer, TokenType, type Token } from '@/types';
 import type { ForcedMoveAck, ForcedMoveRequest } from '@/types/movement';
 import PushDialog, { pushPreview } from '../PushDialog';
 
+/** A sentence whose elements carry symbols stands in several spans: the whole of it. */
+const said = (text: string) => (_: string, el: Element | null) => {
+  const whole = (e: Element) => (e.textContent ?? '').replace(/\u00a0/g, ' ') === text;
+  return !!el && whole(el) && ![...el.children].some(whole);
+};
+
 const token = (id: string, name: string, extra: Partial<Token> = {}): Token => ({
   id, name, imageUrl: '', characterId: null, position: { x: 2, y: 3 }, size: { width: 1, height: 1 },
   layer: TokenLayer.TOKEN, visible: true, type: TokenType.NPC, conditions: [], rotation: 0, controlledBy: null,
@@ -34,7 +40,7 @@ describe('PushDialog', () => {
     const onClose = vi.fn();
     const goblin = token('gob', 'Goblin');
     render(<PushDialog token={goblin} mapId="m" origins={[goblin, token('ilse', 'Ilse')]} push={push} onClose={onClose} />);
-    expect(await screen.findByText('It moves 10 ft.')).toBeTruthy();
+    expect(await screen.findByText(said('It moves 10 ft.'))).toBeTruthy();
     expect(push).toHaveBeenCalledWith({ mapId: 'm', tokenId: 'gob', fromTokenId: 'ilse', feet: 10, direction: 'away', source: 'Thunderwave', preview: true });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Push' })); });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
@@ -47,7 +53,7 @@ describe('PushDialog', () => {
       : { ok: false, error: 'Players cannot move tokens while the session is paused or ended' }));
     const onClose = vi.fn();
     render(<PushDialog token={token('gob', 'Goblin')} mapId="m" origins={[token('ilse', 'Ilse')]} push={push} onClose={onClose} />);
-    await screen.findByText('It moves 5 ft.');
+    await screen.findByText(said('It moves 5 ft.'));
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Push' })); });
     expect(await screen.findByText('Players cannot move tokens while the session is paused or ended')).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
@@ -58,14 +64,14 @@ describe('PushDialog', () => {
       ? { ok: true, moved: false, result: { to: { x: 4, y: 3 }, path: [], movedFt: data.feet, stoppedBy: null } }
       : { ok: false, error: 'That push is already made.' }));
     render(<PushDialog token={token('gob', 'Goblin')} mapId="m" origins={[token('ilse', 'Ilse')]} push={push} onClose={vi.fn()} />);
-    await screen.findByText('It moves 10 ft.');
+    await screen.findByText(said('It moves 10 ft.'));
     const button = screen.getByRole('button', { name: 'Push' });
     expect(button).toBeEnabled();
     await act(async () => { fireEvent.click(button); });
     expect((await screen.findByRole('alert')).textContent).toBe('That push is already made.');
     expect(button).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Feet'), { target: { value: '5' } });
-    expect(await screen.findByText('It moves 5 ft.')).toBeTruthy();
+    expect(await screen.findByText(said('It moves 5 ft.'))).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(button).toBeEnabled();
   });
@@ -78,7 +84,7 @@ describe('PushDialog', () => {
     });
     const onClose = vi.fn();
     render(<PushDialog token={token('gob', 'Goblin')} mapId="m" origins={[token('ilse', 'Ilse')]} push={push} onClose={onClose} />);
-    await screen.findByText('It moves 10 ft.');
+    await screen.findByText(said('It moves 10 ft.'));
     const button = screen.getByRole('button', { name: 'Push' });
     await act(async () => { fireEvent.click(button); });
     expect((await screen.findByRole('alert')).textContent).toBe('No answer from the server.');
@@ -90,11 +96,11 @@ describe('PushDialog', () => {
   it('says why Push is off for an empty, zero or too long Feet (free form: 1 to 1000)', async () => {
     const push = vi.fn(async (data: ForcedMoveRequest): Promise<ForcedMoveAck> => ({ ok: true, moved: false, result: { to: { x: 4, y: 3 }, path: [], movedFt: data.feet, stoppedBy: null } }));
     render(<PushDialog token={token('gob', 'Goblin')} mapId="m" origins={[token('ilse', 'Ilse')]} push={push} onClose={vi.fn()} />);
-    await screen.findByText('It moves 10 ft.');
+    await screen.findByText(said('It moves 10 ft.'));
     const feet = screen.getByLabelText('Feet');
     for (const [value, words] of [['', 'Enter the feet as a whole number.'], ['0', 'Enter at least 1 ft.'], ['1001', 'A push is at most 1000 ft.']] as const) {
       fireEvent.change(feet, { target: { value } });
-      expect(await screen.findByText(words)).toBeTruthy();
+      expect(await screen.findByText(said(words))).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Push' })).toBeDisabled();
     }
   });
@@ -107,6 +113,6 @@ describe('PushDialog', () => {
     expect(screen.getByRole('button', { name: 'Push' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Feet'), { target: { value: '12' } });
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-    expect(screen.getByText('Thunderwave pushes at most 10 ft.')).toBeTruthy();
+    expect(screen.getByText(said('Thunderwave pushes at most 10 ft.'))).toBeTruthy();
   });
 });

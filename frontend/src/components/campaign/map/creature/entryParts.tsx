@@ -28,9 +28,12 @@ export function entrySymbol(name: string, attack: boolean): ReactNode {
   // Spellcasting names a spell attack in its prose, yet is no weapon.
   if (/spellcasting\b/i.test(name)) return <WandSparkles aria-hidden="true" />;
   if (attack || /^multiattack\b/i.test(name)) return <SymbolGlyph src={attackGlyph(name, undefined, [], [], [])} />;
-  const Icon = /breath/i.test(name) ? Wind : /presence/i.test(name) ? Skull : /resistance/i.test(name) ? ShieldCheck : /amphibious/i.test(name) ? Waves : /^detect/i.test(name) ? Eye : ScrollText;
+  const Icon = entryIcon(name);
   return <Icon aria-hidden="true" />;
 }
+
+/** The line symbol of an entry that is no attack and no casting. */
+export const entryIcon = (name: string) => /breath/i.test(name) ? Wind : /presence/i.test(name) ? Skull : /resistance/i.test(name) ? ShieldCheck : /amphibious/i.test(name) ? Waves : /^detect/i.test(name) ? Eye : ScrollText;
 
 /** "DC 18 DEX" with its symbols. */
 export function saveMark(save: NonNullable<ReturnType<typeof saveOf>>): ReactNode {

@@ -336,8 +336,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* 16 px of ink under the last row, whose air the button's own 44 px reach into. */}
-      <div className="-mt-3.25 flex justify-center">
+      {/* 24 px of ink under the last row, so the foot stands apart from the list; the row's air and the button's own 44 px count. */}
+      <div className="-mt-1.25 flex justify-center">
         <AboutButton short />
       </div>
 

@@ -64,6 +64,7 @@ import type { PaperSize } from '@/utils/printSpells';
 import { spellPart, type PrintSpell } from './PrintSpellbook';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { xpText } from '@/utils/sheetMechanics';
+import { capitalWords } from '@/utils/capitalWords';
 
 const ABILITIES = [
   ['STR', 'strength'],
@@ -190,7 +191,7 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
       ? sheetClassLevels(data).map((c) => <><PrintPicture src={classSymbol({ name: c.name }).src} />{c.name} {c.level}</>)
       : [<><PrintPicture src={classSymbol({ name: classNames[0]! }).src} />{data.class}</>]),
     data.background && <><Ico>{createElement(optionIcon('background', data.background))}</Ico>{data.background}</>,
-    data.alignment,
+    data.alignment && capitalWords(data.alignment),
     data.experiencePoints !== undefined && <><Ico><Trophy /></Ico>XP {xpText(data.experiencePoints)}</>,
   ];
   // The player stands beside the name and wraps with its last word only.

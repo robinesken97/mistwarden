@@ -444,7 +444,8 @@ export default function EditMapModal({
                   {/* Map Dimensions */}
                   <div>
                     <BlockHeader tone="sub" className="[--sub-above:1.5rem]">Size</BlockHeader>
-                    <div className="field-row grid auto-cols-fr grid-flow-col items-end gap-x-2">
+                    {/* Two to a row: three side by side wrapped "Width (squares)". */}
+                    <div className="field-row grid grid-cols-2 items-end gap-x-2 gap-y-6 [&>:last-child]:col-span-2 [&>:last-child_input]:mx-auto [&>:last-child_input]:w-24">
                       <MapDimensionField
                         label="Width (squares)"
                         value={width}

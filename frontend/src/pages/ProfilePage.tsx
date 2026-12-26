@@ -29,6 +29,11 @@ import {
   ZoomOut,
   Image as ImageIcon,
   NotebookPen,
+  MessageSquare,
+  FileText,
+  HardDrive,
+  LibraryBig,
+  Crown,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
@@ -40,6 +45,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { isStrongPassword } from '@/utils/validation';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { RingSymbol } from '@/components/common/ChangeList';
 import { FIELD, SettingsField } from '@/components/ui/SettingsBlocks';
 import PageFrame from '@/components/ui/PageFrame';
 import PasswordInput from '@/components/profile/PasswordInput';
@@ -858,9 +864,9 @@ export default function ProfilePage() {
             title="Delete account"
             icon={Trash2}
             headAs="h2"
-            className="[&_.group-word_*]:text-danger-ink!"
+            className="[&>.group-head_.group-word_*]:text-danger-ink!"
             note={deleteConfirmOpen
-              ? 'This will permanently delete:'
+              ? 'This cannot be undone. What stays is no longer linked to you.'
               : 'Permanently delete your account, characters, personal notes and personal files. This cannot be undone.'}
           >
             {!deleteConfirmOpen ? (
@@ -869,24 +875,22 @@ export default function ProfilePage() {
               </Button>
             ) : (
               <form onSubmit={handleDeleteAccount}>
-                <div className="row-list pb-3">
-                  <Row lead={<UserRound className="size-5 text-ink-muted" aria-hidden="true" />} title="Your account and profile" />
-                  <Row lead={<NotebookPen className="size-5 text-ink-muted" aria-hidden="true" />} title="Your characters, personal notes and saved rolls" />
-                  <Row lead={<ImageIcon className="size-5 text-ink-muted" aria-hidden="true" />} title="Your avatar, and the personal files you uploaded that nothing uses" />
-                </div>
-                <p className="text-sm leading-6 text-ink-muted">
-                  Your chat messages and dice rolls stay where they are, a whisper still read by the other person in
-                  it, and the files you uploaded into a campaign
-                  and documents you shared into one stay there, no longer linked to you. A personal file a campaign
-                  still uses stays on the server with no owner, and the campaign cannot show it again until an
-                  administrator moves it there.
-                </p>
-                <p className="pt-3 pb-6 text-sm leading-6 text-ink-muted">
-                  Character templates you published stay in the shared library, and token templates and creatures
-                  you made stay in their campaigns, no longer linked to you. Delete any you want gone first.
-                  A campaign you own passes to whoever is running it as DM. One you run yourself has to be handed
-                  to another DM, or deleted, first.
-                </p>
+                <RowGroup title="Deleted">
+                  <div className="row-list">
+                    <Row lead={<RingSymbol><UserRound /></RingSymbol>} title="Your account and profile" />
+                    <Row lead={<RingSymbol><NotebookPen /></RingSymbol>} title="Characters, personal notes and saved rolls" />
+                    <Row lead={<RingSymbol><ImageIcon /></RingSymbol>} title="Your avatar and unused files" line="Personal files you uploaded that nothing uses." />
+                  </div>
+                </RowGroup>
+                <RowGroup title="Stays">
+                  <div className="row-list pb-7">
+                    <Row lead={<RingSymbol><MessageSquare /></RingSymbol>} title="Chat messages and dice rolls" line="They stay where they are. A whisper is still read by the other person in it." />
+                    <Row lead={<RingSymbol><FileText /></RingSymbol>} title="Files and documents in campaigns" line="Files you uploaded into a campaign and documents you shared into one stay there." />
+                    <Row lead={<RingSymbol><HardDrive /></RingSymbol>} title="Personal files a campaign uses" line="They stay on the server with no owner. The campaign cannot show them again until an administrator moves them there." />
+                    <Row lead={<RingSymbol><LibraryBig /></RingSymbol>} title="Templates and creatures" line="Character templates you published stay in the shared library, and token templates and creatures you made stay in their campaigns. Delete any you want gone first." />
+                    <Row lead={<RingSymbol><Crown /></RingSymbol>} title="Campaigns you own" line="They pass to whoever runs them as DM. One you run yourself has to be handed to another DM, or deleted, first." />
+                  </div>
+                </RowGroup>
                 {deleteError && <p role="alert" className="pb-6 text-sm text-danger-ink">{deleteError}</p>}
                 <SettingsField label={<>Type <strong>DELETE</strong> to confirm</>} htmlFor="profile-delete-word">
                   <input

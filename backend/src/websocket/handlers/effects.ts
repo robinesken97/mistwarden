@@ -12,7 +12,7 @@ import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectEndSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
-import { putOnWithCast } from '../../services/combatEvents';
+import { effectInFormRefusal, putOnWithCast } from '../../services/combatEvents';
 import { switchOn, undoSwitch } from '../../services/featureStates';
 import { endSheetRage, SHEET_RAGE } from '../../services/unconsciousStates';
 import { acceptEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
@@ -46,6 +46,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       const parsed = EffectApplySchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not an effect to apply');
       if (socket.role !== 'GM' && claimsServerSource(parsed.data.effect)) return refuse('Only a won contest or the DM can put that on a creature');
+      const inForm = await effectInFormRefusal(member(), parsed.data);
+      if (inForm) return refuse(inForm);
       const { campaignId } = socket;
       const outcome = await putOnWithCast(member(), parsed.data, async (within) => {
         const done = await switchOn(io, member(), parsed.data, within);

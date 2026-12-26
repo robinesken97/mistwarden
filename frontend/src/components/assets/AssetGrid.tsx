@@ -227,7 +227,7 @@ export default function AssetGrid({
               )}
               {showNames && (
                 <div className="absolute bottom-0 inset-x-0 bg-forest-shadow/60 px-1 py-0.5">
-                  <p className="text-paper-white text-xs truncate">{asset.name}</p>
+                  <p className="text-paper-white text-xs [overflow-wrap:anywhere]">{asset.name}</p>
                 </div>
               )}
             </button>

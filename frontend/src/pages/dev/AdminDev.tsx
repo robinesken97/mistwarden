@@ -117,9 +117,9 @@ const ACTIVITY = {
     { id: 'g2', sessionNumber: 4, startedAt: ago(5 * DAY), endedAt: ago(5 * DAY - 3 * HOUR), campaign: { id: 'ash', name: 'Ashes of the Old Road' } },
   ],
   recentLogs: EMPTY ? [] : [
-    { id: 'l1', level: 'info', message: 'Updated system settings', action: 'SETTINGS', userId: 'u-maren', actor: { id: 'u-maren', email: 'maren@example.org', displayName: 'Maren' }, context: { changes: { instanceName: { from: 'Mistwarden', to: 'Harbour Table' } } }, createdAt: ago(HOUR) },
-    { id: 'l2', level: 'warn', message: 'Sign-ins to ilse@example.org locked', userId: null, actor: null, context: null, createdAt: ago(5 * HOUR) },
-    { id: 'l3', level: 'error', message: 'A backup could not be made', userId: 'u-maren', actor: { id: 'u-maren', email: 'maren@example.org', displayName: 'Maren' }, context: null, createdAt: ago(3 * DAY) },
+    { id: 'l1', level: 'INFO', message: 'Updated system settings', action: 'SETTINGS', userId: 'u-maren', actor: { id: 'u-maren', email: 'maren@example.org', displayName: 'Maren' }, context: { changes: { instanceName: { from: 'Mistwarden', to: 'Harbour Table' } } }, createdAt: ago(HOUR) },
+    { id: 'l2', level: 'WARNING', message: 'Sign-ins to ilse@example.org locked', userId: null, actor: null, context: null, createdAt: ago(5 * HOUR) },
+    { id: 'l3', level: 'ERROR', message: 'A backup could not be made', userId: 'u-maren', actor: { id: 'u-maren', email: 'maren@example.org', displayName: 'Maren' }, context: null, createdAt: ago(3 * DAY) },
   ],
 };
 

@@ -25,6 +25,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { Seg } from './cardParts';
 import { selectSymbol, symbolOf } from '@/components/ui/TermParts';
 import ActionIcon from '@/components/ui/ActionIcon';
+import RuleText from '@/components/ui/RuleText';
 
 /** What the dialog offers to fill in: the SRD 5.1 pushes the map knows by name. */
 export const PUSH_SOURCES: ReadonlyArray<{ name: string; feet: number }> = [
@@ -118,7 +119,7 @@ export default function PushDialog({ token, mapId, origins, push, onClose, grant
   const why = feet === null ? 'Enter the feet as a whole number.' : feet < 1 ? 'Enter at least 1 ft.' : feet > most ? (grant ? `${grant.source} pushes at most ${grant.feet} ft.` : `A push is at most ${most} ft.`) : null;
   const note = (fallback: string | null) => (problem
     ? <p role="alert" className="hint text-center text-sm text-danger-ink">{problem.text}</p>
-    : <Hint className="text-center">{why ?? fallback ?? 'It costs no movement and provokes no opportunity attack.'}</Hint>);
+    : <Hint className="text-center"><RuleText text={why ?? fallback ?? 'It costs no movement and provokes no opportunity attack.'} /></Hint>);
 
   const footer = (
     <Fragment>

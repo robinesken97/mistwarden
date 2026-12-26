@@ -2,8 +2,8 @@
 /** What runs on this server: the counts, the health of its parts and its uploads by type. */
 
 import WarningCard from '@/components/admin/WarningCard';
-import { useState, useEffect, useCallback } from 'react';
-import { BarChart3, BookOpen, ChevronRight, HardDrive, Layers, Shield } from 'lucide-react';
+import { Fragment, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { BarChart3, BookOpen, ChevronRight, Gamepad2, HardDrive, Layers, Map as MapIcon, Shield, Swords, UserRound, Users, type LucideIcon, Activity, Server, Database, Radio } from 'lucide-react';
 import { useLiveConnectionCheck } from '@/hooks/useLiveConnectionCheck';
 import { adminService } from '@/services/admin.service';
 import type { SystemStats, AdminHealth } from '@/types';
@@ -11,8 +11,8 @@ import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { formatFileSize } from '@/utils/format';
 import { cn } from '@/utils/cn';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { RingSymbol } from '@/components/common/ChangeList';
-import { ADMIN_SIZES, HeadRefresh, LoadError, LoadingRows } from './adminShared';
+import { RingSymbol, Value } from '@/components/common/ChangeList';
+import { ADMIN_SIZES, HeadRefresh, LoadError, LoadingRows, TYPE_ICONS } from './adminShared';
 
 export default function DashboardTab({ active, headSlot }: { active: boolean; headSlot: HTMLElement | null }) {
   const [stats, setStats] = useState<SystemStats | null>(null);
@@ -65,8 +65,10 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
 
   const uploads = stats?.uploadsDisk;
   const storage = stats ? formatFileSize(stats.totalStorageBytes, ADMIN_SIZES) : '\u2014';
-  const figure = (value: number | string) => <span className="text-center text-base font-bold whitespace-nowrap text-ink tabular-nums [text-box:trim-both_cap_alphabetic]">{value}</span>;
-  const count = (value: number | undefined, name: string, line?: string) => <Row lead={figure(value ?? '\u2014')} title={name} line={line} />;
+  // Symbol in the ring, the figure in one value column at the row's end (rules §2).
+  const fact = (Icon: LucideIcon, name: string, value: number | string | undefined, line?: ReactNode) => (
+    <Row lead={<RingSymbol grey><Icon aria-hidden="true" /></RingSymbol>} title={name} line={line} trailing={<Value words>{value ?? '\u2014'}</Value>} />
+  );
 
   return (
     <>
@@ -88,50 +90,25 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
             </WarningCard>
           )}
           <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
-            {/* The figures take the leading slot as a column of their own width (rules §2), 56 px, 72 for a size such as "590.0 MB";
-                they are words, not rings, so a row is as tall as its ink. */}
-            <RowGroup title="System overview" icon={BarChart3} headAs="h2" className={cn('[&_.row-ring]:h-auto! [&_.row-ring]:w-auto! [&_.row-text]:min-h-0!', storage.length > 6 ? '[&_.row]:grid-cols-[4.5rem_minmax(0,1fr)_auto]!' : '[&_.row]:grid-cols-[3.5rem_minmax(0,1fr)_auto]!')}>
-              {count(stats?.userCount, 'Users')}
-              {count(stats?.campaignCount, 'Campaigns', stats ? `${stats.activeCampaignCount} active` : undefined)}
-              {count(stats?.sessionCount, 'Sessions', stats ? `${stats.activeSessionCount} live` : undefined)}
-              {count(stats?.characterCount, 'Characters')}
-              {count(stats?.mapCount, 'Maps')}
-              <Row
-                lead={figure(storage)}
-                title="Storage"
-                line={uploads && <span className={cn(uploads.warning && 'text-danger-ink')}>{formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free on disk</span>}
-              />
+            <RowGroup title="System overview" icon={BarChart3} headAs="h2">
+              {fact(Users, 'Users', stats?.userCount)}
+              {fact(Swords, 'Campaigns', stats?.campaignCount, stats ? `${stats.activeCampaignCount} active` : undefined)}
+              {fact(Gamepad2, 'Sessions', stats?.sessionCount, stats ? `${stats.activeSessionCount} live` : undefined)}
+              {fact(UserRound, 'Characters', stats?.characterCount)}
+              {fact(MapIcon, 'Maps', stats?.mapCount)}
+              {fact(HardDrive, 'Storage', storage, uploads && <span className={cn(uploads.warning && 'text-danger-ink')}>{formatFileSize(uploads.freeBytes, ADMIN_SIZES)} free on disk</span>)}
             </RowGroup>
             {/* Stacked on a phone: the air of the row above counts towards the head's 28 px. */}
             <div className="max-md:[&>.row-group:first-child>.group-head]:[--sub-above:var(--row-air)]">
               <HealthCard health={health} failed={healthFailed} answers={healthAnswers} />
               {stats && stats.assetBreakdown.length > 0 && (
                 <RowGroup title="Assets by type" icon={Layers} headAs="h2">
-                  <table className="w-full text-sm leading-3 text-ink tabular-nums">
-                    <thead className="text-ink-muted">
-                      <tr className="border-b border-hairline">
-                        <th scope="col" className="pb-3 text-left font-normal [text-box:trim-both_cap_alphabetic]">Type</th>
-                        <th scope="col" className="w-20 pb-3 text-center font-normal [text-box:trim-both_cap_alphabetic]">Count</th>
-                        <th scope="col" className="w-24 pb-3 text-center font-normal [text-box:trim-both_cap_alphabetic]">Storage</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {stats.assetBreakdown.map((row) => (
-                        <tr key={row.type} className="border-b border-hairline">
-                          <td className="py-3">{typeName(row.type)}</td>
-                          <td className="text-center">{row.count}</td>
-                          <td className="text-center">{formatFileSize(row.sizeBytes, ADMIN_SIZES)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot className="font-bold">
-                      <tr>
-                        <td className="py-3">Total</td>
-                        <td className="text-center">{stats.assetBreakdown.reduce((s, r) => s + r.count, 0)}</td>
-                        <td className="text-center">{formatFileSize(stats.totalStorageBytes, ADMIN_SIZES)}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
+                  {stats.assetBreakdown.map((row) => (
+                    <Fragment key={row.type}>
+                      {fact(TYPE_ICONS[row.type as keyof typeof TYPE_ICONS] ?? Layers, typeName(row.type), files(row.count), formatFileSize(row.sizeBytes, ADMIN_SIZES))}
+                    </Fragment>
+                  ))}
+                  {fact(Layers, 'Total', files(stats.assetBreakdown.reduce((s, r) => s + r.count, 0)), formatFileSize(stats.totalStorageBytes, ADMIN_SIZES))}
                 </RowGroup>
               )}
             </div>
@@ -141,6 +118,8 @@ export default function DashboardTab({ active, headSlot }: { active: boolean; he
     </>
   );
 }
+
+const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
 
 /** "MAP" as the table writes it: "Map". */
 const typeName = (type: string) => type.charAt(0) + type.slice(1).toLowerCase();
@@ -182,10 +161,10 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
   const live = useLiveConnectionCheck(answers);
   const api: PartState = health || failed?.reachedServer ? 'working' : failed ? 'down' : 'not known';
   const database = health?.services.database;
-  const parts: [string, PartState][] = [
-    ['Server', api],
-    ['Database', database === 'ok' ? 'working' : database === 'error' ? 'down' : 'not known'],
-    ['Live connection', live],
+  const parts: [string, PartState, LucideIcon][] = [
+    ['Server', api, Server],
+    ['Database', database === 'ok' ? 'working' : database === 'error' ? 'down' : 'not known', Database],
+    ['Live connection', live, Radio],
   ];
   const status = !health
     ? failed ? 'Unknown' : 'Checking.'
@@ -205,11 +184,12 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
 
   return (
     <RowGroup title="Health" icon={Shield} headAs="h2">
-      <Row title="Status" line={health ? `${health.connections} live ${health.connections === 1 ? 'connection' : 'connections'}` : undefined}
+      <Row lead={<RingSymbol grey><Activity aria-hidden="true" /></RingSymbol>} title="Status" line={health ? `${health.connections} live ${health.connections === 1 ? 'connection' : 'connections'}` : undefined}
         trailing={<>{word(status, tone)}<span role="status" className="sr-only">{heard ? `Live connection: ${PART_TEXT[heard]}` : ''}</span></>} />
-      {parts.map(([label, state]) => (
+      {parts.map(([label, state, Icon]) => (
         <Row
           key={label}
+          lead={<RingSymbol grey><Icon aria-hidden="true" /></RingSymbol>}
           title={label}
           line={label === 'Live connection' && guide ? (live === 'down' ? 'Tables cannot connect.' : 'Tables work, but slower.') : undefined}
           trailing={word(PART_TEXT[state], PART_COLOUR[state])}

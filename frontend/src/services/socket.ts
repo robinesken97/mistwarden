@@ -202,7 +202,7 @@ const ROLL_ANSWER_TIMEOUT_MS = 10_000;
 
 /** What the item.* events answer (backend services/itemUse.ts); `local` is no server's answer, so whether it was done is unknown. */
 export type ItemAck<T> = ({ ok: true; warning?: string } & T) | { ok: false; error: string; local?: true };
-export type AmmoSpentAck = ItemAck<{ spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number }>;
+export type AmmoSpentAck = ItemAck<{ spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number; /** The offer's piece was taken before. */ repeated?: true }>;
 export type AmmoRecoveredAck = ItemAck<{ recovered: AmmoRecovered[] }>;
 /** `done` false: it did nothing, as `warning` says. */
 export type GearUsedAck = ItemAck<{ done: boolean; spent: boolean; left: number; /** Answered from memory: the earlier use counted. */ repeated?: true }>;
@@ -677,7 +677,7 @@ class SocketClient {
   }
 
   // The item events (item.*): the row is named too, so a list that moved meanwhile is refused.
-  spendAmmo(data: { characterId: string; weaponIndex?: number; attack?: string; weaponName?: string; ammoIndex?: number; spend?: boolean }): Promise<AmmoSpentAck> {
+  spendAmmo(data: { characterId: string; weaponIndex?: number; attack?: string; weaponName?: string; ammoIndex?: number; spend?: boolean; offerId?: string }): Promise<AmmoSpentAck> {
     return this.askFor<AmmoSpentAck>('item.ammo.spend', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 

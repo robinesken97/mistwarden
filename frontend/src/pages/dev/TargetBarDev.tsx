@@ -16,6 +16,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { chooseTargets, pressTarget, useTargets, type TargetNeed } from '@/stores/targetStore';
 import type { Token } from '@/types';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
@@ -141,7 +142,7 @@ export default function TargetBarDev() {
       if (FORMS) {
         useCombatEvents.setState({ events: { e2: TURNED } });
         const name = TURNED.spell!.name;
-        useTargets.setState({ result: { source: { key: name, name, symbol: <SymbolGlyph src={spellSymbol({ name }).src!} />, sheet: SHOWN.id }, actorTokenId: 'pc', targets: [], eventIds: ['e2'] } });
+        useTargets.setState({ result: { source: { key: name, name, symbol: <CastSymbol name={name} className="size-5" />, sheet: SHOWN.id }, actorTokenId: 'pc', targets: [], eventIds: ['e2'] } });
         if (STATE === 'pick') later(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Choose a beast')?.click(), 100);
         return;
       }

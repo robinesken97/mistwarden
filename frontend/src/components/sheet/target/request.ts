@@ -391,7 +391,8 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
     kept.answered({ taken: sent.ok });
     if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
     after?.(built, sent.eventIds, first?.ok ? first.ki : undefined);
-    const said = [first?.ok && first.repeated && EARLIER_COUNTED, sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
+    // Of a weapon's row alone (`spent`): what it holds and this attack did not roll.
+    const said = [first?.ok && first.repeated && EARLIER_COUNTED, sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND, ...(built.spent ? built.notCarried : [])].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
     return { ok: true, eventIds: sent.eventIds, ...(said && { warning: `${said}.` }) };
   };
 }

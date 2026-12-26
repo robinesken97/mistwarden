@@ -6,8 +6,8 @@ import userEvent from '@testing-library/user-event';
 import { chooseOption, optionLabels } from '@/test/select';
 import type { WallSegment } from '@/types/walls';
 import { useAreaChoices } from '../SpellAreaCard';
-import TrapRulesWindow from '../TrapRulesWindow';
-import { NO_TRAP_RULES, trapDoors, trapRuleFields, trapRulesLine, trapRulesProblem, type TrapCard, type TrapRules } from '../trapRules';
+import TrapRulesWindow, { TrapRulesLine } from '../TrapRulesWindow';
+import { NO_TRAP_RULES, trapDoors, trapRuleFields, trapRulesProblem, type TrapCard, type TrapRules } from '../trapRules';
 
 const CARD: TrapCard = { deals: true, saveAbility: 'dex', saveDc: 15, fallFt: null };
 const rules = (over: Partial<TrapRules>): TrapRules => ({ ...NO_TRAP_RULES, ...over });
@@ -16,7 +16,6 @@ describe('what a trap is sent with', () => {
   it('is nothing more where nothing is set', () => {
     expect(trapRuleFields(NO_TRAP_RULES, CARD)).toEqual({});
     expect(trapRulesProblem(NO_TRAP_RULES, { saveAbility: null, saveDc: null, fallFt: 20 })).toBeNull();
-    expect(trapRulesLine(NO_TRAP_RULES, true)).toBe('Attack, condition, set off by, stored spell');
   });
 
   it('names each rule set, in the fields the server takes', () => {
@@ -59,6 +58,20 @@ describe('what a trap is sent with', () => {
   it('names a map\'s doors by number and square, and no other wall', () => {
     const wall = (id: string, type: string, x: number, y: number) => ({ id, type, x1: x, y1: y, x2: x, y2: y + 50 }) as WallSegment;
     expect(trapDoors([wall('w', 'wall', 0, 0), wall('a', 'door-closed', 260, 100), wall('b', 'door-locked', 10, 10)], { gridSize: 50 })).toEqual([{ id: 'a', name: 'Door 1 at 6, 3' }, { id: 'b', name: 'Door 2 at 1, 1' }]);
+  });
+});
+
+describe('the card row\'s second line', () => {
+  const line = (over: Partial<TrapRules>) => render(<TrapRulesLine rules={rules(over)} saves />).container;
+
+  it('names what the window holds where nothing is set', () => {
+    expect(line({}).textContent).toBe('Attack, condition, set off by, stored spell');
+  });
+
+  it('gives each thing set a part of its own, with the heads\' symbols', () => {
+    const parts = [...line({ attacks: true, attack: { bonus: 8, count: 2, targets: 'trigger', rangeFt: 20 }, onSave: 'none', condition: 'prone', setOffBy: 'door', spellName: 'Hold Person' }).querySelectorAll('.library-row-parts > span')];
+    expect(parts.map((p) => p.textContent)).toEqual(['Attack +8, 2', 'No damage on a save', 'Prone', 'A door', 'Hold Person']);
+    expect(parts[0].querySelector('svg')).not.toBeNull();
   });
 });
 

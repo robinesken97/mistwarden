@@ -59,7 +59,7 @@ describe('the creature block', () => {
     const card = open();
     expect(card).toHaveTextContent('Large humanoid');
     expect(card).toHaveTextContent('CR 14');
-    expect(card).not.toHaveTextContent(/any race|any alignment/);
+    expect(card).not.toHaveTextContent(/any race|any alignment/i);
     fireEvent.click(within(card).getByRole('button', { name: /Init/ }));
     expect(onRoll).toHaveBeenCalledWith(expect.objectContaining({ id: 'mage' }), '1d20+2', 'Initiative');
   });
@@ -103,7 +103,7 @@ describe('the creature block', () => {
     const card = open({ notes: 'secretly a mimic' } as Partial<Token>);
     expect(card).not.toHaveTextContent('Draconic');
     tab(/Info/);
-    for (const text of ['Details', 'any alignment', 'natural armor', 'Common, Draconic', '11.500', 'Notes', 'secretly a mimic']) expect(card).toHaveTextContent(text);
+    for (const text of ['Details', 'Any Alignment', 'natural armor', 'Common, Draconic', '11.500', 'Notes', 'secretly a mimic']) expect(card).toHaveTextContent(text);
     expect(card).not.toHaveTextContent('Description');
   });
 
@@ -280,7 +280,7 @@ describe('a creature a spell has turned', () => {
       effect: { name: 'Polymorph', source: { kind: 'spell', name: 'Polymorph' }, modifiers: [], duration: { rounds: 600 }, form: true } }] as never });
     fight(17);
     const card = open({ statBlock: snake as never, hp: { current: 2, max: 2, temp: 4 }, turned });
-    expect(card).toHaveTextContent('Polymorph, 18 min left. Ends when the beast has 0 hit points, after 1 hour or with the caster\'s concentration.');
+    expect(card).toHaveTextContent('Polymorph18 min leftEnds when the beast has 0 hit points, after 1 hour or with the caster\'s concentration.');
     const pages = within(within(card).getByRole('group', { name: 'Which sheet' }));
     expect(pages.getByRole('button', { name: /Poisonous Snake/ })).toHaveAttribute('aria-pressed', 'true');
     expect(card).not.toHaveTextContent('CR 14');

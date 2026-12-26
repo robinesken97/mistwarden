@@ -309,6 +309,22 @@ it('keeps a secret save of a card queued behind the shown one, which the DM has 
   expect(screen.getByRole('dialog', { name: 'Secret roll' })).toBeInTheDocument();
 });
 
+it('keeps a secret save of the saves card behind a "not set" card, which the DM has not seen until that one closes', () => {
+  foot({ role: CampaignRole.GM });
+  const cards = (events: object) => act(() => useCombatEvents.setState({ events: events as never }));
+  const refused = { id: 'e1', stage: 'applied', createdAt: '1', targets: [{ creature: { tokenId: 'imp', name: 'Imp' }, consequences: [{ kind: 'condition', condition: 'paralyzed', status: 'proposed' }] }] };
+  const saves = { id: 'e2', stage: 'rolled', createdAt: '2', targets: [{ roll: { rollId: 'r1' } }, { pending: true }] };
+  arrive(rolled({ id: 'r1' }));
+  cards({ e1: refused, e2: saves });
+  cards({ e1: refused });
+  expect(screen.getByRole('dialog', { name: 'Secret roll' })).toBeInTheDocument();
+  // The "not set" card closed, the saves card is the shown one: seen there, it does not come back.
+  cards({ e1: refused, e2: saves });
+  act(() => useCombatEvents.getState().close('e1'));
+  cards({});
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 it('rolls a saved roll under its name, and an ability score as 4d6 drop lowest', async () => {
   foot();
   calculator();

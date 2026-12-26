@@ -1870,7 +1870,7 @@ export interface DiceRollEvent {
 }
 
 /** A piece of ammunition offered for an attack already rolled (suggest mode; auto where only magic ammunition is left): `item.ammo.spend` with its `characterId` and `attack` takes it. */
-export interface AmmoOffer { characterId: string; attack: string; ammoName: string; left: number }
+export interface AmmoOffer { id: string; characterId: string; characterName: string; ownerId: string; attack: string; ammoName: string; left: number }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
 export type DiceRollAck = { ok: true; id: string; warning?: string; ammo?: AmmoOffer } | { ok: false; error: string };

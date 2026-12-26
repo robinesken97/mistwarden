@@ -5,9 +5,9 @@
  * Wild Shape's.
  */
 
-import { useMemo, useState, type ReactElement } from 'react';
-import { Sparkles } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import Button from '@/components/ui/Button';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { FormPicker } from '@/components/character-sheets/fifth-edition/components/FormPicker';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { warnResult } from '@/stores/targetStore';
@@ -26,7 +26,7 @@ export function FormOrder({ event, nameOf }: { event: CombatEventSent; nameOf: (
   return <p className="-mt-1 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{formWord(event)} for {nameOf(first)}, then for {rest.length === 1 ? nameOf(rest[0]) : `${rest.length} more`}.</p>;
 }
 
-export default function FormQuestion({ event, tokenId, name, symbol }: { event: CombatEventSent; tokenId: string; name: string; symbol: ReactElement | null }) {
+export default function FormQuestion({ event, tokenId, name }: { event: CombatEventSent; tokenId: string; name: string }) {
   const socket = useOptionalWebSocket()?.socket;
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -42,7 +42,7 @@ export default function FormQuestion({ event, tokenId, name, symbol }: { event: 
   return (
     <>
       <Button variant="soft-accent" className="w-full" disabled={busy} onClick={() => setOpen(true)}>{formWord(event)}</Button>
-      {open && <FormPicker title={event.spell!.name} subtitle={name} icon={symbol ?? Sparkles} shape={shape} onClose={() => setOpen(false)} />}
+      {open && <FormPicker title={event.spell!.name} subtitle={name} icon={<CastSymbol name={event.spell!.name} className="size-6 text-brand-ink!" />} shape={shape} onClose={() => setOpen(false)} />}
     </>
   );
 }

@@ -24,6 +24,7 @@
  */
 
 import type { Server } from 'socket.io';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
@@ -148,10 +149,10 @@ async function fits(plan: PlannedFollowUp, event: CombatEvent, actor: Token, tar
 }
 
 /** Dead: a creature that dies at 0 hit points, or a character whose sheet says so (sheetIsDead). */
-export async function isDead(campaignId: string, token: Token): Promise<boolean> {
-  if (sheetIsDead((await sheetOf(campaignId, token))?.data)) return true;
-  const now = await hitPointsOf(campaignId, token);
-  return !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0 && (await zeroRuleOf(campaignId, token)) === 'monster';
+export async function isDead(campaignId: string, token: Token, /** The caller's transaction, which must not wait for another connection. */ db: Prisma.TransactionClient | typeof prisma = prisma): Promise<boolean> {
+  if (sheetIsDead((await sheetOf(campaignId, token, db))?.data)) return true;
+  const now = await hitPointsOf(campaignId, token, db);
+  return !!now && !now.form && now.hp.max > 0 && now.hp.current <= 0 && (await zeroRuleOf(campaignId, token, db)) === 'monster';
 }
 
 /** The save a follow-up asks, sent as a zone's is (areaZones.ts): to who is sent the creature, a plain creature's to the DMs and its controller. */

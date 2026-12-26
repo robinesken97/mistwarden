@@ -74,8 +74,10 @@ describe('the button on the Wild Shape row', () => {
     show({ socket });
     await userEvent.click(button()!);
     const dialog = within(screen.getByRole('dialog'));
-    expect(await dialog.findByText('Beasts up to CR 1/4, no flying or swimming speed.')).toBeInTheDocument();
-    for (const fact of ['CR 1/4', 'Medium', 'Walk 40 ft.', 'Climb 30 ft.']) expect(dialog.getByText(fact)).toBeInTheDocument();
+    // The limit is parts of the title's second line, the rows' facts follow; a symbol before a word splits its text nodes.
+    const whole = (fact: string) => (_: string, el: Element | null) => el?.textContent === fact;
+    await dialog.findByText('Wolf');
+    for (const fact of ['up to CR 1/4', 'no flying speed', 'no swimming speed', 'CR 1/4', 'Medium', 'Walk 40 ft.', 'Climb 30 ft.']) expect(dialog.getAllByText(whole(fact)).length).toBeGreaterThan(0);
     // A short list needs no search field.
     expect(dialog.queryByRole('searchbox')).not.toBeInTheDocument();
     await armed();

@@ -74,7 +74,7 @@ describe('speciesEntries', () => {
 
   it('counts the subraces of every book once by name, and shows the special where there are none', () => {
     const [gnome, elf] = speciesEntries(OPTIONS, []);
-    expect(line(gnome)).toEqual(['Small', '25 ft', '3 subraces']);
+    expect(line(gnome)).toEqual(['Small', '25 ft', '3 subspecies']);
     expect(gnome.subraces?.map((s) => [s.sub.name, s.row.id])).toEqual([['Forest Gnome', 'g1'], ['Rock Gnome', 'g1'], ['Deep Gnome', 'g2']]);
     expect(line(elf)).toEqual(['Medium', '30 ft', '']);
     expect(elf.subraces).toEqual([]);
@@ -82,9 +82,9 @@ describe('speciesEntries', () => {
 
   it('leaves out the subraces of a book the Source filter hides', () => {
     const [srd] = speciesEntries(OPTIONS, ['srd']);
-    expect(line(srd)).toEqual(['Small', '25 ft', '2 subraces']);
+    expect(line(srd)).toEqual(['Small', '25 ft', '2 subspecies']);
     const [book] = speciesEntries(OPTIONS, ['custom:tome']);
-    expect(line(book)).toEqual(['Small', '25 ft', '2 subraces']);
+    expect(line(book)).toEqual(['Small', '25 ft', '2 subspecies']);
     expect(book.subraces?.map((s) => s.sub.name)).toEqual(['Deep Gnome', 'Forest Gnome']);
   });
 });
@@ -103,7 +103,7 @@ describe('Library › Options › Species', () => {
   it('opens the main book’s own text without the subraces’, then one row per subrace, its source for a screen reader', async () => {
     renderLibrary();
     const gnome = await screen.findByRole('button', { name: /^Gnome/ });
-    expect(rowOf(gnome)).toHaveTextContent('3 subraces');
+    expect(rowOf(gnome)).toHaveTextContent('3 subspecies');
     expect(screen.getAllByRole('button', { name: /^Gnome/ })).toHaveLength(1);
     await userEvent.click(gnome);
     expect(screen.getByText('Small and curious.')).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe('Library › Options › Species', () => {
     expect(screen.queryByText('Book gnome.')).toBeNull();
     expect(screen.queryByText(/Forest folk/)).toBeNull();
     expect(screen.queryByText(/You build gadgets/)).toBeNull();
-    expect(screen.getByText('Subraces')).toBeInTheDocument();
+    expect(screen.getByText('Subspecies')).toBeInTheDocument();
     expect(['Forest Gnome', 'Rock Gnome', 'Deep Gnome'].map((name) => parts(name))).toEqual([['+1 DEX', 'Natural Illusionist'], ['+1 CON', 'Tinker'], ['+1 DEX', 'Superior Darkvision']]);
   });
 
@@ -179,7 +179,7 @@ describe('Library › Options › Species', () => {
     await screen.findByRole('button', { name: /^Gnome/ });
     chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'srd');
     const gnome = screen.getByRole('button', { name: /^Gnome/ });
-    expect(rowOf(gnome)).toHaveTextContent('2 subraces');
+    expect(rowOf(gnome)).toHaveTextContent('2 subspecies');
     await userEvent.click(gnome);
     expect(screen.queryByRole('button', { name: /^Deep Gnome/ })).toBeNull();
   });

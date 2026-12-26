@@ -56,7 +56,7 @@ describe('the play page\'s log with the table\'s events', () => {
   it('gives the GM every save and what each target took, a hidden creature under its own name and marked', () => {
     sheetLog('gm');
     expect(fireRows()).toEqual(['head', 'goblin', 'imp', 'odo']);
-    expect(rowOf('goblin')).toHaveTextContent('Skarn (hidden)');
+    expect(rowOf('goblin')).toHaveTextContent('Skarn, Hidden');
     expect(rowOf('goblin')).toHaveTextContent(/11.*Fail.*28 Fire damage/);
     expect(rowOf('imp')).toHaveTextContent(/Half.*Immune/);
     expect(logRow('ev-hold', 'odo')).toHaveTextContent('Waiting');

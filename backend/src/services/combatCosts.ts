@@ -189,16 +189,17 @@ function castSlot(castingTime: string | null | undefined, quickened: boolean): '
 }
 
 /**
- * The attacks one cast makes: the library's count with its step per slot level, else one, and one more for Twinned Spell.
+ * The attacks one cast makes: the library's count with its step per slot level, else one, and a second for Twinned Spell where it is one.
  * Eldritch Blast's text counts its beams by the character's level (SRD 5.1: two at 5th, three at 11th, four at 17th), which no
  * row holds; undefined for a caster without a sheet, whose level is not known.
  */
 function raysOf(row: CostRow, spell: { slotLevel?: number }, sheet: unknown, twinned: boolean): number | undefined {
-  if (lower(row.name) === 'eldritch blast' && !row.projectiles) {
-    const level = sheetTotalLevel(sheet);
-    return sheet ? 1 + [5, 11, 17].filter((from) => level >= from).length : undefined;
-  }
-  return (row.projectiles ? row.projectiles + (row.projectilesPerSlot ?? 0) * Math.max(0, (spell.slotLevel ?? row.level) - row.level) : 1) + (twinned ? 1 : 0);
+  const blast = lower(row.name) === 'eldritch blast' && !row.projectiles;
+  if (blast && !sheet) return undefined;
+  const level = sheetTotalLevel(sheet);
+  const rays = blast ? 1 + [5, 11, 17].filter((from) => level >= from).length
+    : row.projectiles ? row.projectiles + (row.projectilesPerSlot ?? 0) * Math.max(0, (spell.slotLevel ?? row.level) - row.level) : 1;
+  return twinned && rays === 1 ? 2 : rays;
 }
 
 /** The casting time: the library's, else the one typed on the sheet's row. */

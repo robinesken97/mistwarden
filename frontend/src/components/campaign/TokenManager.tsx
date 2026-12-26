@@ -44,7 +44,7 @@ import LibraryRow, { useLibraryColumns } from './LibraryRow';
 import { TokenSymbolAvatar } from './TokenSymbol';
 import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
 import { OnOff, SettingsRow, FieldLabel } from '@/components/ui/SettingsBlocks';
-import { Block, BlockHeader } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import Modal from '@/components/ui/Modal';
 import { RowGroup } from '@/components/ui/Row';
 import { LIBRARY_ICONS } from './libraryIcons';
@@ -378,9 +378,9 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
               onChange={(type) => { setTokenType(type); setPlaceHidden(type === TokenType.OBJECT); }}
             />
             {tokenType === TokenType.PLAYER && (
-              <p className="text-xs text-stone-gray mt-u4">
+              <Hint className="mt-u12 text-center">
                 A player token stands for a character: the token opens its sheet and rolls with its numbers. For summoned creatures, use NPC type and assign a player as controller.
-              </p>
+              </Hint>
             )}
           </div>
 
@@ -405,9 +405,9 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                   </Select>
                 </>
               ) : (
-                <p className="text-xs text-stone-gray">
+                <Hint className="text-center">
                   No characters are in this campaign yet. A player brings one from their Characters page.
-                </p>
+                </Hint>
               )}
             </Block>
           )}
@@ -440,19 +440,16 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           </Block>
 
           {/* Display Mode Selector — all token types */}
-          <div className="mb-u24">
+          <Block>
             <ChoiceSegments
               label="Display mode"
               value={displayMode}
               options={[['pog', 'Pog'], ['top-down', 'Top-down'], ['full-art', 'Full art']]}
               onChange={setDisplayMode}
             />
-            <p className="text-xs text-stone-gray mt-u4">
-              {displayMode === 'pog' && 'Classic round token with a colored disposition ring.'}
-              {displayMode === 'top-down' && 'Circular crop, ideal for overhead/bird\u2019s-eye art.'}
-              {displayMode === 'full-art' && 'Shows full image including transparency — great for standees and monsters.'}
-            </p>
-          </div>
+            {/* The template editor's note: the other two modes say what they do. */}
+            {displayMode === 'pog' && <Hint>Pog is a round token.</Hint>}
+          </Block>
       </RowGroup>
 
       {tokenType === TokenType.NPC && (
@@ -519,9 +516,9 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
               onChange={(w) => setTokenSize(SIZE_OPTIONS.find((opt) => String(opt.value.width) === w)!.value)}
               describedBy="token-manager-size-squares"
             />
-            <p id="token-manager-size-squares" className="text-xs text-stone-gray mt-u4">
+            <Hint id="token-manager-size-squares" className="mt-u12 text-center">
               {SIZE_OPTIONS.find((opt) => opt.value.width === tokenSize.width)?.note ?? `${tokenSize.width}×${tokenSize.height} grid squares`}
-            </p>
+            </Hint>
           </div>
 
           {/* Layer (not shown for Object — always placed on material plane) */}

@@ -15,7 +15,7 @@
 // ============================================
 
 import { useId, useState } from 'react';
-import { Hourglass, WandSparkles } from 'lucide-react';
+import { Hourglass, ListChecks, WandSparkles } from 'lucide-react';
 import { CampaignRole, type Token } from '@/types';
 import type { EffectApplyRequest } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
@@ -35,6 +35,7 @@ import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
+import RuleText from '@/components/ui/RuleText';
 import LibraryField from '@/components/ui/LibraryField';
 import { Row } from '@/components/ui/Row';
 import { CAP } from '@/components/ui/SettingsBlocks';
@@ -45,7 +46,9 @@ import EffectTargets, { targetRefs } from './EffectTargets';
 import { SymbolDisc } from './TokenSymbol';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import { cn } from '@/utils/cn';
-import { nameOption, withSymbol } from '@/components/ui/nameSymbol';
+import { nameOption, slotPart, symbolPart, withSymbol } from '@/components/ui/nameSymbol';
+import SlotGem from '@/components/ui/SlotGem';
+import { abilityCode } from '@/utils/libraryRowMeta';
 
 export type DurationUnit = 'rounds' | 'minutes' | 'hours' | 'none';
 export interface Span { unit: DurationUnit; count: number }
@@ -273,7 +276,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             placeholder="Choose a spell"
             name={spell?.name}
             symbol={spell && <SymbolDisc {...spellSymbol(spell)} className="size-10" />}
-            parts={spell ? [levelInWords(spell.level), spell.saveAbility && `${capital(spell.saveAbility)} save`].filter((p): p is string => !!p) : []}
+            parts={spell ? [spell.level > 0 ? slotPart(levelInWords(spell.level)) : levelInWords(spell.level), ...(spell.saveAbility ? [symbolPart(spell.saveAbility, <><b className="font-bold tracking-[.05em]">{abilityCode(spell.saveAbility)}</b> save</>, 'save')] : [])] : []}
             onClick={() => setPicking(true)}
           />
           <Hint id={ids.hint}>Opens the shared spell picker. The spell fills duration, condition and control.</Hint>
@@ -287,7 +290,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           </Block>
         ) : (
           <Block>
-            <FieldLabel htmlFor={`${ids.variant}-select`}>Option</FieldLabel>
+            <FieldLabel htmlFor={`${ids.variant}-select`} icon={<ListChecks />}>Option</FieldLabel>
             <Select id={`${ids.variant}-select`} aria-label="Option" aria-describedby={ids.variant} value={variant ?? ''} onChange={(e) => pickVariant(e.target.value)} className={SELECT_BOX}
               optionIcon={(key, closed) => nameOption()(variants.find((v) => v.key === key)?.label ?? '', closed)}>
               {variants.map((v) => <option key={v.key} value={v.key}>{capital(v.label)}</option>)}
@@ -298,7 +301,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
 
         {spell && slot !== null && spell.level > 0 && spell.level < 9 && (
           <Block>
-            <FieldLabel htmlFor={ids.slot}>Slot level</FieldLabel>
+            <FieldLabel htmlFor={ids.slot} icon={<span className="inline-flex [--sheet-accent:currentColor]"><SlotGem left /></span>}>Slot level</FieldLabel>
             <Select id={ids.slot} aria-label="Slot level" value={slot} onChange={(e) => pickSlot(Number(e.target.value))} className={SELECT_BOX}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelInWords(level)}</option>)}
             </Select>
@@ -335,7 +338,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
               <StateIcon name={conditionState(condition).icon} size={18} className="shrink-0" />
               <span className={CAP}>{`${capital(condition)} by ${sourceName}`}</span>
             </p>
-            <Hint>{`${capital(condition)}, with ${sourceName} as the source${conditionWords ? `: ${conditionWords.charAt(0).toLowerCase()}${conditionWords.slice(1).replace(/\.$/, '')}` : ''}.`}</Hint>
+            {conditionWords && <Hint><RuleText text={conditionWords.replace(/\.?$/, '.')} /></Hint>}
           </Block>
         )}
 

@@ -189,16 +189,12 @@ describe('the automation', () => {
 
   const preset = (name: string) => within(group('Preset')).getByRole('radio', { name });
 
-  it('reads Custom for a campaign that never set the new rules, and says which rules are coming', async () => {
+  it('reads Custom for a campaign that never set the new rules, and calls no rule coming', async () => {
     show([SRD]);
     expect(preset('Custom')).toBeChecked();
     expect(within(group('Rolls')).getByRole('radio', { name: 'In app' })).toBeChecked();
     expect(within(group('Reactions')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
-    // Spell slots are read by the sheet, reactions by nothing yet.
-    expect(group('Spell slots on cast').parentElement!.parentElement).not.toHaveTextContent('Coming');
-    expect(group('Reactions').parentElement!.parentElement).toHaveTextContent('Coming');
-    // Effects on others is read by the server's effect store.
-    expect(group('Effects on others').parentElement!.parentElement).not.toHaveTextContent('Coming');
+    expect(document.body).not.toHaveTextContent('Coming');
   });
 
   it('saves every setting of a preset at once, and reads the preset back from the values', async () => {

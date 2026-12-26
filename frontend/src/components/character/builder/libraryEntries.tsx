@@ -17,6 +17,8 @@ import { ItemDescription } from '@/components/campaign/ItemLibrary';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { itemDisplayName, itemSymbol, itemType, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { levelInWords } from '@/utils/spells';
+import { srdArmorByName } from '@/utils/rules/fifthEdition';
+import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { cn } from '@/utils/cn';
 import type { ItemSummary } from '@/types/items';
 import type { BuilderItem, BuilderSpell } from '@/utils/characterBuilder';
@@ -68,12 +70,18 @@ function itemFacts(item: ItemSummary | undefined, showWeight: boolean) {
   const rarity = item.rarity ? itemType(item.rarity).label : null;
   return rowParts([rarity, showWeight && item.weightLb != null && `${item.weightLb} lb`]);
 }
-const itemLead = (item: ItemSummary | undefined) => (item ? <RarityRing item={item} /> : <SymbolDisc {...itemSymbol('')} className="size-10" />);
+/** The symbol of an item the library does not hold, by what its name says it is: as the inventory draws it, the sack for any other. */
+function namedSymbol(name: string) {
+  const plain = plainName(name);
+  const kind = srdWeaponByName(plain) || /\bweapons?\b/.test(plain) ? 'weapon' : srdArmorByName(plain) ? 'armor' : /\bpotion\b/.test(plain) ? 'potion' : '';
+  return itemSymbol(kind, { name: plain });
+}
+export const itemLead = (item: ItemSummary | undefined, name: string) => (item ? <RarityRing item={item} /> : <SymbolDisc {...namedSymbol(name)} className="size-10" />);
 
 export function ItemEntry({ campaignId, name, showWeight = true }: { campaignId: string | null; name: string; showWeight?: boolean }) {
   const item = libraryItem(useCampaignItemsQuery(campaignId, true).data ?? [], name);
   return (
-    <Entry title={itemDisplayName(name)} lead={itemLead(item)} line={itemFacts(item, showWeight)}>
+    <Entry title={itemDisplayName(name)} lead={itemLead(item, name)} line={itemFacts(item, showWeight)}>
       {item ? <ItemDescription campaignId={campaignId} item={item} showWeight={showWeight} /> : <p>Not in the Item Library.</p>}
     </Entry>
   );
@@ -86,7 +94,7 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
   const items = useCampaignItemsQuery(campaignId, true).data ?? [];
   const row = items.find((i) => i.id === item.libraryItemId) ?? libraryItem(items, item.name);
   return (
-    <Entry title={itemDisplayName(item.name)} lead={itemLead(row)} line={itemFacts(row, showWeight)}
+    <Entry title={itemDisplayName(item.name)} lead={itemLead(row, item.name)} line={itemFacts(row, showWeight)}
       control={<QuantitySelect value={item.quantity} onChange={(n) => onQuantity(Math.min(999, Math.max(1, Math.floor(n) || 1)))} aria-label={`Quantity of ${item.name}`} />}>
       {row ? <ItemDescription campaignId={campaignId} item={row} showWeight={showWeight} /> : <p>Not in the Item Library.</p>}
       <button type="button" onClick={onRemove} aria-label={`Remove ${item.name}`} className={REMOVE}>Remove</button>

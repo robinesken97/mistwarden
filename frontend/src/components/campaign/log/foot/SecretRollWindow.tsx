@@ -5,6 +5,7 @@ import type socketClient from '@/services/socket';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import RolledDie from '@/components/ui/RolledDie';
+import { notSetCards } from '@/components/campaign/combat/CombatCards';
 import { rollLine } from '@/components/campaign/log/rollEntry';
 import type { DiceRolledEvent } from '@/types';
 import { cardKey, eventsAwaitingApply, eventsInProgress, useCombatEvents } from '@/stores/combatEventsStore';
@@ -27,7 +28,12 @@ export default function SecretRollWindow({ socket, userId, gm }: Props) {
   // The window would cover the DM's save card and its Apply: the roll waits until the card is gone.
   const cardUp = useCombatEvents((s) => gm && cardStands(s));
   // A save the shown card lists has been seen: it does not come back once the card is gone. A queued card's has not.
-  const onCard = useCombatEvents((s) => gm && !!roll && !!standingCards(s)[0]?.targets.some((t) => !!t.roll && t.roll.rollId === roll.id));
+  const onCard = useCombatEvents((s) => {
+    const first = gm && roll ? standingCards(s)[0] : undefined;
+    // A "not set" card comes before the saves (GmCombatCards): behind it they have not been seen.
+    const behind = first?.stage !== 'resolved' && notSetCards(s).some((e) => !s.later.has(cardKey(e)));
+    return !behind && !!first?.targets.some((t) => !!t.roll && t.roll.rollId === roll?.id);
+  });
   if (onCard) setRoll(null);
 
   useEffect(() => {

@@ -8,6 +8,9 @@ import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
 import { useState, type FC, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Heart, Hourglass, PawPrint, Star } from 'lucide-react';
+import { slotPart } from '@/components/ui/nameSymbol';
+import SlotGem from '@/components/ui/SlotGem';
+import { facts as parted } from '@/components/common/rowParts';
 import type { TabProps } from '../types';
 import { SMALL_SELECT } from '../smallSelect';
 import SheetRow, { SheetRowButton, type SheetDetails } from '../SheetRow';
@@ -220,9 +223,9 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     );
     const picker = actions.dispelling?.id === view.id && (
       <div role="group" aria-label={`Dispel Magic on ${effect.name}`} className="flex flex-col gap-3">
-        <ChoiceSegments label="Spell slot" hideLabel value={actions.dispelling.level} onChange={(level) => actions.setDispelling({ id: view.id, level })}
+        <ChoiceSegments label="Spell slot" icon={<span className="inline-flex [--sheet-accent:currentColor]"><SlotGem left /></span>} value={actions.dispelling.level} onChange={(level) => actions.setDispelling({ id: view.id, level })}
           options={dispel.levels.map(({ level }) => [String(level), levelName(level).replace(' level', '')])} />
-        <Hint>{`Pick the spell slot. Left: ${dispel.levels.map(({ level, left: n }) => `${n} of ${levelName(level)}`).join(', ')}.`}</Hint>
+        <p className="parts-line text-sm text-ink-muted">{parted(...dispel.levels.map(({ level, left: n }) => slotPart(`${levelName(level)}: ${n} left`)))}</p>
         <div className="mt-1 flex gap-2 [&>button]:flex-1">
           <Button type="button" variant="soft" onClick={() => actions.setDispelling(null)}>Cancel</Button>
           <Button type="button" variant="soft-accent" loading={actions.pending('dispel', view.id)} onClick={() => actions.sendDispel(view, Number(actions.dispelling!.level), false)}>Dispel</Button>

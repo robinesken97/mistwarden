@@ -363,6 +363,22 @@ export async function castInFormRefusal(campaignId: string, spell: NonNullable<C
   return components.has('M') && !castsInBeastShape(sheet, sheetSpellsNamed(sheet, spell)[0] ?? { name: spell.name }, row) ? `${NO_CAST_IN_FORM}: Beast Spells provides no material components` : null;
 }
 
+/**
+ * castInFormRefusal for `effect.apply`: why a player may not put on the effect of a spell their own character casts in a form,
+ * or null. A spell held since before the form (readied, its casting under way) goes on.
+ */
+export async function effectInFormRefusal(member: EffectMember, data: EffectApply): Promise<string | null> {
+  const { sourceCharacterId: id, effect: { source } } = data;
+  if (member.role === 'GM' || source.kind !== 'spell' || !id) return null;
+  const caster = await prisma.character.findFirst({ where: { id, campaignId: member.campaignId, userId: member.userId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } });
+  const sheet = caster && sheetAsRead('FIFTH_EDITION', caster.data) as { concentration?: { holding?: unknown } | null };
+  const form = formOf(sheet);
+  if (!form) return null;
+  const held = sheet?.concentration;
+  if (held?.holding && concentratesOn({ concentration: { ...held, holding: undefined } }, source)) return null;
+  return castInFormRefusal(member.campaignId, { name: source.name }, sheet, form.mind, false);
+}
+
 /** The druid's Beast Spells: 18th level in the class, or the feature on the sheet's list. */
 function hasBeastSpells(sheet: unknown): boolean {
   if (sheetClassLevel(sheet, 'druid') >= 18 && !replacedFeatures(sheet).has('druid:beast spells')) return true;
@@ -419,9 +435,9 @@ function creatureOf(token: Token, mapId: string): CombatCreature {
 }
 
 /** A token's sheet (5E, this campaign) and the table's effects on it; null for a creature without one. */
-export async function sheetOf(campaignId: string, token: Pick<Token, 'characterId'>): Promise<{ id: string; userId: string; npc: boolean | null; data: unknown } | null> {
+export async function sheetOf(campaignId: string, token: Pick<Token, 'characterId'>, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<{ id: string; userId: string; npc: boolean | null; data: unknown } | null> {
   if (!token.characterId) return null;
-  const c = await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true } });
+  const c = await db.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true } });
   return c && c.gameSystem === 'FIFTH_EDITION' ? { id: c.id, userId: c.userId, npc: c.npc, data: sheetAsRead(c.gameSystem, c.data) } : null;
 }
 
@@ -463,10 +479,10 @@ export async function armorClassOf(campaignId: string, token: Token): Promise<nu
  * A target's hit points now: its sheet's, by the maximum in force and no higher than it, as the change itself counts them
  * (sheetHp.ts withinMaximum), with the form it is in (formHpOf); else its token's.
  */
-export async function hitPointsOf(campaignId: string, token: Pick<Token, 'characterId' | 'hp' | 'turned'>): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
-  const sheet = await sheetOf(campaignId, token);
+export async function hitPointsOf(campaignId: string, token: Pick<Token, 'characterId' | 'hp' | 'turned'>, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
+  const sheet = await sheetOf(campaignId, token, db);
   if (sheet) {
-    const bonus = (await hpMaxBonuses(prisma, campaignId, [{ id: sheet.id, gameSystem: 'FIFTH_EDITION', data: sheet.data }])).get(sheet.id)?.all ?? 0;
+    const bonus = (await hpMaxBonuses(db, campaignId, [{ id: sheet.id, gameSystem: 'FIFTH_EDITION', data: sheet.data }])).get(sheet.id)?.all ?? 0;
     const hp = extractCharacterHp('FIFTH_EDITION', readJsonObject(withinMaximum(sheet.data, bonus) as Prisma.JsonValue));
     return hp ? { hp: { current: hp.current, max: effectiveMaxHitPoints(hp.max, bonus), temp: hp.temp }, form: formHpOf(sheet.data) } : null;
   }
@@ -477,11 +493,11 @@ export async function hitPointsOf(campaignId: string, token: Pick<Token, 'charac
 }
 
 /** Whose rules hold at 0 hit points: a PC sheet (Character.npc false; unmarked, null: its owner a PLAYER member), or a creature the GM marked; any other is a monster. */
-export async function zeroRuleOf(campaignId: string, token: Token): Promise<ZeroRule> {
+export async function zeroRuleOf(campaignId: string, token: Token, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<ZeroRule> {
   if (makesDeathSaves(token)) return 'character';
-  const sheet = await sheetOf(campaignId, token);
+  const sheet = await sheetOf(campaignId, token, db);
   if (!sheet) return 'monster';
-  return (await characterSheets(campaignId, [sheet])).has(sheet.id) ? 'character' : 'monster';
+  return (await characterSheets(campaignId, [sheet], db)).has(sheet.id) ? 'character' : 'monster';
 }
 
 /**

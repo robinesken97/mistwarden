@@ -235,6 +235,8 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const dots = !prepare && place ? <RowMore name={spell.name} menuKey={rowKey} open={!!menu} onPress={rows.toggleMenu} /> : null;
   const removable = !!live?.changeSpells && !innate;
 
+  const concentrate = live && spell.concentration && !running ? () => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined }) : undefined;
+
   // All of it in the actions slot: SheetRow's text slot is a paragraph, which Markdown's own cannot stand in.
   const body = (
     <div className="flex flex-col gap-3">
@@ -265,14 +267,15 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
           {part.terms.map((term) => <span key={term.label} className="block text-ink-muted">{spellTermText(term)}</span>)}
         </RollEntry>
       ))}
-      {end && !prepare && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'w-auto self-start px-4 text-sm'), children: <span className={TRIM}>Cast again</span> })}
       {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
       {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
-      {live && spell.concentration && !running && <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>}
-      {(removable || dots) && (
+      {/* One row, filling the width. */}
+      {((end && !prepare) || concentrate || removable || dots) && (
         <div className="mt-1 flex items-center gap-2">
+          {end && !prepare && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'min-w-0 flex-1 px-2 text-sm'), children: <span className={TRIM}>Cast again</span> })}
+          {concentrate && <SheetRowButton className="min-w-0 flex-1 px-2!" onClick={concentrate}>Concentrate</SheetRowButton>}
           {removable && (
-            <SheetRowButton className="w-auto! px-4! text-danger-ink!" onBlur={remove.reset}
+            <SheetRowButton className="min-w-0 flex-1 px-2! text-danger-ink!" onBlur={remove.reset}
               onClick={remove.press} aria-label={remove.asking ? `Confirm removing ${spell.name}` : `Remove ${spell.name}`}>
               {remove.asking ? 'Confirm?' : 'Remove'}
             </SheetRowButton>

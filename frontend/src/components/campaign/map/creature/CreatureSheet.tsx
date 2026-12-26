@@ -3,8 +3,7 @@
 // The GM's alone (StatBlockCards).
 
 import { useState, type HTMLAttributes, type ReactNode } from 'react';
-import { FormPages, formStateLine } from '@/components/sheet/states/FormSwitch';
-import { Hint } from '@/components/ui/Block';
+import { FormPages, FormState } from '@/components/sheet/states/FormSwitch';
 import { creatureNameOf, sourceNameOf } from '@/utils/effectView';
 import { roundsInWords } from '@/utils/spells';
 import { Footprints, Info, ScrollText, Shield, Sparkles, Undo2, Zap } from 'lucide-react';
@@ -119,15 +118,13 @@ function TurnedForm({ token, turned, onOwnPage, onPage }: { token: Token; turned
     <div className="@container pb-[0.15625rem]">
       {turned.was.statBlock && (
         <FormPages ring={<span aria-hidden="true" className="flex shrink-0"><TokenSymbolAvatar token={{ ...token, statBlock: turned.was.statBlock }} type={token.type} disposition={token.disposition} className="size-6 text-xs [&>:empty]:size-3.5" /></span>} onOwnPage={onOwnPage} onPage={onPage} className="mt-[0.5875rem]"
-          form={{ name: turned.name, hp: figures(token.hp), figureBelow: !onOwnPage }} own={{ name, hp: figures(turned.was.hp), figureBelow: onOwnPage }} />
+          form={{ name: turned.name, hp: figures(token.hp) }} own={{ name, hp: figures(turned.was.hp) }} />
       )}
-      <Hint className="mt-3">
-        {!turned.was.statBlock && `${turned.name}. `}
-        {formStateLine({
-          source: turned.source.name, caster: effect && sourceNameOf(effect, token.id, (id) => creatureNameOf(tokens, id)), self: effect?.sourceTokenId === token.id,
-          timeLeft: turned.permanent || rounds == null ? undefined : `${roundsInWords(rounds)} left`, permanent: turned.permanent, concentration: effect?.concentration,
-        })}
-      </Hint>
+      <div className="mt-3">
+        <FormState form={turned.was.statBlock ? undefined : turned.name} source={turned.source.name}
+          caster={effect && sourceNameOf(effect, token.id, (id) => creatureNameOf(tokens, id))} self={effect?.sourceTokenId === token.id}
+          timeLeft={turned.permanent || rounds == null ? undefined : `${roundsInWords(rounds)} left`} permanent={turned.permanent} concentration={effect?.concentration} />
+      </div>
     </div>
   );
 }

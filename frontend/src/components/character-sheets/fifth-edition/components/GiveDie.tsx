@@ -7,7 +7,9 @@ import CombatantPicture from '@/components/campaign/CombatantPicture';
 import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import { RowGroup, RowText } from '@/components/ui/Row';
+import { Hourglass } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import type { FeatureUses } from '@/utils/featureEntries';
 import type { GiveRefusal } from '@/components/character/useFeaturePools';
 import api from '@/services/api';
@@ -46,7 +48,11 @@ export default function GiveDie({ campaignId, selfId, name, die, uses, icon, onG
   };
   return (
     <Modal icon={icon} open onClose={onClose} closeDisabled={giving} size="md" title={`Give ${name}`}
-      subtitle={die ? [`d${die}${inspiration ? ' for 10 minutes' : ''}`, ...(uses ? [`${uses.max - uses.used} of ${uses.max} uses left`] : [])] : undefined}
+      subtitle={die ? [
+        `d${die}`,
+        ...(inspiration ? [<><Hourglass aria-hidden="true" className={cn('mr-1 inline-block size-4.5', ICON_ON_CAPS_18)} />10 min</>] : []),
+        ...(uses ? [`${uses.max - uses.used} of ${uses.max} uses left`] : []),
+      ] : undefined}
       footer={<Button type="button" variant="soft" className="sm:grow!" onClick={onClose} disabled={giving}>{lost ? 'Close' : 'Cancel'}</Button>}>
       {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem.error}</p>}
       {roster.isLoading && <p className="text-sm text-ink-muted">Loading characters</p>}

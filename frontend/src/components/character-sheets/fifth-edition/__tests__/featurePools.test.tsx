@@ -130,7 +130,7 @@ describe('giving a die', () => {
     expect(row).toBeDisabled();
     expect(row).toHaveTextContent('Holds a d8 from Ysolde');
     expect(row).toHaveClass('row-off');
-    expect(screen.getByRole('dialog')).toHaveTextContent('d6 for 10 minutes');
+    expect(screen.getByRole('dialog')).toHaveTextContent(/d6.*10 min/);
     expect(screen.getByRole('dialog')).toHaveTextContent('2 of 3 uses left');
   });
 
