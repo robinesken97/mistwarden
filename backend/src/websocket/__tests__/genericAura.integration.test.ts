@@ -33,6 +33,7 @@ import { rollInitiative } from '../../services/initiative';
 import { clearState, setState } from '../initiativeState';
 import { endStatesOfUnconscious } from '../../services/unconsciousStates';
 import { stateEffect } from '../../utils/rules/effects/states';
+import { SRD_FEATURES } from '../../utils/rules/effects/srdFeatures';
 import { readEffects, type AuraGrants, type Effect } from '../../utils/rules/effects/model';
 import { getSocketInstance } from '../utils';
 
@@ -390,6 +391,43 @@ describe('at a creature\'s turn, and as it rolls initiative', () => {
     expect((await tokensNow()).find((t) => t.id === foe)!.hp!.current).toBe(7);
     // Its holder in sight, the character's player reads what it was.
     expect(heard.join()).toMatch(/Test Dread: takes \d+ fire damage/);
+  });
+
+  it('with effects on suggest only says the damage a player\'s own aura deals to another\'s creature; the DM\'s own and the SRD\'s act', async () => {
+    const BURN = ring({ turns: [{ at: 'turnStart', damage: 3, type: 'fire' }] }, 'all');
+    const onCleric = async (socket: ClientSocket) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      expect(await call(socket, 'effect.apply', { targets: [{ characterId: clericChar }], effect: BURN, sourceCharacterId: clericChar })).toMatchObject({ ok: true });
+      await eventually(() => rowsOn({ tokenId: near }), (r) => r.length === 1);
+    };
+    const hp = async (id: string) => (await tokensNow()).find((t) => t.id === id)!.hp!.current;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+    try {
+      await onCleric(player);
+      const said = waitForEvent<{ text: string }>(gm, 'effect.hook');
+      await turn(allyTok, near);
+      expect((await said).text).toBe('Warding Ring: takes 3 fire damage (apply it by hand)');
+      expect(await hp(near)).toBe(9);
+      // On a player's character it acts as before.
+      await turn(near, allyTok);
+      expect((await sheetOf(allyChar)).hp.current).toBe(17);
+
+      await onCleric(gm);
+      await turn(allyTok, near);
+      expect(await hp(near)).toBe(6);
+
+      // Holy Nimbus (SRD 5.1), switched on by the paladin's own player.
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson({ ...paladinSheet(20), classes: [{ name: 'Paladin', subclass: 'Oath of Devotion', level: 20 }], features: [{ name: 'Holy Nimbus' }] }) } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...(await tokensNow()), tok(paladin, 3, 3, { characterId: paladinChar, controlledBy: playerId, type: 'player' })]) } });
+      const nimbus = SRD_FEATURES['subclass:oath of devotion:holy nimbus'].effects![0];
+      expect(await call(player, 'effect.apply', { targets: [{ characterId: paladinChar }], effect: stateEffect(nimbus), sourceCharacterId: paladinChar })).toMatchObject({ ok: true });
+      await eventually(() => rowsOn({ tokenId: foe }), (r) => r.length === 1);
+      await turn(allyTok, foe);
+      expect(await hp(foe)).toBeLessThan(7);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    }
   });
 
   it('tells the player nothing of it while the holder is hidden: neither name, reason nor line, only the hit points', async () => {

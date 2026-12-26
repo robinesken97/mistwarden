@@ -10,6 +10,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A row under an attack, and a saved roll, named like a spell with its own symbol show that symbol, not the symbol of its school.
 - An area that affects nobody its caster can see (an empty place, only dead or hidden creatures) ends the target bar with "Nobody you can see is affected." instead of waiting for a result for ever.
 - A spell readied, or with its casting under way, before Wild Shape goes off in the form, and its effect is put on with it.
+- With Effects on Suggest or Manual, a damage aura a player made only says what it would deal to a creature that is no player's. The SRD's auras (Holy Nimbus) and the DM's own act as before.
 
 ## [2.0.0] - 2026-12-27
 
