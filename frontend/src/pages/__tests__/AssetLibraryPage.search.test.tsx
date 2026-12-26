@@ -26,11 +26,11 @@ const cave: Asset = {
   name: 'Cave', description: null, tags: ['underground'], createdAt: '2026-01-01T00:00:00.000Z', canChange: true,
 };
 
-const asked = vi.hoisted(() => ({ params: [] as Array<Record<string, unknown>> }));
+const asked = vi.hoisted(() => ({ params: [] as Array<Record<string, unknown>>, empty: false, kept: false }));
 vi.mock('@/hooks/queries', () => ({
   useAssetsQuery: (params: Record<string, unknown>) => {
     asked.params.push(params);
-    return { data: { assets: [cave], pagination: { page: 1, limit: 24, total: 60, totalPages: 3 } }, isPending: false, isError: false };
+    return { data: { assets: asked.empty ? [] : [cave], pagination: { page: 1, limit: 24, total: 60, totalPages: 3 } }, isPending: false, isError: false, isPlaceholderData: asked.kept };
   },
 }));
 vi.mock('@/components/assets/AssetUploadModal', () => ({ default: () => null }));
@@ -45,6 +45,8 @@ vi.mock('@/services/api', () => {
 
 beforeEach(() => {
   asked.params = [];
+  asked.empty = false;
+  asked.kept = false;
 });
 
 function renderPage() {
@@ -85,4 +87,11 @@ it('says the tags it filters by are the tags on this page, and clears them', () 
   expect(tags).toHaveTextContent('1 tag');
   chooseOption(tags, 'Clear tags');
   expect(tags).toHaveTextContent('Tags');
+});
+
+it.each([[true, 0], [false, 1]])('says nothing is there only for an answer to this question (kept: %s)', (kept, said) => {
+  asked.empty = true;
+  asked.kept = kept;
+  renderPage();
+  expect(screen.queryAllByText(/No assets yet|match your filters/)).toHaveLength(said);
 });

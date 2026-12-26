@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   platformRole: 'USER',
   campaigns: [] as unknown[],
   failing: null as null | 'campaigns' | 'characters' | 'invitations',
+  pending: null as null | 'campaigns' | 'characters' | 'invitations',
   refetch: vi.fn(),
   setQueryData: vi.fn(),
   navigate: vi.fn(),
@@ -20,7 +21,7 @@ const state = vi.hoisted(() => ({
 
 const query = (name: 'campaigns' | 'characters' | 'invitations', data: unknown[]) => ({
   data: state.failing === name ? undefined : data,
-  isPending: false,
+  isPending: state.pending === name,
   error: state.failing === name ? new Error('boom') : null,
   refetch: state.refetch,
 });
@@ -55,6 +56,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   state.platformRole = 'USER';
   state.failing = null;
+  state.pending = null;
   state.campaigns = [campaign('mine', 'My Harbour', 'me', CampaignRole.GM), campaign('theirs', 'Their Winter', 'them', CampaignRole.PLAYER)];
 });
 
@@ -122,6 +124,20 @@ describe('a new account', () => {
     press('Create campaign');
     expect(screen.getByText('Create window')).toBeTruthy();
     expect(screen.getByText('No characters yet.')).toBeTruthy();
+  });
+});
+
+describe('the loading marker (the frame holds the board back for it)', () => {
+  it.each(['campaigns', 'characters'] as const)('stands while the %s load', (name) => {
+    state.pending = name;
+    const { container } = render(<DashboardPage />);
+    expect(container.querySelector('[data-page-loading]')).toBeTruthy();
+  });
+
+  it('does not wait for the invitations', () => {
+    state.pending = 'invitations';
+    const { container } = render(<DashboardPage />);
+    expect(container.querySelector('[data-page-loading]')).toBeNull();
   });
 });
 
