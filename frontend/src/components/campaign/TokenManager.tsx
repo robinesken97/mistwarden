@@ -20,6 +20,8 @@ import {
   Plus,
   Upload,
   Check,
+  Heart,
+  Zap,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
@@ -518,7 +520,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
 
           {/* Token Name */}
           <Block className="mb-u24">
-            <FieldLabel>Token Name</FieldLabel>
+            <FieldLabel>Token name</FieldLabel>
             <input
               type="text"
               value={tokenName}
@@ -533,7 +535,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
             <ChoiceSegments
               label="Display mode"
               value={displayMode}
-              options={[['pog', 'Pog'], ['top-down', 'Top-Down'], ['full-art', 'Full Art']]}
+              options={[['pog', 'Pog'], ['top-down', 'Top-down'], ['full-art', 'Full art']]}
               onChange={setDisplayMode}
             />
             <p className="text-xs text-stone-gray mt-u4">
@@ -563,17 +565,17 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
 
               {/* HP and initiative, side by side */}
               <Block className="mb-u24">
-                <div className="field-row grid grid-cols-2 gap-x-2">
+                <div className="field-row grid grid-cols-2 items-end gap-x-2">
                   <label className="flex flex-col gap-3">
-                    <span className="field-label text-sm">HP max</span>
-                    <input type="number" min={0} aria-label="HP max" value={hpMax} onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))} className={NUMBER_BOX} />
+                    <span className="field-label text-sm"><Heart className="size-3.5 shrink-0" aria-hidden="true" /><span>Max HP</span></span>
+                    <input type="number" min={0} aria-label="Max HP" value={hpMax} onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))} className={NUMBER_BOX} />
                   </label>
                   <label className="flex flex-col gap-3">
-                    <span className="field-label text-sm"><span>Initiative <span className="font-normal text-ink-muted">(optional)</span></span></span>
+                    <span className="field-label text-sm"><Zap className="size-3.5 shrink-0" aria-hidden="true" /><span>Initiative <span className="font-normal text-ink-muted">(optional)</span></span></span>
                     <input type="number" aria-label="Initiative" value={initiative} onChange={(e) => setInitiative(e.target.value)} className={NUMBER_BOX} />
                   </label>
                 </div>
-                <p className="mt-3 text-center text-sm text-ink-muted">HP max 0 means no HP bar.</p>
+                <p className="mt-3 text-center text-sm text-ink-muted">Max HP 0 means no HP bar.</p>
                 {hpMax > 0 && (
                   <SettingsRow bare className="mt-u8" label="Show HP bar to players" hint="The bar under the token, for everyone.">
                     <OnOff label="Show HP bar to players" checked={showHpBar} onChange={setShowHpBar} />
@@ -583,7 +585,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
 
               {/* GM Notes */}
               <Block className="mb-u24">
-                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
+                <FieldLabel>DM notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
@@ -640,7 +642,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
             <>
               {/* GM Notes */}
               <Block className="mb-u24">
-                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
+                <FieldLabel>DM notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
@@ -716,9 +718,9 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           <BlockHeader tone="sub" count={tokens.length > 0 ? tokens.length : undefined}>Tokens on Map</BlockHeader>
 
           {!viewedMap ? (
-            <p className="text-sm text-stone-gray italic">No map loaded.</p>
+            <p className="text-sm text-stone-gray">No map loaded.</p>
           ) : tokens.length === 0 ? (
-            <p className="text-sm text-stone-gray italic">
+            <p className="text-sm text-stone-gray">
               No tokens on this map yet. Add one with New token.
             </p>
           ) : (

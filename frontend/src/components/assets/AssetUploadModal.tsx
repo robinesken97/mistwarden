@@ -500,7 +500,7 @@ export default function AssetUploadModal({
             <span className="text-ink-muted">
               {selectedFile
                 ? formatFileSize(selectedFile.size, { largest: 'MB' })
-                : `or click to browse, max ${formatUploadLimit(getUploadLimit(serverConfig, assetType))}`}
+                : `or click to browse, max ${formatUploadLimit(getUploadLimit(serverConfig, assetType))}.`}
             </span>
           </span>
         </button>

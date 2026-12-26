@@ -39,14 +39,14 @@ export interface AssetPickerProps {
    * library (AssetUploadModal's campaignOption). Not with campaignId.
    */
   campaignOption?: string;
-  /** Whether the Upload New button is offered. */
+  /** Whether the Upload button is offered. */
   allowUpload?: boolean;
   searchPlaceholder?: string;
   emptyMessage?: string;
   columns?: 3 | 4 | 5;
   /**
    * The scene windows' look (sketch bibliothek/7b-scenes-forms): the picture itself in a 3:2
-   * box over one button. The grid, Upload New and Clear open under it, across the whole row
+   * box over one button. The grid, Upload and Clear open under it, across the whole row
    * of a `sm:grid-cols-3` parent.
    */
   tile?: boolean;
@@ -113,7 +113,7 @@ export default function AssetPicker({
           <Block>
             {tile && (allowUpload || selectedAssetId) && (
               <div className="grid grid-flow-col auto-cols-fr gap-2">
-                {allowUpload && <Button type="button" onClick={() => setUploadModalOpen(true)} variant="soft" icon={Upload} className="px-2!">Upload New</Button>}
+                {allowUpload && <Button type="button" onClick={() => setUploadModalOpen(true)} variant="soft" icon={Upload} className="px-2!">Upload</Button>}
                 {selectedAssetId && <Button type="button" onClick={() => onSelect(null)} variant="soft" className="px-2! text-danger-ink!">Clear</Button>}
               </div>
             )}
@@ -196,11 +196,11 @@ export default function AssetPicker({
       <div className="grid grid-flow-col auto-cols-fr gap-2">
         {allowUpload && (
           <Button type="button" onClick={() => setUploadModalOpen(true)} variant="secondary" icon={Upload} className="px-2! whitespace-nowrap">
-            Upload New
+            Upload
           </Button>
         )}
         <Button type="button" onClick={() => setExpanded((v) => !v)} variant="secondary" className="px-2! whitespace-nowrap">
-          {expanded ? 'Hide' : 'Browse Assets'}
+          {expanded ? 'Hide' : 'Browse assets'}
         </Button>
       </div>
 

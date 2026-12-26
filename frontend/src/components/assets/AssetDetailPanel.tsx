@@ -311,14 +311,14 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
 
           <RowGroup title="Details">
             <Fact label="File size" value={formatFileSize(currentAsset.fileSize, { largest: 'MB' })} />
-            <Fact label="MIME type" value={currentAsset.mimeType} />
+            <Fact label="File type" value={currentAsset.mimeType} />
             <Fact label="Original filename" value={currentAsset.originalName} />
             <Fact label="Uploaded by" value={user?.id === currentAsset.uploadedById ? 'You' : 'Another user'} />
             <Fact label="Uploaded on" value={dayText(currentAsset.createdAt, new Date(), true)} />
           </RowGroup>
 
           <RowGroup title="Technical details">
-            <CodeFact label="Asset ID" value={currentAsset.id} />
+            <CodeFact label="File ID" value={currentAsset.id} />
             <CodeFact label="Filename" value={currentAsset.filename} />
             {currentAsset.campaignId && <CodeFact label="Campaign ID" value={currentAsset.campaignId} />}
           </RowGroup>

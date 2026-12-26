@@ -44,12 +44,12 @@ it('keeps naming the chosen asset after a search that leaves it out', async () =
   }));
   let chosen: string | null = null;
   const { rerender } = render(<AssetPicker label="Map picture" type={AssetType.MAP} selectedAssetId={chosen} onSelect={(a) => { chosen = a?.id ?? null; }} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Browse Assets' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Browse assets' }));
   fireEvent.click(await screen.findByTitle('Cavern'));
   rerender(<AssetPicker label="Map picture" type={AssetType.MAP} selectedAssetId={chosen} onSelect={(a) => { chosen = a?.id ?? null; }} />);
   expect(screen.getByText('Cavern')).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Browse Assets' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Browse assets' }));
   await userEvent.type(screen.getByPlaceholderText('Search assets'), 'des');
   // The grid now shows the search's results, which leave Cavern out.
   await waitFor(() => expect(screen.queryByTitle('Cavern')).not.toBeInTheDocument());
@@ -58,7 +58,7 @@ it('keeps naming the chosen asset after a search that leaves it out', async () =
   expect(screen.getByText('Cavern')).toBeInTheDocument();
 });
 
-it('as a tile shows the thumbnail, and keeps Upload New and Clear behind Change', () => {
+it('as a tile shows the thumbnail, and keeps Upload and Clear behind Change', () => {
   listAssets.mockResolvedValue({ assets: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 0 } });
   const onSelect = vi.fn();
   render(<AssetPicker tile label="Map image" type={AssetType.MAP} selectedAssetId="m1" onSelect={onSelect} />);
@@ -66,7 +66,7 @@ it('as a tile shows the thumbnail, and keeps Upload New and Clear behind Change'
   expect(screen.getByRole('img')).toHaveAttribute('src', '/api/assets/maps/m1/thumbnail');
   expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Change: Map image' }));
-  expect(screen.getByRole('button', { name: 'Upload New' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Upload' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
   expect(onSelect).toHaveBeenCalledWith(null);
 });

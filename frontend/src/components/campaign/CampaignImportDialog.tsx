@@ -262,7 +262,7 @@ export default function CampaignImportDialog({
                 <Block className="items-center">
                   <Upload className="w-10 h-10 text-ink-muted" aria-hidden="true" />
                   <p className="text-sm font-semibold text-ink">Drop a .mistwarden file here</p>
-                  <Hint>or click to browse</Hint>
+                  <Hint>or click to browse.</Hint>
                 </Block>
               )}
             </div>
