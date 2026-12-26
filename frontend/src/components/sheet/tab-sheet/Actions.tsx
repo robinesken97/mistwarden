@@ -7,6 +7,7 @@
  */
 
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { reachFt } from '@/components/campaign/map/grapples';
 import { useState, type FC, type ReactNode } from 'react';
 import { Ellipsis, Hourglass } from 'lucide-react';
 import { RowGroup } from '@/components/ui/Row';
@@ -170,10 +171,25 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
     if (key === 'help') return help();
     if (marksOnly && (key === 'grapple' || key === 'shove')) return void socket.setEconomy({ tokenId, patch: { action: true } }).then(said);
     if (key === 'grapple' || key === 'shove') {
-      if (!target?.tokenId || target.tokenId === tokenId) { showToast('Select the creature on the map first.', 'info'); return; }
+      // The creature is chosen on the map as an attack's is; with another map shown it is the one selected.
+      const onMap = campaign?.viewedMap?.id === combatant.mapId;
+      if (!onMap && (!target?.tokenId || target.tokenId === tokenId)) { showToast('Select the creature on the map first.', 'info'); return; }
       if (key === 'shove' && !extra.shove) { setAsking(asking === 'shove' ? null : 'shove'); return; }
       setAsking(null);
-      void socket.startContest({ tokenId, targetTokenId: target.tokenId, mapId: combatant.mapId, kind: key, ...(extra.shove && { shove: extra.shove }) }).then(said);
+      const contest = (targetTokenId: string) => socket.startContest({ tokenId, targetTokenId, mapId: combatant.mapId, kind: key, ...(extra.shove && { shove: extra.shove }) });
+      if (!onMap) return void contest(target!.tokenId!).then(said);
+      const own = useGameStore.getState().tokens[tokenId];
+      chooseTargets({
+        mapId: combatant.mapId, actorTokenId: tokenId, secret: false, need: { kind: 'one' }, self: false, without: null,
+        source: { key: `${key}:${tokenId}`, name: key === 'grapple' ? 'Grapple' : 'Shove', symbol: <ActionIcon name={key} size={20} />, sheet: characterId || tokenId },
+        reachFt: { near: own ? reachFt(own) : 5 },
+        send: async ([chosen]) => {
+          const answer = await contest(chosen);
+          if (!answer.ok) return { ok: false, error: answer.error ?? 'The server refused it' };
+          said(answer);
+          return { ok: true, eventIds: [] };
+        },
+      });
       return;
     }
     if (key === 'ready' && !extra.trigger) { setAsking(asking === 'ready' ? null : 'ready'); return; }
