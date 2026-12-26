@@ -18,6 +18,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { saveRoller } from '../../services/effectClock';
 import { emitCharacterUpdated } from '../utils';
+import * as shared from '../shared';
 import { clearState, getState, setState, type CombatState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
 
 jest.setTimeout(15000);
@@ -82,6 +83,8 @@ const water = (extra: Record<string, unknown> = {}) => prisma.mapArea.create({ d
 } as never });
 
 beforeAll(async () => {
+  // These cases cast faster than one person can: the flood ceiling refused some on a quick run.
+  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   const users = await Promise.all(['gm', 'p'].map((name) => createTestUser({ email: `rare-${name}-${runId}@test.mistwarden.local`, displayName: `Rare ${name}` })));
   [gmId, playerId] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Rare ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
