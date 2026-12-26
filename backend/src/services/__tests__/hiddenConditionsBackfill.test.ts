@@ -11,6 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import { Client } from 'pg';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
+import { prisma as servicePrisma } from '../../config/database';
 import { toJson } from '../../utils/prisma-json';
 import { markConditionsHiddenBefore } from '../effectConditions';
 
@@ -78,4 +79,18 @@ it('marks the conditions of each once, on a sheet and on a token, and covers not
   await prisma.character.update({ where: { id: characterId }, data: { data: toJson(rest) } });
   await markConditionsHiddenBefore([campaignId]);
   expect(await sheet()).not.toHaveProperty('hiddenConditions');
+});
+
+it('keeps one that could not be marked for the next start, and goes on with the others', async () => {
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await effect(null, 'restrained', { hidden: true, conditionsDue: true });
+  await effect('open', 'poisoned', { hidden: true, conditionsDue: true });
+  const due = () => prisma.activeEffect.count({ where: { campaignId, conditionsDue: true } });
+  const failing = jest.spyOn(servicePrisma, '$transaction').mockRejectedValueOnce(new Error('no connection'));
+  await markConditionsHiddenBefore([campaignId]);
+  failing.mockRestore();
+  expect(await due()).toBe(1);
+  await markConditionsHiddenBefore([campaignId]);
+  expect(await due()).toBe(0);
+  expect([(await sheet()).hiddenConditions, (await tokens()).open]).toEqual([['restrained'], ['Poisoned']]);
 });

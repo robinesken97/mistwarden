@@ -4448,7 +4448,7 @@ describe('a disease the DM shows, on a creature the players are sent', () => {
  * concentration ends and that she cannot act, never why. The others hear nothing of either.
  */
 describe('an NPC sheet at 0 hit points, and a caster held by a hidden effect', () => {
-  const SECRET_FORMS: Forms = { effect: /Umbral Grip/, reason: /Paralyzed: / };
+  const SECRET_FORMS: Forms = { effect: /Umbral Grip/, reason: /Paralyzed: /, rule: /incapacitated/i };
   const bound = {} as Record<Who, Array<[string, unknown]>>;
   let refused: Reply;
   let before: { automation: Prisma.InputJsonValue; tokens: Prisma.InputJsonValue; npc: Prisma.InputJsonValue; wizard: Prisma.InputJsonValue };
@@ -4491,8 +4491,8 @@ describe('an NPC sheet at 0 hit points, and a caster held by a hidden effect', (
     expect(found(JSON.stringify(bound.gm), SECRET_FORMS)).toEqual(every(SECRET_FORMS));
   });
 
-  it('tells the caster\'s player the rule alone', () => {
-    expect(hooks('alice').map((h) => h.text)).toEqual(["Concentration: an incapacitated creature can't concentrate. End Bless on the sheet."]);
+  it('tells the caster\'s player that it is over, and nothing of why', () => {
+    expect(hooks('alice')).toEqual([{ text: 'Concentration: is over. End Bless on the sheet.', characterId: wizardId }]);
     expect(refused).toEqual({ ok: false, error: 'It cannot act now' });
     expect(found(JSON.stringify(bound.alice), SECRET_FORMS)).toEqual([]);
   });
