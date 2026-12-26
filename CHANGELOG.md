@@ -61,10 +61,13 @@ Going back means restoring the backup, not only checking out the older code: an 
 - The item library's "+" button imports the SRD weapons, armor and magic items (**Import SRD items**, **Update SRD items**), for administrators. Before, only a new server got them, by itself after the setup wizard.
 
 ### Fixed (spells at the table)
+- A turn line from a spell such as Web or Entangle no longer names the spell twice ("Web: Web: ...").
+- The result of a concentration save goes once the character concentrates on something new, so its **End concentration** button can no longer end the later spell.
 - The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.
 - A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
 - In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
 - Spiritual Weapon is no longer offered for an Opportunity Attack.
+- The card for a creature that crossed a Web or Grease says that **Resolve** rolls its save, instead of saying the trigger has no dice.
 
 ### Fixed (before the update)
 
@@ -120,6 +123,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 ### Fixed (character builder)
 - Starting equipment that names several things (**Shield and a holy symbol**) is written as one row for each, without the note **(if proficient)**, so the armor, shield and weapons in it count.
 - A druid's **Wooden shield** is read as a shield and counts in the Armor Class.
+- A new character's Domain Spells and Oath Spells are linked to the Spell Library, so **Bless** holds concentration like a picked spell.
 
 ### Fixed (turns, the sheet, level-up, print and darkness)
 - A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.

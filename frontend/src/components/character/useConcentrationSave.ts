@@ -65,7 +65,11 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   /** Without a joined table: rolls the save in the page's own log and saves the sheet (no `roll` where nothing can roll), or takes it off. */
   local?: { roll?: (save: { dc: number }, spell: string) => Promise<{ total: number; passed: boolean } | null>; dismiss: () => void };
 }): ConcentrationSave {
-  const [result, setResult] = useState<ConcentrationCheck | null>(null);
+  // `of`: when the concentration it was about started, so it goes once another one is held (its End would end that one).
+  const [result, setResult] = useState<(ConcentrationCheck & { of?: string }) | null>(null);
+  const startedAt = concentration?.startedAt;
+  const lastStarted = useRef(startedAt);
+  useEffect(() => { if (startedAt) lastStarted.current = startedAt; }, [startedAt]);
   useSharedClose(`concentration:${characterId}`, () => setResult(null));
   const owed = concentration?.pendingSaves?.[0] ?? null;
   const spell = concentration?.spell ?? '';
@@ -76,7 +80,7 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
     if (!socket) return;
     const said = (event: ConcentrationResultEvent) => {
       if (event.characterId !== characterId) return;
-      setResult({ dc: event.dc, damage: event.damage, spell: event.spell, result: { total: event.total, passed: event.passed } });
+      setResult({ dc: event.dc, damage: event.damage, spell: event.spell, result: { total: event.total, passed: event.passed }, of: lastStarted.current });
     };
     socket.on('concentration.result', said);
     return () => { socket.off('concentration.result', said); };
@@ -86,7 +90,7 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   const roll = table
     ? () => { setResult(null); ask(); }
     : local?.roll && mayRoll && owed && dc !== undefined // without its DC only the server can judge it
-      ? () => { void local.roll!({ dc }, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled }); }); }
+      ? () => { void local.roll!({ dc }, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled, of: startedAt }); }); }
       : undefined;
 
   // Auto: the owner's page rolls it as soon as it shows it, once for each save owed, also when the table comes or goes meanwhile: the
@@ -106,7 +110,7 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   }, [owedKey, concentration, table, mode, ownsCharacter]);
 
   return {
-    check: owed ? { ...owed, spell } : result,
+    check: owed ? { ...owed, spell } : result && (!startedAt || !result.of || result.of === startedAt) ? result : null,
     roll: owed ? roll : undefined,
     dismiss: () => {
       if (!owed) { closeEverywhere(`concentration:${characterId}`); return; }

@@ -65,7 +65,7 @@ export interface TriggerCardState {
 
 /** Whether resolving it does anything the card can show: deal, attack, drop, or give a condition. */
 const acts = (fired: TriggerFiredEvent): boolean => !fired.storedSpell && (fired.tokenId !== null || fired.attack?.targets === 'random')
-  && !!(fired.dice || (fired.crossingTurn === undefined && (fired.extra || fired.attack || fired.fallFt || fired.conditionAlways || fired.condition)));
+  && !!(fired.dice || fired.condition || (fired.crossingTurn === undefined && (fired.extra || fired.attack || fired.fallFt || fired.conditionAlways)));
 
 // ── What a resolved card can still apply ──
 

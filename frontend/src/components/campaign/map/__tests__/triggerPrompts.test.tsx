@@ -255,4 +255,11 @@ describe('a fired trap with attacks, two kinds of damage or a condition', () => 
     resolve({ ...darts, mode: 'manual' });
     expect(screen.getByRole('region', { name: 'Trigger Dart Trap, resolved' })).toHaveTextContent('Roll 3 attacks at +8, and the damage of each hit.');
   });
+
+  it('a crossing of a zone with a save and no dice (Web) is rolled by Resolve, and says so', () => {
+    send('trigger.fired', { ...fired, id: 'z', tokenName: 'Brann', name: 'Web', onceOnly: false, hidden: false, dice: null, damageType: null, save: { ability: 'dex', dc: 13 }, condition: 'restrained', crossingTurn: 'turn-1' });
+    const card = screen.getByRole('region', { name: 'Crossed Web' });
+    expect(card).toHaveTextContent('Brann\'s save');
+    expect(card).not.toHaveTextContent('The trigger has no dice.');
+  });
 });

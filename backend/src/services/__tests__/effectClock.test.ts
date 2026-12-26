@@ -196,6 +196,14 @@ describe('turn hooks', () => {
     expect((await second).text).toMatch(/^Poisoned Wound: takes \d poison damage \(apply it by hand\)$/);
   });
 
+  it('a prompt that already starts with the effect\'s name is not named twice', async () => {
+    await call(gm, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('Web', { hooks: [hook('turnStart', { prompt: 'Web: break free' })] }) });
+    const told = waitForEvent<{ text: string }>(gm, 'effect.hook');
+    await start();
+    await next(); // the goblin
+    expect((await told).text).toBe('Web: break free');
+  });
+
   it('a rolled save tells the owner its result, and the DC only with the target numbers on', async () => {
     try {
       for (const numbers of [false, true]) {
