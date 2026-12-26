@@ -9,6 +9,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import Markdown from '@/components/common/Markdown';
 import { levelCut, wordStart } from '@/utils/printSpells';
+import { atFullSize } from './PrintSymbol';
 import type { RuleFigures } from '@/utils/ruleTerms';
 
 /** Up to as many lines a text stays over the whole width. */
@@ -109,10 +110,12 @@ export function Flow({ text, lead, always = false, terms, figures }: { text: str
   const again = () => {
     const src = root.current?.firstElementChild?.firstElementChild as HTMLElement | undefined;
     if (!src) return;
-    const now = `${src.offsetWidth} ${src.offsetHeight} ${root.current!.dataset.always} ${src.innerHTML}`;
-    if (now === laid.current) return;
-    laid.current = now;
-    lay(root.current!);
+    atFullSize(src, () => {
+      const now = `${src.offsetWidth} ${src.offsetHeight} ${root.current!.dataset.always} ${src.innerHTML}`;
+      if (now === laid.current) return;
+      laid.current = now;
+      lay(root.current!);
+    });
   };
   useLayoutEffect(again);
   useEffect(() => {
