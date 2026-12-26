@@ -208,6 +208,19 @@ describe('a forgotten session', () => {
       expect((await sessionRow(id)).notes).toBe('The bridge fell. They swam.');
     });
 
+    it.each([
+      ['emptied', { notes: '' }, null],
+      ['left blank', { notes: ' \n ' }, null],
+      ['not sent', {}, 'The bridge fell.'],
+    ])('takes the recap as the end sends it: %s', async (_how, body, kept) => {
+      const id = await endOne();
+      expect((await reopen(id)).status).toBe(200);
+
+      expect((await gm.put(sessions(`/${id}/end`)).send(body)).status).toBe(200);
+
+      expect((await sessionRow(id)).notes).toBe(kept);
+    });
+
     it('leaves the gap before the reopening out of the length', async () => {
       const id = await start();
       const startedAt = new Date(Date.now() - 8 * 24 * HOUR);

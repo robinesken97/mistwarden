@@ -7905,8 +7905,8 @@ paths:
                   description: >-
                     The session recap, at most 2000 characters, stored
                     trimmed; it replaces the notes the session has (a reopened one
-                    has some already). Empty, blank, null or missing leaves the existing
-                    notes alone. Editing them afterwards uses
+                    has some already); empty or blank clears them. Null or missing leaves
+                    the existing notes alone. Editing them afterwards uses
                     `PUT .../sessions/{sessionId}/notes`, with the same limit.
       responses:
         '200':

@@ -383,7 +383,7 @@ The DM's steps of a play session; each tells the table with a `session.*` event.
 
 - `POST /api/campaigns/:campaignId/sessions` starts one; `400` while one is running or paused.
 - `PUT /api/campaigns/:campaignId/sessions/:sessionId/pause` and `PUT /api/campaigns/:campaignId/resume` pause and resume it.
-- `PUT /api/campaigns/:campaignId/sessions/:sessionId/end` ends it. Body: `saveState` (default `true`) and `notes` (up to 2000 characters; they replace the notes a reopened session already has).
+- `PUT /api/campaigns/:campaignId/sessions/:sessionId/end` ends it. Body: `saveState` (default `true`) and `notes` (up to 2000 characters; they replace the notes a reopened session already has, an empty string clears them, and leaving the field out keeps them).
 - `POST /api/campaigns/:campaignId/sessions/:sessionId/reopen` opens the last ended session again, running, and tells the table with `session.resumed`. The time it was closed is added to its `closedMs`, which a session's length leaves out (`endedAt` − `startedAt` − `closedMs`). `400` while a session is open or once a newer one was started.
 
 A session with no activity for the campaign's `endSessionAfterHours` is ended by the server itself (`session.ended`), with the last activity as its end time.

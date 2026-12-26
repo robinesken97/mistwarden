@@ -11,7 +11,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { CampaignStatus } from '@/types';
+import { CampaignStatus, type OpenSession } from '@/types';
 
 const startSession = vi.fn();
 const resumeSession = vi.fn();
@@ -22,7 +22,7 @@ const listSessions = vi.fn();
 const reopenSession = vi.fn();
 const updateCampaign = vi.fn();
 const refreshCampaign = vi.fn();
-let context: { status: CampaignStatus; activeSession: { id: string; sessionNumber: number; startedAt: string } | null };
+let context: { status: CampaignStatus; activeSession: OpenSession | null };
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
@@ -174,5 +174,23 @@ describe('reopening and the forgotten session', () => {
 
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('campaign-1', { endSessionAfterHours: 48 }));
     await waitFor(() => expect(refreshCampaign).toHaveBeenCalled());
+  });
+
+  it('leaves the time a reopened session was closed out of its timer', () => {
+    const week = 7 * 24 * 3_600_000;
+    context = { status: CampaignStatus.ACTIVE, activeSession: { ...open, startedAt: new Date(Date.now() - week).toISOString(), closedMs: week - 95 * 60_000 } };
+    render(<SessionControls />);
+    expect(screen.getByText('1:35:00')).toBeInTheDocument();
+  });
+
+  it('sends an emptied recap as empty, so that it is cleared', async () => {
+    context = { status: CampaignStatus.ACTIVE, activeSession: { ...open, notes: 'The ford held.' } };
+    endSession.mockResolvedValue({});
+    render(<SessionControls />);
+    fireEvent.click(button('End session')!);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/Session notes/), { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'End session' }));
+    await waitFor(() => expect(endSession).toHaveBeenCalledWith('campaign-1', 'session-3', true, ''));
   });
 });

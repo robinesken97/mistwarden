@@ -187,7 +187,7 @@ export default function SessionControls() {
     setIsLoading(true);
     setError('');
     try {
-      await api.endSession(campaign.id, activeSession.id, saveState, notes || undefined);
+      await api.endSession(campaign.id, activeSession.id, saveState, notes);
       updateCampaignStatus(CampaignStatus.INACTIVE);
       setActiveSession(null);
       setIsEndModalOpen(false);

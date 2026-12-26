@@ -2881,7 +2881,7 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
       });
     }
     const saveState = parsed.data.saveState ?? true;
-    const notes = parsed.data.notes?.trim();
+    const { notes } = parsed.data;
 
     const outcome = await withSessionsHeld(campaignId, async (tx, campaign) => {
       const session = await tx.session.findFirst({ where: { id: sessionId, campaignId } });
@@ -2894,7 +2894,8 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
         endedAt: new Date(),
         ...(savedState !== undefined ? { savedState } : {}),
         // For a reopened session the dialog starts with the old ones, so these replace them.
-        ...(notes ? { notes } : {}),
+        // Emptied clears them; a client that sends none keeps them.
+        ...(notes != null ? { notes: notes.trim() || null } : {}),
       });
       return { session };
     });
