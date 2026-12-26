@@ -13,9 +13,7 @@ import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import ActionIcon from '@/components/ui/ActionIcon';
-import StateIcon from '@/components/ui/StateIcon';
-import { effectState } from '@/utils/tokenStates';
-import { escapeWords, useEscape } from '@/components/character/useEscape';
+import { escapeWords, holdSymbol, useEscape } from '@/components/character/useEscape';
 import MoveButton from '@/components/character/MoveButton';
 import { useBonusMoves } from '@/components/character/useBonusMoves';
 import type { ActionIconName } from '@/components/campaign/map/actionIconData';
@@ -218,7 +216,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
       <div className="grid grid-cols-2 gap-2">
         {effects.filter(escape.can).map((view) => (
           <div key={view.id} className="col-span-2" data-turn-action="escape">
-            <Button variant="soft" disabled={actionGone || escape.pending} onClick={() => escape.escape(view)} className={BUTTON}>{face(<StateIcon name={effectState(view).icon} size={20} />, escapeWords(view), dim)}</Button>
+            <Button variant="soft" disabled={actionGone || escape.pending} onClick={() => escape.escape(view)} className={BUTTON}>{face(holdSymbol(view), escapeWords(view), dim)}</Button>
           </div>
         ))}
         {FRONT.map((key) => {
