@@ -97,6 +97,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 ### Fixed (character builder)
 - Starting equipment that names several things (**Shield and a holy symbol**) is written as one row for each, without the note **(if proficient)**, so the armor, shield and weapons in it count.
 - A druid's **Wooden shield** is read as a shield and counts in the Armor Class.
+- A new character's Domain Spells and Oath Spells are linked to the Spell Library, so **Bless** holds concentration like a picked spell.
 
 ### Fixed (turns, the sheet, level-up, print and darkness)
 - A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.

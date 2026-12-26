@@ -34,7 +34,7 @@ import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
 import { applyGrants, classToolSource, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { ASI_FEATURE, addSpells, learnOffers, offerFromList, offersOf, rowSpellAbility, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
+import { ASI_FEATURE, addSpells, learnOffers, offerFromList, offersOf, rowSpellAbility, type AlwaysSpellSource, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
@@ -397,6 +397,8 @@ export interface BuildContext {
   mappings?: MappingRow[];
   /** The names of the campaign's items (the instance's without a campaign), which counted starting gear is named by. */
   items?: readonly string[];
+  /** The campaign's spells, which a domain's or oath's rows take their level, concentration and link from. */
+  spellLibrary?: AlwaysSpellSource[];
 }
 
 /** A line's picked weapons are kept under its place and the option's words, so another option starts empty. */
@@ -606,6 +608,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
         ...(ctx.optionalFeaturesOn && state.optionalFeatures?.length ? { optionalFeaturesOn: true, optionalFeatures: state.optionalFeatures } : {}),
         ...(ctx.edition ? { edition: ctx.edition } : {}),
         ...(ctx.mappings ? { mappings: ctx.mappings } : {}),
+        ...(ctx.spellLibrary ? { spellLibrary: ctx.spellLibrary } : {}),
       };
       for (const offer of learnOffers(sheet, { ...choices, feat: undefined })) {
         const ofSubclass = ctx.subclass?.progression.features.some((f) => f.name === offer.feature);
