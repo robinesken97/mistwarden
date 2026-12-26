@@ -39,7 +39,7 @@ const OPENS: Record<string, string[]> = {
 const SETUP = QUERY.get('setup');
 const QR = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h1v2H6z"/></svg>')}`;
 const SAMPLE = {
-  qrCodeUrl: QR, secret: 'SAMPLE SAMPLE SAMPLE SAMPLE',
+  qrCodeUrl: QR, secret: 'SAMPLESAMPLESAMPLESAMPLE',
   backupCodes: Array.from({ length: 10 }, (_, i) => `SAMPLE-${String(i).padStart(2, '0')}`),
 };
 

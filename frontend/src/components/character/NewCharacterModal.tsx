@@ -407,10 +407,7 @@ export default function NewCharacterModal({
                 Creating.
               </>
             ) : (
-              <>
-                <User className="w-4 h-4 inline-block mr-2" />
-                Create character
-              </>
+              'Create character'
             )}
           </Button>
         </>
