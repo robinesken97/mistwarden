@@ -219,8 +219,9 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   if ('save' in a) return saveHook(io, campaignId, row, effect, a, character?.data, tellIt);
   const healing = 'heal' in a;
   const amount = amountOf(healing ? a.heal : a.damage, character?.data);
-  // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it. An item's own effect is no weapon's hit (Fiendish Resilience).
-  const traits = { magical: await sourceIsMagical(campaignId, effect.source), ...(effect.source.kind === 'spell' && { spell: true }), ...((effect.source.kind === 'area' || effect.source.kind === 'item') && { attack: false }) };
+  // A spell's or a magic item's damage is magical: a "nonmagical attacks" defense does not hold against it. A magic item's own effect is no weapon's hit (Fiendish Resilience).
+  const magical = await sourceIsMagical(campaignId, effect.source);
+  const traits = { magical, ...(effect.source.kind === 'spell' && { spell: true }), ...((effect.source.kind === 'area' || (effect.source.kind === 'item' && magical)) && { attack: false }) };
   // An aura's damage is its holder's: a kill is theirs, as a zone's is (services/areaZones.ts).
   const by = row.sourceCharacterId ?? await auraHolderCharacter(campaignId, effect);
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
@@ -346,7 +347,7 @@ async function atZeroHp(campaignId: string, who: { characterId: string | null; t
 type SaveAction = Extract<HookAction, { save: unknown }>;
 
 /** The DC of a save hook: a formula read off the target's sheet, as before, or the source's save DC for the effect's spell where its sheet gives one; null where nothing does. */
-async function saveDc(campaignId: string, row: HookRow, effect: Effect, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
+export async function saveDc(campaignId: string, row: Pick<HookRow, 'sourceCharacterId'>, effect: Effect, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
   if (dc !== 'sourceSpellDC') return formulaValue(dc, targetSheet);
   const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true, gameSystem: true } }) : null;
   if (source?.gameSystem !== 'FIFTH_EDITION') return null;
