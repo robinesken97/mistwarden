@@ -280,6 +280,25 @@ describe('a spell cast with Ready', () => {
     expect(await slotsUsed(3)).toBe(1);
   });
 
+  it('goes off in a Wild Shape taken since, its effect with it; a new cast in the form stays refused', async () => {
+    await start();
+    await ready({ name: 'Rare Burst', slotLevel: 3 });
+    await next();
+    await letGo();
+    await setSheet({ hp: { current: 30, maximum: 30, temporary: 0, form: { creatureId: 'wolf', name: 'Wolf', current: 11, maximum: 11, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', looks: [] } } });
+    const request = { kind: 'save', actorTokenId: 'mira', mapId, targetTokenIds: ['ghoul'], spell: { name: 'Rare Burst', slotLevel: 3 }, ability: 'dex', damage: { expression: '8d6' } };
+    const cast = await call(player, 'combat.request', request) as Answer & { eventId?: string };
+    expect(cast.error).toBeUndefined();
+    expect((await call(player, 'combat.request', request)).error).toBe('A creature in a form cannot cast spells');
+    const put = (more: Record<string, unknown> = {}) => call(player, 'effect.apply', { targets: [{ characterId: charId }], sourceCharacterId: charId, effect: { name: 'Rare Burst', source: { kind: 'spell', name: 'Rare Burst' }, modifiers: [], duration: { rounds: 10 } }, ...more });
+    expect((await put()).error).toBe('A creature in a form cannot cast spells');
+    // A cast of the spell from before this one is not named again.
+    const { data } = await prisma.combatEvent.findUniqueOrThrow({ where: { id: cast.eventId } });
+    const older = await prisma.combatEvent.create({ data: { campaignId, data: data as object, createdAt: new Date(Date.now() - 60_000) } });
+    expect((await put({ castEventId: older.id })).error).toBe('A creature in a form cannot cast spells');
+    expect((await put({ castEventId: cast.eventId })).error).toBeUndefined();
+  });
+
   it('is lost with its slot where the next turn starts first, and only its player and the DM are told', async () => {
     await start();
     await ready({ name: 'Rare Burst', slotLevel: 3 });

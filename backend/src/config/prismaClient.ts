@@ -145,7 +145,7 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
     // reader sees a picture or a document, which names the others.
     // Mistwarden, 2026-12-26: and the DM's event prompts.
     omit: {
-      campaign: { sceneFolderOrder: true, galleryFolderOrder: true, combatState: true, eventPrompts: true },
+      campaign: { sceneFolderOrder: true, galleryFolderOrder: true, combatState: true, combatChangedAt: true, eventPrompts: true },
       campaignMembership: { noteFolderOrder: true },
       campaignDocument: { shownAt: true },
       galleryPicture: { shownAt: true },

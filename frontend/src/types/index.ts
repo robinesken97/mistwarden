@@ -641,6 +641,8 @@ export interface Campaign {
   chatCooldownSeconds: number;
   /** Players may draw on the map and point the laser; the GM always may. */
   playersMayDraw: boolean;
+  /** Hours without play after which an open session ends by itself; 0: never. */
+  endSessionAfterHours?: number;
   /** A token placed from a creature takes the stat block's size; off, it starts at 1x1. */
   useCreatureSize?: boolean;
   /** The sheets show the weight a character carries and what it does to them; off, they hide it. Absent, on. */
@@ -701,7 +703,7 @@ export interface Campaign {
   maps?: CampaignMap[];
   characters?: Character[];
   /** Most recent open (non-ended) session, if any — populated by GET /campaigns/:id */
-  activeSession?: { id: string; sessionNumber: number; startedAt: string } | null;
+  activeSession?: OpenSession | null;
 }
 
 export interface VibeSettings {
@@ -957,7 +959,19 @@ export interface SessionSummary {
   sessionNumber: number;
   startedAt: string;
   endedAt: string | null;
+  /** Time between an end and its reopening: no part of the session's length. */
+  closedMs?: number;
   notes: string | null;
+}
+
+/** The session that has started and not ended, running or paused. */
+export interface OpenSession {
+  id: string;
+  sessionNumber: number;
+  startedAt: string;
+  closedMs?: number;
+  /** A reopened session's notes so far. */
+  notes?: string | null;
 }
 
 export interface SessionState {
@@ -1241,6 +1255,8 @@ export interface RosterMember {
     id: string;
     name: string;
     tokenImageUrl: string | null;
+    /** The member who stands in for the owner, by name. */
+    standIn?: { name: string; online: boolean };
     gameSystem: GameSystem | null;
     userId: string;
     hp: CharacterHpInfo | null;
@@ -1543,6 +1559,7 @@ export interface UpdateCampaignRequest {
   chatCooldownEnabled?: boolean;
   chatCooldownSeconds?: number;
   playersMayDraw?: boolean;
+  endSessionAfterHours?: number;
   /** A token placed from a creature takes the stat block's size. */
   useCreatureSize?: boolean;
   trackEncumbrance?: boolean;
@@ -1591,6 +1608,8 @@ export interface UpdateCharacterRequest {
    * server still takes a request without one, from an older client.
    */
   updatedAt: string;
+  /** This save is a rest: it may leave out the lasting changes that end with it (utils/rules/effects/lasting.ts), which a player's save otherwise keeps. */
+  rest?: 'short' | 'long';
   /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */
   choiceChanges?: import('@/services/api').ChoiceChange[];
 }

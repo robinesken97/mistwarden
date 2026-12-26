@@ -62,7 +62,7 @@ export default function ConnectionStatus() {
       {/* Retry button */}
       <button
         onClick={reconnect}
-        className={`text-xs px-2 py-1 rounded-sm bg-danger/10 text-danger-ink hover:bg-danger/15 transition-colors${compact ? ' min-h-11 min-w-11' : ''}`}
+        className={`text-sm px-2 py-1 rounded-lg bg-danger/10 text-danger-ink hover:bg-danger/15 transition-colors${compact ? ' min-h-11 min-w-11' : ''}`}
         title={error || 'Reconnect to server'}
       >
         Retry

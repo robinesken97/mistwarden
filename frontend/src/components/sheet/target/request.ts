@@ -336,6 +336,7 @@ export interface HitAsk {
 /** Said in the bar. */
 export const TOTAL_COVER = 'Total cover. It cannot be targeted.';
 export const SLOT_BY_HAND = 'The cast stands. Take the slot off by hand.';
+export const NOBODY_AFFECTED = 'Nobody you can see is affected.';
 
 export interface PressSend {
   pressed: Pressed;
@@ -391,9 +392,11 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
     kept.answered({ taken: sent.ok });
     if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
     after?.(built, sent.eventIds, first?.ok ? first.ki : undefined);
+    // No event of it reaches the bar: the line says so in place of the wait.
+    const nobody = !!first?.ok && first.nobody === true;
     // Of a weapon's row alone (`spent`): what it holds and this attack did not roll.
-    const said = [first?.ok && first.repeated && EARLIER_COUNTED, sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND, ...(built.spent ? built.notCarried : [])].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
-    return { ok: true, eventIds: sent.eventIds, ...(said && { warning: `${said}.` }) };
+    const said = [nobody && NOBODY_AFFECTED, first?.ok && first.repeated && EARLIER_COUNTED, sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND, ...(built.spent ? built.notCarried : [])].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
+    return { ok: true, eventIds: nobody ? [] : sent.eventIds, ...(said && { warning: `${said}.` }) };
   };
 }
 

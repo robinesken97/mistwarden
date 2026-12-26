@@ -247,7 +247,7 @@ describe('session lifecycle', () => {
       const res = await gm.put(`/api/campaigns/${campaignId}/resume`);
 
       expect(res.status).toBe(200);
-      expect(res.body.session).toEqual({ id, sessionNumber: 1, startedAt });
+      expect(res.body.session).toEqual({ id, sessionNumber: 1, startedAt, closedMs: 0, notes: null });
       expect((await campaignRow()).status).toBe('ACTIVE');
     });
 

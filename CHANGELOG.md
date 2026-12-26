@@ -48,6 +48,7 @@ What changes in existing campaigns:
 - A creature that no player controls and that has no disposition is hostile. A player's character stays with the party.
 - Where a map's fog is on and nothing was ever revealed, players see only their own creatures. Reveal where the party stands, or switch the fog off.
 - With the 2014 rules, exhaustion 4 halves the hit point maximum.
+- A session nobody has played in for 24 hours ends by itself (**Session** tab, **End a forgotten session**: 12, 24 or 48 hours, or off).
 - A Constitution item whose hit points you typed into the maximum by hand counts twice: set the maximum once without them.
 
 To clean up by hand:
@@ -101,6 +102,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 - Conditions and effects with a round clock and auras; the DM can keep any of them hidden.
 - Diseases, poisons, madness, curses, unidentified items and the SRD's magic items.
+- A creature's hit can leave a lasting change on a 5E character, such as a wight's Life Drain, a shadow's Strength Drain, mummy rot or lycanthropy. A rest ends what a rest can end, and the DM ends the others on the **Effects** tab.
 - Time passes by minutes and rests, with days of travel, food and water, and downtime.
 
 #### Map, fog and walls
@@ -128,6 +130,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - Choose how much the app does: Digital, Hybrid, Table or Custom, rule by rule.
 - At a table with real dice, players type what they rolled.
 - Invite players, make any of them a spectator, hand the DM seat to someone else, or leave a campaign.
+- The last session can be reopened, and the time in between does not count toward its length.
 - Music, playlists, weather and time of day for the scene.
 - A guided tour and a practice campaign to try the tools.
 

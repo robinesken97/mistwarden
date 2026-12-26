@@ -41,9 +41,13 @@ const GHOUL = [
 ];
 const SPIDER = [action('Bite', 'Melee Weapon Attack: +5 to hit, reach 5 ft., one creature. Hit: 7 (1d8 + 3) piercing damage, and the target must make a DC 11 Constitution saving throw, taking 9 (2d8) poison damage on a failed save, or half as much damage on a successful one. If the poison damage reduces the target to 0 hit points, the target is stable but poisoned for 1 hour, even after regaining hit points, and is paralyzed while poisoned in this way.')];
 const MUMMY = [
-  action('Rotting Fist', 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) bludgeoning damage plus 10 (3d6) necrotic damage. If the target is a creature, it must succeed on a DC 12 Constitution saving throw or be cursed with mummy rot.'),
+  action('Rotting Fist', 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target. Hit: 10 (2d6 + 3) bludgeoning damage plus 10 (3d6) necrotic damage. If the target is a creature, it must succeed on a DC 12 Constitution saving throw or be cursed with mummy rot. The cursed target can\'t regain hit points, and its hit point maximum decreases by 10 (3d6) for every 24 hours that elapse. If the curse reduces the target\'s hit point maximum to 0, the target dies, and its body turns to dust. The curse lasts until removed by the remove curse spell or other magic.'),
   action('Dreadful Glare', 'The mummy targets one creature it can see within 60 ft. of it. If the target can see the mummy, it must succeed on a DC 11 Wisdom saving throw against this magic or become frightened until the end of the mummy\'s next turn. If the target fails the saving throw by 5 or more, it is also paralyzed for the same duration.'),
 ];
+const WIGHT = [action('Life Drain', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 5 (1d6 + 2) necrotic damage. The target must succeed on a DC 13 Constitution saving throw or its hit point maximum is reduced by an amount equal to the damage taken. This reduction lasts until the target finishes a long rest. The target dies if this effect reduces its hit point maximum to 0.')];
+const VAMPIRE = [action('Bite', 'Melee Weapon Attack: +9 to hit, reach 5 ft., one willing creature, or a creature that is grappled by the vampire, incapacitated, or restrained. Hit: 7 (1d6 + 4) piercing damage plus 10 (3d6) necrotic damage. The target\'s hit point maximum is reduced by an amount equal to the necrotic damage taken, and the vampire regains hit points equal to that amount. The reduction lasts until the target finishes a long rest. The target dies if this effect reduces its hit point maximum to 0.')];
+const SHADOW = [action('Strength Drain', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) necrotic damage, and the target\'s Strength score is reduced by 1d4. The target dies if this reduces its Strength to 0. Otherwise, the reduction lasts until the target finishes a short or long rest.')];
+const WEREWOLF = [action('Bite', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 6 (1d8 + 2) piercing damage. If the target is a humanoid, it must succeed on a DC 12 Constitution saving throw or be cursed with werewolf lycanthropy.')];
 const SNAKE = [action('Constrict', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 6 (1d8 + 2) bludgeoning damage, and the target is grappled (escape DC 14). Until this grapple ends, the creature is restrained, and the snake can\'t constrict another target.')];
 
 const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[], showHpBar: false, type: 'npc', disposition: 'hostile', controlledBy: null as string | null };
@@ -192,9 +196,9 @@ describe('a stat block action that hits', () => {
   });
 
   it('says to the DM what no rider holds', async () => {
-    await place({ ghoul: { statBlock: { ac: 12, actions: [action('Strength Drain', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) necrotic damage, and the target\'s Strength score is reduced by 1d4.')] } } });
+    await place({ ghoul: { statBlock: { ac: 12, actions: [action('Strength Drain', 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) necrotic damage, and the target\'s shadow is torn away.')] } } });
     const event = await eventAt(await strike('ghoul', 'Strength Drain'), 'applied');
-    expect(followUps(event)).toEqual([{ name: 'Strength Drain', from: 'action', result: 'byHand', does: '', notes: ['the target\'s Strength score is reduced by 1d4.'] }]);
+    expect(followUps(event)).toEqual([{ name: 'Strength Drain', from: 'action', result: 'byHand', does: '', notes: ['the target\'s shadow is torn away.'] }]);
     expect(event.targets[0].consequences).toBeUndefined();
   });
 
@@ -226,11 +230,11 @@ describe('a stat block action that hits', () => {
     expect((await tokenNow('guard')).hp!.current).toBe(99);
   });
 
-  it('does not roll twice what the attack\'s roll holds, rolls what it leaves out, and says the curse to the DM (mummy)', async () => {
+  it('does not roll twice what the attack\'s roll holds, and rolls what it leaves out (mummy)', async () => {
     const parts = [{ expression: '1', type: 'bludgeoning' }, { expression: '2', type: 'necrotic' }];
     const whole = await eventAt(await strike('mummy', 'Rotting Fist', { damage: { expression: '1+2', parts } }), 'applied');
     expect(whole.damage).toMatchObject({ total: 3 });
-    expect(followUps(whole)).toMatchObject([{ name: 'Rotting Fist', notes: [expect.stringMatching(/cursed with mummy rot/)] }]);
+    expect(followUps(whole)).toMatchObject([{ name: 'Rotting Fist' }]);
     const lacking = await eventAt(await strike('mummy', 'Rotting Fist', { damage: { expression: '1', parts: [parts[0]] } }), 'applied');
     expect(lacking.damage!.parts.map((p) => p.type)).toEqual(['bludgeoning', 'necrotic']);
     expect(lacking.damage!.total).toBeGreaterThanOrEqual(4);
@@ -270,7 +274,7 @@ describe('a stat block action that hits', () => {
     expect(await rows()).toEqual([]);
     await Promise.all([1, 2].map(() => ask('combat.damage', { eventId: bite, additions: [] })));
     await eventAt(bite, 'applied');
-    expect([(await rows()).length, (await saveRolls()).length]).toEqual([1, 1]);
+    expect([(await rows()).length, (await saveRolls()).length]).toEqual([1, 2]); // one save each: the curse's, the bite's
   });
 
   it('changes nothing where the entry has no rider, or none is named', async () => {
@@ -395,6 +399,192 @@ describe('the automation settings', () => {
     }
     expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
     expect([(await rows()).length, (await tokenNow('guard')).hp!.current, (await saveRolls()).length]).toEqual([1, 99, 1]);
+  });
+});
+
+describe('what lasts beyond the fight goes on the character\'s sheet', () => {
+  type Entry = { id: string; name: string; source: string; lasting: { ends: string } };
+  const lasting = async () => ((await heroNow()).activeEffects ?? []) as Entry[];
+  const maximum = async () => (await heroNow() as unknown as { hp: { maximum: number } }).hp.maximum;
+  const hooks = (who: Who) => heard[who].flatMap(([e, p]) => (e === 'effect.hook' ? [(p as { text: string }).text] : []));
+  /** The hero fails its saves by -50, as the save of another block above does. */
+  const give = (modifier: object) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: ids.gm, effect: toJson({ name: 'Test', source: { kind: 'manual', name: 'Test' }, modifiers: [modifier] }) } });
+  const weaken = () => give({ kind: 'bonus', target: 'save.all', amount: -50 });
+  const armed = (actions: object[], more: object = {}) => place({ ghoul: { statBlock: { ac: 12, creatureType: 'Medium undead', actions }, ...more } });
+  const drain = (entry: string, parts: Array<{ expression: string; type: string | null }>, over: object = {}) =>
+    strike('ghoul', entry, { targetTokenId: 'hero', damage: { expression: parts.map((p) => p.expression).join('+'), parts }, ...over });
+  const necrotic = (amount: number) => [{ expression: String(amount), type: 'necrotic' }];
+  const consequence = (event: CombatEvent) => event.targets[0].consequences;
+
+  it('auto: Life Drain lowers the maximum by the damage taken, once, until a long rest', async () => {
+    await armed(WIGHT);
+    await weaken();
+    const event = await eventAt(await drain('Life Drain', necrotic(7)), 'applied');
+    expect(followUps(event)).toMatchObject([{ result: 'takes', lasting: { kind: 'hpMax', ends: 'longRest' }, save: { dc: 13 } }]);
+    const [entry, ...more] = await lasting();
+    expect(more).toEqual([]);
+    expect(entry).toMatchObject({ source: 'Life Drain', lasting: { ends: 'longRest' } });
+    expect(consequence(event)).toEqual([{ kind: 'effect', name: 'Hit point maximum reduced', status: 'applied', effectId: entry.id, followUp: 0 }]);
+    expect((await heroNow()).hp.current).toBe(53);
+    await ask('combat.apply', { eventId: event.id });
+    expect(await lasting()).toHaveLength(1);
+    // The player reads what the hit did, never the follow-up.
+    const seen = await until(() => { const e = last(event.id, 'alice'); return e?.stage === 'applied' && e; }, 'the player\'s copy');
+    expect(JSON.stringify(seen)).not.toMatch(/followUp|"lasting"|effectId/);
+  });
+
+  it('counts the necrotic part alone (vampire), what the target resists halved, and nothing against an immunity', async () => {
+    await armed(VAMPIRE);
+    const bite = [{ expression: '5', type: 'piercing' }, { expression: '8', type: 'necrotic' }];
+    const by = async () => ((await lasting())[0] as unknown as { modifiers: Array<{ amount: number }> } | undefined)?.modifiers[0].amount;
+    await eventAt(await drain('Bite', bite), 'applied');
+    expect(await by()).toBe(-8);
+    await sheet();
+    await give({ kind: 'resist', damage: ['necrotic'], level: 'resistance' });
+    await eventAt(await drain('Bite', bite), 'applied');
+    expect(await by()).toBe(-4);
+    await sheet();
+    await give({ kind: 'resist', damage: ['necrotic'], level: 'immunity' });
+    const spared = await eventAt(await drain('Bite', bite), 'applied');
+    expect([await lasting(), consequence(spared) ?? []]).toEqual([[], []]);
+  });
+
+  it('counts what temporary hit points took, not what an Arcane Ward did', async () => {
+    const bite = [{ expression: '5', type: 'piercing' }, { expression: '8', type: 'necrotic' }];
+    const ward = (max: number) => ({ featuresAndTraits: [{ name: 'Arcane Ward', pool: { max, used: 0, recharge: 'long' }, effects: [{ name: 'Arcane Ward', source: { kind: 'feature', name: 'Arcane Ward' }, modifiers: [{ kind: 'absorb' }] }] }] });
+    const temporary = { hp: { maximum: 60, current: 60, temporary: 20 } };
+    await weaken();
+    const loss = async (actions: object[], entry: string, parts: typeof bite, more: object) => {
+      await armed(actions);
+      await sheet(more);
+      const event = await eventAt(await drain(entry, parts), 'applied');
+      return [((await lasting())[0] as unknown as { modifiers: Array<{ amount: number }> } | undefined)?.modifiers[0].amount ?? 0, event.targets[0].damage?.warded];
+    };
+    expect(await loss(VAMPIRE, 'Bite', bite, temporary)).toEqual([-8, undefined]);
+    expect(await loss(WIGHT, 'Life Drain', necrotic(7), temporary)).toEqual([-7, undefined]);
+    expect(await loss(WIGHT, 'Life Drain', necrotic(7), ward(3))).toEqual([-4, 3]);
+    expect(await loss(WIGHT, 'Life Drain', necrotic(7), ward(10))).toEqual([0, 7]);
+    // The ward meets the parts in their order: 5 piercing, then 2 of the necrotic.
+    expect(await loss(VAMPIRE, 'Bite', bite, ward(7))).toEqual([-6, 7]);
+    await quiet();
+    expect(JSON.stringify([heard.alice, heard.bob])).not.toContain('warded');
+  });
+
+  it('a sheet that holds as many effects as it can is told to the DM alone', async () => {
+    await armed(WIGHT);
+    await weaken();
+    await sheet({ activeEffects: Array.from({ length: 50 }, (_, i) => ({ id: `e${i}`, name: `Effect ${i}` })) });
+    const event = await eventAt(await drain('Life Drain', necrotic(7)), 'applied');
+    await until(() => hooks('gm').length > 0, 'the DM\'s notice');
+    expect(hooks('gm')).toEqual(['Life Drain: Hit point maximum reduced, not put on the sheet of Hero. A sheet keeps at most 50 effects. End one first.']);
+    expect(consequence(event)).toMatchObject([{ status: 'proposed' }]);
+    await quiet();
+    expect([hooks('alice'), hooks('bob')]).toEqual([[], []]);
+  });
+
+  it('suggest: waits for the DM, then puts it on; manual: tells and rolls nothing', async () => {
+    await armed(VAMPIRE);
+    await automation({ effects: 'suggest' });
+    const id = await drain('Bite', necrotic(9));
+    expect(consequence(await eventAt(id, 'resolved'))).toMatchObject([{ status: 'proposed' }]);
+    expect(await lasting()).toEqual([]);
+    expect(await ask('combat.apply', { eventId: id })).toMatchObject({ ok: true });
+    await eventAt(id, 'applied');
+    expect(await lasting()).toHaveLength(1);
+
+    await sheet();
+    await armed(SHADOW);
+    await automation({ effects: 'manual' });
+    const told = await eventAt(await drain('Strength Drain', necrotic(1)), 'resolved');
+    expect(followUps(told)).toMatchObject([{ result: 'byHand', does: expect.stringMatching(/^its Strength reduced by 1d4/) }]);
+    expect([consequence(told), await lasting()]).toEqual([undefined, []]);
+  });
+
+  it('a maximum of 0 is told to the DM alone, and kills nobody by itself', async () => {
+    await armed(VAMPIRE);
+    await sheet({ hp: { maximum: 10, current: 10, temporary: 40 } });
+    await eventAt(await drain('Bite', necrotic(12)), 'applied');
+    await until(() => hooks('gm').length > 0, 'the DM\'s notice');
+    expect(hooks('gm')).toEqual([expect.stringMatching(/is 0/)]);
+    await quiet();
+    expect([hooks('alice'), hooks('bob')]).toEqual([[], []]);
+    expect((await heroNow() as unknown as { deathSaves: object }).deathSaves).toEqual({ successes: 0, failures: 0 });
+    expect(await maximum()).toBe(10);
+  });
+
+  it('Strength Drain rolls its 1d4 once, never doubled, and tells the DM alone of a Strength of 0', async () => {
+    await armed(SHADOW);
+    const event = await eventAt(await drain('Strength Drain', necrotic(1)), 'applied');
+    const [{ lasting: change }] = followUps(event);
+    expect(change).toMatchObject({ kind: 'score', ability: 'str', ends: 'shortRest', diesAtZero: true });
+    expect((change as { reduceBy: number }).reduceBy).toBeLessThanOrEqual(4);
+    expect(await prisma.diceRoll.findMany({ where: { campaignId, expression: '1d4' } })).toMatchObject([{ secret: true, result: (change as { reduceBy: number }).reduceBy }]);
+    expect(hooks('gm')).toEqual([]);
+
+    const stats = { ...hero().stats, strength: { score: 1, modifier: -5 } };
+    await sheet({ stats });
+    await eventAt(await drain('Strength Drain', necrotic(1)), 'applied');
+    await until(() => hooks('gm').length > 0, 'the DM\'s notice');
+    expect(hooks('gm')).toEqual(['The Strength of Hero is 0: Hero dies. That is yours to carry out.']);
+    await quiet();
+    expect([hooks('alice'), hooks('bob')]).toEqual([[], []]);
+  });
+
+  it('leaves the lost Strength to the table where damage is rolled by hand', async () => {
+    await armed(SHADOW);
+    await automation({ attackDamage: 'manual' });
+    const event = await eventAt(await drain('Strength Drain', necrotic(1)), 'applied');
+    expect(followUps(event)).toMatchObject([{ result: 'byHand', notes: ['Roll the Strength it loses by hand.'] }]);
+    expect(await lasting()).toEqual([]);
+  });
+
+  it('mummy rot is one curse with its daily loss, until Remove Curse; what no field holds is said to the DM', async () => {
+    await weaken();
+    for (let i = 0; i < 2; i += 1) {
+      const event = await eventAt(await strike('mummy', 'Rotting Fist', { targetTokenId: 'hero' }), 'applied');
+      expect(followUps(event).flatMap((f) => f.notes ?? [])).toEqual(expect.arrayContaining(["can't regain hit points"]));
+    }
+    const curses = await lasting();
+    expect(curses).toMatchObject([{ lasting: { ends: 'removeCurse', daily: { dice: '3d6' } } }]);
+    expect(await ask('character.lasting.end', { characterId: heroId, by: 'removeCurse' })).toMatchObject({ ok: true });
+    expect(await lasting()).toEqual([]);
+  });
+
+  it('a lycanthrope\'s bite curses a humanoid on a failed save and changes nothing else of its sheet', async () => {
+    await armed(WEREWOLF);
+    await weaken();
+    const before = await heroNow();
+    const event = await eventAt(await drain('Bite', [{ expression: '1', type: 'piercing' }]), 'applied');
+    expect(consequence(event)).toMatchObject([{ name: 'Werewolf lycanthropy', status: 'applied' }]);
+    const { activeEffects, ...after } = await heroNow();
+    expect(activeEffects).toMatchObject([{ name: 'Werewolf lycanthropy', source: 'Bite', lasting: { ends: 'removeCurse' } }]);
+    const { activeEffects: _none, ...was } = before;
+    expect(after).toEqual({ ...was, hp: { ...was.hp, current: 59 } });
+  });
+
+  it('a creature without a sheet is the DM\'s to do', async () => {
+    await armed(WIGHT);
+    const event = await eventAt(await strike('ghoul', 'Life Drain'), 'applied');
+    expect(followUps(event)).toMatchObject([{ result: 'byHand', notes: ['It has no character sheet: apply this by hand.'] }]);
+    expect(consequence(event)).toBeUndefined();
+  });
+
+  it('so are a target in another form, and damage of no known type', async () => {
+    await armed(VAMPIRE);
+    const untyped = await eventAt(await drain('Bite', [{ expression: '6', type: null }]), 'applied');
+    expect(followUps(untyped).flatMap((f) => f.notes ?? [])).toEqual(expect.arrayContaining([expect.stringMatching(/^The necrotic damage it took is not known/)]));
+    await sheet({ hp: { maximum: 60, current: 60, temporary: 0, form: { name: 'Wolf', current: 11, maximum: 11, creature: { statBlock: { ac: 10 } } } } });
+    const formed = await eventAt(await drain('Bite', necrotic(3)), 'applied');
+    expect(followUps(formed).flatMap((f) => f.notes ?? [])).toEqual(expect.arrayContaining(['It is in another form: apply this by hand.']));
+    expect(await lasting()).toEqual([]);
+  });
+
+  it('names no source the players are not sent: an unseen attacker', async () => {
+    await armed(VAMPIRE, { visible: false });
+    await eventAt(await drain('Bite', necrotic(3)), 'applied');
+    expect(await lasting()).toMatchObject([{ source: 'Unknown creature' }]);
+    await quiet();
+    for (const who of ['alice', 'bob'] as const) expect(JSON.stringify(heard[who].filter(([e]) => e !== 'combat.event'))).not.toContain('"Bite"');
   });
 });
 

@@ -8,12 +8,12 @@ export default function CharacterSheetSkeleton() {
     <div className="animate-pulse space-y-6 p-6">
       {/* Page header */}
       <div className="flex items-center gap-4">
-        <div className="w-24 h-9 bg-moss-green/10 rounded-lg" /> {/* Back button */}
+        <div className="w-24 h-9 bg-fill rounded-lg" /> {/* Back button */}
         <div className="flex-1 space-y-1.5">
-          <div className="h-7 w-48 bg-moss-green/15 rounded-lg" /> {/* Character name */}
-          <div className="h-4 w-32 bg-stone-gray/10 rounded-sm" />   {/* Game system */}
+          <div className="h-7 w-48 bg-fill rounded-lg" /> {/* Character name */}
+          <div className="h-4 w-32 bg-fill rounded-sm" />   {/* Game system */}
         </div>
-        <div className="w-20 h-9 bg-moss-green/10 rounded-lg" /> {/* Save button */}
+        <div className="w-20 h-9 bg-fill rounded-lg" /> {/* Save button */}
       </div>
 
       {/* Tab row */}
@@ -21,7 +21,7 @@ export default function CharacterSheetSkeleton() {
         {['Stats', 'Skills', 'Equipment', 'Notes'].map((_, i) => (
           <div
             key={i}
-            className={`h-9 rounded-t-lg px-4 ${i === 0 ? 'w-20 bg-moss-green/20' : 'w-16 bg-stone-gray/10'}`}
+            className={`h-9 rounded-t-lg px-4 ${i === 0 ? 'w-20 bg-fill' : 'w-16 bg-fill'}`}
           />
         ))}
       </div>
@@ -32,12 +32,12 @@ export default function CharacterSheetSkeleton() {
         <div className="space-y-4">
           {/* Ability scores block */}
           <div className="glass-panel p-4 space-y-3">
-            <div className="h-5 w-32 bg-moss-green/15 rounded-sm" />
+            <div className="h-5 w-32 bg-fill rounded-sm" />
             <div className="grid grid-cols-3 gap-2">
               {[...Array(6)].map((_, i) => (
                 <div key={i} className="space-y-1">
-                  <div className="h-3 w-full bg-stone-gray/10 rounded-sm" />
-                  <div className="h-10 bg-moss-green/10 rounded-lg" />
+                  <div className="h-3 w-full bg-fill rounded-sm" />
+                  <div className="h-10 bg-fill rounded-lg" />
                 </div>
               ))}
             </div>
@@ -45,8 +45,8 @@ export default function CharacterSheetSkeleton() {
 
           {/* HP block */}
           <div className="glass-panel p-4 space-y-2">
-            <div className="h-5 w-24 bg-moss-green/15 rounded-sm" />
-            <div className="h-12 bg-moss-green/10 rounded-lg" />
+            <div className="h-5 w-24 bg-fill rounded-sm" />
+            <div className="h-12 bg-fill rounded-lg" />
           </div>
         </div>
 
@@ -54,19 +54,19 @@ export default function CharacterSheetSkeleton() {
         <div className="md:col-span-2 space-y-4">
           {/* Skills block */}
           <div className="glass-panel p-4 space-y-3">
-            <div className="h-5 w-24 bg-moss-green/15 rounded-sm" />
+            <div className="h-5 w-24 bg-fill rounded-sm" />
             <div className="grid grid-cols-2 gap-2">
               {[...Array(8)].map((_, i) => (
-                <div key={i} className="h-8 bg-stone-gray/10 rounded-sm" />
+                <div key={i} className="h-8 bg-fill rounded-sm" />
               ))}
             </div>
           </div>
 
           {/* Equipment block */}
           <div className="glass-panel p-4 space-y-3">
-            <div className="h-5 w-28 bg-moss-green/15 rounded-sm" />
+            <div className="h-5 w-28 bg-fill rounded-sm" />
             {[...Array(3)].map((_, i) => (
-              <div key={i} className="h-10 bg-stone-gray/10 rounded-sm" />
+              <div key={i} className="h-10 bg-fill rounded-sm" />
             ))}
           </div>
         </div>

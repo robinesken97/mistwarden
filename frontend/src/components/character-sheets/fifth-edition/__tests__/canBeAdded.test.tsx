@@ -55,6 +55,13 @@ describe('the rows that can be added', () => {
     expect(toggle('Dagger', "Hunter's Mark")).toBeTruthy();
   });
 
+  it('a row named like a spell with its own mark wears that mark, not its school\'s glyph', () => {
+    draw({ sheet: { ...rogue, featuresAndTraits: [{ name: 'Banishment', description: '', ...srdFeatureBlocks('Sneak Attack') }] } });
+    const ring = rowOf('Dagger', 'Banishment').querySelector('.rounded-full')!;
+    expect(ring.querySelector('svg')).toBeTruthy();
+    expect(ring.querySelector('[data-symbol]')).toBeNull();
+  });
+
   it('the switch puts the dice on the next damage roll once; off takes them away', async () => {
     const onRoll = vi.fn();
     draw({ sheet: rogue, onRoll });

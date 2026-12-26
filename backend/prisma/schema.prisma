@@ -239,6 +239,13 @@ model Campaign {
   chatCooldownEnabled Boolean @default(false)
   chatCooldownSeconds Int     @default(5)
 
+  // Mistwarden, 2026-12-26: hours without play after which an open session ends
+  // by itself (services/sessionEnd.ts). 0: never.
+  endSessionAfterHours Int @default(24)
+  // When the initiative tracker was last written: a turn passed is play. Omitted
+  // from every read like combatState.
+  combatChangedAt      DateTime?
+
   // Drawing Settings
   // Players may draw on the map while the session is live; the GM always may.
   playersMayDraw Boolean @default(true)
@@ -661,6 +668,8 @@ model Session {
 
   startedAt DateTime  @default(now())
   endedAt   DateTime?
+  /// Time between an end and its reopening: not play, so a length leaves it out.
+  closedMs  Float     @default(0)
 
   // Saved State
   savedState Json? // Token positions, map state, etc.

@@ -89,7 +89,7 @@ export default function CreatureActionsSample({ state, query }: { state: string;
         <div className={cn(MAP_MENU_BOX, 'w-64')}>
           <MapMenuRows items={items} onClose={noop} openSubmenu={submenu} onToggleSubmenu={(id) => setSubmenu((open) => (open === id ? null : id))} />
         </div>
-        <div className="w-88 max-w-full rounded-xl bg-surface"><SheetMenuRows items={items} onClose={noop} calm /></div>
+        <div className="w-88 max-w-full rounded-xl bg-surface"><SheetMenuRows items={items} onClose={noop} /></div>
       </main>
     );
   }

@@ -9,6 +9,7 @@ import { prisma } from '../config/database';
 import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permissions';
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
+import { announceSessionEnded, closeSession } from '../services/sessionEnd';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { resendEffects } from '../services/effects';
 import { bestEffort, sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
@@ -453,7 +454,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
           where: { endedAt: null },
           orderBy: { startedAt: 'desc' },
           take: 1,
-          select: { id: true, sessionNumber: true, startedAt: true },
+          select: { id: true, sessionNumber: true, startedAt: true, closedMs: true, notes: true },
         },
       },
     });
@@ -787,7 +788,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
         message: parsed.error.issues[0]?.message ?? 'Invalid campaign data',
       });
     }
-    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
+    const { name, description, status, vibeSettings, spiritLayerEnabled, spiritLayerStyle, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, useCreatureSize, trackEncumbrance, endSessionAfterHours, playersReadImportedTexts, playersMayUseAi, aiDraftsPerDay, playersSeeDefenses, playersSeeTargetNumbers, requireLevelUpApproval, inspirationAsPoints, inspirationEffect, edition, automation, abilityMethods, advancement, rules, contentPolicy, optionalRules } = parsed.data;
 
     const updateData: Prisma.CampaignUpdateInput = {};
     if (name !== undefined) updateData.name = name;
@@ -805,6 +806,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (chatCooldownEnabled !== undefined) updateData.chatCooldownEnabled = chatCooldownEnabled;
     if (chatCooldownSeconds !== undefined) updateData.chatCooldownSeconds = chatCooldownSeconds;
     if (playersMayDraw !== undefined) updateData.playersMayDraw = playersMayDraw;
+    if (endSessionAfterHours !== undefined) updateData.endSessionAfterHours = endSessionAfterHours;
     if (useCreatureSize !== undefined) updateData.useCreatureSize = useCreatureSize;
     if (trackEncumbrance !== undefined) updateData.trackEncumbrance = trackEncumbrance;
     if (playersReadImportedTexts !== undefined) updateData.playersReadImportedTexts = playersReadImportedTexts;
@@ -2680,6 +2682,7 @@ router.get('/:campaignId/sessions', campaignMember, async (req: AuthenticatedReq
         sessionNumber: true,
         startedAt: true,
         endedAt: true,
+        closedMs: true,
         notes: true,
       },
     });
@@ -2734,7 +2737,7 @@ router.put('/:campaignId/sessions/:sessionId/notes', campaignGM, async (req: Aut
 
     const session = await prisma.session.findUnique({
       where: { id: sessionId },
-      select: { id: true, sessionNumber: true, startedAt: true, endedAt: true, notes: true },
+      select: { id: true, sessionNumber: true, startedAt: true, endedAt: true, closedMs: true, notes: true },
     });
 
     return res.status(200).json({ session });
@@ -2878,7 +2881,7 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
       });
     }
     const saveState = parsed.data.saveState ?? true;
-    const notes = parsed.data.notes?.trim();
+    const { notes } = parsed.data;
 
     const outcome = await withSessionsHeld(campaignId, async (tx, campaign) => {
       const session = await tx.session.findFirst({ where: { id: sessionId, campaignId } });
@@ -2887,38 +2890,24 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
 
       // Unticked, the snapshot taken at pause (if any) is kept as it was.
       const savedState = saveState ? toJson(await captureGameState(campaignId, sessionId, tx)) : undefined;
-      await tx.session.update({
-        where: { id: sessionId },
-        data: {
-          endedAt: new Date(),
-          ...(savedState !== undefined ? { savedState } : {}),
-          ...(notes ? { notes } : {}),
-        },
+      await closeSession(tx, campaignId, sessionId, {
+        endedAt: new Date(),
+        ...(savedState !== undefined ? { savedState } : {}),
+        // For a reopened session the dialog starts with the old ones, so these replace them.
+        // Emptied clears them; a client that sends none keeps them.
+        ...(notes != null ? { notes: notes.trim() || null } : {}),
       });
-      // INACTIVE: the session formally ended, not just paused.
-      await tx.campaign.update({ where: { id: campaignId }, data: { status: 'INACTIVE' } });
       return { session };
     });
     if ('refused' in outcome) return sendSessionRefusal(res, outcome);
     const { session } = outcome;
 
-    // Send system message
-    await sendSystemMessage(
+    await announceSessionEnded(
       campaignId,
+      session,
       `Session ${session.sessionNumber} has ended.${saveState ? ' Game state saved!' : ''}`,
-      {
-        sessionId: session.id,
-        sessionNumber: session.sessionNumber,
-        action: 'session.ended',
-        stateSaved: saveState,
-      }
+      saveState,
     );
-
-    // Broadcast session.ended so all connected clients update campaign status to INACTIVE
-    broadcastToCampaign(campaignId, 'session.ended', {
-      sessionId: session.id,
-      sessionNumber: session.sessionNumber,
-    });
 
     return res.status(200).json({
       message: 'Session ended successfully',
@@ -2929,6 +2918,64 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
     return res.status(500).json({
       error: 'Internal Server Error',
       message: 'Failed to end session.',
+    });
+  }
+});
+
+/**
+ * POST /api/campaigns/:campaignId/sessions/:sessionId/reopen
+ * Open the last ended session again, running: same number, notes and log.
+ * Refused once a newer session was started.
+ * Requires: Campaign GM role
+ */
+router.post('/:campaignId/sessions/:sessionId/reopen', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, sessionId } = req.params;
+
+    const outcome = await withSessionsHeld(campaignId, async (tx, campaign) => {
+      const session = await tx.session.findFirst({ where: { id: sessionId, campaignId } });
+      if (!campaign || !session) return sessionRefusal(404, 'Session not found');
+      if (await openSession(tx, campaignId)) {
+        return sessionRefusal(400, 'A session is already active or paused. Resume or end it first.');
+      }
+      if (session.sessionNumber + 1 !== await getNextSessionNumber(campaignId, tx)) {
+        return sessionRefusal(400, 'Only the last session can be reopened.');
+      }
+      const reopened = await tx.session.update({
+        where: { id: sessionId },
+        data: { endedAt: null, closedMs: { increment: Date.now() - (session.endedAt?.getTime() ?? Date.now()) } },
+      });
+      // lastPlayedAt also keeps the check for forgotten sessions off it (services/sessionEnd.ts).
+      await tx.campaign.update({ where: { id: campaignId }, data: { status: 'ACTIVE', lastPlayedAt: new Date() } });
+      return { session: reopened };
+    });
+    if ('refused' in outcome) return sendSessionRefusal(res, outcome);
+    const { id, sessionNumber, startedAt, closedMs, notes } = outcome.session;
+
+    await sendSystemMessage(
+      campaignId,
+      `Session ${sessionNumber} has been reopened.`,
+      { sessionId: id, sessionNumber, action: 'session.reopened' }
+    );
+
+    // The same event as a resume: the session is running again.
+    broadcastToCampaign(campaignId, 'session.resumed', {
+      sessionId: id,
+      sessionNumber,
+      startedAt: startedAt.toISOString(),
+      closedMs,
+      notes,
+    });
+
+    return res.status(200).json({
+      message: 'Session reopened successfully',
+      session: { id, sessionNumber, startedAt, closedMs, notes },
+    });
+  } catch (error) {
+    logger.error('Error reopening session', { err: error });
+    return res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Failed to reopen session.',
     });
   }
 });
@@ -2977,6 +3024,8 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
       sessionId: lastSession.id,
       sessionNumber: lastSession.sessionNumber,
       startedAt: lastSession.startedAt.toISOString(),
+      closedMs: lastSession.closedMs,
+      notes: lastSession.notes,
     });
 
     return res.status(200).json({
@@ -2985,6 +3034,8 @@ router.put('/:campaignId/resume', campaignGM, async (req: AuthenticatedRequest, 
         id: lastSession.id,
         sessionNumber: lastSession.sessionNumber,
         startedAt: lastSession.startedAt,
+        closedMs: lastSession.closedMs,
+        notes: lastSession.notes,
       },
     });
   } catch (error) {

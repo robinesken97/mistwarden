@@ -51,7 +51,9 @@ import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
 import { spellDcOf } from '../utils/creatureSpells';
-import { collectModifiers, deathSaveBonus, rollDiceExpression, rollReasons, sheetRollReasons, statTerms } from '../utils/rules/effects/evaluate';
+import { collectModifiers, deathSaveBonus, featureAuras, genericAuraKey, rollDiceExpression, rollReasons, sheetRollReasons, statTerms } from '../utils/rules/effects/evaluate';
+import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
+import { characterSheets } from './sides';
 import { effectDiceTerms, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller, type NamedTo } from './dice';
 import { firstDieIs } from '../utils/foretold';
@@ -62,7 +64,7 @@ import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
-import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type ContextTag, type DamageType, type DiceFormula, type Effect, type FeatureSaveAttack, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
+import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type AuraGrants, type ContextTag, type DamageType, type DiceFormula, type Effect, type FeatureSaveAttack, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
@@ -97,6 +99,7 @@ import { creatureTypeOf, knownTypeOf, dropStaleCrossings } from './areaTriggers'
 import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
+import { passLasting } from './lastingChanges';
 import { promptTurnEnd } from './eventPrompts';
 // A cycle (afflictions.ts rolls its saves here), used at call time only.
 import { suspendedRows } from './afflictions';
@@ -250,7 +253,8 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   // An aura's damage is its holder's: a kill is theirs, as a zone's is (services/areaZones.ts).
   const by = row.sourceCharacterId ?? await auraHolderCharacter(campaignId, effect);
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
-  const changed = character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
+  const byHand = !healing && (await auraOnlySaid(campaignId, row, effect));
+  const changed = !byHand && character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
     // A damage hook's kill is its source's, where a character put the effect on (services/featureKill.ts).
     ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, ...traits }, by)
     : false;
@@ -260,7 +264,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
     : null;
   if (healing) return tellIt(changed && changed.dead ? DEAD_HEALS_NOTHING : changed || tokenHealed ? `heals ${amount}` : `heals ${amount} (apply it by hand)`);
   // A token without a sheet takes an aura's by the same setting, as it does a zone's; any other effect's is the DM's to apply.
-  if (!changed && !row.targetCharacterId && row.targetTokenId && auraHolderOf(effect) && (await clockWritesSheets(campaignId))) {
+  if (!byHand && !changed && !row.targetCharacterId && row.targetTokenId && auraHolderOf(effect) && (await clockWritesSheets(campaignId))) {
     const at = await mapOfToken(campaignId, row.targetTokenId);
     const hit = at && await damageToken(io, campaignId, { mapId: at.mapId, tokenId: row.targetTokenId, parts: [{ amount, type: a.type }], traits, attackerCharacterId: by });
     if (hit && !('error' in hit)) return tellIt(`takes ${hit.amount} ${a.type} damage${hit.applied && hit.defense.lines.length ? ` (${hit.defense.lines.join(', ')})` : ''}`);
@@ -292,6 +296,39 @@ async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId:
     if (token) return { mapId: map.id, token };
   }
   return null;
+}
+
+/** The damage auras the SRD gives (Holy Nimbus), by their key and what they deal. */
+const dealt = (key: string, grants: AuraGrants): string => JSON.stringify([key, grants.turns]);
+const SRD_AURAS = new Set(Object.values(SRD_FEATURES).flatMap((f) => f.effects ?? []).flatMap((e) => e.modifiers.flatMap((m) => (m.kind === 'aura' && 'grants' in m ? [dealt(genericAuraKey(e.name), m.grants)] : []))));
+
+/** Whether a creature is a player's: a token a player controls, or their character. */
+async function playersOwn(campaignId: string, characterId: string | null | undefined, token: Token | null | undefined): Promise<boolean> {
+  if (token?.controlledBy && (await prisma.campaignMembership.count({ where: { campaignId, userId: token.controlledBy, role: 'PLAYER' } })) > 0) return true;
+  const id = characterId ?? token?.characterId;
+  const sheet = id ? await prisma.character.findFirst({ where: { id, campaignId }, select: { id: true, userId: true, npc: true } }) : null;
+  return !!sheet && (await characterSheets(campaignId, [sheet])).has(sheet.id);
+}
+
+/**
+ * Whether an aura's damage is only to be said: with `effects` not on auto, a self-made aura of a player's creature on one that is
+ * no player's. An SRD feature's aura and one the DM put on act by the clock's setting alone. The row's source id names holder and aura.
+ */
+async function auraOnlySaid(campaignId: string, row: HookRow, effect: Effect): Promise<boolean> {
+  const holderId = auraHolderOf(effect);
+  if (!holderId || (await campaignEffectsMode(campaignId)) === 'auto') return false;
+  const holder = (await mapOfToken(campaignId, holderId))?.token;
+  const target = row.targetTokenId ? (await mapOfToken(campaignId, row.targetTokenId))?.token : null;
+  if (!holder || !(await playersOwn(campaignId, holder.characterId, holder)) || (await playersOwn(campaignId, row.targetCharacterId, target))) return false;
+  const key = effect.source.id!.split(':').slice(3).join(':');
+  const on = holder.characterId ? { targetCharacterId: holder.characterId } : { targetTokenId: holder.id };
+  const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...on }, select: { effect: true, appliedById: true } });
+  const dms = new Set((await prisma.campaignMembership.findMany({ where: { campaignId, role: 'GM' }, select: { userId: true } })).map((m) => m.userId));
+  const character = holder.characterId ? await prisma.character.findFirst({ where: { id: holder.characterId, campaignId }, select: { gameSystem: true, data: true } }) : null;
+  const data = character ? sheetAsRead(character.gameSystem, character.data) : undefined;
+  const auras = (sheet: unknown, applied: typeof rows) => featureAuras(collectModifiers({ sheet, applied: applied.flatMap((r) => readEffects([r.effect]) ?? []) }), data).filter((a) => a.key === key);
+  if (auras(undefined, rows.filter((r) => !!r.appliedById && dms.has(r.appliedById))).length > 0) return false;
+  return !auras(data, rows).some((a) => a.grants && SRD_AURAS.has(dealt(key, a.grants)));
 }
 
 /** The character whose token holds the aura this effect comes from; null for a creature's, and for any other effect. */
@@ -858,7 +895,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
 /**
  * Time passes outside a fight: `minutes` (ten rounds each), or a rest (the
  * campaign's rest variant sets how long: an hour or eight by the SRD, utils/rules/tableRules.ts) that also ends what lasts until it: a short rest the
- * effects `until: short`, a long rest those too of `long` and `dawn`, and
+ * effects `until: short`, a long rest those too of `long` and `dawn`, the
+ * characters' lasting changes that end with either (lastingChanges.ts), and
  * every one a concentration holds (a long rest ends concentration, as the
  * sheet's own rest does). Answers how many ended; the state is sent.
  */
@@ -871,7 +909,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   let breathless: ActiveEffect[] = [];
   let over: ActiveEffect[] = [];
   const byHand = !(await clockWritesSheets(campaignId));
-  const ended = await prisma.$transaction(async (tx) => {
+  let ended = await prisma.$transaction(async (tx) => {
     const clocked = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } } });
     const suspended = await suspendedRows(tx, campaignId, clocked);
     await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null }, id: { notIn: suspended } }, data: { remainingRounds: { decrement: minutes * 10 } } });
@@ -892,6 +930,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     if (byRest.length) count += await endRows(tx, { ...inForce(campaignId), OR: byRest }, withConditions);
     return count;
   });
+  ended += await passLasting(io, campaignId, { minutes, rest, byHand });
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });

@@ -101,7 +101,7 @@ const page = vi.hoisted(() => ({
     error: null,
     userRole: 'GM',
     updateCampaignStatus: () => undefined,
-    setActiveSession: () => undefined,
+    setActiveSession: vi.fn(),
     refreshCurrentMap: () => undefined,
     catchUpAfterReconnect: () => undefined,
   },
@@ -482,5 +482,14 @@ describe('a change of arrangement', () => {
 
     arrange(false);
     expect(log.scrollHeight - log.scrollTop - log.clientHeight).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('a session resumed or reopened', () => {
+  it('reaches the page with its notes and the time it was closed', async () => {
+    await openPage();
+    const session = { sessionNumber: 3, startedAt: '2026-10-18T18:00:00.000Z', closedMs: 3_600_000, notes: 'The ford held.' };
+    act(() => sock.handlers.get('onSessionResumed')?.forEach((fn) => (fn as (data: object) => void)({ sessionId: 's3', ...session })));
+    expect(page.campaign.setActiveSession).toHaveBeenCalledWith({ id: 's3', ...session });
   });
 });

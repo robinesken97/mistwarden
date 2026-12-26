@@ -57,7 +57,7 @@ describe("a character's menu on the compact layout", () => {
     const sheet = screen.getByRole('dialog', { name: 'Maren' });
     expect(within(sheet).getByRole('button', { name: 'View Character Sheet' })).toBeInTheDocument();
     expect(within(sheet).getByRole('button', { name: 'Roll...' })).toBeInTheDocument();
-    expect(document.querySelector('div.fixed.z-50.bg-soft-cream')).toBeNull();
+    expect(document.querySelector('div.fixed.z-50.bg-surface')).toBeNull();
   });
 
   it('runs an item and closes', () => {
@@ -138,12 +138,12 @@ describe("a creature's roll picker on the compact layout", () => {
 });
 
 describe('the popovers off the compact layout', () => {
-  it('keep their rows as they were', () => {
+  it('draw their rows in ink, 16 px', () => {
     render(<NpcRollPicker token={goblin} gameSystem="FIFTH_EDITION" onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
     const rows = screen.getAllByRole('button').filter((b) => b.className.includes('px-4 py-1.5'));
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(row.className).toBe('w-full flex items-center gap-2 px-4 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left');
+      expect(row.className).toBe('w-full flex items-center gap-2 px-4 py-1.5 text-base text-ink hover:bg-fill transition-colors text-left');
     }
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -198,7 +198,7 @@ describe("a character's menu open as the layout switches to the desktop", () => 
     expect(screen.getByRole('dialog', { name: 'Maren' })).toBeInTheDocument();
 
     act(() => { switchLayout(false); });
-    const popover = document.querySelector<HTMLElement>('div.fixed.z-50.bg-soft-cream');
+    const popover = document.querySelector<HTMLElement>('div.fixed.z-50.bg-surface');
     expect(popover?.style.visibility).toBe('visible');
   });
 });

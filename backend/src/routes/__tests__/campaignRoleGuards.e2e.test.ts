@@ -39,6 +39,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/sessions',
   'PUT /api/campaigns/:campaignId/sessions/:sessionId/pause',
   'PUT /api/campaigns/:campaignId/sessions/:sessionId/end',
+  'POST /api/campaigns/:campaignId/sessions/:sessionId/reopen',
   'PUT /api/campaigns/:campaignId/resume',
   'GET /api/campaigns/:campaignId/export',
   'POST /api/campaigns/:campaignId/documents',

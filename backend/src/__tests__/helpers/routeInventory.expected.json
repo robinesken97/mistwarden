@@ -1030,6 +1030,16 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/sessions/:sessionId/reopen",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "PUT",
       "path": "/api/campaigns/:campaignId/resume",
       "handlers": [

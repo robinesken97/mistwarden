@@ -371,9 +371,22 @@ Get a single campaign's details. The embedded `maps` and `characters` arrays con
 
 ### `PUT /api/campaigns/:id`
 
-Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `playersMayDraw` (whether players may draw on the map; the GM always may), `useCreatureSize` (Use creature size from stat block: a token placed from a creature takes its size; off, the default, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
+Update campaign properties (GM only). Every field is optional and is validated when present: `name` (1–200 characters), `description` (up to 5000, or `null` to clear), `status` (`PREPARATION`, `COMPLETED` or `ARCHIVED`, and only while no session is running or paused; starting, pausing and ending a session set the others), `gameSystem` (or `null`), `vibeSettings`, `spiritLayerEnabled`, `spiritLayerStyle`, `chatCooldownEnabled`, `chatCooldownSeconds` (1–300), `playersMayDraw` (whether players may draw on the map; the GM always may), `endSessionAfterHours` (hours without play after which an open session ends by itself: `0` for never, `12`, `24`, the default, or `48`), `useCreatureSize` (Use creature size from stat block: a token placed from a creature takes its size; off, the default, it starts at 1×1; the token route itself takes whatever size it is sent), `playersReadImportedTexts` (the campaign's players read the description of a spell imported from Markdown; off, the default, only the GM and an administrator do), `playersSeeDefenses` (players are sent a creature's damage defenses: resistance, immunity, vulnerability and the damage before and after; off, the default, only the GM and the owner of the character hit are). A bad value is a `400` whose `message` describes the first problem found. Most name the field; a value of the wrong type for `name` or `description`, a `spiritLayerStyle` over 100 characters and most `vibeSettings` problems get a generic message such as "Invalid input: expected string, received number".
 
 **Request:** Partial campaign fields.
+
+---
+
+### Sessions
+
+The DM's steps of a play session; each tells the table with a `session.*` event.
+
+- `POST /api/campaigns/:campaignId/sessions` starts one; `400` while one is running or paused.
+- `PUT /api/campaigns/:campaignId/sessions/:sessionId/pause` and `PUT /api/campaigns/:campaignId/resume` pause and resume it.
+- `PUT /api/campaigns/:campaignId/sessions/:sessionId/end` ends it. Body: `saveState` (default `true`) and `notes` (up to 2000 characters; they replace the notes a reopened session already has, an empty string clears them, and leaving the field out keeps them).
+- `POST /api/campaigns/:campaignId/sessions/:sessionId/reopen` opens the last ended session again, running, and tells the table with `session.resumed`. The time it was closed is added to its `closedMs`, which a session's length leaves out (`endedAt` − `startedAt` − `closedMs`). `400` while a session is open or once a newer one was started.
+
+A session with no activity for the campaign's `endSessionAfterHours` is ended by the server itself (`session.ended`), with the last activity as its end time.
 
 ---
 
@@ -1106,6 +1119,8 @@ A character that had the value of an unreleased game system before 1.7.0 now has
 A level-up's save may send `choiceChanges` as `POST` does: they are applied to the sheet of this save, and what they write is added to the level-up's entry, so that **Undo last level-up** takes it back. `choiceChanges` without a level-up answers `400`.
 
 Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is refused with **409 Conflict** if the character has changed since (another save, or hit points changed at the table). Nothing is written; load the character again and make the change on the new version. Leave `updatedAt` out and the save is made whatever changed in between, for clients from before the check; the server logs the first such save per route while it runs, and the web client always sends it. A successful save returns the character with its new `updatedAt`.
+
+A 5E sheet's lasting changes (the entries of `activeEffects` with `lasting`, given by the GM over the socket: `character.lasting.give`) are the GM's: a save by anyone else keeps those stored, whatever it sends for them, also on a character in no campaign. Send `"rest": "short"` or `"rest": "long"` when the save is that rest, and those it ends (`lasting.ends` is `shortRest`, with a long one `longRest` too) are gone where the sheet sent leaves them out. Current hit points are stored no higher than a maximum such a change lowers.
 
 **Request:**
 ```json

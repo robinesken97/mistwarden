@@ -60,6 +60,9 @@ it('writes a change a moment later, several changes in one write', async () => {
   expect(await storedValue()).toBeNull();
   await new Promise((resolve) => setTimeout(resolve, WRITE_DELAY_MS * 4));
   expect(await storedValue()).toMatchObject({ round: 3, currentTokenId: 'b', playerRolls: ['b'] });
+  // A turn counts as play (services/sessionEnd.ts): the write stamps its time, in UTC.
+  const { combatChangedAt } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { combatChangedAt: true } });
+  expect(Math.abs(Date.now() - combatChangedAt!.getTime())).toBeLessThan(60_000);
 });
 
 it('survives a restart: a fresh copy of the module reads the fight back', async () => {

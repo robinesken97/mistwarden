@@ -158,6 +158,7 @@ export const CampaignSettingsSchema = z.object({
   // Absent from archives made before the setting; such a campaign imports
   // with players allowed to draw, as every campaign had at the upgrade.
   playersMayDraw: z.boolean().optional().catch(undefined),
+  endSessionAfterHours: z.literal([0, 12, 24, 48]).optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   useCreatureSize: z.boolean().optional().catch(undefined),
   trackEncumbrance: z.boolean().optional().catch(undefined),

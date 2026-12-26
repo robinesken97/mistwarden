@@ -88,6 +88,7 @@ const TEN_ROUNDS = { duration: { rounds: 10 }, repeatSave: { at: 'turnEnd' as co
 /** Made up: no SRD stat block puts a condition behind "plus ... damage". The red dragon's Bite with one added. */
 const conditionalBite = (tail: string): NameDescription => ({ name: 'Bite', description: dragon('Bite').description.replace(/\.$/, ` ${tail}.`) });
 
+const STRENGTH_DRAIN = { name: 'Strength Drain', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one creature. Hit: 9 (2d6 + 2) necrotic damage, and the target\'s Strength score is reduced by 1d4. The target dies if this reduces its Strength to 0. Otherwise, the reduction lasts until the target finishes a short or long rest. If a non-evil humanoid dies from this attack, a new shadow rises from the corpse 1d4 hours later.' };
 const DREADFUL_GLARE = { name: 'Dreadful Glare', description: 'The mummy targets one creature it can see within 60 ft. of it. If the target can see the mummy, it must succeed on a DC 11 Wisdom saving throw against this magic or become frightened until the end of the mummy\'s next turn. If the target fails the saving throw by 5 or more, it is also paralyzed for the same duration.' };
 
 const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
@@ -106,14 +107,17 @@ const TABLE: Array<[string, NameDescription, CreatureRider[], string[]]> = [
       'the vampire regains hit points equal to that amount',
       "A humanoid slain in this way and then buried in the ground rises the following night as a vampire spawn under the vampire's control.",
     ]],
-  ["a mummy's Rotting Fist (the curse is no condition)", ROTTING_FIST,
-    [rider('Rotting Fist', 'hit', { damage: [{ dice: '3d6', average: 10, type: 'necrotic' }] })],
+  ["a mummy's Rotting Fist (a curse, what no field holds of it stays unread)", ROTTING_FIST,
     [
-      'If the target is a creature, it must succeed on a DC 12 Constitution saving throw or be cursed with mummy rot.',
-      "The cursed target can't regain hit points, and its hit point maximum decreases by 10 (3d6) for every 24 hours that elapse.",
-      "If the curse reduces the target's hit point maximum to 0, the target dies, and its body turns to dust.",
-      'The curse lasts until removed by the remove curse spell or other magic.',
-    ]],
+      rider('Rotting Fist', 'hit', { damage: [{ dice: '3d6', average: 10, type: 'necrotic' }] }),
+      rider('Rotting Fist', 'hit', { save: save('con', 12), targetFilter: { is: 'creature' }, curse: { name: 'Mummy rot', daily: '3d6' } }),
+    ],
+    ["can't regain hit points", 'its body turns to dust']],
+  ["a shadow's Strength Drain", STRENGTH_DRAIN,
+    [rider('Strength Drain', 'hit', { scoreReduction: { ability: 'str', dice: '1d4', until: 'shortRest', diesAtZero: true } })],
+    ["If a non-evil humanoid dies from this attack, a new shadow rises from the corpse 1d4 hours later."]],
+  ["a werebear's Bite (its curse, by the werebear's name)", { name: 'Bite', description: 'Melee Weapon Attack: +7 to hit, reach 5 ft., one target. Hit: 15 (2d10 + 4) piercing damage. If the target is a humanoid, it must succeed on a DC 14 Constitution saving throw or be cursed with were bear lycanthropy.' },
+    [rider('Bite', 'hit', { save: save('con', 14), targetFilter: { is: 'humanoid' }, curse: { name: 'Werebear lycanthropy' } })], []],
   ["a mummy's Dreadful Glare (one target, that must see it)", DREADFUL_GLARE,
     [rider('Dreadful Glare', 'failedSave', { save: save('wis', 11), conditions: ['frightened'], duration: { until: 'turnEnd', of: 'source' } })],
     [

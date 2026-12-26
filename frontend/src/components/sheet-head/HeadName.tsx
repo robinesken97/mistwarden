@@ -8,6 +8,7 @@
  */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Gamepad2 } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { creatureParts, identityParts, type Identity } from '@/components/campaign/identityParts';
 import { INK, INK_ROW } from './types';
@@ -29,9 +30,11 @@ interface HeadNameProps {
   creature?: boolean;
   /** A creature's token ring, left of the name and its type line. */
   leading?: ReactNode;
+  /** One quiet sentence under the type line: who plays the sheet besides its owner. */
+  note?: string;
 }
 
-export default function HeadName({ name, type, identity, pill, rings, buttons, creature, leading }: HeadNameProps) {
+export default function HeadName({ name, type, identity, pill, rings, buttons, creature, leading, note }: HeadNameProps) {
   const box = useRef<HTMLDivElement>(null);
   const parts = identity ? identityParts(identity) : creatureParts(type ?? []);
   const [wide, setWide] = useState(false);
@@ -78,6 +81,11 @@ export default function HeadName({ name, type, identity, pill, rings, buttons, c
             {parts.map((part, i) => <span key={i}>{part}</span>)}
           </p>
         </div>
+      )}
+      {note && (
+        <p className="col-span-2 col-start-1 row-start-3 mt-3 mb-0.5 flex items-center gap-[0.28125rem] text-sm text-ink-muted">
+          <Gamepad2 aria-hidden="true" className="-my-1 size-4.5 shrink-0" /><span className="[text-box:trim-both_cap_alphabetic]">{note}</span>
+        </p>
       )}
       {(rings || buttons) && (
         // -mr-1.5: the glyph where the sketches draw it, its 32 px fill 10 px from the card's edge.

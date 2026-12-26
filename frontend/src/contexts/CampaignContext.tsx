@@ -20,7 +20,7 @@ import api from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { Advancement, CampaignAutomation, RuleParams } from '@/types/librarySources';
-import type { Campaign, CampaignRole, CampaignStatus, CampaignMap, VibeSettings, CharacterHpUpdatedBroadcast, GmTransferredBroadcast, MemberRoleChangedBroadcast, VibeSettingsUpdatedBroadcast, CampaignSettingsUpdatedBroadcast } from '@/types';
+import type { Campaign, CampaignRole, CampaignStatus, CampaignMap, VibeSettings, CharacterHpUpdatedBroadcast, GmTransferredBroadcast, MemberRoleChangedBroadcast, VibeSettingsUpdatedBroadcast, CampaignSettingsUpdatedBroadcast, OpenSession } from '@/types';
 import type { OptionalRules } from '@/utils/rules/optionalRules';
 import socketClient from '@/services/socket';
 import { apiErrorMessage, apiErrorStatus, errorSummary } from '@/utils/errors';
@@ -217,9 +217,9 @@ interface CampaignContextState {
   /** The vibe periods as saved, and the vibe they leave in force (null for none) */
   updateVibeSettings: (settings: VibeSettings, currentVibe: string | null) => void;
   /** Current open session (id, sessionNumber, startedAt) — null when no active session */
-  activeSession: { id: string; sessionNumber: number; startedAt: string } | null;
+  activeSession: OpenSession | null;
   /** Set active session — called by SessionControls after start/resume REST response */
-  setActiveSession: (session: { id: string; sessionNumber: number; startedAt: string } | null) => void;
+  setActiveSession: (session: OpenSession | null) => void;
   /** Update campaign.status in local state — called by session WebSocket listeners */
   updateCampaignStatus: (status: CampaignStatus) => void;
   /** Active particle effect name ('rain' | 'mist' | 'leaves' | 'sparkles' | 'snow' | null) */
@@ -312,7 +312,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   // Vibe tracker — cached visual effect for the current period
   const [activeVibeEffect, setActiveVibeEffect] = useState<{ hue: string; filter: string } | null>(null);
   // Current open session (for SessionControls)
-  const [activeSession, setActiveSession] = useState<{ id: string; sessionNumber: number; startedAt: string } | null>(null);
+  const [activeSession, setActiveSession] = useState<OpenSession | null>(null);
   // Atmosphere state — effect + audio
   const [activeAtmosphereEffect, setActiveAtmosphereEffect] = useState<string | null>(null);
   // Each load is numbered and only the newest is applied, so the answer for

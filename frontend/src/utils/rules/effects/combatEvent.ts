@@ -34,6 +34,7 @@ import type { BonusAttackBy } from './bonusAttacks';
 import type { ThrownFlask } from '../gearRules';
 import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
+import type { LastingEnd } from './lasting';
 import type { RollTerm } from './rollTerms';
 import type { AbilityKey, DamageType, Effect, EffectCondition } from './model';
 import type { DefenseLevel, HitPart, HitTraits, PartDefense } from './res';
@@ -114,6 +115,8 @@ export interface CombatDamageTaken {
   amount: number;
   /** GMs only: `amount` as who reads the target's hit points is told it, where it took hit points a maximum hidden from them gave. */
   told?: number;
+  /** GMs only: what a ward (Arcane Ward) took of `amount`, before any hit points. */
+  warded?: number;
   /** The server changed the hit points (`automation.effects` auto), or proposed the change to the GM. */
   applied: boolean;
   /** Halved by a passed save. Never withheld: it follows from the outcome, which is shown. */
@@ -206,6 +209,13 @@ export interface CombatReaction {
  */
 export const FOLLOW_UP_RESULTS = ['takes', 'saved', 'immune', 'notFor', 'byHand'] as const;
 
+/** A lasting change a follow-up gives a character (lasting.ts): the hit point maximum lowered by the damage it took (of one type), a score by what was rolled, or a curse. */
+export type FollowUpLasting = { ends: LastingEnd } & (
+  | { kind: 'hpMax'; damage?: DamageType }
+  | { kind: 'score'; ability: AbilityKey; reduceBy: number; diesAtZero?: true }
+  | { kind: 'curse'; name: string; daily?: string }
+);
+
 /**
  * GMs only: what a hit or a failed save causes besides the attack (services/hitFollowUps.ts), from the stat block entry the
  * creature acts with (`action`) or a feature, item or effect of its sheet (`feature`). `does` is it in words, `notes` what is
@@ -227,6 +237,8 @@ export interface CombatFollowUp {
   mark?: true;
   /** Feet it is pushed straight away from the attacker as the event is applied. */
   push?: number;
+  /** What applying the event keeps on the character's sheet until a rest or a spell ends it. */
+  lasting?: FollowUpLasting;
 }
 
 /** One target of the event and what happened to it. */
@@ -754,12 +766,15 @@ export interface CombatDamageAddition {
   expression: string;
   type: DamageType | null;
   versus?: CombatVersus;
+  /** The slot level the addition takes (Divine Smite): the server spends it with the damage. */
+  spend?: number;
 }
 
 /**
  * A hit's damage asked for (`combat.damage`), by the actor's controller or a GM: the stored damage with `additions` after
- * it, at most eight parts and 200 characters together. Answered once: a second answer is refused. The server spends
- * nothing for an addition: the sheet does on an ok answer (frontend utils/combatCast.ts damageWithAdditions).
+ * it, at most eight parts and 200 characters together. Answered once: a second answer is refused. The slot of an
+ * addition's `spend` is taken in the step that stores the damage, unless the campaign's slotsOnCast is `manual`; an
+ * answer without one takes none (a page from before spends it by the sheet). A use counted once per turn is the sheet's.
  */
 export interface CombatDamageAnswer {
   eventId: string;

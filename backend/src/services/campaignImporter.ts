@@ -884,6 +884,7 @@ export async function importCampaign(
               spiritLayerEnabled: campaignSettings.spiritLayerEnabled ?? false,
               spiritLayerStyle: campaignSettings.spiritLayerStyle ?? 'wispy',
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
+              endSessionAfterHours: campaignSettings.endSessionAfterHours ?? 24,
               useCreatureSize: campaignSettings.useCreatureSize ?? false,
               trackEncumbrance: campaignSettings.trackEncumbrance ?? true,
               playersReadImportedTexts: campaignSettings.playersReadImportedTexts ?? false,

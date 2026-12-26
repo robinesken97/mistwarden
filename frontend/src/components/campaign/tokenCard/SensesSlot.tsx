@@ -16,17 +16,17 @@ import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { Block, BlockHeader } from '@/components/ui/Block';
 import StateIcon from '@/components/ui/StateIcon';
-import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
+import { SENSE_ICON } from '@/components/campaign/TokenVisionField';
 import { strongestSense } from '@/utils/rules/effects/evaluate';
 import type { TokenSense } from '@/utils/senses';
 import { formSensed } from '@/utils/visibilityRule';
 import { cn } from '@/utils/cn';
 import type { TokenCardSlotProps } from './slotProps';
 
-const SENSES: ReadonlyArray<{ sense: TokenSense; label: string; icon: StateIconName; field: 'sightRadius' | 'blindsightRadius' | 'truesightRadius' }> = [
-  { sense: 'darkvision', label: 'Darkvision', icon: 'eye', field: 'sightRadius' },
-  { sense: 'blindsight', label: 'Blindsight', icon: 'waves', field: 'blindsightRadius' },
-  { sense: 'truesight', label: 'Truesight', icon: 'sun', field: 'truesightRadius' },
+const SENSES: ReadonlyArray<{ sense: TokenSense; label: string; field: 'sightRadius' | 'blindsightRadius' | 'truesightRadius' }> = [
+  { sense: 'darkvision', label: 'Darkvision', field: 'sightRadius' },
+  { sense: 'blindsight', label: 'Blindsight', field: 'blindsightRadius' },
+  { sense: 'truesight', label: 'Truesight', field: 'truesightRadius' },
 ];
 
 export default function SensesSlot({ token, gmView }: TokenCardSlotProps) {
@@ -36,13 +36,13 @@ export default function SensesSlot({ token, gmView }: TokenCardSlotProps) {
   const sensed = formSensed(token);
   if (!gmView && SENSES.every(({ field }) => sensed[field] === undefined)) return null;
   const applied = views.map((v) => v.effect);
-  const chips = SENSES.flatMap(({ sense, label, icon, field }) => {
+  const chips = SENSES.flatMap(({ sense, label, field }) => {
     const squares = sensed[field];
     const own = typeof squares === 'number' && squares > 0 ? Math.round(squares * feetPerSquare) : 0;
     const fromEffects = strongestSense(applied, sense);
     const feet = Math.max(own, fromEffects);
     // A tie counts as the effect's: the controller is sent the effect's sight folded into its own (tokenMask).
-    return feet > 0 ? [{ sense, label, icon, feet, byEffect: fromEffects > 0 && fromEffects >= own }] : [];
+    return feet > 0 ? [{ sense, label, icon: SENSE_ICON[sense], feet, byEffect: fromEffects > 0 && fromEffects >= own }] : [];
   });
   if (chips.length === 0) return null;
   // The round clock ends a timed effect that gives a sense; one with no clock (until ended, a rest) it does not.

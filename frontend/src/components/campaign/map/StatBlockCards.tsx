@@ -151,8 +151,6 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll, onOpe
           title={tokenDisplayName(first.token)}
           subtitle={fifth ? undefined : squareOf(first.token)}
           ownHead={fifth}
-          // Soft buttons are the fill colour: on the sheet's own fill they would vanish.
-          surface={fifth ? 'bg-surface' : undefined}
           height={height}
           onHeightChange={setHeight}
           onClose={() => { if (waiting) fold(); else close(first.token.id); setHeight('half'); }}

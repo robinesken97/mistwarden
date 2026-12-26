@@ -19,8 +19,8 @@
  */
 
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { createPortal } from 'react-dom';
-import { CalendarDays, Loader2, RefreshCw } from 'lucide-react';
+import { CalendarDays, Loader2 } from 'lucide-react';
+import { LoadError } from '@/components/admin/adminShared';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
@@ -34,7 +34,7 @@ import { dayText } from '@/utils/format';
 import { timeGroups } from '@/utils/handouts';
 import { groupThousands } from '@/utils/itemCost';
 import { LibraryScroll } from './LibraryScroll';
-import { CAP, LIST_SCROLL, MORE, NONE } from './panelList';
+import { CAP, LIST_SCROLL, NONE } from './panelList';
 import type { SessionSummary } from '@/types';
 
 /** A button on the opened row's lighter surface is lighter than it: the usual fill is darker there (sketch leiste-neu, .opn .btn). */
@@ -48,9 +48,9 @@ const MAX_SESSION_NOTES = 2000;
  * Anything under a minute reads "<1 min" rather than "0 min": a session ended by
  * accident right after starting is a real thing, and "0 min" looks like a bug.
  */
-function sessionLength(startedAt: string, endedAt: string | null): string | undefined {
+function sessionLength({ startedAt, endedAt, closedMs = 0 }: SessionSummary): string | undefined {
   if (!endedAt) return undefined;
-  const ms = new Date(endedAt).getTime() - new Date(startedAt).getTime();
+  const ms = new Date(endedAt).getTime() - new Date(startedAt).getTime() - closedMs;
   if (!Number.isFinite(ms) || ms <= 0) return undefined;
   return formatDuration(ms, 'words');
 }
@@ -58,11 +58,12 @@ function sessionLength(startedAt: string, endedAt: string | null): string | unde
 /** The recaps being written, by session, so that a closed row or another tab loses none. */
 export type RecapDrafts = [Record<string, string>, Dispatch<SetStateAction<Record<string, string>>>];
 
-export default function SessionHistory({ headSlot, drafts }: { headSlot?: HTMLElement | null; drafts?: RecapDrafts } = {}) {
+export default function SessionHistory({ drafts }: { drafts?: RecapDrafts } = {}) {
   const { campaign, activeSession, userRole } = useCampaign();
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const own = useState<Record<string, string>>({});
   const [draftById, setDrafts] = drafts ?? own;
@@ -75,11 +76,12 @@ export default function SessionHistory({ headSlot, drafts }: { headSlot?: HTMLEl
     if (!campaignId) return;
     setLoading(true);
     setError(null);
+    setLoadError(null);
     try {
       const { sessions: fetched } = await api.listSessions(campaignId);
       setSessions(fetched);
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not load past sessions.');
+      setLoadError(apiErrorMessage(err) ?? 'Could not load past sessions.');
     } finally {
       setLoading(false);
     }
@@ -115,16 +117,10 @@ export default function SessionHistory({ headSlot, drafts }: { headSlot?: HTMLEl
   // about it yet, and listing it would read as an empty entry.
   const past = sessions.filter((session) => session.endedAt !== null).map((session) => ({ ...session, date: session.startedAt }));
 
-  const refresh = (
-    <button type="button" aria-label="Refresh past sessions" title="Refresh." disabled={loading} onClick={() => { void load(); }} className={MORE}>
-      <RefreshCw className={cn('size-5', loading && 'animate-spin')} aria-hidden="true" />
-    </button>
-  );
-
   const row = (session: (typeof past)[number]) => {
     const n = session.sessionNumber;
     const draft = draftById[session.id];
-    const duration = sessionLength(session.startedAt, session.endedAt);
+    const duration = sessionLength(session);
     const editing = draft !== undefined;
     return (
       // An opened row (sketch 2d): its surface 16 px under a group head too, and no hairline under it.
@@ -172,13 +168,13 @@ export default function SessionHistory({ headSlot, drafts }: { headSlot?: HTMLEl
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {headSlot ? createPortal(refresh, headSlot) : <div className="flex justify-end px-4 pt-2">{refresh}</div>}
+      {loadError && <div className="mx-4 mt-6 text-center"><LoadError message={loadError} onRetry={() => { void load(); }} /></div>}
       {error && <p role="alert" className={cn('mx-4 mt-6 text-center text-sm leading-5 text-danger-ink text-balance', CAP)}>{error}</p>}
       <LibraryScroll className={LIST_SCROLL}>
         {past.length === 0 ? (
           loading ? (
             <p role="status" className={cn(NONE, 'flex items-center justify-center gap-2')}><Loader2 className="size-4 animate-spin" aria-hidden="true" />Loading</p>
-          ) : !error && <p className={cn(NONE, CAP)}>No finished sessions yet. When the DM ends a session, whatever they write about it appears here.</p>
+          ) : !loadError && <p className={cn(NONE, CAP)}>No finished sessions yet. When the DM ends a session, whatever they write about it appears here.</p>
         ) : timeGroups(past, new Date(), { today: false }).map((month) => (
           <RowGroup as="div" key={month.key} title={month.title} count={month.rows.length}>
             <div className="row-list">{month.rows.map(row)}</div>
