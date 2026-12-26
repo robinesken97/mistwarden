@@ -702,7 +702,7 @@ function fillQuads(ctx: CanvasRenderingContext2D, quads: readonly number[]): voi
  * with the remembered ground out of sight cut from it. The coverage is kept as
  * it is, hard-edged, for whoever reads what was seen.
  *
- * The edge is softened inwards only: where the coverage is above its own
+ * The edge of what is lit is softened inwards only: where that is above its own
  * blurred copy, six times the difference is laid over the darkness. At the
  * edge of sight that makes full dark, it runs out over the blur's width, and no
  * point is ever lighter than the coverage alone leaves it. This is worked out on
@@ -723,17 +723,25 @@ function drawComposite(state: LightingDrawState, viewport: Viewport, size: { wid
   const edgeCtx = edge.getContext('2d')!;
   const blurCtx = blur.getContext('2d')!;
 
-  // ── The coverage, blurred ───────────────────────────────────────
+  /** What is not lit at all. Dim ground counts as lit in full: a step from bright to dim would come out darker than the dim side. */
+  const drawUnlit = () => {
+    edgeCtx.globalCompositeOperation = 'copy';
+    edgeCtx.drawImage(coverage, 0, 0, ...half);
+    edgeCtx.globalCompositeOperation = 'lighter';
+    edgeCtx.drawImage(coverage, 0, 0, ...half);
+    edgeCtx.globalCompositeOperation = 'source-out';
+    edgeCtx.fillStyle = '#000';
+    edgeCtx.fillRect(0, 0, ...half);
+  };
+
+  // ── What is lit, blurred ───────────────────────────────────────
   // By way of the darkness, so that what lies past the map counts as lit. Sight
   // that ends at a wall ends on it, so each wall counts as lit too, as wide as
   // the blur reaches. This picture only ever takes softness away.
   const reach = 2 * EDGE_BLUR_SQUARES * viewport.gridSize;
   edgeCtx.setTransform(1, 0, 0, 1, 0, 0);
-  edgeCtx.globalCompositeOperation = 'source-over';
-  edgeCtx.fillStyle = '#000';
-  edgeCtx.fillRect(0, 0, ...half);
+  drawUnlit();
   edgeCtx.globalCompositeOperation = 'destination-out';
-  edgeCtx.drawImage(coverage, 0, 0, ...half);
   edgeCtx.setTransform(half[0] / mapWidthPx, 0, 0, half[1] / mapHeightPx, 0, 0);
   edgeCtx.strokeStyle = '#000';
   edgeCtx.lineWidth = 2 * reach;
@@ -756,12 +764,9 @@ function drawComposite(state: LightingDrawState, viewport: Viewport, size: { wid
   blurCtx.fillStyle = '#000';
   blurCtx.fillRect(0, 0, ...half);
 
-  // ── What the edge adds: the coverage less its blur ──────────────
+  // ── What the edge adds: what is lit less its blur ───────────────
   edgeCtx.setTransform(1, 0, 0, 1, 0, 0);
-  edgeCtx.globalCompositeOperation = 'source-over';
-  edgeCtx.fillRect(0, 0, ...half);
-  edgeCtx.globalCompositeOperation = 'destination-out';
-  edgeCtx.drawImage(coverage, 0, 0, ...half);
+  drawUnlit();
   edgeCtx.globalCompositeOperation = 'lighter';
   edgeCtx.drawImage(blur, 0, 0);
   // Where a light fades out by itself the difference is this small: that stays as it is.

@@ -127,12 +127,14 @@ export function edge(name: SceneName, gmPreview: boolean) {
   const at = scene.from[0];
   const { shown, coverage, darkness } = look(at, null, gmPreview);
   const [seen, dark, screen] = [pixelsOf(coverage), pixelsOf(darkness), pixelsOf(shown)];
-  /** Pixels lighter than with the hard edge, pixels the softness makes darker, and those of them right at the middle of a wall. */
+  /** Pixels lighter than with the hard edge, pixels the softness makes darker, and those of them right at the middle of a wall that sight ends at. */
   let lighter = 0;
   let softened = 0;
   let softenedAtWall = 0;
   /** Pixels in full darkness that a light's glow shows on; the glow around the viewer's own token lies over the darkness. */
   let glowing = 0;
+  /** Pixels the softness makes darker than any ground around them is with the hard edge. */
+  let overdark = 0;
   for (let i = 0; i < W * H; i++) {
     if (!gmPreview && dark[i * 4 + 3] > 250 && screen[i * 4 + 1] > 20 && Math.hypot((i % W) - at.x, Math.floor(i / W) - at.y) > 2 * GRID) glowing += 1;
     const added = dark[i * 4 + 3] - (255 - seen[i * 4 + 3]);
@@ -140,10 +142,16 @@ export function edge(name: SceneName, gmPreview: boolean) {
     if (added < -1) lighter += 1;
     if (added < 25) continue;
     softened += 1;
+    let darkest = 0;
+    for (let dy = -10; dy <= 10; dy++) for (let dx = -10; dx <= 10; dx++) darkest = Math.max(darkest, 255 - (seen[(i + dy * W + dx) * 4 + 3] ?? 255));
+    if (dark[i * 4 + 3] > darkest + 3) overdark += 1;
     const wall = nearestWall(walls, (i % W) + 0.5, Math.floor(i / W) + 0.5);
-    if (wall.off < 3 && wall.along > GRID / 2) softenedAtWall += 1;
+    if (wall.off >= 3 || wall.along <= GRID / 2) continue;
+    // Blindsight goes on behind the wall: its circle's own edge is soft there too.
+    const [mx, my] = wall.mirror.map(Math.floor);
+    if (seen[(my * W + mx) * 4 + 3] === 0) softenedAtWall += 1;
   }
-  return { lighter, softened, softenedAtWall, glowing };
+  return { lighter, softened, softenedAtWall, glowing, overdark };
 }
 
 /** The scene looked at from every place it names, and then from AWAY with what was seen remembered. */
