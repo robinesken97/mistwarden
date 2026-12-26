@@ -50,6 +50,7 @@ import { traitReasons } from '../utils/rules/creatureTraits';
 import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
+import { spellDcOf } from '../utils/creatureSpells';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
 import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller, type NamedTo } from './dice';
 import { firstDieIs } from '../utils/foretold';
@@ -399,10 +400,11 @@ async function atZeroHp(campaignId: string, who: { characterId: string | null; t
 type SaveAction = Extract<HookAction, { save: unknown }>;
 type AuraSave = Extract<HookAction, { auraSave: unknown }>['auraSave'];
 
-/** The DC of a save hook: a formula read off the target's sheet, as before, or the source's save DC for the effect's spell where its sheet gives one; null where nothing does. */
-export async function saveDc(campaignId: string, row: Pick<HookRow, 'sourceCharacterId'>, effect: Effect, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
+/** The DC of a save hook: a formula read off the target's sheet, as before, or the source's save DC for the effect's spell where its sheet, or a creature's stat block, gives one; null where nothing does. */
+export async function saveDc(campaignId: string, row: Pick<HookRow, 'sourceCharacterId' | 'sourceTokenId'>, effect: Effect, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {
   if (dc !== 'sourceSpellDC') return formulaValue(dc, targetSheet);
   const source = row.sourceCharacterId ? await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId }, select: { data: true, gameSystem: true } }) : null;
+  if (!source && row.sourceTokenId && effect.source.kind === 'spell') return spellDcOf((await mapOfToken(campaignId, row.sourceTokenId))?.token.statBlock, effect.source.name);
   if (source?.gameSystem !== 'FIFTH_EDITION') return null;
   return fifthEditionSpellSaveDC(await castingSheet(campaignId, sheetAsRead(source.gameSystem, source.data), effect.source.kind === 'spell' ? effect.source : undefined));
 }

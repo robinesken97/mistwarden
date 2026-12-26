@@ -312,7 +312,7 @@ describe('a zone with a condition', () => {
 });
 
 describe('an area a creature holds by its concentration', () => {
-  const trait = (name: string, dc: number, list: string) => ({ name, description: `Its spellcasting ability is Intelligence (spell save DC ${dc}).\n\n${list}` });
+  const trait = (name: string, dc: number | null, list: string) => ({ name, description: `Its spellcasting ability is Intelligence${dc === null ? '' : ` (spell save DC ${dc})`}.\n\n${list}` });
   /** What the save of the goblin that walks in is made against. */
   const dcMet = async (traits: object[]) => {
     await setMode('manual');
@@ -329,6 +329,11 @@ describe('an area a creature holds by its concentration', () => {
   });
   it('has that of the list that names the spell', async () => {
     expect(await dcMet([trait('Innate Spellcasting', 11, 'At will: light'), trait('Spellcasting', 17, '2nd level (3 slots): web')])).toContain('DC 17');
+  });
+  it('has none of another list where the one that names the spell gives none', async () => {
+    const line = await dcMet([trait('Innate Spellcasting', 11, 'At will: light'), trait('Spellcasting', null, '2nd level (3 slots): web')]);
+    expect(line).toContain('the spell save DC');
+    expect(line).not.toContain('DC 11');
   });
 });
 

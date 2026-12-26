@@ -137,7 +137,7 @@ import { playerController, rollRowSave, saveTags, type TurnChange } from './effe
 import { gmRoller, rollForMember } from './dice';
 import { castingSheet } from './spellAbility';
 import { mapOfToken } from './creatureCombat';
-import { spellcastingOf, type Spellcasting } from '../utils/creatureSpells';
+import { spellDcOf } from '../utils/creatureSpells';
 import { tokenSentTo } from '../utils/tokenMask';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { defend, evadesSave, spellSaveEffect } from './combatEvents';
@@ -574,13 +574,8 @@ async function areaSaveDc(campaignId: string, area: MapArea, follow: Token | und
   const caster = follow?.characterId ?? (area.condition ? area.concentrationOf : null);
   if (!caster) return null;
   const c = await prisma.character.findFirst({ where: { id: caster, campaignId }, select: { data: true, gameSystem: true } });
-  // A creature's concentration is held by its token: the DC of the trait that lists the spell, else of the first with one.
-  if (!c) {
-    const traits = spellcastingOf((await mapOfToken(campaignId, caster))?.token.statBlock).casting.filter((t) => t.saveDc !== null);
-    const name = (await areaSpellName(prisma, area))?.toLowerCase();
-    const lists = (t: Spellcasting) => [t.atWill, ...t.levels.map((l) => l.spells), ...t.perDay.map((d) => d.spells)].flat().some((s) => s.name.toLowerCase() === name);
-    return (traits.find(lists) ?? traits[0])?.saveDc ?? null;
-  }
+  // A creature's concentration is held by its token.
+  if (!c) return spellDcOf((await mapOfToken(campaignId, caster))?.token.statBlock, await areaSpellName(prisma, area));
   if (c.gameSystem !== 'FIFTH_EDITION') return null;
   const spell = area.label || area.spellId ? { name: area.label ?? '', id: area.spellId } : undefined;
   return fifthEditionSpellSaveDC(await castingSheet(campaignId, sheetAsRead(c.gameSystem, c.data), spell));
