@@ -20,5 +20,7 @@ describe('useConcentrationSave', () => {
     expect(result.current.check?.result).toBeDefined();
     rerender({ concentration: web('b') });
     expect(result.current.check).toBeNull();
+    rerender({ concentration: null }); // the new one over: the old result stays gone
+    expect(result.current.check).toBeNull();
   });
 });

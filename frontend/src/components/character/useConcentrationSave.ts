@@ -70,6 +70,8 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   const startedAt = concentration?.startedAt;
   const lastStarted = useRef(startedAt);
   useEffect(() => { if (startedAt) lastStarted.current = startedAt; }, [startedAt]);
+  // Cleared, not only hidden: it would be back once the new one ends.
+  if (result?.of && startedAt && result.of !== startedAt) setResult(null);
   useSharedClose(`concentration:${characterId}`, () => setResult(null));
   const owed = concentration?.pendingSaves?.[0] ?? null;
   const spell = concentration?.spell ?? '';
@@ -110,7 +112,7 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   }, [owedKey, concentration, table, mode, ownsCharacter]);
 
   return {
-    check: owed ? { ...owed, spell } : result && (!startedAt || !result.of || result.of === startedAt) ? result : null,
+    check: owed ? { ...owed, spell } : result,
     roll: owed ? roll : undefined,
     dismiss: () => {
       if (!owed) { closeEverywhere(`concentration:${characterId}`); return; }
