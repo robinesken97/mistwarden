@@ -105,7 +105,7 @@
 
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
@@ -3377,15 +3377,16 @@ function turnUntold(event: CombatEvent, rolls: ReadonlyMap<string, RollThen>, us
 
 /**
  * Stored events as this member is sent them from the past, and which of their rolls are kept from them (`kept`, by roll
- * id): the one rule of the log and the dice history. What they were last sent of it, whatever changed since, less each
+ * id; `free`: a player's own roll linked to a cast they have no copy of, theirs to read without it): the one rule of the log and the dice history. What they were last sent of it, whatever changed since, less each
  * roll that copy does not name (toldOf). An event from before that was kept is judged as the member stands now, and never
  * more than what its rolls say they were sent then (viewerThen, turnUntold); a secret one only where they rolled for its
  * actor themselves. An event that cannot be read is left out with all its rolls. A fixed number of queries, however many events.
  */
-export async function pastCombatEvents(campaignId: string, member: { userId: string; role: string | undefined }, rows: ReadonlyArray<{ id: string; data: unknown }>): Promise<{ sent: Map<string, CombatEventSent>; kept: Set<string> }> {
+export async function pastCombatEvents(campaignId: string, member: { userId: string; role: string | undefined }, rows: ReadonlyArray<{ id: string; data: unknown }>): Promise<{ sent: Map<string, CombatEventSent>; kept: Set<string>; free: Set<string> }> {
+  const free = new Set<string>();
   const sent = new Map<string, CombatEventSent>();
   const kept = new Set<string>();
-  if (rows.length === 0) return { sent, kept };
+  if (rows.length === 0) return { sent, kept, free };
   const isGm = member.role === 'GM';
   const events = new Map(rows.flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [[row.id, parsed.data] as const] : []; }));
   const where = { campaignId, combatEventId: { in: rows.map((r) => r.id) } };
@@ -3408,7 +3409,7 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
       for (const rollId of rollsNamed(event)) if (!named.has(rollId)) kept.add(rollId);
       continue;
     }
-    if (copy === null) { for (const rollId of own.keys()) kept.add(rollId); continue; }
+    if (copy === null) { for (const [rollId, roll] of own) (isOfCast(roll.breakdown) ? free : kept).add(rollId); continue; }
     const now = event && viewerOf(event)(member);
     const viewer = event && now && !isGm ? viewerThen(event, now, own, readableIds, member.userId) : now;
     const shown = event && viewer ? projectCombatEvent(event, viewer) : null;
@@ -3417,12 +3418,32 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
     if (isGm) continue;
     for (const t of event.targets) if (t.roll?.rollId && !readsSaveOf(viewer, t.creature.tokenId)) kept.add(t.roll.rollId);
   }
-  return { sent, kept };
+  return { sent, kept, free };
 }
 
-/** The stored rolls of combat events a member may not be sent (the dice history), by roll id: pastCombatEvents' `kept`. A GM is kept from none. */
-export async function combatRollsKeptFrom(campaignId: string, userId: string, role: string | undefined, eventIds: readonly string[]): Promise<Set<string>> {
-  if (role === 'GM' || eventIds.length === 0) return new Set();
+/** Whether a stored roll is a player's own damage or healing linked to a told cast (services/dice.ts castOf), not one the event made. */
+const isOfCast = (breakdown: unknown): boolean => (breakdown as { ofCast?: unknown } | null)?.ofCast === true;
+
+/**
+ * The newest of a campaign's rolls linked to a told cast this member (no GM) has no copy of, by id: free rolls to them, at their own
+ * time (the log, which finds a roll by its event otherwise). `visible` as rollsVisibleTo; `before` and `after` as the log's page.
+ */
+export async function freeCastRolls(campaignId: string, userId: string, take: number, before: { createdAt: Date; id: string } | null, after: Date | null | undefined): Promise<string[]> {
+  const utc = (date: Date) => Prisma.sql`(${date.toISOString()}::timestamptz AT TIME ZONE 'UTC')`;
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT r.id FROM "DiceRoll" r JOIN "CombatEvent" e ON e.id = r."combatEventId"
+    WHERE r."campaignId" = ${campaignId} AND r.breakdown -> 'ofCast' = 'true'::jsonb AND e.told IS NOT NULL
+      AND COALESCE(e.told -> ${userId}, e.told -> ${PLAIN_PLAYER.userId}, 'null'::jsonb) = 'null'::jsonb
+      AND (NOT r.secret OR r."userId" = ${userId} OR r.breakdown -> 'sentTo' @> to_jsonb(${userId}::text))
+      ${after ? Prisma.sql`AND r."rolledAt" > ${utc(after)}` : Prisma.empty}
+      ${before ? Prisma.sql`AND (r."rolledAt" < ${utc(before.createdAt)} OR (r."rolledAt" = ${utc(before.createdAt)} AND r.id < ${before.id}))` : Prisma.empty}
+    ORDER BY r."rolledAt" DESC, r.id DESC LIMIT ${take}`;
+  return rows.map((r) => r.id);
+}
+
+/** The stored rolls of combat events a member may not be sent (the dice history), by roll id: pastCombatEvents' `kept`; `free`, those they read as rolls of their own, without the event. A GM is kept from none. */
+export async function combatRollsKeptFrom(campaignId: string, userId: string, role: string | undefined, eventIds: readonly string[]): Promise<{ kept: Set<string>; free: Set<string> }> {
+  if (role === 'GM' || eventIds.length === 0) return { kept: new Set(), free: new Set() };
   const rows = await prisma.combatEvent.findMany({ where: { campaignId, id: { in: [...new Set(eventIds)] } }, select: { id: true, data: true } });
-  return (await pastCombatEvents(campaignId, { userId, role }, rows)).kept;
+  return pastCombatEvents(campaignId, { userId, role }, rows);
 }

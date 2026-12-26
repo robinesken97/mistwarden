@@ -65,6 +65,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A light a token carries keeps its radius in feet when the map's feet per square change, or the token moves to a map of another scale.
 - A refused opportunity attack gives back whatever else of the turn it had counted.
 - A price below zero shows one minus sign before its first coin.
+- The damage or healing rolled for a cast stands in the cast's line for everyone who saw the cast. Who did not see it still reads the roll on its own.
 
 ### Fixed (before the update)
 

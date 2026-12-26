@@ -2988,11 +2988,12 @@ describe('the damage of a hidden creature\'s told cast', () => {
   });
 });
 
-/** A public roll names its cast only where everyone who is sent the roll was sent the cast: the history keeps a cast's rolls from who was not. */
+/** A public roll names its cast to each member who has a copy of the cast, live and in the history; to everyone else it is the same roll, a free one. */
 describe('the damage of a cast one player was not sent', () => {
   const SPELL = `Ember Lance ${runId}`;
   const told = {} as Record<Who, Array<[string, unknown]>>;
-  const past = {} as Record<Who, string>;
+  const past = {} as Record<Who, Array<{ id: string; combatEventId?: string }>>;
+  const log = {} as Record<Who, Array<{ kind: string; roll?: { id: string }; event?: { id: string }; rolls?: Array<{ id: string; combatEventId?: string }> }>>;
   let eventId = '';
   let rollId = '';
   let linked: string | null = 'none';
@@ -3018,7 +3019,8 @@ describe('the damage of a cast one player was not sent', () => {
     for (const who of MEMBERS) {
       const agent = request.agent(app);
       expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
-      past[who] = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+      past[who] = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body.rolls;
+      log[who] = (await agent.get(`/api/campaigns/${campaignId}/log?limit=100`).expect(200)).body.items;
     }
     // On an unlit map again (as the later blocks expect it), everybody is sent the next cast.
     await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]) } });
@@ -3041,12 +3043,29 @@ describe('the damage of a cast one player was not sent', () => {
     expect(told.alice.filter(([e]) => e === 'combat.event')).toEqual([]);
   });
 
-  it('the roll stands alone: no id of the cast live, and it is still there after a reload', () => {
-    expect(linked).toBeNull();
-    expect(JSON.stringify(told.alice)).not.toContain(eventId);
-    expect(JSON.stringify(told.alice)).toContain(rollId);
-    expect(past.alice).toContain(rollId);
-    expect(past.alice).not.toContain(eventId);
+  it('Bob, who was sent the cast, and the GM have the roll with it, live and in the history', () => {
+    expect(linked).toBe(eventId);
+    for (const who of ['gm', 'bob'] as const) {
+      const live = told[who].filter(([e, p]) => e === 'dice.rolled' && (p as { id: string }).id === rollId).map(([, p]) => (p as { combatEventId?: string }).combatEventId);
+      expect({ who, live }).toEqual({ who, live: [eventId] });
+    }
+    expect(past.bob.find((r) => r.id === rollId)?.combatEventId).toBe(eventId);
+    expect(log.bob.find((i) => i.event?.id === eventId)?.rolls).toEqual([expect.objectContaining({ id: rollId, combatEventId: eventId })]);
+    expect(log.bob.filter((i) => i.roll?.id === rollId)).toEqual([]);
+  });
+
+  it('Alice has the same roll as a free one, once, with no trace of the cast', () => {
+    const live = told.alice.filter(([e, p]) => e === 'dice.rolled' && (p as { id: string }).id === rollId).map(([, p]) => p as Record<string, unknown>);
+    const bobs = told.bob.find(([e, p]) => e === 'dice.rolled' && (p as { id: string }).id === rollId)![1] as Record<string, unknown>;
+    expect(live).toHaveLength(1);
+    expect(live[0].result).toBe(bobs.result);
+    expect(past.alice.filter((r) => r.id === rollId)).toHaveLength(1);
+    expect(log.alice.filter((i) => i.roll?.id === rollId)).toHaveLength(1);
+    for (const text of [told.alice, past.alice, log.alice].map((x) => JSON.stringify(x))) {
+      expect(text).toContain(rollId);
+      expect(text).not.toContain(eventId);
+      expect(text).not.toContain('ofCast');
+    }
   });
 });
 
