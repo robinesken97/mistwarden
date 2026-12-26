@@ -53,7 +53,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
-import { printFeatures, standingModifiers, toldBySpellcasting } from '@/utils/printFeatures';
+import { printFeatures, standingModifiers, toldBySpellcasting, isRulesWording } from '@/utils/printFeatures';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { readProficiencyGroups } from '@/utils/proficiencies';
@@ -370,10 +370,8 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
   };
   const featureText = features.flatMap((feature, idx) => {
     const text = paperText(texts[idx], feature.description ?? '');
-    // The Spellcasting block replaces the rules' own text alone (the library's words): one the player typed stays.
-    const words = (value: string) => value.replace(/\s+/g, ' ').trim();
-    const stored = words(feature.description ?? '');
-    const told = toldBySpellcasting(data, feature.name) && (!stored || !!parseFeaturePointer(feature.description) || stored === words(rulesTexts[idx] ?? ''));
+    // The Spellcasting block replaces the rules' own text alone (the library's wording, an older one too): one the player wrote stays.
+    const told = toldBySpellcasting(data, feature.name) && (!feature.description?.trim() || !!parseFeaturePointer(feature.description) || isRulesWording(feature.description, rulesTexts[idx]));
     return !text.trim() || told || toldOnPageOne(idx, text) ? [] : [
       <div key={idx} className="print-keep pp-text pp-md">
         <Flow terms text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}.</em></strong>{' '}</>} />

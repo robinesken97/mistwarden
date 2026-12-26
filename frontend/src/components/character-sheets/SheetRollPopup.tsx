@@ -271,6 +271,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
     ...surroundings,
     effects: table.effects,
     weapon: rules?.attack ? attackerWeapon(rules.sheet, attackNameOf(purpose), applied) : null,
+    attackerSheet: rules?.sheet,
     attackerConditions: (rules?.sheet as { conditions?: string[] } | null | undefined)?.conditions,
   } : undefined;
   const placed = ctx && table && target && attack ? attackSituation(table.attacker, target, table.map, rules?.attack, optional, around) : null;

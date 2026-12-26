@@ -132,7 +132,7 @@ describe('an attacker inside magical darkness', () => {
   const map = (tokens: unknown[]) => ({ ...FRAME, gridType: 'square' as const, tokens: tokens as ContextToken[] });
   const reasons = (from: number, to: number, own: Record<string, unknown> = {}) => {
     const [a, b] = [mine(from, own), token('orc', to, 9)] as unknown as ContextToken[];
-    return attackSituation(a, b, map([a, b]), { range: { normal: 150, long: 600 } } as never, {} as never, { areas: [area], weapon: null }).reasons.map((r) => r.label);
+    return attackSituation(a, b, map([a, b]), { range: { normal: 150, long: 600 } } as never, {} as never, { areas: [area], weapon: null, attackerSheet: {} }).reasons.map((r) => r.label);
   };
   // SRD 5.1: it sees nothing from in there, so the target is unseen too and the two cancel each other.
   it('does not see a target outside it either', () => {
@@ -148,6 +148,9 @@ describe('an attacker inside magical darkness', () => {
       return tokenSightOnLitMap(eyes as never, [eyes] as never, [], { ...FRAME, magicalDarkness: darknessOutlines([area] as never, FRAME) }, [], true, normalInDark)({ x: 250, y: 1050 });
     };
     expect([look({}), look({ truesightRadius: 20 }), look({ ignoresMagicalDarkness: true }, 20)]).toEqual(['dark', 'clear', 'clear']);
+    // Left out for the DM's creature in a public roll (services/stealth.ts): judged as without it.
+    const eyes = mine(10);
+    expect(tokenSightOnLitMap(eyes as never, [eyes] as never, [], { ...FRAME, magicalDarkness: darknessOutlines([area] as never, FRAME) }, [], true, 0, false)({ x: 250, y: 1050 })).toBe('clear');
   });
 });
 

@@ -360,7 +360,8 @@ async function litMap(campaignId: string, mapId: string, { tokens, evenUnlit = f
   if (!map || !(map.lightingEnabled || evenUnlit)) return null;
   return { ...(await withAreaWalls(tokens ? { ...map, tokens: toJson(tokens) as Prisma.JsonValue } : map)), globalIllumination: !map.lightingEnabled || effectiveGlobalIllumination(map.globalIllumination, map.campaign) };
 }
-type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>> & { bearers?: ReadonlySet<string> };
+/** `ownDarkness: false`: the magical darkness a creature stands in is not counted against what it sees (sightReasons). */
+type LitMap = NonNullable<Awaited<ReturnType<typeof litMap>>> & { bearers?: ReadonlySet<string>; ownDarkness?: false };
 
 /** Magical darkness doesn't impede a devil's darkvision (SRD 5.1, Monsters: Devils); the warlock's invocation of that name does more (`normalInDark`). */
 const seesThroughDarkness = (statBlock: unknown): boolean => {
@@ -382,13 +383,17 @@ function withBlockSenses(token: Token, feetPerSquare: number | null): Token {
  */
 function sightOf(map: LitMap, token: Token, { character, applied }: Pick<Creature, 'character' | 'applied'>, tokens: Token[]): (place: { x: number; y: number }) => PlaceSeen {
   const sheet = character?.gameSystem === 'FIFTH_EDITION' ? character.data : undefined;
-  const senses = collectModifiers({ sheet, applied, mind: sheet ? formOf(sheet)?.mind : undefined }).flatMap(({ modifier: m }) => (m.kind === 'sense' && m.sense === 'darkvision' ? [m] : []));
+  const given = collectModifiers({ sheet, applied, mind: sheet ? formOf(sheet)?.mind : undefined }).flatMap(({ modifier: m }) => (m.kind === 'sense' ? [m] : []));
+  const senses = given.filter((m) => m.sense === 'darkvision');
   const squares = (feet: Array<number | null>) => Math.max(0, ...feet.map((f) => f ?? 0)) / (map.feetPerSquare || 5);
   const normal = squares(senses.filter((m) => m.normalInDark).map((m) => m.feet));
   const eyes = normal > 0 && sightSquares(token) <= normal
     ? { ...token, effectSightRadius: 0, sightRadius: squares([num(rec(sheet).darkvisionFeet), ...senses.filter((m) => !m.normalInDark).map((m) => m.feet)]) }
     : token;
-  return tokenSightOnLitMap(eyes, [...tokens.filter((t) => t.id !== token.id), eyes], map.wallSegments, map, map.lights, map.globalIllumination, normal);
+  // True Seeing and the like, from a feature, an item or an effect: beside what the token carries, the farthest counting.
+  const reach = (sense: 'truesight' | 'blindsight') => squares(given.filter((m) => m.sense === sense).map((m) => m.feet));
+  const all = { ...eyes, truesightRadius: Math.max(eyes.truesightRadius ?? 0, reach('truesight')), blindsightRadius: Math.max(eyes.blindsightRadius ?? 0, reach('blindsight')) };
+  return tokenSightOnLitMap(all, [...tokens.filter((t) => t.id !== token.id), all], map.wallSegments, map, map.lights, map.globalIllumination, normal, map.ownDarkness !== false);
 }
 
 /** How a creature sees places on the map, for the DM. Lights are carried by the tokens shown on its plane, as the map draws them, and by those of `judged`, hidden or not. */
@@ -504,7 +509,9 @@ async function sightReasons(actor: EconomyActor, mapId: string, viewer: Token, t
     if (target && feltBy(map, creature)(tokenCentre(target, map))) return [];
     if (!map.lightingEnabled) return scene;
   }
-  const seen = isGm ? sightForDm(map, creature, new Set([targetId]))(targetId) : await sightForPlayer(actor, map, creature, targetId);
+  // The DM's creature in a public roll: whether it sees out of the darkness it stands in would tell of its senses, so that is not judged there.
+  const read: LitMap = isGm && !secret && !viewer.controlledBy ? { ...map, ownDarkness: false } : map;
+  const seen = isGm ? sightForDm(read, creature, new Set([targetId]))(targetId) : await sightForPlayer(actor, map, creature, targetId);
   return seen === 'dim' ? [DIM_LIGHT, ...scene] : seen === 'dark' ? [DARKNESS] : scene;
 }
 

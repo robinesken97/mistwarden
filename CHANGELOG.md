@@ -6,14 +6,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (turns, the sheet, level-up, print and darkness)
 - A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.
-- A creature standing in magical darkness sees nothing out of it either: an attacker in it, and a target in it, is judged as unable to see, so an unseen target and an unseen attacker cancel out. Truesight, blindsight and sight that pierces magical darkness still see. A creature in magical darkness notices nothing by sight outside it.
+- A character attacking from inside magical darkness no longer sees a target outside it: the unseen attacker's advantage and the unseen target's disadvantage cancel out. Devil's Sight, truesight and blindsight, from a feature, an item or an effect, still see. A creature in magical darkness notices nothing by sight outside it, unless it has such a sense. An attack by a creature of the DM's is judged as before.
 - The slot switch of a smite says how many slots are left, and the slot window says where a higher slot has the same effect.
 - An opened damage spell on the Spells tab names what a feature adds to its damage (Agonizing Blast).
 - A level-up shows and writes the features of a subclass the character already has, with their text, and brings an older use count of Indomitable up to the fighter's level.
 - The sheet of a character in a form lists the form's bonus actions, legendary actions and languages again.
 - On the play page, a Prone character stands up for its movement where the movement rule counts it.
 - **Attune** and **Unattune** say what they cost in a fight before they are pressed.
-- The printed sheet keeps a Spellcasting text you wrote yourself, and gives each wand of a row its own charges to tick.
+- The printed sheet keeps a Spellcasting text you wrote yourself beside the Spellcasting block.
 - Two items that differ only in their effects keep them when an older open page saves.
 
 ### Added (a creature's concentration)

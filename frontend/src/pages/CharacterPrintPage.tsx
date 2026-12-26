@@ -96,7 +96,9 @@ function PrintView({ character }: { character: Character }) {
   // A feature an imported book gave stands on the sheet as a pointer: paper takes its text from the library, as the sheet does.
   const { found: texts, loading: textsLoading } = usePointerTexts(character.campaignId ?? null, collectSheetFeatures(data));
   // The rules' own Spellcasting text is left to the Spellcasting block; one the player wrote over it is printed.
-  const { texts: rulesTexts, loading: rulesLoading } = useOriginTexts(character.campaignId ?? null, collectSheetFeatures(data), (name) => toldBySpellcasting(data, name));
+  // An entry that records no origin is known by its name and the sheet's one class.
+  const lone = data.classes?.length === 1 ? data.classes[0]!.name : undefined;
+  const { texts: rulesTexts, loading: rulesLoading } = useOriginTexts(character.campaignId ?? null, collectSheetFeatures(data).map((f) => (f.origin || !lone ? f : { ...f, origin: { kind: 'class' as const, owner: lone } })), (name) => toldBySpellcasting(data, name));
   // The table's own grapple rule; a campaign that cannot be read prints the 2014 one.
   const { data: campaign, isLoading: campaignLoading } = useQuery({ queryKey: ['print-campaign', character.campaignId], queryFn: () => campaignService.getCampaign(character.campaignId!), enabled: !!character.campaignId, retry: false });
   const ready = spellsReady && !itemsLoading && !itemTextsLoading && !textsLoading && !rulesLoading && !campaignLoading;

@@ -46,16 +46,9 @@ const rank = (entry: Entry) => (wearable(entry) ? 0 : potionish(entry) ? 2 : mag
 
 const ATTUNED = <span aria-hidden="true"><Ico><FlameKindling /></Ico></span>;
 
-/**
- * A wand's charges to tick off, as a feature's uses: circles, a box to write in for many. Each piece of the row has its own (as a
- * healer's kit's uses are counted, rules/itemUse.ts gearLeft): a set each, and past a few pieces one box for all of them.
- */
-function Charges({ max, pieces }: { max: number; pieces: number }) {
-  const sets = pieces <= 4 ? Math.max(1, pieces) : 1;
-  const each = sets === pieces || pieces < 1 ? max : max * pieces;
-  return <>{Array.from({ length: sets }, (_, i) => (
-    <Fragment key={i}>{i > 0 && ' '}{each > 10 ? <span className="pp-one"><i className="pp-write" />of {each}</span> : <Circles count={each} label="charges" />}</Fragment>
-  ))}</>;
+/** A wand's charges to tick off, as a feature's uses: circles, a box to write in for many. */
+function Charges({ max }: { max: number }) {
+  return max > 10 ? <span className="pp-one"><i className="pp-write" />of {max}</span> : <Circles count={max} label="charges" />;
 }
 
 const symbol = (icon: typeof Hand) => <Ico>{createElement(icon)}</Ico>;
@@ -82,7 +75,7 @@ function detailsOf({ item, linked }: Entry, attacks: ReadonlyArray<{ name: strin
     )),
     ac && <span className="pp-one">{symbol(ShieldHalf)}AC {ac}</span>,
     !weapon && item.useRoll && <span className="pp-one"><Damage roll={item.useRoll} />{item.heals && <> {symbol(Heart)}healing</>}</span>,
-    charges ? <span className="pp-charges">Charges <Charges max={charges.max} pieces={item.quantity ?? 1} /></span> : inventoryFacts(item, linked).charges,
+    charges ? <span className="pp-charges">Charges <Charges max={charges.max} /></span> : inventoryFacts(item, linked).charges,
     charges && charges.recharge !== 'none' && (
       <span className="pp-one">Recharge {rolled ? <Damage roll={rolled} /> : 'all charges'} at {charges.recharge === 'dawn' ? 'dawn' : `a ${charges.recharge} rest`}</span>
     ),

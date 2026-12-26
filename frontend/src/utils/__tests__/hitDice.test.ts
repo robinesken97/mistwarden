@@ -55,16 +55,13 @@ describe('hitDieSize', () => {
     ['a count, spaces, then a stray character', '5' + ' '.repeat(100_000) + 'x'],
     ['a long count then a stray character', '5'.repeat(100_000) + 'x'],
     ['a die, spaces, then a stray character', 'd' + ' '.repeat(100_000) + 'x'],
-  ])('answers %s, 100,000 characters, within 50 ms', (_label, crafted) => {
-    // The fastest of a few runs: a reading that backtracks is slow every time, a busy machine only now and then.
-    let fastest = Infinity;
-    for (let run = 0; run < 5 && fastest >= 50; run += 1) {
-      const started = performance.now();
-      expect(hitDieSize(crafted)).toBeNull();
-      expect(hitDiceMaximum({ class: 'f', total: crafted, remaining: 1 })).toBeNull();
-      fastest = Math.min(fastest, performance.now() - started);
-    }
-    expect(fastest).toBeLessThan(50);
+  ])('answers %s, 100,000 characters, without backtracking over them', (_label, crafted) => {
+    // A call has no state to wait for. An expression that goes back over such a string takes 100,000 squared steps,
+    // seconds on any machine; one that does not answers in a few milliseconds, on a busy machine well within this.
+    const started = performance.now();
+    expect(hitDieSize(crafted)).toBeNull();
+    expect(hitDiceMaximum({ class: 'f', total: crafted, remaining: 1 })).toBeNull();
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });
 

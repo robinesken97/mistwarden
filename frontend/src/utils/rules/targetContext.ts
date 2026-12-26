@@ -27,7 +27,7 @@
 import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
 import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
 import { darknessBlinds, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
-import { replacedFeatures, rollReasons } from './effects/evaluate';
+import { collectModifiers, replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
 import { auraHolderOf } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
@@ -389,6 +389,8 @@ export interface AttackSurroundings {
   weapon: AttackerWeapon | null;
   /** The table's effects. */
   effects?: readonly ContextEffect[];
+  /** The attacker's sheet, for the senses it gives; absent for a creature without one. */
+  attackerSheet?: unknown;
   /** The conditions the attacker's sheet adds to its token's. */
   attackerConditions?: readonly string[];
 }
@@ -442,16 +444,42 @@ function waterReason(attacker: ContextToken, frame: AreaFrame | null, attack: At
   return reason && { label: reason, effect: autoMiss ? 'fail' : 'dis' };
 }
 
-/** Whether one creature sees another past the magical darkness and the fog the whole table is sent, by the map's own rule (visibilityRule.ts); null where there is none. A creature's senses count only where a player holds it: no one else is sent them. */
-function sightPast(frame: AreaFrame | null, areas: readonly ContextArea[], tokens: readonly ContextToken[]): ((viewer: ContextToken, other: ContextToken) => boolean) | null {
+/** The attacker whose sheet is at hand: its features and the effects on it say what it senses beside its token. */
+interface OwnEyes { id: string; sheet: unknown; effects: readonly ContextEffect[] }
+
+/** The token with the senses its features and the effects on it give (Devil's Sight, True Seeing): each as far as the farthest. */
+function withOwnSenses(token: ContextToken, { sheet, effects }: OwnEyes, feetPerSquare: number): ContextToken {
+  const farthest = { truesight: 0, blindsight: 0, inDarkness: 0 };
+  // In a form that keeps its own mind or not, as the sheet's other modifiers are read.
+  const mind = (sheet as { hp?: { form?: { mind?: 'own' | 'form' } | null } | null } | null | undefined)?.hp?.form?.mind;
+  for (const { modifier: m } of collectModifiers({ sheet, applied: effectsOn(token, effects), mind })) {
+    if (m.kind !== 'sense') continue;
+    const sense = m.sense === 'darkvision' ? (m.normalInDark ? 'inDarkness' : null) : m.sense === 'truesight' || m.sense === 'blindsight' ? m.sense : null;
+    if (sense) farthest[sense] = Math.max(farthest[sense], m.feet / feetPerSquare);
+  }
+  const farther = (own: unknown, squares: number) => Math.max(Number(own) || 0, squares);
+  return {
+    ...token, truesightRadius: farther(token.truesightRadius, farthest.truesight), blindsightRadius: farther(token.blindsightRadius, farthest.blindsight),
+    ...(farthest.inDarkness > 0 && { ignoresMagicalDarkness: true, sightRadius: farther(token.sightRadius, farthest.inDarkness) }),
+  };
+}
+
+/**
+ * Whether one creature sees another past the magical darkness and the fog the whole table is sent, by the map's own rule
+ * (visibilityRule.ts); null where there is none. A creature's senses count only where a player holds it: no one else is
+ * sent them. Only the attacker whose sheet is at hand (`own`) is also blinded by the darkness it stands in: of anyone else
+ * the senses that see through it are not all known here.
+ */
+function sightPast(frame: AreaFrame | null, areas: readonly ContextArea[], tokens: readonly ContextToken[], own: OwnEyes | null): ((viewer: ContextToken, other: ContextToken) => boolean) | null {
   const dark = frame && areaSightTest(sightAreas(areas, tokens, frame), frame);
   if (!frame || !dark) return null;
   return (viewer, other) => {
     const at = tokenCentre(viewer, frame);
-    const senses = sensesOf(viewer.controlledBy ? viewer : {}, frame.gridSize);
+    const mine = !!viewer.controlledBy && viewer.id === own?.id;
+    const senses = sensesOf(mine ? withOwnSenses(viewer, own!, frame.feetPerSquare) : viewer.controlledBy ? viewer : {}, frame.gridSize);
     const eyes = { cx: at.x, cy: at.y, sight: { points: [] }, selfPx: 0, ...senses };
     const there = tokenCentre(other, frame);
-    return !darknessBlinds(eyes, there, dark) && isSeen(there, [eyes], [], true, () => true, dark);
+    return !(mine && darknessBlinds(eyes, there, dark)) && isSeen(there, [eyes], [], true, () => true, dark);
   };
 }
 
@@ -496,7 +524,8 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
   const ignored: string[] = [];
   let outOfRange: string | null = null;
   const frame = around ? areaFrameOf(map, around.rules ?? TABLE_RULE_DEFAULTS) : null;
-  const sees = around ? sightPast(frame, around.areas, map.tokens) : null;
+  const seenBy = around?.attackerSheet === undefined ? null : { id: attacker.id, sheet: around.attackerSheet, effects: around.effects ?? [] };
+  const sees = around ? sightPast(frame, around.areas, map.tokens, seenBy) : null;
   const effects = around?.effects ?? [];
   const own = shownConditions(attacker, effects, around?.attackerConditions);
   const water = around && attack ? waterReason(attacker, frame, attack, { ranged, distance }, around) : null;

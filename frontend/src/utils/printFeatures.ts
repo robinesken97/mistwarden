@@ -57,6 +57,24 @@ const COUNTED = /^(ability score (improvement|increase)|age|size|speed|alignment
 export const toldBySpellcasting = (data: FifthEditionCharacterData, name: string): boolean =>
   hasSpellcasting(data) && /^(spellcasting|pact magic)$/i.test(baseFeatureName(name));
 
+const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+const sentencesOf = (text: string): string[][] => text.split(/[.!?]+(?:\s|$)|\n{2,}/).map(wordsOf).filter((words) => words.length > 0);
+
+/**
+ * Whether a feature's stored text is the library's own wording of it, as it reads now or as it read before (the sheet keeps the
+ * copy made when the feature was gained, and nothing marks an edit). Reworded sentences still count; the player's own is a text
+ * with a sentence or a number the library's does not have, or with much of it gone. False where the library's is not known.
+ */
+export function isRulesWording(stored: string, library: string | null | undefined): boolean {
+  const [own, theirs] = [wordsOf(stored), wordsOf(library ?? '')];
+  if (!own.length || !theirs.length || own.length < theirs.length * 0.7) return false;
+  const numbers = new Set(theirs);
+  if (own.some((word) => /\d/.test(word) && !numbers.has(word))) return false;
+  const known = sentencesOf(library!).map((words) => new Set(words));
+  // A short line (a heading, a note of three words) is the library's only word for word.
+  return sentencesOf(stored).every((sentence) => known.some((one) => sentence.filter((word) => one.has(word)).length >= sentence.length * (sentence.length < 5 ? 1 : 0.7)));
+}
+
 /** A name that carries its choice ("Fighting Style: Defense"; with `suffixed`, "Favored Enemy (Undead)"). */
 function nameAndChoice(name: string, suffixed: boolean): [string, string | undefined] {
   const chosen = /^(Fighting Style|Hunter's Prey|Defensive Tactics|Multiattack|Superior Hunter's Defense|Pact Boon|Draconic Ancestor|Circle of the Land):\s*(.+)$/i.exec(name)

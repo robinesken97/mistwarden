@@ -74,7 +74,7 @@ export function useAimPlace(props: { character: { id: string }; rollRules?: Shee
       reach, automation, picked, passed,
       own: { sheet: data, mods: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, rules, heavyLoad: heavy, spellAttack: weaponName === undefined },
       around: surroundings ? {
-        ...surroundings, effects: table.effects, attackerConditions: data.conditions,
+        ...surroundings, effects: table.effects, attackerSheet: data, attackerConditions: data.conditions,
         weapon: weaponName === undefined ? null : attackerWeapon(data, weaponName, effectsOn(table.attacker, table.effects)),
       } : undefined,
     })?.situation;
