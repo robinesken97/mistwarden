@@ -16,10 +16,11 @@ export function wholeRows(rowBottoms: readonly number[], max: number, padding: n
 /**
  * Places `panel` (position fixed) by `a`: at least as wide as it, never past the panel it sits in or the screen less 16 px a side,
  * from the control's left edge, or with `end` from its right edge. `fit`: exactly as wide as it. Sets `data-side` to the side it took.
- * `tall`: the share of the screen's height it may take where it does not fit whole. `cover`: where neither side holds it whole, it lies over its trigger rather than scroll
+ * `tall`: the share of the screen's height it may take where it does not fit whole. `max`: the widest it grows for its words, in rem.
+ * `cover`: where neither side holds it whole, it lies over its trigger rather than scroll
  * (a window keeps its buttons at its foot).
  */
-export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, tall = MAX_VH, cover }: { fit?: boolean; end?: boolean; tall?: number; cover?: boolean } = {}) {
+export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, tall = MAX_VH, cover, max = MAX_REM }: { fit?: boolean; end?: boolean; tall?: number; cover?: boolean; max?: number } = {}) {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const r = a.getBoundingClientRect();
   const vw = window.innerWidth;
@@ -37,9 +38,9 @@ export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, ta
     }
   }
   const room = Math.max(right - left, Math.min(r.width, vw - 2 * EDGE));
-  // As wide as the trigger at least, as wide as its words up to MAX_REM (or the trigger); longer names wrap.
+  // As wide as the trigger at least, as wide as its words up to `max` rem (or the trigger); longer names wrap.
   panel.style.minWidth = `${Math.min(r.width, room)}px`;
-  panel.style.maxWidth = `${Math.min(room, Math.max(r.width, MAX_REM * rem))}px`;
+  panel.style.maxWidth = `${Math.min(room, Math.max(r.width, max * rem))}px`;
   if (fit) panel.style.minWidth = panel.style.maxWidth = `${r.width}px`;
   // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
   const below = vh - r.bottom - GAP - EDGE;

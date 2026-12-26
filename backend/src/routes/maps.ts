@@ -2822,7 +2822,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         next = next.map((t) => (t.id === tokenId ? { ...t, summon: summoned?.summon } : t));
       }
       // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
-      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t) : t)));
+      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined) : t)));
       // Hit points the GM lowered are damage: the save its concentration owes, in the same write (services/creatureConcentration.ts).
       const { token, owes } = withSaveOwed(current, next.find((t) => t.id === tokenId)!);
       next = next.map((t) => (t.id === tokenId ? token : t));

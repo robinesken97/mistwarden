@@ -46,7 +46,7 @@ function CharacterRow({ character: c }: { character: TrapCharacter }) {
     <Row
       as="li"
       lead={token && <CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative />}
-      title={<span className="text-brand-ink">{c.name}</span>}
+      title={c.name}
       line={<Parts parts={[
         c.passive === null ? 'No passive Perception' : `Passive ${c.passive}`,
         ...(c.light === 'clear' ? [] : [c.light === 'dim' ? 'Dim light' : 'Darkness']),

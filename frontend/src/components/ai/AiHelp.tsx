@@ -19,7 +19,7 @@ import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { RingSymbol } from '@/components/common/ChangeList';
-import { CLOSE_BUTTON } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
 import { CAP, EX } from '@/components/ui/SettingsBlocks';
 import { Tag } from '@/components/ui/SettingsBlocks';
@@ -191,8 +191,8 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
 
   if (draft !== null) {
     return (
-      <section aria-label={title} className="flex flex-col gap-3 rounded-xl bg-ink/5 p-4">
-        <div className="flex min-h-6 items-center justify-between gap-3">
+      <section aria-label={title} className="flex flex-col gap-3 rounded-2xl bg-surface p-4 ring-1 ring-float-edge">
+        <div className={cn('flex min-h-6 items-center justify-between gap-3', DIALOG_HEAD_LINE)}>
           <h4 className={cn('leading-6', CARD_TITLE_CLASS)}>{title}</h4>
           <Tag>Draft by AI</Tag>
         </div>
@@ -215,8 +215,8 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
   }
 
   return (
-    <section aria-label={title} aria-busy={busy} className="flex flex-col gap-3 rounded-xl bg-ink/5 p-4">
-      <div className="flex min-h-10 items-center justify-between gap-u12">
+    <section aria-label={title} aria-busy={busy} className="flex flex-col gap-3 rounded-2xl bg-surface p-4 ring-1 ring-float-edge">
+      <div className={cn('flex min-h-10 items-center justify-between gap-u12', DIALOG_HEAD_LINE)}>
         <h4 className={cn('flex min-w-0 items-center gap-u12 leading-6', CARD_TITLE_CLASS)}><TitleTile icon={Sparkles} className="bg-canvas!" />{title}</h4>
         <button type="button" onClick={onClose} aria-label="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}><X className="size-[1.125rem]" aria-hidden="true" /></button>
       </div>

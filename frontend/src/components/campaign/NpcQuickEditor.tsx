@@ -19,6 +19,7 @@ import api from '@/services/api';
 import { useGameStore, useCharacterIcons } from '@/stores/gameStore';
 import { TokenType, TokenDisposition } from '@/types';
 import type { Token, UpdateTokenRequest, TokenHp, NpcStatBlock } from '@/types';
+import { printedStatBlock } from '@/utils/companionPrinted';
 import { conditionKey, conditionsOffered, effectsOffered } from '@/utils/conditions';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
@@ -510,8 +511,9 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 // Focus moving between the stat block's own fields is still typing.
                 onLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) flushStatBlock(); }}
               >
+                {/* A companion is edited as printed; the server grows it again (utils/companionPrinted.ts). */}
                 {statBlock && (editingStatBlock ? (
-                  <StatBlockEditor statBlock={statBlock} onChange={handleStatBlockChange} gameSystem={campaignSystem} inheritedDescription={creature?.description} sectionState={statSection} />
+                  <StatBlockEditor statBlock={printedStatBlock(statBlock)} onChange={handleStatBlockChange} gameSystem={campaignSystem} inheritedDescription={creature?.description} sectionState={statSection} />
                 ) : (
                   <StatBlockViewer statBlock={statBlock} tokenName={current.name} gameSystem={campaignSystem} />
                 ))}

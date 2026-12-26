@@ -8,7 +8,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { DiceRolledEvent } from '@/types';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
-import EventEntry from '../EventLog';
+import EventEntry, { EventTargets } from '../EventLog';
 import { combatColumns } from '@/utils/combatEventRows';
 import { PlayRollLog } from '@/components/character/play/PlayRollLog';
 import { SAMPLE_VIEWERS, sampleEvents, sampleRolls, type SampleViewer } from '@/pages/dev/eventSample';
@@ -140,6 +140,18 @@ describe('what a row says (r2)', () => {
     expect(cards.length).toBeGreaterThan(0);
     for (const el of cards) expect(el.className).not.toContain('w-(--roll-result');
     expect(log.firstElementChild).toHaveClass('@container');
+  });
+
+  it('writes names lilac in the log and in ink on the DM\'s cards, which share the target rows', () => {
+    const event = sampleEvents('gm')['ev-hit'];
+    const { container } = render(<><EventEntry event={event} rolls={[]} columns={combatColumns([event])} viewerIsGm form="narrow" /><EventTargets event={event} /></>);
+    // The target's name, once in the log's row and once on the card.
+    const name = container.querySelector('[data-log-entry="target"] .text-brand-ink')!.textContent!;
+    const [inLog, inCard] = screen.getAllByText(name, { selector: '[data-log-entry="target"] span' });
+    expect(container.querySelector('[data-log-entry="head"] .text-brand-ink')).not.toBeNull();
+    expect(inLog).toHaveClass('text-brand-ink');
+    expect(inCard).toHaveClass('text-ink');
+    expect(inCard).not.toHaveClass('text-brand-ink');
   });
 
   it('draws the attack\'s d20, total and outcome in the head, the damage in the target\'s row, with attackInHead', () => {

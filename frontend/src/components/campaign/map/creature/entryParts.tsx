@@ -3,7 +3,7 @@
 // facts of its second line.
 
 import type { ReactNode } from 'react';
-import { Eye, ScrollText, ShieldCheck, Skull, Waves, Wind } from 'lucide-react';
+import { Eye, ScrollText, ShieldCheck, Skull, WandSparkles, Waves, Wind } from 'lucide-react';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { cn } from '@/utils/cn';
 import { ICON_ON_CAPS_18, ICON_ON_CAPS_20 } from '@/components/ui/AbilityWord';
@@ -25,6 +25,8 @@ export const REACH_INK = { viewBox: '2.2 2.2 19.6 19.6', strokeWidth: 1.65 };
 
 /** A creature's entries have no symbols of their own; an attack shows its weapon's. */
 export function entrySymbol(name: string, attack: boolean): ReactNode {
+  // Spellcasting names a spell attack in its prose, yet is no weapon.
+  if (/spellcasting\b/i.test(name)) return <WandSparkles aria-hidden="true" />;
   if (attack || /^multiattack\b/i.test(name)) return <SymbolGlyph src={attackGlyph(name, undefined, [], [], [])} />;
   const Icon = /breath/i.test(name) ? Wind : /presence/i.test(name) ? Skull : /resistance/i.test(name) ? ShieldCheck : /amphibious/i.test(name) ? Waves : /^detect/i.test(name) ? Eye : ScrollText;
   return <Icon aria-hidden="true" />;

@@ -23,15 +23,15 @@ describe('damage typed by hand', () => {
     expect(resisted.amount).toBe(5);
     expect(hitResult(resisted.amount, resisted)).toEqual({
       rows: [{ type: 'piercing', level: 'resistance', from: 10, amount: 5 }], total: 5,
-      reasons: [['Resists non-magical, non-silvered weapons']],
+      reasons: [['Resists non-magical, non-silvered weapons.']],
     });
   });
 
   it('says a magical or silvered hit gets through in full', () => {
     const magic = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], { ...none, magical: true });
-    expect(hitResult(magic.amount, magic)).toEqual({ rows: [], total: 10, reasons: [['Full damage, magical weapon']] });
+    expect(hitResult(magic.amount, magic)).toEqual({ rows: [], total: 10, reasons: [['Full damage, magical weapon.']] });
     const silver = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'slashing' }], hitTraits(silvered, none));
-    expect(hitResult(silver.amount, silver)).toMatchObject({ rows: [], total: 10, reasons: [['Full damage, silvered weapon']] });
+    expect(hitResult(silver.amount, silver)).toMatchObject({ rows: [], total: 10, reasons: [['Full damage, silvered weapon.']] });
   });
 
   it('keeps one untouched type, and a player without defenses, as a short line', () => {
@@ -42,7 +42,7 @@ describe('damage typed by hand', () => {
 
   it('shows immunity and vulnerability, and an untouched type beside a resisted one, with the sum', () => {
     const immune = defendedNpcHit({ damageImmunities: 'poison' }, [], [{ amount: 8, type: 'poison' }], none);
-    expect(hitResult(immune.amount, immune)).toEqual({ rows: [{ type: 'poison', level: 'immunity', from: 8, amount: 0 }], total: 0, reasons: [['Immune to ', { type: 'poison' }]] });
+    expect(hitResult(immune.amount, immune)).toEqual({ rows: [{ type: 'poison', level: 'immunity', from: 8, amount: 0 }], total: 0, reasons: [['Immune to ', { type: 'poison' }, '.']] });
     const weak = defendedNpcHit({ damageVulnerabilities: 'cold' }, [], [{ amount: 7, type: 'cold' }], none);
     expect(hitResult(weak.amount, weak)).toMatchObject({ rows: [{ level: 'vulnerability', from: 7, amount: 14 }], total: 14 });
     const two = defendedNpcHit(WIGHT, [], [{ amount: 11, type: 'piercing' }, { amount: 3, type: 'radiant' }], none);
@@ -51,13 +51,13 @@ describe('damage typed by hand', () => {
 
   it('says where effects are kept by hand: the defenses, and the damage that went in as typed', () => {
     const kept = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], none);
-    expect(hitResult(10, kept, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons'], ['Not applied, effects are kept by hand.']] });
+    expect(hitResult(10, kept, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons.'], ['Not applied, effects are kept by hand.']] });
   });
 
   it('shows the same lines before Apply', () => {
     const resisted = defendedNpcHit(WIGHT, [], [{ amount: 10, type: 'piercing' }], none);
     expect(previewLines(resisted.parts)).toEqual(hitResult(5, resisted));
-    expect(previewLines(resisted.parts, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons'], ['Not applied, effects are kept by hand.']] });
+    expect(previewLines(resisted.parts, false)).toMatchObject({ total: 10, reasons: [['Resists non-magical, non-silvered weapons.'], ['Not applied, effects are kept by hand.']] });
     expect(previewLines(defendedNpcHit({}, [], [{ amount: 10, type: 'fire' }], none).parts)).toEqual({ rows: [], total: 10, reasons: [] });
   });
 });

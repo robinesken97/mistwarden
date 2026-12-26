@@ -39,6 +39,7 @@ const params = typeof window !== 'undefined' ? new URLSearchParams(window.locati
 const automation = params.has('suggest') ? 'suggest' : 'auto';
 
 const EXPRESSION = '1d20+7';
+const WORKINGS = { title: 'Shortsword Attack', total: '+7', terms: [{ label: 'Dexterity', amount: 4, kind: 'ability' as const, key: 'dexterity' }, { label: 'Proficiency', amount: 3, kind: 'proficiency' as const }], notes: [], hints: [] };
 const PURPOSE = 'Shortsword Attack';
 const SHEET = { classes: [{ name: 'Rogue', level: 5 }] };
 
@@ -125,14 +126,14 @@ export default function RollPopups() {
         {!open && <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">No target</h2>
           <Frame>
-            <RollPanel expression={EXPRESSION} purpose="Shortsword Attack" breakdown="Dexterity +4 + Proficiency +3 = +7" gameSystem="FIFTH_EDITION"
+            <RollPanel expression={EXPRESSION} purpose="Shortsword Attack" breakdown="Dexterity +4 + Proficiency +3 = +7" workings={WORKINGS} gameSystem="FIFTH_EDITION"
               onRoll={noop} onDone={noop} rules={rules()} table={{ ...TABLE, map: { ...TABLE.map, tokens: [ODO] } }} onInspiredAdvantage={noop} />
           </Frame>
         </section>}
         {!open && <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">Target chosen</h2>
           <Frame>
-            <RollPanel key="target" expression={EXPRESSION} purpose="Shortsword Attack" breakdown="Dexterity +4 + Proficiency +3 = +7" gameSystem="FIFTH_EDITION"
+            <RollPanel key="target" expression={EXPRESSION} purpose="Shortsword Attack" breakdown="Dexterity +4 + Proficiency +3 = +7" workings={WORKINGS} gameSystem="FIFTH_EDITION"
               onRoll={noop} onDone={noop} rules={rules('odo-character')} table={TABLE} onInspiredAdvantage={noop} />
           </Frame>
         </section>}

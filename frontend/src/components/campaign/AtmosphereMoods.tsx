@@ -173,7 +173,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
         isOpen={deleting !== null}
         title="Delete mood"
         icon={Trash2}
-        message={`Delete “${deleting?.name ?? ''}”? Its playlist stays. If it is in force, its tint ends.`}
+        message={`Delete "${deleting?.name ?? ''}"? Its playlist stays. If it is in force, its tint ends.`}
         confirmLabel="Delete"
         variant="danger"
         onConfirm={remove}

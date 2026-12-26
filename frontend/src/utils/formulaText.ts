@@ -46,3 +46,14 @@ export function readFormulaText(text: string): Formula | null {
   if (terms.length > 4 || terms.some((t) => t === null)) return null;
   return terms.length === 1 ? terms[0] : { sum: terms as Formula[] };
 }
+
+/** A companion's number (utils/companionGrowth.ts): a formula replaces the printed one, `add` is added to it, `atLeast` takes the higher of both. */
+export type GrowthFormula = Formula | { add: Formula } | { atLeast: Formula };
+
+/** As readFormulaText, with the two words a growth has: "+ PB" adds, "at least 4 x ranger level" takes the higher one. */
+export function readGrowthFormula(text: string): GrowthFormula | null {
+  const [, word, rest] = /^(\+|at least\b)?\s*([\s\S]*)$/i.exec(text.replace(/[*_]/g, '').trim())!;
+  const formula = readFormulaText(rest);
+  if (formula === null || !word) return formula;
+  return word === '+' ? { add: formula } : { atLeast: formula };
+}

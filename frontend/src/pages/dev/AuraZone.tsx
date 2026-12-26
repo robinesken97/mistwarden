@@ -255,7 +255,7 @@ function AreaCards() {
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card</h2>
             <div className="relative h-[30rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={TOKENS[2]} square={{ x: 5, y: 4 }} hp={{ current: 41, max: 52, temp: 0 }} mayMove gmView onClose={noop} onEndEffect={noop} />
+              <TokenDetailsCard token={TOKENS[2]} hp={{ current: 41, max: 52, temp: 0 }} mayMove gmView onClose={noop} onEndEffect={noop} />
             </div>
           </section>
         </div>
