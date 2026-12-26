@@ -10,7 +10,6 @@
  * neither is a hidden one, which players are not sent at all, nor one on the
  * spirit layer, which players on the material plane are not sent.
  */
-
 import { playsToken } from './standIns';
 
 export interface NamedToken {
@@ -21,6 +20,7 @@ export interface NamedToken {
   layer?: string;
   controlledBy?: string | null;
   characterId?: string | null;
+  summon?: { casterCharacterId?: string | null } | null;
 }
 
 export const UNKNOWN_CREATURE = 'Unknown creature';
@@ -50,6 +50,6 @@ export function tokenPublicName(token: NamedToken): string {
  * hide nothing.
  */
 export function characterRollPublicName(token: NamedToken | undefined, rollerId: string | undefined): string | undefined {
-  if (!token || (rollerId !== undefined && playsToken(rollerId, token))) return undefined;
+  if (!token || playsToken(rollerId, token)) return undefined;
   return unnamedInPublic(token) ? UNKNOWN_CREATURE : undefined;
 }

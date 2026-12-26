@@ -74,7 +74,7 @@ export const playsSheet = (userId: string | null | undefined, sheet: Pick<Charac
  * and at what it has summoned. A token handed to someone else (Dominate Person, the DM) is no more the stand-in's than
  * the owner's. A summoned creature comes to its players alone with `summon`, and without the caster (utils/tokenMask.ts).
  */
-export function playsToken(userId: string | null | undefined, token: Partial<Pick<Token, 'controlledBy' | 'characterId' | 'summon'>> | null | undefined): boolean {
+export function playsToken(userId: string | null | undefined, token: (Partial<Pick<Token, 'controlledBy' | 'characterId'>> & { summon?: { casterCharacterId?: string | null } | null }) | null | undefined): boolean {
   if (!userId || !token?.controlledBy) return false;
   if (token.controlledBy === userId) return true;
   const theirs = (standIn: StandIn | undefined) => standIn?.userId === userId && standIn.ownerId === token.controlledBy;
