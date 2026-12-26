@@ -93,21 +93,23 @@ export function ConcentrationHint({ check, live, holding, byHand, name }: {
   name?: string;
 }) {
   const { result, dc, damage } = check;
+  // A failed save that left the spell running: dismissing it is the word to keep it.
+  const offer = !!result && !result.passed && holding && live.concentrationMode !== 'auto';
   return (
     <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3 py-3 text-sm text-ink shadow-lg">
       <p className="min-w-0 flex-1 basis-60">
         {name && <><b className="font-semibold">{name}</b>: </>}<b className="font-semibold">{damage === undefined ? 'Damage' : `${damage} damage`}</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
         {result
           ? <span className={result.passed ? undefined : 'text-danger-ink'}>
-            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b>. Constitution save {result.total}{dc !== undefined && <> against <DcPart save dc={dc} /></>}
+            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b>. Constitution save{result.total !== null && ` ${result.total}`}{dc !== undefined && <> against <DcPart save dc={dc} /></>}
             {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
           : <span className="text-ink-secondary">{dc !== undefined ? <DcPart save dc={dc} ability="constitution" /> : <AbilityWord ability="constitution" />} save.{byHand && dc === undefined && ' Tell the DM your total.'}</span>}
       </p>
       <span className="inline-grid grid-flow-col gap-2">
-        <button type="button" className={SHEET_CHIP} title="Close this without rolling: for a save rolled at the table" onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>
+        <button type="button" className={SHEET_CHIP} title={offer ? 'Go on concentrating all the same' : 'Close this without rolling: for a save rolled at the table'} onClick={live.dismissConcentrationCheck}><span className={CAP}>{offer ? 'Keep concentration' : 'Dismiss'}</span></button>
         {!result && live.rollConSave && <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.rollConSave}><span className={CAP}>Roll CON save</span></button>}
-        {result && !result.passed && holding && live.concentrationMode !== 'auto' && <button type="button" className={SHEET_CHIP} onClick={live.endConcentration}><span className={CAP}>End concentration</span></button>}
+        {offer && <button type="button" className={SHEET_CHIP} onClick={live.endConcentration}><span className={CAP}>End concentration</span></button>}
       </span>
     </div>
   );

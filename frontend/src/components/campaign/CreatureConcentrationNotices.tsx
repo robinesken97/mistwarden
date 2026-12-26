@@ -12,6 +12,7 @@ import { useGameStore } from '@/stores/gameStore';
 import type { ConcentrationResultEvent, CreatureConcentrationResultEvent } from '@/types';
 import { ConcentrationHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import type { ConcentrationCheck } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { concentrationCheckOf } from '@/components/character/useConcentrationSave';
 import { FoldingNotice } from '@/components/ui/PromptCard';
 import StateIcon from '@/components/ui/StateIcon';
 import { concentrationMode } from '@/utils/sheetMechanics';
@@ -30,6 +31,8 @@ export default function CreatureConcentrationNotices() {
     const said = (event: ConcentrationResultEvent | CreatureConcentrationResultEvent) => {
       if (event.characterId !== undefined) return;
       const { tokenId, spell, dc, damage, total, passed } = event;
+      // A failure left to the GM to end stands on the token, not only on this page.
+      if (!passed && event.ended === false) { setResults(({ [tokenId]: _open, ...rest }) => rest); return; }
       const of = useGameStore.getState().tokens[tokenId]?.creatureState?.concentration?.startedAt;
       setResults((now) => ({ ...now, [tokenId]: { spell, dc, damage, result: { total, passed }, of } }));
     };
@@ -49,8 +52,9 @@ export default function CreatureConcentrationNotices() {
     <>
       {Object.values(tokens).map((token) => {
         const held = token.creatureState?.concentration;
-        const owed = held?.pendingSaves?.[0];
-        const check: ConcentrationCheck | null = results[token.id] ?? (held && owed ? { spell: held.spell, ...owed } : null);
+        const open = concentrationCheckOf(held);
+        const offered = !!open?.result;
+        const check: ConcentrationCheck | null = offered ? open : results[token.id] ?? open;
         if (!check) return null;
         const name = tokenDisplayName(token);
         const close = () => setResults(({ [token.id]: _closed, ...rest }) => rest);
@@ -63,9 +67,9 @@ export default function CreatureConcentrationNotices() {
               <ConcentrationHint check={check} name={name} holding={held?.spell === check.spell}
                 live={{
                   concentrationMode: mode,
-                  rollConSave: () => send({ save: 'roll' }),
+                  rollConSave: offered ? undefined : () => send({ save: 'roll' }),
                   endConcentration: () => { close(); send({ end: true }); },
-                  dismissConcentrationCheck: () => (result ? close() : send({ save: 'dismiss' })),
+                  dismissConcentrationCheck: () => (result && !offered ? close() : send({ save: 'dismiss' })),
                 }} />
             </FoldingNotice>
           </TableNotice>

@@ -125,14 +125,17 @@ export async function areaConcentration(campaignId: string, tokenId: string, spe
 
 // ── The save for damage ──
 
-/** The oldest save a creature owes taken off its token, or `back` put in front again, under the map's lock; null where none is owed. */
-async function takeSave(campaignId: string, mapId: string, tokenId: string, back?: PendingConcentrationSave): Promise<{ save: PendingConcentrationSave; held: CreatureConcentration; token: Token } | null> {
+/**
+ * The oldest save a creature owes taken off its token (`keep`: the failed one offered first), or `back` put in front
+ * again, with `of` only while the concentration begun then is held, under the map's lock; null where there is none.
+ */
+async function takeSave(campaignId: string, mapId: string, tokenId: string, { back, of, keep }: { back?: PendingConcentrationSave; of?: string; keep?: boolean } = {}): Promise<{ save: PendingConcentrationSave; held: CreatureConcentration; token: Token } | null> {
   return withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
     const tokens = readTokens(map?.tokens ?? null);
     const index = tokens.findIndex((t) => t.id === tokenId);
     const held = heldBy(tokens[index]);
-    const taken = held && isStatBlockCreature(tokens[index]) ? saveTaken(held, back) : null;
+    const taken = held && (!of || held.startedAt === of) && isStatBlockCreature(tokens[index]) ? saveTaken(held, back, keep) : null;
     if (!taken) return null;
     const token = { ...tokens[index], creatureState: storedCreatureState({ ...readCreatureState(tokens[index].creatureState), concentration: taken.held }) };
     tokens[index] = token;
@@ -143,7 +146,7 @@ async function takeSave(campaignId: string, mapId: string, tokenId: string, back
 
 /** Take the oldest save owed off unrolled: rolled at the table by hand, or not wanted. */
 export async function dismissSave(io: Server, campaignId: string, mapId: string, tokenId: string): Promise<{ error: string } | null> {
-  const taken = await takeSave(campaignId, mapId, tokenId);
+  const taken = await takeSave(campaignId, mapId, tokenId, { keep: true });
   if (!taken) return { error: 'It owes no concentration save' };
   await sendCreatureState(io, campaignId, mapId, taken.token);
   return null;
@@ -161,7 +164,7 @@ export async function rollSave(io: Server, campaignId: string, mapId: string, to
   const { save, held, token } = taken;
   const rolled = await rollRowSave(io, campaignId, noticeRow(tokenId), 'con', 'Concentration', save.dc).catch(() => null);
   if (rolled?.passed == null) {
-    await takeSave(campaignId, mapId, tokenId, save);
+    await takeSave(campaignId, mapId, tokenId, { back: save });
     return { error: 'The save could not be rolled' };
   }
   let ended = false;
@@ -169,7 +172,9 @@ export async function rollSave(io: Server, campaignId: string, mapId: string, to
   if (!rolled.passed && (held.holding || (await concentrationMode(campaignId)) === 'auto')) {
     ({ ended } = await endConcentrationOf(campaignId, { tokenId }, ({ concentration }) => concentration?.startedAt === held.startedAt));
   }
-  if (!ended) await sendCreatureState(io, campaignId, mapId, token);
+  // Left to the GM to end: kept on the token as the offer, so a reload does not lose it.
+  const offered = !rolled.passed && !ended ? await takeSave(campaignId, mapId, tokenId, { back: { ...save, total: rolled.total }, of: held.startedAt }) : null;
+  if (!ended) await sendCreatureState(io, campaignId, mapId, offered?.token ?? token);
   const result = { tokenId, mapId, spell: held.spell, total: rolled.total, passed: rolled.passed, ended, dc: save.dc, damage: save.damage };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     if ((s as unknown as AuthenticatedFields).role === 'GM') s.emit('concentration.result', result);

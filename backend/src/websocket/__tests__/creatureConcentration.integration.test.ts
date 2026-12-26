@@ -513,7 +513,11 @@ describe('damage', () => {
     await change({ save: 'roll' });
     await until(() => results().length > 0);
     expect(results()[0]).toMatchObject({ passed: false, ended: false });
-    expect(await held()).toMatchObject({ spell: 'Bless' });
+    // The offer is kept on the token until it is answered; no roll takes it again.
+    expect(await held()).toMatchObject({ spell: 'Bless', pendingSaves: [{ dc: 10, damage: 8, total: results()[0].total }] });
+    expect(await change({ save: 'roll' })).toMatchObject({ ok: false, error: 'It owes no concentration save' });
+    await change({ save: 'dismiss' });
+    expect((await held())!.pendingSaves).toBeUndefined();
   });
 
   it('auto: rolls by itself, and a failure ends the spell', async () => {

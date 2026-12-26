@@ -754,21 +754,23 @@ export async function campaignConcentrationMode(campaignId: string | null): Prom
   return campaignId ? concentrationMode(campaignId) : 'suggest';
 }
 
-type ConcentrationSheet = { concentration?: { spell?: string; holding?: string; pendingSaves?: PendingConcentrationSave[] } | null; [key: string]: unknown };
+type ConcentrationSheet = { concentration?: { spell?: string; startedAt?: string; holding?: string; pendingSaves?: PendingConcentrationSave[] } | null; [key: string]: unknown };
 
 /**
  * Take the oldest concentration save owed off the 5E sheet under the row's
- * lock, or put `back` in front again. The save taken, or null when none is
- * owed (a second tab, or the sheet and the table, asked first).
+ * lock (`keep`: the failed one offered first), or put `back` in front again,
+ * with `of` only while that concentration is still held. The save taken, or
+ * null when there is none (a second tab, or the sheet and the table, asked
+ * first).
  */
-async function takeConcentrationSave(characterId: string, back?: PendingConcentrationSave): Promise<{ save: PendingConcentrationSave; spell: string; sheet: ConcentrationSheet } | null> {
+async function takeConcentrationSave(characterId: string, { back, of, keep }: { back?: PendingConcentrationSave; of?: ConcentrationSheet['concentration']; keep?: boolean } = {}): Promise<{ save: PendingConcentrationSave; spell: string; sheet: ConcentrationSheet } | null> {
   return prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
     const sheet = fresh?.data as ConcentrationSheet | undefined;
     const held = sheet?.concentration;
-    if (!sheet || !held?.spell) return null;
-    const taken = saveTaken(held, back);
+    if (!sheet || !held?.spell || (of && (held.spell !== of.spell || held.startedAt !== of.startedAt))) return null;
+    const taken = saveTaken(held, back, keep);
     if (!taken) return null;
     const next = { ...sheet, concentration: taken.held };
     await tx.character.update({ where: { id: characterId }, data: { data: toJson(next) } });
@@ -1627,7 +1629,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const taken = await takeConcentrationSave(characterId);
       if (!taken) return;
       const d20 = mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20';
-      const secret = (await sheetReadByAll(socket.campaignId, character)) ? data.secret : true;
+      const shared = await sheetReadByAll(socket.campaignId, character);
+      const secret = shared ? data.secret : true;
       // The table's effects count (Bless, Aura of Protection), a form's save too; the sheet alone for a form gone from the library.
       const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', [], secret === true && socket.role === 'GM');
       const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
@@ -1642,7 +1645,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         tokenId: data.tokenId, mapId: data.mapId, secret,
       }, socket);
       if (!rolled.ok) {
-        await takeConcentrationSave(characterId, taken.save);
+        await takeConcentrationSave(characterId, { back: taken.save });
         socket.emit('error', { message: rolled.error });
         return;
       }
@@ -1651,6 +1654,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // A held spell is lost by a failed save in every mode that keeps one: there is nothing to go on holding.
       const holding = !!(taken.sheet as ConcentrationSheet)?.concentration?.holding;
       const ends = !passed && (holding || await campaignConcentrationMode(socket.campaignId) === 'auto');
+      // Left to somebody to end: kept on the sheet as the offer, so a reload does not lose it. Its total is what the
+      // sheet's readers may see of the roll.
+      if (!passed && !ends) {
+        await takeConcentrationSave(characterId, { back: { ...taken.save, total: shared && rolled.roll.secret ? null : total }, of: (taken.sheet as ConcentrationSheet).concentration });
+      }
       // Ended only while it still holds the spell the save was for.
       const { character: updated } = await endConcentrationOf(socket.campaignId, { characterId }, (sheet) => ends && (sheet as ConcentrationSheet)?.concentration?.spell === taken.spell);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
@@ -1684,7 +1692,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const character = await characterToChange(socket, socket.campaignId, characterId, 'You do not have permission to change this character\'s concentration');
       if (!character || character.gameSystem !== 'FIFTH_EDITION') return;
-      if (!(await takeConcentrationSave(characterId))) return;
+      if (!(await takeConcentrationSave(characterId, { keep: true }))) return;
       const updated = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
     } catch (error) {

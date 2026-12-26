@@ -160,7 +160,8 @@ describe('concentration.roll', () => {
     const said = await result;
     expect(said).toMatchObject({ characterId, dc: 10, passed: said.total >= 10, ended: false });
     await notOther;
-    expect((await stored()).concentration?.pendingSaves).toEqual([]);
+    // A failed one stays on the sheet, offered.
+    expect((await stored()).concentration?.pendingSaves).toEqual(said.passed ? [] : [{ dc: 10, damage: 4, total: said.total }]);
     await until(async () => (await prisma.diceRoll.count({ where: { campaignId } })) > 0);
     expect(await prisma.diceRoll.count({ where: { campaignId, purpose: 'Constitution Save (Concentration)' } })).toBe(1);
   });
@@ -178,13 +179,21 @@ describe('concentration.roll', () => {
     expect(after.activeEffects).toEqual([]);
   });
 
-  it('suggest: a failure leaves the concentration for the player to end', async () => {
+  it('suggest: a failure stays offered on the sheet until it is kept', async () => {
     await setSheet(sheet(30, [{ dc: 40, damage: 80 }]));
     const gm = await connect('gm');
     const result = waitForEvent<{ passed: boolean; ended: boolean }>(gm, 'concentration.result');
     gm.emit('concentration.roll', { characterId });
     expect(await result).toMatchObject({ passed: false, ended: false });
-    expect((await stored()).concentration?.spell).toBe('Bless');
+    expect((await stored()).concentration).toMatchObject({ spell: 'Bless', pendingSaves: [{ dc: 40, damage: 80, total: expect.any(Number) }] });
+    // Offered, not owed: nothing rolls it again, and "keep" takes it off.
+    const rolls = await prisma.diceRoll.count({ where: { campaignId } });
+    gm.emit('concentration.roll', { characterId });
+    const changed = waitForEvent(gm, 'character.updated');
+    gm.emit('concentration.dismiss', { characterId });
+    await changed;
+    expect((await stored()).concentration).toMatchObject({ spell: 'Bless', pendingSaves: [] });
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
   });
 
   it('goes as the character\'s hidden token rolls: secret, so another player hears nothing of it', async () => {
