@@ -17,7 +17,7 @@ import { useSheetActions } from '../useSheetActions';
 
 const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn(), showToast: vi.fn() }));
 vi.mock('@/services/api', () => ({ api: mocks, default: mocks }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: mocks.showToast }), useOptionalToast: () => mocks.showToast }));
 
 const score = { score: 10, modifier: 0 };
 let stored: FifthEditionCharacterData;
