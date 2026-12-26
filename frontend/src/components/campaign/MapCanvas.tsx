@@ -118,6 +118,7 @@ import { useFogStateRequest } from './map/useFogStateRequest';
 import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
+import { ASK_AGAIN_MS } from '@/hooks/useEffectsSync';
 import { castAreas, elementByName, shownInPreview } from './map/castAreas';
 import { areaLook, areasAnimate, areasInView, type AreaSpell, drawAreaMoveTarget, drawAreas, overlayTickMs, plateSides, type DotToken, onGround } from './map/layers/drawAreas';
 import AreaSpellList from './map/AreaSpellList';
@@ -3228,6 +3229,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const kept = ids.filter((id) => drawnIds.has(id) || !tokens.some((t) => t.id === id));
     if (kept.length !== ids.length) selectTokens(kept);
   }, [currentMap, isGM, drawnIds, tokens]);
+  // The tokens this page holds under the manual fog. What an effect says of its source, and an area that follows a creature, go by
+  // what is drawn here (the server's drawnBy), so both are asked for again once a creature comes out of the fog or goes into it.
+  const coveredIds = useMemo(() => (isGM ? '' : tokens.filter((t) => !drawnIds.has(t.id)).map((t) => t.id).sort().join('|')), [isGM, tokens, drawnIds]);
+  const askedCovered = useRef(coveredIds);
+  useEffect(() => {
+    if (!socket || !currentMap?.id || askedCovered.current === coveredIds) return;
+    const timer = setTimeout(() => {
+      askedCovered.current = coveredIds;
+      socket.emitEffectsRequestState();
+      socket.requestAreas({ mapId: currentMap.id });
+    }, ASK_AGAIN_MS);
+    return () => clearTimeout(timer);
+  }, [socket, currentMap?.id, coveredIds]);
 
   // What the tapped area covers: only tokens this screen draws, never one
   // the server sent that manual fog keeps off it (drawnTokens), so the list

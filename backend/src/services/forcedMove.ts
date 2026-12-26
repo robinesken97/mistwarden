@@ -64,7 +64,7 @@ import { tableRulesOf } from '../utils/rules/tableRules';
 import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { sendSystemMessage } from '../websocket/utils';
-import { drawnFor, mayName, nameKept, seenBy, type Seen } from './effects';
+import { drawnBy, mayName, nameKept, seenBy, type Seen } from './effects';
 import type { NamedTo } from './dice';
 import type { RollAudience } from '../utils/logVisibility';
 import type { ForcedMoveRequest } from '../validators/movement';
@@ -189,11 +189,10 @@ const STOPPED_WORDS: Record<Exclude<PushStop, null | 'early'>, string> = {
   edge: 'the edge of the map', wall: 'a wall', creature: 'another creature', origin: 'where it was pulled to',
 };
 
-/** Whether this member is sent the token on the table's map (seenBy) and has it drawn (not under the manual fog): the GM always. */
+/** Whether this member is sent the token on the table's map and has it drawn (effects.ts drawnBy): the GM always. */
 export async function memberSees(campaignId: string, member: { userId: string; role?: string }, tokenId: string): Promise<boolean> {
   if (member.role === 'GM') return true;
-  const seen = (await seenBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId);
-  return seen?.tokenIds.has(tokenId) === true && (await drawnFor({ campaignId, userId: member.userId }, seen))(tokenId);
+  return (await drawnBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.tokenIds.has(tokenId) === true;
 }
 
 /** Whether this member is sent the token at all, as a shape if it is obscured (seenBy `sent`, the rule combatEvents.ts finds tokens by): the GM always. */
@@ -203,13 +202,13 @@ export async function memberSent(campaignId: string, member: { userId: string; r
 }
 
 /**
- * Which players of the campaign, connected or not, are sent the token on the table's map (seenBy): `full` those who are
+ * Which players of the campaign, connected or not, are sent the token on the table's map and have it drawn (effects.ts drawnBy): `full` those who are
  * sent it whole, `unnamed` those of them its name is hidden from, `shape` those sent only its shape (obscured), `every` whether all of them are sent it whole. One sight
  * pass; `seen` is what it read, for a caller that needs more of it.
  */
 export async function playersSeeing(campaignId: string, tokenId: string): Promise<{ every: boolean; full: string[]; unnamed: string[]; shape: string[]; seen: Map<string, Seen> }> {
   const players = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const seen = await seenBy(campaignId, players);
+  const seen = await drawnBy(campaignId, players);
   const full = players.filter((p) => seen.get(p.userId)?.tokenIds.has(tokenId)).map((p) => p.userId);
   const shape = players.filter((p) => !full.includes(p.userId) && seen.get(p.userId)?.sent.has(tokenId)).map((p) => p.userId);
   return { every: full.length === players.length, full, unnamed: full.filter((userId) => nameKept(seen.get(userId), tokenId)), shape, seen };
@@ -226,9 +225,7 @@ export const sightNamed = (sight: { full: string[]; unnamed: string[] } | null):
 
 /** Whether every player of the campaign, connected or not, is sent the token on the table's map and has it drawn: a stored chat line is read later too. */
 export async function everyPlayerSees(campaignId: string, tokenId: string): Promise<boolean> {
-  const { every, seen } = await playersSeeing(campaignId, tokenId);
-  if (!every) return false;
-  return (await Promise.all([...seen].map(async ([userId, s]) => (await drawnFor({ campaignId, userId }, s))(tokenId)))).every(Boolean);
+  return (await playersSeeing(campaignId, tokenId)).every;
 }
 
 /** A walk as a reader is sent it: no blocker, and a creature the reader is not sent stops it `'early'`. */

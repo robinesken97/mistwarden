@@ -350,6 +350,14 @@ describe('what goes out, and what goes wrong', () => {
     expect((await heal()).ok).toBe(true);
     await at(2, 9);
     expect(await heal()).toMatchObject({ ok: false, ask: 'range', error: expect.stringMatching(/40 feet away/) });
+    // One under the map's manual fog counts as one that is not sent.
+    const revealed = new Array(200).fill(true);
+    revealed[(9 - 1) * 20 + 2] = false;
+    await prisma.map.updateMany({ where: { campaignId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 20, fogRows: 10, cellPx: 50, revealed }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => ({ ...t, visible: true }))) } });
+    expect(await heal()).toMatchObject({ ok: false, ask: 'range', error: expect.stringMatching(/40 feet away/) });
+    await prisma.map.updateMany({ where: { campaignId }, data: { fogEnabled: false } });
+    expect((await heal()).ok).toBe(true);
   });
 
   it('a send that fails after the healing keeps the use, the total and the other creatures', async () => {

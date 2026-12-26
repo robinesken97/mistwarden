@@ -60,6 +60,10 @@ describe('castAreas', () => {
       expect(shown(from, 'pc')).toEqual(['a1']);
       expect(shown(from, 'pc', 'orc')).toEqual(['a1', 'cast:e1']);
     }
+    // An area placed round a creature goes with that creature.
+    const round = [template({ followTokenId: 'orc' })];
+    expect(shownInPreview(round, new Map(), [{ id: 'pc' }])).toEqual([]);
+    expect(shownInPreview(round, new Map(), [{ id: 'orc' }])).toEqual(round);
     // No creature behind it: nothing to go by.
     expect(shown(cast([event({ actor: null })]), 'pc')).toEqual(['a1', 'cast:e1']);
   });

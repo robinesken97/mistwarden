@@ -88,7 +88,7 @@ import { canReadMap } from './permissions';
 import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { missToHit } from './combatEvents';
-import { seenBy } from './effects';
+import { drawnBy } from './effects';
 import { fightMoment, storedFight } from './rollFight';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
@@ -246,12 +246,12 @@ export async function rolledToken(roller: DiceRoller, tokenId: string | null | u
 export interface NamedTo { list: string[]; all: boolean }
 
 /**
- * The members, GMs aside, the map sends this token by name now (services/effects.ts seenBy `tokenIds`: an obscured one
+ * The members, GMs aside, the map sends and draws this token by name now (services/effects.ts drawnBy `tokenIds`: an obscured one
  * only to its controller), as a combat event judges who may read its actor's name.
  */
 async function namedToOf(campaignId: string, tokenId: string): Promise<NamedTo> {
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const seen = await seenBy(campaignId, members);
+  const seen = await drawnBy(campaignId, members);
   const list = members.filter((m) => seen.get(m.userId)?.tokenIds.has(tokenId) === true).map((m) => m.userId);
   return { list, all: list.length === members.length };
 }

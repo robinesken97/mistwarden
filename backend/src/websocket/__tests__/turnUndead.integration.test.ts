@@ -93,7 +93,7 @@ beforeAll(async () => {
     { userId: ids.gm, campaignId, role: 'GM', characterIds: [] }, { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [clericId] },
     { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [] }, { userId: ids.spec, campaignId, role: 'SPECTATOR', characterIds: [] },
   ] });
-  mapId = (await prisma.map.create({ data: { campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, annotations: [], tokens: [] } })).id;
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 20, height: 20, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   for (const who of WHO) {
@@ -393,6 +393,25 @@ describe('what a member\'s socket hears', () => {
     // The DM is sent each of them.
     expect(of('gm', 'map.changed').length).toBeGreaterThan(0);
     expect(of('gm', 'initiative.state').length).toBeGreaterThan(0);
+  });
+
+  it('one under the map\'s manual fog is told to the DM alone; with the fog lifted, to everyone', async () => {
+    const at = undead('wight', 'Wight', 2, FAILS).position;
+    const fogOver = (cells: Array<{ x: number; y: number }>) => {
+      const revealed = new Array(400).fill(true);
+      for (const { x, y } of cells) revealed[(19 - y) * 20 + x] = false;
+      return prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 20, fogRows: 20, cellPx: 50, revealed }) } });
+    };
+    try {
+      for (const [cells, times] of [[[at], 0], [[], 1]] as const) {
+        await fogOver([...cells]);
+        await run('auto', [undead('wight', 'Wight', 2, FAILS)]);
+        expect(of('gm', 'undead.turned')).toHaveLength(1);
+        for (const who of MEMBERS) expect(of(who, 'undead.turned')).toHaveLength(times);
+      }
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
   });
 
   it('one in plain sight is sent, and once: hidden ones beside it add nothing', async () => {

@@ -76,7 +76,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
-import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState } from './effects';
+import { applyEffect, campaignEffectsMode, drawnBy, endRows, inForce, sendEffectsState } from './effects';
 import { auraHolderOf } from '../utils/rules/effects/aura';
 import { inLineOfSight } from './stealth';
 import { mapTokens } from './turnEconomy';
@@ -141,12 +141,12 @@ function amountOf(value: Formula | DiceFormula, sheet: unknown): number {
 /** One die of `sides`, rolled as the table's other dice are. */
 export const rollOneDie = (sides: number): number => rollDice(`1d${sides}`).total;
 
-/** Whether this row is an aura's whose holder the member is not sent. */
+/** Whether this row is an aura's whose holder the member is not drawn. */
 async function auraKeptFrom(campaignId: string, row: HookRow, effect: Effect, userId: string): Promise<boolean> {
   const holder = auraHolderOf(effect);
   if (!holder) return false;
   const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId } }, select: { role: true } });
-  return member?.role !== 'GM' && !(await seenBy(campaignId, [{ userId, role: member?.role ?? 'PLAYER' }])).get(userId)?.tokenIds.has(row.sourceTokenId ?? holder);
+  return member?.role !== 'GM' && !(await drawnBy(campaignId, [{ userId, role: member?.role ?? 'PLAYER' }])).get(userId)?.tokenIds.has(row.sourceTokenId ?? holder);
 }
 
 /**

@@ -24,7 +24,7 @@ import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, fram
 import { dropStaleCrossings } from './areaTriggers';
 import { areaSpellName, withSpellCondition } from './areaConditions';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
-import { seenBy } from './effects';
+import { drawnBy } from './effects';
 import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
 import { getSpiritVisibilityBatch, wallsSentTo } from '../utils/spirit-layer';
@@ -182,25 +182,24 @@ export function areaSentTo(role: string | undefined, area: { audience: string; h
   return drawingSentTo(role, area) && (role === 'GM' || !area.hiddenFromPlayers);
 }
 
-/** The tokens each non-GM member is sent of the campaign's current map, by user id (followSight). */
+/** The tokens drawn for each non-GM member of the campaign's current map, by user id (followSight). */
 export type FollowSight = ReadonlyMap<string, ReadonlySet<string>>;
 
 /**
- * The tokens each non-GM member is sent of the campaign's current map (effects.ts seenBy, the filter the
- * table's effects use), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
+ * The tokens drawn for each non-GM member of the campaign's current map (effects.ts drawnBy), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
  */
 export async function followSight(campaignId: string, rows: ReadonlyArray<{ followTokenId: string | null }>, only?: { userId: string; role: string }): Promise<FollowSight | null> {
   if (!rows.some((r) => r.followTokenId)) return null;
   const members = only
     ? [only]
     : (await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })).map((m) => ({ userId: m.userId, role: String(m.role) }));
-  const seen = await seenBy(campaignId, members.filter((m) => m.role !== 'GM'));
+  const seen = await drawnBy(campaignId, members.filter((m) => m.role !== 'GM'));
   return new Map([...seen].map(([userId, s]) => [userId, s.tokenIds]));
 }
 
 /**
- * Whether a reader is sent an area for the token it follows: the GM always, anyone else only where they are sent that
- * token (followSight), so an area never shows where a token is that they are not sent. With areaSentTo on every path that
+ * Whether a reader is sent an area for the token it follows: the GM always, anyone else only where that token is
+ * drawn for them (followSight), so an area, drawn over the fog, never shows where a token is that their map does not. With areaSentTo on every path that
  * sends an area itself; an area's removal still goes to everyone areaSentTo names, so nobody keeps one that is gone.
  */
 export function followSentTo(role: string | undefined, userId: string | undefined, area: { followTokenId: string | null }, sight: FollowSight | null): boolean {

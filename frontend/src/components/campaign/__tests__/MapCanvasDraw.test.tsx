@@ -122,6 +122,8 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMove: record('token.move'),
     emitTokenMoveEnd: record('token.move.end'),
     emitMapPing: record('map.ping'),
+    emitEffectsRequestState: () => { h.sent.push(['effects.request_state', undefined]); },
+    requestAreas: record('areas:request'),
     onDrawingAdded: listen('drawing:added'),
     onDrawingRemoved: listen('drawing:removed'),
     onDrawingsCleared: listen('drawings:cleared'),
@@ -251,6 +253,45 @@ async function previewAsMara() {
   // The list closes a moment after the row's click (TopBarMenu).
   await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
 }
+
+describe('a creature under the manual fog', () => {
+  const orc = { id: 'orc', name: 'Orc', position: { x: 2, y: 10 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], metadata: {} } as unknown as Token;
+  const asked = () => [sentOf('effects.request_state').length, sentOf('areas:request').length];
+  /** The square of (2, 10), whose row counts from the top. */
+  const CELL = (20 - 1 - 10) * 20 + 2;
+  const show = () => act(() => { useGameStore.getState().setTokens([orc]); });
+  const later = () => act(() => vi.advanceTimersByTimeAsync(500));
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('asks for the effects and the areas again as it comes out of the fog and goes into it, and for nothing else', async () => {
+    h.set({ userRole: 'PLAYER', currentMap: mapWith({ fogEnabled: true, tokens: [orc] }) });
+    render(<MapCanvas />);
+    show();
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [] });
+    await later();
+    const [effects, areas] = asked();
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [CELL] });
+    await later();
+    expect(asked()).toEqual([effects + 1, areas + 1]);
+    // A square without a creature changes nothing they tell.
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [CELL, CELL + 1] });
+    await later();
+    expect(asked()).toEqual([effects + 1, areas + 1]);
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [] });
+    await later();
+    expect(asked()).toEqual([effects + 2, areas + 2]);
+  });
+
+  it('asks nothing on a map without such fog', async () => {
+    h.set({ userRole: 'PLAYER', currentMap: mapWith({ tokens: [orc] }) });
+    render(<MapCanvas />);
+    const before = asked();
+    show();
+    await later();
+    expect(asked()).toEqual(before);
+  });
+});
 
 describe('the drawings on the map', () => {
   const drawn = recordDrawing();

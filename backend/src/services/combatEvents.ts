@@ -160,7 +160,7 @@ import { creatureTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
-import { applyEffect, campaignEffectsMode, drawnBy, drawnFor, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
+import { applyEffect, campaignEffectsMode, drawnBy, endRows, nameKept, sendEffectsState, sentAndDrawn, sentTokenHp, type Seen } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -758,7 +758,7 @@ interface Asked {
   member: CombatMember;
   table: { map: TableMap; tokens: Token[] };
   actor: Token | null;
-  /** What the asker is sent of the map; null for a GM. */
+  /** What the asker is sent of the map and drawn (effects.ts drawnBy); null for a GM. */
   seen: Seen | null;
   /** Words that tell who the actor is (its weapon, its spell and the options it is cast with): its rolls take them out where they take out the actor's name (dice.ts alsoNames). */
   alsoNames?: string[];
@@ -782,9 +782,10 @@ async function checkAsker(member: CombatMember, request: CombatRequest, offered 
   if (!table || !canReadMap(member.role, table.map.id, table.map.campaign.currentMapId)) return refuse('Map not found');
   const gm = member.role === 'GM';
   if (!gm && member.role !== 'PLAYER') return refuse('Only a player or the DM can act in a fight');
-  const seen = gm ? null : (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId) ?? null;
+  const sight = gm ? null : await sentAndDrawn(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }]);
+  const [sent, seen] = [sight?.seen.get(member.userId)?.sent, sight?.drawn.get(member.userId) ?? null];
   // An id the asker is not sent reads as no token at all, so the answer cannot tell them something is there.
-  const find = (id: string) => table.tokens.find((t) => t.id === id && (gm || seen?.sent.has(id) === true));
+  const find = (id: string) => table.tokens.find((t) => t.id === id && (gm || sent?.has(id) === true));
   const actorId = request.actorTokenId;
   if (actorId === null && !gm) return refuse('Only the DM rolls a save with no creature behind it');
   const actor = actorId === null ? null : find(actorId) ?? null;
@@ -792,7 +793,7 @@ async function checkAsker(member: CombatMember, request: CombatRequest, offered 
   if (actor && !canControlToken(member.role, actor.controlledBy, member.userId)) return refuse('Only the creature\'s player or the DM can act with it');
   if (!gm && request.kind === 'save' && (request.dc !== undefined || request.onSuccess !== undefined)) return refuse('Only the DM sets a DC or what a passed save does');
   const ids = request.kind === 'attack' ? [request.targetTokenId] : request.targetTokenIds;
-  const drawn = gm || offered ? () => true : await drawnFor(member, seen);
+  const drawn = (id: string) => gm || offered || seen?.sent.has(id) === true;
   const mover = actorId === null ? undefined : opportunityOf(member.campaignId, actorId)?.moverId;
   const named = ids.map((id) => (id === mover || drawn(id) ? find(id) : undefined));
   if (named.some((t) => !t)) return refuse(NOT_FOUND);
@@ -1476,8 +1477,8 @@ async function effectDice(asked: Asked, event: CombatEvent, request: CombatAttac
  * An attack's d20 with the advantage of the actor's stat block traits (Pack Tactics; its form's in a form, as evadesSave
  * reads them), or null where they change nothing: with `conditionsOnRolls` not auto, a d20 the asker `settled` or that has
  * advantage already, a target attacks have no advantage on (Elusive). The allies are those the asker is sent, a player's
- * own answer telling them of no other, and for a GM's attack on a player's creature those that player is sent (seenBy: not
- * one obscured or out of their sight), as a hidden one never counts by itself; an ally's sheet says whether it is down or incapacitated where it has one.
+ * own answer telling them of no other, and for a GM's attack on a player's creature those that player is drawn (drawnBy: not
+ * one obscured, under the manual fog or out of their sight), as a hidden one never counts by itself; an ally's sheet says whether it is down or incapacitated where it has one.
  */
 async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequest, actorSheet: { data: unknown } | null): Promise<{ expression: string; traits: string[] } | null> {
   const { actor, table, seen } = asked;
@@ -1488,7 +1489,7 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
   if (!traitModifiers(block).some(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'attack')) return null;
   const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] };
   const player = seen ? null : await playerController(campaignId, token.controlledBy ?? null);
-  const shownTo = seen ?? (player && (await seenBy(campaignId, [{ userId: player.userId, role: 'PLAYER' }])).get(player.userId));
+  const shownTo = seen ?? (player && (await drawnBy(campaignId, [{ userId: player.userId, role: 'PLAYER' }])).get(player.userId));
   const sent = table.tokens.filter((t) => !shownTo || t.id === token.id || shownTo.tokenIds.has(t.id));
   const tokens = await Promise.all(sent.map(async (t) => {
     // The GM's own attack counts DM-only conditions too, as autoCritOf does.
@@ -1684,10 +1685,10 @@ async function promptOf(campaignId: string, event: CombatEvent, target: CombatTa
   // Who asks, by a name the creature's player may know: a creature they are not sent is unknown, and what it casts with it.
   const seen = token.controlledBy ? (await drawnBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
   const known = !event.actor || seen?.tokenIds.has(event.actor.tokenId) === true;
-  const by = event.actor ? (known ? event.actor.name : UNKNOWN_CREATURE) : null;
+  const byFor = (role: string | undefined) => event.actor && (role === 'GM' ? event.actor.realName ?? event.actor.name : known ? event.actor.name : UNKNOWN_CREATURE);
   return (role) => ({
     eventId: event.id, tokenId: target.creature.tokenId, mapId: target.creature.mapId, name: target.creature.name,
-    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by, spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }),
+    ability: against?.ability ?? 'dex', ...(against?.abilities && { abilities: against.abilities }), dc: against?.dc ?? null, by: byFor(role), spell: (role === 'GM' || known) && event.spell ? event.spell.name : null, ...((role === 'GM' || known) && event.feature && { feature: event.feature.name }),
     // That the save has disadvantage is the player's to know: they may roll it at the table.
     ...(target.disadvantage && { disadvantage: role === 'GM' || known ? target.disadvantage : UNKNOWN_CREATURE }),
   });
@@ -2341,7 +2342,7 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
   const member: CombatMember = { campaignId, userId: ask.by.userId, role: ask.by.role };
   const request = parsed.success ? parsed.data : null;
   if (table && actor && request && (named === 0 || event.targets.length > 0)) {
-    const seen = member.role === 'GM' ? null : (await seenBy(campaignId, [{ userId: member.userId, role: 'PLAYER' }])).get(member.userId) ?? null;
+    const seen = member.role === 'GM' ? null : (await drawnBy(campaignId, [{ userId: member.userId, role: 'PLAYER' }])).get(member.userId) ?? null;
     const asked: Asked = { member, table, actor, seen, ...alsoNamesOf(event) };
     const at: CardMoment = { turnId: ask.turnId, turnsBegun: ask.turnsBegun };
     await storeEvent(campaignId, event);
@@ -2954,7 +2955,23 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   // new player can answer; an applied one as they were sent it (toldOf).
   const told = role === 'GM' || !userId ? null : await toldOf(campaignId, userId, new Map(events.flatMap((e) => (e.stage === 'applied' ? [[e.id, e] as const] : []))));
   const viewerOf = await viewersForEvents(campaignId, events.filter((e) => !told?.has(e.id)), [{ userId, role }]);
-  return events.flatMap((event) => (told?.has(event.id) ? told.get(event.id) : projectCombatEvent(event, viewerOf(event)({ userId, role }))) ?? []);
+  const sent = events.flatMap((event) => (told?.has(event.id) ? told.get(event.id) : projectCombatEvent(event, viewerOf(event)({ userId, role }))) ?? []);
+  if (told && userId) {
+    await Promise.all(sent.filter((copy) => copy.area).map((copy) => keepOutline(userId, copy)))
+      .catch((err) => logger.warn('combat event: what a reload was sent not kept', { err, campaignId }));
+  }
+  return sent;
+}
+
+/**
+ * Keep the copy a reload sent this member where it shows an area and the one kept for them does not (they joined, or saw the
+ * caster, after the cast), so that the outline's end reaches them as everyone else (outlinesEnded). Not once the event has
+ * gone on: what was sent of it since stands.
+ */
+async function keepOutline(userId: string, copy: CombatEventSent): Promise<void> {
+  await prisma.$executeRaw`
+    UPDATE "CombatEvent" SET "told" = COALESCE("told", '{}'::jsonb) || ${JSON.stringify({ [userId]: copy })}::jsonb
+    WHERE id = ${copy.id} AND data -> 'area' IS NOT NULL AND data ->> 'stage' <> 'applied' AND "told" -> ${userId} -> 'area' IS NULL`;
 }
 
 /** The event's own rolls, a target's saves aside. */

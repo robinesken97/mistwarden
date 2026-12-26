@@ -166,7 +166,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   pcId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: { characterName: 'Aldra', hp: { maximum: 20, current: 20, temporary: 0 } } } })).id;
-  const map = (name: string) => prisma.map.create({ data: { campaignId, name, imageUrl: '/none', baseLayerUrl: '/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] } });
+  const map = (name: string) => prisma.map.create({ data: { campaignId, name, imageUrl: '/none', baseLayerUrl: '/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } });
   mapId = (await map('Hall')).id;
   otherMapId = (await map('Prepared')).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId, rollHistoryClearedAt: null } });

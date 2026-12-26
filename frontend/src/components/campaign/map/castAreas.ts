@@ -45,9 +45,9 @@ export interface CastAreas {
   casters: Map<string, string>;
 }
 
-/** The areas in the DM's preview of a player: without a cast whose caster that player is not drawn, as the server sends them none. */
+/** The areas in the DM's preview of a player: without a cast whose caster, or an area that follows a creature, that player is not drawn, as the server sends them none. */
 export const shownInPreview = (areas: readonly MapArea[], casters: ReadonlyMap<string, string>, drawn: ReadonlyArray<{ id: string }>): MapArea[] =>
-  areas.filter((a) => !casters.has(a.id) || drawn.some((t) => t.id === casters.get(a.id)));
+  areas.filter((a) => [casters.get(a.id), a.followTokenId].every((id) => !id || drawn.some((t) => t.id === id)));
 
 export function castAreas(
   { events, moments }: Pick<CombatEventsState, 'events' | 'moments'>,

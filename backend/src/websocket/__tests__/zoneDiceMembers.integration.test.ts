@@ -120,7 +120,7 @@ beforeAll(async () => {
     { userId: ids.gm, campaignId, role: 'GM' }, { userId: ids.alice, campaignId, role: 'PLAYER' }, { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [bobPc] },
     { userId: ids.carl, campaignId, role: 'SPECTATOR' }, { userId: ids.dina, campaignId, role: 'PLAYER' },
   ] });
-  mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson(tokens()) } })).id;
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   for (const who of WHO) {
@@ -319,8 +319,36 @@ describe('a zone\'s dice on a lit map, per member', () => {
     expect(await summary('gm')).toContain('Grishnak rolled 2d6');
   });
 
+  it('under the map\'s manual fog: the dice are the GM\'s, and the player whose zone it is hears no outcome; with the fog lifted both do', async () => {
+    const fogAt = (cells: Array<[number, number]>) => {
+      const revealed = new Array(400).fill(true);
+      for (const [x, y] of cells) revealed[(19 - y) * 20 + x] = false;
+      return prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 20, fogRows: 20, cellPx: 50, revealed }) } });
+    };
+    try {
+      for (const [cells, drawn] of [[[[4, 8]], false], [[], true]] as Array<[Array<[number, number]>, boolean]>) {
+        await setMap({}, false);
+        await fogAt(cells);
+        await prisma.mapArea.deleteMany({ where: { mapId } });
+        for (const who of WHO) heard[who] = [];
+        await prisma.mapArea.create({ data: { mapId, ...zone(4, 8), authorId: ids.alice } });
+        const moved = new Promise<void>((resolve) => { sockets.gm.once('token.moved', () => resolve()); });
+        sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+        sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 4, y: 8 });
+        await moved;
+        await until(() => of('gm', 'area.damage').length === 1, 'area.damage');
+        await barrier();
+        const rolls = (who: Who) => of<Roll>(who, 'dice.rolled').filter((r) => r.purpose?.includes(ZONE) && r.kind === 'damage');
+        for (const who of ['alice', 'bob', 'carl'] as const) expect(rolls(who)).toHaveLength(drawn ? 1 : 0);
+        expect(of('alice', 'effect.hook')).toHaveLength(drawn ? 1 : 0);
+      }
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  });
+
   it('costs the sight pass once for the creature', async () => {
-    const spy = jest.spyOn(effects, 'seenBy');
+    const spy = jest.spyOn(effects, 'drawnBy');
     try {
       await setMap({}, true, 600);
       await orcWalksIn();
@@ -331,7 +359,7 @@ describe('a zone\'s dice on a lit map, per member', () => {
   });
 
   it('costs the sight pass once for the creature, a player\'s zone with its caster told too', async () => {
-    const spy = jest.spyOn(effects, 'seenBy');
+    const spy = jest.spyOn(effects, 'drawnBy');
     try {
       await setMap({}, true, 600);
       await prisma.mapArea.create({ data: { mapId, ...zone(4, 8), authorId: ids.alice } });

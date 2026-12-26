@@ -1654,6 +1654,8 @@ A token standing in an unrevealed area is hidden from players entirely, even if 
 
 **Entirely** means the details panel too. Pointing at an unrevealed square tells a player nothing — no name, no picture, no hit points, no conditions. A player's own token is the one exception, and is always shown to them wherever it stands.
 
+The table's messages keep to the same rule. A creature under fog that attacks, casts a spell, is hurt or falls reads to the players as one they cannot see: "Unknown creature" where something of it reaches them, and otherwise nothing, no reaction card included. An effect it put on a character names no source, and a spell area that follows it is not shown. Its name is told again once the square is revealed. The turn order still lists it, as it lists a creature in the dark: hide the token to keep it out of there.
+
 Worth knowing what fog does *not* do: it hides tokens from view, but the map still sends them to the player's browser, because revealing a square has to be instant. A token you want kept secret from a determined player should be set **hidden** rather than merely left in the dark — a hidden token is never sent at all.
 
 ### What players' browsers receive

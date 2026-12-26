@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (creatures under the manual fog)
+- A creature under the map's manual fog now counts everywhere as one the players cannot see: reaction cards ("damages you", "leaves your reach", a spell cast), the note that a creature was hurt or fell, the names on rolls and chat lines, the source of an effect, and a spell area that follows it. Before, only combat events did. A player's own creatures stay theirs, and nothing changes on a map without that fog.
+- The DM's card for a saving throw always names who asks for it, also where the player's says "Unknown creature".
+- The outline of a spell's area ends for a player too who only saw it after a reload or joined after the cast.
+
 ### Added (features of your own books)
 - A mapped feature can add spells to a class's list from a class level on, not only all at once.
 - A count of uses equal to the proficiency bonus rises by itself at a level-up, and a feature's die or points can grow with the total level.
