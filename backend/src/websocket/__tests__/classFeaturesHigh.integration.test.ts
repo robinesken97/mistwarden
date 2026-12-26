@@ -702,7 +702,8 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
 
   it('are made with advantage while it is on, and with none against others', async () => {
     expect(await cast('lich')).toBe('1d20');
-    await switchOn(nimbus, 'holy-nimbus');
+    // The spell may have paralyzed the paladin: the DM is not refused for it.
+    await switchOn(nimbus, 'holy-nimbus', gm);
     expect(await cast('lich')).toBe('2d20kh1');
     expect(await cast('orc')).toBe('1d20');
     expect(seenByPlayer.join()).not.toMatch(/undead|its type/i);

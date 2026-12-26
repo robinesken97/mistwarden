@@ -8,7 +8,8 @@
  * one transaction, so it happens once. `automation.effectClock` manual writes nothing: the owner and the DM are told to.
  *
  * The one hook into the rage: `settleFrenzy` runs after every sheet sent (websocket/utils.ts onCharacterUpdated), which is
- * where a Rage on the sheet's active effects ends. Code that ends a rage kept only as a table effect calls it itself.
+ * where a Rage on the sheet's active effects ends, and where a rage of the table's effects ends (services/effectConditions.ts
+ * clearEffectConditions).
  */
 
 import type { Server } from 'socket.io';

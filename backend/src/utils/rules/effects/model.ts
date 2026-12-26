@@ -646,9 +646,10 @@ export type EffectTone = (typeof EFFECT_TONES)[number];
 
 /**
  * What ends a state before its time. `unconscious`: its holder has 0 hit points or the condition; `incapacitated`: it cannot act;
- * `silenced`: a Silence is on it; `harming`: it attacks, or casts a spell that affects an enemy (Sanctuary).
+ * `silenced`: a Silence is on it; `harming`: it attacks, or casts a spell that affects an enemy (Sanctuary); `idle`: its turn ends and
+ * it has neither attacked an enemy nor taken damage since its last one (Rage; not with a `rage` turn hook that is `persistent`).
  */
-export const STATE_ENDS = ['unconscious', 'incapacitated', 'silenced', 'harming'] as const;
+export const STATE_ENDS = ['unconscious', 'incapacitated', 'silenced', 'harming', 'idle'] as const;
 export type StateEnd = (typeof STATE_ENDS)[number];
 /**
  * A state a feature's definition names ("for 1 minute your weapon strikes better"): `key` is what a modifier's `when` asks for
@@ -656,9 +657,10 @@ export type StateEnd = (typeof STATE_ENDS)[number];
  * may always end it by hand. states.ts makes the effect that switches it on. `turnEnd`: it lasts to the end of its holder's turn
  * in its last round (2: "until the end of your next turn"). `condition`: its holder has it while the state is on (Empty Body:
  * invisible). `cost`: what another feature pays as it is switched on (Draconic Presence: 5 sorcery points). `concentration`: it is held as
- * a concentration spell is; the server takes both (services/featureStates.ts). `note`: said as its holder's turn starts, for what the table has to watch (what ends it).
+ * a concentration spell is; `action`: what of the turn switching it on takes; the server takes all three, and a use of the feature where it counts them (services/featureStates.ts).
+ * `noSpells`: its holder can neither cast nor concentrate meanwhile (Rage). `note`: said as its holder's turn starts, for what the table has to watch (what ends it).
  */
-export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; concentration?: true; note?: string }
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string }
 /** A state's key: lower case letters, digits and dashes, a letter first. */
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -695,6 +697,11 @@ export interface Effect {
   form?: true;
   /** Instances only, set by the server alone: the creature is out of breath, and drops to 0 hit points as the rounds run out (services/suffocating.ts). */
   suffocating?: true;
+  /**
+   * Instances only, set by the server alone and never sent: a feature's state its holder switched on, and what it took of the
+   * sheet: `amount` from the pool or the uses of the feature `name`, neither where it took none. What taking it back gives back (services/featureStates.ts).
+   */
+  switched?: { name?: string; amount?: number };
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
   /** Instances: the creature is in this state while the effect is on it. */

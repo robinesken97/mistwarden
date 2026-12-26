@@ -696,9 +696,13 @@ In a campaign, **Use** on a feature's row does what the feature says, and the us
 - **Action Surge** gives you your action back while a fight counts actions.
 - **Divine Intervention** rolls the percentile dice against your cleric level, and the roll in the log says whether your deity answers. After a success it rests for seven days of the campaign's time.
 - **Cleansing Touch** ends one spell on you or on a creature you touch. A harmful one ends by itself; where you see only others, you choose which one.
+- **Rage** starts your rage for everybody at the table: it takes the use and your bonus action, and your token shows it. For a minute your Strength checks and saves have advantage, you resist bludgeoning, piercing and slashing damage, and the extra damage is switched on at your melee attacks with Strength. Heavy armor takes all three away. It ends when you fall unconscious, or when your turn ends and you have neither attacked an enemy nor taken damage since your last one.
+- **Sacred Weapon** (in the opened row of **Channel Divinity**), **Empty Body** and **Elemental Affinity** take what they cost from the feature that pays for them. **Countercharm** and **Hide in Plain Sight** cost no use.
 - **Holy Nimbus** is on for a minute: enemies that start their turn within 30 feet of you take 10 radiant damage, and you save with advantage against the spells of fiends and undead.
 - **Tranquility** puts the effect of Sanctuary on you until your next long rest. Press it after a long rest.
 - **Draconic Presence** has **Awe** and **Fear** in place of **Use**. Either takes 5 sorcery points and your concentration. For a minute, enemies that start their turn within 60 feet of you make a Wisdom save, or are charmed or frightened until the aura ends.
+
+While one of these states is on, its button reads **Undo** until your next turn starts: it ends the state and gives back the use and the action. After that it reads **End**, and the use stays spent. Without a use left, you can still add the state by its name in the **Effects** tab. Where your campaign keeps effects by hand, **Use** only marks the use.
 
 Some features need no press:
 

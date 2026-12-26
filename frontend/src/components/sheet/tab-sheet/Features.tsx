@@ -36,7 +36,7 @@ import { featureNotes } from '@/utils/rules/effects/evaluate';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import { useFeatureAim, type FeatureAim } from '../target/useFeatureAim';
 import type { TabProps } from '../types';
-import { channelUses, featureUse, useFeatureTable, type FeatureTable } from './FeatureUse';
+import { featureUse, paidUses, useFeatureTable, type FeatureTable } from './FeatureUse';
 import { featureHealOf } from '@/utils/rules/effects/heal';
 import { featureCount, featureHelps, RECHARGE_WORDS } from './rest/model';
 import '@/styles/note-markdown.css';
@@ -73,6 +73,8 @@ interface Shared {
   openRow: TabProps['openRow'];
   onChoose: (feature: string, option?: string) => void;
   data: TabProps['data'];
+  /** The table's effects on the character. */
+  views: Parameters<typeof featureUse>[0]['views'];
   /** What the server needs to work a use out; null away from a table. */
   table: FeatureTable | null;
   /** Targets chosen on the map (target/useFeatureAim.ts). */
@@ -91,7 +93,7 @@ interface RowProps extends Shared {
   pooledAbove: boolean;
 }
 
-function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, onHealByHand, choices, spellcasting, openRow, onChoose, rules, data, table, place, aim }: RowProps) {
+function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId, foretoldValues, foretold, onSetUses, poolActions, onHealByHand, choices, spellcasting, openRow, onChoose, rules, data, table, views, place, aim }: RowProps) {
   const [dialog, setDialog] = useState<'give' | 'shape' | null>(null);
   const key = `feature:${index}`;
   const pointer = parseFeaturePointer(feature.description);
@@ -139,7 +141,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
     const off = !aimed.atWill && spentOut;
     control = { node: <SheetRowButton disabled={off} aria-label={`Use ${feature.name}`} onClick={() => aimed.start(spend ?? null)}>Use</SheetRowButton>, part: off ? 'No uses left' : undefined };
   } else if (table && onSetUses) {
-    control = featureUse({ table, place, sheet: data, index, feature, icon: glyphOf(group), onSetUses });
+    control = featureUse({ table, place, views, sheet: data, index, feature, icon: glyphOf(group), onSetUses });
   }
   if (!control && amount && poolActions) {
     control = { node: <SheetRowButton aria-label={`Use ${feature.name}`} onClick={() => { if (openRow.key !== key) openRow.toggle(key); }}>Use</SheetRowButton> };
@@ -158,10 +160,10 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const spentSome = count.left < count.max;
   // Where the row's control is something else, spending stays here; giving one back always does.
   const spendHere = control && spend;
-  const channel = table && onSetUses ? channelUses({ table, sheet: data, index, feature, onSetUses }) : [];
-  const buttons = (channel.length > 0 || spendHere || (giveBack && spentSome)) && (
+  const paid = table && onSetUses ? paidUses({ table, views, sheet: data, index, feature, onSetUses }) : [];
+  const buttons = (paid.length > 0 || spendHere || (giveBack && spentSome)) && (
     <div className="flex flex-wrap gap-2">
-      {channel}
+      {paid}
       {spendHere && <Button type="button" variant="soft" disabled={count.left <= 0} onClick={spendHere}>Use one</Button>}
       {giveBack && spentSome && <Button type="button" variant="soft" onClick={giveBack}>Give one back</Button>}
     </div>
@@ -233,7 +235,7 @@ const Features: FC<TabProps> = ({ data, core, live, openRow, props }) => {
   // Font of Magic and Sorcery Points are one pool: the first of them counts and pays.
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   const shared: Shared = {
-    data, table, place, aim, campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
+    data, table, views: [...core.mods.applied, ...core.mods.heldBack], place, aim, campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
     // Someone who only looks at the sheet gets no control at all.
     foretold, onSetUses: onSetFeatureUses, poolActions: live?.featurePools, onHealByHand: live?.healByHand,
     // The sketch's rules lines ("Immune to disease", "2 attacks per action"), from the features' own modifiers.

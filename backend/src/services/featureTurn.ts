@@ -4,7 +4,8 @@
  * run beside the effect rows' own turn hooks (services/effectClock.ts):
  *
  * - at a turn's start, hit points back (Survivor), and the temporary hit points a feature gives then (effects/featureTempHp.ts: the best, never added to what is held);
- * - at a turn's end, the hint that a rage ends unless it was kept up (Persistent Rage ends the hint);
+ * - at a turn's end, a rage that was not kept up ends (services/idleTurn.ts), with `effectClock` on `auto`; else, and
+ *   where the turn's action was marked by hand, the hint that it does (neither with Persistent Rage);
  * - where a combat starts, a line for a feature that gives an extra turn (Thief's Reflexes);
  * - where a character rolls initiative, points back to an empty pool or count of uses (Superior Inspiration, Perfect Self).
  *
@@ -25,6 +26,8 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import { changeCharacterHitPoints, grantCharacterTemporaryHp } from '../websocket/handlers/characters';
 // A cycle (effectClock.ts imports this file), used at call time only.
 import { effectsOn } from './effectClock';
+import { idleTurnEnd } from './idleTurn';
+import { endStates } from './unconsciousStates';
 import { bestFeatureTempHp } from '../utils/rules/effects/featureTempHp';
 import { rollDice } from '../utils/dice-parser';
 import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
@@ -37,6 +40,13 @@ const rollOneDie = (sides: number): number => rollDice(`1d${sides}`).total;
 export async function clockWritesSheets(campaignId: string): Promise<boolean> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
   return (campaign?.automation as { effectClock?: unknown } | null | undefined)?.effectClock !== 'manual';
+}
+
+/** Whether what the turn clock finds over ends by itself: `effectClock` on `auto`, as it is where the campaign never set it. */
+async function clockEndsStates(campaignId: string): Promise<boolean> {
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
+  const mode = (campaign?.automation as { effectClock?: unknown } | null | undefined)?.effectClock;
+  return mode !== 'manual' && mode !== 'suggest';
 }
 
 /** The campaign's 5E character, with the sheet as it reads now, or null. */
@@ -57,12 +67,24 @@ export async function say(io: Server, campaignId: string, character: Pick<Charac
 const characterOf = (campaignId: string, tokenId: string | null): string | null | undefined =>
   tokenId ? getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.characterId : null;
 
-/** A turn has passed: the turn that ended says its rage hint, the one that begins takes its hit points. */
+/** The turn of a raging character has ended: the head of this file. A rage the DM keeps hidden is the DM's to hear of. */
+async function rageTurnEnd(io: Server, campaignId: string, character: Character & { sheet: unknown }, tokenId: string, idle: boolean): Promise<void> {
+  const on = { targetCharacterId: character.id, targetTokenId: null };
+  const hint = rageEndHint(character.sheet, await effectsOn(campaignId, on, true));
+  if (!hint) return;
+  const spent = getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
+  // Marked with nothing the server knows of behind it: it may have been the attack.
+  const byHand = !!spent?.action && !spent.counted?.some((act) => act.took === 'action' || act.took === 'attack') && !spent.taken?.some((t) => !t.bonus);
+  if (byHand || !(await clockEndsStates(campaignId))) return say(io, campaignId, character, 'Rage', hint, rageEndHint(character.sheet, await effectsOn(campaignId, on, false)) === null);
+  if (idle) await endStates(io, campaignId, { characterId: character.id }, 'idle');
+}
+
+/** A turn has passed: the rage of the turn that ended is over or says its hint, the one that begins takes its hit points. */
 export async function onFeatureTurn(io: Server, campaignId: string, change: { prev: string | null; next: string | null }): Promise<void> {
   await bestEffort('features.turn', async () => {
     const ended = await fiveE(campaignId, characterOf(campaignId, change.prev));
-    const hint = ended && rageEndHint(ended.sheet);
-    if (ended && hint) await say(io, campaignId, ended, 'Rage', hint);
+    const idle = change.prev !== null && idleTurnEnd(campaignId, change.prev);
+    if (ended) await rageTurnEnd(io, campaignId, ended, change.prev!, idle);
 
     const begun = await fiveE(campaignId, characterOf(campaignId, change.next));
     if (!begun) return;

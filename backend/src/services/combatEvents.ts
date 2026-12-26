@@ -167,13 +167,14 @@ import { applyEffect, campaignEffectsMode, drawnFor, endRows, nameKept, seenBy, 
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
-import { bestSaveAbility, d20Ruling, playerController, rollRowSave, saveRoller, saveTags, skillCheck } from './effectClock';
+import { bestSaveAbility, d20Ruling, effectsOn, playerController, rollRowSave, saveRoller, saveTags, skillCheck } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { tellMarks } from './oncePerTarget';
 import { attackerModifiers, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
 import { canControlToken, canReadMap } from './permissions';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
+import { stirred } from './idleTurn';
 import { giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear, shownTo } from './bindingSources';
 import { dropToZero } from './suffocating';
@@ -931,7 +932,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (thrown) request = thrown.request;
   // A raging caster is told, never refused; whoever does not read the sheet learns no rage from the answer. Before the empty
   // area's answer, which must read as any other.
-  const raging = request.spell && actorSheet && (member.role === 'GM' || actorSheet.userId === member.userId) ? rageCastingHint(actorSheet.data) : null;
+  const raging = request.spell && actorSheet && (member.role === 'GM' || actorSheet.userId === member.userId) ? rageCastingHint(actorSheet.data, await effectsOn(campaignId, { targetCharacterId: actorSheet.id, targetTokenId: null }, member.role === 'GM')) : null;
   // The answer must not change with creatures the asker is not sent: an empty area is answered as any other, with nothing to resolve.
   const empty = targets.length === 0 && request.kind === 'save';
   // shortcut: an area over more than EFFECT_TARGETS_MAX creatures resolves the first ones only (named first); split the cast if a table ever needs more.
@@ -1053,6 +1054,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const forDm = claim?.forDm;
   if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
   if (counted.undo) await resendInitiativeState(io, campaignId);
+  // An attack on a creature of its own side keeps no rage up (services/idleTurn.ts).
+  if (request.kind === 'attack' && actor && !(sideOf(actor) && sideOf(actor) === sideOf(targets[0].token))) stirred(campaignId, { tokenId: actor.id });
   const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
   const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
   const reacting = request.kind === 'attack' && request.reaction === true && actor ? actor : null;

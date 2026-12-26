@@ -18,7 +18,7 @@ import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './featureEntries';
 import { addGrantedDie, costAmount, costPayerNames, dieActionFor, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, REROLL_ROLL_KINDS, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
-import { dieCostAfter, namedCostAfter, spellDie } from './rules/effects/dice';
+import { dieCostAfter, namedCostAfter, namedCostBack, spellDie } from './rules/effects/dice';
 import type { AutomationMode } from './rules/hitPoints';
 
 export type Refusal = { ok: false; status: 400 | 404; error: string };
@@ -131,13 +131,21 @@ export async function takeExtraD20Use(tx: Prisma.TransactionClient, characterId:
  * Spends what a feature costs from the feature that pays for it (its pool, else its uses), under the row's lock and read
  * afresh: refused where that one is not on the sheet, counts nothing or has too little left. The caller has checked who may.
  */
-export async function takeNamedCost(tx: Prisma.TransactionClient, characterId: string, cost: FeatureCost): Promise<Spent> {
+export async function takeNamedCost(tx: Prisma.TransactionClient, characterId: string, cost: FeatureCost): Promise<Refusal | (Extract<Spent, { ok: true }> & { spent: { from: string; amount: number } })> {
   const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
   if (!fresh) return notHere;
   const sheet = sheetOf(fresh);
   const charged = namedCostAfter(collectSheetFeatures(sheet), costPayerNames(cost), costAmount(cost, sheet), sheet);
   if ('problem' in charged) return refused(charged.problem);
-  return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(withFeatures(sheet, charged.features)) } }) };
+  return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(withFeatures(sheet, charged.features)) } }), spent: charged.spent };
+}
+
+/** Gives `amount` back to the feature `name` that paid it (takeNamedCost), under the row's lock; null for a character that is gone. The caller has checked who may. */
+export async function giveNamedCostBack(tx: Prisma.TransactionClient, characterId: string, name: string, amount: number): Promise<Character | null> {
+  const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
+  if (!fresh) return null;
+  const sheet = sheetOf(fresh);
+  return tx.character.update({ where: { id: characterId }, data: { data: toJson(withFeatures(sheet, namedCostBack(collectSheetFeatures(sheet), name, amount))) } });
 }
 
 /** Campaign.automation.slotsOnCast; `auto` where the campaign never set it (as the frontend's slotsOnCastMode). */

@@ -83,6 +83,8 @@ export interface AttackBlockProps {
   heldRiders: readonly AttackRider[];
   riderContext: RiderContext;
   mods: readonly SourcedModifier[];
+  /** The table's effects on the character, for a rider that is on while a state is (Rage). */
+  applied?: readonly EffectView[];
   reckless?: { on: boolean; held: boolean; refused: string | null; set: (on: boolean) => void };
   sheet?: FifthEditionCharacterData;
   hints?: string[];
@@ -193,7 +195,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const shown = riders.filter((r) => r.effectId);
   const held = derived?.spellAttack ? [] : heldRiders;
   const weapon = derived ?? typedWeaponAttack(attack.name);
-  const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, sheet) : [];
+  const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, sheet, p.applied) : [];
   // Real dice: no damage roll spends a pick, so its switch does, and the pick holds for the turn it was made in, whichever way the
   // switch stands by then. One switched on with app dice has cost nothing and goes off with real dice.
   const byHand = !!p.realDice && !!live?.recordRiders;

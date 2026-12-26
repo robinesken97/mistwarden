@@ -34,6 +34,8 @@ export interface EffectView {
   clockTokenId?: string;
   /** The control it hands over (Dominate Person); absent for an effect that hands over none, or one whose control has ended. */
   control?: EffectControlView;
+  /** A feature's state that this member may still take back, with what it took (`effect.end` with `undo`). */
+  canUndo?: true;
   /** This member may hand the creature back (`effect.giveBack`): its controller, or the GM. */
   canGiveBack?: true;
   /** Your own character's effect carries a mark, on a creature you are not sent: that one is set, never whose. */
@@ -114,7 +116,7 @@ export interface EffectControlRequest {
 }
 
 /** `effect.apply`'s answer: the ids of the rows in force and of those held for the GM. */
-export type EffectApplyAck = { ok: true; applied: string[]; pending: string[] } | { ok: false; error: string; /** Not the server's answer (no connection, none in time). */ local?: true };
+export type EffectApplyAck = { ok: true; applied: string[]; pending: string[]; /** What the rules say of a feature's state that went on all the same. */ warning?: string } | { ok: false; error: string; /** Not the server's answer (no connection, none in time). */ local?: true };
 
 /** `effect.giveBack`'s answer; the new state comes as `effects.state` and the map. */
 export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };

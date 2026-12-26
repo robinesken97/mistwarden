@@ -8,6 +8,7 @@
 // Players act on their own characters; the GM may act on any of them.
 // ============================================
 
+import { randomUUID } from 'crypto';
 import { Server } from 'socket.io';
 import type { Character, Prisma } from '@prisma/client';
 import { AuthenticatedSocket } from '../auth';
@@ -41,7 +42,7 @@ import { actingTurn, getState, markDeathSaveRolled, unmarkDeathSaveRolled } from
 import { rollForMember } from '../../services/dice';
 import { dropProposal, holdRoll, keepRoll, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { saveTaken, type PendingConcentrationSave } from '../../utils/concentrationSaves';
-import { ABILITY_LABELS, fifthEditionSaveBreakdown, formatModifier, wearsAdamantine } from '../../utils/rules/fifthEdition';
+import { ABILITY_LABELS, fifthEditionSaveBreakdown, formatModifier, isInspirationDie, wearsAdamantine } from '../../utils/rules/fifthEdition';
 import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
@@ -54,6 +55,9 @@ import { tellDeath } from '../../services/deathNotice';
 import { deathSaveRoller, rollRowSave, saveRoller } from '../../services/effectClock';
 import { promptCharacterHit } from '../../services/eventPrompts';
 import { controlSavesOnDamage } from '../../services/effectControl';
+import { stirred } from '../../services/idleTurn';
+import { slotClaim, takeClaim } from '../../services/combatCosts';
+import { featureUser } from '../../services/featureHeal';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
 import { say } from '../../services/featureTurn';
 import { tableRulesOf } from '../../utils/rules/tableRules';
@@ -681,6 +685,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (character.gameSystem === 'FIFTH_EDITION') await tellDeath(campaignId, characterId, outcome.stoodSheet, outcome.data);
   await sayEndured(io, campaignId, character, outcome.endured);
   if (outcome.outright) await say(io, campaignId, character, 'Instant death', DIES_OUTRIGHT, true);
+  if (outcome.taken > 0) stirred(campaignId, { characterId });
   if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
   if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
     await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
@@ -974,6 +979,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await sayEndured(io, campaignId, character, outcome.endured);
       if (outcome.outright) await say(io, campaignId, character, 'Instant death', DIES_OUTRIGHT, true);
       // Damage owes the save of an effect whose control ends on it (services/effectControl.ts).
+      if (outcome.taken > 0) stirred(campaignId, { characterId });
       if (outcome.taken > 0) await controlSavesOnDamage(campaignId, { characterId }, io);
       if (attackerCharacterId && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
         await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
@@ -1253,7 +1259,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * is added to the recipient's `grantedDice`, both rows under their locks
    * in one transaction (utils/featureSpend.ts). The giver's owner or the GM,
    * never a spectator; the recipient may be anyone's character in the
-   * campaign, the giver's own included. Answered through the acknowledgement
+   * campaign, the giver's own included. A Bardic Inspiration takes the giver's bonus action in a fight, as
+   * `automation.standardActions` says. Answered through the acknowledgement
    * when one is passed: `{ ok: true, die, warning? }` (a second die by the
    * same feature and giver is added, with a warning; a second Bardic Inspiration
    * die is refused, whoever gave the first) or `{ ok: false, error }`. `from` is
@@ -1286,15 +1293,24 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       const from = await dieGiverName(socket.campaignId, fromCharacterId);
+      // Bardic Inspiration takes a bonus action (SRD 5.1), by the campaign's rule for the turn's costs. Checked before the die is given, and given back where it is refused.
+      const user = !bySpell && isInspirationDie({ featureName: featureName as string }) ? await featureUser(member, fromCharacterId) : null;
+      if (user && !user.ok) { refuse(user.error); return; }
+      const claim = user?.own ? slotClaim(member.role, 'FIFTH_EDITION', user.settings, 'bonus', undefined) : null;
+      const turn = claim && user?.own ? takeClaim(member.campaignId, user.own.token.id, randomUUID(), claim) : null;
+      if (turn && !turn.ok) { refuse(turn.error); return; }
       const granted = bySpell ? await grantSpellDie(fromCharacterId, spell, toCharacterId, from) : await grantDie(fromCharacterId, featureIndex as number, featureName as string, toCharacterId, from);
       if (!granted.ok) {
+        turn?.undo?.();
         refuse(granted.error);
         return;
       }
       const fields = { userId: socket.userId, tokensChanged: false };
       await emitCharacterUpdated(socket.campaignId, granted.giver, { ...fields, characterId: granted.giver.id });
       if (granted.recipient.id !== granted.giver.id) await emitCharacterUpdated(socket.campaignId, granted.recipient, { ...fields, characterId: granted.recipient.id });
-      ack?.({ ok: true, die: granted.die, ...(granted.warning && { warning: granted.warning }) });
+      if (turn?.undo) await resendInitiativeState(io, member.campaignId);
+      const warnings = [...(user?.warnings ?? []), ...(turn?.warnings ?? []), ...(granted.warning ? [granted.warning] : [])];
+      ack?.({ ok: true, die: granted.die, ...(warnings.length > 0 && { warning: warnings.map((w) => w.replace(/\.$/, '')).join('. ') }) });
     } catch (error) {
       logger.error('character.die.grant failed', { err: error });
       refuse('Failed to grant the die');

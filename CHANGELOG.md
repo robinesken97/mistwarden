@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (states of features)
+- **Use** on **Rage** starts the rage for the whole table: it takes the use and the bonus action, shows on the token for its minute, and gives the damage, the advantage and the resistances on every device. The damage switch at the attack is on by itself while it lasts. The rage ends when you fall unconscious, or at the end of a turn with no attack on an enemy and no damage taken since the last one (not with **Persistent Rage**). Where durations are not automatic, the app says so instead.
+- **Undo** on the same row takes a rage back with its use and its bonus action until your next turn starts. After that the button reads **End**.
+- **Sacred Weapon**, **Holy Nimbus**, **Empty Body**, **Countercharm**, **Draconic Presence**, **Elemental Affinity**, **Tranquility** and **Hide in Plain Sight** work the same way, each with its own cost and action. **Bardic Inspiration** takes the bonus action.
+
+### Fixed (exhaustion and reaction cards)
+- Exhaustion slows a speed typed by hand too, on the sheet and on the map.
+- The card for an opportunity attack closes when either creature drops to 0 hit points or leaves the map.
+
 ### Added (class features from 11th level on)
 - **Relentless Rage**: a raging barbarian who would drop to 0 hit points makes the Constitution save by itself and stands at 1 on a success. The DC goes up by 5 each time until a rest. Where death saves are not automatic, the app says so instead.
 - **Retaliation**: a berserker damaged by a creature within 5 feet is offered a melee attack for the reaction.

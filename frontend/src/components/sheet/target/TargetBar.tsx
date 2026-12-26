@@ -294,7 +294,7 @@ const oneOf = (types: readonly string[]) => types.map((t) => (t === 'undead' || 
 /** After a hit that something is decided at: the slot first, then the kind of creature where the server does not say it. */
 const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: string }> = ({ props, core, event, ask: kept, who }) => {
   // As the sheet stands now: a hit may wait while slots go elsewhere, and after a reload nothing is kept of the press.
-  const now = core && menuRiders(core.data).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
+  const now = core && menuRiders(core.data, core.mods.applied).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
   // With no slot to take, a smite that is on (its slot taken off by hand, or spent with real dice) asks its kind alone and spends nothing.
   const settled = !!kept?.picked?.spend && !!core?.data.riderUses?.some((u) => u.id === kept.picked!.id);
   const noSlot = !!now && (settled || !now.slotLevels.length);

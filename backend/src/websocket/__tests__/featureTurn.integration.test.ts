@@ -142,7 +142,17 @@ describe('Survivor, at the start of the turn', () => {
 describe('a rage at the end of the turn', () => {
   const barbarian = (level: number) => ({ classes: [{ name: 'Barbarian', level }], activeEffects: [{ name: 'Rage' }] });
 
+  it('ends where the clock is on auto and nothing kept it up, one kept by hand too', async () => {
+    await setSheet(barbarian(5));
+    await start();
+    await next();
+    await heard();
+    expect(toGm.map((h) => h.text)).toEqual([expect.stringMatching(/^Rage: is over: no attack on an enemy and no damage taken/)]);
+    expect((await stored() as { activeEffects?: unknown[] }).activeEffects).toEqual([]);
+  });
+
   it('is said to end unless it was kept up, and not with Persistent Rage', async () => {
+    await setMode('suggest');
     await setSheet(barbarian(5));
     await start();
     await next(); // Aria's turn ends

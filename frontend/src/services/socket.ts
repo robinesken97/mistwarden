@@ -1004,8 +1004,8 @@ class SocketClient {
   }
 
   /** End an effect, or decline a proposal; the new state comes as `effects.state`. Resolves once the server answered, so a button can wait. */
-  emitEffectEnd(id: string): Promise<DoneAck | { ok: false; error: string }> {
-    return this.askAndSayRefusal<DoneAck>('effect.end', { id });
+  emitEffectEnd(id: string, /** Take a feature's state back, with its use and its action. */ undo?: true): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.end', { id, ...(undo && { undo }) });
   }
 
   /** The GM puts a player's proposed effect in force. Resolves once the server answered. */

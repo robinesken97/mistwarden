@@ -957,6 +957,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   // No turn of a fight before is one of this fight.
   delete state.turns;
   delete state.turnId;
+  delete state.stirred;
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
   clearDeathSaves(actor.campaignId);

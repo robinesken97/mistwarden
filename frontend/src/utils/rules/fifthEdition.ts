@@ -3016,7 +3016,7 @@ export function creatureTypeWord(text: string | undefined): string | null {
  *
  * An ability's `bonus` may have a least amount, `min` (Lifedrinker: 1). `when`: the sheet tags and the states
  * (`state:<key>`, effects/states.ts) that must hold, else the rider is not offered (Rage: no heavy armor). `always`: on from the start where the attack allows it, for a rider that
- * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). Read on a feature's
+ * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). A state there (`state:rage`): from the start while it is on, else a switch as any other. Read on a feature's
  * `rider` block, not on an effect's rider modifier.
  */
 export interface DamageRider {
@@ -3032,7 +3032,7 @@ export interface DamageRider {
   when?: Array<SheetTag | StateTag>;
   /** Only on the weapon marked so, or on any while none is (effects/attacks.ts countsForWeapon): Lifedrinker, the pact weapon. */
   onWeapon?: WeaponMark;
-  always?: true;
+  always?: true | StateTag;
 }
 
 /** `state:<key>`: a state a rider or a modifier waits for (effects/states.ts). */
@@ -3097,9 +3097,9 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     if (!(WEAPON_MARKS as readonly unknown[]).includes(r.onWeapon)) return undefined;
     rider.onWeapon = r.onWeapon as WeaponMark;
   }
-  if (r.always === true) {
+  if (r.always === true || isStateWhen(r.always)) {
     if (rider.slot || rider.oncePer) return undefined;
-    rider.always = true;
+    rider.always = r.always;
   }
   return rider;
 }
