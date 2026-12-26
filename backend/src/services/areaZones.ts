@@ -1276,8 +1276,7 @@ export async function zonesAfterMembers(io: Server, campaignId: string): Promise
  * was revived and takes the rows it was refused while dead) or was marked an NPC's or a player's anew.
  */
 export async function zonesAfterCharacter(io: Server, campaignId: string, characterId: string): Promise<void> {
-  const maps = (await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } }))
-    .filter((m) => readTokens(m.tokens).some((t) => t.characterId === characterId));
+  const maps = await prisma.map.findMany({ where: { campaignId, tokens: { array_contains: [{ characterId }] } }, select: { id: true, tokens: true } });
   if (maps.length === 0) return;
   // A sheet changes often and a party stands on many maps: only where an area lies or an aura is or was.
   const areas = await prisma.mapArea.findMany({ where: { mapId: { in: maps.map((m) => m.id) }, kind: 'area' }, select: { mapId: true } });
