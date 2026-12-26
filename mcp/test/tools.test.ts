@@ -878,3 +878,59 @@ describe('what players see', () => {
     expect(h.sent(VIEW)).toHaveLength(1);
   });
 });
+
+describe('playlists and moods', () => {
+  const [LIST, TRACK, MOOD] = ['00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-0000000000c2', '00000000-0000-4000-8000-0000000000c3'];
+  const P = `/api/campaigns/${C}/playlists`;
+  const M = `/api/campaigns/${C}/moods`;
+  const playlist = { id: LIST, name: 'Tavern', shuffle: false, tracks: [{ assetId: TRACK, name: 'Lute', durationSeconds: 60 }] };
+  const routes = (playing: string | null = null) => ({
+    [`GET ${P}`]: () => ({ playlists: [playlist] }),
+    [`POST ${P}`]: (body: Record<string, unknown> | undefined) => ({ playlist: { ...playlist, name: body?.name } }),
+    [`PATCH ${P}/${LIST}`]: () => ({ playlist }),
+    [`DELETE ${P}/${LIST}`]: () => new Response(null, { status: 204 }),
+    'GET /api/assets': () => ({
+      assets: [{ id: TRACK, name: 'Lute', scope: 'USER', campaignId: null }, { id: WALL, name: 'Lute', scope: 'CAMPAIGN', campaignId: MAP }],
+      pagination: { total: 2 },
+    }),
+    [`GET /api/campaigns/${C}/atmosphere/queue`]: () => ({ state: { source: playing ? 'playlist' : null, playlistId: playing, mood: null, resume: null } }),
+    [`GET ${M}`]: () => ({ moods: [{ id: MOOD, name: 'Dread', hue: '#223344', effect: 'mist', playlistId: null }] }),
+    [`POST ${M}`]: () => ({ mood: { id: MOOD, name: 'Calm' } }),
+  });
+  const made = async (kind: 'playlist' | 'mood', one: string) => (await Manifest.load(dir, C)).add(kind, [one]);
+
+  it('creates from file names of the audio this campaign may play, and appends', async () => {
+    const h = harness({}, routes());
+    const r = await h.call('create_playlist', { campaignId: C, name: 'Road', tracks: ['lute'] });
+    expect(JSON.parse(r.text)).toEqual({ playlistId: LIST, name: 'Road', tracks: 1 });
+    expect(h.sent(`POST ${P}`)[0].body).toEqual({ name: 'Road', tracks: [{ assetId: TRACK }] });
+    await h.call('update_playlist', { campaignId: C, playlistId: LIST, addTracks: [WALL] });
+    expect(h.sent(`PATCH ${P}/${LIST}`)[0].body).toEqual({ tracks: [{ assetId: TRACK, durationSeconds: 60 }, { assetId: WALL }] });
+    expect([...h.sent(`PUT /api/campaigns/${C}/atmosphere/audio`), ...h.sent(`POST /api/campaigns/${C}/atmosphere/queue`)]).toEqual([]);
+  });
+
+  it('refuses a taken name, an unknown file, another\'s playlist, the one playing and a delete without a backup', async () => {
+    const h = harness({}, routes(LIST));
+    expect((await h.call('create_playlist', { campaignId: C, name: 'tavern' })).text).toMatch(/already exists/);
+    expect((await h.call('create_playlist', { campaignId: C, name: 'Road', tracks: ['Drums'] })).text).toMatch(/No audio file named "Drums"/);
+    expect((await h.call('update_playlist', { campaignId: C, playlistId: LIST, shuffle: true })).text).toMatch(/not created by this MCP server/);
+    await made('playlist', LIST);
+    expect((await h.call('update_playlist', { campaignId: C, playlistId: LIST, shuffle: true })).text).toMatch(/playlist playing now/);
+    expect((await h.call('update_playlist', { campaignId: C, playlistId: LIST, tracks: [], addTracks: [] })).text).toMatch(/one of them/);
+    await made('mood', MOOD);
+    expect((await h.call('delete_mood', { campaignId: C, moodId: MOOD })).text).toMatch(/needs a backup/);
+    expect(() => h.parsed('create_mood', { campaignId: C, name: 'Calm', hue: 'blue' })).toThrow(/#RRGGBB/);
+    expect([...h.sent(`POST ${P}`), ...h.sent(`PATCH ${P}/${LIST}`), ...h.sent(`DELETE ${M}/${MOOD}`), ...h.sent(`POST ${M}`)]).toEqual([]);
+  });
+
+  it('deletes with a backup, and lists and creates moods', async () => {
+    const h = harness({}, routes());
+    await made('playlist', LIST);
+    await (await Manifest.load(dir, C)).recordBackup();
+    expect(JSON.parse((await h.call('delete_playlist', { campaignId: C, playlistId: LIST })).text)).toEqual({ deleted: LIST });
+    expect(JSON.parse((await h.call('list_moods', { campaignId: C })).text)[0].moodId).toBe(MOOD);
+    await h.call('create_mood', { campaignId: C, name: 'Calm', hue: '#aabbcc', effect: null });
+    expect(h.sent(`POST ${M}`)[0].body).toEqual({ name: 'Calm', hue: '#aabbcc', effect: null });
+  });
+});
+

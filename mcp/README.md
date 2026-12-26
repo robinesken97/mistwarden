@@ -109,8 +109,8 @@ Every delete also needs a recent backup (below), whatever the switches.
   the GM of the campaign. The server checks it again on its side.
 - **A manifest of what it created.** Each campaign gets a file
   `manifest-<campaign id>.json` beside the session file (mode 0600) with the
-  ids of every map, token, wall, light, note, gallery picture, document and
-  uploaded picture this server created, saved right after each create. Update
+  ids of every map, token, wall, light, note, gallery picture, document,
+  uploaded picture, area, playlist and mood this server created, saved right after each create. Update
   and delete tools act only on those, unless
   `MISTWARDEN_MCP_ALLOW_ANY_EDIT=1`. Changing map settings and the fog count
   as updates: they need a map from the manifest. Adding walls, lights or
@@ -297,6 +297,12 @@ only unless said otherwise, with everything the app's editor offers),
 `update_trigger` (places it anew: the answer carries a new `areaId`),
 `delete_trigger` (with a recent backup). Players are sent nothing of a hidden
 one until it fires, and of a shown one only its square, label and look.
+Playlists and moods: `list_audio`, `list_playlists`, `create_playlist`,
+`update_playlist` (tracks by audio asset id or file name), `delete_playlist`,
+`list_moods`, `create_mood`, `update_mood`, `delete_mood`. Nothing here starts
+music or switches a mood; changing the playlist playing now or the mood in
+force needs `MISTWARDEN_MCP_COGM=1` or `MISTWARDEN_MCP_PLAYER_VISIBLE=1`, and
+deletes need a recent backup.
 Walls and lights: `add_walls`, `update_wall` (type only), `delete_walls`,
 `add_light`, `update_light`, `delete_light`.
 Fog: `fog_reveal_rect`, `fog_hide_rect`, `fog_reveal_all`, `fog_hide_all`.

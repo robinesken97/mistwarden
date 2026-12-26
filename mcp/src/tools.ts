@@ -1363,6 +1363,145 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return { deleted: areaId };
   });
 
+  // ---- Playlists and moods: nothing here plays ----
+
+  interface Playlist { id: string; name: string; shuffle: boolean; tracks: Array<{ assetId: string; name: string; durationSeconds: number | null }> }
+  interface Mood { id: string; name: string; hue: string; effect: string | null; playlistId: string | null }
+  interface AudioAsset { id: string; name: string; scope: string; campaignId: string | null }
+  const playlistsOf = async (campaignId: string) => (await ctx.api.json<{ playlists: Playlist[] }>('GET', `/api/campaigns/${campaignId}/playlists`)).playlists;
+  const moodsOf = async (campaignId: string) => (await ctx.api.json<{ moods: Mood[] }>('GET', `/api/campaigns/${campaignId}/moods`)).moods;
+
+  /** The audio the GM may put in this campaign's playlists: the campaign's, their own and the instance's. */
+  const audioOf = async (campaignId: string, search?: string) => {
+    const { assets, pagination } = await ctx.api.json<{ assets: AudioAsset[]; pagination?: { total: number } }>(
+      'GET', `/api/assets?type=AUDIO&usable=true&sort=name&limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}`);
+    return { assets: assets.filter((a) => a.scope !== 'CAMPAIGN' || a.campaignId === campaignId), more: (pagination?.total ?? 0) > assets.length };
+  };
+
+  /** Tracks given by asset id or by file name, as the server takes them. */
+  const tracksFor = async (campaignId: string, given: string[]) => {
+    const tracks: Array<{ assetId: string }> = [];
+    for (const track of given) {
+      if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(track)) { tracks.push({ assetId: track }); continue; }
+      const found = (await audioOf(campaignId, track)).assets.filter((a) => a.name.trim().toLowerCase() === track.trim().toLowerCase());
+      if (found.length !== 1) {
+        throw new GuardError(found.length
+          ? `Several audio files are named "${track}": ${found.map((a) => `${a.id} (${a.scope})`).join(', ')}. Give the id.`
+          : `No audio file named "${track}" in this campaign's or your own library (see list_audio).`);
+      }
+      tracks.push({ assetId: found[0].id });
+    }
+    return tracks;
+  };
+
+  /** A change to the playlist the table hears or the mood in force is seen by everyone. */
+  const assertNotPlaying = async (campaignId: string, kind: 'playlist' | 'mood', id: string) => {
+    const { state } = await ctx.api.json<{ state: { source: string | null; playlistId: string | null; mood: { id: string } | null; resume: { playlistId: string } | null } }>(
+      'GET', `/api/campaigns/${campaignId}/atmosphere/queue`);
+    const inUse = kind === 'mood' ? state.mood?.id === id : (state.source === 'playlist' && state.playlistId === id) || state.resume?.playlistId === id;
+    if (inUse) assertTableAction(ctx.settings, kind === 'mood' ? 'a change to the mood in force' : 'a change to the playlist playing now');
+  };
+
+  /** The one this server may change: of this campaign, created here (or any edit allowed), and not in use (or table tools on). */
+  const ownOne = async <T extends { id: string; name: string }>(campaignId: string, kind: 'playlist' | 'mood', id: string, all: T[]) => {
+    const { manifest } = await campaignAsGm(ctx, campaignId);
+    assertUuid(id, `${kind}Id`);
+    const found = all.find((x) => x.id === id);
+    if (!found) throw new GuardError(`No ${kind} ${id} in this campaign.`);
+    assertEditable(manifest, kind, id, ctx.settings.allowAnyEdit);
+    await assertNotPlaying(campaignId, kind, id);
+    return { found, manifest };
+  };
+
+  const trackArg = z.array(z.string().min(1).max(200)).max(200).describe('Audio asset ids or exact file names (list_audio), in playing order.');
+  const playlistName = z.string().trim().min(1).max(80);
+
+  tool('list_audio', 'Audio files that can go into this campaign\'s playlists: the campaign\'s, your own and the instance\'s, by name (up to 100; search narrows).', {
+    campaignId: campaignIdArg, search: z.string().min(1).max(100).optional(),
+  }, async ({ campaignId, search }) => {
+    await campaignAsGm(ctx, campaignId);
+    const { assets, more } = await audioOf(campaignId, search);
+    return { audio: assets.map((a) => ({ assetId: a.id, name: a.name, scope: a.scope })), more };
+  }, true);
+
+  tool('list_playlists', 'The campaign\'s playlists with their tracks.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return (await playlistsOf(campaignId)).map((p) => ({ playlistId: p.id, name: p.name, shuffle: p.shuffle, tracks: p.tracks.map((t) => ({ assetId: t.assetId, name: t.name })) }));
+  }, true);
+
+  tool('create_playlist', 'Create a playlist of the campaign (up to 200 tracks). Nothing starts playing: the DM does that in Mistwarden.', {
+    campaignId: campaignIdArg, name: playlistName, shuffle: z.boolean().optional(), tracks: trackArg.optional(), allowDuplicate: z.boolean().optional(),
+  }, async ({ campaignId, name, shuffle, tracks, allowDuplicate }) => {
+    const { manifest } = await campaignAsGm(ctx, campaignId);
+    assertNewName('playlist', name, (await playlistsOf(campaignId)).map((p) => p.name), allowDuplicate);
+    const { playlist } = await ctx.api.json<{ playlist: Playlist }>('POST', `/api/campaigns/${campaignId}/playlists`, { json: { name, shuffle, tracks: await tracksFor(campaignId, tracks ?? []) } });
+    await manifest.add('playlist', [playlist.id]);
+    return { playlistId: playlist.id, name: playlist.name, tracks: playlist.tracks.length };
+  });
+
+  tool('update_playlist', 'Rename a playlist, turn shuffle on or off, replace its tracks (tracks) or append to them (addTracks). Only playlists this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1); the one playing now needs MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.', {
+    campaignId: campaignIdArg, playlistId: id('Playlist id (list_playlists).'), name: playlistName.optional(), shuffle: z.boolean().optional(), tracks: trackArg.optional(), addTracks: trackArg.optional(),
+  }, async ({ campaignId, playlistId, name, shuffle, tracks, addTracks }) => {
+    if (tracks && addTracks) throw new GuardError('Give tracks (replaces) or addTracks (appends), one of them.');
+    if (name === undefined && shuffle === undefined && !tracks && !addTracks) throw new GuardError('Nothing to change.');
+    const { found } = await ownOne(campaignId, 'playlist', playlistId, await playlistsOf(campaignId));
+    const kept = found.tracks.map((t) => ({ assetId: t.assetId, durationSeconds: t.durationSeconds }));
+    const next = addTracks ? [...kept, ...await tracksFor(campaignId, addTracks)] : tracks && await tracksFor(campaignId, tracks);
+    const { playlist } = await ctx.api.json<{ playlist: Playlist }>('PATCH', `/api/campaigns/${campaignId}/playlists/${playlistId}`, { json: { name, shuffle, tracks: next } });
+    return { playlistId, name: playlist.name, shuffle: playlist.shuffle, tracks: playlist.tracks.length };
+  });
+
+  tool('delete_playlist', `Delete a playlist this server created (its audio files stay). Cannot be undone. ${BACKUP_NEEDED}`, {
+    campaignId: campaignIdArg, playlistId: id('Playlist id (list_playlists).'),
+  }, async ({ campaignId, playlistId }) => {
+    const { manifest } = await ownOne(campaignId, 'playlist', playlistId, await playlistsOf(campaignId));
+    assertBackedUp(manifest, ctx.settings.backupMaxAgeHours);
+    await ctx.api.json('DELETE', `/api/campaigns/${campaignId}/playlists/${playlistId}`);
+    await manifest.remove('playlist', [playlistId]);
+    return { deleted: playlistId };
+  });
+
+  const moodArgs = {
+    hue: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour as #RRGGBB').describe('The tint, #RRGGBB.'),
+    effect: z.string().max(50).nullable().describe('A weather effect (rain, mist, leaves, sparkles, snow, wind), or null for none.'),
+    playlistId: z.string().uuid().nullable().describe('A playlist the mood plays when the DM switches to it, or null.'),
+  };
+  const moodName = z.string().trim().min(1).max(40);
+
+  tool('list_moods', 'The campaign\'s moods (name, tint, weather, playlist), in their order.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return (await moodsOf(campaignId)).map(({ id: moodId, ...m }) => ({ moodId, ...m }));
+  }, true);
+
+  tool('create_mood', 'Create a mood of the campaign. It does not switch to it: the DM does that in Mistwarden.', {
+    campaignId: campaignIdArg, name: moodName, hue: moodArgs.hue, effect: moodArgs.effect.optional(), playlistId: moodArgs.playlistId.optional(), allowDuplicate: z.boolean().optional(),
+  }, async ({ campaignId, allowDuplicate, ...mood }) => {
+    const { manifest } = await campaignAsGm(ctx, campaignId);
+    assertNewName('mood', mood.name, (await moodsOf(campaignId)).map((m) => m.name), allowDuplicate);
+    const { mood: made } = await ctx.api.json<{ mood: Mood }>('POST', `/api/campaigns/${campaignId}/moods`, { json: mood });
+    await manifest.add('mood', [made.id]);
+    return { moodId: made.id, name: made.name };
+  });
+
+  tool('update_mood', 'Change a mood. Only moods this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1); the mood in force needs MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.', {
+    campaignId: campaignIdArg, moodId: id('Mood id (list_moods).'), name: moodName.optional(), hue: moodArgs.hue.optional(), effect: moodArgs.effect.optional(), playlistId: moodArgs.playlistId.optional(),
+  }, async ({ campaignId, moodId, ...changes }) => {
+    if (Object.values(changes).every((v) => v === undefined)) throw new GuardError('Nothing to change.');
+    await ownOne(campaignId, 'mood', moodId, await moodsOf(campaignId));
+    const { mood } = await ctx.api.json<{ mood: Mood }>('PATCH', `/api/campaigns/${campaignId}/moods/${moodId}`, { json: changes });
+    return { moodId, name: mood.name, hue: mood.hue, effect: mood.effect, playlistId: mood.playlistId };
+  });
+
+  tool('delete_mood', `Delete a mood this server created. Cannot be undone. ${BACKUP_NEEDED}`, {
+    campaignId: campaignIdArg, moodId: id('Mood id (list_moods).'),
+  }, async ({ campaignId, moodId }) => {
+    const { manifest } = await ownOne(campaignId, 'mood', moodId, await moodsOf(campaignId));
+    assertBackedUp(manifest, ctx.settings.backupMaxAgeHours);
+    await ctx.api.json('DELETE', `/api/campaigns/${campaignId}/moods/${moodId}`);
+    await manifest.remove('mood', [moodId]);
+    return { deleted: moodId };
+  });
+
   // ---- Table: chat, dice, initiative, sessions, time of day ----
 
   const TABLE = 'Seen by the whole table: only with MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.';
