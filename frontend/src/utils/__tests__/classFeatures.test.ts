@@ -164,3 +164,14 @@ describe('what waits for a state', () => {
     expect([raged(), raged(applied)]).toEqual([0, 6]);
   });
 });
+
+describe('an older count of Indomitable', () => {
+  const at = (classLevel: number) => ({ className: 'Fighter', classLevel });
+  const indomitable = (max: number) => ({ name: 'Indomitable', description: '', uses: { max, used: 1, recharge: 'long' as const } });
+  it('follows the rules at the next level-up, where a lower level gave it; one typed by hand stays', () => {
+    expect([1, 2].map((max) => addFeaturesWithUses([indomitable(max)], [], at(17), at(18))[0])).toEqual([indomitable(3), indomitable(3)]);
+    expect(addFeaturesWithUses([indomitable(5)], [], at(17), at(18))[0]).toEqual(indomitable(5));
+    // A count the levels before never gave is the player's own: none is taken for an older one below its first level.
+    expect(addFeaturesWithUses([indomitable(2)], [], at(10), at(11))[0]).toEqual(indomitable(2));
+  });
+});

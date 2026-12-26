@@ -277,6 +277,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const current = classRow ? classes.find((c) => sameName(c.name, classRow.name)) : undefined;
   const subclassOptions = classRow ? subclassRows.filter((s) => sameName(s.className, classRow.name)) : [];
   const subclass = detailQuery.data?.subclasses.find((s) => s.name === subclassName);
+  // The subclass the sheet has, read with the class: only that read carries its features' texts.
+  const heldSubclass = current?.subclass ? detailQuery.data?.subclasses.find((s) => sameName(s.name, current.subclass!)) : undefined;
   // A subclass that casts where its class does not (a third caster): the one the sheet has, else the one chosen now.
   const castingSubclass = subclassOptions.find((s) => current?.subclass && sameName(s.name, current.subclass)) ?? (!current?.subclass ? subclass : undefined);
   const castCls = cls && withSubclassCasting(cls, castingSubclass);
@@ -309,7 +311,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     lists: listOf,
     ...(needsSplit ? { classes } : {}),
     library,
-    subclasses: subclassRows,
+    // The levelled class's own rows first: a held subclass is found by its name in this list.
+    subclasses: [...(detailQuery.data?.subclasses ?? []), ...subclassRows],
     ...(edition ? { edition } : {}),
     ...(mappings ? { mappings } : {}),
     ...(spellLibrary?.length ? { spellLibrary } : {}),
@@ -499,7 +502,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           <HpStep sheet={sheet} cls={cls} mode={hpMode} roll={roll} onMode={setHpMode} onRoll={(n) => { setRoll(n); setRolled(true); }} rolled={rolled} rule={isGm ? 'choose' : table.levelUpHp} gain={prepared?.entry?.hpGain} after={prepared?.after?.hp?.maximum} />
         )}
         {step === 'features' && cls && preview && (
-          <FeaturesStep cls={detailQuery.data ?? cls} name={classRow?.name ?? ''} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
+          <FeaturesStep cls={detailQuery.data ?? cls} name={classRow?.name ?? ''} subclass={heldSubclass ?? subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
             offers={(prepared?.offers ?? []).filter((o) => !featOffer(o))} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))}
             choices={prepared?.opened ?? []} sheet={prepared?.after} rows={rows} campaignId={campaignId ?? null} onSteps={(feature, steps) => setFeaturePicks((p) => addPicks(prepared?.picks ?? p, feature, steps))} />
         )}
