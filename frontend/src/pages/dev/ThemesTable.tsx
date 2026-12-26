@@ -249,7 +249,7 @@ const TABLE_TOKENS: Token[] = [
   tk('borin', 'Borin', 6, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-borin', hp: { current: 38, max: 44, temp: 5 } } as Partial<Token>),
   tk('cael', 'Cael', 4, 8, TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-cael', conditions: ['Prone'], hp: { current: 6, max: 22, temp: 0 } } as Partial<Token>),
   tk('ogre', 'Ogre', 11, 5, TokenType.NPC, TokenDisposition.HOSTILE, { size: { width: 2, height: 2 }, conditions: ['Poisoned'], hp: { current: 28, max: 59, temp: 0 } } as Partial<Token>),
-  tk('goblin', 'Goblin Boss', 10, 8, TokenType.NPC, TokenDisposition.HOSTILE, { hp: { current: 21, max: 21, temp: 0 } } as Partial<Token>),
+  tk('goblin', 'Goblin', 10, 8, TokenType.NPC, TokenDisposition.HOSTILE, { hp: { current: 21, max: 21, temp: 0 } } as Partial<Token>),
   tk('merchant', 'Merchant', 3, 4, TokenType.NPC, TokenDisposition.NEUTRAL, { hp: { current: 9, max: 9, temp: 0 } } as Partial<Token>),
   tk('guide', 'Old Guide', 7, 4, TokenType.NPC, TokenDisposition.FRIENDLY, { hp: { current: 11, max: 11, temp: 0 } } as Partial<Token>),
   tk('crate', 'Supply crate', 8, 10, TokenType.OBJECT, TokenDisposition.NEUTRAL, { showHpBar: false }),
@@ -277,8 +277,8 @@ const AREAS: MapArea[] = SHEET || Q.has('target') ? [] : [
 ];
 
 const OFFER: ReactionOffer = {
-  id: 'r2', kind: 'event', eventId: 'ev-1', reactorTokenId: 'aria', mapId: 'keep', reactorName: 'Aria', triggerTokenId: 'goblin', triggerName: 'Goblin Boss',
-  text: "Goblin Boss's attack hits you.", mode: 'auto', expiresAt: null, options: [{ key: 'shield', name: 'Shield', slotLevels: [1, 2] }],
+  id: 'r2', kind: 'event', eventId: 'ev-1', reactorTokenId: 'aria', mapId: 'keep', reactorName: 'Aria', triggerTokenId: 'goblin', triggerName: 'Goblin',
+  text: "Goblin's attack hits you.", mode: 'auto', expiresAt: null, options: [{ key: 'shield', name: 'Shield', slotLevels: [1, 2] }],
 } as ReactionOffer;
 
 const OGRE_BLOCK = {
@@ -291,7 +291,7 @@ const OGRE_BLOCK = {
 };
 /** The second question of ?crowd=1, the newer one: it has a countdown. */
 const SECOND: () => ReactionOffer = () => ({
-  id: 'r3', kind: 'opportunityAttack', reactorTokenId: 'borin', mapId: 'keep', reactorName: 'Borin', triggerTokenId: 'goblin', triggerName: 'Goblin Boss',
+  id: 'r3', kind: 'opportunityAttack', reactorTokenId: 'borin', mapId: 'keep', reactorName: 'Borin', triggerTokenId: 'goblin', triggerName: 'Goblin',
   text: '', mode: 'auto', expiresAt: Date.now() + 24_000, options: [],
 } as unknown as ReactionOffer);
 

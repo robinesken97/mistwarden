@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (README)
+- A shorter README with new pictures, one for each core feature; the pictures are taken from the app's development pages by `scripts/readme-pictures.mjs`.
+
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
 

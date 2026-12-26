@@ -1188,6 +1188,8 @@ The rest of what the backend reads from its environment. Every one is optional; 
 | `SESSION_MAX_AGE` | `3600000` (1 hour) | How long a sign-in lasts without a request, in milliseconds | Yes |
 | `REMEMBER_ME_MAX_AGE` | `2592000000` (30 days) | How long a **Remember me** sign-in lasts, and the longest any sign-in lasts, in milliseconds. A game tab left open is disconnected within a minute of that limit | Yes |
 | `RATE_LIMIT_MAX_REQUESTS` | `300` | Requests per minute to `/api` from one address | Yes |
+| `AI_PROVIDER` | none, which leaves writing help off | `anthropic`, or `openai` for an OpenAI-compatible server: optional writing help for the DM | Yes |
+| `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`, `AI_RATE_LIMIT` | see [DEVELOPMENT.md](DEVELOPMENT.md) | The provider's key (it stays on the server), the model, the server's address and the requests a minute per DM | Yes |
 | `ASSET_UPLOAD_RATE_LIMIT` | `30` | Uploads per minute per user | Yes |
 | `LOG_LEVEL` | `info` (`debug` in development) | How much the backend logs: `debug`, `info`, `warn` or `error` | Yes |
 | `PORT` | `4000` | The port the backend listens on | No: the compose file sets 4000 |
@@ -2063,7 +2065,7 @@ Alternatives in the same family: **Tailscale Funnel** (P2P, no third-party termi
 
 Mistwarden keeps a description of its HTTP routes in [`backend/docs/API_DOCUMENTATION.yaml`](../backend/docs/API_DOCUMENTATION.yaml) (an OpenAPI 3.0 file), and of its live-connection events in [`backend/docs/WEBSOCKET_DOCUMENTATION.md`](../backend/docs/WEBSOCKET_DOCUMENTATION.md). They are for developers. Running an instance needs neither, and there is nothing to set up or host.
 
-They describe what the web client calls. That is **not a public API**: it is not versioned, carries no compatibility promise, and can change in any release. A program can still use it by signing in as a user, and it then acts with that user's permissions. The [MCP server](../README.md#mcp-server) section of the README says more.
+They describe what the web client calls. That is **not a public API**: it is not versioned, carries no compatibility promise, and can change in any release. A program can still use it by signing in as a user, and it then acts with that user's permissions. The [MCP server](../mcp/README.md) section of the README says more.
 
 ### Reading it
 

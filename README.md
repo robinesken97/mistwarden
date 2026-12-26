@@ -1,93 +1,70 @@
-<p align="center">
-  <img src="assets/default-logo.png" alt="Mistwarden lantern" width="160" />
-</p>
+<p align="center"><img src="assets/default-logo.png" alt="Mistwarden lantern" width="96"></p>
+<h1 align="center">Mistwarden</h1>
+<p align="center">A self-hosted virtual tabletop for one table or a group online: the map, the fight and the character sheets on a Mac, an iPad or a phone.</p>
+<p align="center"><a href="https://github.com/robinesken97/mistwarden/actions/workflows/ci.yml"><img src="https://github.com/robinesken97/mistwarden/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-blue" alt="Licence: AGPL-3.0"></a> <a href="https://github.com/robinesken97/mistwarden/releases"><img src="https://img.shields.io/github/v/release/robinesken97/mistwarden?label=version" alt="Latest version"></a></p>
+<p align="center"><img src="docs/images/table.webp" alt="The table in a fight: the initiative list on the left, the map with a fireball and a cone of cold, the tool bar on the right"></p>
 
-# Mistwarden
+It runs on your own server, and the server decides what each player is sent: hidden tokens, the DM's notes and stat blocks never leave it, and with dynamic lighting a player gets only the tokens their characters can see.
 
-Mistwarden is a self-hosted, lean virtual tabletop for tables that meet in person or online. It runs in the browser, works by touch on tablets and phones as well as with a mouse, and keeps your maps, characters, music and notes on your own server. The server decides what each player is sent: hidden tokens, the DM's notes and stat blocks never leave it, and with dynamic lighting on a player gets only the tokens their characters can see.
+> **You run it, you secure it.** Mistwarden is provided as-is under the AGPL-3.0, without warranty. Before putting an instance on the internet, work through the [hardening checklist](docs/DEPLOYMENT.md#hardening-checklist) and report security issues as described in [SECURITY.md](SECURITY.md).
 
-> **You run it, you secure it.** Mistwarden is community software under the [AGPL-3.0](LICENSE), with no warranty and no central support. Read the [hardening checklist](docs/DEPLOYMENT.md#hardening-checklist) before you put it on the internet; otherwise keep it on your local network or a private network such as Tailscale. Report security issues privately per [SECURITY.md](SECURITY.md).
+## What it does
 
-## Screenshots
+### Map, light and sound
 
-The table shots show the built-in practice campaign, whose maps and pictures are Mistwarden's own; the night picture and the music tracks were made for these shots.
+Walls, doors, fog and light decide what each player sees. A mood sets the tint, the weather and the music for the whole table in one tap.
 
-![The DM's table: the practice courtyard with tokens, spell areas and the Initiative panel](docs/screenshots/map-table.png)
+<img src="docs/images/map.webp" alt="A map as a player sees it, part of it under fog, beside the Atmosphere panel with a playlist and moods">
 
-| | |
-|---|---|
-| ![The Scenes panel with pinned scenes and scene folders](docs/screenshots/scenes.png) | ![The Library's Spells tab: search, sort, add, and the level, range and source filters](docs/screenshots/library.png) |
-| Scenes: search, add, import, Folders or All scenes | Library › Spells: search, sort, filters |
-| ![A stat block card beside the map](docs/screenshots/stat-blocks.png) | ![A crypt hall with walls, doors and braziers: the DM's view with fog partly revealed on the left, what a player sees by the light of one brazier on the right](docs/screenshots/fog-lighting.png) |
-| Stat block card with roll buttons | Walls, light and fog: DM (left), player (right) |
-| ![The Atmosphere panel: Now playing with its seek bar, Up next, moods, playlists and weather](docs/screenshots/atmosphere.png) | ![The DM tools panel for fog, walls and lights, with Undo and Redo for fog](docs/screenshots/gm-tools.png) |
-| Atmosphere: music, queue, moods, weather | DM tools: fog (with undo), walls, lights |
-| ![The View menu: look through a player or a token, fog tint, lighting preview, hidden tokens](docs/screenshots/gm-view-menu.png) | |
-| View menu: look through a player or token | |
-| ![The 5E character sheet, Overview tab](docs/screenshots/character-sheet-5e.png) | ![A tablet in landscape: tab column, Initiative panel and the map](docs/screenshots/tablet-layout.png) |
-| Character sheet | Tablet in landscape, by touch |
+### Spells on the map
 
-<p align="center"><img src="docs/screenshots/dashboard.png" alt="The Dashboard: characters, library, documents, templates, campaigns and the user's own playlists" width="520" /> <img src="docs/screenshots/phone-layout.png" alt="A phone: the map with the tool rail and a panel docked above the tab bar" width="260" /><br /><em>Dashboard with your own playlists · Phone</em></p>
+Spell areas are drawn in their real shape and can light up every square they hit. Pick an attack or a spell, then its target or its place on the map, and the roll follows.
 
-## Features
+<img src="docs/images/spells.webp" alt="Four spell areas on a dark map with the squares they hit lit up">
 
-### Table and map
-- Several campaigns per server; roles Platform Admin, DM, Player and Spectator.
-- Scenes with folders, search, up to six pinned scenes, duplicates and templates. The DM can prepare a scene on their own screen while the table plays, then bring everyone over.
-- Square and hex grids with offset, auto-detection and a per-scene look; tokens snap to the grid or rest between squares.
-- Tokens with HP bars, conditions, sizes 1×1 to 4×4, facing, riders on mounts, hidden and obscured tokens, and a Select tool to move several at once.
-- Universal VTT import and export (`.uvtt`, `.dd2vtt`, `.df2vtt`) with walls, doors and lights, and a built-in Mapmaker.
-- Large map pictures (up to 16,384 px a side with `MAP_PICTURE_MAX_SIDE`); devices with little memory load a smaller copy.
-- Initiative tracker, measuring, spell areas (circle, cone, line, cube, animated per element), pings, a laser pointer and drawing.
-- **Night picture** per scene: a second picture of the same size that a time-of-day period can switch to.
-- **Time of Day**: periods (dawn, day, dusk, night to start with) tint the map for everyone.
+### Initiative and log
 
-### Vision, lights, walls and fog
-- Walls, doors and windows with raycast line of sight.
-- Lights with colours and presets, carried lights (a torch follows its token), darkvision per token, vision on or off per token.
-- Global light per map. A time-of-day period can let **lights decide**: while it is in force, Global light is off on every scene with dynamic lighting, so players see only what lights and darkvision show.
-- Fog of war by box, brush or lasso; explored areas are remembered per player and can be reset.
-- The DM's **Lighting preview** (`V`) and **As player** show the map as the table sees it.
+The initiative list keeps the turns, and the log shows each roll with its dice, its total and what it did. Hit points, saves and conditions can follow from it.
 
-### Music and atmosphere
-- Your own audio (MP3, Ogg, WAV), uploaded for a campaign or for yourself.
-- Playlists with crossfade and shuffle. The server keeps what is playing, so the music goes on when the DM's tab closes, and a late joiner comes in at the same point.
-- **Your own playlists**, made on the Dashboard: each user builds their own, and as DM plays them at the table in every campaign they run.
-- **Up next** queue for the whole table; the DM can let players add tracks.
-- **Moods**: one tap sets the map's tint, the weather and a playlist. Six to start with; make your own.
-- Weather overlays: rain, mist, leaves, sparkles, snow, wind.
-- Optional YouTube links as table music (`YOUTUBE_ENABLED=true`), in YouTube's own visible player.
-- Optional starter music pack (CC BY 4.0), imported by an admin script ([DEPLOYMENT.md](docs/DEPLOYMENT.md#optional-starter-music-pack)).
+<img src="docs/images/log.webp" alt="The log tab beside the map, with attack and damage rolls in rows">
 
-### Characters and library
-- Character sheets for 5E (SRD 5.1), Fantasy d20 (ORC), Horror d100 and a free-form system. The 5E sheet has an Overview tab, a portrait, and inventory and spell rows linked to the library.
-- **Library › Tokens · Creatures · Spells · Items**: SRD creatures, spells and items (imported from Open5e at setup or by an admin), the campaign's own creatures, spells and items (items can be hidden from players), and token templates.
-- Stat block cards with roll buttons; a roll for a hidden token stays secret.
-- Admins can import creatures, spells and items from Markdown, with a dry run first.
-- Dice notation (`1d20+5`, `4d6kh3`, advantage/disadvantage), secret rolls, saved rolls, a roll log and 3D dice.
+### Character sheet
 
-### Players and devices
-- Players join by invitation: the DM finds them by display name; an email is optional.
-- Wide screens get a tab column and a tool rail; below 1,024 px (a tablet held upright, a phone) the tabs move to a dock under the map. Controls are at least 44 px.
-- Mouse: click to select, drag to move, right-click for the menu, wheel or trackpad to pan and zoom. Touch: tap, slide, press and hold, pinch.
-- Installable to the home screen (web app manifest). Display settings per device, themes and fonts per user, keyboard and screen reader support.
-- Two-factor authentication (TOTP), required for administrators.
+One 5E sheet with inventory, spells and effects, beside the map or on its own page. Spells and items come from the library, and anything can be typed in by hand.
 
-### DM tools
-- Handouts (pictures, documents, lore) shown to everyone or to chosen players, with a built-in PDF reader; notes in folders; messages and whispers in the log.
-- Sessions with start, pause, end and a recap for the players.
-- Campaign export and import as `.mistwarden` archives (without the gallery).
-- A practice campaign for every user with a sample of every feature, resettable; guided tours for DMs and players.
-- Admin Panel: users, invitations, settings, activity log, uploaded files, backups.
-- Optional writing help for the DM through an AI provider you configure (`AI_PROVIDER`); off by default, the key stays on the server.
+<img src="docs/images/sheet.webp" alt="A character sheet with hit points, abilities, saves and the tabs below them">
 
-### Automation and MCP
-- An [MCP server](mcp/README.md) lets an AI assistant build scenes from your notes and map pictures, and, if you allow it, help run the table as co-DM.
-- REST routes for the DM's table actions; see the [API reference](docs/API_REFERENCE.md).
+### Builder and level-up
+
+The builder makes a 5E character step by step, with abilities by standard array, point buy, rolling or by hand. Level-up walks through what each new level brings.
+
+<img src="docs/images/builder.webp" alt="The character builder at the step for ability scores">
+
+### Paper and real dice
+
+Print a 5E character as a sheet and a spellbook. Roll 3D dice on screen, or roll real dice at the table and type the result.
+
+<img src="docs/images/print.webp" alt="A printed character sheet beside the window that asks for the result of a real d20">
+
+### Your own books
+
+SRD creatures, spells and items come from Open5e, and each campaign adds its own. An administrator can import books from Markdown files and check what was read before anything is saved.
+
+<img src="docs/images/books.webp" alt="The book import window beside the item library">
+
+### iPad, Mac and phone
+
+The same table in the browser on every screen, with touch gestures and a home-screen app. Players need an invitation and a browser, nothing to install.
+
+<img src="docs/images/devices.webp" alt="The table on an iPad held upright and a character sheet on a phone">
+
+## Automatic, but you decide
+
+In a 5E campaign each rule, from attack and damage to concentration and death saves, can run on its own (**Auto**), only propose (**Suggest**) or stay with the table (**By hand**); a few know only two of these. Start from **Digital**, **Hybrid** or **Table**, change any line, and type over any number: the result of a player's attack or spell always waits for the DM's **Apply**.
+
+Also in the box: several campaigns per server with DM, player and spectator roles, scenes with folders and templates, square and hex grids, Universal VTT import, handouts, notes and whispers, session recaps, campaign export, and a practice campaign with guided tours. The [DM guide](docs/GM_GUIDE.md) and the [user guide](docs/USER_GUIDE.md) describe all of it.
 
 ## Quick start (Docker)
-
-Requirements:
 
 - Docker 24+ with Docker Compose v2
 - Node.js 26+ and PostgreSQL 14+, only to install without Docker
@@ -102,66 +79,37 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-- There are no default passwords: the production build refuses to start while `DATABASE_PASSWORD` or `SESSION_SECRET` is a placeholder, or `SESSION_SECRET` is shorter than 32 characters.
-- Open `http://localhost` and run the setup wizard. It asks for a one-time setup token: `docker compose logs backend | grep "setup token"`. The first account becomes the administrator and must turn on two-factor authentication within 7 days.
-- Set `CORS_ORIGIN` to your public address and use HTTPS beyond localhost (the home-screen app needs it): Let's Encrypt with the bundled nginx, or a reverse proxy such as Caddy, Traefik or a Cloudflare Tunnel ([DEPLOYMENT.md](docs/DEPLOYMENT.md)).
-- Containers: the backend drops to an unprivileged user; in the nginx containers the master process runs as root, as in nginx's own image, and every container drops every Linux capability except the few its start-up needs.
+Then open `http://localhost` and click through the setup wizard. It asks for a one-time setup token from `docker compose logs backend | grep "setup token"`. The first account becomes the administrator and must turn on two-factor authentication within 7 days.
 
-## Without Docker
-
-On a Linux server, VM or container (the guide uses Ubuntu's and Debian's packages): Node.js, PostgreSQL, the backend under pm2 and nginx in front. Step by step: [Manual Deployment](docs/DEPLOYMENT.md#manual-deployment).
-
-## Updating and backups
-
-```bash
-git pull
-docker compose up -d --build
-```
-
-- If `git pull` stops because you edited `docker-compose.yml`, see [Updating after you've edited docker-compose.yml](docs/DEPLOYMENT.md#updating-after-youve-edited-docker-composeyml); a `docker-compose.override.yml` avoids the conflict. Without Docker: [Updating Mistwarden](docs/DEPLOYMENT.md#without-docker).
-- **Admin Panel › Backups › Create Backup** writes a ZIP with a database dump and all uploads to `backend/backups/`. Backups are never deleted automatically.
-- `./backend/scripts/backup.sh` writes a database dump and an archive of the uploads to `./backups/`; `./backend/scripts/restore.sh <dump>` restores both. Daily cron example: [Automated Daily Backups](docs/DEPLOYMENT.md#automated-daily-backups-cron).
-
-## Configuration
-
-Settings live in `.env` (copy `.env.example`, which explains every key) and in the Admin Panel. The ones most installs touch:
-
-| Variable | Purpose |
-|----------|---------|
-| `DATABASE_PASSWORD`, `SESSION_SECRET` | Required; placeholders are refused in production |
-| `CORS_ORIGIN`, `APP_URL` | Public address of the instance; base for email links |
-| `HTTP_PORT`, `HTTPS_PORT` | Ports of the bundled nginx |
-| `NGINX_TRUSTED_PROXIES` | Proxies in front of nginx whose client addresses are trusted |
-| `SETUP_TOKEN` | Choose the one-time setup token yourself (optional) |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `SMTP_SECURE` | Email for password reset and invitations (optional) |
-| `MAX_MAP_SIZE_MB`, `MAX_TOKEN_SIZE_MB`, `MAX_AUDIO_SIZE_MB`, `MAX_AVATAR_SIZE_MB`, `MAX_DOCUMENT_SIZE_MB`, `NGINX_MAX_BODY_SIZE` | Upload limits; raise the proxy limit with them |
-| `MAP_PICTURE_MAX_SIDE`, `BACKEND_MEMORY_LIMIT` | Longest side a map picture is kept at; the backend's memory, raised with it |
-| `YOUTUBE_ENABLED` | YouTube links as table music; off unless `true` |
-| `AI_PROVIDER`, `AI_API_KEY`, `AI_MODEL`, `AI_BASE_URL`, `AI_RATE_LIMIT` | Optional writing help; off unless `AI_PROVIDER` is set |
-| `SESSION_MAX_AGE`, `REMEMBER_ME_MAX_AGE`, `RATE_LIMIT_MAX_REQUESTS` | Session lifetimes and API rate limit |
-
-Full reference: [Environment Configuration](docs/DEPLOYMENT.md#environment-configuration) and [DEVELOPMENT.md](docs/DEVELOPMENT.md).
+There are no default passwords: the production build refuses to start while `DATABASE_PASSWORD` or `SESSION_SECRET` is a placeholder, or `SESSION_SECRET` is shorter than 32 characters. Beyond localhost, set `CORS_ORIGIN` to your public address and use HTTPS. The backend drops to an unprivileged user; in the nginx containers the master process runs as root, as in nginx's own image, and every container drops every Linux capability except the few its start-up needs.
 
 ## MCP server
 
-`mcp/` holds a stdio MCP server that runs on your computer and signs in with your own DM session (it never sees your password). It reads files only from one folder you name, acts only in campaigns you DM, and by default changes only what it created, out of the players' sight. Three opt-in switches widen that: `MISTWARDEN_MCP_COGM=1` (co-DM: game state, initiative, chat, dice, sessions), `MISTWARDEN_MCP_PLAYER_VISIBLE=1` (changes on the map the players see) and `MISTWARDEN_MCP_ALLOW_ANY_EDIT=1` (objects it did not create). Deletes need a recent `create_backup`. Setup, tools and safety model: [mcp/README.md](mcp/README.md).
+An [MCP server](mcp/README.md) lets an AI assistant build scenes from your notes and map pictures and, if you allow it, help run the table as co-DM. By default it changes only what it created, out of the players' sight.
 
-Mistwarden's HTTP and WebSocket routes are what the web client calls, not a public API: they are not versioned and can change in any release.
+## More
 
-## Development
+| To | Read |
+|---|---|
+| Update | [Updating Mistwarden](docs/DEPLOYMENT.md#updating-mistwarden) |
+| Back up and restore | [Database Backups](docs/DEPLOYMENT.md#database-backups) |
+| Configure | [Environment Configuration](docs/DEPLOYMENT.md#environment-configuration) |
+| Public address, HTTPS, reverse proxy | [Deployment guide](docs/DEPLOYMENT.md) |
+| Install without Docker | [Manual Deployment](docs/DEPLOYMENT.md#manual-deployment) |
+| Play | [DM guide](docs/GM_GUIDE.md), [Player guide](docs/PLAYER_GUIDE.md), [User guide](docs/USER_GUIDE.md) |
+| Develop | [Development](docs/DEVELOPMENT.md), [Architecture](docs/ARCHITECTURE.md), [Contributing](docs/CONTRIBUTING.md), [API reference](docs/API_REFERENCE.md) |
+| What changed, what is next | [Changelog](CHANGELOG.md), [Roadmap](docs/FUTURE_FEATURES.md) |
 
-Dev stack with hot reload: `docker compose -f docker-compose.dev.yml up`. Running outside Docker, and the tests: [DEVELOPMENT.md](docs/DEVELOPMENT.md). See also [Architecture](docs/ARCHITECTURE.md), [Contributing](docs/CONTRIBUTING.md), [API reference](docs/API_REFERENCE.md), the [DM guide](docs/GM_GUIDE.md), [Player guide](docs/PLAYER_GUIDE.md), [User guide](docs/USER_GUIDE.md) and the [Changelog](CHANGELOG.md).
+## Rules covered
 
-Stack: React 19, Vite and Tailwind in the frontend; Node.js, Express, Prisma, PostgreSQL and Socket.io in the backend.
-
-## Roadmap
-
-Known issues and backlog: [docs/FUTURE_FEATURES.md](docs/FUTURE_FEATURES.md).
+The automation, builder, level-up and print pages are for 5E (SRD 5.1); there are also sheets for Fantasy d20 (ORC) and Horror d100, and a free-form sheet for any other system.
 
 ## Licence and credits
 
 GNU Affero General Public License v3.0, see [LICENSE](LICENSE). Anyone who runs a modified version as a network service must offer its source under the same licence.
 
 - Based on [CozyVTT](https://github.com/CheekyChinchilla/CozyVTT) by CheekyChinchilla, AGPL-3.0. What Mistwarden changed: [docs/MODIFICATIONS.md](docs/MODIFICATIONS.md).
-- Fonts, icons, pictures and libraries: [THIRD_PARTY_CREDITS.md](THIRD_PARTY_CREDITS.md) and [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt).
-- The open game rules (SRD 5.1 under CC BY 4.0, rules released under the ORC License) keep their own licences: [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md). The app shows their credits in About Mistwarden.
+- SRD creatures, spells and items are imported from [Open5e](https://open5e.com). The open game rules (SRD 5.1 under CC BY 4.0, rules released under the ORC License) keep their own licences: [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md).
+- Icons from [game-icons.net](https://game-icons.net) (CC BY 3.0) and [Lucide](https://lucide.dev) (ISC), dice from dicefont by Franco Ponticelli (CC BY 3.0).
+- The optional starter music pack is by Kevin MacLeod (CC BY 4.0) and is downloaded on request, not shipped.
+- All credits, fonts, pictures and libraries: [THIRD_PARTY_CREDITS.md](THIRD_PARTY_CREDITS.md) and [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). The app shows the content credits in About Mistwarden.
