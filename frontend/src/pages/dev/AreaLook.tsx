@@ -92,7 +92,7 @@ const readmeTokens = (hurt: boolean): Token[] => [
   // Ogre and Skeleton as hurt as in the table's picture; then the log's 39 damage off each foe in the cone.
   stand('Ogre', 7, 7, hurt ? 0 : 28), stand('Wight', 5, 9, hurt ? 6 : 45), stand('Skeleton', 9, 10, hurt ? 0 : 4),
   stand('Bandit', 4, 12, hurt ? 0 : 11, ['Restrained']), stand('Drow', 15, 11),
-  stand('Tamsin', 13, 10), stand('Maren', 13, 7), stand('Aldric', 10, 12), stand('Odo', 11, 4),
+  stand('Tamsin', 13, 10), stand('Maren', 13, 7), stand('Corvin', 10, 12), stand('Pell', 11, 4),
 ];
 const tokensFor = (hurt: boolean): Token[] => README ? readmeTokens(hurt) : [
   token('Goblin', 1, 2, NPC, hurt ? 2 : 7, 7),
@@ -101,7 +101,7 @@ const tokensFor = (hurt: boolean): Token[] => README ? readmeTokens(hurt) : [
   token('Ghoul', 9, 1, NPC, 14, 22),
   token('Cultist', 8, 8, NPC, 8, 9),
   token('Skeleton', 1, 10, NPC, 9, 13),
-  token('Odo', 3, 11, PC, 17, 24),
+  token('Pell', 3, 11, PC, 17, 24),
   token('Maren', 5, 11, PC, 21, 28),
   token('Tamsin', 7, 11, PC, 15, 17),
 ];
@@ -331,7 +331,7 @@ const LIGHT: Array<{ title: string; note: string; scene: Scene }> = [
   { title: 'Sicht der Spieler', note: 'Darkness und Fog Cloud decken ab, was in ihnen steht.', scene: { t: 3, dark: false, player: true, spells: [LASTING[1], OTHERS[0]], cast: null } },
 ];
 
-// A player's own area, as the Spell area tool places it (a token at Odo's feet, no GM marks).
+// A player's own area, as the Spell area tool places it (a token at Pell's feet, no GM marks).
 const MINE: typeof LIGHT = [
   { title: 'Deine Karte', note: '', scene: { t: 3, dark: true, player: true, spells: [spell('spikeGrowth', 'Spike Growth', 'none', 'sphere', 4, 8, 10, { authorId: 'odo' })], cast: null } },
 ];
