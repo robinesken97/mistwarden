@@ -195,7 +195,8 @@ export function DiceFields({ value, onChange, of = '', type }: {
   const [count, die] = splitDice(value);
   const countId = useId();
   return (
-    <div className="field-row grid grid-cols-[1fr_1.2fr_2.4fr] items-start gap-x-2">
+    // The die is never narrower than its "d12": on a phone the letters broke under each other.
+    <div className="field-row grid grid-cols-[1fr_minmax(max-content,1.2fr)_2.4fr] items-start gap-x-2">
       <EditorField label="Dice" htmlFor={countId}>
         <input id={countId} aria-label={`Dice${of}`} inputMode="numeric" maxLength={2} value={count} onChange={(e) => onChange(`${e.target.value.replace(/\D/g, '')}${die}`)} className={cn(NUMBER_BOX, 'w-full!')} />
       </EditorField>
