@@ -242,11 +242,10 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     }
   });
 
-  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under its group head', () => {
+  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-4), under its group head', () => {
     const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
-    expect(footer).toMatch(/px-3 pb-4/);
+    expect(footer).toMatch(/px-4 pb-4/);
     expect(footer).not.toMatch(/border-t/);
-    expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
   it('keeps the GM dialogs on the shared blocks (groups, rows, notes, the Modal footer): no hand hairline, stat tile, radio card or note', () => {

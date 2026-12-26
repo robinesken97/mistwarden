@@ -374,7 +374,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
   // Without a search field or filters nothing can shrink the list, so it stands at its own height under the head.
   const headless = noSearch && filterList.length === 0;
   // As tall as the whole list needs (a choice of three is no sheet of 90 % of the screen), never shorter than HEIGHT_MIN, at most the screen's share. Taken
-  // while the list is whole and no row is open (without a head, an opened row too: a list of two leaves no room to read it), and it never shrinks: a search or a filter leaves the dialog where it stands. Until a list is read, and where
+  // while the list is whole and no row is open (without a head, an opened row too: a list of two leaves no room to read it), and it never shrinks (without a head it follows its rows): a search or a filter leaves the dialog where it stands. Until a list is read, and where
   // it opens filtered (a level first, weapons first), the full height.
   const [height, setHeight] = useState<number>();
   const headRef = useRef<HTMLDivElement>(null);
@@ -384,7 +384,10 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
     const list = listRef.current;
     if (!whole || !list) return;
     // offsetHeight: the dialog opens scaled. 1 for the pixel's fraction offsetHeight drops, so a list that fits has no scrollbar.
-    const measure = () => setHeight((h) => Math.max(h ?? (headless ? 0 : HEIGHT_MIN), headRef.current!.offsetHeight + list.offsetHeight + 1));
+    const measure = () => {
+      const needed = headRef.current!.offsetHeight + list.offsetHeight + 1;
+      setHeight((h) => (headless ? needed : Math.max(h ?? HEIGHT_MIN, needed)));
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);

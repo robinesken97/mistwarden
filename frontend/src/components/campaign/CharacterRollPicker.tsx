@@ -471,8 +471,8 @@ export default function CharacterRollPicker({
           left:       pos ? pos.x : anchorX,
           top:        pos ? pos.y : anchorY,
           visibility: pos ? 'visible' : 'hidden',
-          minWidth:   240,
-          maxWidth:   'min(360px, calc(100vw - 1rem))',
+          // One width, so that the place worked out from its first size holds.
+          width:      'min(360px, calc(100vw - 1rem))',
           maxHeight:  'calc(100dvh - 1rem)',
         }}
       >
