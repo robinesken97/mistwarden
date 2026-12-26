@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed
+
+- The symbol of a smite spell covered the Spells list of the library.
+
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0
