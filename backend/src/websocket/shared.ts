@@ -94,7 +94,7 @@ export interface Token {
   down?: boolean;
   /**
    * Mistwarden, 2026-12-18: a creature's state in combat (spent recharges, legendary actions and resistances used,
-   * damage types taken since its turn began); services/creatureCombat.ts. The GM's alone: not in PLAYER_TOKEN_FIELDS,
+   * damage types taken since its turn began, what it concentrates on); services/creatureCombat.ts. The GM's alone: not in PLAYER_TOKEN_FIELDS,
    * and written only by the server and the GM's `token.creature.update`, never by a token update.
    */
   creatureState?: CreatureCombatState | null;

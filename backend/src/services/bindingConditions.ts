@@ -27,7 +27,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { currentHpInPlay } from '../utils/characterHp';
-import { INCAPACITATING } from '../utils/creatureState';
+import { INCAPACITATING, readCreatureState } from '../utils/creatureState';
 import { readTokens } from '../utils/prisma-json';
 import { makesDeathSave, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
@@ -39,9 +39,10 @@ import { sheetReadByAll } from './sheetHp';
 // Cycles (each reaches effectConditions.ts, which imports this file), used at call time only.
 import { dropLooseSources } from './bindingSources';
 import { tell } from './effectClock';
-import { campaignEffectsMode, endConcentration, endRows, inForce, resendEffects } from './effects';
+import { campaignEffectsMode, endRows, inForce, resendEffects } from './effects';
 import { clearEffectConditions, onCharacter, type EndedRow } from './effectConditions';
-import { endSheetConcentration } from './sheetConcentration';
+import { endConcentrationOf } from './concentration';
+import { concentrationMode } from './creatureConcentration';
 import { endStates, endStatesOfUnconscious } from './unconsciousStates';
 
 /** The row that keeps a character unconscious at 0 hit points. Not named after the condition, which the sheet lists on its own. */
@@ -218,7 +219,7 @@ async function settleSheet(campaignId: string, characterId: string): Promise<voi
   const spell = spellOf(character.data);
   if (!spell) return;
   if ((await concentrationMode(campaignId)) === 'auto') {
-    const done = await endSheetConcentration(campaignId, characterId, (sheet) => !!spellOf(sheet) && sheetOut(sheetAsRead('FIFTH_EDITION', sheet as Prisma.JsonValue)) !== null);
+    const done = await endConcentrationOf(campaignId, { characterId }, (sheet) => !!spellOf(sheet) && sheetOut(sheetAsRead('FIFTH_EDITION', sheet as Prisma.JsonValue)) !== null);
     if (done.ended) await emitCharacterUpdated(campaignId, done.character, { characterId, tokensChanged: false });
     return;
   }
@@ -241,24 +242,19 @@ async function settleToken(campaignId: string, tokenId: string): Promise<void> {
   await endStates(getSocketInstance(), campaignId, { tokenId }, 'incapacitated');
   if (unconscious(token.conditions) || (token.hp && token.hp.max > 0 && token.hp.current <= 0)) await endStatesOfUnconscious(getSocketInstance(), campaignId, { tokenId });
   await endGrapplesBy(campaignId, { sourceTokenId: tokenId });
-  const held = await prisma.activeEffect.findFirst({ where: { ...inForce(campaignId), concentrationOf: tokenId }, select: { id: true, effect: true } });
-  if (!held) return;
+  // What it concentrates on, or an effect the DM put on by hand as held by it.
+  const { concentration } = readCreatureState(token.creatureState);
+  const held = concentration ? null : await prisma.activeEffect.findFirst({ where: { ...inForce(campaignId), concentrationOf: tokenId }, select: { id: true, effect: true } });
+  if (!concentration && !held) return;
   if ((await concentrationMode(campaignId)) === 'auto') {
-    const ended: EndedRow[] = [];
-    if ((await endConcentration(campaignId, tokenId, prisma, ended)) > 0) await resendEffects(campaignId, getSocketInstance());
-    await clearEffectConditions(ended, { concentration: false });
+    await endConcentrationOf(campaignId, { tokenId }, (now) => !!now.token && tokenOut(now.token) !== null);
     return;
   }
-  if (told.get(tokenId) === held.id) return;
-  told.set(tokenId, held.id);
-  const spell = readEffects([held.effect])?.[0]?.name ?? 'its spell';
+  const said = concentration?.startedAt ?? held!.id;
+  if (told.get(tokenId) === said) return;
+  told.set(tokenId, said);
+  const spell = concentration?.spell ?? readEffects([held!.effect])?.[0]?.name ?? 'its spell';
   await tell(getSocketInstance(), campaignId, noticeRow(null, tokenId), notice(spell), `${why}: an incapacitated creature can't concentrate. End ${spell} by hand.`, null);
-}
-
-/** The campaign's `concentration` mode, as handlers/characters.ts campaignConcentrationMode reads it (which imports this file). */
-async function concentrationMode(campaignId: string): Promise<'auto' | 'ask'> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
-  return (campaign?.automation as { concentration?: unknown } | null | undefined)?.concentration === 'auto' ? 'auto' : 'ask';
 }
 
 /** SRD 5.1, Grappled: "The condition ends if the grappler is incapacitated". A won contest's row (services/turnEconomy.ts decide). */

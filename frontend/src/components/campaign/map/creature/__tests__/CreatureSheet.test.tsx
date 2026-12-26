@@ -31,12 +31,13 @@ const token = (over: Partial<Token> = {}): Token => ({
 
 const onRoll = vi.fn();
 const setEconomy = vi.fn(async () => ({ ok: true }));
+const updateCreature = vi.fn(async () => ({ ok: true }));
 function open(over: Partial<Token> = {}) {
   useGameStore.getState().setTokens([token(over)]);
   useStatBlockCards.setState({ cards: [], slots: 2 });
   render(
     <QueryClientProvider client={new QueryClient()}><ToastProvider>
-      <WebSocketContext.Provider value={{ socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn(), setEconomy }, joinedEpoch: 0 } as never}>
+      <WebSocketContext.Provider value={{ socket: { on: vi.fn(), off: vi.fn(), emit: vi.fn(), setEconomy, updateCreature, onCreatureState: vi.fn(), getCreature: vi.fn(async () => ({ ok: false })) }, joinedEpoch: 0 } as never}>
         <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
       </WebSocketContext.Provider>
     </ToastProvider></QueryClientProvider>,
@@ -230,6 +231,28 @@ describe('the creature block', () => {
     tab(/Effects/);
     expect(card).toHaveTextContent(/prone/i);
     expect(within(card).getByRole('button', { name: 'Apply effect' })).toBeInTheDocument();
+  });
+});
+
+describe('its concentration, in the Effects tab', () => {
+  const list = () => screen.queryByRole('list', { name: 'Effects' });
+  it('is listed with End concentration, with no effect on the creature itself', async () => {
+    open({ creatureState: { concentration: { spell: 'Bless', round: 3 } } });
+    act(() => useGameStore.setState({ tokensMapId: 'm1' }));
+    tab(/Effects/);
+    expect(list()).toHaveTextContent('Concentrating on Bless');
+    expect(list()).toHaveTextContent('Since round 3');
+    expect(screen.queryByText('No effects or conditions.')).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'End concentration' })); });
+    expect(updateCreature).toHaveBeenCalledExactlyOnceWith({ mapId: 'm1', tokenId: 'mage', concentration: { end: true } });
+  });
+
+  it('is not there for one that concentrates on nothing', () => {
+    open();
+    act(() => useGameStore.setState({ tokensMapId: 'm1' }));
+    tab(/Effects/);
+    expect(list()).toBeNull();
+    expect(screen.getByText('No effects or conditions.')).toBeInTheDocument();
   });
 });
 

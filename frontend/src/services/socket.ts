@@ -148,6 +148,8 @@ export interface CreatureUpdateRequest {
   clearDamage?: true;
   /** A form its Shapechanger trait names; null for its true one. */
   form?: string | null;
+  /** Its concentration, sent alone: begun or ended by hand (with all it holds up), or the oldest save it owes rolled by the server or taken off. */
+  concentration?: { start: { spell: string; librarySpellId?: string } } | { end: true } | { save: 'roll' | 'dismiss' };
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };
 

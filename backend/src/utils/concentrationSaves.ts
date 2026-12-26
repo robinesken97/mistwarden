@@ -99,3 +99,10 @@ export function withoutConcentration<T>(sheet: T): T {
   if (Array.isArray(s.activeEffects)) out.activeEffects = s.activeEffects.filter((e) => e?.until !== 'concentration');
   return out as T;
 }
+
+/** A concentration with its oldest save owed taken off, or `back` put in front again; null where none is owed. */
+export function saveTaken<C extends { pendingSaves?: PendingConcentrationSave[] }>(held: C, back?: PendingConcentrationSave): { save: PendingConcentrationSave; held: C } | null {
+  const owed = held.pendingSaves ?? [];
+  if (back) return { save: back, held: { ...held, pendingSaves: [back, ...owed] } };
+  return owed.length === 0 ? null : { save: owed[0], held: { ...held, pendingSaves: owed.slice(1) } };
+}
