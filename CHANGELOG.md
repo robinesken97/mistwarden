@@ -12,6 +12,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - The symbol of a smite spell covered the Spells list of the library.
 
+- The DM can give a 5E character a lasting change (a lower hit point maximum or ability score, a resistance or immunity, a curse) from the **Effects** tab or the token's menu. Casting Greater Restoration or Remove Curse at such a character lets the DM choose what it ends.
+
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0

@@ -47,6 +47,7 @@ const call = (who: keyof typeof sockets, event: string, payload: unknown) => new
 const give = (change: object, ends = 'manual', source = 'Vampire bite', characterId = aria) => call('gm', 'character.lasting.give', { characterId, change, source, ends });
 const drain = (reduceBy: number, ends?: string, source?: string) => give({ kind: 'hpMax', reduceBy }, ends, source);
 const end = (payload: object, characterId = aria) => call('gm', 'character.lasting.end', { characterId, ...payload });
+type Offer = { eventId: string; changes: unknown[] };
 const stored = async (id = aria): Promise<Sheet> => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as Sheet;
 const held = async (id = aria) => ((await stored(id)).activeEffects ?? []).map((e) => e.id);
 const put = (agent: typeof gm, data: unknown, extra: object = {}, id = aria) => agent.put(`/api/characters/${id}`).send({ data, ...extra });
@@ -246,18 +247,27 @@ describe('what ends them', () => {
     return ids;
   };
 
-  it('each spell ends exactly those that say so, or the one named', async () => {
+  it('a spell ends what it can end, those offered of them, or the one named', async () => {
     const ids = await four();
-    const second = (await drain(1, 'greaterRestoration')).id!;
+    const second = (await drain(1, 'longRest')).id!;
+    // A drain is no curse: Remove Curse ends the one marked for it alone. Greater Restoration ends any lowered maximum.
     expect(await end({ by: 'removeCurse' })).toMatchObject({ ok: true, ended: [ids.removeCurse] });
-    expect(await held()).toEqual([ids.shortRest, ids.longRest, ids.greaterRestoration, ids.manual, second]);
-    expect(await end({ by: 'greaterRestoration', id: ids.manual })).toEqual({ ok: false, error: 'That spell does not end that change' });
+    expect(await end({ by: 'removeCurse', id: ids.manual })).toEqual({ ok: false, error: 'That spell does not end that change' });
     expect(await end({ by: 'greaterRestoration', id: second })).toMatchObject({ ok: true, ended: [second] });
-    expect(await end({ by: 'greaterRestoration' })).toMatchObject({ ok: true, ended: [ids.greaterRestoration] });
+    expect(await end({ by: 'greaterRestoration', ids: [ids.manual] })).toMatchObject({ ok: true, ended: [ids.manual] });
+    expect(await held()).toEqual([ids.shortRest, ids.longRest, ids.greaterRestoration]);
+    expect(await end({ by: 'greaterRestoration' })).toMatchObject({ ok: true, ended: [ids.shortRest, ids.longRest, ids.greaterRestoration] });
     expect(await end({ by: 'greaterRestoration' })).toMatchObject({ ok: true, ended: [] });
-    expect(await held()).toEqual([ids.shortRest, ids.longRest, ids.manual]);
     expect(await end({ id: 'gone' })).toEqual({ ok: false, error: 'Lasting change not found' });
     expect(await end({})).toMatchObject({ ok: false });
+  });
+
+  it('an ending that changes no number sends the sheet alone', async () => {
+    const { id } = await give({ kind: 'curse', name: 'Mummy rot' }, 'removeCurse', 'Mummy');
+    const events = ['character.updated', 'character.hp.updated', 'initiative.state'];
+    expect((await heard('player', events, () => end({ id }))).map(([e]) => e)).toEqual(['character.updated']);
+    const drained = (await drain(3)).id!;
+    expect((await heard('player', events, () => end({ id: drained }))).map(([e]) => e)).toEqual(['character.updated', 'character.hp.updated']);
   });
 
   it('a long rest on the player\'s own sheet ends exactly those, whatever the save sent, and a plain save none', async () => {
@@ -335,6 +345,146 @@ describe('what ends them', () => {
     expect((await stored()).activeEffects![0].modifiers).toEqual([{ kind: 'bonus', target: 'hpMax', amount: -999 }]);
     expect((await put(player, await stored())).status).toBe(200);
     expect(await end({ by: 'removeCurse' })).toMatchObject({ ended: [id], hp: { max: 20 } });
+  });
+});
+
+describe('Greater Restoration and Remove Curse cast at its bearer', () => {
+  let mapId: string;
+  const tok = (id: string, characterId: string, controlledBy: string, x: number) => ({
+    id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+    conditions: [], metadata: {}, visible: true, controlledBy, characterId, type: 'player', hp: null,
+  });
+  const cast = (name: string) => call('player', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'aria-t', targetTokenIds: ['bram-t'], spell: { name, slotLevel: 5 } });
+  const mode = (effects: string) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson({ effects }) } });
+  const curse = (name: string) => give({ kind: 'curse', name }, 'removeCurse', 'Mummy', bram);
+
+  beforeAll(async () => {
+    mapId = (await prisma.map.create({ data: {
+      campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 1000, height: 1000, gridSize: 50, annotations: [], fogEnabled: false,
+      tokens: toJson([tok('aria-t', aria, playerId, 1), tok('bram-t', bram, otherId, 2)]),
+    } })).id;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  });
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null, automation: toJson({}) } });
+    await prisma.combatEvent.deleteMany({ where: { campaignId } });
+    await prisma.map.deleteMany({ where: { campaignId } });
+  });
+
+  it('asks the DM alone which one ends, and tells the caster nothing', async () => {
+    await mode('suggest');
+    const { id } = await curse('Mummy rot');
+    let answer: Answer | undefined;
+    const got = await heard('player', ['character.lasting.offer', 'effect.hook'], async () => {
+      const offered = waitForEvent(sockets.gm, 'character.lasting.offer');
+      answer = await cast('Remove Curse');
+      expect(await offered).toEqual({ characterId: bram, eventId: expect.any(String), name: 'Bram', by: 'removeCurse', changes: [{ id, ids: [id], name: 'Mummy rot', source: 'Mummy', kind: 'curse' }] });
+    });
+    expect(got).toEqual([]);
+    expect(answer).toEqual({ ok: true, eventId: expect.any(String), groupId: null });
+    expect(await held(bram)).toEqual([id]);
+    // Where the spell ends none of what is borne, nothing is asked.
+    await prisma.character.update({ where: { id: bram }, data: { data: toJson(blank()) } });
+    await give({ kind: 'damage', level: 'resistance', damage: 'fire' }, 'manual', 'Blessing', bram);
+    expect(await heard('gm', ['character.lasting.offer'], () => cast('Remove Curse'))).toEqual([]);
+  });
+
+  // The DM's own cast, of a token of no character of theirs.
+  const dmCast = (name: string, targetTokenIds = ['bram-t']) => call('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'aria-t', targetTokenIds, spell: { name, slotLevel: 5 } });
+  const offer = () => waitForEvent<Offer>(sockets.gm, 'character.lasting.offer');
+
+  it('on automatic ends the one that fits the DM\'s cast, and asks where two do', async () => {
+    await mode('auto');
+    await curse('Mummy rot');
+    const told = waitForEvent<{ text: string }>(sockets.gm, 'effect.hook');
+    await dmCast('Remove Curse');
+    expect((await told).text).toBe('Remove Curse ends Mummy rot on Bram.');
+    expect(await held(bram)).toEqual([]);
+    await curse('Mummy rot');
+    await curse('Lycanthropy');
+    const offered = offer();
+    await dmCast('Remove Curse');
+    expect((await offered).changes).toHaveLength(2);
+    expect(await held(bram)).toHaveLength(2);
+  });
+
+  it('asks the DM for a player\'s cast on automatic too, the one fit included', async () => {
+    await mode('auto');
+    await curse('Mummy rot');
+    const offered = offer();
+    await cast('Remove Curse');
+    expect((await offered).changes).toHaveLength(1);
+    expect(await held(bram)).toHaveLength(1);
+  });
+
+  it('offers one choice for all reductions of one score, and a lowered maximum whatever ends it', async () => {
+    await mode('suggest');
+    const str = async (reduceBy: number, source: string) => (await give({ kind: 'score', ability: 'str', reduceBy }, 'longRest', source, bram)).id!;
+    const ids = [await str(2, 'Shadow'), await str(3, 'Ray')];
+    const hp = (await give({ kind: 'hpMax', reduceBy: 4 }, 'longRest', 'Vampire bite', bram)).id!;
+    await give({ kind: 'score', ability: 'int', setTo: 3 }, 'manual', 'Feeblemind', bram);
+    const offered = offer();
+    await cast('Greater Restoration');
+    expect((await offered).changes).toEqual([
+      { id: ids[0], ids, name: 'Strength reduced by 5', source: 'Shadow, Ray', kind: 'scoreLower', ability: 'str', amount: 5 },
+      { id: hp, ids: [hp], name: 'Hit point maximum reduced by 4', source: 'Vampire bite', kind: 'hpMax' },
+    ]);
+  });
+
+  it('keeps two casts apart, and one answer closes a cast\'s card for every DM', async () => {
+    await mode('suggest');
+    const rot = (await curse('Mummy rot')).id!;
+    const second = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+    try {
+      const both = Promise.all([offer(), waitForEvent<Offer>(second, 'character.lasting.offer')]);
+      await cast('Remove Curse');
+      const [one, other] = await both;
+      expect(other).toEqual(one);
+      const next = offer();
+      await cast('Remove Curse');
+      const two = await next;
+      expect(two.eventId).not.toBe(one.eventId);
+
+      const answer = (socket: ClientSocket, payload: object) => new Promise<Answer>((resolve) => { socket.emit('character.lasting.end', { characterId: bram, by: 'removeCurse', ...payload }, resolve); });
+      const closed = waitForEvent(second, 'character.lasting.closed');
+      // The first DM skips: nothing ends, and the second DM's answer to the same card does nothing either.
+      expect(await answer(sockets.gm, { eventId: one.eventId, ids: [] })).toMatchObject({ ok: true, ended: [] });
+      expect(await closed).toEqual({ characterId: bram, ids: [], eventId: one.eventId });
+      expect(await answer(second, { eventId: one.eventId, ids: [rot] })).toMatchObject({ ok: true, ended: [], repeated: true });
+      expect(await held(bram)).toEqual([rot]);
+      expect(await answer(second, { eventId: two.eventId, ids: [rot] })).toMatchObject({ ok: true, ended: [rot] });
+    } finally {
+      second.disconnect();
+    }
+  });
+
+  it('asks nothing of a creature that is no character, and names at most one, two with Twinned Spell', async () => {
+    await mode('auto');
+    await curse('Mummy rot');
+    expect(await dmCast('Remove Curse', ['bram-t', 'aria-t'])).toEqual({ ok: false, error: 'Remove Curse names at most 1 creature' });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('aria-t', aria, playerId, 1), { ...tok('npc-t', bram, otherId, 2), characterId: null, controlledBy: null, type: 'npc' }]) } });
+    try {
+      expect(await heard('gm', ['character.lasting.offer', 'effect.hook'], async () => { expect(await dmCast('Remove Curse', ['npc-t'])).toMatchObject({ ok: true }); await new Promise((r) => setTimeout(r, 300)); })).toEqual([]);
+      expect(await held(bram)).toHaveLength(1);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('aria-t', aria, playerId, 1), tok('bram-t', bram, otherId, 2)]) } });
+    }
+  });
+
+  it('leaves the hit points of a form alone', async () => {
+    const hp = { current: 20, maximum: 20, temporary: 0, form: { name: 'Wolf', current: 11, maximum: 11 } };
+    await prisma.character.update({ where: { id: bram }, data: { data: toJson(blank({ hp })) } });
+    const { id } = await give({ kind: 'hpMax', reduceBy: 4 }, 'longRest', 'Vampire bite', bram);
+    expect((await stored(bram)).hp).toMatchObject({ current: 16, form: { current: 11, maximum: 11 } });
+    expect(await end({ by: 'greaterRestoration', ids: [id!] }, bram)).toMatchObject({ ok: true, ended: [id] });
+    expect((await stored(bram)).hp).toMatchObject({ current: 16, form: { current: 11, maximum: 11 } });
+  });
+
+  it('by hand does nothing', async () => {
+    await mode('manual');
+    await curse('Mummy rot');
+    expect(await heard('gm', ['character.lasting.offer', 'effect.hook'], async () => { await cast('Remove Curse'); await new Promise((r) => setTimeout(r, 300)); })).toEqual([]);
+    expect(await held(bram)).toHaveLength(1);
   });
 });
 

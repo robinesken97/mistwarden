@@ -624,12 +624,14 @@ export const LastingGiveSchema = z.object({
 }).strict();
 export type LastingGive = z.infer<typeof LastingGiveSchema>;
 
-/** `character.lasting.end`: one by its `id`, or what a spell ends (`by`); with both, that one, where the spell ends it. */
+/** `character.lasting.end`: one by its `id`, or what a spell ends (`by`); with `id` or `ids`, those, where the spell ends them. `eventId`: the offer this answers (`ids` empty: skipped). */
 export const LastingEndSchema = z.object({
   characterId: id,
   id: id.optional(),
+  ids: z.array(id).max(100).optional(),
   by: z.enum(LASTING_SPELLS).optional(),
-}).strict().refine((d) => d.id !== undefined || d.by !== undefined, { message: 'id or by is required' });
+  eventId: id.optional(),
+}).strict().refine((d) => d.id !== undefined || d.ids !== undefined || d.by !== undefined, { message: 'id, ids or by is required' });
 export type LastingEndRequest = z.infer<typeof LastingEndSchema>;
 
 // ── Typed damage by hand (websocket/handlers/damage.ts) ──

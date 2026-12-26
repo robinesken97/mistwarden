@@ -1082,8 +1082,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
 
   /**
    * CHARACTER.LASTING.END — the GM ends lasting changes on a character.
-   * Takes `{ characterId, id }` for one by hand, `{ characterId, by }` for all that Greater Restoration (`greaterRestoration`) or Remove Curse
-   * (`removeCurse`) ends, or both for one the spell ends. Answered `{ ok: true, ended, hp }`, `ended` the ids, or `{ ok: false, error }`.
+   * Takes `{ characterId, id }` for one by hand, or `{ characterId, by, ids }` for those a spell ends (`greaterRestoration`, `removeCurse`);
+   * with `eventId` it answers that cast's offer (services/lastingChanges.ts). Answered `{ ok: true, ended, hp }`, `ended` the ids, or `{ ok: false, error }`.
    */
   socket.on('character.lasting.end', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -1093,7 +1093,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (!withinCeiling(socket, 'character.lasting.end', ack)) return;
       if (socket.role !== 'GM') { refuse('Only the DM can end a lasting change'); return; }
       const parsed = LastingEndSchema.safeParse(data);
-      if (!parsed.success) return refuse('characterId and id, or by (greaterRestoration or removeCurse), are required');
+      if (!parsed.success) return refuse('characterId and id, ids or by (greaterRestoration or removeCurse) are required');
       const outcome = await endLastingChange(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, parsed.data);
       if (!outcome.ok) return refuse(outcome.error);
       ack?.(outcome);

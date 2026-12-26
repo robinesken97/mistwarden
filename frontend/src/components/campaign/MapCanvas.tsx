@@ -238,6 +238,7 @@ import { TrapSenseNotice } from './map/TrapNotices';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import ApplyEffectDialog from './ApplyEffectDialog';
+import LastingChangeDialog from './LastingChangeDialog';
 import StatBlockCards from './map/StatBlockCards';
 import CreatureBar from './map/creature/CreatureBar';
 import { tokenPressOpens } from './map/tokenPress';
@@ -612,6 +613,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [tokenMenuTall, setTokenMenuTall] = useState(false);
   /** The token whose Apply effect the menu opened. */
   const [applyingFrom, setApplyingFrom] = useState<string | null>(null);
+  const [lastingFor, setLastingFor] = useState<string | null>(null);
   /**
    * Close the token menu. Focus that was in it goes back to the map, so the
    * keys keep working after a choice from the menu; focus a click has taken
@@ -5059,6 +5061,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     push: (token) => setPushTokenId(token.id),
     ...(!previewing && { senseTraps: (token: Token) => setSensing((was) => ({ token, asked: (was?.asked ?? 0) + 1 })) }),
     applyEffect: (token) => setApplyingFrom(token.id),
+    ...(playedGameSystem(campaign?.gameSystem) === 'FIFTH_EDITION' && { lastingChange: (token: Token) => setLastingFor(token.id) }),
     // Its rolls go out under this token's name, from this map: the GM's alone while the map is being prepared (SheetHost).
     viewSheet: (token) => {
       if (token.characterId) openSheet({ characterId: token.characterId, tokenId: token.id, mapId: currentMap?.id });
@@ -7026,6 +7029,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {doorNotices.cards}
 
       {/* Apply effect, from the token menu (the GM's), as from the token card. It goes with the token. */}
+      {isGM && lastingFor && (() => {
+        const token = tokens.find((t) => t.id === lastingFor);
+        return token?.characterId ? <LastingChangeDialog characterId={token.characterId} name={tokenDisplayName(token)} onClose={() => setLastingFor(null)} /> : null;
+      })()}
       {isGM && applyingFrom && (() => {
         const token = tokens.find((t) => t.id === applyingFrom);
         return token ? <ApplyEffectDialog source={token} onClose={() => setApplyingFrom(null)} /> : null;
