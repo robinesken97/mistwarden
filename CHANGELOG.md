@@ -11,6 +11,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A character's **opportunity attack** from the card is a full attack against the one that moves: hit against its Armor Class, damage and what follows. With several melee weapons the card asks which one.
 - Help asks on the map who is helped and then the enemy it is against, or "A task".
 - The movement menu behind the feet in the turn line says how far a long jump and how high a high jump go, with and without a run.
+- A small symbol stands the same distance before its word throughout the app (the print sheet keeps its columns). The reaction card waits for the sheet before "Attack" can be pressed.
 
 ### Added (features of your own books)
 - A mapped feature can add spells to a class's list from a class level on, not only all at once.

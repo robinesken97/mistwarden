@@ -122,7 +122,7 @@ export function DamageTypeName({ type }: { type: string }) {
   if (!known) return <span>{type ? type.charAt(0).toUpperCase() + type.slice(1) : 'Damage'}</span>;
   return (
     <span className="whitespace-nowrap">
-      <DamageTypeIcon type={known} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />
+      <DamageTypeIcon type={known} size={14} className="ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />
       {damageTypeName(known)}
     </span>
   );

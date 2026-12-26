@@ -12,10 +12,10 @@
 
 export const INK_LEAD_HEAD = 'ml-[calc(var(--ink-lead,0)*-1.25rem)]';
 
-/** Sets `--ink-lead` and `--ink-tail` (the ink's left and right inset, fractions of the width) on the svg; false where it has no drawn size to read (not rendered yet). */
-function measure(svg: SVGSVGElement): boolean {
+/** The ink's left and right inset as fractions of the svg's width; null where it has no drawn size to read (not rendered yet). Reads only. */
+export function inkOf(svg: SVGSVGElement): { lead: number; tail: number } | null {
   const view = svg.viewBox.baseVal;
-  if (!view || !view.width) return false;
+  if (!view || !view.width) return null;
   let left = Infinity, right = -Infinity;
   for (const part of svg.querySelectorAll<SVGGraphicsElement>('path,circle,rect,line,polyline,polygon,ellipse')) {
     try {
@@ -23,10 +23,20 @@ function measure(svg: SVGSVGElement): boolean {
       if (box.width || box.height) { left = Math.min(left, box.x); right = Math.max(right, box.x + box.width); }
     } catch { /* not drawn */ }
   }
-  if (!Number.isFinite(left)) return false;
-  const stroke = parseFloat(getComputedStyle(svg).strokeWidth) || 0;
-  svg.style.setProperty('--ink-lead', String(Math.max(0, (left - view.x - stroke / 2) / view.width)));
-  svg.style.setProperty('--ink-tail', String(Math.max(0, (view.x + view.width - right - stroke / 2) / view.width)));
+  if (!Number.isFinite(left)) return null;
+  const style = getComputedStyle(svg);
+  // A non-scaling stroke is set in screen px, not in view box units.
+  const scale = svg.querySelector('[vector-effect="non-scaling-stroke"]') ? view.width / (parseFloat(style.width) || view.width) : 1;
+  const stroke = (parseFloat(style.strokeWidth) || 0) * scale;
+  return { lead: Math.max(0, (left - view.x - stroke / 2) / view.width), tail: Math.max(0, (view.x + view.width - right - stroke / 2) / view.width) };
+}
+
+/** Sets them as `--ink-lead` and `--ink-tail` on the svg; false where there is nothing to read yet. */
+export function measure(svg: SVGSVGElement): boolean {
+  const ink = inkOf(svg);
+  if (!ink) return false;
+  svg.style.setProperty('--ink-lead', String(ink.lead));
+  svg.style.setProperty('--ink-tail', String(ink.tail));
   return true;
 }
 
