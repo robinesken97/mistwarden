@@ -28,8 +28,8 @@ const word = `acp${Date.now().toString().replace(/\d/g, (d) => 'abcdefghij'[Numb
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mistwarden-creature-pictures-'));
 
 /** What a user who runs no campaign is listed: the free tokens, the map, and what they uploaded themselves. */
-const FREE = ['free', 'map', 'near'];
-const CREATURES = ['bare', 'number 3', 'numbér', 'table', 'tagged', 'used'];
+const FREE = ['free', 'homebrew', 'map', 'near'];
+const CREATURES = ['bare', 'number 3', 'numbér', 'table', 'table homebrew', 'tagged', 'used'];
 
 beforeAll(async () => {
   for (const who of ['dm', 'dmElsewhere', 'player', 'spectator', 'outsider', 'admin'] as const) {
@@ -41,7 +41,8 @@ beforeAll(async () => {
   }
   table = (await createTestCampaign(ids.dm, { name: 'Pictures Table' })).id;
   const other = (await createTestCampaign(ids.dmElsewhere, { name: 'Pictures Elsewhere' })).id;
-  campaigns.push(table, other);
+  const practice = (await createTestCampaign(ids.outsider, { name: 'Pictures Practice' })).id;
+  campaigns.push(table, other, practice);
   await prisma.campaignMembership.createMany({
     data: [
       { userId: ids.dm, campaignId: table, role: 'GM', characterIds: [] },
@@ -49,8 +50,11 @@ beforeAll(async () => {
       { userId: ids.spectator, campaignId: table, role: 'SPECTATOR', characterIds: [] },
       { userId: ids.dmElsewhere, campaignId: table, role: 'PLAYER', characterIds: [] },
       { userId: ids.dmElsewhere, campaignId: other, role: 'GM', characterIds: [] },
+      { userId: ids.outsider, campaignId: practice, role: 'GM', characterIds: [] },
     ],
   });
+  // The practice campaign, of which everybody may be the DM, is no campaign they run.
+  await prisma.campaign.update({ where: { id: practice }, data: { isPractice: true } });
   const add = async (key: string, data: { tags?: string[]; type?: 'MAP'; scope?: 'CAMPAIGN'; by?: Who } = {}) => {
     const filePath = path.join(dir, `${Object.keys(assets).length}.png`);
     fs.writeFileSync(filePath, 'png');
@@ -69,6 +73,8 @@ beforeAll(async () => {
   await add('tagged', { tags: ['Villains', 'Creature'] });
   await add('free', { tags: ['creatures of old'] });
   await add('near');
+  await add('homebrew');
+  await add('table homebrew');
   await add('map', { type: 'MAP' });
   await add('own', { by: 'player' });
   const creature = async (name: string, imageUrl: string | null, campaignId: string | null = null) =>
@@ -78,6 +84,9 @@ beforeAll(async () => {
   await creature('Own', `/api/assets/tokens/${assets.own}`);
   await creature('Of the table', `/api/assets/tokens/${assets.table}`, table);
   await creature('Number', null);
+  // Another DM's own creature hides no name from who does not play with them.
+  await creature('Homebrew', null, other);
+  await creature('Table homebrew', null, table);
   await creature('Near relative', 'https://example.org/x.png');
 });
 
@@ -97,7 +106,7 @@ const listed = async (who: Who, query: Record<string, string> = {}) => {
   return names;
 };
 
-it.each([['player', ['own', ...FREE]], ['spectator', FREE], ['outsider', FREE]] as const)('leaves them out of the list, the search and the count of a %s', async (who, seen) => {
+it.each([['player', ['own', ...FREE]], ['spectator', FREE], ['outsider', [...FREE, 'table homebrew']]] as const)('leaves them out of the list, the search and the count of a %s', async (who, seen) => {
   expect(await listed(who)).toEqual([...seen].sort());
   expect(await listed(who, { type: 'TOKEN', scope: 'GLOBAL', usable: 'true' })).toEqual(seen.filter((name) => name !== 'map').sort());
   const byTag = await agents[who].get('/api/assets').query({ search: 'villains', type: 'TOKEN' }).expect(200);

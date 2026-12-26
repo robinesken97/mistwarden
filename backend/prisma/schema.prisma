@@ -1317,17 +1317,19 @@ model DiceRoll {
 // validators/combatEvent.ts CombatEventSchema); it is never sent as stored,
 // only through projectCombatEvent. `groupId` joins the rays of one cast.
 model CombatEvent {
-  id         String     @id @default(uuid())
-  campaignId String
-  campaign   Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  groupId    String?
-  data       Json
+  id           String     @id @default(uuid())
+  campaignId   String
+  campaign     Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  groupId      String?
+  data         Json
   /// The copy each member who is no GM was last sent, by user id (services/combatEvents.ts keepTold): never sent whole to anyone. Null on events from before it.
-  told       Json?
-  secret     Boolean    @default(false)
-  createdAt  DateTime   @default(now())
-  updatedAt  DateTime   @updatedAt
-  rolls      DiceRoll[]
+  told         Json?
+  secret       Boolean    @default(false)
+  /// When it closed because nobody answered it (services/unansweredCards.ts): nothing of it lands any more. `data` and `told` stay as they were.
+  unansweredAt DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  rolls        DiceRoll[]
 
   @@index([campaignId, createdAt])
   @@index([groupId])

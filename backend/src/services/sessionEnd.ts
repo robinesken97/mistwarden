@@ -9,7 +9,6 @@ import logger from '../utils/logger';
 import { toJson } from '../utils/prisma-json';
 import { broadcastToCampaign, sendSystemMessage } from '../websocket/utils';
 import { syncStandIns } from './standIn';
-import { closeUnanswered } from './unansweredCards';
 import { captureGameState, openSession, withSessionsHeld } from './sessionState';
 
 /** Write the end of a session. The caller holds the campaign (withSessionsHeld). */
@@ -36,7 +35,6 @@ export async function announceSessionEnded(
   await sendSystemMessage(campaignId, text, { ...ids, action: 'session.ended', stateSaved });
   // So all connected clients update campaign status to INACTIVE.
   broadcastToCampaign(campaignId, 'session.ended', ids);
-  await closeUnanswered(new Date(), campaignId);
 }
 
 /**
@@ -76,8 +74,7 @@ async function lastActivity(
  * End every open session, running or paused, that has been quiet too long, at
  * the time of its last activity. Safe to run in several servers at once: each
  * ending is decided and written under the campaign's row lock. `only` limits
- * the check to one campaign (tests share a database). Cards nobody answered
- * for a day close with it, session or none.
+ * the check to one campaign (tests share a database).
  */
 export async function endForgottenSessions(now: Date = new Date(), only?: string): Promise<void> {
   const quiet = (last: Date, hours: number) => now.getTime() - last.getTime() >= hours * 3_600_000;
@@ -116,5 +113,4 @@ export async function endForgottenSessions(now: Date = new Date(), only?: string
       logger.error('Could not end a forgotten session', { campaignId, err });
     }
   }
-  await closeUnanswered(now, only);
 }

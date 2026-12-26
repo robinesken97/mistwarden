@@ -8062,7 +8062,7 @@ describe('a hit that waits for its damage on a creature with a sheet and a type,
       const out = {} as Record<Who, unknown[]>;
       for (const who of WHO) {
         const resent = (await openCombatEvents(campaignId, ROLE[who], ids[who])).filter((e) => e.id === id);
-        const rows = await prisma.combatEvent.findMany({ where: { id }, select: { id: true, data: true } });
+        const rows = await prisma.combatEvent.findMany({ where: { id }, select: { id: true, data: true, unansweredAt: true } });
         const past = await pastCombatEvents(campaignId, { userId: ids[who], role: ROLE[who] }, rows);
         out[who] = [...combatEvents(heard[who], id), ...resent, ...past.sent.values()];
       }

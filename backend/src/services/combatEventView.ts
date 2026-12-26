@@ -231,7 +231,7 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
  */
 export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | 'shaped' | 'kept'>> = {
   id: 'plain', stage: 'plain', round: 'plain', secret: 'plain', createdAt: 'plain',
-  kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped', unanswered: 'shaped',
+  kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
   missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
   opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', byPlayer: 'kept',
@@ -253,11 +253,18 @@ const withoutSpellTrait = ({ spell: _spell, ...traits }: HitTraits): HitTraits =
 /** A player's cast that is only told (`cast`): nothing of it is rolled later, so a line that came late would say that somebody can counter it. */
 export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byPlayer === true && !announced?.empty && (announced?.request as { kind?: unknown } | undefined)?.kind === 'cast';
 
+/**
+ * A member's copy of an event that closed unanswered (CombatEvent.unansweredAt): nothing of it is asked or drawn any more, and it says so,
+ * but not where their copy keeps from them that a reaction was open. A save they were sent as waiting may say so.
+ */
+export function closedUnanswered(event: CombatEvent, { area: _area, awaitsDamage: _asked, damageQuestion: _question, ...copy }: CombatEventSent): CombatEventSent {
+  const hides = event.stage === 'awaitingReaction' && copy.stage !== 'awaitingReaction' && !copy.targets.some((t) => t.pending);
+  return { ...copy, ...(!hides && { unanswered: true as const }) };
+}
+
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
   const { area, ...plain } = stored;
-  // Closed unanswered: its damage is asked of nobody any more.
-  if (stored.unanswered) delete plain.awaitsDamage;
   const event: CombatEvent = area && !stored.announced && shapeStands(stored) ? stored : plain;
   if (event.announced) {
     const { announced, ...rest } = event;
@@ -301,8 +308,6 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
     ...(onSuccess && { onSuccess: actorMasked ? { damage: onSuccess.damage } : onSuccess }),
     ...(roll && { roll: attackRollFor(viewer, roll, actorMasked ? undefined : event.actor?.tokenId) }),
     ...(maskStage && { stage: 'rolled' as const }),
-    // Where the stage is masked it would say that a reaction was open; a save they are sent as waiting may say so.
-    ...(event.unanswered && (!maskStage || targets.some((t) => t.pending)) && { unanswered: true as const }),
     ...(formsLeft.length > 0 && { awaitsForm: formsLeft }),
     ...(awaitsDamage && { awaitsDamage, ...(viewer.controlsActor && { damageQuestion: questionOf(event, viewer) }) }),
     against,

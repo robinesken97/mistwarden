@@ -162,7 +162,7 @@ async function canReadAssetFile(
 
 /** Whether the list keeps this creature's picture from the caller: they may see it on a map, but are not told its name. */
 async function hiddenCreaturePicture(asset: Pick<AssetAccessFacts, 'id' | 'type'>, req: AuthenticatedRequest): Promise<boolean> {
-  return asset.type === 'TOKEN' && (await creaturePictureIdsHiddenFrom(req.session.userId!, req.session.platformRole === 'ADMIN', undefined, asset.id)).length > 0;
+  return asset.type === 'TOKEN' && (await creaturePictureIdsHiddenFrom(req.session.userId!, req.session.platformRole === 'ADMIN', asset.id)).length > 0;
 }
 
 /**
@@ -396,7 +396,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       await hideMapPictures(userMemberships.filter((m) => m.role !== 'GM').map((m) => m.campaignId));
     }
     if (!type || type === 'TOKEN') {
-      const creatures = await creaturePictureIdsHiddenFrom(userId, isAdmin, facts);
+      const creatures = await creaturePictureIdsHiddenFrom(userId, isAdmin);
       if (creatures.length > 0) conditions.push({ id: { notIn: creatures } });
     }
     if (conditions.length > 0) where.AND = conditions;

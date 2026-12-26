@@ -274,7 +274,7 @@ describe('a player\'s attack', () => {
     it('closes after a day: the table hears it, no amount with it, nothing lands, and it does not come back', async () => {
       const eventId = await forDm();
       await closeUnanswered(new Date(Date.now() + DAY - 60_000), campaignId);
-      expect((await stored(eventId)).data).not.toHaveProperty('unanswered');
+      expect((await stored(eventId)).unansweredAt).toBeNull();
       const { updatedAt } = await stored(eventId);
       await closeUnanswered(new Date(Date.now() + DAY + 1000), campaignId);
       await until(() => WHO.filter((w) => w !== 'spec').every((w) => last(w, eventId)?.unanswered === true), 'the closed event');
@@ -299,7 +299,7 @@ describe('a player\'s attack', () => {
         const after = await forDm();
         await closeUnanswered(new Date(), campaignId);
         await until(() => last('alice', eventId!)?.unanswered === true, 'the closed save');
-        expect((await stored(after)).data).not.toHaveProperty('unanswered');
+        expect((await stored(after)).unansweredAt).toBeNull();
         expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' })).toEqual({ ok: false, error: 'That save is not yours to answer' });
         heard.alice = [];
         sockets.alice.emit('reactions.request_state');
@@ -308,6 +308,70 @@ describe('a player\'s attack', () => {
       } finally {
         await prisma.session.delete({ where: { id: session.id } });
       }
+    });
+
+    /** What a member's log says of the event. */
+    const logged = async (who: Who, id: string) => (await combatEventsPast(who, id)).get(id);
+    const combatEventsPast = async (who: Who, id: string) =>
+      (await pastCombatEvents(campaignId, { userId: ids[who], role: who === 'gm' ? 'GM' : 'PLAYER' }, [await stored(id)])).sent;
+    const close = () => closeUnanswered(new Date(Date.now() + DAY + 1000), campaignId);
+
+    it('is told as each was told it then: a creature revealed since is named by no old line, live or in the log', async () => {
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'lurker', targetTokenId: 'bob', secret: false });
+      await until(() => last('gm', eventId!)?.stage === 'resolved' && last('bob', eventId!)?.stage === 'resolved', 'the resolved event');
+      const before = last('bob', eventId!)!;
+      expect(before.actor).toMatchObject({ masked: true });
+      const { told, data } = await stored(eventId!);
+      await place({ lurker: { visible: true } });
+      await close();
+      await until(() => !!last('bob', eventId!)?.unanswered && !!last('gm', eventId!)?.unanswered, 'the closed event');
+      expect(last('bob', eventId!)).toEqual({ ...before, unanswered: true });
+      expect(await logged('bob', eventId!)).toEqual({ ...before, unanswered: true });
+      expect(JSON.stringify(heard.bob)).not.toMatch(HIDDEN_LEAK);
+      expect(await logged('gm', eventId!)).toMatchObject({ actor: { tokenId: 'lurker' }, unanswered: true });
+      // What an older version reads stays as it was.
+      expect(await stored(eventId!)).toMatchObject({ told, data });
+    });
+
+    it('keeps a player\'s own hit in their line once the table is on another map', async () => {
+      const eventId = await forDm();
+      const before = last('alice', eventId)!;
+      const elsewhere = await prisma.map.create({
+        data: { campaignId, name: 'Cellar', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] },
+      });
+      await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: elsewhere.id } });
+      try {
+        await close();
+        await until(() => !!last('alice', eventId)?.unanswered, 'the closed event');
+        expect(last('alice', eventId)).toEqual({ ...before, unanswered: true });
+        expect(await logged('alice', eventId)).toEqual({ ...before, unanswered: true });
+      } finally {
+        await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+        await prisma.map.delete({ where: { id: elsewhere.id } });
+      }
+    });
+
+    it('says nothing to who has no copy: one who joined since, and one it was never sent to', async () => {
+      const eventId = await forDm();
+      const told = (await stored(eventId)).told as Record<string, unknown>;
+      const { [ids.carl]: _joined, ...rest } = told;
+      await prisma.combatEvent.update({ where: { id: eventId }, data: { told: toJson({ ...rest, [ids.bob]: null }) } });
+      const count = { bob: eventsOf('bob', eventId).length, carl: eventsOf('carl', eventId).length };
+      await close();
+      await until(() => !!last('alice', eventId)?.unanswered, 'the closed event');
+      await quiet();
+      expect({ bob: eventsOf('bob', eventId).length, carl: eventsOf('carl', eventId).length }).toEqual(count);
+      expect(await logged('bob', eventId)).toBeUndefined();
+    });
+
+    it('tells who has a copy that it closed, though they would be sent nothing of it today', async () => {
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'golem' });
+      await until(() => last('gm', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+      const before = last('carl', eventId!)!;
+      await place({ golem: { visible: false }, orc: { visible: false } });
+      await close();
+      await until(() => !!last('carl', eventId!)?.unanswered, 'the closed event');
+      expect(last('carl', eventId!)).toEqual({ ...before, unanswered: true });
     });
   });
 

@@ -7,7 +7,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { PLAYER_EVENT_FIELDS, projectCombatEvent, type CombatViewer } from '../combatEventView';
+import { closedUnanswered, PLAYER_EVENT_FIELDS, projectCombatEvent, type CombatViewer } from '../combatEventView';
 import type { Seen } from '../effects';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 
@@ -330,16 +330,16 @@ describe('projectCombatEvent', () => {
   });
 
   it('says that nobody answered it, never where that would tell of an open reaction, and asks no damage any more', () => {
-    const closed = (event: CombatEvent): CombatEvent => ({ ...event, unanswered: true });
-    const waiting = closed({ ...attack(), stage: 'awaitingReaction', awaitsDamage: true });
-    expect(projectCombatEvent(waiting, { ...player(), isGm: true })).toMatchObject({ stage: 'awaitingReaction', unanswered: true });
-    expect(projectCombatEvent(waiting, { ...player(), isGm: true })).not.toHaveProperty('awaitsDamage');
-    const masked = projectCombatEvent(waiting, player())!;
+    const closed = (event: CombatEvent, viewer = player()) => closedUnanswered(event, projectCombatEvent(event, viewer)!);
+    const waiting: CombatEvent = { ...attack(), stage: 'awaitingReaction', awaitsDamage: true };
+    expect(closed(waiting, { ...player(), isGm: true })).toMatchObject({ stage: 'awaitingReaction', unanswered: true });
+    expect(closed(waiting, { ...player(), isGm: true })).not.toHaveProperty('awaitsDamage');
+    const masked = closed(waiting);
     expect(masked.stage).toBe('rolled');
     expect(masked).not.toHaveProperty('unanswered');
-    expect(projectCombatEvent(closed(attack()), player())!.unanswered).toBe(true);
+    expect(closed(attack()).unanswered).toBe(true);
     // A save they are sent as waiting ends for them too.
-    expect(projectCombatEvent(closed(save()), player())!.unanswered).toBe(true);
+    expect(closed(save()).unanswered).toBe(true);
   });
 
   it('sends the casting fields (passedBy, disadvantage, the event\'s options) to a player who is sent the target, and no field the list does not name', () => {

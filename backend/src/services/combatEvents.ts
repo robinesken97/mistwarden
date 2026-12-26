@@ -202,7 +202,7 @@ import { sheetConditions } from '../utils/sheetConditions';
 import { clearEffectConditions, secretSources, type EndedRow } from './effectConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
-import { eventSheetIds, maskedFor, projectCombatEvent, toldAtOnce, type CombatViewer } from './combatEventView';
+import { closedUnanswered, eventSheetIds, maskedFor, projectCombatEvent, toldAtOnce, type CombatViewer } from './combatEventView';
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf, sheetHitAfterDefenses } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
@@ -539,9 +539,9 @@ export async function defend(campaignId: string, token: Token, parts: HitPart[],
 
 /** An event still to be answered or read on; null too where it was closed unanswered: nothing of it lands any more. */
 export async function readEvent(campaignId: string, id: string): Promise<CombatEvent | null> {
-  const row = await prisma.combatEvent.findFirst({ where: { id, campaignId }, select: { data: true } });
+  const row = await prisma.combatEvent.findFirst({ where: { id, campaignId, unansweredAt: null }, select: { data: true } });
   const parsed = row ? CombatEventSchema.safeParse(row.data) : null;
-  return parsed?.success && !parsed.data.unanswered ? parsed.data : null;
+  return parsed?.success ? parsed.data : null;
 }
 
 async function storeEvent(campaignId: string, event: CombatEvent, db: Prisma.TransactionClient | typeof prisma = prisma): Promise<void> {
@@ -3492,13 +3492,13 @@ export async function acceptEvent(io: Server, member: CombatMember, eventId: str
 /** The save prompts still open for this member (a reload): their own creatures' saves, every one for a GM. */
 export async function openSavePrompts(campaignId: string, role: string | undefined, userId: string | undefined): Promise<CombatSavePrompt[]> {
   const rows = await prisma.combatEvent.findMany({
-    where: { campaignId, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) }, data: { path: ['stage'], equals: 'rolled' } },
+    where: { campaignId, unansweredAt: null, createdAt: { gte: new Date(Date.now() - 24 * 3600_000) }, data: { path: ['stage'], equals: 'rolled' } },
     orderBy: { createdAt: 'desc' }, take: 50, select: { data: true },
   });
   const prompts: CombatSavePrompt[] = [];
   for (const row of rows) {
     const parsed = CombatEventSchema.safeParse(row.data);
-    if (!parsed.success || parsed.data.unanswered) continue;
+    if (!parsed.success) continue;
     const event = parsed.data;
     const tokens = await eventTokens(campaignId, event);
     for (const target of event.targets.filter((t) => t.pending)) {
@@ -3521,7 +3521,7 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   const now = Date.now();
   const select = { id: true, createdAt: true, data: true } as const;
   const open = prisma.combatEvent.findMany({
-    where: { campaignId, createdAt: { gte: new Date(now - 24 * 3600_000) }, OR: (['rolled', 'awaitingReaction', 'resolved'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } })) },
+    where: { campaignId, unansweredAt: null, createdAt: { gte: new Date(now - 24 * 3600_000) }, OR: (['rolled', 'awaitingReaction', 'resolved'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } })) },
     orderBy: { createdAt: 'desc' }, take: 50, select,
   });
   const fight = getCombatState(campaignId);
@@ -3535,12 +3535,12 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
     })
     : Promise.resolve([]);
   const unchosen = prisma.combatEvent.findMany({
-    where: { campaignId, createdAt: { gte: new Date(now - 3600_000) }, data: { path: ['awaitsForm'], array_contains: [] } },
+    where: { campaignId, unansweredAt: null, createdAt: { gte: new Date(now - 3600_000) }, data: { path: ['awaitsForm'], array_contains: [] } },
     orderBy: { createdAt: 'desc' }, take: 50, select,
   });
   const rows = new Map([...(await open), ...(await unchosen), ...(await ofRound)].map((r) => [r.id, r]));
   const events = [...rows.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
-    .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success && !parsed.data.unanswered ? [parsed.data] : []; });
+    .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [parsed.data] : []; });
   if (events.length === 0) return [];
   // Not waited for: what comes of them is sent as it happens.
   void resumeLost(campaignId, events);
@@ -3632,7 +3632,7 @@ function turnUntold(event: CombatEvent, rolls: ReadonlyMap<string, RollThen>, us
  * more than what its rolls say they were sent then (viewerThen, turnUntold); a secret one only where they rolled for its
  * actor themselves. An event that cannot be read is left out with all its rolls. A fixed number of queries, however many events.
  */
-export async function pastCombatEvents(campaignId: string, member: { userId: string; role: string | undefined }, rows: ReadonlyArray<{ id: string; data: unknown }>): Promise<{ sent: Map<string, CombatEventSent>; kept: Set<string>; free: Set<string> }> {
+export async function pastCombatEvents(campaignId: string, member: { userId: string; role: string | undefined }, rows: ReadonlyArray<{ id: string; data: unknown; unansweredAt: Date | null }>): Promise<{ sent: Map<string, CombatEventSent>; kept: Set<string>; free: Set<string> }> {
   const free = new Set<string>();
   const sent = new Map<string, CombatEventSent>();
   const kept = new Set<string>();
@@ -3649,12 +3649,12 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
   const readableIds = new Set(readable.map((r) => r.id));
   const rollsOf = new Map(rows.map((r) => [r.id, new Map<string, RollThen>()]));
   for (const roll of rolls) rollsOf.get(roll.combatEventId!)!.set(roll.id, roll);
-  for (const { id } of rows) {
+  for (const { id, unansweredAt } of rows) {
     const event = events.get(id);
     const own = rollsOf.get(id)!;
     const copy = told.get(id);
     if (event && copy) {
-      sent.set(id, copy);
+      sent.set(id, unansweredAt ? closedUnanswered(event, copy) : copy);
       const named = new Set(rollsNamed(copy));
       for (const rollId of rollsNamed(event)) if (!named.has(rollId)) kept.add(rollId);
       continue;
@@ -3662,8 +3662,9 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
     if (copy === null) { for (const [rollId, roll] of own) (isOfCast(roll.breakdown) ? free : kept).add(rollId); continue; }
     const now = event && viewerOf(event)(member);
     const viewer = event && now && !isGm ? viewerThen(event, now, own, readableIds, member.userId) : now;
-    const shown = event && viewer ? projectCombatEvent(event, viewer) : null;
-    if (!event || !viewer || !shown) { for (const rollId of own.keys()) kept.add(rollId); continue; }
+    const open = event && viewer ? projectCombatEvent(event, viewer) : null;
+    if (!event || !viewer || !open) { for (const rollId of own.keys()) kept.add(rollId); continue; }
+    const shown = unansweredAt ? closedUnanswered(event, open) : open;
     sent.set(id, !isGm && event.turn && turnUntold(event, own, member.userId) ? { ...shown, turn: maskedFor(viewer, event.turn) } : shown);
     if (isGm) continue;
     for (const t of event.targets) if (t.roll?.rollId && !readsSaveOf(viewer, t.creature.tokenId)) kept.add(t.roll.rollId);
@@ -3694,6 +3695,6 @@ export async function freeCastRolls(campaignId: string, userId: string, take: nu
 /** The stored rolls of combat events a member may not be sent (the dice history), by roll id: pastCombatEvents' `kept`; `free`, those they read as rolls of their own, without the event. A GM is kept from none. */
 export async function combatRollsKeptFrom(campaignId: string, userId: string, role: string | undefined, eventIds: readonly string[]): Promise<{ kept: Set<string>; free: Set<string> }> {
   if (role === 'GM' || eventIds.length === 0) return { kept: new Set(), free: new Set() };
-  const rows = await prisma.combatEvent.findMany({ where: { campaignId, id: { in: [...new Set(eventIds)] } }, select: { id: true, data: true } });
+  const rows = await prisma.combatEvent.findMany({ where: { campaignId, id: { in: [...new Set(eventIds)] } }, select: { id: true, data: true, unansweredAt: true } });
   return pastCombatEvents(campaignId, { userId, role }, rows);
 }

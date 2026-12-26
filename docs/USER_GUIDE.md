@@ -571,7 +571,7 @@ Each picture is held to the same limits as an upload of its kind and stored writ
 
 Use the **search box** to find assets across your whole library, by part of a name or by a whole tag. Filter by scope (Global, Personal, Campaign), type (Maps, Tokens, Audio, Avatars), and sort by date, name or size; the sort covers the whole library too. The library shows 24 assets at a time; once there are more, **Previous** and **Next** under the grid move between pages. The **Tags** filter lists the tags on the page on screen: choose one to show only the assets on that page with that tag. You see and search the tags of global assets, of your own uploads and of the assets in campaigns you run as DM; on anything else in a campaign you play in, no tags are shown.
 
-If you run no campaign, the pictures of creatures are not listed: those the creature library uses, global tokens with the name of one of its creatures, and tokens tagged **creature**. An administrator can add that tag to every picture of a ZIP with **Extra tags**.
+If you run no campaign (the practice campaign does not count), the pictures of creatures are not listed: those the creature library uses, global tokens with the name of one of its creatures (not of one that belongs to a campaign you are not in), and tokens tagged **creature**. An administrator can add that tag to every picture of a ZIP with **Extra tags**.
 
 ### Viewing and Managing Assets
 

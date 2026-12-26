@@ -390,7 +390,6 @@ export const CombatEventSchema = z.object({
   breakdown: breakdown.optional(),
   secret: z.boolean(),
   byPlayer: z.literal(true).optional(),
-  unanswered: z.literal(true).optional(),
   createdAt: z.iso.datetime(),
 }).strict().superRefine((event, ctx) => {
   // One attack roll is against one creature; a DC may be against many (validators: EFFECT_TARGETS_MAX).

@@ -10,6 +10,7 @@ import { canDeleteCampaign, canTransferGM, canReadMap } from '../services/permis
 import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spirit-layer';
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { announceSessionEnded, closeSession } from '../services/sessionEnd';
+import { closeUnanswered } from '../services/unansweredCards';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { bestEffort, sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
@@ -51,6 +52,7 @@ import { CampaignRole, type GameSystem, type Prisma } from '@prisma/client';
 import { normaliseRole } from '../legacy/gameSystemAliases';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { errorMessage } from '../utils/errors';
+import { inBackground } from '../utils/backgroundWork';
 import { inSerializableTransaction } from '../utils/serializable';
 import { byShownAt, seenSince } from '../utils/shownAt';
 import { takeOffDocumentLists } from '../utils/documentViewers';
@@ -2965,6 +2967,7 @@ router.put('/:campaignId/sessions/:sessionId/end', campaignGM, async (req: Authe
       `Session ${session.sessionNumber} has ended.${saveState ? ' Game state saved!' : ''}`,
       saveState,
     );
+    inBackground('unanswered cards closed', () => closeUnanswered(new Date(), campaignId));
 
     return res.status(200).json({
       message: 'Session ended successfully',
