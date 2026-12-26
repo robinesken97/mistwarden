@@ -13,6 +13,10 @@
 // the loop always calls the newest closure (draw state changes every
 // render) without re-subscribing the frame.
 //
+// `beforeDrawRef` runs first in each frame: a gesture's view is rendered
+// there, so the closures drawn with and the HTML on the map are at this
+// frame's view. What that render marks dirty is drawn in the same frame.
+//
 // Each layer fails alone: an error drawing one is logged and the others
 // are still drawn that frame, so a token the token layer cannot draw does
 // not take a player's fog, walls and pings in the overlay with it.
@@ -23,7 +27,7 @@ import { errorSummary } from '@/utils/errors';
 
 export type MapLayer = 'terrain' | 'tokens' | 'overlay';
 
-export function useRenderLoop(drawLayerRef: RefObject<(layer: MapLayer) => void>) {
+export function useRenderLoop(drawLayerRef: RefObject<(layer: MapLayer) => void>, beforeDrawRef?: RefObject<() => void>) {
   const dirtyRef = useRef({ terrain: true, tokens: true, overlay: true });
   const frameRef = useRef<number | null>(null);
   // The error each layer last failed with, logged once while it repeats
@@ -31,7 +35,11 @@ export function useRenderLoop(drawLayerRef: RefObject<(layer: MapLayer) => void>
   const failedRef = useRef<Partial<Record<MapLayer, string>>>({});
 
   const flush = useCallback(() => {
-    frameRef.current = null;
+    try {
+      beforeDrawRef?.current();
+    } finally {
+      frameRef.current = null;
+    }
     const dirty = dirtyRef.current;
     const draw = drawLayerRef.current;
     if (!draw) return;
@@ -51,7 +59,7 @@ export function useRenderLoop(drawLayerRef: RefObject<(layer: MapLayer) => void>
     if (dirty.terrain) drawOne('terrain');
     if (dirty.tokens) drawOne('tokens');
     if (dirty.overlay) drawOne('overlay');
-  }, [drawLayerRef]);
+  }, [drawLayerRef, beforeDrawRef]);
 
   const markDirty = useCallback((...layers: MapLayer[]) => {
     const dirty = dirtyRef.current;

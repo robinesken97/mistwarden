@@ -664,7 +664,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // draw callbacks are defined below. The render loop and the animation hooks
   // call the newest closure through it.
   const drawLayerRef = useRef<(layer: MapLayer) => void>(() => {});
-  const { markDirty } = useRenderLoop(drawLayerRef);
+  const commitViewRef = useRef<() => void>(() => undefined);
+  const { markDirty, markAll } = useRenderLoop(drawLayerRef, commitViewRef);
   // Mistwarden, 2026-11-27: this device's mist (DiceOverlay's sibling setting);
   // still under reduced motion.
   const [mist, setMist] = useState(fogMistMode);
@@ -996,7 +997,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Down to the whole-map fit, which for a large map is below a tenth.
     minZoom: Math.min(0.1, wholeMapFit(openArea, currentMap)),
     maxZoom: 3,
+    onMove: markAll,
   });
+  commitViewRef.current = mapControls.commitMove;
 
   // The light tools (map/tools/useLightTool.ts).
   const {
@@ -3203,7 +3206,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     markDirty('tokens');
     // The overlay's areas have the tokens cut out of them (drawAreas.ts), so they follow.
     if (currentMap?.lightingEnabled || areasShown) markDirty('overlay');
-  }, [markDirty, areasShown, tokens, tokenImages, framingVersion, symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, animatingTokens, hoverToken, shownHp, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, selectedIdSet, choosing, previewing, previewViewer]);
+  }, [markDirty, areasShown, tokens, tokenImages, framingVersion, symbolSprites, classIcons, nameMode, hpNumbers, tableEffects, animatingTokens, shownHp, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, selectedTokenId, selectedIdSet, choosing, previewing, previewViewer]);
+
+  // A hovered token looks different, but sees no more: the darkness stays as it is.
+  useEffect(() => {
+    markDirty('tokens');
+    if (areasShown) markDirty('overlay');
+  }, [markDirty, areasShown, hoverToken, peekTokenId]);
 
   // Publish this map's own token hover so the initiative tracker can tint the
   // matching row — the other half of the cross-highlight.
@@ -3211,11 +3220,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     useGameStore.getState().setPeekToken(hoverToken?.id ?? null, 'map');
   }, [hoverToken]);
 
-  // Cursor position drives the token drag ghost (tokens) and, only when a
-  // cursor-tracking overlay tool is active, its preview (overlay). Gating the
-  // overlay keeps it static during a plain token drag — the win of layering.
+  // The token drag ghost. Not the cursor's square: crossing empty squares changes no token.
   useEffect(() => {
     markDirty('tokens');
+  }, [markDirty, draggedToken, dragOffset, carrierSquare]);
+
+  // Cursor position drives, only when a cursor-tracking overlay tool is
+  // active, its preview (overlay). Gating the
+  // overlay keeps it static during a plain token drag — the win of layering.
+  useEffect(() => {
     if (wallMode || showRuler || showAoE || fogMode || difficultTool.painting || (areasShown && draggedToken)) markDirty('overlay');
   }, [markDirty, hoverCoords, draggedToken, dragOffset, carrierSquare, wallMode, showRuler, showAoE, fogMode, difficultTool.painting, areasShown]);
 
@@ -3957,11 +3970,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // Update hover token
           const token = getHoverTokenAt(gridPoint.x, gridPoint.y);
           setHoverToken(token);
-
-          // Pan moves the whole scene → repaint every layer.
-          if (mapControls.isDragging) {
-            markDirty('terrain', 'tokens', 'overlay');
-          }
         }
       return true;
     },
@@ -4321,7 +4329,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // The fingers are in page pixels; the zoom is about a canvas point.
         const rect = canvasRef.current.getBoundingClientRect();
         mapControls.pinchBy(g.scale, { x: g.centre.x - rect.left, y: g.centre.y - rect.top }, g.dx, g.dy);
-        markDirty('terrain', 'tokens', 'overlay');
+      } else {
+        mapControls.settleMove();
       }
     }
   };
