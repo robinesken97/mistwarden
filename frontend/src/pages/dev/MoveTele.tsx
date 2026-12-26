@@ -32,6 +32,8 @@ import type { Viewport } from '@/components/campaign/map/layers/types';
 import { difficultCellSet } from '@/utils/movementCost';
 import { cellCentre } from '@/utils/tokenCentre';
 import { themeRgb } from '@/components/campaign/map/themeRgb';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import teleportSymbol from '@/assets/library-icons/glyph-teleport.svg?url';
 
 const CELL = 50;
 const W = 12;
@@ -187,13 +189,13 @@ export default function MoveTele() {
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Teleport card, Misty Step</h2>
-            <RailCard title="Teleport" onClose={noop}>
+            <RailCard title="Teleport" icon={<SymbolGlyph src={teleportSymbol} />} onClose={noop}>
               <TeleportCard campaignId="dev" isGM={false} token={ILSE_T} tokens={[ILSE_T, ODO]} inFight teleport={misty} />
             </RailCard>
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Teleport card, Dimension Door</h2>
-            <RailCard title="Teleport" onClose={noop}>
+            <RailCard title="Teleport" icon={<SymbolGlyph src={teleportSymbol} />} onClose={noop}>
               <TeleportCard campaignId="dev" isGM={false} token={ILSE_T} tokens={[ILSE_T, ODO]} inFight teleport={door} />
             </RailCard>
           </section>
