@@ -43,6 +43,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { useCharacterHp } from '@/stores/gameStore';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
+import { sheetIsDead } from '@/utils/rules/hitPoints';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import {
   exhaustionLevel,
@@ -342,6 +343,7 @@ export default function GmCharacterOverviewModal({
               const hpMax = liveHp?.max ?? sheetHp?.maximum;
               const hpTemp = liveHp?.temp ?? sheet?.hp?.temporary ?? 0;
               const hpKnown = typeof hpCurrent === 'number' && typeof hpMax === 'number';
+              const dead = cachedHp ? !!cachedHp.dead : sheetIsDead(sheet);
 
               const acValue =
                 sheet && typeof sheet.armorClass === 'number' ? (fifthEditionArmorClass(sheet).value ?? sheet.armorClass) : null;
@@ -378,7 +380,8 @@ export default function GmCharacterOverviewModal({
                 ) : (
                   <TokenSymbol icon={null} name={displayName} type={TokenType.PLAYER} disposition={null} className="size-10" />
                 ),
-                title: hpKnown && hpCurrent <= 0 ? <>{displayName} <span className="ml-1 text-sm text-danger-ink">Down</span></> : displayName,
+                title: dead ? <>{displayName} <span className="ml-1 text-sm text-ink-muted">Dead</span></>
+                  : hpKnown && hpCurrent <= 0 ? <>{displayName} <span className="ml-1 text-sm text-danger-ink">Down</span></> : displayName,
                 line: subLine,
               };
 

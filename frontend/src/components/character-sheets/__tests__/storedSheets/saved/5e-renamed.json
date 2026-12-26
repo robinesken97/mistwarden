@@ -243,6 +243,23 @@
   "daysWithoutFood": 2.5,
   "needsExhaustion": 3,
   "lastTravelDay": "fixture-travel-day",
+  "longRest": {
+    "minutes": 540,
+    "passed": true
+  },
+  "downtime": {
+    "applied": [
+      "fixture-downtime"
+    ],
+    "projects": [
+      {
+        "kind": "training",
+        "name": "project 3301",
+        "days": 12,
+        "of": 250
+      }
+    ]
+  },
   "hitDice": [
     {
       "class": "class 3085",
@@ -254,6 +271,9 @@
   ],
   "songOfRestHeard": true,
   "overchannelUsed": 1,
+  "zeroHpSaves": {
+    "Relentless Rage": 1
+  },
   "riderUses": [
     {
       "id": "fixture-use-1",
@@ -840,6 +860,7 @@
     "librarySpellId": "0a1b2c3d-0000-4000-8000-000000003194",
     "startedAt": "2026-12-11T12:00:00.000Z",
     "duration": "duration 3195",
+    "holding": "readied",
     "pendingSaves": [
       {
         "dc": 12,

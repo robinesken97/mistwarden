@@ -9,6 +9,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Button, Modal } from '@/components/ui';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -35,6 +36,7 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
   const formId = useId();
   const [opened] = useState(() => JSON.stringify(values));
   const [asking, setAsking] = useState(false);
+  const { ref: bodyRef, more } = useScrollMore<HTMLFormElement>(undefined, 'y', 12);
   const close = () => (JSON.stringify(values) === opened ? onClose() : setAsking(true));
 
   return (
@@ -55,14 +57,14 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
           <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={formId} loading={busy} disabled={!canSubmit}>{verb}</Button>
         </>}
       >
-        <form id={formId} noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit(); }} className={
+        <form ref={bodyRef} id={formId} noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit(); }} className={
           // The 4 px at the foot keep a last note's descenders in sight: its box ends at the baseline.
           cn('fields-mid -mb-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1', SCROLL_TO_EDGE,
-          // A first group head brings the whole 28 px under the window's line.
-          'has-[>*>.group-head:first-child]:-mt-u16')}>
+          scrollFade(more, { axis: 'y' }))}>
           <BlockStack>{children}</BlockStack>
-        {error && <p role="alert" className="sticky bottom-0 bg-surface pt-3 text-sm leading-5 text-danger-ink">{error}</p>}
         </form>
+        {/* Outside the scroll area, so the fade never dims it. */}
+        {error && <p role="alert" className="shrink-0 pt-3 text-sm leading-5 text-danger-ink">{error}</p>}
       </Modal>
       <ConfirmDialog
         isOpen={asking}

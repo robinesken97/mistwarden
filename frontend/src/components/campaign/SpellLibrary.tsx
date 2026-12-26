@@ -14,7 +14,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CircleStar, Clock, Gem, Hand, Hourglass, Pencil, Ruler, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import { BookOpen, CircleStar, Clock, Gem, Hand, Hourglass, Pencil, Ruler, Sparkles, Target, Trash2, type LucideIcon } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import SheetRow, { type SheetDetails } from '@/components/sheet/SheetRow';
 import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
@@ -356,7 +356,7 @@ function SpellEntry({ campaignId, spell, open, onToggle, more }: { campaignId: s
   const facts: NonNullable<SheetDetails['facts']> = [
     ...spellFacts(spell),
     // The spell's map template (shape and look), the app's own setting, not a fact of the entry.
-    { icon: <span className="size-3.5" />, label: 'Map area', value: spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area' },
+    ...(spell.area ? [{ icon: <Target aria-hidden="true" />, label: 'Map area', value: `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` }] : []),
   ];
   return (
     <SheetRow
@@ -424,7 +424,7 @@ export function SpellDetails({ campaignId, spell, children, withoutHigherLevelTe
         })}
         {also && <><dt className="text-ink-muted"><span className="mr-2 inline-block size-3.5" />Also</dt><dd className="text-ink">{also}</dd></>}
         {/* The Library keeps the spell's map template (shape and look), the app's own setting, not a fact of the entry. */}
-        {children && <><dt className="text-ink-muted"><span className="mr-2 inline-block size-3.5" />Map area</dt><dd className="text-ink">{spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area'}</dd></>}
+        {children && spell.area && <><dt className="text-ink-muted"><Target aria-hidden="true" strokeWidth={1.8} className={cn('mr-2 inline-block size-3.5 text-ink-secondary', ICON_ON_CAPS_14)} />Map area</dt><dd className="text-ink">{areaInWords(spell.area)}, {AREA_ELEMENT_STYLES[spell.element].name}</dd></>}
       </dl>
       {aside && <div className="space-y-3">{aside}</div>}
       {full.isLoading && <p className="text-ink-muted">Loading description.</p>}

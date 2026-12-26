@@ -11,7 +11,10 @@ const logTrue = (name: string) => async (...args: unknown[]) => {
   return true;
 };
 
-export const DEV_LIVE: Required<SheetLive> = {
+/** Only while a spell is held in a fight, which no sample has. */
+type HeldInFight = 'letGo' | 'castLong' | 'castAnyway' | 'castingDone';
+
+export const DEV_LIVE: Required<Omit<SheetLive, HeldInFight>> = {
   featurePools: {
     shift: logTrue('featurePools.shift'),
     convert: log('featurePools.convert'),
@@ -69,7 +72,7 @@ export const DEV_LIVE: Required<SheetLive> = {
   changeItem: logTrue('changeItem'),
   removeItem: logTrue('removeItem'),
   changeCoins: log('changeCoins'),
-  toggleCondition: log('toggleCondition'),
+  movementCounted: false, toggleCondition: log('toggleCondition'),
   changeExhaustion: log('changeExhaustion'),
   awardXp: log('awardXp'),
   deathSave: { due: false, roll: log('deathSave.roll'), rollByHand: log('deathSave.rollByHand'), pending: null, dismiss: log('deathSave.dismiss') },

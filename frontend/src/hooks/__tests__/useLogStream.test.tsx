@@ -158,6 +158,28 @@ describe('one entry each', () => {
   });
 });
 
+describe('a sheet\'s casts', () => {
+  /** A sheet's line as the socket sends it. */
+  const said = (n: number, text: string) => ({ id: `m-${no(n)}`, userId: 'them', userName: 'Wilhelma', content: `Brann ${text}`, type: 'PLAYER', timestamp: at(n), sheetName: 'Brann' });
+  const fireball = (n: number, more: Partial<DiceRolledEvent> = {}) => roll(n, { expression: '8d6', result: 27, purpose: 'Fireball Damage (3rd level)', kind: 'damage', label: 'Fireball (3rd level)', ...more });
+
+  it('draws a cast without a die as a row, not as a message', async () => {
+    const log = await open();
+    await sent('chat.message', said(1, 'casts Misty Step (2nd level)'));
+    await sent('chat.message', message(2));
+    expect(log.now().blocks.map((b) => b.kind)).toEqual(['group', 'message']);
+  });
+
+  it('says a cast\'s damage once, by the server\'s roll, and keeps the message where no roll is it', async () => {
+    const log = await open();
+    await sent('dice.rolled', fireball(1));
+    await sent('chat.message', said(1, 'casts Fireball (3rd level) · 8d6 = 27'));
+    expect(keys(log.now())).toEqual(['r-0001']);
+    await sent('chat.message', said(2, 'casts Fireball (3rd level) · 8d6 = 30'));
+    expect(keys(log.now())).toEqual(['r-0001', 'm-0002']);
+  });
+});
+
 describe('older entries', () => {
   it('reads page after page, and keeps the keys of what stands', async () => {
     stored = range(1, 120).map((n) => rollItem(n));

@@ -39,10 +39,11 @@ import type { EffectView } from '@/types/effects';
 import { CampaignRole } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
-import { conditionKey } from '@/utils/conditions';
+import { HiddenMark } from '@/components/ui/HiddenMark';
+import { conditionKey, keptConditions } from '@/utils/conditions';
 import { heldGrantedDice } from '@/utils/featureBlocks';
 import { marksTarget } from '@/utils/castEffect';
-import { effectLeft } from '@/utils/effectView';
+import { effectLeft, timeSpan } from '@/utils/effectView';
 import { ABILITY_NAME, mayEscape, useEscape, useOwnToken } from '@/components/character/useEscape';
 import DcPart from '@/components/ui/DcPart';
 import { effectUntil, levelName } from '@/utils/sheetMechanics';
@@ -105,11 +106,13 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     return (own.find((c) => c.tokenId === props.tokenId) ?? own[0])?.tokenId;
   });
   const fighter = useGameStore((s) => (fighterId ? s.tokens[fighterId] : undefined));
-  const standUp = useStandUp(fighterId);
+  // The play page has no campaign context: its sheet's live moves say the rule.
+  const standUp = useStandUp(fighterId, live?.movementCounted);
   const previewing = useTableChrome((s) => s.playerPreview);
   const role = useOptionalCampaign()?.userRole;
   // As the server checks it (canControlToken): the DM, or the player the token names.
-  const mayStand = !!gm || (!!fighter && controlsToken(fighter, props.viewerId, role));
+  // Where this page holds no token (the play page), the owner is offered it and the server says whether it is theirs.
+  const mayStand = !!gm || (fighter ? controlsToken(fighter, props.viewerId, role) : live?.movementCounted === true);
   // "Give back" and "Stand up" need the creature block's 96 px: with one of them in the list, the whole column takes it.
   const slot = (!gm && views.some((v) => v.canGiveBack && !v.pending)) || (mayStand && !!standUp && [...mods.conditions, ...(data.conditions ?? [])].some((name) => conditionKey(name) === 'prone')) ? 'w-24' : 'w-18';
   // The answer to an affliction's step outlives its row, which the step replaces or ends.
@@ -194,7 +197,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const marked = effect.markTargetId ? actions.nameOf(effect.markTargetId) : undefined;
     const fromName = [view.sourceCharacterId, view.sourceTokenId].filter((id) => id && id !== characterId).map((id) => actions.nameOf(id!)).find(Boolean)
       ?? (effect.source.name !== effect.name ? effect.source.name : undefined);
-    const rounds = view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : undefined;
+    const rounds = view.remainingRounds !== null ? timeSpan(view.remainingRounds) : undefined;
     const left = rounds ?? effectLeft(view);
     const said = marked ? [marked] : [...summaryParts(effectSummary(effect)), ...(fromName && !open ? [`from ${fromName}`] : [])];
     // The clock is always in sight; only "until ended" says nothing beside another fact.
@@ -278,6 +281,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const handHelping = hand.filter((h) => h.ring !== 'harms');
   const handAgainst = hand.filter((h) => h.ring === 'harms');
 
+  const kept = keptConditions(data);
   const conditions = conditionRows(mods.conditions, data.conditions ?? []);
   const level = shownExhaustion(data.exhaustionLevel, mods.conditions);
   const hasWord = (names: readonly string[]) => names.some((name) => conditionKey(name) === 'exhausted');
@@ -388,7 +392,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
                 const prone = conditionKey(condition.name) === 'prone' ? standUp : null;
                 const up = mayStand ? prone : null;
                 return <SheetRow key={condition.name} tone={condition.ring} title={condition.name} symbol={<StateIcon name={conditionState(condition.name).icon} />}
-                  parts={[...condition.facts, up && (up.refused ?? up.refusal ?? (up.cost && `${up.cost} to stand up`)), !condition.removable && !(core.down && condition.name === 'Unconscious') && 'From your token'].filter(Boolean)}
+                  parts={[kept.has(conditionKey(condition.name)) && <HiddenMark key="hidden" />, ...condition.facts, up && (up.refused ?? up.refusal ?? (up.cost && `${up.cost} to stand up`)), !condition.removable && !(core.down && condition.name === 'Unconscious') && 'From your token'].filter(Boolean)}
                   trailing={up ? <SheetRowButton className={slot} loading={up.pending} disabled={!!up.refusal} onClick={up.stand}>Stand up</SheetRowButton>
                     : live && condition.removable && !prone?.counted ? trailing('Remove', condition.name, () => live.toggleCondition(condition.name)) : idle}
                   {...opening(`cond:${condition.name}`, condition.text ? { first: sourced && <ConditionSource token={token!} condition={sourced} />, actions: <div className="prose-notes text-ink-secondary! leading-5!"><Markdown terms>{condition.text}</Markdown></div>, source: SOURCE } : undefined)} />;

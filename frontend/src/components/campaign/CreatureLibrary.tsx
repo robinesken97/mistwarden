@@ -76,6 +76,9 @@ import { cn } from '@/utils/cn';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { sizeOnMap } from '@/utils/tokenSize';
 import { EditorField, EditorHead, EditorWindow } from './EditorWindow';
+import GrowthFields from './GrowthFields';
+import { printedStatBlock } from '@/utils/companionPrinted';
+import { GROWTH_FIELDS, growthDrafts, growthFromDrafts } from '@/utils/growthDrafts';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import FoldHead from './npcEditor/FoldHead';
 import { FieldLabel, SCENE_SEG } from '@/components/ui/SettingsBlocks';
@@ -763,7 +766,8 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
   const id = useId();
   const nameFocus = useAutofocusMark();
   const isEdit = !!editingCreature;
-  const sb = editingCreature?.statBlock;
+  // As printed: one made from a grown companion's token is edited as the token is.
+  const sb = printedStatBlock(editingCreature?.statBlock);
 
   // ── Basic fields ──
   const [name, setName] = useState(editingCreature?.name ?? '');
@@ -811,6 +815,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
     proficiencies: sb?.proficiencies,
   });
 
+  const [growth, setGrowth] = useState(() => growthDrafts(sb?.growth));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -867,13 +872,18 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
       setFormError('Hit points are at least 1.');
       return;
     }
+    const grown = growthFromDrafts(sb?.growth, growth);
+    if ('unread' in grown) {
+      setFormError(`Grows with its owner: ${grown.unread} is no number that can be read.`);
+      return;
+    }
     setIsSubmitting(true);
     setFormError(null);
 
     // Merge the proficiency edits over the source before assembling, so the
     // carry-forward below sees the current saves and skills. The stat block is
     // named for the campaign's game system, as the creature is.
-    const source = withGameSystem({ ...sb, ...proficiencyFields }, gameSystem);
+    const source = withGameSystem({ ...sb, ...proficiencyFields, ...(grown.growth !== sb?.growth && { growth: grown.growth }) }, gameSystem);
     const statBlock = buildCreatureStatBlock({ ...source, level, ...(isFantasyD20 ? { attributeModifiers } : {}) }, {
       ac,
       hpMax,
@@ -927,6 +937,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
     }
   };
 
+  const grownCount = GROWTH_FIELDS.filter(([key]) => growth[key]).length;
   const entries = [traits, actions, bonusActions, reactions, legendaryActions].reduce((n, list) => n + list.length, 0);
   const text = (key: string, label: string, value: string, set: (value: string) => void, placeholder: string, maxLength: number, icon?: ReactNode) => (
     <EditorField label={label} icon={icon} htmlFor={`${id}-${key}`}>
@@ -939,7 +950,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
   return (
     <EditorWindow icon={Skull} title={isEdit ? 'Edit creature' : 'New creature'} subtitle={editingCreature?.name ?? campaignName} verb={isEdit ? 'Save' : 'Create'}
       values={{ name, imageUrl, creatureType, alignment, cr, level, ac, hpMax, speed, abilities: workingStatBlock.abilities, attributeModifiers, proficiencyFields, disposition,
-        traits, actions, bonusActions, reactions, legendaryActions, damageVulnerabilities, damageResistances, damageImmunities, conditionImmunities, senses, languages, description }}
+        traits, actions, bonusActions, reactions, legendaryActions, damageVulnerabilities, damageResistances, damageImmunities, conditionImmunities, senses, languages, description, growth }}
       canSubmit={!!name.trim()} busy={isSubmitting} onSubmit={() => void handleSubmit()} error={formError} onClose={onCancel}>
       <EditorHead>Basics</EditorHead>
       {text('name', 'Name', name, setName, 'e.g. Hobgoblin', STAT_BLOCK_LIMITS.maxNameLength)}
@@ -1043,6 +1054,12 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
           </div>
         ))}
       </Block>
+
+      {model === 'derived' && (
+        <FoldHead title="Grows with its owner" className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={grownCount ? `${grownCount} ${grownCount === 1 ? 'number' : 'numbers'}` : ''}>
+          <GrowthFields campaignId={campaignId} drafts={growth} onChange={setGrowth} />
+        </FoldHead>
+      )}
 
       <FoldHead title="Advanced stats" className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
         {/* Saves & skills: in 5E derived from the ability scores and CR

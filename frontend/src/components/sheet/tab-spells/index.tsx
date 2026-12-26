@@ -40,7 +40,7 @@ import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { useRowMenu } from '@/components/campaign/panelList';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
-import { classCasts, classRoom, classTerms, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
+import { classCasts, classRoom, classTerms, concentratesOnRow, rowClassOf, isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
 const EXTRA_FILTERS = [['ritual', 'Ritual'], ['concentration', 'Concentration']] as const;
@@ -145,9 +145,9 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const attackBonus = fifthEditionSpellAttackBonus(data);
   const ability = spellcastingAbilityKey(data.spellcasting?.ability) as Ability | null | undefined;
   const recovery = arcaneRecovery(data);
-  const rage = rageCastingHint(data);
+  const rage = rageCastingHint(data, core.mods.applied.filter((v) => !v.pending).map((v) => v.effect));
   const held = data.concentration ?? null;
-  const heldElsewhere = held && !rows.some((row) => row.spell.name === held.spell) ? held : null;
+  const heldElsewhere = held && !rows.some((row) => concentratesOnRow(held, row)) ? held : null;
   // Two or more casting classes: the head, the rows and preparing go class by class. A typed maximum stays one for all.
   const casting = classCasts(data, edition);
   const multi = casting.length > 0;
@@ -178,7 +178,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const byClass = !preparing && classes.includes(classFilter) ? classFilter : '';
   const groups = preparing
     ? levelGroups(undefined, preparable, 'all')
-    : levelGroups(data.spellcasting, byClass ? rows.filter((row) => classOf(row) === byClass || row.spell.name === data.concentration?.spell) : rows, filtered, data.concentration?.spell)
+    : levelGroups(data.spellcasting, byClass ? rows.filter((row) => classOf(row) === byClass || concentratesOnRow(held, row)) : rows, filtered, held)
       .filter((group) => !byClass || group.rows.length);
   const extra = extras.some(([value]) => value === filter) ? filter : '';
   // What the "..." has checked; with classes it is two choices in one menu, so it is a `multiple` select.

@@ -22,6 +22,18 @@ const screenOf = (...queries: string[]) => vi.stubGlobal('matchMedia', (query: s
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the builder on a small screen', () => {
+  it('names only what is chosen in the head of a phone', async () => {
+    const builder = <QueryClientProvider client={new QueryClient()}><CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} /></QueryClientProvider>;
+    screenOf('(max-width: 639px)');
+    const { unmount } = render(builder);
+    await screen.findAllByRole('button', { name: /Class/ });
+    expect(screen.queryByText(/ yet$/)).not.toBeInTheDocument();
+    unmount();
+    screenOf();
+    render(builder);
+    expect(await screen.findByText('No species yet')).toBeInTheDocument();
+  });
+
   it('an own class has its starting level under its row', async () => {
     screenOf('(max-width: 639px)');
     render(<QueryClientProvider client={new QueryClient()}><CharacterBuilder campaign={null} onClose={() => {}} onCreated={() => {}} /></QueryClientProvider>);

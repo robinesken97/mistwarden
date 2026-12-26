@@ -3,7 +3,10 @@
 // dialog and every list that names a token (a row's leading slot).
 // ============================================
 
+import { Skull } from 'lucide-react';
 import type { CombatantEntry, Token } from '@/types';
+import { useCharacterDead } from '@/stores/gameStore';
+import Tooltip from '@/components/ui/Tooltip';
 import { cn } from '@/utils/cn';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -26,6 +29,14 @@ const TURN_RING = 'rounded-full shadow-[0_0_0_2px_var(--turn-gap,var(--color-fil
 /** From the hit points this viewer sees, else from what the server says in their place. */
 export function combatantDown(entry: CombatantEntry): boolean {
   return entry.hp ? entry.hp.current <= 0 : entry.down === true;
+}
+
+/** Behind a name in the order: "Down" at 0 hit points, the sheet's skull once dead. */
+export function DownMark({ entry, className }: { entry: CombatantEntry; className?: string }) {
+  if (useCharacterDead(entry.characterId)) {
+    return <Tooltip content="Dead" tap><Skull role="img" aria-label="Dead" viewBox="0 .5 24 24" className="-my-[calc((1rem-1cap)/2)] block size-4 text-ink-muted" /></Tooltip>;
+  }
+  return combatantDown(entry) ? <span className={cn('text-sm font-semibold text-danger-ink', className)}>Down</span> : null;
 }
 
 /**

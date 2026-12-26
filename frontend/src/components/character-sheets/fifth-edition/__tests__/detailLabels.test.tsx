@@ -41,7 +41,7 @@ describe('the character details', () => {
 });
 
 describe.each([
-  ['Character', ['Character name', 'Level', 'Race', 'Class', 'Experience Points']],
+  ['Character', ['Character name', 'Level', 'Species', 'Class', 'Experience Points']],
   ['Stats', [
     'Proficiency Bonus', 'Strength score', 'Charisma score',
     'Armor Class', 'Initiative', 'Speed (ft)', 'Maximum hit points', 'Current hit points', 'Temporary hit points',

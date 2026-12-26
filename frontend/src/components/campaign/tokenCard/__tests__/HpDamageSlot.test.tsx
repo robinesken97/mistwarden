@@ -74,7 +74,7 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Damage for Wight' }));
     typeAmount('10');
     // The preview is the form of the result: a line for the type (10 struck, read "10, resisted, 5"), the sum, the reason.
-    const preview = screen.getByText('Resists non-magical, non-silvered weapons').parentElement!.parentElement!;
+    const preview = screen.getByText('Resists non-magical, non-silvered weapons.').parentElement!.parentElement!;
     expect(preview).toHaveTextContent('Wight');
     expect(preview).toHaveTextContent('Piercing10, resisted, 5Resists');
     expect(preview.querySelector('.line-through')).toHaveTextContent('10');
@@ -84,7 +84,7 @@ describe('the token card hit points block (mock ride 8 to 12)', () => {
     act(() => socketMock.listeners.get('token.damaged')!({ tokenId: 'tok-wight', mapId: 'map-1', amount: 5, applied: true, defense: { parts: [{ type: 'piercing', level: 'resistance', amount: 5, from: 10, sources: ['Stat block'], nonmagical: { except: 'silvered' } }], lines: [] } }));
     const hit = screen.getByRole('listitem');
     expect(hit).toHaveTextContent('Piercing10, resisted, 5Resists');
-    expect(hit).toHaveTextContent('Resists non-magical, non-silvered weapons');
+    expect(hit).toHaveTextContent('Resists non-magical, non-silvered weapons.');
     expect(hit.querySelector('.line-through')).toHaveTextContent('10');
   });
 

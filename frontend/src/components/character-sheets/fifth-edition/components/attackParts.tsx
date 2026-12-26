@@ -11,12 +11,10 @@ import type { ReactNode } from 'react';
 import DiceTerm from '@/components/ui/DiceTerm';
 import TermParts, { TermName } from '@/components/ui/TermParts';
 import { NOT_PROFICIENT } from '@/utils/breakdownText';
-import { damageRiderOptions } from '@/utils/featureBlocks';
 import { featureSourceOf, type ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
-import { UNARMED_STRIKE, attackFits, canSneakAttack, srdWeaponByName, collectModifiers, countsForWeapon, markedWeapons, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
-import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
+import { srdWeaponByName, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
 import { spellKey, srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { awaitsPreparing, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 
@@ -81,19 +79,8 @@ export function dieTips(a: Pick<DerivedAttack, 'dieFrom' | 'source' | 'derivedFr
   return dice && from ? { [dice]: `Die from ${from}.` } : undefined;
 }
 
-/** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. A smite without a slot left stays, to say so. */
-export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damageRiderOptions(sheet as never).filter((o) => 'expression' in o.damage || o.rider.slot) : []);
-
-/**
- * The class features the roll menu adds that this weapon allows: one row each in the weapon's "Can be added" block. SRD 5.1: Sneak Attack needs a
- * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon (a thrown one's row is its melee attack; an unarmed strike is no weapon),
- * Rage a melee weapon attack made with Strength. By the base name, so "Sneak Attack (2d6)" is Sneak Attack.
- */
-export const addableRiders = (a: Pick<DerivedAttack, 'name' | 'properties' | 'range' | 'riders' | 'ability'> & Partial<Pick<DerivedAttack, 'derivedFrom'>>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o, i, all) => {
-  const name = baseFeatureName(o.name);
-  // A feature the sheet lists twice adds its dice once.
-  return all.findIndex((x) => baseFeatureName(x.name) === name) === i && countsForWeapon(o.rider.onWeapon, a.derivedFrom?.inventoryIndex, markedWeapons(sheet)) && (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || (attackFits(a, 'melee') && a.name !== UNARMED_STRIKE)) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
-});
+// Worked out in utils/featureBlocks.ts, where the DM's roll picker reads them too.
+export { addableRiders, menuRiders } from '@/utils/featureBlocks';
 
 /** A typed or stored attack named as an SRD weapon offers riders as that weapon does, by its properties and never by the typed range; any other name offers none. */
 export const typedWeaponAttack = (name: string) => {

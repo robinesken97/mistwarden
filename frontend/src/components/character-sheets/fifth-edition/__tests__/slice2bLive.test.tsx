@@ -136,12 +136,18 @@ describe('by hand', () => {
       unmount();
     }
   });
-  it('says so instead when already concentrating on it, and offers nothing for a spell without concentration or to a reader', async () => {
+  it('offers none when already concentrating on it (its row says Running), and nothing for a spell without concentration or to a reader', async () => {
     const { unmount } = render(<WideSheet character={wizard({ concentration: { spell: 'Fly' } })} live={live()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Fly' }));
     expect(screen.queryByRole('button', { name: 'Concentrate' })).toBeNull();
-    expect(screen.getByText('Concentrating on this spell.')).toBeInTheDocument();
+    expect(screen.queryByText('Concentrating on this spell.')).toBeNull();
+    expect(screen.getAllByText('Running').length).toBeGreaterThan(0);
     unmount();
+    // In another case too: one spell by its name.
+    const other = render(<WideSheet character={wizard({ concentration: { spell: 'FLY' } })} live={live()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Fly' }));
+    expect(screen.queryByRole('button', { name: 'Concentrate' })).toBeNull();
+    other.unmount();
     render(<WideSheet character={wizard()} />);
     await userEvent.click(screen.getByRole('button', { name: 'Fly' }));
     expect(screen.queryByRole('button', { name: 'Concentrate' })).toBeNull();

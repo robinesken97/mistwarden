@@ -199,12 +199,20 @@ describe('the other kinds that wait for a state', () => {
 describe('Rage and the state `rage`', () => {
   const barbarian = (activeEffects: unknown[], extra: Record<string, unknown> = {}) => sheet({ classes: [{ name: 'Barbarian', level: 6, subclass: 'Path of the Berserker' }], activeEffects, ...extra });
 
-  it('keeps the Rage of a stored sheet as it was: its resistance, its hint, no state effect of its own', () => {
+  it('keeps the Rage of a stored sheet as it was, its resistance once and its hint; a state effect of a minute switches the same on', () => {
     const data = barbarian(hand('Rage'));
     expect(isRaging(data)).toBe(true);
     expect(rageEndHint(data)).toMatch(/^ends now unless/);
     expect(hitAfterDefenses([{ amount: 9, type: 'slashing' }], false, collectModifiers({ sheet: data })).amount).toBe(4);
-    expect(switchableStates(data)).toEqual([]);
+    const [{ effect, action }] = switchableStates(data);
+    expect([effect.duration, action]).toEqual([{ rounds: 10 }, 'bonus']);
+    const resists = (sheet: unknown, applied: Effect[] = []) => collectModifiers({ sheet, applied }).filter(({ modifier }) => modifier.kind === 'resist').map(({ modifier }) => modifier);
+    const slashing = [{ kind: 'resist', damage: ['bludgeoning', 'piercing', 'slashing'], level: 'resistance' }];
+    expect(resists(barbarian([]))).toEqual([]);
+    expect(resists(data)).toEqual(slashing);
+    expect(resists(barbarian([]), [effect])).toEqual(slashing);
+    expect(resists(data, [effect])).toEqual(slashing);
+    expect([isRaging(barbarian([]), [effect]), rageEndHint(barbarian([]), [effect])]).toEqual([true, expect.stringMatching(/^ends now unless/)]);
   });
 
   it.each(['Rage', 'raging', ' RAGE '])('is on with the active effect "%s"', (name) => {

@@ -3,6 +3,8 @@
 //                            again (sent before, its answer lost), nocheck (the check was refused)
 import { useState } from 'react';
 import PassTime from '@/components/campaign/PassTime';
+import Downtime, { newDowntime } from '@/components/campaign/Downtime';
+import type { DowntimeRequest, DowntimeResult } from '@/types/downtime';
 import TravelDay, { newTravelDay, TravelOutcome, type TravelDraft } from '@/components/campaign/TravelDay';
 import { AuthContext } from '@/contexts/AuthContext';
 import { CampaignContext } from '@/contexts/CampaignContext';
@@ -60,10 +62,17 @@ const APPLIED = (): TravelApplied => ({
   ],
 });
 
+/** What the days between adventures cost one of them; the second cannot pay. */
+const costsOf = (characterId: string, name: string, days: number, poor: boolean): DowntimeResult => ({
+  characterId, name, status: poor ? 'short' : 'ready', costs: [{ what: 'Modest lifestyle', cp: 100 * days }, { what: 'Instructor', cp: 100 * days }], totalCp: 200 * days, purseCp: poor ? 900 : 12000,
+  ...(poor && { shortCp: 200 * days - 900 }), notes: [`Elvish: ${days} of 250 days`],
+});
+
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
   getCampaignCharacters: async () => ({ roster: [{ userName: 'Ida', characters: PEOPLE.map(([id, name]) => ({ id, name, gameSystem: 'FIFTH_EDITION' })) }] }),
   previewTravel: async (_id: string, request: TravelRequest) => (STATE === 'refused' ? Promise.reject({ response: { status: 400, data: { message: 'hours must be a number from 0 to 24' } } }) : previewOf(request)),
+  previewDowntime: async (_id: string, request: DowntimeRequest) => ({ days: request.days, characters: request.characters.map((c, i) => costsOf(c.characterId, PEOPLE.find(([id]) => id === c.characterId)![1], request.days, i === 1)) }),
   applyTravel: async () => APPLIED(),
   confirmTravel: async () => ({ dayId: 'day', characters: APPLIED().characters.map((c) => ({ characterId: c.characterId, name: c.name, status: 'applied', reasons: [] })), timePassed: true }),
 });
@@ -75,6 +84,11 @@ const INITIAL: Record<string, Partial<TravelDraft>> = {
   check: { check: 'forage', dc: 12, rollers: ['tovi'] },
 };
 
+function Days() {
+  const [days, setDays] = useState(newDowntime);
+  return <Downtime campaignId="dev-travel" state={days} onState={setDays} onClose={nothing} />;
+}
+
 function Window({ state }: { state: string }) {
   const [day, setDay] = useState(() => ({ ...newTravelDay(INITIAL[state]), unsure: state === 'again' }));
   return <TravelDay day={day} onDay={setDay} onClose={nothing} />;
@@ -85,6 +99,7 @@ export default function Travel({ state }: { state: string }) {
     <CampaignContext.Provider value={CAMPAIGN}>
       <WebSocketContext.Provider value={SOCKET}>
         {state === 'menu' ? <AuthContext.Provider value={{ user: { id: 'me' } } as never}><PassTime open rules={{}} onClose={nothing} /></AuthContext.Provider>
+          : state === 'downtime' ? <Days />
           : ['confirm', 'done', 'hand', 'nocheck'].includes(state)
             ? <TravelOutcome campaignId="dev-travel" applied={APPLIED()} request={REQUEST} preview={previewOf(REQUEST)} after={{ passTime: true, announce: true }} checkRefused={state === 'nocheck' ? 'No answer from the server.' : null} onAsk={async () => null} onUnsure={nothing} onClose={nothing} />
             : <Window state={state} />}

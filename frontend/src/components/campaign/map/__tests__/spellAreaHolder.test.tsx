@@ -1,11 +1,13 @@
 // Added for Mistwarden on 2026-12-25.
 /** Whose concentration the Spell area card offers to hold an area: for the DM a creature with a stat block too, for a player a character alone. */
 import { useState } from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Token } from '@/types';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
+import { useGameStore } from '@/stores/gameStore';
 import SpellAreaCard, { useAreaChoices, type AreaChoices } from '../SpellAreaCard';
 
 const token = (id: string, over: object) => ({ id, name: id, type: 'npc', controlledBy: 'p1', characterId: null, ...over }) as unknown as Token;
@@ -34,5 +36,30 @@ describe('the caster of an area', () => {
   });
   it('is for a player a character alone', async () => {
     expect((await offered(false)).slice(1)).toEqual(['Aria']);
+  });
+});
+
+describe('the save DC of a creature that holds the area', () => {
+  const trait = (saveDc: number | null, ...names: string[]) => ({ saveDc, atWill: names.map((name) => ({ name })), levels: [], perDay: [] });
+  const card = (spellcasting: object[]) => {
+    const getCreature = vi.fn(async () => ({ ok: true, creature: { spellcasting } }));
+    useGameStore.setState({ tokensMapId: 'm1' });
+    render(<WebSocketContext.Provider value={{ socket: { getCreature } } as never}><QueryClientProvider client={new QueryClient()}><Card isGM /></QueryClientProvider></WebSocketContext.Provider>);
+    act(() => { choices.applySpell({ element: 'none', label: 'Web', spellId: 'sp1', concentration: true } as never); });
+    act(() => { choices.setSaveAbility('dex'); choices.setConcentrationOf('mage-token'); });
+    return getCreature;
+  };
+
+  it('is the one of the trait that lists the spell, as the server takes it', async () => {
+    const getCreature = card([trait(11, 'fog cloud'), trait(15, 'web')]);
+    expect(await screen.findByText("Hedge Mage's DC")).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Save DC' })).toHaveAttribute('placeholder', '15');
+    expect(getCreature).toHaveBeenCalledWith('m1', 'mage-token');
+  });
+
+  it('is asked for where the trait that lists the spell names none', async () => {
+    const getCreature = card([trait(11, 'fog cloud'), trait(null, 'web')]);
+    await waitFor(() => expect(getCreature).toHaveBeenCalled());
+    expect(screen.getByText('Type the DC')).toBeInTheDocument();
   });
 });

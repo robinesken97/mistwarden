@@ -9,10 +9,10 @@
  */
 
 import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
-import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Coins, FlameKindling, Hand, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Weight } from 'lucide-react';
+import { Coins, FlameKindling, Hand, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Trash2, Weight } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -47,7 +47,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 import { equipProficiency } from '@/utils/equipProficiency';
-import { equipKindOf } from '@/utils/equipChange';
+import { equipChangeOf, equipKindOf } from '@/utils/equipChange';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
@@ -56,6 +56,11 @@ import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { attackReach, statTerms } from '@/utils/rules/effects';
 import { carriedFlask, type DerivedAttack } from '@/utils/rules/effects/attacks';
+import { bonusActions } from '@/utils/bonusMoves';
+import { useCharacterChoices } from '@/hooks/useCharacterChoices';
+import { choiceDisc } from '@/components/campaign/OptionIcon';
+import { readImbued } from '@/utils/rules/effects/imbue';
+import { apiErrorText } from '@/utils/errors';
 import { isNet } from '@/utils/rules/worldRules';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -65,19 +70,21 @@ import { useAimPlace, useWeaponAim } from '../target/useWeaponAim';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
 import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
-import { chargesHint, chargeSpendChoice, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
+import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
+import { levelLabel } from '@/utils/combatEventRows';
 import { requestSpellArea, SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import { useTabFoot } from '../SheetFrame';
 import type { TabProps } from '../types';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
-import { useToast } from '@/contexts/ToastContext';
+import { useOptionalToast, useToast } from '@/contexts/ToastContext';
 import type { socketClient } from '@/services/socket';
 import { CampaignRole, type Campaign } from '@/types';
 import type { CurseRef, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { GearPanel, useTableItems } from './gear';
+import { GearPanel, sentence, useTableItems } from './gear';
+import ImbueWindow from './ImbueWindow';
 import { CurseWindow, entryName, hiddenCurse, IdentifyWindow, LostItems, SecretNotes, ShownCurse, useItemSecrets, useSecretChange } from './secrets';
 import { AddItemRow, ItemLibrary, ItemWindow } from './ItemWindows';
 import { armorClassOf, attackNamed, chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponFacts, type GroupId, type Spot } from './model';
@@ -99,7 +106,7 @@ const INK_END = 'last:mb-[calc((1cap-2.75rem)/2)] pointer-fine:last:[&_[role=com
 /** The buttons an opened row shows; the others stand behind its "...". */
 const BUTTONS_SHOWN = 3;
 /** One thing to do with a row: a button of its own, or a line of its menu. */
-interface RowAct { id: string; word: string; /** The whole of it, for a screen reader and the menu. */ label: string; run: () => void; disabled?: boolean; loading?: boolean; /** A mark that is on or off. */ on?: boolean; /** It asks something in the opened row. */ asks?: boolean }
+interface RowAct { id: string; word: string; /** The whole of it, for a screen reader and the menu. */ label: string; run: () => void; disabled?: boolean; loading?: boolean; /** A mark that is on or off. */ on?: boolean; /** It asks something in the opened row. */ asks?: boolean; /** What it costs in a fight, said beside it. */ note?: string }
 
 /** What the DM is asked before it is done. */
 interface SecretQuestion { title: string; message: string; confirm: string; work: () => Promise<void>; said: string }
@@ -112,6 +119,34 @@ function partNodes(row: InventoryItem, parts: MetaPart[]): ReactNode[] {
   return metaNodes(parts).map((node, i) => (row.heals && parts[i].text === row.useRoll
     ? <span className="whitespace-nowrap">{node}<Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></span>
     : node));
+}
+
+/** The option a feature put into the item (imbue.ts), with its symbol, first on the second line. */
+function imbuedPart(row: InventoryItem): ReactNode[] {
+  const held = readImbued(row);
+  if (!held) return [];
+  return [<span key="imbued" className="whitespace-nowrap"><SymbolGlyph src={choiceDisc(/^class:([^:]+):/.exec(held.feature)?.[1], held.feature, held.option).src} className="mr-1.5 inline-block size-4.5 align-middle" />{held.name}</span>];
+}
+
+/** A spell an item casts. One that grows with its charges has them to choose, as many as are left and its highest level takes. */
+function ItemSpellRow({ item, spell, left, loading, disabled, onCast }: { item: string; spell: ItemSpell; left: number; loading: boolean; disabled: boolean; onCast: (charges: number) => void }) {
+  const [chosen, setChosen] = useState(spell.charges);
+  const most = spell.perCharge ? Math.max(spell.charges, Math.min(left, spell.charges + (spell.maxLevel ?? 9) - spell.level)) : spell.charges;
+  const spent = Math.min(chosen, most);
+  const words = (n: number) => `${n} charge${n === 1 ? '' : 's'}`;
+  return (
+    <li className="flex min-h-11 items-center justify-between gap-3">
+      <span>
+        {spell.name}
+        {most > spell.charges
+          ? <Select aria-label={`Charges for ${spell.name}`} value={spent} onChange={(e) => setChosen(Number(e.target.value))} className="-ml-3 mt-1 w-auto gap-1.5! text-sm text-ink-secondary! [&_svg]:size-3.5!">
+              {Array.from({ length: most - spell.charges + 1 }, (_, i) => <option key={i} value={spell.charges + i}>{`${words(spell.charges + i)}, ${levelLabel(spell.level + i)}`}</option>)}
+            </Select>
+          : <span className="text-ink-muted">, {left < spell.charges ? 'needs ' : ''}{words(spell.charges)}</span>}
+      </span>
+      <SheetRowButton loading={loading} disabled={left < spell.charges || disabled} aria-label={`Cast ${spell.name} from ${item}`} onClick={() => onCast(spent)}>Cast</SheetRowButton>
+    </li>
+  );
 }
 
 /** An item's charges as the sketch's dots, the ones left first: pressed, a dot spends it and those after it, or gives it back. */
@@ -229,9 +264,17 @@ interface TableKit {
 }
 
 const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; kit?: TableKit }> = ({ data, roll, live, core, openRow, props, inventory, linked, kit }) => {
+  const toast = useOptionalToast();
   const campaignId = props.character.campaignId ?? null;
   const showWeight = props.trackEncumbrance ?? true;
   const previewing = useTableChrome((s) => s.playerPreview);
+  const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === props.character.id) : undefined));
+  const standardActions = useOptionalCampaign()?.campaign?.automation?.standardActions ?? 'suggest';
+  const fastHands = !!combatant && !core.form && bonusActions(data).some((a) => a.does.includes('useObject'));
+  const choices = useCharacterChoices(props.character.id, props.character.updatedAt, props.onChoicesChanged);
+  const [imbuing, setImbuing] = useState<{ index: number; name: string } | null>(null);
+  /** The choices whose picks go into items. */
+  const givers = (choices?.list ?? []).filter((c) => c.imbue && c.picked.length > 0);
   const areaCampaign = useContext(SpellAreaCampaign);
   const sources = useLibrarySources(campaignId);
   // Suggest's question under a Place select, a Use that asks for its charge, a Cast that does. `was` is the row as it
@@ -241,9 +284,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const [askingPlace, setAskingPlace] = useState<{ index: number; spot: Spot } | null>(null);
   const [askingUse, setAskingUse] = useState<{ index: number; was: string } | null>(null);
   const [askingCast, setAskingCast] = useState<{ index: number; was: string; spell: ItemSpell } | null>(null);
-  const [askingGear, setAskingGear] = useState<{ index: number; was: string } | null>(null);
+  const [askingGear, setAskingGear] = useState<{ index: number; was: string; /** Put on as the bonus action (Fast Hands). */ bonus?: true } | null>(null);
   const placeBar = useRef<HTMLDivElement>(null);
   const dm = kit?.isDm ? kit : undefined;
+  const noteId = useId();
   const [identifying, setIdentifying] = useState<{ entry: ItemSecretEntry; row: RowRef | null } | null>(null);
   const [cursing, setCursing] = useState<{ name: string; target: CurseRef; start: ItemCurse | null; shown: boolean } | null>(null);
   const [question, setQuestion] = useState<SecretQuestion | null>(null);
@@ -297,12 +341,12 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (core.form || !(carriedFlask(data, name)?.index === index || (equipped && isNet(name)))) return undefined;
     return sheetDerivedAttacks(data, linked.map((l) => l ?? null), { applied: core.mods.applied }).find((a) => a.derivedFrom.inventoryIndex === index);
   };
-  const throwIt = (index: number, thrown: DerivedAttack, today: () => void) => {
+  const throwIt = (index: number, thrown: DerivedAttack, today: () => void, bonus?: true) => {
     const { name } = inventory[index];
     if (!aim) return today();
     aim({ key: `item:${index}`, name, symbol: <SymbolGlyph src={carriedGlyph(inventory[index], linked[index] ?? null)} /> }, attackReach(thrown), () => ({
       attack: { name: thrown.name, attackBonus: thrown.attackBonus, range: thrown.range ?? undefined, riders: [], properties: thrown.properties, ability: thrown.ability, ...(thrown.damageRoll && { damageRoll: thrown.damageRoll, damageType: thrown.damageType ?? undefined }) },
-      once: [], hit: () => {},
+      once: [], hit: () => {}, ...(bonus && { turn: { bonus: 'feature' as const } }),
     }), today);
   };
   const proficiencies = readProficiencyGroups(data);
@@ -420,8 +464,15 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (thrown) acts.push({ id: 'throw', word: 'Throw', label: `Throw ${name}`, run: () => throwIt(index, thrown, () => onAttack(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name))) });
     else if (onAttack && attack && row.equipped) acts.push({ id: 'attack', word: 'Attack', label: `Attack with ${name}`, run: () => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name)) });
     if (live.markWeapon) for (const mark of weaponMarksOf(data)) if (canCarryMark(row, link, mark)) acts.push({ id: mark, word: MARK_NAMES[mark], label: `${MARK_NAMES[mark]}: ${name}`, on: !!row[mark], run: () => live.markWeapon!(index, name, mark, !row[mark]) });
-    if (row.attuned) acts.push({ id: 'unattune', word: 'Unattune', label: `Unattune ${name}`, run: () => { answered(name, true); live.pickEquipment('attuned', { index, name }, null); } });
-    if (row.requiresAttunement && !row.attuned) acts.push({ id: 'attune', word: 'Attune', label: `Attune to ${name}`, run: () => { answered(name, true); live.pickEquipment('attuned', null, { index, name }); } });
+    // Attuning may put the item on and giving it up may take it off: in a fight that is charged as any change of equipment.
+    const attuneCost = (from: ItemRef | null, pick: ItemRef | null) => {
+      try {
+        const change = equipChangeOf(inventory, pickAttuned(data, from, pick, { overrule: true }).inventory ?? []);
+        return change ? live.equipFoot?.([change]) : undefined;
+      } catch { return undefined; }
+    };
+    if (row.attuned) acts.push({ id: 'unattune', word: 'Unattune', label: `Unattune ${name}`, note: attuneCost({ index, name }, null), run: () => { answered(name, true); live.pickEquipment('attuned', { index, name }, null); } });
+    if (row.requiresAttunement && !row.attuned) acts.push({ id: 'attune', word: 'Attune', label: `Attune to ${name}`, note: attuneCost(null, { index, name }), run: () => { answered(name, true); live.pickEquipment('attuned', null, { index, name }); } });
     return acts;
   };
 
@@ -524,9 +575,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const scroll = live && quantity >= 1 && scrollSpellOf(row);
     const spent = row.ammoSpent ?? 0;
     const ammo = items && (ammoKindOf(row) || spent > 0);
-    const scales = !!live && !!charges && !!row.useRoll && !!row.useRollPerCharge;
     const itemSpells = live ? itemSpellsOf(row) : undefined;
-    const spells = table ? itemSpells?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
+    const spells = table ? itemSpells?.spells ?? [] : [];
+    // At a table a wand's spell is cast, told to the server, never its bare dice.
+    const scales = !!live && !!charges && !!row.useRoll && !!row.useRollPerCharge && !spells.some((spell) => spell.perCharge);
     const max = chargesOf(row);
     const left = max ? max.max - max.used : 0;
     const { spots, current } = spotsOf(inventory, index, linked, attacks);
@@ -537,8 +589,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const acts = actsOf(index);
     // Without the row's menu (a sheet whose rows are not changed) every button stands here.
     const buttons: ReactNode[] = (canChange ? acts.slice(0, BUTTONS_SHOWN) : acts).map((a) => (
-      <Button key={a.id} variant={a.on ? 'primary' : 'soft'} aria-pressed={a.on} aria-label={a.label} disabled={a.disabled} loading={a.loading} onClick={a.run}>{a.word}</Button>
+      <Button key={a.id} variant={a.on ? 'primary' : 'soft'} aria-pressed={a.on} aria-label={a.label} aria-describedby={a.note ? `${noteId}-${a.id}` : undefined} disabled={a.disabled} loading={a.loading} onClick={a.run}>{a.word}</Button>
     ));
+    const costs = (canChange ? acts.slice(0, BUTTONS_SHOWN) : acts).filter((a) => a.note);
 
     const choose = (value: string) => {
       const picked = (opened.current?.spots ?? spots).find((s) => s.value === value);
@@ -555,26 +608,21 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         onAnswer={(spend) => { answered(name, spend); setAskingUse(null); live!.useItem(index, name, 1, spend); }} />,
       castAsk && (
         <SpendAsk key="ask-cast" count={castAsk.charges} without="Just cast" onBack={() => { answered(name); setAskingCast(null); }}
-          onAnswer={(spend) => { answered(name, spend); setAskingCast(null); table!.cast(index, name, castAsk.name, spend); }} />
+          onAnswer={(spend) => { answered(name, spend); setAskingCast(null); table!.cast(index, name, castAsk.name, spend, castAsk.perCharge && castAsk.charges); }} />
       ),
       gearAsk && (
         <GearPanel key="ask-gear" row={row} inventory={inventory} character={props.character} busy={kit.gear.busy} own={kit.own} suggest={chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask'}
           onBack={() => { answered(name); setAskingGear(null); }}
-          onUse={(how, onWhom) => void kit.gear.use(index, name, how, onWhom).then((taken) => { if (taken) { answered(name, true); setAskingGear(null); } })} />
+          onUse={(how, onWhom) => void kit.gear.use(index, name, { ...how, ...(askingGear.bonus && { slot: 'bonus' as const }) }, onWhom).then((taken) => { if (taken) { answered(name, true); setAskingGear(null); } })} />
       ),
       // Over the quantity's tap area, which reaches up to it on touch.
       buttons.length > 0 && !usesAsk && !gearAsk && <div key="buttons" className="relative z-10 flex flex-wrap gap-2">{buttons}</div>,
+      !usesAsk && !gearAsk && costs.length > 0 && <Fragment key="costs">{costs.map((a) => <Hint key={a.id} id={`${noteId}-${a.id}`}>{a.note}</Hint>)}</Fragment>,
       spells.length > 0 && !castAsk && (
         <ul key="spells" aria-label={`Spells of ${name}`}>
           {spells.map((spell) => (
-            <li key={spell.name} className="flex min-h-11 items-center justify-between gap-3">
-              <span>
-                {spell.name}
-                <span className="text-ink-muted">, {left < spell.charges ? 'needs ' : ''}{spell.charges} charge{spell.charges === 1 ? '' : 's'}</span>
-              </span>
-              <SheetRowButton loading={items!.busy === `cast ${index} ${spell.name}`} disabled={left < spell.charges || !!items!.busy} aria-label={`Cast ${spell.name} from ${name}`}
-                onClick={() => (chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask' && spell.charges ? setAskingCast({ index, was: JSON.stringify(row), spell }) : table!.cast(index, name, spell.name))}>Cast</SheetRowButton>
-            </li>
+            <ItemSpellRow key={spell.name} item={name} spell={spell} left={left} loading={items!.busy === `cast ${index} ${spell.name}`} disabled={!!items!.busy}
+              onCast={(spent) => (chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask' && spent ? setAskingCast({ index, was: JSON.stringify(row), spell: { ...spell, charges: spent } }) : table!.cast(index, name, spell.name, undefined, spell.perCharge && spent))} />
           ))}
         </ul>
       ),
@@ -660,7 +708,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
         warnings={warningsOf(group, index)}
-        parts={partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))}
+        parts={[...imbuedPart(row), ...partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))]}
         dim={core.onOwnPage && group !== 'carried'}
         trailing={trailing || undefined}
         open={open}
@@ -675,12 +723,51 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     );
   };
 
+  /** Fast Hands (SRD 5.1): the same use as the bonus action, before the action is gone (after that the server moves it there by itself). */
+  const bonusActsOf = (index: number): MenuItem[] => {
+    if (!fastHands || !combatant) return [];
+    const { name, quantity = 1 } = inventory[index];
+    const spent = !!combatant.economy?.bonus && standardActions !== 'manual';
+    const off = { disabled: spent || previewing, ...((spent || previewing) && { note: previewing ? PREVIEW_OFF : 'The bonus action is used this turn.' }) };
+    const acts: MenuItem[] = [];
+    if (kit && quantity >= 1 && usedGearOf(inventory[index]) === 'basicPoison') acts.push({ id: 'coat-bonus', kind: 'command', label: 'Coat as a bonus action', ...off, run: () => {
+      setAskingGear({ index, was: JSON.stringify(inventory[index]), bonus: true });
+      if (openRow.key !== menu!.key) openRow.toggle(menu!.key);
+    } });
+    const thrown = place && onAttack && carriedFlask(data, name)?.index === index ? thrownOf(index) : undefined;
+    if (thrown) acts.push({ id: 'throw-bonus', kind: 'command', label: 'Throw as a bonus action', ...off, run: () => throwIt(index, thrown, () => onAttack!(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name)), true) });
+    return acts;
+  };
+
+  /** A change to the option in an item, said when it is done or refused. */
+  const run = <T,>(work: Promise<T>, said: (answer: T) => string) => void work.then((answer) => toast?.(said(answer), 'success'), (error: unknown) => toast?.(sentence(apiErrorText(error) ?? 'It could not be saved.'), 'error'));
+  /** Put in, naming the items whose option that ends: the limit's oldest. */
+  const putIn = (feature: string, option: string, { index, name }: { index: number; name: string }) => {
+    const before = givers.find((c) => c.feature === feature)?.imbue?.items ?? [];
+    run(choices!.imbue({ feature, option, item: { index, name } }), ({ imbue }) => {
+      const lost = before.filter((b) => b.index !== index && b.option !== option && !imbue?.items.some((a) => a.option === b.option));
+      return [`Put into ${itemDisplayName(name)}.`, ...lost.map((b) => `${itemDisplayName(b.item)} has lost its option.`)].join(' ');
+    });
+  };
+  /** The option in an item (artificer infusions and the like): put in, or taken out again. */
+  const imbueActsOf = (index: number): MenuItem[] => {
+    const { name } = inventory[index];
+    const held = readImbued(inventory[index]);
+    const off = { disabled: previewing, ...(previewing && { note: PREVIEW_OFF }) };
+    return [
+      ...(givers.length > 0 ? [{ id: 'imbue', kind: 'command' as const, label: 'Put an option in', ...off, run: () => setImbuing({ index, name }) }] : []),
+      ...(held && choices ? [{ id: 'imbue-out', kind: 'command' as const, label: `Take ${held.name} out`, ...off, run: () => run(choices.imbue({ feature: held.feature, option: held.option }), () => `${held.name} is out of ${itemDisplayName(name)}.`) }] : []),
+    ];
+  };
+
   const menuIndex = menu ? Number(menu.key.split(':')[1]) : -1;
   const menuRow = menuList.rows[menuIndex];
   // Only while the row is the one the menu was opened on: what they do goes by the list as it is now.
   const sameRow = !!menu && !!menuRow && inventory[menuIndex]?.name === menuRow.name;
   const menuActs = canChange && menu && sameRow ? [
-    ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, disabled: a.disabled || a.loading, checked: a.on, run: () => { if (a.asks && openRow.key !== menu.key) openRow.toggle(menu.key); a.run(); } })),
+    ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, note: a.note, disabled: a.disabled || a.loading, checked: a.on, run: () => { if (a.asks && openRow.key !== menu.key) openRow.toggle(menu.key); a.run(); } })),
+    ...bonusActsOf(menuIndex),
+    ...imbueActsOf(menuIndex),
     ...menuActsOf(menuIndex),
   ] : [];
   const area = sameRow ? areaOf(menuIndex) : null;
@@ -698,6 +785,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   /** The library's picker, the window over one row and the question before a row goes. */
   const windows = (): ReactNode => (
     <>
+      {choices && imbuing && inventory[imbuing.index]?.name === imbuing.name && (
+        <ImbueWindow choices={givers} item={itemDisplayName(imbuing.name)} onClose={() => setImbuing(null)}
+          onPick={(feature, option) => putIn(feature, option, imbuing)} />
+      )}
       {menu && menuRow && (
         <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${itemDisplayName(menuRow.name)}`} sheetTitle={itemDisplayName(menuRow.name)} asPanel items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
       )}
@@ -728,7 +819,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       />
       <ConfirmDialog
         isOpen={removing !== null}
-        variant="quiet"
+        icon={Trash2}
         title="Remove item"
         message={`Remove "${itemDisplayName(removing?.name ?? '')}" from the inventory? This cannot be undone.`}
         confirmLabel="Remove"

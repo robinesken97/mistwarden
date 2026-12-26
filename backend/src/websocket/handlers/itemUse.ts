@@ -55,7 +55,7 @@ export function registerItemUseHandlers(io: Server, socket: AuthenticatedSocket)
   /** ITEM.CHARGES.CAST — cast a spell from a wand or staff, its charges spent (ChargesCastSchema); answered with the level, the save DC and attack bonus it uses, and what is left. */
   socket.on('item.charges.cast', (data: unknown, ack?: unknown) => handle('item.charges.cast', ChargesCastSchema, data, ack, (d, c) => castFromItem(actor(), c, d)));
 
-  /** ITEM.SCROLL.READ — read a Spell Scroll, the ability check rolled on the server where the spell is above the reader's slots, or taken from `typed` where the table rolls real dice (ScrollReadSchema); answered with the reading and whether the scroll is used up. */
+  /** ITEM.SCROLL.READ — read a Spell Scroll, the ability check rolled on the server where the spell is above the reader's slots, or taken from `typed` where the table rolls real dice (ScrollReadSchema); with `look: true` only how it would be read, nothing rolled or used up; answered with the reading and whether the scroll is used up. */
   socket.on('item.scroll.read', (data: unknown, ack?: unknown) => handle('item.scroll.read', ScrollReadSchema, data, ack, (d, c) => readSpellScroll(io, actor(), c, d, socket)));
 
   /** ITEM.USE — use a healer's kit (a dying creature is stable, one use spent) or antitoxin (advantage on saves against poison for an hour, one vial spent), on the character or a creature it is sent, or basic poison on a `weapon` or ammunition of the same inventory (the action and one vial), or read a Manual or Tome (its score 2 higher on the sheet, the book used up) (ItemUseSchema); sent again with its `requestId` it is answered as the first time, with `repeated: true`; answered with whether it did anything, what was spent and what is left. */

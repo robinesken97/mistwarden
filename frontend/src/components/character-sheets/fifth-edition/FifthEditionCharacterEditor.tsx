@@ -52,6 +52,7 @@ import {
 } from '@/constants/sheetLimits';
 import { COLOR_PRESETS } from './colorPresets';
 import Button from '@/components/ui/Button';
+import { ScrollBody } from '@/components/ui/Modal';
 import { sheetAccentVariables } from './sheetStyle';
 import { ItemPicker, pickerSubtitle, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
 import { WorkedOutAttacks } from './components/AttacksList';
@@ -1175,13 +1176,14 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
 
   return (
     <div
-      className="fields-mid bg-surface px-u16 pt-u16"
+      className="fields-mid flex min-h-0 flex-1 flex-col bg-surface"
       style={sheetAccentVariables(themeChoice)}
       onInputCapture={noteInteraction}
       onChangeCapture={noteInteraction}
       onPointerDownCapture={noteInteraction}
       onClickCapture={noteInteraction}
     >
+      <ScrollBody className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-u16 pb-1 pt-u16">
       {/* Two rows of four: eight words do not fit one row on a phone. */}
       <EditorSections label="Sheet sections" value={activeTab} sections={SECTIONS} onChange={setActiveTab}
         segmentsClassName="[&_[role=radio]]:px-1 [&_[role=radiogroup]]:grid-flow-row [&_[role=radiogroup]]:grid-cols-4">
@@ -1237,7 +1239,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             {activeTab === 'features' && <FeaturesSection form={form} />}
             {activeTab === 'story' && <StorySection form={form} />}
       </EditorSections>
-      <div className="sticky bottom-0 z-10 -mx-u16 mt-u16 bg-surface px-u16 py-u16">
+      </ScrollBody>
+      {/* Sticky for the places that let the page or the whole card scroll (the character page, a template). */}
+      <div className="sticky bottom-0 z-10 shrink-0 bg-surface px-u16 py-u16">
         {errors.submit && <p className="pb-3 text-center text-sm leading-5 text-danger-ink">{errors.submit}</p>}
         {/* Two equal buttons at every width, as in every editor. */}
         <div className="grid grid-cols-2 gap-u8">

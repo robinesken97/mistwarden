@@ -75,7 +75,18 @@ export interface TurnEconomy {
   /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it (reaction.offer) or the next turn starts. */
-  readied?: { trigger: string };
+  readied?: {
+    trigger: string;
+    /** The spell cast with Ready, held by concentration until it is let go (services/heldSpells.ts). */
+    spell?: HeldSpell;
+    /** The reaction was taken: the spell is let go and can be cast now. */
+    released?: true;
+  };
+  /**
+   * A spell with a casting time of a minute or more under way (services/heldSpells.ts): how many turns' actions it takes,
+   * how many it has had, and the creature's turn (turnsBegun) that gave the last one. Goes on past a turn start.
+   */
+  casting?: { spell: HeldSpell; rounds: number; done: number; at: number };
   /** The kind of move chosen: climbing or swimming without that speed costs 1 extra a foot (utils/movementCost.ts moveIsSlowed). Absent: not chosen, any speed the creature has (services/creatureSpeeds.ts moveKinds). */
   moving?: MoveMode;
   /** This turn's weapon changes that were free (economy.equip, utils/rules/equipCosts.ts). Absent for none; gone with the next turn start. */
@@ -90,6 +101,11 @@ export interface TurnEconomy {
   attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
   /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
   bonusAttacks?: { left: number; of: number };
+  /**
+   * The Flurry of Blows strikes of this turn, by combat event id, in every automation mode and the DM's secret ones too: an
+   * odd number leaves one strike open, and each pair costs 1 ki (services/combatCosts.ts takeClaim). To the DM and the controller.
+   */
+  flurry?: string[];
   /** The extra action of Haste is used this turn. */
   hasteUsed?: true;
   /** Action Surge used this turn: `action` was free again. */
@@ -105,6 +121,9 @@ export interface TurnEconomy {
   /** Set only on a copy, never stored: the bonus action attacks, shoves and grapples open now (services/turnCosts.ts openBonuses), to the DM and the token's controller alone. */
   open?: OpenBonus[];
 }
+
+/** A spell its caster holds: the library's id where it has one, and the slot it goes with (null for a cantrip or a ritual). */
+export interface HeldSpell { id?: string; name: string; slotLevel: number | null; /** A long casting begun as the ritual. */ ritual?: true }
 
 /** An attack or a Dash of this turn. */
 export interface TurnEvent {
@@ -146,6 +165,8 @@ export interface CountedAct {
   /** The cast's group of attacks, and how many of its rays are still to roll where the spell says how many it has. */
   group?: string;
   rays?: number;
+  /** One attack of a feature that makes one against each creature near (Whirlwind Attack, Volley): the feature, and the token attacked. */
+  sweep?: { feature: string; target: string };
   /** The effect Frenzy this attack put on (services/combatCosts.ts startFrenzy): taking the attack back takes it off. */
   frenzy?: string;
   /** The feature that opened this bonus action attack, shove or grapple: once a turn. Sent to the DM alone (toldEconomy). */
@@ -161,11 +182,11 @@ export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, r
 /** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
 export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
 
-/** The economy without what a readied action waits for, the count of free weapon changes, what a Dash cost and the attacks counted: the table sees the action spent, not the plan nor how many attacks a creature has. */
+/** The economy without what a readied action waits for, the spell being cast, the count of free weapon changes, what a Dash cost and the attacks counted: the table sees the action spent, not the plan nor how many attacks a creature has. */
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
-    readied: _readied, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
+    readied: _readied, casting: _casting, weaponChanges: _weaponChanges, taken: _taken,
+    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
   } = economy;
   return rest;
 }
@@ -248,7 +269,8 @@ export function startTurn(state: CombatState): CombatState {
   // What the turn before opened is over with it.
   for (const c of state.combatants) if (c.economy) { delete c.economy.events; delete c.economy.straight; delete c.economy.struck; }
   if (acting) {
-    acting.economy = freshEconomy();
+    const { casting } = economyOf(acting);
+    acting.economy = { ...freshEconomy(), ...(casting && { casting }) };
     state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };
   }
   state.turnId = randomUUID();
@@ -299,6 +321,12 @@ export interface CombatState {
    * stored fight without it reads as 0.
    */
   turnsBegun?: Record<string, number>;
+  /** The combatants that have made an attack or taken damage since their last turn ended, by tokenId (services/idleTurn.ts). Server only, as `turnsBegun`. */
+  stirred?: string[];
+  /** Where their dice are rolled in this fight, by tokenId, as far as the server has seen (services/idleTurn.ts). Server only, as `turnsBegun`. */
+  dice?: Record<string, 'screen' | 'hand'>;
+  /** The slots a standard action took since their last turn ended, by tokenId (services/idleTurn.ts). Server only, as `turnsBegun`. */
+  elsewhere?: Record<string, Array<'action' | 'bonus'>>;
   /** The turns begun in this fight, in their order: those after the turn now are what Previous turn went back over. Server only, as `turnsBegun`. */
   turns?: BegunTurn[];
   /**
@@ -600,6 +628,14 @@ export function storeQuietly(campaignId: string): void {
   if (campaignStates.has(campaignId)) scheduleWrite(campaignId);
 }
 
+/** Change what nobody is told of (`stirred`, `dice`, `elsewhere`): written, with no new version and no send. */
+export function setQuietly(campaignId: string, change: Pick<CombatState, 'stirred' | 'dice' | 'elsewhere'>): void {
+  const state = campaignStates.get(campaignId);
+  if (!state) return;
+  Object.assign(state, change);
+  storeQuietly(campaignId);
+}
+
 function scheduleWrite(campaignId: string): void {
   if (pendingWrites.has(campaignId)) return;
   pendingWrites.set(campaignId, inBackgroundAfter('initiative state written', WRITE_DELAY_MS, async () => {
@@ -631,6 +667,9 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string')
     && (v.deathSavesOwed === undefined || (Array.isArray(v.deathSavesOwed) && v.deathSavesOwed.every((id) => typeof id === 'string')))
     && (v.turnId === undefined || typeof v.turnId === 'string')
+    && (v.stirred === undefined || (Array.isArray(v.stirred) && v.stirred.every((id) => typeof id === 'string')))
+    && (v.dice === undefined || (typeof v.dice === 'object' && v.dice !== null && Object.values(v.dice).every((word) => word === 'screen' || word === 'hand')))
+    && (v.elsewhere === undefined || (typeof v.elsewhere === 'object' && v.elsewhere !== null && Object.values(v.elsewhere).every((slots) => Array.isArray(slots) && slots.every((slot) => slot === 'action' || slot === 'bonus'))))
     && (v.turns === undefined || (Array.isArray(v.turns) && v.turns.every((t) => typeof t?.turnId === 'string' && typeof t.tokenId === 'string' && typeof t.round === 'number')))
     && (v.lairRound === undefined || typeof v.lairRound === 'number')
     && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))

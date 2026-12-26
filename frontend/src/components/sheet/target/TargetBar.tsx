@@ -4,7 +4,7 @@
  * the result as the log draws it, the question a hit leaves (Divine Smite) and a refusal. The state is stores/targetStore.ts.
  */
 
-import { useEffect, useMemo, useState, type FC, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowBigDown, ArrowBigUp, Hourglass, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -211,79 +211,122 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   if (!mine.length) {
     return <Ask ring={PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close" />;
   }
+  // Several lines scroll under one Close, as the list of rays does under its Cancel; a single one keeps its own at its end.
+  const several = mine.length > 1 || linesOf(eventEntry(mine[0].id, mine[0], [], viewer)).rows.length > 1;
+  const lines = mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} closes={!several} />);
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
-      {mine.map((event) => <ResultEvent key={event.id} props={props} core={core} result={result} event={event} viewer={viewer} />)}
+      {several ? (
+        <div className="flex items-center gap-2 sm:gap-3">
+          <div role="group" aria-label="Results" tabIndex={0} className="flex max-h-44 min-w-0 flex-1 flex-col gap-4 overflow-y-auto rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">{lines}</div>
+          {RESULT_CLOSE}
+        </div>
+      ) : lines}
       {result.warning && <p className={QUIET}>{result.warning}</p>}
     </div>
   );
 };
 
+const RESULT_CLOSE = <span className="-mr-2 flex w-8 shrink-0 justify-center"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>;
+
+/** The lines one event shows: one that names them all where several targets have nothing of their own (Bless), else one each. */
+const linesOf = (entry: ReturnType<typeof eventEntry>) => {
+  const together = entry.rows.length > 1 && entry.rows.every((r) => !r.result && !r.middle);
+  return { together, rows: together ? entry.rows.slice(0, 1) : entry.rows };
+};
+
 const COLUMN = 'flex w-18 shrink-0 flex-col items-center justify-center gap-2 self-stretch border-l border-hairline pl-3';
 const TONES = { success: 'text-success-ink', danger: 'text-danger-ink', critical: 'text-warning-ink', plain: 'text-ink', muted: 'text-ink-muted' } as const;
 
+/** Every name, or how many there are where two lines do not hold them all. */
+function Names({ names, count }: { names: string; count: number }) {
+  const all = useRef<HTMLSpanElement>(null);
+  const [fits, setFits] = useState(true);
+  useLayoutEffect(() => {
+    const el = all.current!;
+    const measure = () => setFits(el.scrollHeight <= el.clientHeight);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [names]);
+  // Kept in place with no height while it does not fit, so a wider sheet is measured again.
+  return (
+    <span className="block">
+      <span ref={all} className={fits ? 'line-clamp-2' : 'invisible line-clamp-2 h-0'}>{names}</span>
+      {!fits && `${count} targets`}
+    </span>
+  );
+}
+
 /** The sketch's `.lg`: who was attacked with what, the die with its total, and what was taken or is still to come. */
-const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent; viewer: LogViewer }> = ({ props, core, result, event, viewer }) => {
+const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent; viewer: LogViewer; closes: boolean }> = ({ props, core, result, event, viewer, closes }) => {
   // The words, the ring and the figures are the log's own reading of the event.
   const entry = eventEntry(event.id, event, [], viewer);
-  const row = entry.rows[0] ?? entry.head;
+  const { together, rows } = linesOf(entry);
+  const names = entry.rows.map((r) => r.name.text + (r.name.hidden ? ' (hidden)' : '')).join(', ');
   const waits = event.stage === 'awaitingReaction' || (event.stage === 'rolled' && !event.awaitsDamage);
   const forDm = !viewer.isGm && !!event.damage && event.stage === 'resolved';
-  if (!row) return null;
-  const word = row.result?.kind === 'word' ? row.result : null;
-  const figure = row.result?.kind === 'figure' ? row.result : null;
-  const own = row.middle?.caption;
-  // A critical hit and a natural 1 say so; else the outcome stands under the die.
-  const caption = own && (own.tone === 'critical' || own.tone === 'danger') ? own
-    : word ? { text: word.word, tone: word.tone } : figure ? { text: 'Hit', tone: 'success' as const } : null;
-  const die = row.middle?.show?.kind === 'die' ? row.middle.show : null;
+  if (!rows.length) return null;
   return (
     <>
-      <div className="flex items-center gap-2 sm:gap-3">
-        <LogRing ring={row.ring} name={row.name.text} />
-        <div className="flex min-w-0 flex-1 flex-col gap-3">
-          <p className={`text-base font-semibold text-ink [overflow-wrap:anywhere] ${CAPS}`}><Name name={row.name} /></p>
-          <p className="flex items-center gap-1.5 text-sm text-ink-muted">
-            <span aria-hidden="true" className="flex size-3.5 shrink-0 items-center justify-center [&>*]:size-3.5">{result.source.symbol}</span>
-            <span className={CAPS}>{result.source.name}</span>
-          </p>
-        </div>
-        <div className={COLUMN}>
-          {die && (
-            <span className="flex min-h-9 items-center gap-1.5 text-xl font-bold text-ink lining-nums">
-              <RolledDie faces={die.die.faces} value={die.die.value} state={die.die.state} size={36} />
-              {die.figure !== null && <span className={CAPS}>{die.figure}</span>}
-            </span>
-          )}
-          {caption && (
-            <span className="relative flex">
-              {row.middle?.mode && <span className="absolute top-1/2 right-full mr-1.5 flex -translate-y-1/2"><ModeArrow mode={row.middle.mode} /></span>}
-              <span className={`text-sm font-semibold ${CAPS} ${TONES[caption.tone]}`}>{caption.text}</span>
-            </span>
-          )}
-        </div>
-        {figure ? (
-          <div className={COLUMN}>
-            <span className={`text-2xl font-bold lining-nums ${figure.applied ? 'text-ink' : 'text-ink-muted'} ${CAPS}`}>{figure.value}</span>
-            <span className="flex items-center gap-2 text-sm font-bold whitespace-nowrap text-ink-secondary">
-              {figure.types.map((t) => (
-                <span key={t.type} className="flex items-center gap-0.5">
-                  {figure.types.length > 1 && t.amount !== null && <span className={CAPS}>{t.amount}</span>}
-                  <DamageTypeIcon type={t.type} size={14} />
+      {rows.map((row) => {
+        const word = row.result?.kind === 'word' ? row.result : null;
+        const figure = row.result?.kind === 'figure' ? row.result : null;
+        const own = row.middle?.caption;
+        // A critical hit and a natural 1 say so; else the outcome stands under the die.
+        const caption = own && (own.tone === 'critical' || own.tone === 'danger') ? own
+          : word ? { text: word.word, tone: word.tone } : !figure ? null : event.against?.kind === 'ac' ? { text: 'Hit', tone: 'success' as const } : own?.tone === 'success' ? own : null;
+        const die = row.middle?.show?.kind === 'die' ? row.middle.show : null;
+        return (
+          <div key={row.key} className="flex items-center gap-2 sm:gap-3">
+            <LogRing ring={together ? entry.head!.ring : row.ring} name={together ? result.source.name : row.name.text} />
+            <div className="flex min-w-0 flex-1 flex-col gap-3">
+              <p className={`text-base font-semibold text-ink [overflow-wrap:anywhere] ${CAPS}`}>{together ? <Names names={names} count={entry.rows.length} /> : <Name name={row.name} />}</p>
+              <p className="flex items-center gap-1.5 text-sm text-ink-muted">
+                <span aria-hidden="true" className="flex size-3.5 shrink-0 items-center justify-center [&>*]:size-3.5">{result.source.symbol}</span>
+                <span className={CAPS}>{result.source.name}</span>
+              </p>
+            </div>
+            {(die || caption) && <div className={COLUMN}>
+              {die && (
+                <span className="flex min-h-9 items-center gap-1.5 text-xl font-bold text-ink lining-nums">
+                  <RolledDie faces={die.die.faces} value={die.die.value} state={die.die.state} size={36} />
+                  {die.figure !== null && <span className={CAPS}>{die.figure}</span>}
                 </span>
-              ))}
-            </span>
+              )}
+              {caption && (
+                <span className="relative flex">
+                  {row.middle?.mode && <span className="absolute top-1/2 right-full mr-1.5 flex -translate-y-1/2"><ModeArrow mode={row.middle.mode} /></span>}
+                  <span className={`text-sm font-semibold ${CAPS} ${TONES[caption.tone]}`}>{caption.text}</span>
+                </span>
+              )}
+            </div>}
+            {figure ? (
+              <div className={COLUMN}>
+                <span className={`text-2xl font-bold lining-nums ${figure.applied ? 'text-ink' : 'text-ink-muted'} ${CAPS}`}>{figure.value}</span>
+                <span className="flex items-center gap-2 text-sm font-bold whitespace-nowrap text-ink-secondary">
+                  {figure.types.map((t) => (
+                    <span key={t.type} className="flex items-center gap-0.5">
+                      {figure.types.length > 1 && t.amount !== null && <span className={CAPS}>{t.amount}</span>}
+                      <DamageTypeIcon type={t.type} size={14} />
+                    </span>
+                  ))}
+                </span>
+              </div>
+            ) : event.awaitsDamage || waits ? (
+              <div className={COLUMN}>
+                <span className="flex min-h-9 items-center text-ink-muted"><Hourglass aria-hidden="true" className="size-6" strokeWidth={1.6} /></span>
+                <span className={`text-sm text-ink-muted ${CAPS}`}>Damage</span>
+              </div>
+            ) : null}
+            {closes && RESULT_CLOSE}
           </div>
-        ) : event.awaitsDamage || waits ? (
-          <div className={COLUMN}>
-            <span className="flex min-h-9 items-center text-ink-muted"><Hourglass aria-hidden="true" className="size-6" strokeWidth={1.6} /></span>
-            <span className={`text-sm text-ink-muted ${CAPS}`}>Damage</span>
-          </div>
-        ) : null}
-        <span className="-mr-2 flex w-8 shrink-0 justify-center"><IconButton icon={X} label="Close" size="hit" ghost className="[&>svg]:size-5" onClick={closeTargetResult} /></span>
-      </div>
+        );
+      })}
       {(waits || forDm) && <p className={QUIET}>{waits ? 'Waiting for the result.' : 'Waits for the DM.'}</p>}
-      {event.awaitsDamage && <HitQuestion props={props} core={core} event={event} ask={result.source.ask} who={row.name.text} />}
+      {event.awaitsDamage && <HitQuestion props={props} core={core} event={event} ask={result.source.ask} who={entry.rows[0].name.text} />}
     </>
   );
 };
@@ -294,7 +337,7 @@ const oneOf = (types: readonly string[]) => types.map((t) => (t === 'undead' || 
 /** After a hit that something is decided at: the slot first, then the kind of creature where the server does not say it. */
 const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: string }> = ({ props, core, event, ask: kept, who }) => {
   // As the sheet stands now: a hit may wait while slots go elsewhere, and after a reload nothing is kept of the press.
-  const now = core && menuRiders(core.data).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
+  const now = core && menuRiders(core.data, core.mods.applied).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
   // With no slot to take, a smite that is on (its slot taken off by hand, or spent with real dice) asks its kind alone and spends nothing.
   const settled = !!kept?.picked?.spend && !!core?.data.riderUses?.some((u) => u.id === kept.picked!.id);
   const noSlot = !!now && (settled || !now.slotLevels.length);

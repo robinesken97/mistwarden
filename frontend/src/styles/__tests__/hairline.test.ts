@@ -42,7 +42,6 @@ const CSS_LINE = /(?:border[\w-]*|background)\s*:[^;{}]*rgb\(var\(--rgb-ink\)\s*
 /** Lines that are not separators, each with why; an entry that no longer matches fails too. */
 const EXCEPTIONS: Record<string, [number, string]> = {
   '/src/components/campaign/DesktopTable.tsx': [2, "the floating frame's own lines (rail groups, top card): ink 20 %, decided with the frame sketches"],
-  '/src/components/campaign/combat/EventLog.tsx': [3, 'the thread that joins a log entry to what it caused: a connector, stronger than a row line'],
 };
 
 describe('one hairline', () => {

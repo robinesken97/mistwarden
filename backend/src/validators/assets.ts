@@ -80,6 +80,7 @@ export const UploadMetadataSchema = z.object({
     .max(MAX_ASSET_DESCRIPTION_LENGTH, `The asset description must be ${MAX_ASSET_DESCRIPTION_LENGTH} characters or fewer`)
     .optional(),
   tags: tagList.optional(),
+  hidden: z.enum(['true', 'false'], { error: 'hidden must be true or false' }).optional(),
 });
 
 export interface UploadMetadata {
@@ -87,9 +88,11 @@ export interface UploadMetadata {
   name: string;
   description: string | null;
   tags: string[];
+  /** A campaign's document only its DM sees from the first moment on. */
+  hidden: boolean;
 }
 
-/** Read an upload's name, description and tags from its form fields. */
+/** Read an upload's name, description, tags and whether it starts hidden from its form fields. */
 export function parseUploadMetadata(body: unknown): { ok: true; value: UploadMetadata } | { ok: false; message: string } {
   const parsed = UploadMetadataSchema.safeParse(body ?? {});
   if (!parsed.success) {
@@ -101,6 +104,7 @@ export function parseUploadMetadata(body: unknown): { ok: true; value: UploadMet
       name: parsed.data.name ?? '',
       description: parsed.data.description || null,
       tags: parsed.data.tags ?? [],
+      hidden: parsed.data.hidden === 'true',
     },
   };
 }

@@ -5,6 +5,7 @@
  * move saved through useSheetActions' saveSheet. Without `live` the sheet is
  * read-only, as for a player reading another's sheet.
  */
+import type { HeldSpell } from '@/types/economy';
 import type { FifthEditionCharacterData, FifthEditionConcentration, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type RiderSpend, type RowSeen, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { ReactElement } from 'react';
@@ -18,6 +19,8 @@ import type { WeaponMark } from '@/utils/rules/effects/model';
 
 export interface CastRequest {
   name: string;
+  /** The library's row it is linked to: the sheet may name it otherwise. */
+  id?: string;
   /** The spell's own level; 0 for a cantrip. */
   spellLevel: number;
   /** The slot level it is cast at; null for a cantrip or a ritual cast as one. */
@@ -27,6 +30,8 @@ export interface CastRequest {
   ritual: boolean;
   /** Whether the slot is spent: auto always, suggest when the player said yes, manual never. */
   spend: boolean;
+  /** The player goes on without a material that is missing, or with a save still owed. */
+  agreed?: boolean;
   /** Damage rolled with the cast (a higher slot's dice), as a roll of the table's; its total goes into the log line. */
   damage?: { expression: string; purpose: string; damageParts?: DamageRollPart[] };
   /**
@@ -37,13 +42,15 @@ export interface CastRequest {
    */
   heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[]; healsOther?: boolean; /** Rolled by the server with the request (utils/combatCast.ts): the sheet neither rolls nor logs it. */ onServer?: boolean };
   /** A spell a feature gives without a slot (utils/innateSpells.ts): `spend` then spends the feature's use, not a slot. */
-  innate?: { key: string; source: string; /** The level the feature gives it at. */ level: number };
+  innate?: { key: string; source: string; /** The level the feature gives it at; absent where nothing knows the spell. */ level?: number };
   /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
   keepConcentration?: boolean;
   /** The player said no to the effect the cast would put on the caster (effectAsks). */
   noEffect?: boolean;
+  /** The server's event of this cast, where it was sent at targets: the caster's effect waits on it (a counter). */
+  castEventId?: string;
   /** Its casting time, for the turn's spell rules (utils/spellTurn.ts): action, bonus or reaction; null unknown. */
   cost?: 'action' | 'bonus' | 'reaction' | null;
   /** Metamagic added to the cast (rules/effects/castingOptions.ts): its sorcery points are spent with the slot, and the log line names it. */
@@ -52,8 +59,6 @@ export interface CastRequest {
   overchannel?: boolean;
   /** The spell and its library row, for the material components the campaign asks for (rules/effects/castMaterials.ts): a consumed one is taken with the cast. */
   material?: { spell: MaterialSpell; row?: MaterialRow | null };
-  /** The server resolves the cast (utils/combatCast.ts): the sheet puts no effect of it in force. */
-  onServer?: boolean;
 }
 
 /** The result of a healing item, before it is added to the hit points. */
@@ -100,6 +105,14 @@ export interface SheetLive {
   markSlot: (pool: SlotPool, use: boolean) => void;
   /** Resolves with false where the sheet did not take it (no slot left, not saved): nothing is spent then. */
   cast: (request: CastRequest) => void | Promise<unknown>;
+  /** A spell let go by its reaction (Ready): its next cast takes no slot, no material and nothing of the turn. */
+  letGo?: HeldSpell;
+  /** In a fight that counts them: begins a casting time of a minute or more; false where the server refused. Absent: such a spell is cast at once. */
+  castLong?: (spell: { id?: string; name: string; slotLevel: number | null; ritual: boolean }) => Promise<boolean>;
+  /** Such a spell may be cast at once all the same (Standard actions on Suggest, and the DM). `ownTurn`: a casting can begin now. */
+  castAnyway?: { ownTurn: boolean };
+  /** The long casting that has had all its turns: that spell is cast like any other now. */
+  castingDone?: HeldSpell & { dm?: true };
   /** A spell added or removed (utils/sheetSpells): saved on the sheet as stored now. */
   changeSpells?: (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => void;
   /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
@@ -112,7 +125,7 @@ export interface SheetLive {
   /** What a damage roll uses of feature riders (Sneak Attack's turn, Divine Smite's slot), saved before a roll that spends; false where refused. */
   recordRiders?: (uses: readonly RiderSpend[]) => Promise<boolean>;
   /** A rider used this turn (null: outside a fight) is free again. */
-  resetRider?: (name: string, turn: string | null) => void;
+  resetRider?: (name: string, turn: string | null) => void | Promise<boolean>;
   /** Takes one use back and gives its slot back (real dice: switched off again in the same turn). */
   takeBackRider?: (id: string, pool?: SlotPool) => void;
   /** Real dice only: a feature that heals its user with dice (Second Wind). Asks the total, then spends the use and heals. */
@@ -187,6 +200,8 @@ export interface SheetLive {
   removeItem?: (index: number, name: string, seen?: RowSeen) => Promise<boolean>;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
+  /** The campaign's movement rule counts feet: standing up from Prone costs them (utils/movementCost.ts movementRule). */
+  movementCounted?: boolean;
   changeExhaustion: (delta: number) => void;
   /** The GM awards XP. */
   awardXp?: (amount: number) => void;

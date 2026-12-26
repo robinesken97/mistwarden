@@ -30,10 +30,11 @@ export const TARGET_DIM_ALPHA = 0.35;
 export function targetLook(choice: TargetChoice | null, picked: readonly string[], drawn: readonly Token[], actor: Token | undefined, map: Omit<ContextMap, 'tokens'>): TargetLook | null {
   if (!choice || choice.need.kind === 'area') return null;
   const reach = choice.reachFt && (choice.reachFt.far ?? choice.reachFt.near);
+  const from = choice.reachFrom ?? (actor ? [actor] : []);
   const judged = drawn
     .filter((t) => choice.self || t.id !== choice.actorTokenId)
     .map((t) => {
-      const feet = actor ? tokenDistanceFt(actor, t, { ...map, tokens: drawn }) : 0;
+      const feet = from.length ? Math.min(...from.map((f) => tokenDistanceFt(f, t, { ...map, tokens: drawn }))) : 0;
       return { id: t.id, feet, out: reach !== null && feet > reach };
     })
     .sort((a, b) => Number(a.out) - Number(b.out) || a.feet - b.feet);

@@ -18,10 +18,10 @@ import { distantRange } from '@/utils/rules/effects/castingOptions';
 import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
 import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
+import { ABOUT_TARGET, areaFrameOf, attackSituation, autoCritReason, coverOnAttack, targetContext, targetReasons, tokenDistanceFt, withSituation, type AttackSurroundings, type ContextToken } from '@/utils/rules/targetContext';
 import { TABLE_RULE_DEFAULTS } from '@/utils/rules/tableRules';
 import { areaPath, areasAtTokens, pointInArea } from '@/utils/areaGeometry';
-import { tokenCentre } from '@/utils/tokenCentre';
+import { cellAt, tokenCentre } from '@/utils/tokenCentre';
 
 /** `far`: as far as it goes at all, with disadvantage past `near`. */
 export interface ReachFt { near: number; far?: number }
@@ -122,6 +122,22 @@ export function reachOfAll(table: Pick<RollTable, 'attacker' | 'map'>, reach: At
     .map((t) => [t.id, inReach(tokenDistanceFt(table.attacker, t, table.map), reach)]));
 }
 
+/**
+ * Where a lasting spell's own thing is on the map (Spiritual Weapon's): the creatures and areas drawn for this viewer that are
+ * named for it. Empty where the map has none.
+ * shortcut: an area counts as the square its anchor lies in, and two casters' weapons are not told apart (any one in reach
+ * counts); tie a marker to its caster once the cast places one.
+ */
+export function spellStandsAt({ map }: Pick<RollTable, 'map'>, areas: NonNullable<JudgeInput['around']>['areas'], spell: string): ContextToken[] {
+  const named = (text?: string | null) => !!text?.toLowerCase().includes(spell.toLowerCase());
+  const frame = areaFrameOf(map, TABLE_RULE_DEFAULTS);
+  return [
+    ...map.tokens.filter((t) => named(t.name)),
+    ...(frame ? areas.filter((a) => named(a.label)) : [])
+      .map((a, i) => ({ id: `area-${i}`, position: cellAt({ x: a.anchorX, y: a.anchorY }, frame!), size: { width: 1, height: 1 }, conditions: [] })),
+  ];
+}
+
 /** For a mover past the reach (`passed`): of the darkness and fog only what lies on the attacker is left, which still hides it. */
 function hidingAttacker({ areas, rules = TABLE_RULE_DEFAULTS }: NonNullable<JudgeInput['around']>, attacker: RollTable['attacker'], map: RollTable['map']) {
   const frame = areaFrameOf(map, rules);
@@ -150,12 +166,21 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
     kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
     extra: sheetRollReasons(own.sheet, { kind: 'attack' }, own.mods, told),
   });
-  const reasons = unique([...ctx.reasons, ...(sheet?.reasons ?? []), ...placed.reasons]);
+  const reasons = unique(withSituation([...ctx.reasons, ...(sheet?.reasons ?? [])], placed.reasons));
   const ruled = targetModeFor({ reasons }, automation);
   const auto = conditionsOnRollsMode(automation) === 'auto';
   const mode = picked ?? ruled.mode;
   const counted = (effect: RollModeReason['effect']) => ruled.reasons.some((r) => !r.conditional && r.effect === effect);
   const settled = picked !== undefined || (auto && mode === 'normal' && counted('adv') && counted('dis'));
+  // The attacker's own part of a mode the rules gave: its conditions, its sheet's features, water. The rest is this target's.
+  const aboutTarget = targetReasons({ conditions: ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against });
+  const sheetOwn = own && rollModeFor({
+    kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
+    extra: sheetRollReasons(own.sheet, { kind: 'attack' }, own.mods),
+  });
+  const itsOwn = [...ctx.reasons.filter((r) => !aboutTarget.some((t) => t.label === r.label && t.effect === r.effect)), ...(sheetOwn?.reasons ?? []), ...placed.reasons.filter((r) => !ABOUT_TARGET.has(r.label))];
+  const has = (effect: RollModeReason['effect']) => itsOwn.some((r) => !r.conditional && r.effect === effect);
+  const sendsOwn = auto && picked === undefined && (mode !== 'normal' || settled);
   const ignoresCover = reach?.ignore?.includes('cover') === true;
   const fails = auto ? reasons.filter((r) => r.effect === 'fail' && !r.conditional).map((r) => r.label) : [];
   return {
@@ -166,6 +191,7 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
     situation: {
       mode,
       ...(settled && { settled }),
+      ...(sendsOwn && { own: { ...(has('adv') && { adv: true as const }), ...(has('dis') && { dis: true as const }) } }),
       ...(auto && sheet?.modifier && { modifier: sheet.modifier }),
       ...(cover && { cover, ignoresCover }),
       ...(autoCritReason(ctx) && { autoCrit: true }),

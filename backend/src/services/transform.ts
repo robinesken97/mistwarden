@@ -44,6 +44,9 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
+import type { FormSight } from '../utils/visibilityRule';
+import { rescaleSenses } from '../utils/tokenSenses';
+import type { Token } from '../websocket/shared';
 import { withMapsLocked } from '../utils/mapTokens';
 import { parseChallengeRating, sheetClassLevel, sheetProficiencyBonus } from '../utils/rules/fifthEdition';
 import { SRD_FEATURES, mappingKeyParts, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
@@ -55,15 +58,15 @@ import {
   wildShapeUnlimited,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
-import { collectModifiers, replacedFeatures, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, replacedFeatures, type SourcedModifier, printedSenses } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
-import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
+import { heldEffectsOn, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { preferBookRows } from '../utils/preferBookRows';
 import { extractAssetId } from '../utils/asset-urls';
 import { canReadAsset, canReadAssetById } from './permissions';
-import { TokenSizeSchema } from '../validators/tokens';
+import { TokenSizeSchema, TokenSightRadiusSchema } from '../validators/tokens';
 import { broadcastMapData } from '../websocket/shared';
 import { emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
@@ -73,7 +76,9 @@ import { sheetOffEffects } from './effectFollow';
 // A cycle (bindingConditions.ts reaches this file), used at call time only.
 import { sheetOffAtZero } from './bindingConditions';
 import { sheetWithoutHiddenSaves } from '../utils/concentrationSaves';
-import { readFormHp } from '../utils/characterHp';
+import { formOf, withStoredForm } from './storedForm';
+
+export { formOf, withStoredForm };
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { endRows, resendEffects, type EndedRow } from './effects';
@@ -121,28 +126,11 @@ export interface FormMember { campaignId: string; userId: string; role: string |
 
 const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** The form on a sheet, or null. */
-export function formOf(sheet: unknown): StoredForm | null {
-  const form = rec(rec(sheet).hp).form;
-  // A form is one by its hit points, as the bars read it (utils/characterHp.ts readFormHp): a current and a positive maximum.
-  return readFormHp(form) ? (form as StoredForm) : null;
-}
-
 /** `sheet` without its form; its own hit points as they are. */
 export function withoutForm<T>(sheet: T): T {
   const s = rec(sheet);
   const { form: _gone, ...hp } = rec(s.hp);
   return { ...s, hp } as T;
-}
-
-/** `next`, a whole sheet saved, with the form `stored` holds, or none where it holds none: a form changes only through this service and the hit points. */
-export function withStoredForm<T>(stored: unknown, next: T): T {
-  const kept = formOf(stored);
-  const sent = rec(rec(next).hp);
-  if (!kept && sent.form === undefined) return next;
-  if (!rec(next).hp) return next;
-  const { form: _sent, ...hp } = sent;
-  return { ...rec(next), hp: kept ? { ...hp, form: kept } : hp } as T;
 }
 
 /** A form as answered (the start, `character.form.view`): without the copy of its creature, which the page has as `view`. */
@@ -215,6 +203,39 @@ export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { li
   return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends };
 }
 
+/** A form's senses as its tokens carry them (utils/visibilityRule.ts formSensed), in the map's squares. */
+function formSight(senses: unknown, feetPerSquare: number | null): FormSight {
+  const { darkvision, blindsight, truesight } = printedSenses(senses);
+  const squares = (feet: number) => Math.min(TokenSightRadiusSchema.maxValue ?? 200, feet / (feetPerSquare || 5));
+  return { darkvision: squares(darkvision), blindsight: squares(blindsight), truesight: squares(truesight) };
+}
+
+/**
+ * `tokens` as they are placed or copied onto a map: one of a character in a form carries the form's senses, any other none.
+ * Its own where it has them (a copy), else another token's of the character, so that what the GM set holds; else those of the
+ * creature the form kept, else of the library's. Where none of these is left (a creature too large to keep, then deleted)
+ * the token keeps its own senses: nothing says what the form's were.
+ */
+export async function withFormSight<T extends { characterId?: string | null; formSight?: FormSight }>(
+  db: Prisma.TransactionClient, campaignId: string, tokens: readonly T[], feetPerSquare: number | null,
+): Promise<T[]> {
+  const ids = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
+  const characters = ids.length ? await db.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, data: true } }) : [];
+  const inForm = characters.flatMap((c) => { const form = formOf(c.data); return form ? [{ id: c.id, form }] : []; });
+  const maps = inForm.length ? await db.map.findMany({ where: { campaignId }, select: { tokens: true, feetPerSquare: true } }) : [];
+  const senses = new Map<string, FormSight>();
+  for (const { id, form } of inForm) {
+    const held = maps.flatMap((m) => readTokens(m.tokens).flatMap((t) => (t.characterId === id && t.formSight ? [rescaleSenses({ formSight: t.formSight }, m.feetPerSquare, feetPerSquare).formSight] : [])))[0];
+    const block = held ? undefined : form.creature?.statBlock ?? (await db.creatureTemplate.findUnique({ where: { id: form.creatureId }, select: { statBlock: true } }))?.statBlock;
+    const sight = held ?? (block ? formSight(rec(block).senses, feetPerSquare) : undefined);
+    if (sight) senses.set(id, sight);
+  }
+  return tokens.map(({ formSight: had, ...t }) => {
+    const sight = t.characterId ? senses.get(t.characterId) && (had ?? senses.get(t.characterId)) : undefined;
+    return (sight ? { ...t, formSight: sight } : t) as T;
+  });
+}
+
 /** `sheet` with one use of the feature named `name` (as a mapping key holds it) spent, or why not. */
 function spendUse(sheet: unknown, name: string): Record<string, unknown> | string {
   const s = rec(sheet);
@@ -278,16 +299,19 @@ export async function formOptions(member: FormMember, characterId: string): Prom
   if (!found) return refuse(NO_FEATURE);
   const rule = featureRule(found.limits);
   const { hidden, prefers } = await campaignLibrary(member.campaignId);
-  // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types it allows.
-  const names = await prisma.creatureTemplate.findMany({ where: choosable(member, hidden), select: { id: true, name: true, source: true, campaignId: true, creatureType: true } });
+  // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types and the
+  // challenge it allows, by the columns alone. A row whose column is empty is judged by its block.
+  const tooHigh = (c: { challengeRating: string | null }): boolean => rule.maxCr !== null && (parseChallengeRating(c.challengeRating) ?? 0) > rule.maxCr;
+  const names = await prisma.creatureTemplate.findMany({ where: choosable(member, hidden), select: { id: true, name: true, source: true, campaignId: true, challengeRating: true, creatureType: true } });
   // The campaign's own creature stands for its name only where it can be taken itself: else the library's stays.
   const own = await prisma.creatureTemplate.findMany({
-    where: { AND: [choosable(member, hidden), { campaignId: member.campaignId }] },
+    where: { AND: [choosable(member, hidden), { campaignId: member.campaignId }, { id: { in: names.filter((c) => c.campaignId !== null && !tooHigh(c)).map((c) => c.id) } }] },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
   });
-  const unfit = new Set(own.filter((c) => formRefusal(c, rule) !== null).map((c) => c.id));
-  const ofType = preferBookRows(names.filter((c) => !unfit.has(c.id)), prefers).filter((c) =>
-    c.creatureType === null || !rule.types.length || rule.types.some((t) => c.creatureType!.toLowerCase().includes(t.toLowerCase())));
+  const fit = new Set(own.filter((c) => formRefusal(c, rule) === null).map((c) => c.id));
+  const ofType = preferBookRows(names.filter((c) => c.campaignId === null || fit.has(c.id)), prefers).filter((c) =>
+    (c.creatureType === null || !rule.types.length || rule.types.some((t) => c.creatureType!.toLowerCase().includes(t.toLowerCase())))
+    && !tooHigh(c));
   const creatures = await prisma.creatureTemplate.findMany({
     where: { id: { in: ofType.map((c) => c.id) } },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true },
@@ -310,13 +334,15 @@ const NOT_5E = 'Only a 5E character can take a creature\'s shape';
 const NO_FEATURE = 'The character has no feature that transforms';
 
 /** Why the character cannot use a feature now, or null: at 0 hit points, or by a condition that incapacitates (SRD 5.1: it can't take actions). */
-function cannotAct(sheet: unknown): string | null {
+function cannotAct(sheet: unknown, gm: boolean): string | null {
   const own = rec(rec(sheet).hp).current;
   if (typeof own === 'number' && own <= 0) return 'The character is at 0 hit points and can\'t take a form';
   if (diedOfExhaustion(rec(sheet).exhaustionLevel)) return 'The character is dead and can\'t take a form';
-  const held = conditionsOf(sheet);
-  const why = INCAPACITATING.find((c) => held.includes(c));
-  return why ? `The character is ${why} and can't take a form` : null;
+  const by = (held: readonly string[]) => INCAPACITATING.find((c) => held.includes(c));
+  const why = by(conditionsOf(gm ? sheet : sheetWithoutHiddenConditions(sheet)));
+  if (why) return `The character is ${why} and can't take a form`;
+  // A player is not told a condition only the DM sees.
+  return by(conditionsOf(sheet)) ? 'The character can\'t take a form now' : null;
 }
 
 const conditionsOf = (sheet: unknown): string[] => sheetConditions('FIFTH_EDITION', sheet).map((c) => c.toLowerCase());
@@ -378,7 +404,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     // Read again under the lock: a character that left meanwhile would take the form with it.
     if (!fresh || fresh.campaignId !== campaignId) return refuse('Character not found');
     if (formOf(fresh.data)) return refuse('The character is in a form already: revert first');
-    const unable = data.source.kind === 'feature' ? cannotAct(fresh.data) : null;
+    const unable = data.source.kind === 'feature' ? cannotAct(fresh.data, gm) : null;
     if (unable) return refuse(unable);
     let sheet: unknown = fresh.data;
     if (spends) {
@@ -389,14 +415,17 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     const looks: StoredForm['looks'] = [];
     const changed: string[] = [];
     for (const mapId of mapIds) {
-      const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
+      const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true } });
       if (!map) continue;
       let touched = false;
       const tokens = readTokens(map.tokens).map((t) => {
-        if (t.characterId !== character.id || looks.length >= 20) return t;
-        looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size });
+        if (t.characterId !== character.id) return t;
         touched = true;
-        return { ...t, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }) };
+        // Every token of the character senses as the form does; only the looks kept for its end are limited.
+        const sensed = { ...t, formSight: formSight(block.senses, map.feetPerSquare) };
+        if (looks.length >= 20) return sensed;
+        looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size });
+        return { ...sensed, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }) };
       });
       if (touched) {
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
@@ -592,15 +621,19 @@ export async function formEnded(
     }
     const back = new Map(form.looks.map((l) => [l.tokenId, l]));
     const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
-    const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => back.has(t.id))).map((m) => m.id);
+    // Its senses go from every token of the character, one placed or copied since the form began too.
+    const sensed = (t: Token) => t.characterId === characterId && t.formSight !== undefined;
+    const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => back.has(t.id) || sensed(t))).map((m) => m.id);
     const changed = mapIds.length ? await withMapsLocked(mapIds, async (tx) => {
       const out: string[] = [];
       for (const mapId of mapIds) {
         const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
         if (!map) continue;
         const tokens = readTokens(map.tokens).map((t) => {
+          const { formSight: _gone, ...own } = t;
+          const bare = sensed(t) ? own : t;
           const look = back.get(t.id);
-          return look ? { ...t, imageUrl: look.imageUrl, size: look.size } : t;
+          return look ? { ...bare, imageUrl: look.imageUrl, size: look.size } : bare;
         });
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
         out.push(mapId);

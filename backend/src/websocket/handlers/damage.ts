@@ -37,6 +37,7 @@ import { rollRowSave, tell, type HookRow } from '../../services/effectClock';
 // The same cycle.
 import { creatureAtZero, formEndedAtZero } from '../../services/creatureCombat';
 import { creatureHurt } from '../../services/creatureConcentration';
+import { stirred } from '../../services/idleTurn';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
 // A cycle (it deals damage through this file), used at call time only.
 import { onTraitDeath } from '../../services/monsterTraits';
@@ -50,6 +51,7 @@ import { getState as getCombatState } from '../initiativeState';
 import type { AuthenticatedFields } from '../auth';
 import type { ChangedOnly } from '../changedOnly';
 import { SHARE_DEALT, claimShare } from '../../services/areaZones';
+import { immersedAgainst } from '../../services/immersion';
 
 /** A hit's weapon from the Item Library, as `reader` may see it in the campaign: its damage type and traits. Null for an item not there for them. */
 export async function hitByItem(campaignId: string, reader: ItemReader, itemId: string): Promise<{ type: DamageType | null; traits: HitTraits; name: string } | null> {
@@ -165,7 +167,8 @@ export async function damageToken(
     const held = await heldEffectsOn(tx, campaignId, { tokenId });
     const form = formOfToken(token);
     const own = hit.sunlight && form?.nonmagicalImmune?.exceptSunlight ? [] : formDefenses(form);
-    const defended = defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...own], parts, traits, { attacker: hit.attacker, conditions: token.conditions });
+    const water = await immersedAgainst(tx, campaignId, { tokenId }, parts.map((p) => p.type));
+    const defended = defendedNpcHit(token.statBlock, [...held.map((h) => h.effect), ...own, ...water], parts, traits, { attacker: hit.attacker, conditions: token.conditions });
     // An object the DM gave a substance: its immunities and damage threshold, after the resistances. Why nothing came through is the DM's alone.
     const object = objectOf(token);
     const asObject = object ? objectHit(defended.parts, object.damageThreshold) : null;
@@ -204,6 +207,7 @@ export async function damageToken(
   if ('error' in written) return { error: written.error as string };
   if ('owes' in written) throw new Error('a hit was not written');
   const outcome: TokenDamageOutcome = { hp: written.hp, amount: written.amount, applied: acts, defense: written.defense };
+  if (written.amount > 0) stirred(campaignId, { tokenId });
   answer?.(outcome);
   await sendTokenDamaged(io, campaignId, { tokenId, mapId, amount: written.amount, applied: acts }, written.defense, written.secret);
   // The map on screen and the initiative order carry the token's hit points as each member may see them.
@@ -300,7 +304,11 @@ export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket):
       const parts = parsed.data.parts.map((p) => ({ amount: p.amount, type: p.type ?? item?.type ?? null }));
       release = shareId ? claimShare(campaignId, shareId) : undefined;
       if (release === null) return refuse(SHARE_DEALT);
-      const outcome = await damageToken(io, campaignId, { mapId, tokenId, parts, traits, attackerCharacterId }, (done) => { stored = true; ack?.({ ok: true, ...done }); });
+      const outcome = await damageToken(io, campaignId, { mapId, tokenId, parts, traits, attackerCharacterId }, (done) => {
+        stored = true;
+        if (attackerCharacterId) stirred(campaignId, { characterId: attackerCharacterId });
+        ack?.({ ok: true, ...done });
+      });
       if ('error' in outcome) { release?.(); return refuse(outcome.error); }
     } catch (error) {
       if (!stored) release?.();

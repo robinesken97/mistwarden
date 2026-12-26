@@ -28,7 +28,7 @@ import type { AttackRider } from '@/utils/rules/effects';
 import type { CombatArea, CombatCasting, CombatEffectRequest, CombatHealRequest, CombatRequest, CombatSaveRequest } from '@/utils/rules/effects/combatEvent';
 import type { SaveAttackArea } from '@/utils/rules/effects/model';
 import { spellEffectFor, spellKey, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
-import { noDamageOnCast } from '@/utils/spellDice';
+import { noDamageOnCast, rollsLater } from '@/utils/spellDice';
 import { spellRangeKind } from '@/utils/spells';
 import { isDown } from '@/utils/rules/targetContext';
 import { EARLIER_COUNTED, sending } from './keptIds';
@@ -219,6 +219,7 @@ export function spellPress(ctx: RequestContext, input: SpellPressInput, situatio
   // Twinned Spell pays for a second creature, so it takes both.
   const creatures: TargetNeed = twinned ? { kind: 'several', max: 2, min: 2 } : several > 1 ? { kind: 'several', max: several } : { kind: 'one' };
   if (spellRangeKind(linked.range) === 'self' && !area) return plain('The spell is the caster\'s own', true);
+  if (rolls && rollsLater(linked.name, linked.noCastDamage)) return plain('Its attack or save comes after the cast', true);
   if (!rolls) {
     if (i.heal !== undefined) {
       const { heal, healDown = heal } = i;
@@ -331,7 +332,7 @@ export interface PressSend {
   /** A spell: the sheet's cast, spent once on an ok answer (combatCast.ts). Never for a feature's save, whose use the server takes. */
   cast?: { spell: (targets: readonly string[]) => CastRequest; run: (request: CastRequest) => void | Promise<unknown>; /** Why the sheet could not pay for it, asked before anything is sent: the server takes a cast whatever the sheet has left. */ problem?: (request: CastRequest) => string | null };
   /** Once, after an ok answer: what goes with the attack as after today's roll (ammunition, Reckless, the effects in `spent`). */
-  after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[]) => void;
+  after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[], ki?: boolean) => void;
   /** Agreed to before the choice: the sheet asked about the material that is missing. */
   agreed?: boolean;
 }
@@ -375,7 +376,7 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
     }
     kept.answered({ taken: sent.ok });
     if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
-    after?.(built, sent.eventIds);
+    after?.(built, sent.eventIds, first?.ok ? first.ki : undefined);
     const said = [first?.ok && first.repeated && EARLIER_COUNTED, sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
     return { ok: true, eventIds: sent.eventIds, ...(said && { warning: `${said}.` }) };
   };

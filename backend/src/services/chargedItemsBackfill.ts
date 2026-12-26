@@ -9,8 +9,7 @@
  * or roll were set by hand keeps them, and a second run writes nothing.
  */
 
-import { prisma } from '../config/database';
-import { toJson } from '../utils/prisma-json';
+import { backfillSheets, type SheetBackfillCounts } from './sheetBackfill';
 import { chargedItemFields } from '../utils/rules/effects/chargedItems';
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -34,17 +33,4 @@ export function backfillSheetCharges(data: unknown): { data: unknown; changed: n
   return changed ? { data: { ...data, inventory }, changed } : { data, changed: 0 };
 }
 
-export interface ChargedBackfillCounts { characters: number; written: number; rows: number }
-
-export async function backfillChargedItems({ dryRun = false } = {}): Promise<ChargedBackfillCounts> {
-  const characters = await prisma.character.findMany({ where: { gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true } });
-  const counts: ChargedBackfillCounts = { characters: characters.length, written: 0, rows: 0 };
-  for (const character of characters) {
-    const { data, changed } = backfillSheetCharges(character.data);
-    if (!changed) continue;
-    counts.written++;
-    counts.rows += changed;
-    if (!dryRun) await prisma.character.update({ where: { id: character.id }, data: { data: toJson(data) } });
-  }
-  return counts;
-}
+export const backfillChargedItems = ({ dryRun = false } = {}): Promise<SheetBackfillCounts> => backfillSheets(backfillSheetCharges, dryRun);

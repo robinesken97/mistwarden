@@ -8,11 +8,15 @@ import AutomationHint from '@/components/ui/AutomationHint';
 import { Hint } from '@/components/ui/Block';
 import RuleText from '@/components/ui/RuleText';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { kiPool } from '@/utils/bonusMoves';
+import { hasFeature } from '@/utils/rules/effects/castingOptions';
 import { usePending } from '@/hooks/usePending';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { castTurnKey } from '@/utils/spellTurn';
-import { riderTurn } from '@/utils/sheetMechanics';
+import { FLURRY, riderTurn } from '@/utils/sheetMechanics';
+import { randomId } from '@/utils/uuid';
 import { sheetAttackModifiers, sheetRiders } from '@/utils/sheetAttacks';
 import { RECKLESS, recklessEffect, type AttackRider } from '@/utils/rules/effects';
 import { attackTargetOf } from '@/components/character-sheets/fifth-edition/components/AttacksList';
@@ -21,9 +25,9 @@ import SheetRow from '../SheetRow';
 import type { TabProps } from '../types';
 import { castableExtras } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { ArmorNoCasting, castBlockOf } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
-import { hasSpellcasting } from '@/utils/rules/fifthEdition';
+import { hasSpellcasting, sheetClassLevel } from '@/utils/rules/fifthEdition';
 import AttackBlock, { type Pick_, type RiderContext } from './fight/AttackBlock';
-import { attackGlyph, attackOrder } from './fight/model';
+import { attackGlyph, attackOrder, isUnarmed } from './fight/model';
 import { useSheetAttacks } from './fight/useSheetAttacks';
 
 const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
@@ -37,6 +41,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   const turnKey = riderTurn(combat, characterId);
   const othersTurn = turnKey !== null && castTurnKey(combat, characterId) === null;
   const socket = useOptionalWebSocket()?.socket;
+  const campaign = useOptionalCampaign();
   const aim = useWeaponAim(props, core, live?.recordRiders);
   const mods = sheetAttackModifiers(data, applied);
   // Why the last switch-on was refused (a full effect list), said on the row until the next try.
@@ -97,6 +102,35 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
     ...list.map((attack, index) => ({ attack, worked: undefined, key: `own-${index}-${attack.name}`, index: undefined as number | undefined, ringed: riders })),
     ...derived.map((attack) => ({ attack, worked: attack, key: `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`, index: attack.derivedFrom.inventoryIndex, ringed: attack.riders })),
   ], (row) => row.attack.name, list);
+  // Flurry of Blows (SRD 5.1): the unarmed strike twice as the bonus action, 1 ki for the two. Which strike is next: in a
+  // fight the server lists this turn's (every mode, so it holds after a reload and on a second device); where nothing is sent
+  // to it (no fight, real dice, damage by hand) the sheet's own marks say it.
+  const combatant = combat.active ? combat.combatants.find((c) => c.characterId === characterId) : undefined;
+  const byHand = (campaign?.campaign?.automation?.standardActions ?? 'suggest') === 'manual';
+  const marks = (data.riderUses ?? []).filter((u) => u.name === FLURRY && (u.turn ?? null) === turnKey).length;
+  const strikes = (combatant?.economy?.flurry?.length ?? 0) + marks;
+  const free = strikes % 2 === 1;
+  // Where nothing is sent (`aim` null) no server refuses a bonus action spent elsewhere, so the row does.
+  const used = !free && !byHand && (strikes > 0 || (!aim && !othersTurn && !!combatant?.economy?.bonus));
+  const pool = kiPool(data);
+  const fist = pool && !core.form && (sheetClassLevel(data, 'monk') >= 2 || hasFeature(data, FLURRY)) ? rows.findIndex((row) => isUnarmed(row.attack.name)) : -1;
+  const flurry = fist < 0 ? undefined : {
+    title: FLURRY, bonus: 'flurry' as const,
+    fact: used ? 'Used' : free ? 'Second strike' : `1 ki, ${pool!.remaining} left`,
+    refuse: othersTurn && campaign?.userRole !== 'GM' ? 'Not your turn.' : used ? 'Used.' : !free && pool!.remaining < 1 ? 'No ki left.' : undefined,
+    accepted: !live?.featurePools ? undefined : (ki?: boolean) => {
+      // `ki` undefined: the server counts nothing of it, so it is marked here, in a fight the bonus action too.
+      const saves: unknown[] = [];
+      if (ki === undefined) {
+        if (free && turnKey === null) saves.push(live.resetRider?.(FLURRY, null));
+        else saves.push(live.recordRiders?.([{ id: randomId(), name: FLURRY, ...(turnKey !== null && { turn: turnKey }) }]));
+        if (!free && combatant && !byHand) void socket?.setEconomy({ tokenId: combatant.tokenId, patch: { bonus: true } });
+      }
+      if (ki ?? !free) saves.push(live.featurePools!.shift(pool!.index, pool!.name, -1));
+      return Promise.all(saves);
+    },
+  };
+  const shown = flurry ? [...rows.slice(0, fist + 1), { ...rows[fist], key: 'flurry', variant: flurry, attack: { ...rows[fist].attack, properties: [...(rows[fist].attack.properties ?? []), 'bonus action'] } }, ...rows.slice(fist + 1)] : rows;
   // A form's actions that are no attack (Multiattack) say how its attacks are made, so they stand under them.
   const forms = core.formView?.printed.actions?.filter((a) => !core.formView!.attacks.some((x) => same(x.name, a.name))) ?? [];
   // Said in every mode; the rule's mark only where the rule turns them off.
@@ -107,19 +141,21 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
       {offersCast && core.castOutOfUse && <div id={formNote}>{core.castOutOfUse.note}</div>}
       {offersCast && castBlock && castBlock.id !== formNote && <ArmorNoCasting block={castBlock} />}
       {rows.length === 0 && forms.length === 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No attacks recorded.</p>}
-      {rows.map(({ attack, worked, key, index, ringed }) => {
+      {shown.map((row) => {
+        const { attack, worked, key, index, ringed } = row;
+        const variant = 'variant' in row ? row.variant : undefined;
         const pickKey = `${characterId}:${key}`;
         return (
-          <AttackBlock key={key} rowKey={`attack:${key}`} openRow={openRow} attack={attack} derived={worked}
+          <AttackBlock key={key} rowKey={`attack:${key}`} openRow={openRow} attack={attack} derived={worked} variant={variant}
             glyph={attackGlyph(attack.name, index, inventory, linked, attack.properties)}
-            crit={same(roll.critFor, attack.name)} kill={same(roll.killFor, attack.name)} hit={same(roll.hitFor?.name, attack.name) ? roll.hitFor : null}
-            riders={ringed} heldRiders={heldRiders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={data}
+            crit={same(roll.critFor, attack.name)} kill={same(roll.killFor, attack.name)} hit={!variant && same(roll.hitFor?.name, attack.name) ? roll.hitFor : null}
+            riders={ringed} heldRiders={heldRiders} riderContext={riderContext} mods={mods} applied={applied} reckless={reckless} sheet={data}
             hints={core.mods.leftOut({ kind: 'attack' })} live={live} turnKey={turnKey} othersTurn={othersTurn}
             targetType={target?.masked ? undefined : target?.creatureType}
             added={picks[pickKey] ?? []}
             setAdded={(next: Pick_[] | ((now: Pick_[]) => Pick_[])) => setPicks((all) => ({ ...all, [pickKey]: typeof next === 'function' ? next(all[pickKey] ?? []) : next }))}
             onRollAttack={props.onRoll && !props.realDice ? roll.rollAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined} realDice={props.realDice}
-            aim={worked?.spellAttack ? null : aim} against={against(ringed ?? [])} item={index === undefined ? undefined : linked[index] ?? undefined}
+            aim={aim} against={against(ringed ?? [])} item={index === undefined ? undefined : linked[index] ?? undefined}
             dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll} casting={casting} />
         );
       })}

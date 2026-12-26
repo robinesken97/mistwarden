@@ -47,7 +47,8 @@ import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
 import { clearState, getState, setState as putState } from '../initiativeState';
 import { forgetSentOrders, rollInitiative } from '../../services/initiative';
-import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
+import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
+import { clearOffers, offerReaction, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, pastCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { clearTurnings } from '../../services/turnUndead';
@@ -58,11 +59,12 @@ import { onReducedToZero } from '../../services/featureKill';
 import { zoneDamage } from '../../services/areaZones';
 import { emitTokensChanged } from '../../services/sheetHp';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { switchableStates } from '../../utils/rules/effects/evaluate';
 import { onTurnChange, rollRowSave } from '../../services/effectClock';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
 import * as shared from '../shared';
-import { emitCharacterUpdated, getSocketInstance } from '../utils';
+import { emitCharacterUpdated, getSocketInstance, gmLineFor } from '../utils';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 /** A fight put in place without a send: what each was sent before says nothing of it. */
@@ -439,6 +441,17 @@ async function reload(eventId: string): Promise<void> {
   for (const who of WHO) { sockets[who].emit('effects.request_state'); sockets[who].emit('reactions.request_state'); }
   await until(() => WHO.every((who) => copies(who) > before[who]), 'the reload on every socket');
   await barrier();
+}
+
+/**
+ * The GM sends the table its map; done once every socket is sent it. `map.change` has no answer and the server works on
+ * it beside the next request, so barrier()'s roll can be handled first and the map arrive in the next capture.
+ */
+async function sendMap(): Promise<void> {
+  const maps = (who: Who) => of(who, 'map.changed').length;
+  const before = Object.fromEntries(WHO.map((who) => [who, maps(who)])) as Record<Who, number>;
+  sockets.gm.emit('map.change', { mapId });
+  await until(() => WHO.every((who) => maps(who) > before[who]), 'the map on every socket');
 }
 
 /** The GM moves a visible creature; done once every socket is sent the move. */
@@ -1417,6 +1430,61 @@ describe('a condition of the scene, hidden and then shown', () => {
   });
 });
 
+/**
+ * A companion's hit points may carry `owed`, what a lowered maximum has no room for (utils/companionGrowth.ts). It is part of the
+ * hit points: who is not sent those is sent nothing of it, also once damage or healing keeps it (applyHitPointChange).
+ */
+describe('what a companion still owes of its hit points', () => {
+  const OWED = { mine: 1717, beast: 2929, open: 4141 };
+  const got = {} as Record<Who, string>;
+  let stored: Array<{ id: string; hp: unknown }> = [];
+  let before: { tokens: unknown; lightingEnabled: boolean; wallSegments: unknown };
+  let fight: ReturnType<typeof getState>;
+
+  beforeAll(async () => {
+    before = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lightingEnabled: true, wallSegments: true } });
+    fight = structuredClone(getState(campaignId));
+    const companion = (id: keyof typeof OWED, more: Record<string, unknown>) => ({
+      ...base, id, name: `Companion ${id}`, position: { x: 1, y: 3 }, type: 'npc', controlledBy: null, showHpBar: false,
+      hp: { current: 1, max: 4, temp: 0, owed: { at: 1, lost: OWED[id] } }, ...more,
+    });
+    const placed = [...tokens(), companion('mine', { controlledBy: ids.alice }), companion('beast', {}), companion('open', { showHpBar: true })];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(placed), lightingEnabled: false, wallSegments: toJson([]) } });
+    const entry = (tokenId: string) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type: 'npc' as const, disposition: null, characterId: null });
+    clearState(campaignId);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: Object.keys(OWED).map(entry) });
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const id of Object.keys(OWED)) expect((await agents.gm.put(`${url}/tokens/${id}`).send({ hpChange: { delta: 1 } })).status).toBe(200);
+    await barrier();
+    for (const who of WHO) sockets[who].emit('initiative.request_state');
+    await until(() => WHO.every((who) => of(who, 'initiative.state').length > 0), 'the initiative on every socket');
+    await barrier();
+    for (const who of WHO) got[who] = JSON.stringify([heard[who], (await agents[who].get(url).expect(200)).body]);
+    stored = (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens as typeof stored;
+  });
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before.tokens), lightingEnabled: before.lightingEnabled, wallSegments: toJson(before.wallSegments) } });
+  });
+
+  const owedIn = (text: string) => Object.entries(OWED).filter(([, lost]) => text.includes(`"lost":${lost}`)).map(([id]) => id);
+
+  it('stays on the token through the change', () => {
+    for (const [id, lost] of Object.entries(OWED)) expect(stored.find((t) => t.id === id)?.hp).toEqual({ current: 2, max: 4, temp: 0, owed: { at: 1, lost } });
+  });
+
+  it.each([['gm', ['mine', 'beast', 'open']], ['alice', ['mine', 'open']], ['bob', ['open']], ['carl', ['open']], ['spec', ['open']]] as const)('%s is sent it for %s alone, whose hit points they are sent', (who, expected) => {
+    expect(owedIn(got[who])).toEqual(expected);
+  });
+});
+
 /** Saves of a scene's conditions that come due as time passes (services/sceneSaves.ts): the DM's line alone, of a shown one too. */
 describe('saves of the scene that come due', () => {
   const save = { ability: 'con', dc: 27, everyMinutes: 60 };
@@ -1593,6 +1661,38 @@ describe('a character in a form: its page, and who may revert it', () => {
     for (const w of WHO) stretch[w] = [...heard[w]];
     const all = JSON.stringify(stretch[who]);
     for (const text of [NPC_FORM, NPC_FORM_TRAIT, `"ac":${NPC_FORM_AC}`, npcId, NPC_NAME]) expect(all).not.toContain(text);
+  });
+});
+
+describe('the senses of a character\'s form, on its token', () => {
+  let beast: string;
+  const sent = (who: Who) => (of(who, 'map.changed') as Array<{ mapData: { tokens: Array<{ id: string; formSight?: unknown }> } }>)
+    .map((m) => m.mapData.tokens.find((t) => t.id === 'pc'));
+
+  beforeAll(async () => {
+    beast = (await prisma.creatureTemplate.create({ data: {
+      name: `Cave Bat ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1', creatureType: 'Medium beast', size: { width: 1, height: 1 },
+      statBlock: { ac: 12, hpMax: 20, speed: '30 ft.', senses: 'blindsight 60 ft.', abilities: { str: 10, dex: 12, con: 12, int: 2, wis: 12, cha: 4 }, actions: [] },
+    } })).id;
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'character.form.start', { characterId: wizardId, creatureId: beast, source: { kind: 'spell', name: 'Polymorph' } })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await barrier();
+  });
+
+  afterAll(async () => {
+    await ask('gm', 'character.form.revert', { characterId: wizardId });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+    await prisma.creatureTemplate.deleteMany({ where: { id: beast } });
+  });
+
+  it.each(['gm', 'alice'] as const)('are sent to %s', (who) => {
+    expect(sent(who).at(-1)?.formSight).toEqual({ darkvision: 0, blindsight: 12, truesight: 0 });
+  });
+
+  it.each(['bob', 'carl', 'spec'] as const)('are not sent to %s', (who) => {
+    expect(sent(who).at(-1)).toMatchObject({ id: 'pc' });
+    expect(JSON.stringify(heard[who])).not.toContain('formSight');
   });
 });
 
@@ -2065,6 +2165,44 @@ describe('a shown trap whose darts hit a creature the players see and a hidden o
     expect(JSON.parse(history)).toHaveLength(1);
     expect(found(history, RULES)).toEqual([]);
     expect(found(history, HIDDEN_FORMS)).toEqual([]);
+  });
+});
+
+/** A spell area's check to get free is against its save DC, which the table is told only with the target numbers. */
+describe('a player character held by a spell\'s area', () => {
+  const SAVE_DC = 29;
+  const got = (who: Who) => JSON.stringify(heard[who]);
+  let before: { playersSeeTargetNumbers: boolean; automation: unknown };
+  let areaId = '';
+  beforeAll(async () => {
+    before = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true, automation: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto' }, playersSeeTargetNumbers: false } });
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { x, y } = tokenCentre(tokens().find((t) => t.id === 'pc')!, FRAME);
+    const placed = await ask('gm', 'area:add', { mapId, area: { kind: 'area', shape: 'cube', sizeFt: 5, anchorX: x, anchorY: y, label: 'Entangle', saveAbility: 'str', saveDc: SAVE_DC, condition: 'restrained', conditionLasts: 'area', damageWhen: 'appear' } });
+    expect(placed).toMatchObject({ ok: true });
+    areaId = placed.id!;
+    await until(() => JSON.stringify(heard.alice.filter(([e]) => e === 'effects.state')).includes('"canEscape":true'), 'the roots on her');
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: before.playersSeeTargetNumbers, automation: toJson(before.automation) } });
+    await prisma.mapArea.deleteMany({ where: { id: areaId } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId, effect: { path: ['name'], equals: 'Entangle' } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells its DC to no player, and Alice alone that she may try to get free', async () => {
+    const effect = await prisma.activeEffect.findFirstOrThrow({ where: { campaignId, targetCharacterId: wizardId, effect: { path: ['name'], equals: 'Entangle' } } });
+    const answer = await ask('alice', 'effect.escape', { effectId: effect.id, tokenId: 'pc', requestId: `web-${runId}` });
+    expect(answer).toMatchObject({ ok: true, free: false });
+    expect(answer).not.toHaveProperty('dc');
+    await barrier();
+    expect(got('gm')).toContain(`"escape":{"dc":${SAVE_DC}`);
+    for (const who of MEMBERS) expect(got(who)).not.toMatch(new RegExp(`"(dc|saveDc|escapeDc)":${SAVE_DC}\\b|DC ${SAVE_DC}|"escape":`));
+    for (const who of MEMBERS.filter((m) => m !== 'alice')) expect(got(who)).not.toContain('"canEscape"');
   });
 });
 
@@ -2790,8 +2928,7 @@ describe('a spellcasting creature a player controls', () => {
       expect(await ask(who, 'token.creature.get', { mapId, tokenId: 'orc' })).toMatchObject({ ok: false });
       expect(await ask(who, 'token.creature.update', { mapId, tokenId: 'orc', slot: { level: 1, step: 1 } })).toMatchObject({ ok: false });
     }
-    sockets.gm.emit('map.change', { mapId });
-    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await sendMap();
     await barrier();
     for (const who of WHO) told[who] = JSON.stringify(heard[who]);
   });
@@ -2811,6 +2948,109 @@ describe('a spellcasting creature a player controls', () => {
     for (const text of [told[who], map]) {
       for (const sentinel of SENTINELS) expect({ sentinel, found: text.includes(sentinel) }).toEqual({ sentinel, found: false });
     }
+  });
+});
+
+/** The damage of a told cast stands with its combat event (services/dice.ts castOf): a hidden creature's two are both the GM's. */
+describe('the damage of a hidden creature\'s told cast', () => {
+  const SPELL = `Gloom Lance ${runId}`;
+  const linked = async (id: string) => (await prisma.diceRoll.findUniqueOrThrow({ where: { id }, select: { combatEventId: true } })).combatEventId;
+  const told = {} as Record<Who, string>;
+  const past = {} as Record<Who, string>;
+  let eventId = '';
+  let own: string | null = 'none';
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    eventId = (await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: [], spell: { name: SPELL } })).eventId!;
+    const damage = await ask('gm', 'dice.roll', { expression: '1d1', purpose: `${SPELL} damage`, kind: 'damage', sheetId: hiddenSheetId, tokenId: HIDDEN_TOKEN, mapId, castEventId: eventId });
+    expect(await linked(damage.id!)).toBe(eventId);
+    // A player who names the GM's cast for a roll of her own.
+    const tried = await ask('alice', 'dice.roll', { expression: '1d1', purpose: 'Claimed damage', kind: 'damage', sheetId: wizardId, castEventId: eventId });
+    own = await linked(tried.id!);
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+    for (const who of MEMBERS) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      past[who] = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    }
+  });
+
+  it('the GM is sent both as one, so their absence is meaningful', () => {
+    expect(told.gm).toContain(SPELL);
+    expect(told.gm).toContain(`"combatEventId":"${eventId}"`);
+    expect(own).toBeNull();
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of either, live or in the history', (who) => {
+    for (const text of [told[who], past[who]]) {
+      for (const sentinel of [SPELL, eventId, HIDDEN_NAME]) expect({ sentinel, found: text.includes(sentinel) }).toEqual({ sentinel, found: false });
+    }
+  });
+});
+
+/** A public roll names its cast only where everyone who is sent the roll was sent the cast: the history keeps a cast's rolls from who was not. */
+describe('the damage of a cast one player was not sent', () => {
+  const SPELL = `Ember Lance ${runId}`;
+  const told = {} as Record<Who, Array<[string, unknown]>>;
+  const past = {} as Record<Who, string>;
+  let eventId = '';
+  let rollId = '';
+  let linked: string | null = 'none';
+  let open: Array<string | null> = [];
+
+  beforeAll(async () => {
+    // Bob stands east of a wall, Alice's creature west of it.
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [9, 9] };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: {
+        tokens: toJson(tokens().map((t) => (at[t.id] ? { ...t, position: { x: at[t.id][0], y: at[t.id][1] } } : t))),
+        lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
+      },
+    });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    eventId = (await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: SPELL } })).eventId!;
+    rollId = (await ask('bob', 'dice.roll', { expression: '1d1', purpose: `${SPELL} damage`, kind: 'damage', sheetId: bobPcId, tokenId: 'bob', mapId, castEventId: eventId })).id!;
+    linked = (await prisma.diceRoll.findUniqueOrThrow({ where: { id: rollId }, select: { combatEventId: true } })).combatEventId;
+    await barrier();
+    for (const who of WHO) told[who] = [...heard[who]];
+    for (const who of MEMBERS) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      past[who] = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    }
+    // On an unlit map again (as the later blocks expect it), everybody is sent the next cast.
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]) } });
+    const seenByAll = (await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: SPELL } })).eventId!;
+    const second = (await ask('bob', 'dice.roll', { expression: '1d1', purpose: `${SPELL} damage`, kind: 'damage', sheetId: bobPcId, tokenId: 'bob', mapId, castEventId: seenByAll })).id!;
+    open = [(await prisma.diceRoll.findUniqueOrThrow({ where: { id: second }, select: { combatEventId: true } })).combatEventId, seenByAll];
+  });
+
+  // A later block's reload would send these casts again.
+  afterAll(async () => {
+    await prisma.combatEvent.deleteMany({ where: { id: { in: [eventId, open[1]!] } } });
+  });
+
+  it('a cast everybody was sent takes its roll', () => {
+    expect(open[0]).toBe(open[1]);
+  });
+
+  it('Alice is not sent the cast, so the check below is meaningful', () => {
+    expect(JSON.stringify(told.bob.filter(([e]) => e === 'combat.event'))).toContain(eventId);
+    expect(told.alice.filter(([e]) => e === 'combat.event')).toEqual([]);
+  });
+
+  it('the roll stands alone: no id of the cast live, and it is still there after a reload', () => {
+    expect(linked).toBeNull();
+    expect(JSON.stringify(told.alice)).not.toContain(eventId);
+    expect(JSON.stringify(told.alice)).toContain(rollId);
+    expect(past.alice).toContain(rollId);
+    expect(past.alice).not.toContain(eventId);
   });
 });
 
@@ -2851,8 +3091,7 @@ describe('a creature a player controls that concentrates, is hurt and lets go', 
     await until(() => of('gm', 'token.creature.state').length > 1, 'the save owed at the GM');
     expect(await change({ save: 'roll' })).toMatchObject({ ok: true });
     await until(() => of('gm', 'concentration.result').length > 0, 'the save at the GM');
-    sockets.gm.emit('map.change', { mapId });
-    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await sendMap();
     await barrier();
     for (const who of WHO) told[who] = JSON.stringify(heard[who]);
     for (const who of WHO) heard[who] = [];
@@ -2921,8 +3160,7 @@ describe('a creature with a lair a player controls', () => {
     for (const who of WHO) heard[who] = [];
     expect(JSON.stringify(await ask('gm', 'token.creature.get', { mapId, tokenId: 'orc' }))).toContain(LAIR);
     for (const who of MEMBERS) expect(await ask(who, 'token.creature.get', { mapId, tokenId: 'orc' })).toMatchObject({ ok: false });
-    sockets.gm.emit('map.change', { mapId });
-    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await sendMap();
     await barrier();
     for (const who of WHO) told[who] = JSON.stringify(heard[who]);
   });
@@ -3150,7 +3388,7 @@ describe('initiative rolled for a group with a hidden and an obscured member', (
 
   it.each(MEMBERS)('%s is sent the order and one row under the open wolf\'s name, the same as without the hidden one', async (who) => {
     const plain = (list: Array<[string, unknown]>) => JSON.stringify(list)
-      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'time');
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'time').replace(/barrier [0-9a-f]+/g, 'barrier');
     expect(scenes.with[who].map(([e]) => e)).toEqual(['dice.rolled', 'initiative.state']);
     expect(scenes.with[who][0][1]).toMatchObject({ characterName: KIND, purpose: `${KIND} Initiative`, result: 12, secret: false });
     expect(plain(scenes.with[who])).toBe(plain(scenes.without[who]));
@@ -3539,6 +3777,98 @@ describe('the turn taken back onto a hidden creature\'s, and a lair\'s stop lift
 });
 
 /**
+ * The table events of the DM and of a player the blocks above do not name, each made for the hidden creature by the DM, and
+ * tried by a member: a control given back, a readied trigger fired, equipment changed, a teleport, the areas cleared, the
+ * explored areas forgotten, a round skipped, a combatant removed and the order rearranged.
+ */
+describe('the other events of a fight, made for a hidden creature', () => {
+  const TRIGGER = `The gong sounds ${runId}`;
+  const HANDED = `Hollow Command ${runId}`;
+  const EVENTS = ['effect.giveBack', 'ready.fire', 'economy.equip', 'token.teleport', 'area:clear', 'exploration:reset', 'initiative.nextRound', 'initiative.reorder', 'initiative.remove'] as const;
+  const live = {} as Record<(typeof EVENTS)[number], Record<Who, Array<[string, unknown]>>>;
+  const effectIds: string[] = [];
+  let before: { tokens: Prisma.InputJsonValue; fight: ReturnType<typeof getState> };
+
+  beforeAll(async () => {
+    before = { tokens: (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Prisma.InputJsonValue, fight: getState(campaignId) };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    const entry = (tokenId: string, characterId: string | null = null, more: object = {}) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId, ...more });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: [
+      entry('pc', wizardId), entry(HIDDEN_TOKEN, hiddenSheetId, { economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: TRIGGER } } }), entry('bob', bobPcId), entry('orc'),
+    ] });
+    const { id } = await prisma.activeEffect.create({ data: {
+      campaignId, targetTokenId: HIDDEN_TOKEN, hidden: true, control: { controlledBy: null, returnsTo: null, endsOnDamage: false, held: true },
+      effect: toJson({ name: HANDED, source: { kind: 'spell', name: HANDED }, modifiers: [] }),
+    } });
+    effectIds.push(id);
+    const at = tokenCentre({ position: { x: 6, y: 3 }, size: { width: 1, height: 1 } }, FRAME);
+    await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: at.x, anchorY: at.y, label: TRIGGER_NAME, hiddenFromPlayers: true } });
+    const made = async (event: (typeof EVENTS)[number], payload: unknown, answered = true) => {
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      if (answered) expect(await ask('gm', event, payload)).toMatchObject({ ok: true });
+      else sockets.gm.emit(event, payload);
+      await barrier();
+      await backgroundWork.finished();
+      await barrier();
+      live[event] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
+    };
+    await made('effect.giveBack', { id });
+    await made('ready.fire', { tokenId: HIDDEN_TOKEN });
+    clearOffers();
+    await made('economy.equip', { tokenId: HIDDEN_TOKEN, change: 'shield' });
+    await made('token.teleport', { tokenId: HIDDEN_TOKEN, mapId, to: { x: 8, y: 8 }, spell: 'Misty Step', override: true });
+    await made('area:clear', { mapId });
+    await made('exploration:reset', { mapId }, false);
+    await made('initiative.nextRound', {});
+    await made('initiative.reorder', { orderedTokenIds: [HIDDEN_TOKEN, 'orc', 'bob', 'pc'] }, false);
+    await made('initiative.remove', { tokenId: HIDDEN_TOKEN }, false);
+  });
+  afterAll(async () => {
+    clearOffers();
+    await prisma.activeEffect.deleteMany({ where: { id: { in: effectIds } } });
+    setState(campaignId, before.fight);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: before.tokens } });
+  });
+
+  it('the DM is told of the creature by those that name it, so its absence below is meaningful', () => {
+    for (const event of ['ready.fire', 'token.teleport', 'initiative.nextRound', 'initiative.reorder'] as const) expect({ event, found: found(JSON.stringify(live[event].gm), { id: HIDDEN_FORMS['token id'] }) }).toEqual({ event, found: ['id'] });
+    expect(JSON.stringify(live['ready.fire'].gm)).toContain(TRIGGER);
+    expect(live['area:clear'].gm.map(([e]) => e)).toContain('areas:cleared');
+    expect(JSON.stringify(live['initiative.remove'].gm.filter(([e]) => e === 'initiative.state').at(-1))).not.toContain(HIDDEN_TOKEN);
+  });
+
+  it.each(MEMBERS)('%s is sent none of it: no name, id, trigger, effect or area', (who) => {
+    for (const event of EVENTS) {
+      const text = JSON.stringify(live[event][who]);
+      expect({ event, found: found(text, HIDDEN_FORMS) }).toEqual({ event, found: [] });
+      for (const word of [TRIGGER, HANDED, TRIGGER_NAME, 'reaction.offer', 'areas:cleared']) expect({ event, word, sent: text.includes(word) }).toEqual({ event, word, sent: false });
+    }
+    // Forgotten for everyone alike, whoever had explored what.
+    expect(live['exploration:reset'][who].filter(([e]) => e.startsWith('exploration'))).toEqual([['exploration:state', { mapId, userId: null, cells: [] }]]);
+  });
+
+  it('answers a member who names the hidden creature or effect as for one that is not there', async () => {
+    const nobody = `nobody-${runId}`;
+    const to = { x: 8, y: 8 };
+    for (const who of ['alice', 'spec'] as const) {
+      for (const [event, hidden, none] of [
+        ['effect.giveBack', { id: effectIds[0] }, { id: randomUUID() }],
+        ['economy.equip', { tokenId: HIDDEN_TOKEN, change: 'shield' }, { tokenId: nobody, change: 'shield' }],
+        ['token.teleport', { tokenId: HIDDEN_TOKEN, mapId, to, spell: 'Misty Step' }, { tokenId: nobody, mapId, to, spell: 'Misty Step' }],
+        ['ready.fire', { tokenId: HIDDEN_TOKEN }, { tokenId: nobody }],
+        ['initiative.nextRound', {}, {}],
+      ] as const) {
+        const [a, b] = [await ask(who, event, hidden), await ask(who, event, none)];
+        expect({ who, event, answer: a }).toEqual({ who, event, answer: b });
+        expect(a.ok).toBe(false);
+      }
+    }
+    expect(await ask('spec', 'area:clear', { mapId })).toMatchObject({ ok: false });
+  });
+});
+
+/**
  * The stretch the first one left out (2026-12-19): a lit map. Bob's token stands with the orc east of a wall, Alice's
  * west of it; Carl and the spectator have no token, so a lit map shows them none. A Flaming Sphere burns the orc as its turn ends
  * and is rammed into it, then the GM pushes the orc. Only Bob is sent the orc: its damage dice go to him and the GM (the saves are the
@@ -3693,7 +4023,7 @@ describe('a cloud of fog with two creatures in it', () => {
       refusals[`contest ${target}`] = await ask('alice', 'contest.start', { tokenId: 'pc', targetTokenId: target, mapId, kind: 'grapple' });
     }
     sockets.gm.emit('initiative.set', { tokenId: 'orc', mapId, value: 19 });
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await barrier();
     for (const who of WHO) { sockets[who].disconnect(); await join(who); await loadPage(who); }
     await barrier();
@@ -4421,6 +4751,73 @@ describe('healing, an effect and a cast only told, a hidden creature among them'
 });
 
 /**
+ * What a creature's page sends for a spell cast without a target (c7b2c5060), by one of which only the GM knows: Counterspell is
+ * on Alice's sheet and in range, and she is asked about a creature she is sent alone.
+ */
+describe('a hidden creature\'s spell told without a target, with Counterspell in range', () => {
+  const sent = {} as Record<'hidden' | 'told' | 'seen', Record<Who, Array<[string, unknown]>>>;
+  const castIds = {} as Record<keyof typeof sent, string>;
+  let before: { tokens: unknown; lightingEnabled: boolean; wallSegments: unknown; data: unknown; automation: unknown };
+  let fight: ReturnType<typeof getState>;
+  beforeAll(async () => {
+    before = {
+      ...(await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lightingEnabled: true, wallSegments: true } })),
+      data: (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data,
+      automation: (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).automation,
+    };
+    fight = structuredClone(getState(campaignId));
+    const counter = sheet('Aldra', {
+      classes: [{ name: 'Wizard', level: 9 }],
+      spellcasting: { ability: 'intelligence', slots: { 3: { total: 2, expended: 0 } }, spells: [{ name: 'Counterspell', level: 3, prepared: true, ritual: false, concentration: false }] },
+    });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(counter) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+    const cast = async (into: keyof typeof sent, visible: boolean, more: Record<string, unknown>) => {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, visible } : t))), lightingEnabled: false, wallSegments: toJson([]) } });
+      clearState(campaignId);
+      setState(campaignId, { active: true, round: 1, currentTokenId: HIDDEN_TOKEN, combatants: [entry(HIDDEN_TOKEN, 'npc'), entry('pc', 'player')] });
+      clearOffers();
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      const reply = await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: [], spell: { name: 'Fireball', slotLevel: 3 }, ...more });
+      expect(reply).toMatchObject({ ok: true });
+      castIds[into] = reply.eventId!;
+      await barrier();
+      sockets.alice.emit('reactions.request_state');
+      await barrier();
+      sent[into] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
+    };
+    // As the page sends it for a hidden creature, then told on purpose all the same, then the control: the creature in sight.
+    await cast('hidden', false, { secret: true });
+    await cast('told', false, { secret: false });
+    await cast('seen', true, { secret: false });
+  });
+  afterAll(async () => {
+    setState(campaignId, fight);
+    clearOffers();
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before.tokens), lightingEnabled: before.lightingEnabled, wallSegments: toJson(before.wallSegments) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before.data) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(before.automation) } });
+  });
+
+  const offers = (list: Array<[string, unknown]>) => list.filter(([event]) => event === 'reaction.offer');
+
+  it('asks Alice about the same creature once she is sent it, so the range and the slot are there', () => {
+    expect(offers(sent.seen.alice)).not.toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of the hidden cast, and nobody is asked about the one told', (who) => {
+    expect(offers(sent.hidden[who])).toEqual([]);
+    expect(offers(sent.told[who])).toEqual([]);
+    expect(found(JSON.stringify([sent.hidden[who], sent.told[who]]), HIDDEN_FORMS)).toEqual([]);
+    // Not the casts themselves either (the request above also resends older entries of the log).
+    expect(JSON.stringify(sent.hidden[who])).not.toContain(castIds.hidden);
+    expect(JSON.stringify(sent.told[who])).not.toContain(castIds.told);
+  });
+});
+
+/**
  * Hunter's Mark on Alice's wizard, its mark put by the GM on the creature no player is sent (services/effects.ts projectEffects):
  * Alice, who owns the caster, learns that a mark is set (`marked`), and nobody but the GM whose it is.
  */
@@ -4525,7 +4922,8 @@ describe('Countercharm by a hidden bard, and by a creature in sight', () => {
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     sheetBefore = (await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } })).data;
     await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...(sheetBefore as object), classes: [{ name: 'Bard', level: 6 }], level: 6, hp: { current: 20, maximum: 20, temporary: 0 }, conditions: [] }) } });
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    // On the party's side: a sheet alone puts it on none (effects/aura.ts sideOf).
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, disposition: 'friendly' } : t))) } });
     await listen(heardThen, async () => {
       expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect: performance })).toMatchObject({ ok: true });
       expect(await reached()).toBe(2);
@@ -4903,6 +5301,29 @@ describe('what an NPC\'s sheet rolls and says', () => {
       for (const id of made4.hidden) expect(text).not.toContain(id);
     }
   });
+
+  describe('the name that heads a sheet\'s line in the log', () => {
+    const live = (who: Who) => got[who].flatMap(([e, p]) => (e === 'chat.message' ? [(p as { sheetName?: string }).sheetName] : []));
+    const kept = async (who: Who) => (await stored(who)).flatMap((r) => ('content' in r ? [(r as { metadata?: unknown }).metadata] : []));
+
+    it('is the sheet\'s own to the GM, live and in the history', async () => {
+      expect(live('gm')).toEqual([NPC_NAME, HIDDEN_SHEET_NAME]);
+      expect(await kept('gm')).toEqual(expect.arrayContaining([{ sheetName: NPC_NAME }, { sheetName: HIDDEN_SHEET_NAME, secret: true }]));
+      // The hidden creature's line says it is for the GMs alone, so it stands in the log as secret as it is.
+      expect(got.gm.flatMap(([e, p]) => (e === 'chat.message' ? [(p as { secret?: boolean }).secret] : []))).toEqual([undefined, true]);
+    });
+
+    it.each(MEMBERS)('is to %s the name its line starts with, and nothing else is kept with it', async (who) => {
+      expect(live(who)).toEqual(['Warden']);
+      expect(got[who].filter(([e, p]) => e === 'chat.message' && 'secret' in (p as object))).toEqual([]);
+      expect(await kept(who)).toEqual([{ sheetName: 'Warden' }]);
+    });
+
+    it('is, to a member who was not told the line then, the name the open line has', () => {
+      const metadata = { gmContent: `${NPC_NAME} casts x`, gmName: NPC_NAME, told: { a: 'Warden casts x' }, toldNames: { a: 'Warden' }, sentTo: ['a'], sheetName: 'Unknown creature' };
+      expect(gmLineFor({ content: 'Unknown creature casts x', metadata }, false, 'b')).toEqual({ content: 'Unknown creature casts x', metadata: { sheetName: 'Unknown creature' } });
+    });
+  });
 });
 
 /**
@@ -5073,7 +5494,7 @@ describe('a death save and a concentration save rolled from a player\'s companio
   type Roll = { characterName: string | null; purpose: string | null; label: string | null; secret: boolean };
   const COMPANION = `Wickham ${runId}`;
   const down = () => toJson(sheet(COMPANION, { hp: { maximum: 300, current: 0, temporary: 0 }, concentration: { spell: 'Bless', pendingSaves: [{ dc: 17, damage: 34 }] } }));
-  const SAVES = [['deathSave.roll', 'Death Saving Throw'], ['concentration.roll', 'Constitution Save (Concentration)']] as const;
+  const SAVES = [['deathSave.roll', 'Death Saving Throw', {}], ['concentration.roll', 'Constitution Save (Concentration)', {}], ['deathSave.roll', 'Death Saving Throw (typed, natural 1)', { result: 1 }]] as const;
   const got = { bob: {} as Record<Who, Roll[]>, gm: {} as Record<Who, Roll[]> };
   const text = {} as Record<Who, string>;
   const rolls = (list: Array<[string, unknown]>) => list.filter(([e, p]) => e.startsWith('dice.rolled') && SAVES.some(([, purpose]) => (p as Roll).purpose === purpose)).map(([, p]) => p as Roll);
@@ -5088,9 +5509,9 @@ describe('a death save and a concentration save rolled from a player\'s companio
     for (const by of ['bob', 'gm'] as const) {
       await barrier();
       for (const who of WHO) heard[who] = [];
-      for (const [event, purpose] of SAVES) {
+      for (const [event, purpose, byHand] of SAVES) {
         await prisma.character.update({ where: { id: companionId }, data: { data: down() } });
-        sockets[by].emit(event, { characterId: companionId });
+        sockets[by].emit(event, { characterId: companionId, ...byHand });
         await until(() => rolls(heard.gm).some((r) => r.purpose === purpose), `${by}'s ${purpose}`);
       }
       await barrier();
@@ -5103,10 +5524,11 @@ describe('a death save and a concentration save rolled from a player\'s companio
     setState(campaignId, fight);
   });
 
-  it.each(['gm', 'bob'] as const)('its player\'s own: %s reads both rolls', (who) => {
+  it.each(['gm', 'bob'] as const)('its player\'s own: %s reads the rolls, the one typed too', (who) => {
     expect(got.bob[who]).toMatchObject([
       { characterName: COMPANION, label: 'Death Save', secret: true },
       { characterName: COMPANION, label: 'Concentration · DC 17', secret: true },
+      { characterName: COMPANION, label: 'Death Save', secret: true },
     ]);
   });
 
@@ -5116,7 +5538,7 @@ describe('a death save and a concentration save rolled from a player\'s companio
   });
 
   it.each(MEMBERS)('the GM\'s from that companion: %s is told neither roll', (who) => {
-    expect(got.gm.gm).toMatchObject([{ secret: true }, { label: 'Concentration · DC 17', secret: true }]);
+    expect(got.gm.gm).toMatchObject([{ secret: true }, { label: 'Concentration · DC 17', secret: true }, { label: 'Death Save', secret: true }]);
     expect(got.gm[who]).toEqual([]);
   });
 });
@@ -5297,8 +5719,7 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     await barrier();
     from = new Date();
     for (const who of WHO) heard[who] = [];
-    sockets.gm.emit('map.change', { mapId });
-    await until(() => WHO.every((who) => sentMaps(who).length > 0), 'the map on every socket');
+    await sendMap();
 
     // Effects on both and from both.
     const bless = { ...srdSpellEffect('Bless')!, name: 'Bless' };
@@ -5381,7 +5802,7 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
 
     // The Warden's bar off: its hit points are kept back.
     await place(false);
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await barrier();
     for (const who of WHO) heard[who] = [];
     await hurt(npcId, -20);
@@ -5392,7 +5813,7 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     // Everyone is sent the order anew, so that its copy can be read below.
     forgetSentOrders();
     for (const who of WHO) heard[who] = [];
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await hurt(wizardId, -(await now(wizardId)));
     setState(campaignId, { ...getState(campaignId), currentTokenId: 'pc' });
     await promptDeathSave(getSocketInstance(), campaignId);
@@ -5781,6 +6202,185 @@ describe('attacks counted on the turn of a hidden creature, a visible one and Al
   it.each(MEMBERS)('%s is sent the count of no creature but their own', (who) => {
     expect(told(who)).toEqual(who === 'alice' ? ['pc'] : []);
     expect(live[who].filter(([e]) => e === 'initiative.state').length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * Spells held until they go off (services/heldSpells.ts), of the hidden creature, a visible one and Alice's own wizard: what is
+ * readied or being cast, its trigger, and that it was lost are the DM's and the creature's player's; the rest see an action
+ * spent, of the hidden creature nothing at all.
+ */
+describe('spells readied and cast over turns by a hidden creature, a visible one and Alice\'s own', () => {
+  const SPELL = `Vesperal Ward ${runId}`;
+  const TRIGGER = `The bell tolls ${runId}`;
+  type Order = { combatants: Array<{ tokenId: string; economy: Record<string, unknown> }> };
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let before: ReturnType<typeof getState>;
+  let wizard: Prisma.JsonValue;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    wizard = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data;
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...(wizard as object), spellcasting: { ability: 'intelligence', slots: { 1: { total: 4, expended: 0 } }, spells: [{ name: SPELL, level: 1, castingTime: '1 action', concentration: false, ritual: false, prepared: true }] } }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'pc' ? wizardId : null, economy: undefined });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const [who, tokenId] of [['gm', HIDDEN_TOKEN], ['gm', 'orc'], ['alice', 'pc']] as const) {
+      setState(campaignId, { ...before, active: true, round: 6, currentTokenId: tokenId, combatants: ['pc', 'bob', 'orc', HIDDEN_TOKEN].map(place) });
+      expect(await ask(who, 'economy.use', { tokenId, action: 'ready', trigger: TRIGGER, spell: { name: SPELL, slotLevel: 1 }, endsConcentration: true })).toEqual(expect.objectContaining({ ok: true }));
+      await barrier();
+      if (who === 'gm') for (const m of MEMBERS) expect(found(JSON.stringify(heard[m]), HIDDEN_FORMS)).toEqual([]);
+    }
+    // Alice's is lost as her sheet stops concentrating.
+    const held = await prisma.character.findUniqueOrThrow({ where: { id: wizardId } });
+    const { concentration: _held, ...over } = held.data as Prisma.JsonObject;
+    await emitCharacterUpdated(campaignId, await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(over) } }), { characterId: wizardId });
+    await until(() => JSON.stringify(of('gm', 'effect.hook')).includes('is lost'), 'the readied spell is lost');
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard) } });
+  });
+
+  const told = (who: Who) => [...new Set(live[who].filter(([e]) => e === 'initiative.state')
+    .flatMap(([, p]) => (p as Order).combatants.filter((c) => 'readied' in c.economy || 'casting' in c.economy).map((c) => c.tokenId)))].sort();
+
+  it('tells the GM all three and the loss, so their absence below is meaningful', () => {
+    expect(told('gm')).toEqual([HIDDEN_TOKEN, 'orc', 'pc'].sort());
+    expect(JSON.stringify(live.gm)).toContain(`the readied ${SPELL} is lost`);
+  });
+
+  it.each(MEMBERS)('%s is sent the held spell of no creature but their own', (who) => {
+    expect(told(who)).toEqual(who === 'alice' ? ['pc'] : []);
+    const text = JSON.stringify(live[who].filter(([e]) => e !== 'character.updated'));
+    expect(text.includes(SPELL)).toBe(who === 'alice');
+    expect(text.includes(TRIGGER)).toBe(who === 'alice');
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    // The wizard's sheet, which every member reads, says to the others that it concentrates and not on what.
+    const concentrations = live[who].filter(([e]) => e === 'character.updated').flatMap(([, p]) => (p as { character?: { data?: { concentration?: { spell?: string } | null } } }).character?.data?.concentration?.spell ?? []);
+    expect([...new Set(concentrations)]).toEqual([who === 'alice' ? SPELL : 'A held spell']);
+  });
+});
+
+/**
+ * A member who goes in the middle of a fight (services/characterLeaving.ts, campaignMembers.ts): made a spectator, leaving, or
+ * removed. Dana's Doran holds the orc in a spell, and by one the DM hides the hidden creature; its card for that creature's
+ * attack is open, in the DM's words with its name. What the others and Dana are sent is the same with the hidden hold as without.
+ */
+describe.each(['is made a spectator', 'leaves', 'is removed'] as const)('a member with an open card and a held effect who %s', (way) => {
+  const HOLD = `Umbral Grip ${runId}`;
+  const SECRET_HOLD = `Unseen Grip ${runId}`;
+  type Heard = Array<[string, unknown]>;
+  interface Told { all: Record<Who, Heard>; dana: Heard; late: Heard; answers: Reply[] }
+  const told = {} as Record<'with' | 'without', Told>;
+  const people: string[] = [];
+  let before: { tokens: Prisma.InputJsonValue; fight: ReturnType<typeof getState> };
+
+  async function run(hiddenHold: boolean): Promise<Told> {
+    const user = await createTestUser({ email: email(`dana-${people.length}-${randomUUID().slice(0, 4)}`), displayName: 'Sweep dana' });
+    people.push(user.id);
+    const doran = (await prisma.character.create({ data: { userId: user.id, campaignId, name: 'Doran', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Doran')) } })).id;
+    await prisma.campaignMembership.create({ data: { userId: user.id, campaignId, role: 'PLAYER', characterIds: [doran] } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(),
+      { ...base, id: 'dana', name: 'Doran', position: { x: 5, y: 5 }, characterId: doran, controlledBy: user.id, type: 'player', hp: null }]) } });
+    const entry = (tokenId: string, characterId: string | null = null) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', combatants: [entry('orc'), entry('dana', doran), entry('bob', bobPcId), entry(HIDDEN_TOKEN)] });
+    const hold = (name: string, targetTokenId: string, hidden: boolean) => prisma.activeEffect.create({ data: {
+      campaignId, targetTokenId, hidden, sourceCharacterId: doran, concentrationOf: doran, effect: toJson({ name, source: { kind: 'spell', name }, modifiers: [{ kind: 'bonus', target: 'ac', amount: -1 }] }),
+    } });
+    const shown = await hold(HOLD, 'orc', false);
+    if (hiddenHold) await hold(SECRET_HOLD, HIDDEN_TOKEN, true);
+
+    const all: Heard = [];
+    const client = await server.connectClient(await server.loginAs(user.id));
+    client.onAny((event: string, payload: unknown) => { all.push([event, payload]); });
+    const joined = new Promise<void>((resolve) => { client.once('authenticated', () => resolve()); });
+    client.emit('authenticate', { campaignId });
+    await joined;
+    const card = await offerReaction(getSocketInstance(), campaignId, user.id, {
+      kind: 'opportunityAttack', reactorTokenId: 'dana', mapId, reactorName: 'Doran', triggerTokenId: null, triggerName: null, text: 'A creature leaves your reach.', mode: 'auto',
+    }, null, undefined, undefined, { triggerTokenId: HIDDEN_TOKEN, triggerName: HIDDEN_NAME, text: `${HIDDEN_NAME} leaves its reach.` });
+    await until(() => all.some(([e]) => e === 'reaction.offer'), 'Dana\'s card');
+    await barrier();
+    await until(() => all.some(([, p]) => /barrier/.test(JSON.stringify(p))), 'the barrier on Dana\'s socket');
+    const early = all.splice(0);
+    for (const who of WHO) heard[who] = [];
+
+    const gm = request.agent(app);
+    const own = request.agent(app);
+    const signIn = async (agent: typeof gm, address: string) => expect((await agent.post('/api/auth/login').send({ email: address, password: TEST_PASSWORD })).status).toBe(200);
+    if (way === 'leaves') {
+      await signIn(own, user.email);
+      expect((await own.post(`/api/campaigns/${campaignId}/leave`)).status).toBe(200);
+    } else {
+      await signIn(gm, email('gm'));
+      const member = `/api/campaigns/${campaignId}/members/${user.id}`;
+      expect((await (way === 'is removed' ? gm.delete(member) : gm.put(`${member}/role`).send({ role: 'SPECTATOR' }))).status).toBe(200);
+    }
+    await backgroundWork.finished();
+    await barrier();
+    // What Dana still tries: the card, the hold, the creature's turn. Her own answers come last on her socket.
+    const answers: Reply[] = [];
+    for (const [event, payload] of [
+      ['reaction.resolve', { id: card!.id, choice: 'use' }], ['effect.end', { id: shown.id }], ['economy.use', { tokenId: 'dana', action: 'dodge' }],
+    ] as const) answers.push((await client.timeout(10000).emitWithAck(event, payload)) as Reply);
+    const result: Told = { all: Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Heard>, dana: early, late: [...all], answers };
+    client.disconnect();
+    clearOffers();
+    await prisma.activeEffect.deleteMany({ where: { campaignId, sourceCharacterId: doran } });
+    await prisma.character.delete({ where: { id: doran } });
+    await prisma.campaignMembership.deleteMany({ where: { campaignId, userId: user.id } });
+    return result;
+  }
+
+  beforeAll(async () => {
+    before = { tokens: (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Prisma.InputJsonValue, fight: getState(campaignId) };
+    told.with = await run(true);
+    told.without = await run(false);
+  });
+  afterAll(async () => {
+    setState(campaignId, before.fight);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: before.tokens } });
+    await prisma.diceRoll.deleteMany({ where: { userId: { in: people } } });
+    await cleanupUsers(people);
+  });
+
+  const stays = way === 'is made a spectator';
+  const names = (list: Heard) => list.map(([e]) => e);
+  const holds = (list: Heard) => (list.filter(([e]) => e === 'effects.state').at(-1)?.[1] as { effects: Array<{ effect: { name: string } }> } | undefined)?.effects.map((e) => e.effect.name) ?? [];
+
+  it('the DM reads both holds, and the card as closed only where nobody plays the creature any more', () => {
+    expect(holds(told.with.all.gm)).toEqual(stays ? expect.arrayContaining([HOLD, SECRET_HOLD]) : expect.not.arrayContaining([HOLD, SECRET_HOLD]));
+    expect(names(told.with.all.gm).includes('reaction.resolved')).toBe(!stays);
+  });
+
+  it.each(MEMBERS)('%s learns that the shown hold ended or stands, and nothing of the hidden creature or the card', (who) => {
+    const sent = told.with.all[who];
+    expect(holds(sent).includes(HOLD)).toBe(stays);
+    const text = JSON.stringify(sent);
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    expect(text).not.toContain(SECRET_HOLD);
+    expect(names(sent).filter((e) => e.startsWith('reaction.') || e === 'effect.hook')).toEqual([]);
+    // As many sends, of the same kinds, as where the DM hides nothing.
+    expect(names(sent).sort()).toEqual(names(told.without.all[who]).sort());
+  });
+
+  it('Dana was offered the card without the creature\'s name, and is sent no more of the fight than a spectator, or nothing', () => {
+    const { dana, late, answers } = told.with;
+    expect(names(dana)).toContain('reaction.offer');
+    for (const list of [dana, late]) {
+      expect(found(JSON.stringify(list), HIDDEN_FORMS)).toEqual([]);
+      expect(JSON.stringify(list)).not.toContain(SECRET_HOLD);
+    }
+    expect(names(late).filter((e) => e.startsWith('reaction.'))).toEqual([]);
+    expect(answers.map((a) => a.ok)).toEqual([false, false, false]);
+    expect(answers).toEqual(told.without.answers);
+    if (stays) expect(names(late)).toContain('campaign.role.changed');
+    // Out of the campaign: the one word why, and what goes to her account wherever she is.
+    else expect(names(late).filter((e) => !['campaign.access.revoked', 'roster.updated'].includes(e))).toEqual([]);
   });
 });
 
@@ -6314,7 +6914,9 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
   const PARRY = `adds 7 to its AC against one melee attack that would hit it ${runId}`;
   const waited = {} as Record<Who, Array<[string, unknown]>>;
   const acted = {} as Record<Who, Array<[string, unknown]>>;
-  const made6 = { cast: '', guarded: '', countered: '', parried: '' };
+  const made6 = { cast: '', guarded: '', stood: '', countered: '', parried: '' };
+  /** What each was sent while the hidden creature's card on Alice's cast was open. */
+  const meanwhile = {} as Record<Who, Array<[string, unknown]>>;
   let from = new Date();
   const counter = (name: string) => sheet(name, {
     classes: [{ name: 'Wizard', level: 9 }],
@@ -6367,7 +6969,16 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
     expect(await ask('alice', 'reaction.resolve', { id: cardOf('alice', made6.cast)!.id, choice: 'use', slotLevel: 3 })).toMatchObject({ ok: true });
     expect(await ask('bob', 'reaction.resolve', { id: cardOf('bob', made6.guarded)!.id, choice: 'use' })).toMatchObject({ ok: true });
     await until(() => [made6.cast, made6.guarded].every((id) => ['resolved', 'applied'].includes(last('gm', id)?.stage ?? '')), 'both gone on');
-    const countered = await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: ALICE_SPELL, slotLevel: 3 } });
+    const casts = () => ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: ALICE_SPELL, slotLevel: 3 } });
+    const stood = await casts();
+    expect(stood).toMatchObject({ ok: true });
+    made6.stood = stood.eventId!;
+    await until(() => !!cardOf('gm', made6.stood), 'the hidden creature\'s first card');
+    await barrier();
+    for (const who of WHO) meanwhile[who] = [...heard[who]];
+    expect(await ask('gm', 'reaction.resolve', { id: cardOf('gm', made6.stood)!.id, choice: 'skip' })).toMatchObject({ ok: true });
+    await until(() => last('gm', made6.stood)?.stage === 'applied', 'the cast that stands');
+    const countered = await casts();
     expect(countered).toMatchObject({ ok: true });
     made6.countered = countered.eventId!;
     await until(() => !!cardOf('gm', made6.countered), 'the hidden creature\'s card');
@@ -6390,6 +7001,15 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
     expect(cardOf('gm', made6.cast)!.text).toBe(`Orc casts ${SPELL} (level 5) near Aldra.`);
     expect(last('gm', made6.countered)!.reactions).toMatchObject([{ name: 'Counterspell', by: { tokenId: HIDDEN_TOKEN }, cancels: true }]);
     expect(last('gm', made6.parried)!.targets[0].reactions).toMatchObject([{ name: 'Parry', hidden: true }]);
+  });
+
+  it.each(MEMBERS)('%s is told of Alice\'s cast at once and once, and nothing says that a hidden creature could counter it', (who) => {
+    const [told, ...more] = combatEvents(meanwhile[who], made6.stood);
+    expect(told).toMatchObject({ kind: 'cast', stage: 'applied' });
+    expect(told).not.toHaveProperty('reactions');
+    expect(JSON.stringify(told)).not.toMatch(/announced|dmWindow|awaiting/);
+    expect(more).toEqual([]);
+    expect(combatEvents(acted[who], made6.stood)).toEqual([told]);
   });
 
   it('while they wait: each card reaches its reactor\'s player alone, and no other member hears that anything waits', () => {
@@ -6427,6 +7047,104 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
       expect(found(text, AC_FORMS)).toEqual([]);
       expect(text).not.toMatch(/Parry|dmWindow|announced|attackKind/);
     }
+  });
+});
+
+/**
+ * The caster's own effect of a cast (`effect.apply` naming it), with the temporary hit points it gives: put on at once, so that
+ * Alice and the table are sent the same messages in the same order whether a hidden creature could counter the cast or not.
+ */
+describe('a caster\'s own effect while a hidden creature could counter the cast', () => {
+  const streams = {} as Record<'free' | 'counterable', Record<Who, string[]>>;
+  const answers: unknown[] = [];
+  /** A message without what differs from cast to cast: ids, times and this file's own barrier. */
+  const plain = (entry: unknown) => JSON.stringify(entry).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'time').replace(/barrier [0-9a-f]+/g, 'barrier');
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    const kept = (await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } })).data;
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME, {
+      classes: [{ name: 'Wizard', level: 9 }],
+      spellcasting: { ability: 'intelligence', slots: { 3: { total: 2, expended: 0 } }, spells: [{ name: 'Counterspell', level: 3, prepared: true, ritual: false, concentration: false }] },
+    })) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    const before = getState(campaignId);
+    const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      for (const way of ['free', 'counterable'] as const) {
+        await prisma.activeEffect.deleteMany({ where: { campaignId } });
+        await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+        clearOffers();
+        clearState(campaignId);
+        // Its reaction spent, the hidden creature can answer nothing.
+        setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: [entry('pc', 'player'), { ...entry(HIDDEN_TOKEN, 'npc'), ...(way === 'free' && { economy: { reaction: true } }) }] } as Parameters<typeof setState>[1]);
+        await barrier();
+        for (const who of WHO) heard[who] = [];
+        const cast = await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'False Life', slotLevel: 1 } });
+        expect(cast).toMatchObject({ ok: true });
+        await until(() => last('gm', cast.eventId!) !== undefined, 'the cast');
+        const answer = await ask('alice', 'effect.apply', { targets: [{ characterId: wizardId }], sourceCharacterId: wizardId, effect: spellEffectFor('False Life', [], 1), castEventId: cast.eventId });
+        answers.push(JSON.parse(plain(answer)));
+        await barrier();
+        const offered = (of('gm', 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === cast.eventId);
+        expect(!!offered).toBe(way === 'counterable');
+        if (offered) expect(await ask('gm', 'reaction.resolve', { id: offered.id, choice: 'skip' })).toMatchObject({ ok: true });
+        await until(() => last('gm', cast.eventId!)?.stage === 'applied', 'the cast that stands');
+        await barrier();
+        streams[way] = Object.fromEntries(WHO.map((who) => [who, heard[who].map(plain)])) as Record<Who, string[]>;
+      }
+    } finally { dice.mockRestore(); }
+    clearOffers();
+    clearState(campaignId);
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [id, data] of [[hiddenSheetId, kept], [wizardId, wizard()]] as const) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  });
+
+  it('answers the caster alike, and sends the effect and its hit points', () => {
+    expect(answers).toEqual([{ ok: true, applied: ['id'], pending: [] }, { ok: true, applied: ['id'], pending: [] }]);
+    expect(streams.free.alice.some((m) => m.startsWith('["effects.state"') && m.includes('False Life'))).toBe(true);
+    expect(streams.free.alice.some((m) => m.startsWith('["character.hp.updated"'))).toBe(true);
+  });
+
+  it.each(MEMBERS)('%s is sent the same messages in the same order', (who) => {
+    expect(streams.counterable[who]).toEqual(streams.free[who]);
+    for (const text of streams.counterable[who]) expect(found(text, HIDDEN_FORMS)).toEqual([]);
+  });
+});
+
+/**
+ * What a told cast says of itself (`said`, the ritual): Alice's to the table as her chat line said it, a hidden creature's to the
+ * GM alone, though its target sees something cast on them.
+ */
+describe('what a told cast says of itself', () => {
+  const RELIC = `Relic ${runId}`;
+  const SAID = { from: RELIC, options: ['Overchannel'] };
+  const events = { alice: '', hidden: '' };
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const [alice, hidden] = [
+      await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'Knock', slotLevel: 2 }, said: SAID }),
+      await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: ['orc'], secret: false, spell: { name: 'Bane', slotLevel: 1 }, said: SAID }),
+    ];
+    expect([alice, hidden]).toEqual([expect.objectContaining({ ok: true }), expect.objectContaining({ ok: true })]);
+    Object.assign(events, { alice: alice.eventId, hidden: hidden.eventId });
+    await barrier();
+  });
+
+  it('is told of Alice\'s cast to everybody, of the hidden creature\'s to the GM', () => {
+    for (const who of WHO) expect(last(who, events.alice)).toMatchObject({ spell: { name: 'Knock', from: RELIC }, options: ['Overchannel'] });
+    expect(last('gm', events.hidden)).toMatchObject({ spell: { name: 'Bane', from: RELIC }, options: ['Overchannel'] });
+  });
+
+  it.each(MEMBERS)('%s reads nothing of what the hidden creature cast from', (who) => {
+    const told = last(who, events.hidden);
+    expect(told).toMatchObject({ actor: { masked: true } });
+    expect(JSON.stringify(told)).not.toMatch(new RegExp(`${RELIC}|Bane|Overchannel`));
   });
 });
 
@@ -7170,6 +7888,352 @@ describe('a feature picked from after a hit, one of a hidden creature, its perce
 });
 
 /**
+ * Class features from 11th level on, of a creature the players are not sent: it hurls Bob through hell, the orc brings it to 0
+ * hit points in its rage (Relentless Rage's save) and it may strike back (Retaliation). And the orc, a fiend here, attacks Bob,
+ * whose Purity of Spirit hinders it: why is the GM's to read, as its type is.
+ */
+describe('high class features of a hidden creature, and a disadvantage for a creature type', () => {
+  const FEATURE_FORMS: Forms = { hurl: /hurl|returns to the space/i, rage: /relentless|zeroHpSave|\brage\b/i, retaliation: /retaliation/i, ward: /purity|its type|fiend|byTraits/i };
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const made = { hurl: '', blow: '', warded: '' };
+  const kept: Array<[string, object]> = [];
+  let before: ReturnType<typeof getState>;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const change: Record<string, object> = { bob: { position: { x: 5, y: 4 } }, [HIDDEN_TOKEN]: { position: { x: 4, y: 4 } }, orc: { position: { x: 4, y: 5 }, statBlock: { ...block, creatureType: 'Medium fiend (demon), chaotic evil' } } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...change[t.id] }))), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', deathSaves: 'auto', reactions: 'auto', effectClock: 'suggest' } } });
+    const terror = {
+      ...sheet(HIDDEN_SHEET_NAME), classes: [{ name: 'Barbarian', level: 14, subclass: 'Path of the Berserker' }, { name: 'Warlock', level: 6 }], level: 20, hp: { maximum: 200, current: 30, temporary: 0 },
+      activeEffects: [{ id: 'r', name: 'Rage', until: 'manual' }], featuresAndTraits: [{ name: 'Retaliation', description: '' }, { name: 'Hurl Through Hell', description: '', uses: { max: 1, used: 0, recharge: 'long' } }],
+    };
+    for (const [id, data] of [[hiddenSheetId, terror], [bobPcId, { ...sheet('Brannoc'), featuresAndTraits: [{ name: 'Purity of Spirit', description: '' }] }]] as const) {
+      kept.push([id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data as object]);
+      await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    }
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const order = [HIDDEN_TOKEN, 'orc', 'bob'];
+    const turnOf = (acting: string) => setState(campaignId, {
+      ...before, active: true, round: 9, currentTokenId: acting, turnId: randomUUID(),
+      combatants: order.map((tokenId) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'orc' ? null : tokenId === 'bob' ? bobPcId : hiddenSheetId, economy: undefined })),
+    });
+    const strike = async (actor: string, target: string, more: Record<string, unknown>) => {
+      turnOf(actor);
+      const asked = await ask('gm', 'combat.request', attack(actor, target, 300, more));
+      expect(asked).toMatchObject({ ok: true });
+      return asked.eventId!;
+    };
+    const card = (eventId: string) => (of('gm', 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === eventId);
+    made.hurl = await strike(HIDDEN_TOKEN, 'bob', { weapon: { name: 'Claws' } });
+    await until(() => !!card(made.hurl), 'the offer to hurl');
+    expect(await ask('gm', 'reaction.resolve', { id: card(made.hurl)!.id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', made.hurl)?.stage === 'applied', 'the hurling applied');
+    for (const [prev, next, roundWrapped] of [[HIDDEN_TOKEN, 'orc', false], ['bob', HIDDEN_TOKEN, true], [HIDDEN_TOKEN, 'orc', false]] as const) await onTurnChange(server.io, campaignId, { prev, next, roundWrapped } as never);
+    const scratch = await strike('orc', HIDDEN_TOKEN, {});
+    await until(() => !!card(scratch), 'the chance to strike back');
+    expect(card(scratch)).toMatchObject({ options: [{ name: 'Retaliation' }] });
+    expect(await ask('gm', 'reaction.resolve', { id: card(scratch)!.id, choice: 'skip' })).toMatchObject({ ok: true });
+    made.blow = await strike('orc', HIDDEN_TOKEN, { damage: { expression: '1d1+59', parts: [{ expression: '1d1+59', type: 'fire' }] } });
+    await until(() => last('gm', made.blow)?.stage === 'applied', 'the blow applied');
+    turnOf('orc');
+    made.warded = (await ask('gm', 'combat.request', attack('orc', 'bob', 300, { roll: { expression: '1d20+300' } }))).eventId!;
+    await until(() => !!last('gm', made.warded)?.roll, 'the hindered attack');
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [id, data] of kept) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', () => {
+    expect(last('gm', made.hurl)).toMatchObject({ secret: true, offered: [{ name: 'Hurl Through Hell', spent: true }] });
+    expect(last('gm', made.warded)).toMatchObject({ roll: { mode: 'disadvantage' }, targets: [{ byTraits: ['Protected against creatures of its type'] }] });
+    const text = JSON.stringify(acted.gm);
+    for (const name of ['returns to the space it left', 'Constitution Save (Relentless Rage)', 'Purity of Spirit']) expect(text).toContain(name);
+  });
+
+  it.each(MEMBERS)('%s reads none of it, live or in the history', async (who) => {
+    // A PC's sheet is everybody's to read, Bob's Purity of Spirit with it.
+    const text = JSON.stringify(acted[who].filter(([e]) => e !== 'character.updated'));
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    expect(found(text, FEATURE_FORMS)).toEqual([]);
+    expect(combatEvents(acted[who], made.hurl)).toEqual([]);
+    expect(of(who, 'reaction.offer')).toEqual([]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    expect(found(await historyText(agent), FEATURE_FORMS)).toEqual([]);
+  });
+});
+
+/**
+ * An invisible villain on a lit map, once with a stat block and hostile, once with a sheet as the app places it: a player's kind of token,
+ * no disposition, nobody's (services/sides.ts). Marked an NPC's, or never marked and the GM's, it is hidden from the players in every
+ * send as the first is. A player's character whose player is away is invisible to nobody at the table.
+ */
+describe('an invisible villain with a sheet', () => {
+  const GHOST = `ghost-${runId}`;
+  const KINDS = {
+    block: { type: 'npc', disposition: 'hostile', characterId: null },
+    marked: { type: 'player', disposition: null, characterId: 'npc' },
+    unmarked: { type: 'player', disposition: null, characterId: 'npc' },
+    away: { type: 'player', disposition: null, characterId: 'pc' },
+  } as const;
+  type Kind = keyof typeof KINDS;
+  const sent = {} as Record<Kind, Record<Who, { events: string[]; told: boolean; rest: boolean }>>;
+  let before: ReturnType<typeof getState>;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    clearState(campaignId);
+    for (const kind of Object.keys(KINDS) as Kind[]) {
+      const { characterId, ...as } = KINDS[kind];
+      await prisma.character.update({ where: { id: npcId }, data: { npc: kind === 'unmarked' ? null : true } });
+      const ghost = { ...tokens().find((t) => t.id === 'orc')!, id: GHOST, name: GHOST, position: { x: 4, y: 3 }, conditions: ['Invisible'], showHpBar: false, controlledBy: null, ...as, characterId: characterId === 'npc' ? npcId : characterId === 'pc' ? bobPcId : null };
+      const others = tokens().filter((t) => ['pc', 'bob'].includes(t.id)).map((t) => ({ ...t, position: { x: t.id === 'pc' ? 2 : 6, y: 3 } }));
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...others, ghost]), lightingEnabled: true, globalIllumination: true, wallSegments: toJson([]) } });
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      sockets.gm.emit('map.change', { mapId });
+      await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+      // Carried a square and put down.
+      sockets.gm.emit('token.move', { tokenId: GHOST, mapId, x: 4, y: 4 });
+      sockets.gm.emit('token.move.end', { tokenId: GHOST, mapId, x: 4, y: 4, placeAnyway: true });
+      await until(() => of('gm', 'token.moved').some((p) => JSON.stringify(p).includes(GHOST)), 'the move told');
+      await barrier();
+      sent[kind] = {} as never;
+      for (const who of WHO) {
+        const agent = request.agent(app);
+        expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+        const map = await agent.get(`/api/campaigns/${campaignId}/maps/${mapId}`);
+        expect(map.status).toBe(200);
+        const naming = heard[who].filter(([e, p]) => e !== 'token:disappeared' && JSON.stringify(p).includes(GHOST));
+        sent[kind][who] = { events: heard[who].map(([e]) => e).sort(), told: naming.length > 0, rest: JSON.stringify(map.body).includes(GHOST) };
+      }
+    }
+  });
+
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.character.update({ where: { id: npcId }, data: { npc: true } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, globalIllumination: false } });
+  });
+
+  it('is sent to the GM, so the checks below are meaningful', () => {
+    for (const kind of Object.keys(KINDS) as Kind[]) expect(sent[kind].gm).toMatchObject({ told: true, rest: true });
+  });
+
+  it.each(MEMBERS)('%s is sent the same as of one with a stat block: nothing', (who) => {
+    expect(sent.block[who]).toMatchObject({ told: false, rest: false });
+    expect(sent.marked[who]).toEqual(sent.block[who]);
+    expect(sent.unmarked[who]).toEqual(sent.block[who]);
+  });
+
+  it('its side changed and changed back, by its disposition or the mark of its sheet, it is gone again', async () => {
+    const http = request.agent(app);
+    expect((await http.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    const token = (body: object) => http.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${GHOST}`).send(body);
+    const mark = (npc: boolean) => http.put(`/api/characters/${npcId}`).send({ npc });
+    await prisma.character.update({ where: { id: npcId }, data: { npc: true } });
+    const others = tokens().filter((t) => ['pc', 'bob'].includes(t.id)).map((t) => ({ ...t, position: { x: t.id === 'pc' ? 2 : 6, y: 3 } }));
+    const ghost = { ...tokens().find((t) => t.id === 'orc')!, id: GHOST, name: GHOST, position: { x: 4, y: 3 }, conditions: ['Invisible'], showHpBar: false, controlledBy: null, type: 'player', disposition: null, characterId: npcId };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...others, ghost]) } });
+    /** Who holds the creature after the change: by the last map each was sent, and by every other event since. */
+    const after = async (change: () => PromiseLike<{ status: number }>) => {
+      for (const who of WHO) heard[who] = [];
+      expect((await change()).status).toBe(200);
+      // A changed mark sends the map to the players alone.
+      await until(() => MEMBERS.every((who) => of(who, 'map.changed').length > 0), 'the map after the change');
+      await barrier();
+      return MEMBERS.filter((who) => JSON.stringify(of(who, 'map.changed').at(-1)).includes(GHOST)
+        || heard[who].some(([e, p]) => !['map.changed', 'token:disappeared'].includes(e) && JSON.stringify(p).includes(GHOST)));
+    };
+    for (const [there, back] of [[() => token({ disposition: 'friendly' }), () => token({ disposition: null })], [() => mark(false), () => mark(true)]] as const) {
+      expect(await after(there)).toEqual(['alice', 'bob']);
+      expect(await after(back)).toEqual([]);
+    }
+  });
+
+  it('a character whose player is away stays with those who look at it', () => {
+    for (const who of ['alice', 'bob'] as const) expect(sent.away[who]).toMatchObject({ told: true, rest: true });
+  });
+});
+
+/**
+ * States of features (services/featureStates.ts): a hidden creature's rage from its start to its idle end, one the DM starts hidden on
+ * Bob's character, and the marks of who attacked (services/idleTurn.ts).
+ */
+describe('the states of features', () => {
+  const STATE_FORMS: Forms = { rage: /\brage\b/i, server: /stirred|switched|elsewhere|"dice":\{|"ends"/ };
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const kept: Array<[string, object]> = [];
+  let before: ReturnType<typeof getState>;
+  let refused: unknown;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    const raging = (name: string) => ({ ...sheet(name), classes: [{ name: 'Barbarian', level: 5 }], hp: { maximum: 90, current: 90, temporary: 0 }, featuresAndTraits: [{ name: 'Rage', description: '', uses: { max: 3, used: 0, recharge: 'long' } }] });
+    for (const [id, data] of [[hiddenSheetId, raging(HIDDEN_SHEET_NAME)], [bobPcId, raging('Brannoc')]] as const) {
+      kept.push([id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data as object]);
+      await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    }
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    setState(campaignId, {
+      ...before, active: true, round: 9, currentTokenId: HIDDEN_TOKEN, turnId: randomUUID(), stirred: undefined, elsewhere: undefined, dice: undefined,
+      combatants: [HIDDEN_TOKEN, 'orc', 'bob'].map((tokenId) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'orc' ? null : tokenId === 'bob' ? bobPcId : hiddenSheetId, economy: undefined })),
+    });
+    const { effect } = switchableStates(raging('x')).find((s) => s.key === 'rage')!;
+    const rage = (characterId: string, more: object = {}) => ask('gm', 'effect.apply', { targets: [{ characterId }], effect, sourceCharacterId: characterId, ...more }) as Promise<{ ok: boolean; applied?: string[] }>;
+    const own = await rage(hiddenSheetId);
+    expect(own).toMatchObject({ ok: true });
+    refused = await ask('bob', 'effect.end', { id: own.applied![0], undo: true });
+    expect(await rage(bobPcId, { hidden: true })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'combat.request', attack(HIDDEN_TOKEN, 'bob', 0, { roll: { expression: '1d20-300' } }))).toMatchObject({ ok: true });
+    // The hidden creature's turn after an attack, Bob's with a rage he does not know of, and one of the hidden creature's known to be idle.
+    for (const [prev, next, roundWrapped] of [[HIDDEN_TOKEN, 'orc', false], ['bob', HIDDEN_TOKEN, true], [HIDDEN_TOKEN, 'orc', false]] as const) {
+      await onTurnChange(server.io, campaignId, { prev, next, roundWrapped, by: 'player' });
+    }
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+  });
+
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [id, data] of kept) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', () => {
+    const text = JSON.stringify(acted.gm);
+    expect(text).toContain('Rage: is over: no attack on an enemy');
+    // Bob's, which only the DM can end by one press.
+    expect(text).toMatch(/Rage: ends now unless[^{}]*"ends":/);
+    expect(text).toContain('"canUndo":true');
+    expect(text).not.toMatch(/stirred|switched|"dice":\{/);
+  });
+
+  it.each(MEMBERS)('%s reads none of it, and a player\'s Undo is answered as for an effect that is not there', (who) => {
+    // Bob's own sheet lists the feature: that is his to read, not that it is on.
+    const text = JSON.stringify(acted[who].filter(([e]) => e !== 'character.updated'));
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    expect(found(text, STATE_FORMS)).toEqual([]);
+    expect(refused).toEqual({ ok: false, error: 'Effect not found' });
+  });
+});
+
+/**
+ * A hidden creature's Draconic Presence and Quivering Palm on Bob's character, a Sanctuary the DM hides on an orc Alice attacks, and
+ * an attack Bob's character may turn on another with the hidden creature beside it (services/effectClock.ts auraSaveHook,
+ * hitFollowUps.ts `mark`, wards.ts, combatEvents.ts openMissedWindow).
+ */
+describe('a presence, a mark and a ward the DM hides, and an attack turned away beside a hidden creature', () => {
+  const FEATURE_FORMS: Forms = { presence: /draconic|presence/i, palm: /quivering|"mark"/i, ward: /sanctuary/i, server: /"redirect|toZero|auraSave/ };
+  const acted = {} as Record<Who, Array<[string, unknown]>>;
+  const kept: Array<[string, object]> = [];
+  let before: ReturnType<typeof getState>;
+  let [open, warded] = [{} as object, {} as object];
+  let turned = '';
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const change: Record<string, object> = { bob: { position: { x: 5, y: 5 } }, [HIDDEN_TOKEN]: { position: { x: 4, y: 4 } }, orc: { position: { x: 4, y: 5 } }, pc: { position: { x: 3, y: 5 } } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...change[t.id] }))), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest', reactions: 'auto' } } });
+    const terror = {
+      ...sheet(HIDDEN_SHEET_NAME), classes: [{ name: 'Sorcerer', level: 18, subclass: 'Draconic Bloodline' }, { name: 'Monk', level: 17 }], hp: { maximum: 200, current: 200, temporary: 0 }, concentration: null,
+      featuresAndTraits: [{ name: 'Draconic Presence', description: '' }, { name: 'Quivering Palm', description: '' }, { name: 'Sorcery Points', description: '', pool: { max: 18, used: 0, recharge: 'long' } }, { name: 'Ki', description: '', pool: { max: 17, used: 0, recharge: 'short' } }],
+    };
+    for (const [id, data] of [[hiddenSheetId, terror], [bobPcId, { ...sheet('Brannoc'), featuresAndTraits: [{ name: 'Stand Against the Tide', description: '' }] }]] as const) {
+      kept.push([id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data as object]);
+      await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    }
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const turnOf = (acting: string) => setState(campaignId, {
+      ...before, active: true, round: 9, currentTokenId: acting, turnId: randomUUID(),
+      combatants: [HIDDEN_TOKEN, 'orc', 'bob', 'pc'].map((tokenId) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: tokenId === 'orc' ? null : tokenId === 'bob' ? bobPcId : tokenId === 'pc' ? wizardId : hiddenSheetId, economy: undefined })),
+    });
+    const card = (eventId: string, text: string) => (of('gm', 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === eventId && o.text?.includes(text));
+    // The presence: Bob's turn starts in it, his d20 a 1.
+    const { effect } = switchableStates(terror).find((s) => s.key === 'draconic-fear')!;
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect, sourceCharacterId: hiddenSheetId, hidden: true })).toMatchObject({ ok: true });
+    turnOf('bob');
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0);
+    await onTurnChange(server.io, campaignId, { prev: 'orc', next: 'bob', roundWrapped: false } as never);
+    dice.mockRestore();
+    // The mark, past the card of Stunning Strike.
+    turnOf(HIDDEN_TOKEN);
+    const blow = (await ask('gm', 'combat.request', attack(HIDDEN_TOKEN, 'bob', 300, { weapon: { name: 'Unarmed Strike' }, weaponAttack: { range: 5, properties: [] } }))).eventId!;
+    await until(() => !!card(blow, 'Stunning Strike'), 'the first offer');
+    await ask('gm', 'reaction.resolve', { id: card(blow, 'Stunning Strike')!.id, choice: 'skip' });
+    await until(() => !!card(blow, 'Quivering Palm'), 'the offer to set the mark');
+    expect(await ask('gm', 'reaction.resolve', { id: card(blow, 'Quivering Palm')!.id, choice: 'use' })).toMatchObject({ ok: true });
+    await until(() => last('gm', blow)?.stage === 'applied', 'the mark set');
+    // The ward on the orc: Alice's attack is answered as without it.
+    turnOf('pc');
+    open = await ask('alice', 'combat.request', attack('pc', 'orc', 5));
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceCharacterId: npcId, hidden: true, effect: toJson(srdSpellEffect('sanctuary')) } });
+    turnOf('pc');
+    warded = await ask('alice', 'combat.request', attack('pc', 'orc', 5));
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetTokenId: 'orc' } });
+    // The orc misses Bob: Alice's character stands beside it, and so does the hidden creature.
+    turnOf('orc');
+    turned = (await ask('gm', 'combat.request', attack('orc', 'bob', 2, { weaponAttack: { range: 5, properties: [] } }))).eventId!;
+    await until(() => !!card(turned, 'Stand Against the Tide'), 'the chance to turn the attack');
+    await barrier();
+    for (const who of WHO) acted[who] = [...heard[who]];
+    await ask('gm', 'reaction.resolve', { id: card(turned, 'Stand Against the Tide')!.id, choice: 'skip' });
+    await until(() => last('gm', turned)?.stage === 'applied', 'the miss closed');
+  });
+
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [id, data] of kept) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM all of it, so the checks below are meaningful', () => {
+    const text = JSON.stringify(acted.gm);
+    for (const what of ['Wisdom saving throw, DC', 'It is frightened until the aura ends', 'Quivering Palm', 'Sanctuary: ']) expect(text).toContain(what);
+  });
+
+  it('a player\'s attack on a creature with a hidden ward is answered as any other', () => {
+    expect(Object.keys(warded)).toEqual(Object.keys(open));
+    expect(warded).toMatchObject({ ok: true });
+  });
+
+  it('only Bob is offered to turn the attack, and on no creature he is not sent', () => {
+    const cards = (who: Who) => (acted[who].filter(([e]) => e === 'reaction.offer').map(([, p]) => p) as ReactionOffer[]).filter((o) => o.eventId === turned);
+    expect(MEMBERS.filter((who) => cards(who).length > 0)).toEqual(['bob']);
+    expect(cards('bob')[0].options!.map((o) => o.key)).toEqual(['feature:stand against the tide>pc']);
+    expect(MEMBERS.filter((who) => who !== 'bob' && combatEvents(acted[who], turned).some((e) => e.stage === 'awaitingReaction'))).toEqual(MEMBERS.filter((who) => who !== 'bob' && combatEvents(acted[who], turned).length > 0));
+  });
+
+  it.each(MEMBERS)('%s reads none of the rest, live or in the history', async (who) => {
+    const text = JSON.stringify(acted[who].filter(([e]) => e !== 'character.updated'));
+    expect(found(text, HIDDEN_FORMS)).toEqual([]);
+    expect(found(text, FEATURE_FORMS)).toEqual([]);
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    expect(found(await historyText(agent), FEATURE_FORMS)).toEqual([]);
+  });
+});
+
+/**
  * The traits of a stat block (utils/rules/creatureTraits.ts) on an orc Alice controls, whose stat block she is not sent:
  * its attack with an ally beside the target, its save against a spell, its save at 0 hit points, then a hit by hand.
  */
@@ -7421,7 +8485,7 @@ describe('a creature that changes its form, controlled by a player', () => {
     const lurker = { ...base, id: 'lurker', name: HIDDEN_NAME, visible: false, position: { x: 6, y: 2 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 9, max: 9, temp: 0 }, statBlock: vampire };
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens().map((t) => (t.id === 'orc' ? { ...t, controlledBy: ids.carl, statBlock: vampire, hp: { current: 30, max: 30, temp: 0 } } : t)), lurker]), lightingEnabled: false, wallSegments: toJson([]) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeDefenses: true, automation: { effects: 'auto' } } });
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await barrier();
     from = new Date();
     for (const who of WHO) heard[who] = [];
@@ -7496,7 +8560,7 @@ describe('an object with a substance, controlled by a player', () => {
     await barrier();
     from = new Date();
     for (const who of WHO) heard[who] = [];
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     const strike = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'statue', roll: { expression: '1d1+30' }, damage: { expression: '1d1+8', parts: [{ expression: '1d1+8', type: 'slashing' }] } });
     expect(strike).toMatchObject({ ok: true });
     for (const parts of [[{ amount: 9, type: 'slashing' }], [{ amount: 90, type: 'poison' }], [{ amount: 40, type: 'slashing' }]]) expect(await ask('gm', 'token.damage', { mapId, tokenId: 'statue', parts })).toMatchObject({ ok: true });
@@ -7508,7 +8572,7 @@ describe('an object with a substance, controlled by a player', () => {
     await until(() => WHO.every((who) => last(who, save.eventId!)?.stage === 'applied'), 'the applied Fireball');
     const now = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string }>;
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(now.map((t) => (t.id === 'statue' ? { ...t, controlledBy: null, obscured: true } : t))) } });
-    sockets.gm.emit('map.change', { mapId });
+    await sendMap();
     await barrier();
     await reload(save.eventId!);
     for (const who of WHO) told[who] = [...heard[who]];
@@ -7719,6 +8783,141 @@ describe('a crossing card on a GM-only zone', () => {
 });
 
 /**
+ * The condition an effect the DM hides gives (services/effectConditions.ts `settleSecret`), on a creature and on Alice's
+ * wizard: no member reads it on a token, in the order, on the sheet, in a roll, a refusal or the log, Alice neither. The
+ * DM uncovers both effects and it is there at once, covers them and it is gone again, and ends them.
+ */
+describe('a hidden effect that gives a condition, uncovered, covered again and ended', () => {
+  const VENOM = 'Umbral Venom';
+  const FORMS: Forms = { condition: /poison/i, effect: new RegExp(VENOM), mark: /hiddenConditions/ };
+  const stages = ['hidden', 'uncovered', 'covered', 'ended'] as const;
+  type Stage = (typeof stages)[number];
+  const live = {} as Record<Stage, Record<Who, Array<[string, unknown]>>>;
+  /** The part of it the DM's act itself sent. */
+  const acted = {} as Record<Stage, Record<Who, Array<[string, unknown]>>>;
+  /** What each member's page reads of it then: the map, the sheet, the roster, the order. */
+  const read = {} as Record<Stage, Record<Who, string>>;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const saved = {} as Record<Stage, unknown>;
+  let from = new Date();
+  let before: { rollHistoryClearedAt: Date | null; automation: Prisma.InputJsonValue; tokens: Prisma.InputJsonValue; wizard: Prisma.InputJsonValue };
+
+  const stored = async () => {
+    const sheetNow = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { conditions?: string[] };
+    const now = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
+    return { sheet: sheetNow.conditions, ...Object.fromEntries(['orc', 'pc'].map((id) => [id, now.find((t) => t.id === id)!.conditions])) };
+  };
+  /** One stage: what `act` causes, then a public roll by each creature and a save Alice's player makes. */
+  const stage = async (name: Stage, act: () => Promise<void>) => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await act();
+    await barrier();
+    acted[name] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
+    sockets.gm.emit('character.hp.temporary', { characterId: wizardId, temporary: stages.indexOf(name) + 1 });
+    // A new fight each time: a player rolls once in each. Alice rolls for hers, the DM for all.
+    sockets.gm.emit('initiative.end');
+    await until(() => getState(campaignId).combatants.length === 0, 'no fight');
+    for (const tokenId of ['pc', 'orc']) sockets.gm.emit('initiative.add', { tokenId, mapId });
+    await until(() => order('alice')?.combatants?.length === 2, 'both in the order');
+    sockets.alice.emit('initiative.roll', { tokenId: 'pc', mapId });
+    await until(() => of('alice', 'dice.rolled').some((p) => /Initiative/.test((p as { purpose: string }).purpose)), 'Alice\'s initiative');
+    sockets.gm.emit('initiative.roll', { tokenId: 'orc', mapId });
+    await until(() => typeof initiativeOf('gm', 'orc') === 'number', 'the orc\'s initiative');
+    await barrier();
+    live[name] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
+    read[name] = {} as Record<Who, string>;
+    for (const who of WHO) {
+      const got = await Promise.all([`campaigns/${campaignId}/maps/${mapId}`, `characters/${wizardId}`, `campaigns/${campaignId}/characters`].map((path) => agents[who].get(`/api/${path}`)));
+      expect(got[0].status).toBe(200);
+      read[name][who] = JSON.stringify(got.map((r) => r.body));
+    }
+    saved[name] = await stored();
+  };
+
+  beforeAll(async () => {
+    const campaign = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true, rollHistoryClearedAt: true } });
+    before = {
+      rollHistoryClearedAt: campaign.rollHistoryClearedAt,
+      automation: campaign.automation as Prisma.InputJsonValue,
+      tokens: (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens as Prisma.InputJsonValue,
+      wizard: (await prisma.character.findUniqueOrThrow({ where: { id: wizardId }, select: { data: true } })).data as Prisma.InputJsonValue,
+    };
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    // The history from here on: other blocks' rolls name poison too.
+    from = new Date();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', conditionsOnRolls: 'auto' }, rollHistoryClearedAt: from } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    let effects: string[] = [];
+    const hide = async (hidden: boolean) => { for (const id of effects) expect(await ask('gm', 'effect.hide', { id, hidden })).toMatchObject({ ok: true }); };
+    await stage('hidden', async () => {
+      const applied = (await ask('gm', 'effect.apply', {
+        targets: [{ characterId: wizardId }, { tokenId: 'orc' }], hidden: true, effect: { name: VENOM, source: { kind: 'manual', name: VENOM }, modifiers: [{ kind: 'condition', condition: 'poisoned' }] },
+      })) as Reply & { applied?: string[] };
+      expect(applied).toMatchObject({ ok: true });
+      effects = applied.applied!;
+    });
+    // What the DM only wrote down for themselves so far: the log and the history as a page loads them.
+    for (const who of MEMBERS) read.hidden[who] += `${await historyText(agents[who])}${await visibleLog(campaignId, ids[who], false, from, new Date())}`;
+    await stage('uncovered', () => hide(false));
+    await stage('covered', () => hide(true));
+    await stage('ended', async () => { for (const id of effects) expect(await ask('gm', 'effect.end', { id })).toMatchObject({ ok: true }); });
+  });
+  afterAll(async () => {
+    sockets.gm.emit('initiative.end');
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: before.automation, rollHistoryClearedAt: before.rollHistoryClearedAt } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: before.tokens } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: before.wizard } });
+  });
+
+  const maps = (list: Array<[string, unknown]>) => list.filter(([e]) => e === 'map.changed').map(([, p]) => (p as { mapData: { tokens: Array<{ id: string; conditions: string[]; hiddenConditions?: string[] }> } }).mapData.tokens);
+  /** The conditions of both tokens on the map sent last. */
+  const shown = (list: Array<[string, unknown]>) => ['orc', 'pc'].map((id) => maps(list).at(-1)!.find((t) => t.id === id)!.conditions);
+
+  it('is on both creatures while it lasts, whoever is told, and gone with the effect', () => {
+    const poisoned = { sheet: ['poisoned'], orc: ['Poisoned'], pc: ['Poisoned'] };
+    expect(saved).toEqual({ hidden: poisoned, uncovered: poisoned, covered: poisoned, ended: { sheet: [], orc: [], pc: [] } });
+  });
+
+  it('is the DM\'s to read all along, marked as theirs alone while the effect is hidden', () => {
+    for (const name of ['hidden', 'uncovered', 'covered'] as const) {
+      expect(shown(acted[name].gm)).toEqual([['Poisoned'], ['Poisoned']]);
+      expect(maps(acted[name].gm).at(-1)!.filter((t) => ['orc', 'pc'].includes(t.id)).map((t) => t.hiddenConditions ?? [])).toEqual(name === 'uncovered' ? [[], []] : [['Poisoned'], ['Poisoned']]);
+    }
+    expect(found(read.hidden.gm, FORMS)).toEqual(['condition', 'mark']);
+  });
+
+  it.each(MEMBERS)('%s reads it nowhere while the effect is hidden: live, on the map, on the sheet, in the roster, the history, the log', (who) => {
+    expect(found(JSON.stringify(live.hidden[who]), FORMS)).toEqual([]);
+    expect(found(read.hidden[who], FORMS)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s sees it at once when the DM uncovers it, on the map and the sheet', (who) => {
+    expect(shown(acted.uncovered[who])).toEqual([['Poisoned'], ['Poisoned']]);
+    expect(found(read.uncovered[who], FORMS)).toEqual(['condition']);
+  });
+
+  it.each(MEMBERS)('%s sees it go when the DM covers it again, and nothing of its end', (who) => {
+    expect(shown(acted.covered[who])).toEqual([[], []]);
+    expect(found(read.covered[who], FORMS)).toEqual([]);
+    expect(found(JSON.stringify(live.ended[who]), FORMS)).toEqual([]);
+    expect(found(read.ended[who], FORMS)).toEqual([]);
+  });
+
+  it('rolls Alice\'s initiative by what she is told of her character', () => {
+    const rolled = (name: Stage) => live[name].alice.filter(([e, p]) => e === 'dice.rolled' && /^Aldra Initiative/.test((p as { purpose: string }).purpose)).map(([, p]) => (p as { expression: string }).expression);
+    expect(rolled('hidden')).toEqual([expect.stringMatching(/^1d20/)]);
+    expect(rolled('uncovered')).toEqual([expect.stringMatching(/^2d20kl1/)]);
+  });
+});
+
+/**
  * Two summoned creatures (services/summons.ts): one the GM hides, one everybody sees and Bob controls. Only the GM is sent
  * who cast the spell; Bob is sent its name and slot, and nobody else that either was summoned. The end of the hidden one
  * sends the members nothing at all.
@@ -7872,6 +9071,46 @@ describe('companions that grow, a natural 1 and a feature that works once, by a 
   it.each(MEMBERS)('%s is sent no mark of the feature that works once', (who) => {
     expect(JSON.stringify(healed.gm)).toContain(`${BALM} used`);
     expect(JSON.stringify(healed[who])).not.toMatch(/once:| used"/);
+  });
+});
+
+/** Cleansing Touch by a player (services/featureHeal.ts): the spells it can pick from are those of the target they are sent, and what they are not sent answers as nothing does. */
+describe('the spells a feature can end, asked by a player', () => {
+  const WHISPER = `Whispered Ember ${runId}`;
+  let sheetBefore: unknown;
+  let boon = '';
+  const touch = (targets: object[], more: object = {}) => ask('alice', 'feature.heal', { requestId: randomUUID(), characterId: wizardId, featureIndex: 0, featureName: 'Cleansing Touch', targets, anyway: true, ...more });
+  const row = (target: object, name: string, hidden: boolean) => prisma.activeEffect.create({ data: { campaignId, ...target, hidden, effect: toJson({ name, source: { kind: 'spell', name }, modifiers: [], tone: 'beneficial' }) } });
+  const usedUp = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    sheetBefore = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data;
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...sheet('Aldra'), classes: [{ name: 'Paladin', level: 14 }], featuresAndTraits: [{ name: 'Cleansing Touch', description: '', uses: { max: 5, used: 0, recharge: 'long' } }] }) } });
+    boon = (await row({ targetCharacterId: wizardId }, 'Open Boon', false)).id;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(sheetBefore) } });
+  });
+
+  it('names those in sight alone, and refuses a hidden one as one that is not there', async () => {
+    const alone = await touch([{ characterId: wizardId }]);
+    expect(alone).toEqual({ ok: false, ask: 'spell', error: expect.any(String), spells: [{ id: boon, name: 'Open Boon' }] });
+    const hidden = (await row({ targetCharacterId: wizardId }, WHISPER, true)).id;
+    expect(await touch([{ characterId: wizardId }])).toEqual(alone);
+    expect(await touch([{ characterId: wizardId }], { spell: hidden })).toEqual(await touch([{ characterId: wizardId }], { spell: randomUUID() }));
+    expect(await usedUp()).toBe(0);
+  });
+
+  it('answers for a creature she does not see as for one that does not exist', async () => {
+    await row({ targetTokenId: HIDDEN_TOKEN }, WHISPER, false);
+    expect(await touch([{ tokenId: HIDDEN_TOKEN }])).toEqual(await touch([{ tokenId: randomUUID() }]));
+    await barrier();
+    for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toContain(WHISPER);
+    expect(await usedUp()).toBe(0);
   });
 });
 

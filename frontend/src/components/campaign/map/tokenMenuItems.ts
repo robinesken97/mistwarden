@@ -201,7 +201,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
 
   // The rare actions on a creature, each only where it applies (map/creatureMenu.ts).
   if (isGM) {
-    const { groupIds, inLair, mayRunOutOfBreath, weaknesses = [], mayAfflict } = ctx.creature ?? {};
+    const { groupIds, inOrder, inLair, mayRunOutOfBreath, weaknesses = [], mayAfflict } = ctx.creature ?? {};
     play.push(...submenu('weakness', 'Weakness', HeartCrack,
       weaknesses.map((w) => ({ id: `weakness:${w}`, label: WEAKNESS_LABEL[w], run: () => act.weakness?.(token, w) }))));
     if (mayAfflict) rare.play.push({ id: 'affliction', label: 'Affliction', icon: Skull, run: () => act.afflict?.(token) });
@@ -211,7 +211,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
       const sense = act.senseTraps;
       rare.play.push({ id: 'sense-traps', label: 'Sense traps', icon: Search, run: () => sense(token) });
     }
-    if (mapId) fight.push(command('add-to-initiative', 'Add to Initiative', Zap, () => act.addToInitiative(token, mapId)));
+    if (mapId && !inOrder) fight.push(command('add-to-initiative', 'Add to Initiative', Zap, () => act.addToInitiative(token, mapId)));
     if (groupIds) fight.push(command('roll-group', 'Roll initiative as group', Swords, () => act.rollGroup?.(groupIds)));
     if (inLair !== undefined) rare.fight.push({ id: 'lair', label: 'Mark as in Lair', icon: Castle, checked: inLair, run: () => act.setInLair?.(token, !inLair) });
   }

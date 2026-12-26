@@ -33,6 +33,7 @@ import { formatModifier, rerollLogText, rerollReason, rerollsFor } from '../util
 import { auraHolderOf } from '../utils/rules/effects/aura';
 import { readEffects } from '../utils/rules/effects/model';
 import { collectSheetFeatures } from '../utils/featureEntries';
+import { sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { formOfToken } from '../utils/creatureState';
@@ -75,7 +76,9 @@ import type { TypedRoll } from '../validators/typedRoll';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
-import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
+import { byHand, type PassedBy } from './idleTurn';
+import { settleAfterFight } from './heldSpells';
+import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { clearStealth } from './stealth';
@@ -87,7 +90,8 @@ import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 import { typedExpression, typedWords } from './typedRolls';
 // Cycles (both import this file), used at call time only.
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
-import { turnPassRefusal } from './combatEvents';
+import { skipCardsOpen, turnPassRefusal } from './combatEvents';
+import { cardsOfTurn } from './reactions';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -458,6 +462,7 @@ export async function removeCombatant(io: Server, actor: InitiativeActor, data: 
     await onTurnChange(io, actor.campaignId, turnChange(before, next));
     await promptDeathSave(io, actor.campaignId);
   }
+  if (next) await settleAfterFight(actor.campaignId, before.combatants.filter((c) => c.tokenId === tokenId));
   return { ok: true, removed: next !== null };
 }
 
@@ -558,6 +563,8 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
   for (const token of tokens) {
     const tokenConditions = Array.isArray(token.conditions) ? token.conditions : [];
     const table = { automation: campaign?.automation, rules: campaign?.rules, tokenConditions };
+    const hidden = new Set((token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
+    const shown = tokenConditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
     const character = characters.find((c) => c.id === token.characterId);
     let resolution: ResolvedInitiative['resolution'] = null;
     let hiddenCounts = false;
@@ -567,16 +574,16 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
       const sheet = sheetAsRead(character.gameSystem, character.data);
       const formDexterity = (await formViewOf(sheet))?.abilities.dex.score;
       const resolve = (data: unknown, conditions: readonly string[]) => resolveCharacterInitiative(character.gameSystem, data, { ...table, tokenConditions: conditions, trackEncumbrance: campaign?.trackEncumbrance }, formDexterity);
-      resolution = resolve(sheet, tokenConditions);
+      const told = resolve(sheetWithoutHiddenConditions(sheet), shown);
+      // As below: a player rolls by what they are told of it.
+      resolution = actor.role === 'GM' ? resolve(sheet, tokenConditions) : told;
       // The rule's name tells of the sheet: kept as services/dice.ts keeps it.
       if (character.gameSystem === 'FIFTH_EDITION') rerolls = rerollsFor(collectSheetFeatures(sheet), 'initiative');
       if (rerolls.length > 0 && (isUnnamed(token) || !(await sheetReadByAll(campaignId, character)))) rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
-      hiddenCounts = token.obscured === true && resolution?.label !== resolve({ ...(sheet as object), conditions: [] }, [])?.label;
+      hiddenCounts = resolution?.label !== (token.obscured === true ? resolve({ ...(sheet as object), conditions: [] }, []) : told)?.label;
     }
     if (!resolution && token.statBlock) {
-      const hidden = new Set((token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()));
       const resolve = (conditions: readonly string[]) => resolveStatBlockInitiative(campaign?.gameSystem ?? null, token.statBlock, { ...table, tokenConditions: conditions });
-      const shown = tokenConditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
       // A player rolling for a creature of theirs rolls by what they are told of it.
       resolution = resolve(actor.role === 'GM' ? tokenConditions : shown);
       // The others are sent no condition of an obscured token (utils/tokenMask.ts maskObscuredToken).
@@ -794,6 +801,7 @@ export async function rollInitiative(
     return refuse(404, 'Token not found');
   }
 
+  if (rolled.typed) byHand(actor.campaignId, { tokenId });
   placeRolled(actor, mapId, [{ token, value: rolled.value }], new Set(existingIndex === -1 ? [] : [tokenId]));
 
   const campaignId = actor.campaignId;
@@ -957,6 +965,9 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   // No turn of a fight before is one of this fight.
   delete state.turns;
   delete state.turnId;
+  delete state.stirred;
+  delete state.dice;
+  delete state.elsewhere;
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
   clearDeathSaves(actor.campaignId);
@@ -970,6 +981,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   await onCreatureCombatStart(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
+  await dropFlurryMarks(actor.campaignId, state.combatants);
   await promptSurprise(io, actor.campaignId);
   await promptDeathSave(io, actor.campaignId);
   logger.info('initiative.start', { campaignId: actor.campaignId, first: state.combatants[0].name });
@@ -980,7 +992,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
  * What a pass of the turn asks for: the turn it ends (absent: whichever is now), and `overRound` for Next round: a turn
  * passed over at once has no surprise line and its death save is owed, and a stop at count 20 is told of, not held.
  */
-interface TurnPass { turnId?: string; overRound?: boolean }
+interface TurnPass { turnId?: string; overRound?: boolean; /** Whose press it is, for one turn alone. */ by?: PassedBy }
 
 /**
  * End the acting combatant's turn and start the next one: the next combatant, or the top of the order in a new round
@@ -1021,6 +1033,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
     }
   }
   const currentIndex = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
+  const surprised = state.combatants[currentIndex]?.surprised === true;
   const nextIndex = currentIndex + 1;
 
   if (nextIndex >= state.combatants.length) {
@@ -1043,7 +1056,7 @@ async function passTurn(io: Server, actor: InitiativeActor, pass: TurnPass): Pro
   clearSurpriseAfterTurn(actor.campaignId, prev);
   await broadcastInitiativeState(io, actor.campaignId);
   if (lair) await sendLairNotice(io, actor.campaignId, lair);
-  await onTurnChange(io, actor.campaignId, change);
+  await onTurnChange(io, actor.campaignId, { ...change, ...(pass.by && !surprised && { by: pass.by }) });
   if (!quiet && !leavesStop && change.prev !== null) await tellLegendary(io, actor.campaignId, prev);
   // A turn passed over still owes its death save (SRD 5.1: at the start of each of its turns); only the surprise line is left out.
   if (!quiet && !goesOn) await promptSurprise(io, actor.campaignId);
@@ -1070,7 +1083,7 @@ async function cardsRefusal(actor: InitiativeActor, turnId: string | undefined, 
 export async function nextTurn(io: Server, actor: InitiativeActor, data: { turnId?: string; skipCards?: boolean } = {}): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const open = await cardsRefusal(actor, data.turnId, data.skipCards);
   if (open) return refuse(409, open);
-  return passTurn(io, actor, { turnId: data.turnId });
+  return passTurn(io, actor, { turnId: data.turnId, by: 'dm' });
 }
 
 /**
@@ -1133,7 +1146,7 @@ export async function nextRound(io: Server, actor: InitiativeActor, data: { turn
  * answered by the turn as they see it: refused where it is not theirs, else as if it had passed, which the GM's next
  * press does.
  */
-export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string; skipCards?: boolean }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string; skipCards?: boolean; dice?: 'screen' | 'hand' }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const state = getCombatState(actor.campaignId);
   if (!state.active) return refuse(409, 'Combat is not active');
   const isGM = actor.role === 'GM';
@@ -1148,16 +1161,22 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
   const held = getCombatState(actor.campaignId);
   if (!isGM && held.lairStop && held.turnId === data.turnId) return { ok: true, advanced: true };
   // Checked again in the pass itself: the turn may have passed while the token was read.
-  return passTurn(io, actor, { turnId: data.turnId });
+  if (!isGM && data.dice === 'hand') byHand(actor.campaignId, { tokenId: data.tokenId });
+  return passTurn(io, actor, { turnId: data.turnId, by: isGM ? 'dm' : 'player' });
 }
 
 /** End combat and clear the order. */
 export async function endCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
+  const { active, combatants } = getCombatState(actor.campaignId);
+  // What waits for an open card (a cast, its effect) would wait until somebody asked again: closed while the fight still stands.
+  if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
   clearCombatState(actor.campaignId);
   clearStealth(actor.campaignId);
+  await dropFlurryMarks(actor.campaignId, combatants);
   // The turn's open crossing cards go with the fight (services/areaTriggers.ts).
   await bestEffort('areas.crossings', () => dropStaleCrossings(io, actor.campaignId));
   await broadcastInitiativeState(io, actor.campaignId);
+  await settleAfterFight(actor.campaignId, combatants);
   logger.info('initiative.end', { campaignId: actor.campaignId });
   return { ok: true };
 }

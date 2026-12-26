@@ -165,7 +165,7 @@ describe.each([
   it('stays in the portrait\'s column at every width, as wide as the portrait, and wraps', () => {
     show();
     // The box holding the notes under the portrait (PortraitNotes).
-    const box = screen.getByText('Saves as personal token').parentElement;
+    const box = screen.getByText('Saves as personal token.').parentElement;
     const column = box?.parentElement ?? null;
     if (!column) throw new Error('no portrait column');
     expect(column.querySelector('input[type="file"]')).not.toBeNull();

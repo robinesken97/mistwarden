@@ -10,13 +10,11 @@
 
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import DiceResult from '@/components/campaign/DiceResult';
 import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { FeedLine, SettingsCard, What, Who } from '@/components/ui';
 import { queryKeys } from '@/hooks/queries';
-import type { DiceRolledEvent } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 
 const CAMPAIGN = 'dev-heal-chip';
@@ -49,17 +47,6 @@ const SHEET = {
 const noop = () => {};
 const LIVE = { cast: noop, slotsOnCast: 'auto', concentrationMode: 'suggest', markSlot: noop, concentrate: noop, setPrepared: noop, endConcentration: noop } as unknown as SheetLive;
 
-const roll = (purpose: string, expression: string, dice: { sides: number; results: number[] } | null, mods: number[], result: number): DiceRolledEvent => ({
-  userId: 'u1', userName: 'Robin', characterName: 'Ilse', expression, result, purpose, timestamp: new Date().toISOString(),
-  breakdown: {
-    expression, total: result, formula: '',
-    rolls: [
-      ...(dice ? [{ type: 'dice' as const, notation: `${dice.results.length}d${dice.sides}`, sides: dice.sides, count: dice.results.length, results: dice.results }] : []),
-      ...mods.map((value) => ({ type: 'modifier' as const, value })),
-    ],
-  },
-});
-
 const click = (selector: string) => (document.querySelector(selector) as HTMLElement | null)?.click();
 
 // /dev/blocks?heal&nine: a 17th-level caster's nine slot levels on one row (they must fit at 360 px).
@@ -90,11 +77,7 @@ export default function HealChipSample() {
           </div>
         </section>
         <SettingsCard title="Dice">
-          <div className="flex flex-col gap-2">
-            <DiceResult dense isCurrentUser roll={roll('Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)', '2d8+3+4', { sides: 8, results: [5, 6] }, [3, 4], 18)} />
-            <DiceResult dense isCurrentUser roll={roll('Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4, Supreme Healing: highest)', '16+3+4', null, [16, 3, 4], 23)} />
-          </div>
-          <ul className="mt-3">
+          <ul>
             <FeedLine><Who>Ilse</Who> regains <What>4 HP</What> (Blessed Healer)</FeedLine>
           </ul>
         </SettingsCard>

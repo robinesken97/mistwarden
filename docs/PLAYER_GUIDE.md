@@ -87,7 +87,9 @@ Before you can fully participate in a campaign, you'll want a character. On your
 
 ### Step 1: Start a New Character
 
-Click **Create character** and choose how to start: **Guided** builds a 5E character step by step (species, class, background, abilities, skills, equipment and spells), **Blank sheet** lets you fill in everything yourself for any system, and **Import file** loads a character file. Press **Let's go**. **Blank sheet** asks you to choose a **Game System**, which determines which character sheet you'll fill out.
+Click **Create character** and choose how to start: **Guided** builds a 5E character step by step (species, class, background, abilities, skills, equipment and spells), **Blank sheet** lets you fill in everything yourself for any system, and **Import file** loads a character file. Press **Let's go**.
+
+In **Guided**, the equipment you choose arrives as one inventory row for each thing, with the armor and shield worn. A cleric, druid or wizard who picks no more spells than can be prepared has them prepared; with more, you choose on the sheet. **Blank sheet** asks you to choose a **Game System**, which determines which character sheet you'll fill out.
 
 Ask your DM which system you're playing:
 
@@ -243,6 +245,7 @@ do not need to ask the DM.
 | Your characters in it | On **My Characters**, yours as before, in no campaign |
 | Your tokens on its maps | They stay where they are; only the DM can move or remove them |
 | Your place in the initiative order | It stays until the DM removes it |
+| What your characters had going | It ends: spells they cast on others or held by concentration, with their areas and summoned creatures, grapples, control they had taken, a readied spell and their open reaction cards |
 | Your notes and saved rolls | Kept, and readable from your dashboard under **Campaigns you have left** (see [If you leave or are removed](#if-you-leave-or-are-removed)) |
 
 To come back, ask the DM to invite you again. Your notes and saved rolls are
@@ -356,7 +359,7 @@ On a Fantasy d20 sheet it reads **Misfortune**, **Normal** and **Fortune**, whic
 
 **Roll mode, for a run of rolls.** When several rolls in a row have advantage, choose **Roll mode** in the sheet's **...** menu and set it to **Advantage** (or **Disadvantage**). In a campaign of another system it's in the sheet's header. Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the log says so on each one. It stays set until you change it back to **Normal**, open another character's sheet or reload the page. While it's set to anything else, the sheet's head says so beside the name, and pressing that goes back to **Normal**. Damage and hit dice still roll as written, and a choice in the roll's window goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character.
 
-**Roll real dice.** With **Roll real dice** switched on in the sheet's **...** menu, the sheet rolls nothing for you. A row shows what to roll, such as "d20 + 7", and where the sheet needs the result it asks you to type it: the die of **Second Wind** (your fighter level is added for you), a potion, a hit die, a concentration save or your initiative. Where you have no place of your own on the tracker, the sheet says what to tell the DM. A smite, **Sneak Attack** and other added damage are spent when you switch them on in the attack's row, and given back when you switch them off again in the same turn. **Grapple**, **Shove** and escaping only mark your action, and a held **Bardic Inspiration** die has a **Used** button on the **Effects** tab. A check or save the DM or a combat event asks for, the roll menu of your character on the map and in the initiative list, a **Grapple** or **Shove** and the attack of a reaction ask for the number the same way. Hit dice are spent on the sheet. For a second smite in the same turn, press **Again** in the smite's row. The app still rolls what it resolves on its own, such as a trap or an automatic save, and what you ask it for in the dice log. The switch is kept for each character in this browser.
+**Roll real dice.** With **Roll real dice** switched on in the sheet's **...** menu, the sheet rolls nothing for you. A row shows what to roll, such as "d20 + 7", and where the sheet needs the result it asks you to type it: the die of **Second Wind** (your fighter level is added for you), a potion, a hit die, a concentration save or your initiative. Where you have no place of your own on the tracker, the sheet says what to tell the DM. A smite, **Sneak Attack** and other added damage are spent when you switch them on in the attack's row, and given back when you switch them off again in the same turn. A held **Bardic Inspiration** die has a **Used** button on the **Effects** tab. A check or save the DM or a combat event asks for, the roll menu of your character on the map and in the initiative list, a **Grapple** or **Shove**, escaping and the attack of a reaction ask for the number the same way. Where the campaign keeps standard actions by hand, **Grapple** and **Shove** on the sheet only mark your action. Hit dice are spent on the sheet. For a second smite in the same turn, press **Again** in the smite's row. The app still rolls what it resolves on its own, such as a trap or an automatic save, and what you ask it for in the dice log. The switch is kept for each character in this browser.
 
 ---
 
@@ -695,16 +698,40 @@ In a campaign, **Use** on a feature's row does what the feature says, and the us
 - **Turn Undead** and **Turn the Unholy** need your token on the map. Your DM hears what comes of it.
 - **Action Surge** gives you your action back while a fight counts actions.
 - **Divine Intervention** rolls the percentile dice against your cleric level, and the roll in the log says whether your deity answers. After a success it rests for seven days of the campaign's time.
+- **Cleansing Touch** ends one spell on you or on a creature you touch. A harmful one ends by itself; where you see only others, you choose which one.
+- **Rage** starts your rage for everybody at the table: it takes the use and your bonus action, and your token shows it. For a minute your Strength checks and saves have advantage, you resist bludgeoning, piercing and slashing damage, and the extra damage is switched on at your melee attacks with Strength. Heavy armor takes all three away. It ends when you fall unconscious, or when your turn ends and you have neither attacked anyone nor taken damage since your last one. The app ends it for that only where it can know: you have made an attack roll on screen in this fight, nothing in it was typed in or marked by hand, and your turn went elsewhere. Else you and the DM get a note with **End rage**, and the rage stays on until one of you presses it.
+- **Sacred Weapon** (in the opened row of **Channel Divinity**), **Empty Body** and **Elemental Affinity** take what they cost from the feature that pays for them. **Countercharm** and **Hide in Plain Sight** cost no use.
+- **Holy Nimbus** is on for a minute: enemies that start their turn within 30 feet of you take 10 radiant damage, and you save with advantage against the spells of fiends and undead.
+- **Tranquility** puts the effect of Sanctuary on you until your next long rest. Press it after a long rest.
+- **Draconic Presence** has **Awe** and **Fear** in place of **Use**. Either takes 5 sorcery points and your concentration. For a minute, enemies that start their turn within 60 feet of you make a Wisdom save, or are charmed or frightened until the aura ends.
+
+While one of these states is on, its button reads **Undo** until your next turn starts: it ends the state and gives back the use and the action. After that it reads **End**, and the use stays spent. Without a use left, you can still add the state by its name in the **Effects** tab. Where your campaign keeps effects by hand, **Use** only marks the use.
 
 Some features need no press:
 
 - **Land's Stride**: difficult ground that is not magical costs you no extra movement in a fight, and you save with advantage against Entangle and Wall of Thorns.
 - **Fast Hands**: with your action already used, a thrown flask or a poison put on a weapon takes your bonus action instead.
 - **Escape the Horde**: opportunity attacks against you are rolled with disadvantage.
+- **Relentless Rage**: raging, a hit that would bring you to 0 hit points rolls your Constitution save. On a success you stand at 1. The DC starts at 10 and goes up by 5 with each save until you rest. Where your table keeps death saves by hand, the app only tells you the DC.
+- **Retaliation**: a creature within 5 feet damages you, and a card offers your reaction. After **Use**, roll the melee attack from your sheet.
+- **Whirlwind Attack** and **Volley**: a switch on the attack. While it is on, each creature you attack counts as one attack of the same action, each creature once.
+- **Purity of Spirit**: aberrations, celestials, elementals, fey, fiends and undead attack you with disadvantage, and you cannot be charmed or frightened by them, as with the spell Protection from Evil and Good. **Nature's Ward** keeps the charm and fear of elementals and fey off.
+- **Nature's Sanctuary**: a beast or plant that attacks you makes a Wisdom save first. If it fails, it must choose a new target or lose the attack.
+- **Quivering Palm**: a card offers it for 3 ki when you hit with an unarmed strike in a fight. Later, roll it from the feature's row against that creature: on a failed Constitution save it drops to 0 hit points, on a success it takes 10d10 necrotic damage. To end it without harm, take the effect off the creature.
+- **Stand Against the Tide**: an enemy next to you misses you with a melee attack, and a card offers to turn that attack on another creature in its reach. Pick which one.
+- **Hurl Through Hell**: a card offers it when you hit in a fight. The target is gone until the end of your next turn, then takes 10d10 psychic damage unless it is a fiend. The DM rolls that by hand for a creature whose type is not known, and decides whether its concentration and the grapples it holds end.
+- **Fiendish Resilience**: choose the damage type on the sheet as you choose other options; take the old one back first.
+- **Use Magic Device**: you can read a Spell Scroll of any class.
+
+The spell **Sanctuary** works the same for everyone: whoever attacks the warded creature or casts a harmful spell at it makes the save first, except with a spell that fills an area. After a failed save, choose a new target, or mark the attack as used if you lose it. The spell ends when the warded creature attacks or casts at an enemy.
 
 To only mark a use as spent, open the row and press **Use one**.
 
 In the opened text of a spell, feature or item, small symbols stand before the rule terms: damage types, distances, saving throws, actions, conditions, hit points and rests. A damage type has its colour, and hit points you regain are green.
+
+**Ready a spell.** Press **Ready**, say what you wait for, and pick the spell and its slot. Only spells that take one action can be readied. The slot is spent and you concentrate on the spell from then on, which ends any other concentration. When your DM says the trigger happened, use the reaction and press **Cast** on the spell: it takes no other slot. If nothing happens before your next turn, or your concentration breaks, the spell is lost and the slot with it.
+
+**Spells that take a minute or more.** In a fight, **Cast** begins such a spell and takes your action. Press **Go on** among the actions on each of your next turns, and **Cast** once it is done. You need concentration the whole time. A turn without **Go on** breaks it off, but no slot is spent before the end. Where your table's **Standard actions** are on **Suggest** you may press **Cast anyway** to cast it at once. Outside a fight you just cast it.
 
 **Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out. An attack, a grapple or a shove, hit or miss, ends it by itself, and a spell spoken aloud may, unless your campaign keeps standard actions by hand.
 
@@ -728,7 +755,7 @@ Once the pool is empty **Use** goes pale and can't be pressed. Your DM can also 
 
 **Getting them back.** A short rest is when you *spend* hit dice — it doesn't give any back. A **long rest** does: you regain all your lost hit points, plus spent hit dice up to **half your total, rounded down, and always at least one**. So a level 5 fighter with `5d10` gets two back, not five, and a level 1 character gets their single die back.
 
-Press **Long rest** under **Rest** on your sheet and Mistwarden applies that for you. The window first lists what **Comes back** and what **Ends**. **Short rest** beside it does the same for what a short rest gives back.
+Press **Long rest** under **Rest** on your sheet and Mistwarden applies that for you. The window first lists what **Comes back** and what **Ends**. **Short rest** beside it does the same for what a short rest gives back. A character gets one long rest in 24 hours: if your last one is too recent, the window says so. You can rest anyway, and your DM is told.
 
 ### Weapons that do more than one thing
 

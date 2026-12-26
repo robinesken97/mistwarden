@@ -150,7 +150,7 @@ export async function backfillCreatureProficiency(
   // The filter that keeps this off anyone's homebrew.
   const creatures = await prisma.creatureTemplate.findMany({
     where: { source: 'srd' },
-    select: { id: true, name: true, statBlock: true },
+    select: { id: true, name: true, statBlock: true, updatedAt: true },
   });
 
   const result: BackfillResult = {
@@ -175,16 +175,18 @@ export async function backfillCreatureProficiency(
     const plan = planStatBlockBackfill(statBlock);
     if (!plan) continue;
 
+    if (!dryRun) {
+      // Only the row as read: one edited meanwhile is left to the next run, and not counted.
+      const { count } = await prisma.creatureTemplate.updateMany({
+        where: { id: creature.id, updatedAt: creature.updatedAt },
+        data: { statBlock: plan.statBlock as object },
+      });
+      if (count === 0) continue;
+    }
+
     result.changed += 1;
     result.customEntries += plan.customCount;
     result.changes.push({ creatureId: creature.id, name: creature.name, ...plan.change });
-
-    if (!dryRun) {
-      await prisma.creatureTemplate.update({
-        where: { id: creature.id },
-        data: { statBlock: plan.statBlock as object },
-      });
-    }
   }
 
   logger.info(

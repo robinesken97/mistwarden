@@ -9,17 +9,17 @@ const cls = { name: 'Bard', level: 1 } as never;
 
 describe('openChoices', () => {
   it('counts nothing while nothing is asked', () => {
-    expect(openChoices(emptyBuilderState(), numbers, undefined, [], 0)).toEqual({ skills: 0, spells: 0 });
+    expect(openChoices(emptyBuilderState(), numbers, undefined, [], 0)).toEqual({ skills: 0, spells: 0, gear: 0 });
   });
 
   it('counts skill, grant and language picks and the spells the class knows', () => {
     const state = { ...emptyBuilderState(), cls, classSkills: ['Arcana'], languages: ['Elvish'], spells: [{ name: 'Glimmer', level: 0 }] };
     const offers = [{ id: 'x', feature: 'Expertise', what: 'skills' as never, expertise: true, count: 2, chosen: ['Arcana'] }];
-    expect(openChoices(state, numbers, prog, offers, 2)).toEqual({ skills: 3, spells: 4 });
+    expect(openChoices(state, numbers, prog, offers, 2)).toEqual({ skills: 3, spells: 4, gear: 0 });
   });
 
   it('counts the open picks of the features\' choices with the skills', () => {
-    expect(openChoices(emptyBuilderState(), numbers, undefined, [], 0, [{ open: 1 }, { open: 2 }])).toEqual({ skills: 3, spells: 0 });
+    expect(openChoices(emptyBuilderState(), numbers, undefined, [], 0, [{ open: 1 }, { open: 2 }])).toEqual({ skills: 3, spells: 0, gear: 0 });
   });
 
   it('counts Magical Secrets within the spells known, another lesson on top', () => {
@@ -45,5 +45,14 @@ describe('openChoices', () => {
   it('does not count a class spell that another lesson teaches already', () => {
     const state = { ...emptyBuilderState(), cls, spells: [{ name: 'Shield', level: 1 }], lessons: { lore: { spells: [{ name: 'shield', level: 1 }] } } };
     expect(openChoices(state, numbers, prog, [], 0, [], [{ key: 'lore', pick: { count: 1, level: 9 } } as never]).spells).toBe(2 + 3);
+  });
+
+  it('counts a weapon still to pick, only where the library has one', () => {
+    const martial = { ...prog, startingEquipment: [['Two martial weapons']] } as ClassProgression;
+    const items = [{ id: 'blade', name: 'Longsword', kind: 'weapon', subtype: 'martial melee', damage: '1d8 slashing', properties: [], rarity: null, requiresAttunement: false }] as never;
+    const picked = { ...emptyBuilderState(), weaponPicks: { '0:Two martial weapons': [{ name: 'Longsword', quantity: 1 }, null] } };
+    expect(openChoices(emptyBuilderState(), numbers, martial, [], 0, [], [], items).gear).toBe(2);
+    expect(openChoices(picked, numbers, martial, [], 0, [], [], items).gear).toBe(1);
+    expect(openChoices(emptyBuilderState(), numbers, martial, [], 0).gear).toBe(0);
   });
 });

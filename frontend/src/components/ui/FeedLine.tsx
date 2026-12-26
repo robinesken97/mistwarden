@@ -8,15 +8,15 @@
 //
 //   <FeedLine when="Round 4"><Who>Brann</Who> set off <What>Glyph of Warding</What></FeedLine>
 //
-// Who and What also make PromptCard's lead line.
+// Who and What also make PromptCard's lead line, both in ink there.
 // ============================================
 
 import type { ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 
-/** Who did it: the accent, semibold (its readable ink, so a light theme keeps the contrast). */
-export function Who({ children }: { children: ReactNode }) {
-  return <span className="font-semibold text-brand-ink">{children}</span>;
+/** Who did it: ink and bold in a card; in a log (`log`) the accent, semibold (its readable ink, so a light theme keeps the contrast). */
+export function Who({ children, log }: { children: ReactNode; log?: boolean }) {
+  return <span className={log ? 'font-semibold text-brand-ink' : 'font-bold text-ink'}>{children}</span>;
 }
 
 /** What it was: full ink, bold. */

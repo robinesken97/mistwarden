@@ -26,6 +26,8 @@ export interface LogListProps extends Pick<Stream,
   under?: (entryKey: string) => ReactNode;
   defaultOpen?: readonly string[];
   className?: string;
+  /** What the list is read out as. */
+  label?: string;
 }
 
 /** As far from the end as still counts as at it, in px (the chat's). */
@@ -72,7 +74,7 @@ function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
   );
 }
 
-export default function LogList({ blocks, loading, error, reload, hasOlder, loadOlder, loadingOlder, olderCount, quiet, latest, onAtNewest, showSecret, hasSecret, retry, discard, onWhisperBack, under, defaultOpen, className }: LogListProps) {
+export default function LogList({ blocks, loading, error, reload, hasOlder, loadOlder, loadingOlder, olderCount, quiet, latest, onAtNewest, showSecret, hasSecret, retry, discard, onWhisperBack, under, defaultOpen, className, label = 'Table log' }: LogListProps) {
   const scroller = useRef<HTMLDivElement>(null);
   // The list itself: a panel whose foot leaves the list no height shows no roll.
   useDiceLogOnScreen(scroller);
@@ -188,7 +190,7 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
         ref={scroller}
         data-log-scroll=""
         role="log"
-        aria-label="Table log"
+        aria-label={label}
         aria-live={quiet ? 'off' : 'polite'}
         // Not the text changes: "6 min ago" would be read out every minute.
         aria-relevant="additions"

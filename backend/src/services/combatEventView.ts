@@ -7,7 +7,7 @@
  *
  * - A GM gets the event whole, but for what an attack or a cast that waits before its roll was asked with (`announced`): it
  *   reads `rolled`, without a roll. Nobody else is sent one that waits so, the actor's controller included: nothing says that
- *   somebody may answer it. An area that holds nobody is told to no GM either: it is gone once nobody counters it.
+ *   somebody may answer it. A player's cast that is only told goes to them at once as one that stands (`toldAtOnce`). An area that holds nobody is told to no GM either: it is gone once nobody counters it.
  * - A reaction (`reactions`): how many points it took off is the GMs', its roll goes where the reactor's rolls are the viewer's
  *   to read, and a stat block's own (`hidden`) to GMs only; one by a creature the viewer is told no name of only where it stopped the
  *   event, without its name; while its card is open no player is told so (`dmWindow`).
@@ -224,6 +224,19 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
   return sent;
 }
 
+/**
+ * What becomes of each field of the event on its way to a player: `plain` goes as it is, `shaped` as projectCombatEvent
+ * makes it, `kept` never. A new field of CombatEvent does not compile until it is listed here, and goes to no player before.
+ */
+export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | 'shaped' | 'kept'>> = {
+  id: 'plain', stage: 'plain', round: 'plain', secret: 'plain', createdAt: 'plain',
+  kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped',
+  heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', area: 'shaped',
+  missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', action: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
+  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', byPlayer: 'kept',
+};
+const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
+
 /** What a masked actor's `cast` goes as: what is rolled against. */
 const KIND_OF_ROLL = { ac: 'attack', dc: 'save', none: 'effect' } as const;
 
@@ -236,16 +249,23 @@ function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<Comba
 /** The traits as they always went out: that a spell deals the damage only the server reads (rules/effects/res.ts `fromSpells`). */
 const withoutSpellTrait = ({ spell: _spell, ...traits }: HitTraits): HitTraits => traits;
 
+/** A player's cast that is only told (`cast`): nothing of it is rolled later, so a line that came late would say that somebody can counter it. */
+export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byPlayer === true && !announced?.empty && (announced?.request as { kind?: unknown } | undefined)?.kind === 'cast';
+
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
   const { area, ...plain } = stored;
   const event: CombatEvent = area && !stored.announced && shapeStands(stored) ? stored : plain;
   if (event.announced) {
-    if (!viewer.isGm || event.announced.empty) return null;
-    const { announced: _announced, ...rest } = event;
-    return { ...rest, stage: 'rolled' };
+    const { announced, ...rest } = event;
+    if (announced.empty) return null;
+    if (viewer.isGm) return { ...rest, stage: 'rolled' };
+    return toldAtOnce(event) ? projectCombatEvent({ ...rest, stage: 'applied' }, viewer) : null;
   }
-  if (viewer.isGm) return event.awaitsDamage ? { ...event, damageQuestion: questionOf(event, viewer) } : event;
+  if (viewer.isGm) {
+    const { redirect: _redirect, redirected: _redirected, ...whole } = event;
+    return whole.awaitsDamage ? { ...whole, damageQuestion: questionOf(event, viewer) } : whole;
+  }
   if (event.secret && !viewer.controlsActor) return null;
   const actor = event.actor && (viewer.controlsActor
     ? { ...stripReal(viewer, event.actor, true), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
@@ -258,17 +278,17 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, missed: _missed, missedDown: _missedDown, flask: _flask, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, bonusAttack: _bonusAttack, announced: _announced, dmWindow, awaitsDamage, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, feature, redirect, dmWindow, awaitsDamage, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
-  const maskStage = event.stage === 'awaitingReaction' && (dmWindow === true || event.against?.kind === 'dc' || event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true));
+  const maskStage = event.stage === 'awaitingReaction' && (dmWindow === true || event.against?.kind === 'dc' || event.targets.some((t) => (t.outcome === 'hit' || !!redirect) && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true));
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
   const reacted = reactionsFor(viewer, reactions);
   return {
-    ...rest,
+    ...(Object.fromEntries(Object.entries(event).filter(([key]) => PLAIN_EVENT_FIELDS.has(key))) as Pick<CombatEvent, 'id' | 'stage' | 'round' | 'secret' | 'createdAt'>),
     // Healing stays `heal`: each target they are sent shows it anyway.
     kind: actorMasked && kind === 'cast' ? KIND_OF_ROLL[event.against?.kind ?? 'none'] : kind,
     groupId: actorMasked ? null : groupId,
@@ -282,7 +302,7 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
     ...(!actorMasked && {
       ...(weapon && { weapon }),
       ...(feature && { feature: { name: feature.name } }),
-      ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }) } }),
+      ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }), ...(spell.from && { from: spell.from }), ...(spell.ritual && { ritual: true as const }) } }),
       ...(options && { options }),
       ...(shape && { area: shape }),
     }),

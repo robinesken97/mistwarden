@@ -47,10 +47,14 @@ export interface LogMessage {
 }
 
 /** A line the app wrote ("Session paused", older versions' "joined the campaign"). */
-export interface LogSystemLine { kind: 'system'; key: string; at: string; text: string }
+/** `inkNumbers`: the figures and dice terms of the text stand in ink (the play page's lines without a die). */
+export interface LogSystemLine { kind: 'system'; key: string; at: string; text: string; inkNumbers?: true }
 
 export type LogSaid = LogMessage | LogSystemLine;
 export type LogBlock = LogRoundHead | LogGroup | LogSaid;
+
+/** `shown`: muted after the name, null where the sheet's owner rolled; `said`: the sentence for screen readers. */
+export interface LogRoller { shown: string | null; said: string }
 
 export interface LogTurnHead {
   name: LogName;
@@ -59,6 +63,8 @@ export interface LogTurnHead {
   at: string;
   /** Every entry under it is DM only. */
   dmOnly: boolean;
+  /** The play page: who pressed, where the name may not say it. */
+  by?: LogRoller;
   /** A player's own secret roll: it says "Secret", not "DM only". */
   own?: true;
   /** Null: fewer than two amounts, or one is not told, not decided or only proposed. */
@@ -87,6 +93,10 @@ export interface LogEntry {
   head: LogRow | null;
   /** A row per target; a plain roll or a cast without targets is one row. */
   rows: LogRow[];
+  /** The sheet line that made it (sheetLines.ts): what a summoning cast is read from. */
+  line?: { text: string; userId: string | null };
+  /** A character's cast that names a slot, for "Place creatures" (useLogSummon.tsx). */
+  cast?: { characterId: string; spell: string; slotLevel: number };
 }
 
 // ── A row ──
@@ -123,8 +133,10 @@ export type LogSymbol =
   | { kind: 'ability'; ability: AbilityKey }
   /** `type` null: several, or none read. */
   | { kind: 'damage'; type: DamageType | null }
-  /** `faces` null: no single die (mixed dice, a flat number). */
-  | { kind: 'die'; faces: number | null }
+  /** `faces` null: no single die (mixed dice, a flat number). `own`: the die is the thing itself (a class's Hit Die): the ring draws it. */
+  | { kind: 'die'; faces: number | null; own?: true }
+  /** A thing's own picture by its address (an item, a class feature); the play page reads it from the sheet. */
+  | { kind: 'item'; src: string }
   | { kind: 'attack' | 'save' | 'heal' | 'effect' | 'initiative' };
 
 /** What followed for the creature. `text` is a condition's key ("poisoned"), an effect's name, or the words to show. */
@@ -239,7 +251,7 @@ export type LogDetails =
 
 export type LogNote =
   /** What a passed save does to the damage. */
-  | { kind: 'onSuccess'; damage: 'half' | 'none'; abilities: AbilityKey[] }
+  | { kind: 'onSuccess'; damage: 'half' | 'none' | 'full'; abilities: AbilityKey[] }
   /** A condition or effect decided it without the dice. `dmOnly`: the players are not told. */
   | { kind: 'automatic'; result: 'fail' | 'critical'; reason: string; dmOnly: boolean }
   /**

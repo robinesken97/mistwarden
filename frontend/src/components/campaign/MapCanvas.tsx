@@ -5,10 +5,11 @@
 // HTML Canvas-based map viewer with zoom/pan controls
 // ============================================
 
+import Button from '@/components/ui/Button';
 import type { TypedRoll } from '@/types';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo, type ReactNode } from 'react';
-import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, BrickWall, Lightbulb, Mountain } from 'lucide-react';
+import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Ghost, Ruler, Target, MapPin, Pencil, Paintbrush, Eye, EyeOff, Layers, ScanEye, ChevronRight, Dices, RotateCcw, RotateCw, Trash2, Ellipsis, SquareDashedMousePointer, Sparkles, type LucideIcon, ChevronLeft, CloudFog, BrickWall, Lightbulb, Mountain } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
@@ -151,7 +152,7 @@ import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
 import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
-import { hiddenByInvisibility } from '@/utils/tokenMask';
+import { lightOfHidden, pageSides } from '@/utils/tokenSides';
 import { areaLights, darknessOutlines, fogAreas, sightTest } from '@/utils/areaGeometry';
 import { wallForPlayers } from '@/utils/doorLocks';
 import { burningSideArea, isBurningSide } from './map/spellWalls';
@@ -856,15 +857,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     () => previewPlane(previewViewer, tokens, campaign?.spiritLayerEnabled ?? false),
     [previewViewer, tokens, campaign?.spiritLayerEnabled]
   );
-  const previewOwn = useMemo(() => previewOwnFor(previewViewer, previewedPlane), [previewViewer, previewedPlane]);
+  // Whose side each creature is on, as far as this page knows: whom invisibility hides, and who the party is.
+  const sides = useMemo(() => pageSides(tokens, campaign, isGM), [tokens, campaign, isGM]);
+  const previewOwn = useMemo(() => previewOwnFor(previewViewer, previewedPlane, sides), [previewViewer, previewedPlane, sides]);
   // Whose tokens the preview shows whole; differs from sight only for the party.
   const previewControls = useMemo(() => previewControlsFor(previewViewer), [previewViewer]);
   // Obscured tokens the GM revealed to the previewed player, sent to them unmasked.
   const previewReveals = useMemo(() => previewRevealsFor(previewViewer), [previewViewer]);
   // Whose sheets a token names to the previewed viewer, as the server decides it (previewSheetNamed).
   const previewSheets = useMemo<PreviewSheets>(
-    () => ({ characters: campaign?.characters ?? [], memberships: campaign?.memberships ?? [], viewerUserId: previewViewer?.kind === 'player' ? previewViewer.userId : null, hp: shownHp }),
-    [campaign?.characters, campaign?.memberships, previewViewer, shownHp]
+    () => ({ characters: campaign?.characters ?? [], memberships: campaign?.memberships ?? [], viewerUserId: previewViewer?.kind === 'player' ? previewViewer.userId : null, hp: shownHp, sides }),
+    [campaign?.characters, campaign?.memberships, previewViewer, shownHp, sides]
   );
   const viewerOwn = previewing ? previewOwn : isOwnToken;
   const previewChoices = useMemo(
@@ -1412,10 +1415,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     grapplesOf(token, tokens, tableEffects, currentMap).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
   // Which tokens drag at half their speed: worked out as the tokens or the effects change, never as one is carried.
   const slowedByDrag = useMemo(() => slowedGrapplers(currentMap, tokens, tableEffects, leftBehind), [currentMap, tokens, tableEffects, leftBehind]);
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain);
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket);
   // A token being carried, against the same budget (heldOver, below).
   const heldTurn = useTurnMovement(draggedToken?.id);
-  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain);
+  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket);
   const actingTokenId = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 
 
@@ -2457,7 +2460,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // their plane).
     const pool = isGM ? tokensShownInPreview(tokens, () => true, null, viewport, previewedPlane) : tokens;
     const bearers = pool.flatMap((t) => (t.light?.enabled === true
-      ? [{ id: t.id, invisible: hiddenByInvisibility(t), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
+      ? [{ id: t.id, invisible: lightOfHidden(t, sides), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
       : []));
     const carried: LightSource[] = bearers.map((b) => b.light);
     const mapLights = spellLights.length > 0 ? [...lightSources.filter((l) => l.enabled), ...spellLights] : lightSources.filter((l) => l.enabled);
@@ -2494,7 +2497,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, invisible, [v], lits, globalIllumination, inside, darknessFn);
     });
     return { vision, enabledLights, globalIllumination, canSee, darkness, fog };
-  }, [lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, previewedPlane, darknessFn, darkness, fog]);
+  }, [lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, sides, previewedPlane, darknessFn, darkness, fog]);
 
   /**
    * Who is asking which doors the map offers (doorAccess.ts): the viewer's
@@ -6045,7 +6048,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return <RailCard title="Measure" icon={Ruler} onClose={putRulerAway} strip={strip}>{measureBody}</RailCard>;
       case 'aoe':
         return (
-          <RailCard title="Spell area" icon={Zap} onClose={handleToggleAoE} strip={strip}>
+          <RailCard title="Spell area" icon={Target} onClose={handleToggleAoE} strip={strip}>
             <SpellAreaCard
               campaignId={campaign?.id} isGM={isGM} mayDraw={mayDraw} coarsePointer={coarsePointer} userId={user?.id} tokens={tokens}
               config={aoeConfig} setConfig={setAoEConfig} anchored={!!aoeAnchor} clearAnchor={() => setAoEAnchor(null)}
@@ -6134,7 +6137,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         {/* The Teleport card (p08) stands beside Measure: it has no cell of its own. One child, so the cell's name still shows when neither is up. */}
         {besideCell('measure') || besideCell('teleport')}
       </RailCell>,
-      <RailCell key="aoe" label="Spell area" icon={Zap} tour="aoe" pressed={showAoE} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleAoE}>
+      <RailCell key="aoe" label="Spell area" icon={Target} tour="aoe" pressed={showAoE} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleAoE}>
         {besideCell('aoe')}
       </RailCell>,
       <RailCell key="ping" label="Ping" icon={MapPin} pressed={pingArmed} onNameHeld={railHint.dismiss} onClick={() => { if (!pingArmed) putRailCardsAway('ping'); setPingArmed((armed) => !armed); }} />,
@@ -6248,7 +6251,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {hoverToken && hoverCoords && hoverCardShown && (
         <TokenDetailsCard
           token={hoverToken}
-          square={hoverCoords}
           hp={visibleTokenHp(hoverToken, shownHp, isGM && !previewing)}
           imageSrc={cachedTokenImage(hoverToken, tokenImages)?.src}
           mayMove={canMoveToken(hoverToken)}
@@ -6265,7 +6267,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {selectionDetails && (
         <TokenDetailsCard
           token={selectionDetails}
-          square={selectionDetails.position}
           hp={visibleTokenHp(selectionDetails, shownHp, isGM && !previewing)}
           imageSrc={cachedTokenImage(selectionDetails, tokenImages)?.src}
           mayMove={canMoveToken(selectionDetails)}
@@ -6971,13 +6972,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         onConfirm={() => paint.answer('save')}
         onCancel={() => paint.answer('later')}
       >
-        <button
-          type="button"
-          onClick={() => paint.answer('discard')}
-          className="touch-target text-sm text-danger-ink underline underline-offset-2 hover:no-underline"
-        >
-          Discard my painting
-        </button>
+        <Button type="button" variant="soft" className="w-full text-danger-ink!" onClick={() => paint.answer('discard')}>Discard my painting</Button>
       </ConfirmDialog>
 
       <RemoveTokenDialog

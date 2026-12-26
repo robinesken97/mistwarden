@@ -32,15 +32,17 @@ export const ABILITY_NAME = Object.fromEntries(ABILITY_KEYS.map((key, i) => [key
 export const useTokenCharacter = (tokenId: string | undefined): string | undefined =>
   useGameStore((s) => (tokenId ? s.tokens[tokenId]?.characterId ?? s.combat.combatants.find((c) => c.tokenId === tokenId)?.characterId : undefined) ?? undefined);
 
-/** The token of a character this viewer may act for: the one in the fight, else one on the map. */
-export function useOwnToken(characterId: string): string | undefined {
-  const isGm = useOptionalCampaign()?.userRole === 'GM';
-  const userId = useContext(AuthContext)?.user?.id;
-  return useGameStore((s) => {
+/** The token of a character this viewer may act for: the one in the fight, else one on the map, its token layer first. */
+export const useTokenOf = (characterId: string, userId: string | undefined, isGm: boolean): string | undefined =>
+  useGameStore((s) => {
     if (!characterId) return undefined;
     const own = Object.values(s.tokens).filter((t) => t.characterId === characterId && (isGm || (!!userId && t.controlledBy === userId)));
-    return (own.find((t) => s.combat.active && s.combat.combatants.some((c) => c.tokenId === t.id)) ?? own[0])?.id;
+    return (own.find((t) => s.combat.active && s.combat.combatants.some((c) => c.tokenId === t.id)) ?? own.find((t) => (t.layer ?? 'token') === 'token') ?? own[0])?.id;
   });
+
+export function useOwnToken(characterId: string): string | undefined {
+  const isGm = useOptionalCampaign()?.userRole === 'GM';
+  return useTokenOf(characterId, useContext(AuthContext)?.user?.id, isGm);
 }
 
 /** A grapple won in a contest, which names no DC. A player who may not know who holds them reads its source as "Unknown". */
@@ -48,12 +50,15 @@ const isGrapple = ({ effect }: EffectView) => effect.source.kind === 'condition'
   && effect.modifiers.some((m) => m.kind === 'condition' && m.condition === 'grappled');
 
 /** Whether a check frees from it: it says so, or it is a grapple. */
-export const mayEscape = (view: EffectView): boolean => !view.pending && (!!view.effect.escape || isGrapple(view));
+export const mayEscape = (view: EffectView): boolean => !view.pending && (!!view.effect.escape || !!view.canEscape || isGrapple(view));
 
 /** "Escape the net", or "Escape" where the source is only the condition's name. */
 export function escapeWords(view: EffectView): string {
   const { source } = view.effect;
-  return isGrapple(view) ? 'Escape the grapple' : source.kind === 'item' || source.kind === 'spell' ? `Escape the ${source.name.toLowerCase()}` : 'Escape';
+  if (isGrapple(view)) return 'Escape the grapple';
+  // A viewer who does not know the source is sent the name 'Unknown'.
+  const named = ['item', 'spell', 'area'].includes(source.kind) && source.name !== 'Unknown';
+  return named ? `Escape the ${source.name.toLowerCase().replace(/^(the|an?) /, '')}` : 'Escape';
 }
 
 /** The symbol of what holds the creature: a spell's own, else the state it leaves. */

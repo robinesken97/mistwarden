@@ -49,10 +49,13 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { getState as getCombatState, removeCombatants, turnChange } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 // Cycles (each of these reaches effectConditions.ts, which imports this file), used at call time only.
 import { concentrationChange, concentrationRefusal, endConcentrationOfAreas, holdsArea } from './areaConcentration';
 import { dropStaleCrossings } from './areaTriggers';
+import { zonesAfterSides } from './areaZones';
+import { sidesOf } from './sides';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
@@ -60,6 +63,7 @@ import { endEffectsOfTokens, resendEffects, sendEffectsState, type EffectsRecipi
 import { resendInitiative, sendInitiativeState, type Recipient } from './initiative';
 import { tellCountPassed } from './lairTurn';
 import { endConcentrationOf } from './concentration';
+import { dropMootOpportunities } from './reactions';
 import { resendSheetHp, sheetControlChanged, sheetHpReaders } from './sheetHp';
 
 // ── The clock's row ──
@@ -203,6 +207,14 @@ export async function castSummons(campaignId: string, { casterCharacterId, caste
 type Summoned = Token & { summon: TokenSummon };
 const isSummoned = (t: Token): t is Summoned => !!t.summon && typeof t.summon === 'object';
 
+/** The disposition of a caster's creatures: its own side (services/sides.ts), whatever its token says or leaves out. A caster on no map goes by its sheet. */
+export async function summonDisposition(campaignId: string, { casterCharacterId, casterTokenId }: Pick<SummonCast, 'casterCharacterId' | 'casterTokenId'>): Promise<'friendly' | 'neutral' | 'hostile'> {
+  const maps = casterTokenId ? await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } }) : [];
+  const caster = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === casterTokenId) ?? ({ id: 'caster', type: 'player', characterId: casterCharacterId } as Token);
+  const side = (await sidesOf(campaignId, [caster])).get(caster.id) ?? 'neutral';
+  return side === 'party' ? 'friendly' : side;
+}
+
 /** What becomes of a summoned creature: it goes, or it stays without its caster, `hostile` or as it was. */
 type Fate = 'gone' | 'hostile' | 'uncontrolled';
 type Decide = (token: Summoned) => Fate | null;
@@ -211,6 +223,9 @@ type Judge = (db: Pick<Prisma.TransactionClient, 'character'>) => Promise<Decide
 
 /** What a clock that ended does to a creature. */
 const fateOfTime = (t: Summoned): Fate => (outlastsControl(t.summon.spell) ? 'uncontrolled' : 'gone');
+
+/** What the end of its caster's concentration does to one. */
+const fateOfBroken = (t: Summoned): Fate => (hostileRounds(t.summon.spell) === null ? 'gone' : 'hostile');
 
 type GmSocket = Recipient & EffectsRecipient & { emit(event: string, data: unknown): unknown };
 async function gmSockets(io: Server, campaignId: string): Promise<GmSocket[]> {
@@ -303,6 +318,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
   const passed = inOrder && now.currentTokenId !== prev;
 
   // Stored: from here on a failure to tell somebody changes nothing.
+  if (ids.size > 0) await dropMootOpportunities(campaignId);
   let told = true;
   await bestEffort('summon ended: who is told', async () => { told = await sentToSomePlayer(io, campaignId, mapId, [...done.gone, ...done.freed]); });
   await bestEffort('summon ended: map', async () => {
@@ -316,6 +332,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
       for (const token of done.changed) s.emit('token:appeared', { token, mapId });
     }
   });
+  if (done.freed.length > 0) await zonesAfterSides(io, campaignId, [mapId]);
   await bestEffort('summon ended: order', async () => {
     // A turn that passed is everybody's to know, as after Next.
     if (told || passed) await resendInitiative(campaignId, { evenWhenEmpty: inOrder });
@@ -363,7 +380,7 @@ function isDown(sheet: unknown): boolean {
 
 /**
  * A character's sheet changed: the creatures its concentration held that it no longer holds or, at 0 hit points, cannot
- * hold (that concentration ends then too), and a summoned creature that has this sheet and is at 0 hit points. Judged by the stored sheet, read under the map's lock after its tokens:
+ * hold (that concentration ends then too), or all of them where it is no longer in the campaign; and a summoned creature that has this sheet and is at 0 hit points. Judged by the stored sheet, read under the map's lock after its tokens:
  * a token is marked under that lock, against the sheet as it then is, so a change settled late cannot reach a newer cast's. Never throws.
  */
 export async function summonsAfterCharacter(campaignId: string, characterId: string): Promise<void> {
@@ -374,7 +391,9 @@ export async function summonsAfterCharacter(campaignId: string, characterId: str
     const lost: TokenSummon[] = [];
     await settle(campaignId, maps, async (db) => {
       const stored = await db.character.findFirst({ where: { id: characterId, campaignId }, select: { gameSystem: true, data: true } });
-      if (stored?.gameSystem !== 'FIFTH_EDITION') return () => null;
+      // It left the campaign or was deleted: nobody concentrates any more.
+      if (!stored) return (t) => (t.summon.casterCharacterId !== characterId || !t.summon.concentration || t.summon.released ? null : fateOfBroken(t));
+      if (stored.gameSystem !== 'FIFTH_EDITION') return () => null;
       const sheet = sheetAsRead(stored.gameSystem, stored.data);
       const down = isDown(sheet);
       return (t) => {
@@ -383,7 +402,7 @@ export async function summonsAfterCharacter(campaignId: string, characterId: str
         const held = holdsSummon(sheet, t.summon);
         if (held && !(down && automated)) return null;
         if (held) lost.push(t.summon);
-        return hostileRounds(t.summon.spell) === null ? 'gone' : 'hostile';
+        return fateOfBroken(t);
       };
     });
     if (lost.length === 0) return;
@@ -429,6 +448,6 @@ let unhook: (() => void) | null = null;
 export function registerSummonHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated((event) => {
-    if (event.gameSystem === 'FIFTH_EDITION') void summonsAfterCharacter(event.campaignId, event.characterId);
+    if (event.gameSystem === 'FIFTH_EDITION') inBackground('summons', async () => { await summonsAfterCharacter(event.campaignId, event.characterId); });
   });
 }

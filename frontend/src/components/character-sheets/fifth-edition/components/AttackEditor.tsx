@@ -152,7 +152,7 @@ function Properties({ properties, number, onChange }: { properties: string[]; nu
             <X aria-hidden="true" className="size-3.5" />
           </button>
         ))}
-        <Select multiple menuColumns={2} menuFooter={footer} optionIcon={(value) => weaponSymbol(capitalise(value))} aria-label={`Add property to attack ${number}`}
+        <Select multiple menuColumns={2} menuFooter={footer} optionIcon={(value, closed) => closed ? null : weaponSymbol(capitalise(value))} aria-label={`Add property to attack ${number}`}
           value={FIFTH_EDITION_WEAPON_PROPERTIES.filter((p) => hasWeaponProperty(properties, p))}
           display={<span className="flex items-center gap-1.5"><Plus aria-hidden="true" className="size-3.5" /><span className={CAP}>Property</span></span>}
           className={cn(CHIP, 'min-h-10 w-auto rounded-xl! bg-ink/10! py-0! pl-2.5! pr-2.5! text-ink-secondary! hover:bg-ink/15! aria-expanded:bg-ink/15! pointer-coarse:min-h-10! pointer-coarse:text-sm! [&>svg:last-child]:hidden')}

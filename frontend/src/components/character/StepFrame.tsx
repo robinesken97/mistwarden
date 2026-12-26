@@ -40,8 +40,6 @@ export interface StepFrameProps {
   open?: Record<number, number>;
   /** What is chosen, as the head's line. */
   facts: string[];
-  /** The one fact a phone's head shows, without the title's tile; left out, the phone's head has both, whole facts wrapping. */
-  phoneFact?: number;
   onStep: (index: number) => void;
   /** Steps are only ever gone back to: the later ones are dimmed and take no press. */
   backOnly?: boolean;
@@ -71,9 +69,9 @@ const FADE = '[mask-image:linear-gradient(#000_calc(100%_-_32px),transparent)] m
 function Column({ children }: { children: ReactNode }) {
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   return (
-    // A head or note that opens the column stands 28 px under the line above, the column's own 16 counted.
+    // Fields stand in the middle of their column (rules §5). A head or note that opens the column stands 28 px under the line above, the column's own 16 counted.
     // A head after an add row or a list of values (phone, stacked columns) counts the 12 px that row has under its ink.
-    <div ref={ref} className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child,>[data-row-air]:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', (more === 'end' || more === 'both') && FADE)}>
+    <div ref={ref} className={cn('fields-mid min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child,>[data-row-air]:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', (more === 'end' || more === 'both') && FADE)}>
       {children}
     </div>
   );
@@ -118,7 +116,7 @@ function Badge({ count, mark }: { count?: number; mark?: 'done' | 'skipped' }) {
   );
 }
 
-export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, phoneFact, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, problem, note, children }: StepFrameProps) {
+export default function StepFrame({ title, icon, steps, index, marks, open = {}, facts, onStep, backOnly = false, onNext, onSkip, finish, finishing, busy = false, nextDisabled = false, onDraft, onClose, problem, note, children }: StepFrameProps) {
   const frame = useFocusTrap(true, onClose);
   const [stepsOpen, setStepsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -166,16 +164,17 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
 
         <div className={cn(TABLE_CARD, 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden max-sm:rounded-none max-sm:border-0')}>
           <header className="flex shrink-0 items-center gap-3 border-b border-hairline p-4 max-sm:gap-2 short:py-1.5">
-            <TitleTile icon={icon} className={cn('rounded-lg short:hidden', phoneFact !== undefined && 'max-sm:hidden')} />
+            {/* A phone's head with the draft menu has no room for the tile beside the title. */}
+            <TitleTile icon={icon} className={cn('rounded-lg short:hidden', onDraft && 'max-sm:hidden')} />
             {/* A low window (a phone on its side): head and foot are one line high each, for the step itself. */}
             <div className="flex min-w-0 flex-1 flex-col gap-3 short:flex-row short:items-center short:gap-4">
               <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5 short:shrink-0')}>{title}</h1>
               <p data-facts className="min-w-0 overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
                 {/* Pulled left by a separator's width, so that the one at the start of a line is clipped away. */}
-                <span className={cn('flex items-center', phoneFact === undefined && 'max-sm:-ml-[9px] max-sm:flex-wrap max-sm:gap-y-3')}>
+                <span className="flex items-center max-sm:-ml-[9px] max-sm:flex-wrap max-sm:gap-y-3">
                   {facts.map((fact, i) => (
-                    <span key={i} className={cn(CAP, 'min-w-0 overflow-x-clip text-ellipsis', i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2',
-                      phoneFact === undefined ? 'max-sm:border-l max-sm:border-hairline max-sm:pl-2 max-sm:mr-2' : i !== phoneFact && 'max-sm:hidden')}>{fact}</span>
+                    <span key={i} className={cn(CAP, 'min-w-0 overflow-x-clip text-ellipsis max-sm:mr-2 max-sm:border-l max-sm:border-hairline max-sm:pl-2',
+                      i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2')}>{fact}</span>
                   ))}
                 </span>
               </p>

@@ -16,6 +16,9 @@ import type { WeaponMatch } from '@/utils/rules/effects/bonusAttacks';
  * `movementFt` is the feet moved this turn, counted while the campaign's
  * movement rule is on. All are cleared at the combatant's own turn start.
  */
+/** A spell its caster holds until it goes off (backend services/heldSpells.ts); no slot for a cantrip or a ritual. */
+export interface HeldSpell { id?: string; name: string; slotLevel: number | null; /** A long casting begun as the ritual. */ ritual?: true }
+
 export interface TurnEconomy {
   action: boolean;
   bonus: boolean;
@@ -37,7 +40,15 @@ export interface TurnEconomy {
   /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it or the next turn starts. */
-  readied?: { trigger: string };
+  readied?: {
+    trigger: string;
+    /** The spell cast with Ready, held by concentration. */
+    spell?: HeldSpell;
+    /** The reaction was taken: the spell can be cast now, without a slot. */
+    released?: true;
+  };
+  /** A spell with a casting time of a minute or more under way: the turns whose action it takes, and how many it has had. */
+  casting?: { spell: HeldSpell; rounds: number; done: number; at: number };
   /** The kind of move chosen: climbing or swimming without that speed costs 1 extra a foot (utils/movementCost.ts). Absent: not chosen. */
   moving?: MoveMode;
   /** This turn's weapon changes that were free (`economy.equip`); the GM and the token's player see it. Absent for none; cleared with the turn. */
@@ -48,6 +59,8 @@ export interface TurnEconomy {
   attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
   /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
   bonusAttacks?: { left: number; of: number };
+  /** This turn's Flurry of Blows strikes, by combat event id (backend websocket/initiativeState.ts). */
+  flurry?: string[];
   /** The extra action of Haste is used this turn. */
   hasteUsed?: true;
   /** Action Surge used this turn. */
@@ -85,6 +98,8 @@ export interface CountedAct {
   spell?: 'bonus' | 'cantrip' | 'other';
   group?: string;
   rays?: number;
+  /** One of the attacks of Whirlwind Attack or Volley: the feature, and the token attacked. */
+  sweep?: { feature: string; target: string };
   frenzy?: string;
   /** The feature that opened this bonus action attack, shove or grapple; to the DM alone. */
   unlocked?: string;
@@ -125,21 +140,27 @@ export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 
 export interface EconomyUseRequest {
   tokenId: string;
   /** `actionSurge`: the action free again, once a turn. `standUp`: no action; half the walking speed from the movement, and prone comes off (backend services/turnEconomy.ts). `sleightOfHand`, `thievesTools`: with `slot: 'bonus'` alone, for who has Fast Hands; the check is rolled as any. */
-  action: StandardAction | 'standUp' | 'actionSurge' | 'sleightOfHand' | 'thievesTools';
+  action: StandardAction | 'standUp' | 'actionSurge' | 'sleightOfHand' | 'thievesTools' | 'castLong' | 'castOn';
   slot?: 'action' | 'bonus';
   spend?: boolean;
   trigger?: string;
   /** It cost 1 ki (Step of the Wind): kept on the record so taking it back returns it. */
   ki?: true;
+  /** Ready with a spell, or the spell whose casting of a minute or more begins (`castLong`; `castOn` goes on with it). */
+  spell?: { id?: string; name: string; slotLevel?: number };
+  /** The concentration held now may end. */
+  endsConcentration?: true;
+  ritual?: true;
 }
 
-/** `economy.set`: the economy by hand; `readied: null` drops a readied action. */
+/** `economy.set`: the economy by hand; `readied: null` drops a readied action, `casting: null` breaks a long casting off. */
 export interface EconomySetRequest {
   tokenId: string;
   patch: Partial<Pick<TurnEconomy, 'action' | 'bonus' | 'reaction' | 'movementFt' | 'dashed' | 'disengaged'>> & {
     /** 0 to 20: the free weapon changes made this turn. */
     weaponChanges?: number;
     readied?: null;
+    casting?: null;
     /** null: no kind chosen. */
     moving?: MoveMode | null;
     /** DM only: the combatant is surprised (no move, action or reaction on its first turn). */

@@ -108,7 +108,7 @@ describe('a cast above its level rolls its damage into the line', () => {
     const { hook, rollTotal, logLine } = setup();
     act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, damage: { expression: '9d6', purpose: 'Fireball Damage (4th level)', damageParts: [{ expression: '9d6', type: 'fire' }] } }); });
     await flush();
-    expect(rollTotal).toHaveBeenCalledWith('9d6', 'Fireball Damage (4th level)', [{ expression: '9d6', type: 'fire' }]);
+    expect(rollTotal).toHaveBeenCalledWith('9d6', 'Fireball Damage (4th level)', [{ expression: '9d6', type: 'fire' }], undefined);
     expect(logLine).toHaveBeenCalledWith('casts Fireball (3rd level) · 9d6 = 12');
   });
   it('writes the dice alone when the total is unknown, and does not roll a refused cast', async () => {
@@ -145,6 +145,13 @@ describe('a concentration save owed, read off the sheet (the server notes it, wh
     act(() => live(hook).rollConSave!());
     await flush();
     expect(live(hook).concentrationCheck).toEqual({ dc: 10, damage: 8, spell: 'Fly', result: { total: 3, passed: false } });
+  });
+  it('loses a held spell to a failed save in suggest too', async () => {
+    const { hook, srv } = setup({ data: sheet({ concentration: { ...fly, holding: 'casting', pendingSaves: [{ dc: 10, damage: 4 }] } }), total: 3 });
+    await flush();
+    act(() => live(hook).rollConSave!());
+    await flush();
+    expect(srv.data().concentration).toBeNull();
   });
   it('auto rolls at once on the owner\'s page and ends the concentration on a failure, keeping it on a pass', async () => {
     const failed = setup({ data: owing({ dc: 10, damage: 20 }), total: 4, campaign: { automation: { concentration: 'auto' } } });

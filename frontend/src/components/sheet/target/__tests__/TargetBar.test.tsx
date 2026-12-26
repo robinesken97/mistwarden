@@ -2,7 +2,7 @@
 /** "First the attack, then the target" on the sheet's Longsword: the press, the choice in the bar, and Divine Smite asked at the hit. */
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { turnSheetKey } from '@/hooks/useSheetOf';
@@ -11,21 +11,26 @@ import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
 import { cancelTargets, chooseTargets, clearTargetResult, pressTarget, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
 import type { Token } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { RiderSpend } from '@/utils/sheetMechanics';
-import { character } from '../../__tests__/fixtures';
+import { character, effect } from '../../__tests__/fixtures';
 import { sheetCore } from '../../model/core';
 import Attacks from '../../tab-sheet/Attacks';
 import type { TabProps } from '../../types';
 import TargetBar from '../TargetBar';
+import { targetLook } from '@/components/campaign/map/layers/drawTargets';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import WholeSheet from '../../Sheet';
+import { useSheetRolls } from '@/components/character-sheets/useSheetRolls';
 import { askAgain } from '../hits';
 
 const socket = vi.hoisted(() => ({
-  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
+  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
 }));
 const campaign = vi.hoisted(() => ({ campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 } }));
 const slots = vi.hoisted(() => ({ mode: 'auto' }));
@@ -47,23 +52,27 @@ const sheet = { now: paladin };
 const token = (id: string, x: number, more: object = {}) => ({ id, name: id === 'orc' ? 'Orc' : 'Aldric', position: { x, y: 2 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], ...more }) as unknown as Token;
 const roll = { attack: vi.fn(), damage: vi.fn() };
 const spent: RiderSpend[] = [];
+const shifted = vi.fn(async () => true);
+const cleared = vi.fn();
 
 function Sheet({ realDice }: { realDice?: boolean }) {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
+  const rolls = useSheetRolls(roll.attack, 'FIFTH_EDITION', 'normal', undefined, { characterId: 'c1' });
   const props = { character: character(sheet.now, { campaignId: 'k1' }), onRoll: roll.damage, realDice };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; } } as unknown as SheetLive;
+  const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; }, featurePools: { shift: shifted }, resetRider: cleared } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: null, critFor: null, killFor: null } as unknown as TabProps['roll'];
-  return <>
+  return <div {...rolls.rootProps}>
+    {rolls.menu}
     <Attacks data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />
     <TargetBar props={{ ...props, live }} core={core} />
-  </>;
+  </div>;
 }
-const draw = () => {
+const draw = (realDice?: boolean) => {
   const client = new QueryClient();
   client.setQueryData(turnSheetKey('c1'), sheet.now);
-  return render(<Sheet />, { wrapper: ({ children }) => <QueryClientProvider client={client}><ToastProvider>{children}</ToastProvider></QueryClientProvider> });
+  return render(<Sheet realDice={realDice} />, { wrapper: ({ children }) => <QueryClientProvider client={client}><ToastProvider>{children}</ToastProvider></QueryClientProvider> });
 };
 /** The sheet's weapons in place of the Longsword. */
 const armed = (...names: string[]) => { sheet.now = { ...paladin, inventory: names.map((name) => ({ name, equipped: true })) } as unknown as FifthEditionCharacterData; };
@@ -96,9 +105,10 @@ beforeEach(() => {
   sheet.now = paladin;
   useGameStore.getState().clearGameState();
   useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 3, { disposition: 'hostile' }) }, tokenOrder: ['pc', 'orc'] });
-  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, sent: {}, aside: [] });
+  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, sent: {}, aside: [], drawn: null });
   useTableChrome.setState({ targetFootSlot: null });
   campaign.userRole = 'PLAYER';
+  campaign.campaign.automation.attackDamage = 'auto';
   slots.mode = 'auto';
   useCombatEvents.setState({ events: {} });
 });
@@ -111,6 +121,20 @@ describe('the bar at the sheet\'s foot', () => {
     view.unmount();
     expect(useTargets.getState().choice).not.toBeNull();
   });
+
+  // The press judges with the sheet's own senses (useWeaponAim's `attackerSheet`): without it the darkness would not blind.
+  it.each([['no special sense', {}, false], ['a form with blindsight', { hp: { current: 9, maximum: 9, form: { current: 22, maximum: 22, mind: 'own', creature: { statBlock: { senses: 'blindsight 60 ft.' } } } } }, true]])(
+    'attacks out of magical darkness with %s', async (_what, more, seesOut) => {
+      sheet.now = { ...paladin, ...more } as FifthEditionCharacterData;
+      useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1', controlledBy: 'u' }), orc: token('orc', 6, { disposition: 'hostile' }) }, tokenOrder: ['pc', 'orc'] });
+      useAreasOnScreen.setState({ areas: [{ shape: 'sphere', anchorX: 125, anchorY: (1000 - 2.5) * 50, angle: 0, sizeFt: 5, widthFt: null, exact: true, element: 'none', effect: 'magicalDarkness', audience: 'ALL', kind: 'area' } as never] });
+      draw();
+      await userEvent.click(button(/^Roll Longsword: to hit/));
+      await act(async () => pressTarget('orc'));
+      // Unseen by the target either way; the target unseen too where nothing sees out, and the two cancel.
+      expect(asked()).toMatchObject({ roll: { expression: expect.stringMatching(seesOut ? /^2d20kh1/ : /^1d20/) } });
+      useAreasOnScreen.setState({ areas: [] });
+    });
 
   it('takes the attack first, sends it at the pressed target, and asks for Divine Smite at the hit', async () => {
     draw();
@@ -170,6 +194,169 @@ describe('the bar at the sheet\'s foot', () => {
     await act(async () => useGameStore.getState().selectToken('orc'));
     expect(socket.requestCombat).not.toHaveBeenCalled();
     expect(useTargets.getState().choice).not.toBeNull();
+  });
+
+  it('Fast Hands: a flask thrown from its row\'s menu is sent as the bonus action', async () => {
+    const thief = { ...paladin, classes: [{ name: 'Rogue', level: 3 }], inventory: [{ name: "Alchemist's fire (flask)", quantity: 2 }], featuresAndTraits: [{ name: 'Fast Hands', description: '', ...srdFeatureBlocks('Fast Hands') }] } as unknown as FifthEditionCharacterData;
+    useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: 'pc', turnId: 'r1', combatants: [{ tokenId: 'pc', mapId: 'm', name: 'Aldric', characterId: 'c1', economy: { action: false, bonus: false, reaction: false, movementFt: 0 } }] } as never });
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><ToastProvider><WholeSheet character={character(thief, { campaignId: 'k1' })} live={{ pickEquipment: vi.fn(), ammoCharges: 'auto', changeItem: vi.fn(), removeItem: vi.fn(), addItems: vi.fn(), setItemQuantity: vi.fn(), changeCoins: vi.fn() } as unknown as SheetLive} onRoll={roll.damage} /></ToastProvider></QueryClientProvider>);
+    await userEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    await userEvent.click(screen.getAllByRole('button', { name: "Alchemist's fire (flask)" })[0]);
+    await userEvent.click(button("More for Alchemist's fire (flask)"));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Throw as a bonus action' }));
+    await act(async () => pressTarget('orc'));
+    expect(asked()).toMatchObject({ kind: 'attack', targetTokenId: 'orc', bonus: 'feature' });
+  });
+
+  const monk = (used: number, more: object = {}) => ({ ...paladin, classes: [{ name: 'Monk', level: 5 }], spellcasting: undefined, inventory: [],
+    featuresAndTraits: [{ name: 'Flurry of Blows', description: '' }, { name: 'Ki', description: '', pool: { max: 5, used, recharge: 'short' } }], ...more }) as unknown as FifthEditionCharacterData;
+  const inFight = (economy: object = {}, currentTokenId = 'pc') => act(() => useGameStore.setState({ combat: { active: true, round: 1, currentTokenId, turnId: 'r1',
+    combatants: [{ tokenId: 'pc', mapId: 'm', name: 'Aldric', characterId: 'c1', economy: { action: true, bonus: false, reaction: false, movementFt: 0, ...economy } }] } as never }));
+  const strike = async () => { await userEvent.click(button(/^Roll Flurry of Blows: to hit/)); await act(async () => pressTarget('orc')); };
+  const row = () => screen.getByRole('button', { name: /^Roll Flurry of Blows: to hit/ }).closest('[data-attack-entry]')!;
+  const answers = (ki: boolean) => socket.requestCombat.mockResolvedValueOnce({ ok: true, eventId: 'e1', ki } as never);
+
+  it('Flurry of Blows: the unarmed strike as the bonus action, 1 ki where the server says one begins; none left says so', async () => {
+    sheet.now = monk(0);
+    inFight();
+    draw();
+    answers(true);
+    await strike();
+    expect(asked()).toMatchObject({ bonus: 'flurry', weapon: { name: 'Unarmed Strike' } });
+    answers(false);
+    await strike();
+    expect(shifted).toHaveBeenCalledTimes(1);
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(spent).toEqual([]);
+    cleanup();
+    vi.clearAllMocks();
+    sheet.now = monk(5);
+    draw();
+    await strike();
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    expect(screen.getByText(/No ki left/)).toBeTruthy();
+  });
+
+  it('a Flurry in a fight reads the turn the server sends: the second strike is free, a third says Used, off the turn it is refused', async () => {
+    sheet.now = monk(5);
+    inFight({ bonus: true, flurry: ['e0'] });
+    draw();
+    expect(row()).toHaveTextContent('Second strike');
+    answers(false);
+    await strike();
+    expect(socket.requestCombat).toHaveBeenCalled();
+    expect(shifted).not.toHaveBeenCalled();
+    vi.clearAllMocks();
+    sheet.now = monk(0);
+    inFight({ bonus: true, flurry: ['e0', 'e1'] });
+    expect(row()).toHaveTextContent('Used');
+    await strike();
+    expect(screen.getByText('Used.')).toBeTruthy();
+    act(() => cancelTargets());
+    inFight({}, 'orc');
+    await strike();
+    expect(screen.getByText('Not your turn.')).toBeTruthy();
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+  });
+
+  it('outside a fight the sheet keeps which strike is next, over closing it', async () => {
+    sheet.now = monk(0);
+    const view = draw();
+    await strike();
+    expect(shifted).toHaveBeenCalledTimes(1);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Flurry of Blows' })]);
+    view.unmount();
+    sheet.now = monk(1, { riderUses: spent });
+    draw();
+    expect(row()).toHaveTextContent('Second strike');
+    await strike();
+    expect(shifted).toHaveBeenCalledTimes(1);
+    expect(cleared).toHaveBeenCalledWith('Flurry of Blows', null);
+  });
+
+  it('a Flurry with damage rolled by hand: the to-hit is the strike, ki and bonus action are spent', async () => {
+    campaign.campaign.automation.attackDamage = 'manual';
+    sheet.now = monk(0);
+    inFight();
+    draw();
+    await userEvent.click(button(/^Roll Flurry of Blows: to hit/));
+    expect(roll.attack).toHaveBeenCalledTimes(1);
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Flurry of Blows', turn: 'r1' })]);
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'pc', patch: { bonus: true } });
+    campaign.campaign.automation.attackDamage = 'auto';
+  });
+
+  it('a Flurry with real dice is taken with Use', async () => {
+    sheet.now = monk(0);
+    inFight();
+    draw(true);
+    await userEvent.click(button('Use Flurry of Blows'));
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'pc', patch: { bonus: true } });
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+  });
+
+  it('a double tap on Use before the sheet has saved spends one strike and 1 ki', async () => {
+    sheet.now = monk(0);
+    inFight();
+    draw(true);
+    shifted.mockReturnValueOnce(new Promise<boolean>(() => {}));
+    await userEvent.dblClick(button('Use Flurry of Blows'));
+    expect(shifted).toHaveBeenCalledTimes(1);
+    expect(spent).toHaveLength(1);
+  });
+
+  it('a to-hit rolled from the die\'s menu is the strike too, and is not rolled where it is refused', async () => {
+    campaign.campaign.automation.attackDamage = 'manual';
+    sheet.now = monk(0);
+    inFight();
+    draw();
+    const fromMenu = async () => {
+      fireEvent.contextMenu(button(/^Roll Flurry of Blows: to hit/));
+      await userEvent.click(screen.getByRole('radio', { name: 'Advantage' }));
+      await userEvent.click(button(/^Roll 1d20 .* with advantage$/));
+    };
+    await fromMenu();
+    expect(roll.attack).toHaveBeenCalledTimes(1);
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(spent).toHaveLength(1);
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'pc', patch: { bonus: true } });
+    inFight({}, 'orc');
+    await fromMenu();
+    expect(roll.attack).toHaveBeenCalledTimes(1);
+    expect(spent).toHaveLength(1);
+    expect(screen.getByText('Not your turn.')).toBeInTheDocument();
+  });
+
+  it('a to-hit from the die\'s menu at a chosen target spends the Flurry\'s ki like the row does, without one nothing', async () => {
+    sheet.now = monk(0);
+    inFight();
+    draw();
+    const fromMenu = async () => {
+      fireEvent.contextMenu(button(/^Roll Flurry of Blows: to hit/));
+      await userEvent.click(button(/^Roll 1d20 /));
+    };
+    await fromMenu();
+    expect(shifted).not.toHaveBeenCalled();
+    await act(async () => useGameStore.getState().selectToken('orc'));
+    await fromMenu();
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Flurry of Blows', turn: 'r1' })]);
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'pc', patch: { bonus: true } });
+    await act(async () => useGameStore.getState().selectToken(null));
+  });
+
+  it.each([['real dice', true], ['damage by hand', false]])('Flurry is off when the bonus action went to something else (%s)', async (_, realDice) => {
+    campaign.campaign.automation.attackDamage = 'manual';
+    sheet.now = monk(0);
+    inFight({ bonus: true });
+    draw(realDice);
+    await userEvent.click(button(realDice ? 'Use Flurry of Blows' : /^Roll Flurry of Blows: to hit/));
+    expect(screen.getByText('Used.')).toBeInTheDocument();
+    expect(shifted).not.toHaveBeenCalled();
+    expect(roll.attack).not.toHaveBeenCalled();
   });
 
   it('an off-hand weapon goes as the bonus action, the main one as the action\'s', async () => {
@@ -240,6 +427,52 @@ describe('the bar at the sheet\'s foot', () => {
     expect(document.querySelectorAll('[data-target-bar]')).toHaveLength(1);
     expect(slot).toBeEmptyDOMElement();
     slot.remove();
+  });
+});
+
+describe('the result after a cast on several targets', () => {
+  const on = (name: string, more: object = {}) => ({ creature: { tokenId: name, mapId: 'm', name }, ...more });
+  const resulted = (event: object) => {
+    draw();
+    choose({ kind: 'one' });
+    useTargets.setState({ choice: null, result: { source: { key: 'spell', name: 'Bless', symbol: null }, actorTokenId: 'pc', targets: [], eventIds: ['e9'] } });
+    arrives(hit({ id: 'e9', stage: 'resolved', awaitsDamage: undefined, damageQuestion: undefined, weapon: undefined, roll: undefined, against: null, spell: { name: 'Bless', slotLevel: 1 }, ...event }));
+    return screen.getByRole('status');
+  };
+
+  it('names all of them in one strip, with no die column where nothing was rolled', () => {
+    const strip = resulted({ kind: 'cast', targets: [on('Orc'), on('Wolf'), on('Bren')] });
+    expect(strip).toHaveTextContent('Orc, Wolf, Bren');
+    expect(within(strip).getAllByRole('button', { name: 'Close' })).toHaveLength(1);
+    expect(strip.querySelector('.w-18')).toBeNull();
+  });
+
+  it('gives their count where the names do not fit', () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72);
+    expect(resulted({ kind: 'cast', targets: [on('Orc'), on('Wolf'), on('Bren')] })).toHaveTextContent('3 targets');
+    tall.mockRestore();
+  });
+
+  it('counts the targets by the rows, not by the commas in their names', () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(72);
+    expect(resulted({ kind: 'cast', targets: [on('Orc, the Loud'), on('Wolf')] })).toHaveTextContent('2 targets');
+    tall.mockRestore();
+  });
+
+  it('scrolls a line per target inside a height limit, under one Close', () => {
+    const targets = Array.from({ length: 10 }, (_, i) => on(`Orc ${i + 1}`, { outcome: 'fail' }));
+    const strip = resulted({ kind: 'save', against: { kind: 'dc', dc: 13, abilities: ['dex'] }, targets });
+    const list = within(strip).getByRole('group', { name: 'Results' });
+    expect(list).toHaveClass('max-h-44', 'overflow-y-auto');
+    expect(list).toHaveTextContent(/Orc 1\D.*Orc 10/);
+    const close = within(strip).getAllByRole('button', { name: 'Close' });
+    expect(close).toHaveLength(1);
+    expect(list).not.toContainElement(close[0]);
+  });
+
+  it('gives each its own strip where each has its own roll or outcome', () => {
+    const strip = resulted({ kind: 'save', against: { kind: 'dc', dc: 13, abilities: ['cha'] }, targets: [on('Orc', { outcome: 'fail' }), on('Wolf', { outcome: 'success' })] });
+    expect(strip).toHaveTextContent(/Orc.*Fail.*Wolf.*Success/);
   });
 });
 
@@ -508,5 +741,74 @@ describe('what a hit may use, and only a hit', () => {
     expect(screen.getByText('Longsword: damage not rolled yet.')).toBeInTheDocument();
     await userEvent.click(button('Damage'));
     expect(button('No')).toBeInTheDocument();
+  });
+});
+
+describe('the row a lasting spell gives (Spiritual Weapon, on a later turn)', () => {
+  const cleric = () => ({
+    ...paladin, stats: { wisdom: { score: 16 } }, classes: [{ name: 'Cleric', level: 5 }], inventory: [], featuresAndTraits: [],
+    spellcasting: { ability: 'wisdom', slots: {}, spells: [] },
+  }) as unknown as FifthEditionCharacterData;
+  /** The effect row the cast left on the caster. */
+  const running = () => useGameStore.setState({ effects: [effect('Spiritual Weapon', { effect: srdSpellEffect('Spiritual Weapon')! })] });
+  const press = async () => {
+    running();
+    draw();
+    await userEvent.click(button(/^Roll Spiritual Weapon: to hit/));
+  };
+  const look = () => {
+    const { choice, marks } = useTargets.getState();
+    const { tokens } = useGameStore.getState();
+    return targetLook(choice, marks, Object.values(tokens), tokens.pc, campaign.viewedMap as never)!.marks;
+  };
+  /** The caster at x 2, the orc far off at x 12. */
+  const apart = (...more: Token[]) => useGameStore.setState({
+    tokens: Object.fromEntries([token('pc', 2, { characterId: 'c1' }), token('orc', 12, { disposition: 'hostile' }), ...more].map((t) => [t.id, t])),
+    tokenOrder: ['pc', 'orc', ...more.map((t) => t.id)],
+  });
+  const weapon = token('sw', 11, { name: 'Spiritual Weapon' });
+
+  it('is a spell attack at the chosen target: no weapon, no action of an Attack action', async () => {
+    sheet.now = cleric();
+    await press();
+    await act(async () => pressTarget('orc'));
+    const request = asked();
+    expect(request).toMatchObject({
+      kind: 'attack', targetTokenId: 'orc', spell: { name: 'Spiritual Weapon' }, goesOn: { slot: 'action' },
+      roll: { expression: '1d20+6' }, damage: { expression: '1d8+3', parts: [{ expression: '1d8+3', type: 'force' }] },
+    });
+    for (const key of ['weapon', 'weaponAttack', 'traits', 'bonus', 'stopAfterHit']) expect(request).not.toHaveProperty(key);
+    expect(request.damage).not.toHaveProperty('weapon');
+  });
+
+  it('judges no reach where the weapon is nowhere on the map', async () => {
+    sheet.now = cleric();
+    apart();
+    await press();
+    expect(useTargets.getState().choice!.reachFt).toBeNull();
+    expect(look().get('orc')).toBe('can');
+  });
+
+  it.each([['token', () => apart(weapon)], ['area', () => {
+    apart();
+    useAreasOnScreen.setState({ areas: [{ shape: 'cube', anchorX: 11.5 * 50, anchorY: (1000 - 2.5) * 50, sizeFt: 5, label: 'Spiritual Weapon' } as never] });
+  }]])('measures its reach from the weapon\'s %s', async (_what, put) => {
+    sheet.now = cleric();
+    put();
+    await press();
+    expect(useTargets.getState().choice!.reachFt).toEqual({ near: 5 });
+    expect(look().get('orc')).toBe('can');
+    act(() => useGameStore.setState(({ tokens }) => ({ tokens: { ...tokens, orc: { ...tokens.orc, position: { x: 3, y: 2 } } } })));
+    expect(look().get('orc')).toBe('dim');
+    useAreasOnScreen.setState({ areas: [] });
+  });
+
+  it('is gone when the spell ends', () => {
+    sheet.now = cleric();
+    running();
+    draw();
+    expect(button(/^Roll Spiritual Weapon: to hit/)).toBeInTheDocument();
+    act(() => useGameStore.setState({ effects: [] }));
+    expect(screen.queryByRole('button', { name: /Spiritual Weapon/ })).toBeNull();
   });
 });

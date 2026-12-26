@@ -93,3 +93,14 @@ describe('the builder fields (stage 3)', () => {
     ]);
   });
 });
+
+// Mistwarden (2026-12-26): the Life domain's spells stand in a table of its opening words, under no heading.
+describe('a spell table under no heading', () => {
+  it('is a feature of the subclass, at the level the subclass comes, and leaves the opening words', () => {
+    const cleric = { ...byName('Ranger'), name: 'Cleric', archetypes: [{ name: 'Life Domain', document__slug: 'wotc-srd', desc: 'The domain.\n \n**Life Domain Spells (table)** \n \n| Cleric Level | Spells |\n|---|---|\n| 1st | bless, cure wounds |\n \n##### Disciple of Life\n\nAlso starting at 1st level.' }] };
+    const [life] = transformSubclasses(cleric, 1);
+    expect(life.description).toBe('The domain.');
+    expect(life.progression.features).toEqual([{ level: 1, name: 'Domain Spells' }, { level: 1, name: 'Disciple of Life' }]);
+    expect(life.featureTexts['Domain Spells']).toBe('| Cleric Level | Spells |\n|---|---|\n| 1st | bless, cure wounds |');
+  });
+});

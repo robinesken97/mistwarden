@@ -55,6 +55,8 @@ export const ScrollReadSchema = z.object({
   onClassList: z.boolean().optional(),
   typed: TypedRollSchema.optional(),
   byHand: z.boolean().optional(),
+  // Only how it would be read: nothing is rolled and nothing used up.
+  look: z.boolean().optional(),
   // How the page files its rolls (name shown, token, secret), as `character.hitdice.spend` carries it: the check is logged so.
   roll: z.object({ characterName: name.optional(), tokenId: id.optional(), mapId: id.optional(), secret: z.boolean().optional() }).strict().optional(),
 }).strict();

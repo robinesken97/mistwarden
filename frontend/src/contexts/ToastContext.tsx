@@ -20,7 +20,12 @@ export interface ToastItem {
   action?: ToastAction;
 }
 
-export interface ToastAction { label: string; onClick: () => void }
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+  /** The toast's own id, for a caller that takes it away again (dismissToast); a newer toast of that id takes the older one's place. */
+  toastId?: string;
+}
 
 interface ToastContextValue {
   toasts: ToastItem[];
@@ -47,8 +52,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     duration = 5000,
     action?: ToastAction
   ) => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    setToasts((prev) => [...prev, { id, message, type, duration, ...(action && { action }) }]);
+    const id = action?.toastId ?? `toast-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setToasts((prev) => [...prev.filter((t) => t.id !== id), { id, message, type, duration, ...(action && { action }) }]);
   }, []);
 
   const dismissToast = useCallback((id: string) => {
@@ -74,12 +79,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
  * showToast('Campaign created!', 'success');
  * showToast('Something went wrong', 'error');
  */
-export function useToast(): Pick<ToastContextValue, 'showToast'> {
+export function useToast(): Pick<ToastContextValue, 'showToast' | 'dismissToast'> {
   const ctx = useContext(ToastContext);
   if (!ctx) {
     throw new Error('useToast must be used inside <ToastProvider>');
   }
-  return { showToast: ctx.showToast };
+  return { showToast: ctx.showToast, dismissToast: ctx.dismissToast };
+}
+
+/** For a part that also stands where no provider is above (a sheet drawn on its own): nothing to say it to there. */
+export function useOptionalToast(): ToastContextValue['showToast'] | undefined {
+  return useContext(ToastContext)?.showToast;
 }
 
 /** Internal hook used only by ToastContainer */

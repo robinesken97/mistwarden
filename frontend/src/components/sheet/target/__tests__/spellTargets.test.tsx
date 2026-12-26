@@ -8,6 +8,7 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { queryKeys } from '@/hooks/queries';
 import { queryClient } from '@/lib/queryClient';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { casterEffect } from '@/utils/castEffect';
 import { useGameStore } from '@/stores/gameStore';
 import { MAY_BE_CAST, WITHOUT_TARGET, placeTargetArea, pressTarget, tableSeen, useTargets } from '@/stores/targetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -50,6 +51,8 @@ const spells = [
   spell('Fireball', 3, '150 feet', { saveAbility: 'dexterity', damage: '8d6 fire', higherLevel: '1d6', area: { shape: 'sphere', sizeFt: 20 } as never }),
   spell('Costly Bolt', 3, '60 feet', { attackType: 'ranged', damage: '6d6 fire', components: 'V, S, M (a ruby worth at least 50 gp)' }),
   spell('Blight', 3, '30 feet', { saveAbility: 'constitution', damage: '8d8 necrotic' }, 'Necromantic energy washes over a creature of your choice.'),
+  // Its library row has no dice: they are the weapon's, which the cast puts on the caster.
+  spell('Spiritual Weapon', 2, '60 feet', { attackType: 'melee', higherLevel: null }),
 ];
 queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN), library);
 
@@ -87,7 +90,7 @@ const bar = () => waitFor(() => { expect(useTargets.getState().choice).not.toBeN
 const mark = (...ids: string[]) => act(async () => { for (const id of ids) pressTarget(id); });
 const place = () => act(async () => placeTargetArea({ shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 20, widthFt: null, exact: true }));
 const sent = () => socket.requestCombat.mock.calls.map(([request]) => request);
-const answer = async (name: string | RegExp) => { await userEvent.click(button(name)); };
+const answer = async (name: string | RegExp) => { await userEvent.click(await waitFor(() => button(name))); };
 /** The row of the level menu. */
 const level = (name: string) => userEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^${name}`) }));
 const pick = (name: RegExp) => userEvent.click(screen.queryByRole('radio', { name }) ?? screen.getByRole('switch', { name }));
@@ -112,7 +115,7 @@ describe('a press goes to the map first', () => {
     await mark('orc');
     expect(sent()).toEqual([expect.objectContaining({ kind: 'attack', targetTokenId: 'orc', spell: expect.objectContaining({ name: 'Guiding Bolt' }) })]);
     expect(cast).toHaveBeenCalledTimes(1);
-    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 1, spend: true, onServer: true, damage: undefined }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 1, spend: true, damage: undefined }));
   });
 
   it('a refusal and an answer that never came spend nothing, and the same press again counts once', async () => {
@@ -201,6 +204,64 @@ describe('a press goes to the map first', () => {
   });
 });
 
+describe('a weapon the cast puts on the caster (Spiritual Weapon)', () => {
+  const cleric = () => caster({ '2': { total: 3, expended: 0 } });
+  it('at a target the first attack rolls the weapon\'s damage, and the sheet casts once, its effect not held back', async () => {
+    await open(cleric());
+    await press('Spiritual Weapon');
+    await bar();
+    await mark('orc');
+    expect(sent()).toEqual([expect.objectContaining({ kind: 'attack', targetTokenId: 'orc', damage: { expression: '1d8+4', parts: [{ expression: '1d8+4', type: 'force' }] } })]);
+    expect(cast).toHaveBeenCalledTimes(1);
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Spiritual Weapon', slotLevel: 2, spend: true }));
+    expect(casterEffect(cast.mock.calls[0][0])?.name).toBe('Spiritual Weapon');
+  });
+
+  it.each([['Start it', undefined], ['No effect', true]] as const)('on suggest the effect is asked about once, before the target: %s', async (said, noEffect) => {
+    await open(cleric(), { effectAsks: () => true });
+    await press('Spiritual Weapon');
+    await answer(said);
+    await bar();
+    await mark('orc');
+    expect(cast.mock.calls.map(([r]) => r.noEffect)).toEqual([noEffect]);
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+  });
+
+  it('on suggest "Without target" after the question casts with that answer, and asks nothing again', async () => {
+    await open(cleric(), { effectAsks: () => true });
+    await press('Spiritual Weapon');
+    await answer('No effect');
+    const choice = await bar();
+    await act(async () => choice.without!());
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+    expect(cast.mock.calls.map(([r]) => r.noEffect)).toEqual([true]);
+  });
+});
+
+describe('a readied spell let go, with an effect of its own, in Suggest', () => {
+  const letGo = () => open(caster({ '2': { total: 3, expended: 0 } }), { effectAsks: () => true, letGo: { name: 'Spiritual Weapon', slotLevel: 2 } });
+
+  it.each([['Start it', undefined], ['No effect', true]] as const)('asks about the effect once, then takes the target: %s', async (said, noEffect) => {
+    await letGo();
+    await press('Spiritual Weapon');
+    await answer(said);
+    await bar();
+    await mark('orc');
+    expect(cast.mock.calls.map(([r]) => [r.noEffect, r.spend])).toEqual([[noEffect, false]]);
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+  });
+
+  it('asks once without a target too', async () => {
+    await letGo();
+    await press('Spiritual Weapon');
+    await answer('No effect');
+    const choice = await bar();
+    await act(async () => choice.without!());
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+    expect(cast.mock.calls.map(([r]) => [r.noEffect, r.spend])).toEqual([[true, false]]);
+  });
+});
+
 describe('Bless, heals and touch', () => {
   it('Bless takes three, one more with each level, and casts at the level in the bar', async () => {
     await open(caster({ '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } }));
@@ -215,7 +276,7 @@ describe('Bless, heals and touch', () => {
     await mark('pc', 'ally');
     await answer('Cast on 2');
     expect(sent()).toEqual([expect.objectContaining({ kind: 'effect', targetTokenIds: ['pc', 'ally'] })]);
-    expect(cast.mock.calls.map(([r]) => [r.slotLevel, r.spend, r.onServer])).toEqual([[2, true, true]]);
+    expect(cast.mock.calls.map(([r]) => [r.slotLevel, r.spend])).toEqual([[2, true]]);
   });
 
   it('Cure Wounds reaches 5 feet, and the server rolls it whatever the campaign does with slots', async () => {

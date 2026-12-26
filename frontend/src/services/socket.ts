@@ -3,6 +3,7 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
+import { diceOfToken } from '@/utils/diceWord';
 import type { AskedThrow, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
@@ -102,7 +103,7 @@ export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; err
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
 /** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string; /** Answered from memory: the first request of this `requestId` counted, nothing was done now. */ repeated?: true } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string; /** A Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */ ki?: boolean; /** Answered from memory: the first request of this `requestId` counted, nothing was done now. */ repeated?: true } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -699,11 +700,11 @@ class SocketClient {
     return this.askFor<{ ok: true; repeated?: true; warning?: string }>('undead.turn', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; spend?: boolean }): Promise<ItemCastAck> {
+  castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; charges?: number; spend?: boolean }): Promise<ItemCastAck> {
     return this.askFor<ItemCastAck>('item.charges.cast', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  readScroll(data: { characterId: string; itemIndex: number; itemName: string; mode?: 'advantage' | 'disadvantage'; onClassList?: boolean; typed?: TypedRoll; byHand?: boolean; roll?: { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean } }): Promise<ScrollReadAck> {
+  readScroll(data: { characterId: string; itemIndex: number; itemName: string; mode?: 'advantage' | 'disadvantage'; onClassList?: boolean; typed?: TypedRoll; byHand?: boolean; look?: boolean; roll?: { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean } }): Promise<ScrollReadAck> {
     return this.askFor<ScrollReadAck>('item.scroll.read', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -1004,8 +1005,13 @@ class SocketClient {
   }
 
   /** End an effect, or decline a proposal; the new state comes as `effects.state`. Resolves once the server answered, so a button can wait. */
-  emitEffectEnd(id: string): Promise<DoneAck | { ok: false; error: string }> {
-    return this.askAndSayRefusal<DoneAck>('effect.end', { id });
+  emitEffectEnd(id: string, /** Take a feature's state back, with its use and its action. */ undo?: true, /** The caller says a refusal itself. */ quiet = false): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.end', { id, ...(undo && { undo }) }, quiet);
+  }
+
+  /** End the rage a character's sheet keeps by hand; it has no effect at the table. */
+  endSheetRage(characterId: string): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.end', { id: 'sheet:rage', characterId });
   }
 
   /** The GM puts a player's proposed effect in force. Resolves once the server answered. */
@@ -1039,8 +1045,11 @@ class SocketClient {
   }
 
     /** The GM lets time pass: minutes, or a rest. */
-  emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string }> {
-    return this.askAndSayRefusal<DoneAck>('time.pass', request);
+  async emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
+    const answer = await this.askFor<DoneAck | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+    // A question is the window's to ask, not an error.
+    if (!answer.ok && !('anyway' in answer)) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: (answer as { error: string }).error });
+    return answer;
   }
 
   /** The DM puts a disease, a poison or a madness on creatures; answered with what became of each. */
@@ -1197,7 +1206,7 @@ class SocketClient {
    * reaches the `error` listeners, so the table says why.
    */
   emitInitiativeEndTurn(data: InitiativeEndTurnEvent): Promise<{ ok: true; advanced?: boolean } | { ok: false; error: string }> {
-    return this.askAndSayRefusal<{ ok: true; advanced?: boolean }>('initiative.endTurn', data);
+    return this.askAndSayRefusal<{ ok: true; advanced?: boolean }>('initiative.endTurn', { ...data, ...diceOfToken(data.tokenId) });
   }
 
   emitInitiativeEnd() {
@@ -1218,7 +1227,7 @@ class SocketClient {
 
   /** Take a standard action for a token in the fight; the new economy also comes in `initiative.state`. */
   takeStandardAction(data: EconomyUseRequest): Promise<EconomyAck> {
-    return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+    return this.askFor<EconomyAck>('economy.use', { ...data, ...diceOfToken(data.tokenId) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Change equipment in a fight; the server reads the cost from the campaign and marks it on the creature's turn (types/economy.ts EconomyEquipRequest). */

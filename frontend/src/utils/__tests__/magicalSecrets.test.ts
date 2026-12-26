@@ -25,15 +25,22 @@ const fireball = { name: 'Fireball', level: 3 };
 describe('Magical Secrets at a level-up', () => {
   it('offers two spells of any class, of a level the bard can cast then', () => {
     expect(learnOffers(bard(9), choices)).toEqual([{ feature: 'Magical Secrets', pick: { count: 2, level: 5, withinKnown: true } }]);
-    expect(learnOffers(bard(5), choices)).toEqual([{ feature: 'Additional Magical Secrets', pick: { count: 2, level: 3 } }]);
+    expect(learnOffers(bard(5), choices)).toEqual([{ feature: 'Additional Magical Secrets', pick: { count: 2, level: 3, onTop: true } }]);
     expect(learnOffers(bard(8), choices)).toEqual([]);
     expect(offerLine('Magical Secrets', { count: 2, level: 5, withinKnown: true })).toBe('Magical Secrets: add 2 spells up to level 5, counted in the spells known');
-    expect(offerLine('Additional Magical Secrets', { count: 2, level: 3 })).toBe('Additional Magical Secrets: add 2 spells up to level 3');
+    expect(offerLine('Additional Magical Secrets', { count: 2, level: 3, onTop: true })).toBe('Additional Magical Secrets: add 2 spells up to level 3, on top of the spells known');
+  });
+
+  it('gives a bard of another college nothing at 6th, and the bard\'s own two at 10th', () => {
+    const other: LibrarySubclass = { name: 'College of Songs', className: 'Bard', source: 'custom', progression: { features: [{ level: 3, name: 'Opening Verse' }] } };
+    const of = (level: number) => learnOffers(bard(level, { classes: [{ name: 'Bard', level, subclass: other.name }] }), { ...choices, subclasses: [other] }).map((o) => o.feature);
+    expect(of(5)).toEqual([]);
+    expect(of(9)).toEqual(['Magical Secrets']);
   });
 
   it('counts the bard\'s own table, not the slots of another class beside it', () => {
     const both = bard(12, { class: 'Bard 5 / Cleric 7', classes: [{ name: 'Bard', level: 5, subclass: 'College of Lore' }, { name: 'Cleric', level: 7 }] });
-    expect(learnOffers(both, { ...choices, library: [BARD, CLERIC] })[0].pick).toEqual({ count: 2, level: 3 });
+    expect(learnOffers(both, { ...choices, library: [BARD, CLERIC] })[0].pick).toEqual({ count: 2, level: 3, onTop: true });
   });
 
   it('takes a spell off the bard list for the lesson, two of them at most', () => {
@@ -68,7 +75,7 @@ describe('Magical Secrets for a bard built at a higher level', () => {
   const offers = (level: number) => previewBuild(built(level), ctx).lessons.map((l) => [l.key, l.pick]);
 
   it('offers the college\'s two from 6th level and the bard\'s two from 10th, each up to the level it came with', () => {
-    const lore = ['College of Lore:Additional Magical Secrets', { count: 2, level: 3 }];
+    const lore = ['College of Lore:Additional Magical Secrets', { count: 2, level: 3, onTop: true }];
     const own = (key: string, level: number) => [`Bard:Magical Secrets${key}`, { count: 2, level, withinKnown: true }];
     expect(offers(5)).toEqual([]);
     expect(offers(6)).toEqual([lore]);

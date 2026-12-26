@@ -17,36 +17,29 @@ const ASSET_SYMBOL: Record<AssetType, LucideIcon> = {
 
 const symbol = (Icon: LucideIcon) => <Icon aria-hidden="true" />;
 
-export function AssetDeleteDialog({ asset, onConfirm, onCancel }: { asset: Asset | null; onConfirm: () => void; onCancel: () => void }) {
+export function AssetDeleteDialog({ asset, isLoading, onConfirm, onCancel }: { asset: Asset | null; isLoading?: boolean; onConfirm: () => void; onCancel: () => void }) {
   return (
     <ConfirmDialog
       isOpen={asset !== null}
       title="Delete asset"
       icon={Trash2}
-      message={asset ? 'The file is removed from the server. This cannot be undone.' : ''}
+      message={asset ? 'The file is removed from the server. This cannot be undone. If something still uses it, you will be shown where before it is deleted.' : ''}
       confirmLabel="Delete"
       variant="danger"
+      isLoading={isLoading}
       onConfirm={onConfirm}
       onCancel={onCancel}
-      list
-    >
-      {asset && (
-        <ListGroup
-          name="Deleted"
-          note="If something still uses it, you will be shown where before it is deleted."
-          rows={[{
-            id: asset.id,
-            symbol: symbol(ASSET_SYMBOL[asset.type]),
-            title: asset.name,
-            parts: [
-              `${assetScopeLabel(asset.scope)} ${asset.type.toLowerCase()}`,
-              `Uploaded by ${asset.uploadedBy?.displayName ?? 'a deleted account'}`,
-              asset.campaign && `In the campaign "${asset.campaign.name}"`,
-            ].filter(Boolean),
-          }]}
-        />
-      )}
-    </ConfirmDialog>
+      thing={asset ? {
+        symbol: symbol(ASSET_SYMBOL[asset.type]),
+        title: asset.name,
+        parts: [
+          `${assetScopeLabel(asset.scope)} ${asset.type.toLowerCase()}`,
+          // The library's own lists do not send the uploader; null means the account is gone.
+          asset.uploadedBy !== undefined && `Uploaded by ${asset.uploadedBy?.displayName ?? 'a deleted account'}`,
+          asset.campaign && `In the campaign "${asset.campaign.name}"`,
+        ].filter(Boolean),
+      } : undefined}
+    />
   );
 }
 
@@ -63,8 +56,8 @@ export function RoleChangeDialog({ user, onConfirm, onCancel }: { user: User | n
           ? `${user.displayName} becomes a regular user.`
           : "An administrator can manage everyone's accounts, campaigns and files."
       }
-      confirmLabel={admin ? 'Remove admin rights' : 'Make administrator'}
-      variant="warning"
+      confirmLabel={admin ? 'Remove rights' : 'Make administrator'}
+      variant={admin ? 'quiet' : 'warning'}
       onConfirm={() => user && onConfirm(user)}
       onCancel={onCancel}
       list

@@ -55,7 +55,7 @@ export function formatRelativeTime(date: string | Date, options: RelativeTimeOpt
 
 /**
  * How a length of time is written:
- * - `largest`: its largest whole unit, "45s", "5m", "3h", "2d".
+ * - `largest`: its largest whole unit, "45s", "5m", "3h", "1 day", "2 days".
  * - `hoursMinutes`: to the nearest minute, "3h 30m", "3h" on the hour, "45m", or "<1m" under half a minute.
  * - `words`: the same, spaced: "3 h 30 min", "3 h", "45 min", "<1 min".
  */
@@ -69,7 +69,8 @@ export function formatDuration(ms: number, style: DurationStyle): string {
     if (minutes < 60) return `${minutes}m`;
     const hours = Math.floor(minutes / 60);
     if (hours < 24) return `${hours}h`;
-    return `${Math.floor(hours / 24)}d`;
+    const days = Math.floor(hours / 24);
+    return days === 1 ? '1 day' : `${days} days`;
   }
   const [h, m] = style === 'words' ? [' h', ' min'] : ['h', 'm'];
   const minutes = Math.round(ms / 60000);
@@ -109,3 +110,6 @@ export function formatFileSize(bytes: number, options: FileSizeOptions = {}): st
 
 /** Words of the server's as a sentence: with a period where they end without one. */
 export const asSentence = (words: string): string => (/[.!?]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`);
+
+/** A whole number as the app writes it: ungrouped up to four digits, a point between thousands from five, whatever the locale. */
+export const formatCount = (n: number): string => (Math.abs(n) < 10_000 ? String(n) : n.toLocaleString('de-DE'));

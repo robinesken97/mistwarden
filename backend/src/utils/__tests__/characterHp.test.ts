@@ -156,3 +156,16 @@ describe('parity with the frontend copy', () => {
     expect(backendCopy).toBe(frontendCopy);
   });
 });
+
+describe('a dead character', () => {
+  const sheet = (failures: number, exhaustionLevel = 0) => ({ hp: { current: 0, maximum: 20 }, deathSaves: { successes: 0, failures }, exhaustionLevel });
+
+  it('is told with its hit points, and a third failure counts as a change of them', () => {
+    const dying = extractCharacterHp('FIFTH_EDITION', sheet(2));
+    const dead = extractCharacterHp('FIFTH_EDITION', sheet(3));
+    expect(dying).toEqual({ current: 0, max: 20, temp: 0 });
+    expect(dead).toEqual({ current: 0, max: 20, temp: 0, dead: true });
+    expect(sameCharacterHp(dying, dead)).toBe(false);
+    expect(extractCharacterHp('FIFTH_EDITION', { hp: { current: 20, maximum: 20 }, exhaustionLevel: 6 })).toMatchObject({ dead: true });
+  });
+});

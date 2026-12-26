@@ -34,8 +34,12 @@ export interface EffectView {
   clockTokenId?: string;
   /** The control it hands over (Dominate Person); absent for an effect that hands over none, or one whose control has ended. */
   control?: EffectControlView;
+  /** A feature's state that this member may still take back, with what it took (`effect.end` with `undo`). */
+  canUndo?: true;
   /** This member may hand the creature back (`effect.giveBack`): its controller, or the GM. */
   canGiveBack?: true;
+  /** May try to get free, of a DC that is not sent (a spell's save DC). */
+  canEscape?: true;
   /** Your own character's effect carries a mark, on a creature you are not sent: that one is set, never whose. */
   marked?: true;
 }
@@ -67,10 +71,13 @@ export interface EffectHookEvent {
   text: string;
   characterId?: string;
   tokenId?: string;
+  /** The effect one press ends, for the DM and the player alike: a rage that may be over. `sheet:rage`: the one the sheet of `characterId` keeps by hand. */
+  ends?: string;
 }
 
 /** What `time.pass` takes. */
-export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long' };
+/** `anyway`: a long rest also where a character finished one within 24 hours. */
+export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long'; anyway?: true };
 
 /** A creature named to the server: a character, or a token without one. */
 export type CreatureRef = { characterId: string } | { tokenId: string };
@@ -86,11 +93,15 @@ export interface EffectApplyRequest {
   effect: Effect;
   /** The creature an `onlyMarked` rider holds against (Hunter's Mark). */
   markTarget?: CreatureRef;
+  /** The cast this is the caster's own effect of: put on once that cast stands, not at all if it is countered. */
+  castEventId?: string;
   sourceCharacterId?: string;
   /** GM only. */
   sourceTokenId?: string;
   /** GM only: whose turn start counts the rounds; the caster's where left out. */
   clockTokenId?: string;
+  /** With a feature's state: where the player rolls (utils/diceWord.ts). */
+  dice?: 'screen' | 'hand';
   /** Held by the source's concentration; needs a source. */
   concentration?: boolean;
   /** GM only: DM only, never sent to a player. */
@@ -114,7 +125,7 @@ export interface EffectControlRequest {
 }
 
 /** `effect.apply`'s answer: the ids of the rows in force and of those held for the GM. */
-export type EffectApplyAck = { ok: true; applied: string[]; pending: string[] } | { ok: false; error: string; /** Not the server's answer (no connection, none in time). */ local?: true };
+export type EffectApplyAck = { ok: true; applied: string[]; pending: string[]; /** What the rules say of a feature's state that went on all the same. */ warning?: string } | { ok: false; error: string; /** Not the server's answer (no connection, none in time). */ local?: true };
 
 /** `effect.giveBack`'s answer; the new state comes as `effects.state` and the map. */
 export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };

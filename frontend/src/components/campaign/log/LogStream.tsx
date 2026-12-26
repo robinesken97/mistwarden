@@ -58,6 +58,12 @@ function TurnHead({ head }: { head: LogTurnHead }) {
     <header data-log-turn="" className="flex min-h-6 items-center gap-2 pr-2 pl-1.5">
       <LogRing ring={head.ring} name={head.name.text} head />
       <h4 className={cn(CAP, 'min-w-0 font-body text-base leading-5 font-bold tracking-normal text-ink [overflow-wrap:anywhere]')}><Name name={head.name} /></h4>
+      {head.by && (
+        <>
+          {head.by.shown && <span data-log-by="" aria-hidden="true" className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted')}>{head.by.shown}</span>}
+          <Hidden> {head.by.said}</Hidden>
+        </>
+      )}
       {head.sum && <Sum sum={head.sum} />}
       {head.dmOnly && (
         <span className="ml-1 flex items-center gap-[0.3125rem] text-sm whitespace-nowrap text-ink-muted">

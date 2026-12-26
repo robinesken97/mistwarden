@@ -19,11 +19,14 @@ import { effectiveGlobalIllumination, type TimeOfDay } from '../utils/lightsDeci
 import { bestEffort, campaignSockets, emitCharacterUpdated, emitToMapReaders, emitToMapReadersAs, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { settleIncapacitated } from '../services/bindingConditions';
+import { dropMootOpportunities } from '../services/reactions';
 import { allInTrueForm, creatureAtZero, formEndedAtZero, formEndedByEdit, isStatBlockCreature, rescaledForm } from '../services/creatureCombat';
 import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
 import { withSaveOwed } from '../utils/creatureState';
 import { droppedToZero } from '../services/featureKill';
+import { intoFormSight, rescaleSenses } from '../utils/tokenSenses';
+import { withFormSight } from '../services/transform';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
@@ -74,7 +77,7 @@ import { areasFor, areaStored, followSentTo, followSight, resendAreas, followedA
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { grownToken } from '../services/companions';
-import { afterSummonMarked, castSummons, isStoredSummon, planSummon, writeSummonClock, type SummonPlan } from '../services/summons';
+import { afterSummonMarked, castSummons, isStoredSummon, planSummon, summonDisposition, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
@@ -1734,6 +1737,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
 
     // Combatants that stood on it leave the order with it.
     const { lairRound } = getCombatState(campaignId);
+    await dropMootOpportunities(campaignId);
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
       await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
@@ -1847,7 +1851,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
       // A plain copy is what its source is: a template's copy is a template.
       const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
-      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens), kind === 'duplicate', source) : [];
+      const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(readTokens(source.tokens), kind === 'duplicate', source), source.feetPerSquare) : [];
       const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
       const lights = Array.isArray(source.lights) ? source.lights : [];
       // A map stored over a cap before it existed is not copied past it.
@@ -2210,7 +2214,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
 }
 type TokenToAdd = Exclude<Awaited<ReturnType<typeof tokenToAdd>>, Refusal>;
 type AddedToken = { token: TokenToAdd['newToken'] & Pick<Token, 'summon'>; sheet: Character | null; summoned: SummonPlan | null };
-const ADD_TOKEN_READ = { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } as const satisfies Prisma.MapSelect;
+const ADD_TOKEN_READ = { tokens: true, snapTokens: true, feetPerSquare: true, ...GRID_FRAME_SELECT } as const satisfies Prisma.MapSelect;
 
 /**
  * Appended under the map's lock, to the list as it is then: another
@@ -2247,15 +2251,18 @@ async function addTokenLocked(
   if ('refused' in marked) return { status: 400, error: 'Validation Error', message: marked.refused };
   let sheet: Character | null = null;
   let conditions = newToken.conditions;
+  let marks: string[] = [];
   if (coupled) {
     const through = await conditionsThroughSheet(tx, coupled, conditions, { merge: true, maySetSheet: true, isGm: true });
     if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
-    ({ conditions, written: sheet } = through);
+    ({ conditions, hidden: marks, written: sheet } = through);
   }
   await writeSummonClock(tx, campaignId, null, marked.plan);
   // A companion's numbers are its owner's (services/companions.ts).
-  const token = await grownToken(tx, campaignId, { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) });
-  return { done: { token, sheet, summoned: marked.plan } };
+  const token = await grownToken(tx, campaignId, { ...newToken, conditions, ...(marks.length > 0 && { hiddenConditions: marks }), position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) });
+  // A character in a form stands with the form's senses (services/transform.ts).
+  const [sensed] = await withFormSight(tx, campaignId, [token], fresh.feetPerSquare);
+  return { done: { token: sensed, sheet, summoned: marked.plan } };
 }
 
 /** What the table is told once tokens were added. Of a spell's creatures the caster is one, so one plan speaks for all. */
@@ -2369,10 +2376,12 @@ router.post('/:id/summons', campaignGM, gmActionLimiter, async (req: Authenticat
     const allowed = await castSummons(campaignId, cast.data);
     if ('refused' in allowed) return res.status(400).json({ error: 'Validation Error', message: allowed.refused });
 
+    // On its caster's side: who asks may not know it. One found hostile keeps its hit points to itself, as any hostile token placed.
+    const disposition = await summonDisposition(campaignId, cast.data);
     const prepared: TokenToAdd[] = [];
     for (const body of cast.data.tokens) {
       // The spell's mark is this route's to set, whatever a body says.
-      const one = await tokenToAdd(campaignId, userId, { ...body, summon: allowed.summon });
+      const one = await tokenToAdd(campaignId, userId, { ...body, disposition, ...(disposition === 'hostile' && body.disposition !== 'hostile' && { showHpBar: false }), summon: allowed.summon });
       if ('status' in one) return sendRefusal(res, one);
       prepared.push(one);
     }
@@ -2738,12 +2747,13 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // owner or the GM changes; a player controlling the token may still
       // change its others.
       let sheet: Character | null = null;
+      let marks = current.hiddenConditions;
       // A player is never sent the conditions the GM keeps DM only, so their list lacks them: those stay.
       let conditions = changes.conditions && !isGM ? withHiddenConditions(changes.conditions, current) : changes.conditions;
       if (coupled && conditions && current.characterId === coupled.id) {
         const through = await conditionsThroughSheet(tx, coupled, conditions, { maySetSheet: isGM || coupled.userId === userId, isGm: isGM });
         if ('refused' in through) return through.reason ? { status: 400, error: 'Validation Error', message: through.reason } : { status: 403, error: 'Forbidden', message: NOT_YOUR_SHEET_CONDITIONS };
-        ({ conditions, written: sheet } = through);
+        ({ conditions, hidden: marks, written: sheet } = through);
       } else if (conditions && current.statBlock) {
         // A creature with a stat block refuses a condition its Condition Immunities, or an effect on it, name (Mistwarden, 2026-12-13).
         const had = new Set((current.conditions ?? []).map((c) => c.toLowerCase()));
@@ -2752,7 +2762,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         if (reason) return { status: 400, error: 'Validation Error', message: reason };
       }
 
-      tokens[index] = { ...current, ...changes, ...(conditions && { conditions }), ...(metadata && { metadata }) };
+      // In a form the senses that hold are the form's: an edit of them changes those (utils/tokenSenses.ts).
+      const edited = current.formSight ? intoFormSight(current.formSight, changes) : changes;
+      tokens[index] = { ...current, ...edited, ...(conditions && { conditions }), ...(metadata && { metadata }) };
       // A substance is an object's alone: a token made a creature loses it (utils/rules/worldRules.ts).
       if (tokens[index].object && tokens[index].type !== 'object') {
         if (changes.object) return { status: 400, error: 'Validation Error', message: OBJECT_ON_A_CREATURE_MESSAGE };
@@ -2765,8 +2777,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         tokens[index].hp = applyTokenHpChange(current.hp, hpChange);
       }
       const hpBefore = current.hp && typeof current.hp.current === 'number' ? current.hp.current + (current.hp.temp || 0) : null;
-      // DM only applies to conditions the token still carries, and never to one bound to a character.
-      const hiddenConditions = keptHiddenConditions(shapes.value.hiddenConditions ?? current.hiddenConditions, tokens[index].conditions, tokens[index].characterId);
+      // DM only applies to conditions the token still carries. On one bound to a character they are the sheet's, whatever was sent.
+      const hiddenConditions = current.characterId
+        ? keptHiddenConditions(marks, tokens[index].conditions, null)
+        : keptHiddenConditions(shapes.value.hiddenConditions ?? marks, tokens[index].conditions, tokens[index].characterId);
       if (hiddenConditions.length > 0) tokens[index].hiddenConditions = hiddenConditions;
       else delete tokens[index].hiddenConditions;
       // Before what its hit points do: another stat block may not know the form (services/creatureCombat.ts).
@@ -2822,7 +2836,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         next = next.map((t) => (t.id === tokenId ? { ...t, summon: summoned?.summon } : t));
       }
       // A companion's numbers follow its stat block, its controller and its summoner (services/companions.ts).
-      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t) : t)));
+      if (isGM && (changes.statBlock || changes.controlledBy !== undefined || summon !== undefined)) next = await Promise.all(next.map((t) => (t.id === tokenId ? grownToken(tx, campaignId, t, updates.statBlock !== undefined ? current.statBlock ?? null : undefined) : t)));
       // Hit points the GM lowered are damage: the save its concentration owes, in the same write (services/creatureConcentration.ts).
       const { token, owes } = withSaveOwed(current, next.find((t) => t.id === tokenId)!);
       next = next.map((t) => (t.id === tokenId ? token : t));
@@ -2858,6 +2872,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     if ((updatedToken.visible !== false) !== (existingToken.visible !== false) || (updatedToken.obscured === true) !== (existingToken.obscured === true)) {
       await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, tokenId));
     }
+
+    // Whose side it is on decides whom its auras reach, and whose reach it.
+    const sided = (t: Token) => JSON.stringify([t.type ?? null, t.disposition ?? null, t.controlledBy ?? null, t.characterId ?? null]);
+    if (sided(existingToken) !== sided(updatedToken)) await bestEffort('zones after a changed side', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
     const reach = (t: Token) => JSON.stringify([t.nameHidden === true, t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);
@@ -2963,7 +2981,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
         return { refused: `Token not found on this map: ${missing.join(', ')}` };
       }
       // Placed as the target map keeps tokens: on whole squares where they snap, as they were where they do not.
-      const travelling = sourceTokens.filter((t) => wanted.has(t.id));
+      const travelling = sourceTokens.filter((t) => wanted.has(t.id)).map((t) => rescaleSenses(t, source.feetPerSquare, target.feetPerSquare));
       const moved = tokensSnap(target)
         ? snapTokenPositions(travelling, target)
         : travelling.map((t) => ({ ...t, position: clampTokenPosition(t.position, t.size, target) }));
@@ -2992,6 +3010,7 @@ router.post('/:id/tokens/move', campaignGM, async (req: AuthenticatedRequest, re
 
     // What left this map has left its zones (a condition held only while inside).
     await bestEffort('zones after a token move to another map', async () => { await syncZones(getSocketInstance(), campaignId, sourceId); });
+    await dropMootOpportunities(campaignId);
     // A combatant follows its token: the order names the map each entry's
     // token is on, and the tracker looks for it there.
     const state = getCombatState(campaignId);
@@ -3097,6 +3116,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     // Any other token's deletion can move its controller between planes (a
     // player's spirit-layer token), so the order is sent again then too.
     const { lairRound } = getCombatState(campaignId);
+    await dropMootOpportunities(campaignId);
     if (removeCombatants(campaignId, (c) => c.tokenId === tokenId)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
       await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));

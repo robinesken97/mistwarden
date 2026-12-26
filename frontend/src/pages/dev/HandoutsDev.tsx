@@ -12,7 +12,7 @@
 //   ?long      long names                ?error   one list fails to load
 //   ?loading   never arrives             ?upload  pictures being added
 //   ?menu=add|row|folder|who             a menu open
-//   ?dialog=who|rename|move|remove|add|big    a window open
+//   ?dialog=who|rename|move|remove|add|document|big    a window open
 //   ?theme=cozy-default                  a light theme
 // ============================================
 
@@ -87,7 +87,7 @@ function Frame() {
     if (menu === 'who') (await find('[aria-label^="Who sees Harbour map"]'))?.click();
     const dialog = QUERY.get('dialog');
     if (dialog === 'big') (await find('button[aria-label="Open Harbour map"]'))?.click();
-    if (dialog === 'add') { (await find('button[aria-label="Add"]'))?.click(); await wait(250); await press('Add from library'); }
+    if (dialog === 'add' || dialog === 'document') { (await find('button[aria-label="Add"]'))?.click(); await wait(250); await press(dialog === 'add' ? 'Add from library' : 'Upload document'); }
     if (dialog === 'who') { (await find('[aria-label^="Who sees Letter"]'))?.click(); await wait(250); (await waitFor(() => [...document.querySelectorAll<HTMLElement>('[role=option]')].find((o) => o.textContent === 'Players')))?.click(); }
     if (dialog === 'rename' || dialog === 'move' || dialog === 'remove') {
       (await find('button[aria-label="More for Harbour map"]'))?.click();

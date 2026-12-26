@@ -183,10 +183,11 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       })).ok
       : undefined,
     ownsCharacter: !!user && character.userId === user.id,
+    viewerId: user?.id,
     // A cast's damage, an item's roll and the concentration save say their total in the line; a secret roll's never goes in the chat.
     rollTotal: canRoll && socket
-      ? async (expression, purpose, damageParts) => {
-        const total = await rollForTotal(socket, tableRoll, { expression, purpose, damageParts, sheetId: character.id, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
+      ? async (expression, purpose, damageParts, castEventId) => {
+        const total = await rollForTotal(socket, tableRoll, { expression, purpose, damageParts, castEventId, sheetId: character.id, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
         return secretRolls ? null : total;
       }
       : undefined,

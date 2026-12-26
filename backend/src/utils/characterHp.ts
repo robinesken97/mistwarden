@@ -12,12 +12,16 @@
  * and a different one on the map.
  */
 
+import { sheetIsDead } from './rules/hitPoints';
+
 export interface CharacterHpInfo {
   current: number;
   max: number;
   temp: number;
   /** In a form (Wild Shape, Polymorph): the form's hit points, the ones in play; `current` and `max` are then the character's own, kept. */
   form?: { current: number; max: number };
+  /** Set where the sheet says it is dead (rules/hitPoints.ts sheetIsDead): told with the hit points, to whoever is sent those. */
+  dead?: boolean;
 }
 
 export function extractCharacterHp(
@@ -33,7 +37,9 @@ export function extractCharacterHp(
       const own = readHp(hp, false);
       // Only beside hit points of the character's own: a form sits on top of them.
       const form = hp && readFormHp(hp.form);
-      return own && form ? { ...own, form } : own;
+      if (!own) return null;
+      const dead = gameSystem === 'FIFTH_EDITION' && sheetIsDead(data);
+      return { ...own, ...(form && { form }), ...(dead && { dead }) };
     }
     case 'HORROR_D100':
       // Horror d100 keeps hit points in a block of their own, and has no
@@ -56,7 +62,7 @@ export function sameCharacterHp(
 ): boolean {
   if (a === null || b === null) return a === b;
   return a.current === b.current && a.max === b.max && a.temp === b.temp
-    && a.form?.current === b.form?.current && a.form?.max === b.form?.max;
+    && a.form?.current === b.form?.current && a.form?.max === b.form?.max && a.dead === b.dead;
 }
 
 /**

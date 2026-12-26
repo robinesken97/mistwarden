@@ -15,8 +15,8 @@
 
 import type { ItemTemplate } from '@prisma/client';
 import { prisma } from '../config/database';
-import { toJson } from '../utils/prisma-json';
 import { itemRowData } from '../utils/rules/fifthEdition';
+import { backfillSheets, type SheetBackfillCounts } from './sheetBackfill';
 
 type Template = Pick<ItemTemplate, 'id' | 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'stealthDisadvantage'>;
 
@@ -58,9 +58,7 @@ export function backfillSheetInventory(data: unknown, templates: ReadonlyMap<str
   return changed ? { data: { ...data, inventory }, changed } : { data, changed: 0 };
 }
 
-export interface InventoryBackfillCounts { characters: number; written: number; rows: number }
-
-export async function backfillInventoryLibraryData({ dryRun = false } = {}): Promise<InventoryBackfillCounts> {
+export async function backfillInventoryLibraryData({ dryRun = false } = {}): Promise<SheetBackfillCounts> {
   const characters = await prisma.character.findMany({ where: { gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true } });
   const ids = [...new Set(characters.flatMap((c) => (isObject(c.data) && Array.isArray(c.data.inventory) ? c.data.inventory.flatMap((r: unknown) => (isObject(r) ? sourceIds(r) : [])) : [])))];
   const rows = await prisma.itemTemplate.findMany({
@@ -68,13 +66,6 @@ export async function backfillInventoryLibraryData({ dryRun = false } = {}): Pro
     select: { id: true, kind: true, subtype: true, damage: true, properties: true, bonus: true, stealthDisadvantage: true },
   });
   const templates = new Map(rows.map((t) => [t.id, t]));
-  const counts: InventoryBackfillCounts = { characters: characters.length, written: 0, rows: 0 };
-  for (const character of characters) {
-    const { data, changed } = backfillSheetInventory(character.data, templates);
-    if (!changed) continue;
-    counts.written++;
-    counts.rows += changed;
-    if (!dryRun) await prisma.character.update({ where: { id: character.id }, data: { data: toJson(data) } });
-  }
-  return counts;
+  // shortcut: a row linked to an item first saved while this runs waits for the next run.
+  return backfillSheets((data) => backfillSheetInventory(data, templates), dryRun, characters);
 }

@@ -249,6 +249,36 @@ describe('a press while targets are chosen', () => {
     expect(screen.queryByText('Wolf')).not.toBeNull();
   });
 
+  it.each(['PLAYER', 'GM'] as const)('%s: the card and the bar of a selected token do not come up with the tap that picks', async (role) => {
+    seat(role);
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf);
+    click(2);
+    expect(screen.queryByRole('toolbar', { name: 'Aldra actions' })).not.toBeNull();
+    choose();
+    const finger = contact('touch', 7);
+    finger.down(surface(), at(3));
+    finger.up(surface(), at(3));
+    finger.leave(surface());
+    await vi.waitFor(() => expect(state().result?.targets).toEqual(['wolf']));
+    expect(screen.queryByRole('toolbar')).toBeNull();
+    expect(screen.queryByText('Aldra')).toBeNull();
+    expect(screen.queryByText('Wolf')).toBeNull();
+  });
+
+  it('the card of a token looked at before stays away when it is picked', async () => {
+    render(<MapCanvas />, { wrapper });
+    show(actor, wolf, bandit);
+    click(8);
+    expect(screen.queryByText('Bandit')).not.toBeNull();
+    choose();
+    mouse.move(surface(), at(8));
+    click(8);
+    await vi.waitFor(() => expect(state().result).not.toBeNull());
+    mouse.move(surface(), at(8));
+    expect(screen.queryByText('Bandit')).toBeNull();
+  });
+
   it('a creature out of reach can be taken too', async () => {
     render(<MapCanvas />, { wrapper });
     show(actor, wolf, bandit);

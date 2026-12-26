@@ -8,6 +8,7 @@ import { markSummonPlaced, usePlacedSummons } from '@/stores/summonStore';
 import { PLACE_CREATURES_EVENT, type SummonCast } from '@/utils/summoning';
 import LogStream from '../LogStream';
 import type { LogBlock } from '../model';
+import { sheetBlocks } from '../sheetLines';
 import { openSummons, useLogSummon } from '../useLogSummon';
 
 const campaign = {
@@ -42,6 +43,29 @@ describe('Place creatures in the log', () => {
     render(<Log blocks={[line('a', CAST)]} />);
     fireEvent.click(buttons()[0]);
     expect(asked).toHaveBeenCalledWith({ casterCharacterId: 'maren', spell: 'Conjure Animals', slotLevel: 3, logKey: 'a' });
+  });
+
+  it('asks under a cast\'s row too, where the line is drawn as one (sheetLines.ts)', () => {
+    const blocks = sheetBlocks([{ kind: 'line', key: 'a', who: 'Maren', text: CAST, at: '2026-12-25T18:00:00.000Z', userId: 'p1' }], { isGm: true, lookup: () => null, controls: () => true });
+    expect(blocks.map((b) => b.kind)).toEqual(['group']);
+    render(<Log blocks={blocks} />);
+    fireEvent.click(buttons()[0]);
+    expect(asked).toHaveBeenCalledWith({ casterCharacterId: 'maren', spell: 'Conjure Animals', slotLevel: 3, logKey: 'a' });
+  });
+
+  it('hangs on the event of a cast told to the server, not on a countered one', () => {
+    const block = (status: object | null) => ({ kind: 'group', key: 'g', head: null, entries: [{ key: 'e', at: '2026-12-25T18:00:00.000Z', who: null, dmOnly: false, joined: false, status, head: null, rows: [], cast: { characterId: 'maren', spell: 'Conjure Animals', slotLevel: 3 } }] }) as unknown as LogBlock;
+    render(<Log blocks={[block(null)]} />);
+    fireEvent.click(buttons()[0]);
+    expect(asked).toHaveBeenCalledWith({ casterCharacterId: 'maren', spell: 'Conjure Animals', slotLevel: 3, logKey: 'e' });
+    expect(openSummons([block({ kind: 'cancelled' })], campaign, [], []).size).toBe(0);
+  });
+
+  it('lets the newest cast of a caster win, a row out of a line or an event, in block order', () => {
+    const event = { kind: 'group', key: 'g', head: null, entries: [{ key: 'e', at: '2026-12-25T18:05:00.000Z', who: null, dmOnly: false, joined: false, status: null, head: null, rows: [], cast: { characterId: 'maren', spell: 'Conjure Animals', slotLevel: 5 } }] } as unknown as LogBlock;
+    const line = sheetBlocks([{ kind: 'line', key: 'a', who: 'Maren', text: CAST, at: '2026-12-25T18:00:00.000Z', userId: 'p1' }], { isGm: true, lookup: () => null, controls: () => true });
+    expect([...openSummons([...line, event], campaign, [], []).keys()]).toEqual(['e']);
+    expect([...openSummons([event, ...line], campaign, [], []).keys()]).toEqual(['a']);
   });
 
   it('is the DM\'s alone, in a 5E campaign', () => {

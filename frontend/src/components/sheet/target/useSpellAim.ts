@@ -130,5 +130,5 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
   }, [place, mappings, client, campaignId, sheet, data]);
 }
 
-/** Said once a spell that rolls was cast as before though a map was there: no event can say it. */
-export const saidWithoutTarget = () => useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } });
+/** Said once a spell that rolls was cast as before though a map was there: no event can say it. Not over a cast the server refused, which stays open. */
+export const saidWithoutTarget = () => { if (!useTargets.getState().choice) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } }); };

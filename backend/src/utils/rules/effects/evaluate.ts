@@ -12,7 +12,7 @@
  * reads "Ring of Protection +1". A bonus worth 0 adds no term.
  */
 
-import {
+import { type FeatureCost,
   ABILITY_KEYS,
   ANY_CLASS,
   FIFTH_EDITION_ABILITY_NAMES,
@@ -39,12 +39,12 @@ import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { imbuedEffects } from './imbue';
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
-import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
+import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { draconicAncestryType } from './spellMods';
-import { endsUnconscious, isRageName, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
+import { endsUnconscious, isRageName, RAGE_STATE, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
 
 /** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
 export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string }
@@ -86,8 +86,10 @@ export function counting(applied: readonly Effect[] | undefined): Effect[] {
  * armor where it beats the usual one (Mage Armor: 13 + Dexterity), `acBonus`
  * adds to the Armor Class. No migration: stored effects keep both.
  * An entry named as a spell that runs on the table with modifiers (`counted`, Bless) is that spell: only the table's counts.
+ * One that switches a state of `features` on (Rage) gives what they say, and no defense by its name beside it.
  */
-function activeEffectModifiers(data: unknown, counted: readonly Effect[]): SourcedModifier[] {
+function activeEffectModifiers(data: unknown, counted: readonly Effect[], features: readonly Effect[]): SourcedModifier[] {
+  const switches = (name: string) => features.some(({ state, name: own }) => !!state && (state.key === RAGE_STATE ? isRageName(name) : own.trim().toLowerCase() === name.toLowerCase()));
   const running = new Set(counted.filter((e) => isRunningSpell(e) && e.modifiers.length > 0).map((e) => e.name.trim().toLowerCase()));
   return list(rec(data).activeEffects).flatMap((raw) => {
     const e = rec(raw);
@@ -101,7 +103,7 @@ function activeEffectModifiers(data: unknown, counted: readonly Effect[]): Sourc
     if (typeof e.acBonus === 'number' && e.acBonus !== 0) mods.push({ kind: 'bonus', target: 'ac', amount: e.acBonus });
     for (const m of list(e.modifiers)) if (rec(m).kind) mods.push(m as Modifier);
     // Added by name (Rage, Stoneskin): the defenses the SRD gives it, where the effect lists no modifiers of its own.
-    if (list(e.modifiers).length === 0) mods.push(...namedDefenseModifiers(name));
+    if (list(e.modifiers).length === 0 && !switches(name)) mods.push(...namedDefenseModifiers(name));
     return mods.map((modifier) => ({ source, effectName: name, modifier }));
   });
 }
@@ -234,11 +236,14 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
 }
 
 /** The states the sheet's features can switch on, each key once, with the effect that does it: what `effect.apply` puts on the holder. */
-export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect }> {
-  const out = new Map<string, { key: string; name: string; effect: Effect }>();
+export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true }> {
+  const out = new Map<string, ReturnType<typeof switchableStates>[number]>();
   for (const definition of featureEffects(data, listedFeatures(data))) {
     const effect = definition.off ? undefined : stateEffect(definition);
-    if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, { key: effect.inState.key, name: effect.name, effect });
+    if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, {
+      key: effect.inState.key, name: effect.name, effect, ...(definition.state?.cost && { cost: definition.state.cost }),
+      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }),
+    });
   }
   return [...out.values()];
 }
@@ -300,7 +305,8 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   const features = featureEffects(data, entries);
   const out: SourcedModifier[] = sourced(features);
   const applied = stillOn(data, counting(input.applied));
-  out.push(...activeEffectModifiers(data, applied));
+  // Another mind in the form has no features to switch on.
+  out.push(...activeEffectModifiers(data, applied, input.mind === 'form' ? [] : features));
   for (const row of rowsInUse(data)) {
     const rowName = named(row.name, 'Item');
     const ownAc = typeof row.acBonus === 'number' && row.acBonus !== 0;
@@ -314,7 +320,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
   const settled = whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
-  return settledHearing(settledAncestry(settledResists(settled, input.mind ? undefined : data), data), data);
+  return settledHearing(settledPicks(settledAncestry(settledResists(settled, input.mind ? undefined : data), data), entries), data);
 }
 
 /** A trigger with the effect and source it comes from. `weapon`: the weapon it asks for, its own or the one in use that carries it, by name. `applied`: from an effect of the table. */
@@ -407,6 +413,17 @@ function settledAncestry(mods: readonly SourcedModifier[], data: unknown): Sourc
     const { ofAncestry: _settled, ...modifier } = sourced.modifier;
     const type = draconicAncestryType(data);
     const damage = [...new Set([...modifier.damage, ...(type ? [type] : [])])];
+    return damage.length > 0 ? [{ ...sourced, modifier: { ...modifier, damage } }] : [];
+  });
+}
+
+/** The modifiers with a resistance to what its feature was picked for (`ofPick`): the types its entry on the sheet names in brackets; left out while it names none. */
+function settledPicks(mods: readonly SourcedModifier[], entries: ReadonlyMap<string, Record<string, unknown>>): SourcedModifier[] {
+  return mods.flatMap((sourced) => {
+    if (sourced.modifier.kind !== 'resist' || !sourced.modifier.ofPick) return [sourced];
+    const { ofPick: _settled, ...modifier } = sourced.modifier;
+    const picked = /\(([^()]*)\)\s*$/.exec(named(entries.get(baseFeatureName(sourced.source.name))?.name, ''))?.[1].split(',') ?? [];
+    const damage = [...new Set([...modifier.damage, ...picked.flatMap((p) => readDamageType(p) ?? [])])];
     return damage.length > 0 ? [{ ...sourced, modifier: { ...modifier, damage } }] : [];
   });
 }
@@ -538,6 +555,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsStunned: 'against being stunned',
   vsPlants: 'against plants made or moved by magic',
   fromAuraSide: 'from the side of the aura\'s holder',
+  byOtherworldly: 'by an aberration, a celestial, an elemental, a fey, a fiend or an undead',
+  vsFiendUndeadSpell: 'against the spells of fiends and undead',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */
@@ -784,6 +803,39 @@ export function sheetSenses(sheet: unknown, applied?: readonly Effect[], noState
   if (typeof own === 'number' && Number.isFinite(own) && own > 0) out.darkvision = own;
   for (const { modifier: m } of collectModifiers({ sheet, applied, noStates })) {
     if (m.kind === 'sense' && (SENSES as readonly string[]).includes(m.sense) && Number.isFinite(m.feet) && m.feet > out[m.sense]) out[m.sense] = m.feet;
+  }
+  return out;
+}
+
+/** The senses a stat block's line names, in feet ("blindsight 60 ft., passive Perception 11"); 0 for none. */
+export function printedSenses(text: unknown): Record<'darkvision' | 'blindsight' | 'truesight', number> {
+  const feet = (sense: string) => Number((typeof text === 'string' ? new RegExp(`\\b${sense}\\s+(\\d{1,4})\\s*(?:ft|feet)\\b`, 'i').exec(text) : null)?.[1] ?? 0);
+  return { darkvision: feet('darkvision'), blindsight: feet('blindsight'), truesight: feet('truesight') };
+}
+
+/** The senses of the form a sheet is in (SRD 5.1, Wild Shape, Polymorph), from the copy of its creature the form keeps. */
+export const formSenses = (sheet: unknown) => printedSenses(rec(rec(rec(rec(rec(sheet).hp).form).creature).statBlock).senses);
+
+/**
+ * A sheet as its senses are read: in a form, without the features, items and species that give the creature's own special
+ * senses (SRD 5.1, Wild Shape); the effects on it stay.
+ */
+export function sensingSheet(sheet: unknown): unknown {
+  const { hp, conditions, activeEffects } = rec(sheet);
+  return rec(hp).form ? { hp, conditions, activeEffects } : sheet;
+}
+
+/**
+ * What a creature senses beyond what its token carries, in feet, for a judgement of who sees whom: the `sense` modifiers
+ * of its sheet and the effects on it, and in a form the effects' and the form's own alone (sensingSheet).
+ * `inDarkness`: how far it sees normally in darkness, magical too (Devil's Sight).
+ */
+export function liveSenses(sheet: unknown, applied?: readonly Effect[]): Record<'darkvision' | 'blindsight' | 'truesight' | 'inDarkness', number> {
+  const out = { ...formSenses(sheet), inDarkness: 0 };
+  for (const { modifier: m } of collectModifiers({ sheet: sensingSheet(sheet), applied })) {
+    if (m.kind !== 'sense') continue;
+    const sense = m.sense === 'darkvision' && m.normalInDark ? 'inDarkness' : m.sense === 'darkvision' || m.sense === 'blindsight' || m.sense === 'truesight' ? m.sense : null;
+    if (sense && m.feet > out[sense]) out[sense] = m.feet;
   }
   return out;
 }

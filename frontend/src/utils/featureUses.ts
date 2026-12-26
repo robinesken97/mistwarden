@@ -11,11 +11,11 @@
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { collectSheetFeatures, readFeatureUses, settleKi, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type ExhaustionRule, type GrantedDie } from '@/utils/rules/fifthEdition';
+import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type ExhaustionRule, type GrantedDie, readLevelFormula } from '@/utils/rules/fifthEdition';
 import { effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { currentHpInPlay } from '@/utils/characterHp';
 import { baseFeatureName, classLevelUses, formulaReadsAbility, formulaValue, hpMaxBonus, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie, usesUnlimited } from '@/utils/rules/effects';
-import { effectClockMode, endConcentration, withoutEffects } from '@/utils/sheetMechanics';
+import { FLURRY, effectClockMode, endConcentration, withoutEffects } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 import { restInnate } from '@/utils/innateSpells';
@@ -73,6 +73,13 @@ function knownMax(rule: NonNullable<ReturnType<typeof knownUses>>, ctx: UsesCont
 /** The class gaining a level and the Charisma modifier, as a formula reads them off a sheet. */
 const contextSheet = (ctx: UsesContext) => ({ classes: ctx.className ? [{ name: ctx.className, level: ctx.classLevel }] : [], stats: { charisma: { modifier: ctx.charismaModifier } } });
 
+/** A count the class level alone decides that a lower level gave (Indomitable's one use on a 17th-level fighter): the rules' own, never raised since. */
+function fromLowerLevel(name: string, max: number, ctx: UsesContext): boolean {
+  const rule = knownUses(name);
+  return !!rule && !!readLevelFormula(rule.max)?.steps && Array.from({ length: (ctx.classLevel ?? 1) - 1 }, (_, i) => contextSheet({ ...ctx, classLevel: i + 1 }))
+    .some((sheet) => formulaValue(rule.max, sheet) === max);
+}
+
 export { baseFeatureName };
 
 /** What one tracker stands for: the base name, or the whole name for a feature whose parenthesis names another one ("Mystic Arcanum (7th level)"). */
@@ -119,7 +126,8 @@ export function addFeaturesWithUses(
       return rest;
     }
     const now = most([...names, ...added.map((f) => f.name)], base, after);
-    if (was === undefined || now === undefined || uses.max !== was || now === was) return entry;
+    if (was === undefined || now === undefined) return entry;
+    if (uses.max !== was ? !fromLowerLevel(entry.name, uses.max, before) : now === was) return entry;
     return { ...entry, uses: { ...uses, max: now, used: Math.min(uses.used, now) } };
   });
   for (const { uses: own, ...feature } of added) {
@@ -220,6 +228,8 @@ export function takeRest(
   const changes: string[] = without ? [`${without} The DM overrules it.`] : [];
   // The Song of Rest die a spent Hit Die had belongs to the rest now over (character.hitdice.spend); the next one hears it again.
   delete out.songOfRestHeard;
+  // Half a flurry the sheet noted itself (real dice, damage by hand) does not outlast a rest.
+  if (out.riderUses) out.riderUses = out.riderUses.filter((u) => u.name !== FLURRY);
 
   const pact = sheet.spellcasting?.pactSlots;
   if (pact && pact.expended > 0) {
@@ -248,6 +258,11 @@ export function takeRest(
   if (kind === 'long' && out.overchannelUsed) {
     restored.push(`Overchannel (${out.overchannelUsed})`);
     delete out.overchannelUsed;
+  }
+  // Relentless Rage's DC starts anew.
+  if (out.zeroHpSaves) {
+    restored.push(...Object.entries(out.zeroHpSaves).map(([name, made]) => `${name} (${made})`));
+    delete out.zeroHpSaves;
   }
   if (restored.length) changes.push(`Uses back: ${restored.join(', ')}`);
 

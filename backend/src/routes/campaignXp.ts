@@ -11,6 +11,7 @@ import { Router, Response } from 'express';
 import type { Prisma } from '@prisma/client';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
+import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { prisma } from '../config/database';
 import { XpPreviewSchema, XpAwardSchema, type XpAward } from '../validators/xp';
 import { levelReached, splitXp, sumXp } from '../utils/xpAward';
@@ -57,7 +58,7 @@ async function sheetsOf(db: Db, campaignId: string, ids: readonly string[], skip
   return taking;
 }
 
-router.post('/preview', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/preview', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
     const parsed = XpPreviewSchema.safeParse(req.body);
@@ -143,7 +144,7 @@ function awardOnce(campaignId: string, userId: string, request: XpAward): Promis
   return answer;
 }
 
-router.post('/award', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+router.post('/award', campaignGM, gmActionLimiter, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
     const parsed = XpAwardSchema.safeParse(req.body);

@@ -1,28 +1,30 @@
 // Added for Mistwarden on 2026-12-06.
 /** The builder's last three steps: equipment, spells, name and picture (sketch nacht/skizzen/bauen). */
 
-import { useState, type ReactNode } from 'react';
-import { ImageIcon } from 'lucide-react';
+import { Fragment, useState, type ReactNode } from 'react';
+import { ImageIcon, Weight } from 'lucide-react';
+import { CoinIcon } from '@/components/ui/Price';
 import { Input, Select } from '@/components/ui/Input';
 import { BlockRows } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { RarityRing } from '@/components/campaign/LibraryRow';
 import { ItemPicker, pickerSubtitle, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SpellStep, type SpellDraft } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import ListChoice from '@/components/character-sheets/fifth-edition/components/ListChoice';
 import BackstoryHelp from '@/components/ai/BackstoryHelp';
 import { StepColumns } from '@/components/character/StepFrame';
-import { useCampaignItemsQuery } from '@/hooks/queries';
+import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { cn } from '@/utils/cn';
-import { levelInWords } from '@/utils/spells';
+import { classPickerIds, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import { lessonSpells, spellsByLevel, type BuilderState, type Lesson } from '@/utils/characterBuilder';
+import { lessonSpells, spellsByLevel, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
+import { weaponsFor } from '@/utils/startingGear';
 import { armorOf } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import { ORDINAL } from '@/utils/featureUses';
@@ -46,12 +48,43 @@ function Option({ campaignId, name, selected, onClick }: { campaignId: string | 
   return <ChoiceRow radio lead={item ? <RarityRing item={item} /> : <SymbolDisc {...itemSymbol('')} className="size-10" />} title={name} selected={selected} onClick={onClick} />;
 }
 
+/** The weapons of a line that names a kind: one select for each, of the library's. Nothing where it has none. */
+function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: WeaponSlot[] }) {
+  const items = useCampaignItemsQuery(campaignId, true).data ?? [];
+  const fields = slots.flatMap(({ key, n, kind }) => {
+    const weapons = weaponsFor(items, kind);
+    if (!weapons.length) return [];
+    const name = `${kind.category}${kind.reach ? ` ${kind.reach}` : ''} weapon`;
+    // The line picked above names the kind. The boxes stand under each other: half the column is too narrow for "Crossbow, heavy".
+    const label = kind.count > 1 ? `${['First', 'Second'][n] ?? n + 1} weapon` : `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+    const id = `builder-weapon-${key.replace(/\W+/g, '-')}-${n}`;
+    const pick = (itemId: string) => {
+      const row = weapons.find((w) => w.id === itemId);
+      const next = Array.from({ length: kind.count }, (_, i) => state.weaponPicks?.[key]?.[i] ?? null);
+      next[n] = row ? { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row) } : null;
+      set({ weaponPicks: { ...state.weaponPicks, [key]: next } });
+    };
+    return [(
+      <EditorField key={`${key}-${n}`} label={label} htmlFor={id}>
+        <Select id={id} aria-label={label} value={state.weaponPicks?.[key]?.[n]?.libraryItemId ?? ''} onChange={(e) => pick(e.target.value)} className={SELECT_BOX}
+          optionIcon={(v, closed) => { const row = weapons.find((w) => w.id === v); return row && <SymbolGlyph src={itemSymbol(row.kind, row).src} className={closed ? 'size-3.5' : 'size-4'} />; }}>
+          <option value="">Choose</option>
+          {weapons.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+        </Select>
+      </EditorField>
+    )];
+  });
+  return fields.length ? <div className="field-row mt-4 grid gap-6">{fields}</div> : null;
+}
+
 export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
   /** The items as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['items'] | null>(null);
   const lines = prog?.startingEquipment ?? [];
   const fixed = lines.flatMap((options) => (options.length === 1 ? options : []));
   const gold = state.gold ?? background?.data.gold ?? 0;
+  const slots = weaponSlots(lines, state.equipmentChoices);
+  const picks = (line: number) => <WeaponPicks campaignId={campaignId} state={state} set={set} slots={slots.filter((s) => s.line === line)} />;
   const aside = (
     <>
       <RowGroup title="More equipment">
@@ -65,11 +98,10 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           <Ruled><OwnEntry label="Item of your own" submit="Add" keepOpen onOwn={(name) => set({ items: [...state.items, { name, quantity: 1 }] })} /></Ruled>
         </BlockRows>
       </RowGroup>
-      <div className="mt-4">
-        <EditorField label="Gold pieces" htmlFor="builder-gold">
-          <Input id="builder-gold" type="number" min={0} max={100000} value={gold} onChange={(e) => set({ gold: Math.max(0, Number(e.target.value) || 0) })} className={cn(NUMBER_BOX, 'w-22')} />
-        </EditorField>
-      </div>
+      <RowGroup title="Gold pieces" icon={<span className="grid place-items-center"><CoinIcon coin="gp" /></span>} as="div">
+        {/* As wide as the largest value, 100000. */}
+        <div className="flex justify-center"><Input aria-label="Gold pieces" type="number" min={0} max={100000} value={gold} onChange={(e) => set({ gold: Math.max(0, Number(e.target.value) || 0) })} className={cn(NUMBER_BOX, 'w-24!')} /></div>
+      </RowGroup>
     </>
   );
   return (
@@ -90,12 +122,14 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
                     ))}
                   </ChoiceList>
                 </div>
+                {picks(i)}
               </RowGroup>
             );
           })}
           {fixed.length > 0 && (
             <RowGroup title="Always yours" as="div">
               <BlockRows>{fixed.map((item, i) => <ItemEntry key={i} campaignId={campaignId} name={item} showWeight={showWeight} />)}</BlockRows>
+              {lines.map((options, i) => (options.length === 1 ? <Fragment key={i}>{picks(i)}</Fragment> : null))}
             </RowGroup>
           )}
         </div>
@@ -146,7 +180,8 @@ function LessonCard({ lesson, state, set, campaignId }: StepProps & { lesson: Le
   );
 }
 
-export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [] }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[] }) {
+export function SpellsStep({ state, set, campaignId, prog, className, edition, lessons = [], sheet }: StepProps & { prog: ClassProgression | undefined; className: string; edition?: string; lessons?: Lesson[]; /** The sheet the choices make so far: what a feature adds to the class's list. */ sheet?: unknown }) {
+  const library = useCampaignSpellsQuery(campaignId, true).data;
   /** The spells as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['spells'] | null>(null);
   const [level, setLevel] = useState(0);
@@ -157,13 +192,21 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const highest = Math.max(pools?.slots.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0) ?? 0, pools?.pact?.level ?? 0);
   const row = prog?.levels[classLevel - 1];
   const caster = !!prog && prog.casterKind !== 'none' && (highest > 0 || !!row?.cantripsKnown);
+  // A caster's picker offers its class's list; a class no spell names is offered everything.
+  const only = caster && library ? classPickerIds(library, className, sheet) : undefined;
   const add = (s: BuilderState['spells'][number]) => {
     if (state.spells.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) return { refused: `${s.name} is chosen already.` };
     set({ spells: [...state.spells, s] });
     return `Added ${s.name}.`;
   };
-  const groups = spellsByLevel(state.spells).map((group) => (
-    <RowGroup key={group.level} as="div"
+  const known = [row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean);
+  // A caster's note stands on the list it explains: under its first head.
+  const why = `${known.join(', ')}. A check takes a pick back.`;
+  const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);
+  const listed = empty || state.spells.length > 0;
+  const groups = spellsByLevel(state.spells).map((group, i) => (
+    // Side by side, the second column keeps the same room under its first head, so both columns' rows and hairlines stand on one line.
+    <RowGroup key={group.level} as="div" note={!caster ? undefined : i === 0 ? why : i === 1 && wide ? <span aria-hidden="true" className="invisible">{why}</span> : undefined}
       title={group.level === 0 ? 'Cantrips' : ORDINAL[group.level - 1] ? `${ORDINAL[group.level - 1]} level` : levelInWords(group.level)}
       count={group.level === 0 && row?.cantripsKnown ? `${group.spells.length} of ${row.cantripsKnown}` : group.spells.length}>
       <BlockRows>
@@ -173,12 +216,10 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
       </BlockRows>
     </RowGroup>
   ));
-  const known = [row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean);
   const aside = (
     <>
-      {caster ? <p className={PROSE}>{known.join(', ')}. A check takes a pick back.</p>
-        : <p className={PROSE}>{className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}</p>}
-      <RowGroup title="Add spells">
+      <RowGroup title="Add spells" note={caster ? (listed ? undefined : why)
+        : className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}>
         <BlockRows>
           <Ruled><AddRow label="From the Spell Library" onClick={() => setBefore(state.spells)} /></Ruled>
           <Ruled>
@@ -199,7 +240,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   );
   return (
     <StepColumns aside={aside}>
-      {state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0) && <p className={PROSE}>None chosen yet.</p>}
+      {empty && <RowGroup title="Chosen spells" as="div" note={caster ? why : undefined}><p className={PROSE}>None chosen yet.</p></RowGroup>}
       {lessons.flatMap((l) => lessonSpells(l, state)
         .filter((t) => state.spells.some((s) => s.name.trim().toLowerCase() === t.name.trim().toLowerCase()))
         .map((t) => <p key={`${l.key}:${t.name}`} className="text-sm leading-5 text-warning-ink">{l.feature} teaches {t.name} already. It counts there, so choose another for the class.</p>))}
@@ -212,7 +253,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
       ) : groups}
       {lessons.filter((l) => l.pick).map((l) => <LessonCard key={l.key} lesson={l} state={state} set={set} campaignId={campaignId} />)}
       {before && (
-        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
+        <SpellPicker subtitle={pickerSubtitle(state.name, { class: state.cls?.name, level: state.cls?.level })} campaignId={campaignId} maxLevel={Math.max(highest, 0)} only={only} onClose={() => { set({ spells: before }); setBefore(null); }} onDone={() => setBefore(null)}
           onPick={(s) => add({ name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id })} />
       )}
     </StepColumns>
@@ -283,10 +324,10 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
           onUse={(text) => set({ backstory: text })}
           onWritten={onWritten}
         />
-        <textarea id="builder-backstory" rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={AREA_BOX} />
+        <textarea id="builder-backstory" rows={4} maxLength={10000} value={state.backstory ?? ''} onChange={(e) => set({ backstory: e.target.value })} className={cn(AREA_BOX, 'mt-3')} />
         <div className="fields-mid field-row mt-6 grid grid-cols-2 gap-x-4 gap-y-6 md:grid-cols-3">
           {APPEARANCE.map(([key, label]) => (
-            <EditorField key={key} label={label} htmlFor={`builder-${key}`}>
+            <EditorField key={key} label={label} icon={key === 'weight' ? <Weight /> : undefined} htmlFor={`builder-${key}`}>
               <Input id={`builder-${key}`} maxLength={60} value={state.appearance?.[key] ?? ''} onChange={(e) => set({ appearance: { ...state.appearance, [key]: e.target.value } })} className={FIELD_BOX} />
             </EditorField>
           ))}

@@ -15,7 +15,8 @@
 // the edge of the manual fog (MapCanvas.tsx coveredIds).
 //
 // What a turn hook says (`effect.hook`) is shown as a toast, for the DM with a
-// button where there is one thing to do about it (tableNotices.ts), and so are
+// button where there is one thing to do about it (tableNotices.ts), for its
+// player too where it names an effect that may be over, and so are
 // the server's other notices: a death that ends attunements, a curse, a
 // question about an item.
 // ============================================
@@ -27,7 +28,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectHookEvent, EffectsStateEvent } from '@/types/effects';
 import type { CharacterDiedEvent, CurseNoticeEvent, CurseRevealedEvent, IdentifyAskedEvent } from '@/types/tableCards';
-import { curseText, diedText, hookAction, identifyText, revealedText, secretsText } from './tableNotices';
+import { curseText, diedText, endAction, endsToast, SHEET_RAGE, hookAction, identifyText, revealedText, secretsText } from './tableNotices';
 
 /** How long the page waits after the tokens change before it asks again, so a burst of changes asks once. */
 export const ASK_AGAIN_MS = 400;
@@ -37,19 +38,30 @@ const NOTICE_WITH_BUTTON_MS = 30_000;
 
 export function useEffectsSync() {
   const { socket, joinedEpoch } = useWebSocket();
-  const { showToast } = useToast();
+  const { showToast, dismissToast } = useToast();
   const tokenIds = useGameStore((s) => s.tokenOrder.join('|'));
   const table = useOptionalCampaign();
   // Read as a notice comes, so a change of the settings puts no listener on anew.
   const dm = useRef({ isGm: false, automation: table?.campaign?.automation });
   useEffect(() => { dm.current = { isGm: table?.userRole === 'GM', automation: table?.campaign?.automation }; });
 
+  /** The effects a notice offers to end: it goes from the screen with the effect, whoever ended it. */
+  const offered = useRef(new Set<string>());
+
   useEffect(() => {
     const handleState = (event: EffectsStateEvent) => {
       useGameStore.getState().setEffects(event.effects);
+      const inForce = new Set(event.effects.map((e) => e.id));
+      for (const id of offered.current) {
+        if (inForce.has(id)) continue;
+        dismissToast(endsToast(id));
+        offered.current.delete(id);
+      }
     };
+    const refused = (why: string) => { showToast(why, 'error'); };
     const handleHook = (event: EffectHookEvent) => {
-      const action = dm.current.isGm ? hookAction(socket, event, dm.current.automation, (why) => showToast(why, 'error')) : undefined;
+      const action = event.ends ? endAction(socket, { ...event, ends: event.ends }, refused) : dm.current.isGm ? hookAction(socket, event, dm.current.automation, refused) : undefined;
+      if (event.ends && event.ends !== SHEET_RAGE) offered.current.add(event.ends);
       if (action) showToast(event.text, 'info', NOTICE_WITH_BUTTON_MS, action);
       else showToast(event.text, 'info', NOTICE_MS);
     };
@@ -76,7 +88,7 @@ export function useEffectsSync() {
       socket.off('item.identify.asked', identify);
       socket.off('item.secrets.changed', secrets);
     };
-  }, [socket, showToast]);
+  }, [socket, showToast, dismissToast]);
 
   const askedAfter = useRef(0);
   useEffect(() => {

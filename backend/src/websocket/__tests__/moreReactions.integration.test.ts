@@ -20,7 +20,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { openCombatEvents, TURN_ATTACK_OPEN } from '../../services/combatEvents';
-import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { spellEffectFor, srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(40000);
@@ -48,6 +48,11 @@ const guard = () => ({
   ...base5e, classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [{ name: 'Fighting Style: Protection' }],
   inventory: [{ id: 'shield', name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } }],
 });
+/** The knight as the DM's Captain with this sheet: what a player casts, the other side alone may counter. */
+const captain = async (data: object) => {
+  const { id } = await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Captain', gameSystem: 'FIFTH_EDITION', npc: true, data: toJson(data) } });
+  await setTokens((t) => (t.id === 'knight' ? { ...t, characterId: id, statBlock: null } : t));
+};
 const monk = () => ({ ...base5e, classes: [{ name: 'Monk', level: 5 }] });
 const plain = () => ({ ...base5e, classes: [{ name: 'Fighter', level: 5 }] });
 
@@ -474,7 +479,7 @@ describe('Counterspell', () => {
     expect(offersTo('gm')).toEqual([]);
     const sorcerer = { ...plain(), classes: [{ name: 'Sorcerer', level: 5 }], featuresAndTraits: [], choices: { 'class:sorcerer:metamagic': ['Subtle Spell'] } };
     await setSheet(bobId, sorcerer);
-    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    await captain(counterMage());
     const subtle = await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'Misty Step', slotLevel: 2 }, casting: { metamagic: ['Subtle Spell'] } });
     // Known or not, the request is judged by the sheet's own rule; where it is let through no card follows.
     if (subtle.ok) await over(subtle.eventId!);
@@ -503,13 +508,181 @@ describe('Counterspell', () => {
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
   });
 
+  /** What bob is asked to have ready: he can be countered by the Captain, casts `spell` on himself and holds `temporary` hit points of an older cast of it. */
+  const bobCasts = async (spell: string, level: number, sheet: object = {}) => {
+    await captain(counterMage());
+    await setSheet(bobId, { ...casts('Wizard', spell, level, { [level]: { total: 2, expended: 0 } }, 'intelligence'), ...sheet });
+    const effect = spellEffectFor(spell, [], level)!;
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: spell, slotLevel: level } });
+    await until(() => offersTo('gm').length === 1, 'the card');
+    return {
+      eventId: eventId!,
+      apply: () => ask('bob', 'effect.apply', { targets: [{ characterId: bobId }], sourceCharacterId: bobId, effect, castEventId: eventId }) as Promise<{ ok: boolean; applied?: string[] }>,
+      answer: async (choice: string) => {
+        expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm')[0].id, choice })).toEqual({ ok: true });
+        await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
+        await quiet();
+      },
+    };
+  };
+  const olderRow = (spell: string, level: number, over: object = {}) => prisma.activeEffect.create({
+    data: { campaignId, targetCharacterId: bobId, sourceCharacterId: bobId, appliedById: ids.bob, effect: toJson(spellEffectFor(spell, [], level)!), createdAt: new Date(Date.now() - 60_000), ...over },
+  });
+  const rowsNow = () => prisma.activeEffect.findMany({ where: { campaignId } });
+  const pointsOf = async () => {
+    const { temporary, temporaryFrom } = ((await prisma.character.findUniqueOrThrow({ where: { id: bobId } })).data as { hp: { temporary: number; temporaryFrom?: { effectId: string } } }).hp;
+    return { temporary, from: temporaryFrom?.effectId };
+  };
+
+  it.each(['use', 'skip'])('puts the caster\'s own effect on at once, and takes it off with its temporary hit points on a counter (%s)', async (choice) => {
+    const older = await olderRow('False Life', 1);
+    const cast = await bobCasts('False Life', 1, { hp: { maximum: 300, current: 300, temporary: 2, temporaryFrom: { effectId: older.id, amount: 5 } } });
+    const answer = await cast.apply();
+    expect(answer).toEqual({ ok: true, applied: [expect.any(String)], pending: [] });
+    const [id] = answer.applied!;
+    expect((await rowsNow()).map((r) => r.id)).toEqual([id]);
+    expect(id).not.toBe(older.id);
+    const { temporary } = await pointsOf();
+    expect(temporary).toBeGreaterThan(4);
+    await cast.answer(choice);
+    expect((await rowsNow()).map((r) => r.id)).toEqual([choice === 'use' ? older.id : id]);
+    expect(await pointsOf()).toEqual(choice === 'use' ? { temporary: 2, from: older.id } : { temporary, from: id });
+  });
+
+  it('puts nothing on where the counter came first', async () => {
+    const cast = await bobCasts('False Life', 1);
+    await cast.answer('use');
+    expect(await cast.apply()).toEqual({ ok: true, applied: [], pending: [] });
+    expect([await rowsNow(), await pointsOf()]).toEqual([[], { temporary: 0, from: undefined }]);
+  });
+
+  it('gives back no temporary hit points lost while the card was open', async () => {
+    const cast = await bobCasts('False Life', 1, { hp: { maximum: 300, current: 300, temporary: 3 } });
+    await cast.apply();
+    const { temporary } = await pointsOf();
+    expect(await ask('gm', 'character.hp.update', { characterId: bobId, delta: -(temporary - 1) })).toMatchObject({ ok: true });
+    expect(await pointsOf()).toMatchObject({ temporary: 1 });
+    await cast.answer('use');
+    expect([await rowsNow(), await pointsOf()]).toEqual([[], { temporary: 1, from: undefined }]);
+  });
+
+  it.each([['Longstrider', 1, false], ['Blur', 2, true]] as const)('a countered recast of %s: the older one comes back unless the new concentration ended it (level %s, concentration %s)', async (spell, level, concentration) => {
+    const older = await olderRow(spell, level, { remainingRounds: 4, clockTokenId: 'bob', ...(concentration && { concentrationOf: bobId }) });
+    const cast = await bobCasts(spell, level, concentration ? { concentration: { spell } } : {});
+    await cast.apply();
+    expect((await rowsNow()).map((r) => r.id)).not.toContain(older.id);
+    // A round goes by on the new one while the card is open.
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: { decrement: 1 } } });
+    await cast.answer('use');
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: bobId } });
+    expect((data as { concentration?: unknown }).concentration ?? null).toBeNull();
+    expect(await rowsNow()).toEqual(concentration ? [] : [expect.objectContaining({ id: older.id, remainingRounds: 3, clockTokenId: 'bob', createdAt: older.createdAt })]);
+  });
+
+  it('brings nothing back where the effect ended before the counter', async () => {
+    await olderRow('Longstrider', 1);
+    const cast = await bobCasts('Longstrider', 1);
+    const { applied } = await cast.apply();
+    expect(await ask('bob', 'effect.end', { id: applied![0] })).toEqual({ ok: true });
+    await cast.answer('use');
+    expect(await rowsNow()).toEqual([]);
+  });
+
+  it('ends a one-round effect when it should, though its card was open as the turn passed', async () => {
+    fight('bob');
+    const cast = await bobCasts('Blur', 2);
+    const { applied } = await cast.apply();
+    await prisma.activeEffect.updateMany({ where: { id: applied![0] }, data: { remainingRounds: 1, clockTokenId: 'bob' } });
+    // Round the table to bob's next turn, past the open card.
+    for (const _turn of getState(campaignId).combatants) expect(await ask('gm', 'initiative.next', { skipCards: true })).toMatchObject({ ok: true });
+    await quiet();
+    expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'bob' });
+    expect(await rowsNow()).toEqual([]);
+  });
+
+  it('closes an open card as Skip when the fight ends, and the caster\'s own effect stays', async () => {
+    await captain(counterMage());
+    await setSheet(bobId, casts('Wizard', 'False Life', 1, { 1: { total: 2, expended: 0 } }, 'intelligence'));
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'False Life', slotLevel: 1 } });
+    await until(() => offersTo('gm').length === 1, 'the card');
+    expect(await ask('bob', 'effect.apply', { targets: [{ characterId: bobId }], sourceCharacterId: bobId, effect: spellEffectFor('False Life', [], 1)!, castEventId: eventId })).toMatchObject({ ok: true });
+    sockets.gm.emit('initiative.end');
+    await until(() => resolvedTo('gm').length === 1, 'the card closed');
+    expect(resolvedTo('gm')[0]).toMatchObject({ choice: 'skip' });
+    await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
+    await quiet();
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(1);
+  });
+
+  /** bob casts Blur, told and not rolled, as his sheet does: the request, then the effect it sends itself. */
+  const blurs = async () => {
+    fight('bob');
+    await setSheet(bobId, { ...casts('Wizard', 'Blur', 2, { 2: { total: 2, expended: 0 } }, 'intelligence'), concentration: { spell: 'Blur' } });
+    await quiet();
+    for (const who of WHO) heard[who] = [];
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } });
+    await until(() => copies('bob', eventId).length === 1, 'the cast told');
+    return eventId!;
+  };
+  /** What of the cast bob is sent, without what differs from cast to cast. */
+  const toBob = (id: string) => copies('bob', id).map(({ id: _id, createdAt: _at, ...rest }: CombatEventSent & { createdAt?: string }) => rest);
+
+  it('tells a player of a cast only told what it tells them where nobody can counter it, End turn included', async () => {
+    const endTurn = () => ask('bob', 'initiative.endTurn', { tokenId: 'bob', turnId: getState(campaignId).turnId });
+    const free = await blurs();
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+    const plainly = toBob(free);
+    expect(plainly).toEqual([expect.objectContaining({ kind: 'cast', stage: 'applied' })]);
+    const ended = await endTurn();
+    expect(ended).toMatchObject({ ok: true });
+
+    await captain(counterMage());
+    const countable = await blurs();
+    await until(() => offersTo('gm').length === 1, 'the card');
+    expect(toBob(countable)).toEqual(plainly);
+    expect(await endTurn()).toEqual(ended);
+    expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm')[0].id, choice: 'skip' })).toEqual({ ok: true });
+    await until(() => last('gm', countable)?.stage === 'applied', 'the cast over');
+    await quiet();
+    // No second copy: it would say that somebody could have answered.
+    expect(toBob(countable)).toEqual(plainly);
+  });
+
+  it('tells them that it was countered, with its concentration over', async () => {
+    await captain(counterMage());
+    const id = await blurs();
+    await until(() => offersTo('gm').length === 1, 'the card');
+    expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm')[0].id, choice: 'use' })).toEqual({ ok: true });
+    await until(() => copies('bob', id).length === 2, 'the countered cast told');
+    expect(last('bob', id)?.reactions).toEqual([expect.objectContaining({ name: 'Counterspell', cancels: true })]);
+    await quiet();
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: bobId } });
+    expect((data as { concentration?: unknown }).concentration ?? null).toBeNull();
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it('ends a creature\'s concentration on a countered cast only told, which no player is sent while it can be answered', async () => {
+    await setSheet(aliceId, counterMage());
+    const held = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string; creatureState?: { concentration?: { spell: string } } }>).find((t) => t.id === 'orc')!.creatureState?.concentration;
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'orc', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await held()).toMatchObject({ spell: 'Blur' });
+    await quiet();
+    expect([...copies('alice', eventId), ...copies('bob', eventId)]).toEqual([]);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: true });
+    await until(() => last('alice', eventId!)?.stage === 'applied', 'the countered cast');
+    await quiet();
+    expect(await held()).toBeUndefined();
+  });
+
   it('ends the concentration on the countered spell', async () => {
     await setSheet(aliceId, counterMage());
     await setSheet(bobId, { ...plain(), classes: [{ name: 'Wizard', level: 5 }], concentration: { spell: 'Hold Person' } });
-    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    await captain(counterMage());
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'bob', targetTokenIds: ['dog'], ability: 'wis', dc: 12, spell: { name: 'Hold Person', slotLevel: 2 } });
-    await until(() => offersTo('alice').length === 1, 'the card');
-    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: true });
+    await until(() => offersTo('gm').length === 1, 'the card');
+    expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm')[0].id, choice: 'use' })).toEqual({ ok: true });
     await until(() => last('gm', eventId!)?.stage === 'applied', 'the countered cast');
     await quiet();
     expect(((await prisma.character.findUniqueOrThrow({ where: { id: bobId } })).data as { concentration?: unknown }).concentration ?? null).toBeNull();
@@ -524,14 +697,14 @@ describe('Counterspell', () => {
     expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: true });
     // End turn of who asked answers the same, whoever stood in the area.
     fight('bob');
-    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    await captain(counterMage());
     await setSheet(bobId, { ...plain(), classes: [{ name: 'Wizard', level: 5 }], spellcasting: { ability: 'intelligence' } });
     const endTurn = async (over: object) => {
       const asked = await ask('bob', 'combat.request', { kind: 'save', mapId, actorTokenId: 'bob', targetTokenIds: [], ability: 'dex', spell: { name: 'Fireball', slotLevel: 3 }, area: { ...area, ...over } });
       expect(asked).toMatchObject({ ok: true });
-      await until(() => offersTo('alice').some((o) => o.eventId === asked.eventId), 'the card of the area');
+      await until(() => offersTo('gm').some((o) => o.eventId === asked.eventId), 'the card of the area');
       const answer = await ask('bob', 'initiative.endTurn', { tokenId: 'bob', turnId: getState(campaignId).turnId });
-      expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice').find((o) => o.eventId === asked.eventId)!.id, choice: 'skip' })).toEqual({ ok: true });
+      expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm').find((o) => o.eventId === asked.eventId)!.id, choice: 'skip' })).toEqual({ ok: true });
       return answer;
     };
     const nobody = await endTurn({});

@@ -58,8 +58,12 @@ export interface ChatInput {
   sheet?: { characterId: string; tokenId?: string; mapId?: string; secret?: boolean };
 }
 
-/** A sheet's line: to everyone as `content`, or, with `told`, to the GMs as `content` and to these members as each is told it; `open` is how anyone else reads it, where they may. */
-interface SheetLine { content: string; told?: Record<string, string>; open?: string }
+/**
+ * A sheet's line: to everyone as `content`, or, with `told`, to the GMs as `content` and to these members as each is told it; `open` is
+ * how anyone else reads it, where they may. `name`, `names` and `openName` are the name each of the three starts with, which heads the
+ * line in the log.
+ */
+interface SheetLine { content: string; name?: string; told?: Record<string, string>; names?: Record<string, string>; open?: string; openName?: string }
 
 async function sheetLine(sender: ChatSender, text: string, asked: NonNullable<ChatInput['sheet']>): Promise<SheetLine | null> {
   const { campaignId, userId, role } = sender;
@@ -72,16 +76,21 @@ async function sheetLine(sender: ChatSender, text: string, asked: NonNullable<Ch
   const token = found?.token.characterId === sheet.id ? found.token : undefined;
   const own = `${sheet.name} ${text}`;
   const secret = asked.secret === true || (token !== undefined && (token.visible === false || !found!.shown));
-  if (everyone && !secret) return { content: `${characterRollPublicName(token, userId) ?? sheet.name} ${text}` };
+  if (everyone && !secret) {
+    const name = characterRollPublicName(token, userId) ?? sheet.name;
+    return { content: `${name} ${text}`, name };
+  }
   const placed = !!token || await hasToken(campaignId, sheet.id);
-  if (!secret && unmarkedAlone(sender, sheet, placed)) return { content: own };
+  if (!secret && unmarkedAlone(sender, sheet, placed)) return { content: own, name: sheet.name };
   const named = (name: string) => `${name} ${withoutNames({ characterName: null, purpose: text, label: null }, [sheet.name], name).purpose}`;
   const told: Record<string, string> = {};
+  const names: Record<string, string> = {};
+  const tell = (id: string, name: string, line: string) => { names[id] = name; told[id] = line; };
   if (!secret) {
-    for (const [id, as] of await creatureToldTo(campaignId, sheet, token?.id)) if (as.whole || as.sent || !placed) told[id] = as.whole ? own : named(as.name);
+    for (const [id, as] of await creatureToldTo(campaignId, sheet, token?.id)) if (as.whole || as.sent || !placed) tell(id, as.whole ? sheet.name : as.name, as.whole ? own : named(as.name));
   }
-  if (role !== 'GM') told[userId] = own;
-  return { content: own, told, ...(!secret && !placed && { open: named(UNKNOWN_CREATURE) }) };
+  if (role !== 'GM') tell(userId, sheet.name, own);
+  return { content: own, name: sheet.name, told, names, ...(!secret && !placed && { open: named(UNKNOWN_CREATURE), openName: UNKNOWN_CREATURE }) };
 }
 
 export interface ChatOptions {
@@ -113,7 +122,9 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
   // A line for a sheet: named by the server, for who may know what the creature does.
   const line: SheetLine | null = input.sheet && !whisperTo ? await sheetLine(sender, input.content, input.sheet) : { content: input.content };
   if (!line) return { ok: false, status: 404, error: 'Character not found' };
-  const { told, open } = line;
+  const { told, open, name, names, openName } = line;
+  // No other member is told it: the log draws it as secret as the creature's secret rolls beside it.
+  const secret = !!told && open === undefined && Object.keys(told).every((id) => id === userId);
 
   // The type is decided by the sender's role, not by the request: a
   // player's message is always PLAYER. The GM's is GM unless they ask to
@@ -141,7 +152,9 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
     const message = await prisma.message.create({
       data: {
         campaignId, userId, type, recipientId: whisperTo?.id ?? null,
-        ...(told ? { content: open ?? '', metadata: toJson({ gmContent: line.content, told, sentTo: Object.keys(told) }) } : { content: line.content }),
+        ...(told
+          ? { content: open ?? '', metadata: toJson({ gmContent: line.content, told, sentTo: Object.keys(told), gmName: name, toldNames: names, sheetName: openName, ...(secret && { secret }) }) }
+          : { content: line.content, ...(name !== undefined && { metadata: toJson({ sheetName: name }) }) }),
       },
     });
     return { user, message };
@@ -170,6 +183,7 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
     content: line.content,
     type,
     timestamp: message.createdAt.toISOString(),
+    ...(secret && { secret }),
     ...(whisperTo ? { recipientId: whisperTo.id, recipientName: whisperTo.displayName } : {}),
   };
 
@@ -184,7 +198,8 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
     if (whisperTo && reader.userId !== userId && reader.userId !== whisperTo.id) continue;
     const content = told && reader.role !== 'GM' ? told[reader.userId ?? ''] ?? open : payload.content;
     if (content === undefined) continue;
-    s.emit('chat.message', { ...payload, content, ...(reader.userId === userId && clientId !== undefined && { clientId }) });
+    const sheetName = told && reader.role !== 'GM' ? names?.[reader.userId ?? ''] ?? openName : name;
+    s.emit('chat.message', { ...payload, content, ...(sheetName !== undefined && { sheetName }), ...(reader.userId === userId && clientId !== undefined && { clientId }) });
   }
   return { ok: true, message: payload };
 }

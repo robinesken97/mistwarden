@@ -15,8 +15,9 @@ import type { RiderOption } from '@/utils/featureBlocks';
 import { castSlots, spendsOnCast, type CastSlot, type SlotPool } from '@/utils/sheetMechanics';
 import { riderDamage } from '@/utils/rules/fifthEdition';
 import { OFF_HAND, RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, readDamageType, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
-import { attackFacts } from '@/utils/sheetAttacks';
-import { effectLeft } from '@/utils/effectView';
+import { attackFacts, sweepParts } from '@/utils/sheetAttacks';
+import { effectLeft, timeSpan } from '@/utils/effectView';
+import { ROUNDS_PER_DAY } from '@/utils/rules/effects/chance';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 
 export const HELD = 'Hidden, not counted in open rolls.';
@@ -28,7 +29,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A signed number with a true minus sign, for UI text ("−5 to hit"). */
 const signed = (n: number) => (n < 0 ? `\u2212${-n}` : `+${n}`);
 
-const isUnarmed = (name: string) => name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase();
+export const isUnarmed = (name: string) => name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase();
 
 /** The weapons first, Unarmed Strike last; where the player's own rows put it among others, their order stands. */
 export function attackOrder<T>(rows: readonly T[], nameOf: (row: T) => string, stored: ReadonlyArray<{ name: string }>): T[] {
@@ -105,6 +106,13 @@ type Live = Pick<SheetLive, 'recordRiders' | 'slotsOnCast'>;
 export const riderAdds = (option: RiderOption, sheet: FifthEditionCharacterData | undefined, level: number | undefined, targetType: string | undefined, versus?: boolean) =>
   riderDamage(option.name, option.rider, sheet, { slotLevel: level ?? option.slotLevel ?? option.rider.slot?.fromLevel, targetType, versus });
 
+/** Whether a slot of `level` adds what the one below it does (Divine Smite at its most): the window then says so. */
+export function riderSameAsBelow(option: RiderOption, sheet: FifthEditionCharacterData | undefined, level: number, targetType: string | undefined, versus?: boolean): boolean {
+  if (level <= (option.rider.slot?.fromLevel ?? level)) return false;
+  const [at, below] = [level, level - 1].map((l) => riderAdds(option, sheet, l, targetType, versus));
+  return 'expression' in at! && 'expression' in below! && at.expression === below.expression;
+}
+
 export interface RiderState {
   /** Off when nothing can be picked: no slot left, used this turn, not the own turn. */
   on: boolean;
@@ -174,7 +182,7 @@ function riderTime(view: EffectView | undefined): string | undefined {
   if (!view) return undefined;
   const r = view.remainingRounds;
   if (r === null) return effectLeft(view);
-  return r > 10 ? `${Math.ceil(r / 10)} min` : `${r} ${r === 1 ? 'round' : 'rounds'}`;
+  return r > 10 && r < ROUNDS_PER_DAY ? `${Math.ceil(r / 10)} min` : timeSpan(r);
 }
 
 /** The running rider's line: in yellow why it is off, else the marked creature or the time left. */
@@ -186,21 +194,25 @@ export function riderFact(rider: AttackRider, view: EffectView | undefined, { on
 }
 
 /** What an option does while on; in yellow, after it, why it is off. */
-export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 'reckless'>): string[] {
+export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 'reckless' | 'sweep'>): string[] {
   return [
     ...(offer.toHit ? [`${signed(offer.toHit)} to hit`] : []),
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
     ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
+    ...(offer.sweep ? sweepParts(offer.sweep) : []),
   ];
 }
 
+/** An attack row as it is shown. `damageParts`: a transformation's attack only, every part of its damage, the first being `damageRoll` (rules/transform.ts formAttacks); never stored. */
+export type ShownAttack = Omit<FifthEditionAttack, 'mode'> & { damageParts?: Array<{ expression: string; type: string | null }> };
+
 /** What an attack row sends to a target: the first damage it can roll, and the weapon's properties and ability. */
-export function weaponInput(attack: Omit<FifthEditionAttack, 'mode'>, derived: DerivedAttack | undefined, riders: readonly AttackRider[]): WeaponAttackInput {
+export function weaponInput(attack: ShownAttack, derived: DerivedAttack | undefined, riders: readonly AttackRider[]): WeaponAttackInput {
   const line = firstRollable(damageLines(attack));
   return {
     name: attack.name, attackBonus: attack.attackBonus, range: attack.range ?? undefined, riders: [...riders],
     ...(line && { damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || undefined, hands: twoHanded(attack, derived, line.label) ? 2 as const : 1 as const }),
     properties: derived?.properties ?? typedWeaponAttack(attack.name)?.properties, ability: derived?.ability,
-    additionalDamage: attack.additionalDamage, oneHandedDamageRoll: derived?.oneHandedDamageRoll,
+    additionalDamage: attack.additionalDamage, damageParts: attack.damageParts, oneHandedDamageRoll: derived?.oneHandedDamageRoll,
   };
 }

@@ -17,7 +17,7 @@ import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { D20_PICKS } from '../utils/rules/effects/reactions';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, REACTION_ATTACKS } from '../utils/rules/effects/model';
-import { METAMAGIC } from '../utils/rules/effects/castingOptions';
+import { METAMAGIC, OVERCHANNEL } from '../utils/rules/effects/castingOptions';
 import {
   ANNOUNCED_MOMENTS,
   COMBAT_CONSEQUENCE_KINDS,
@@ -99,7 +99,7 @@ const CombatAttackRequestSchema = z.object({
   mapId: id,
   actorTokenId: id,
   targetTokenId: id,
-  roll: z.object({ expression, settled: z.literal(true).optional() }).strict(),
+  roll: z.object({ expression, settled: z.literal(true).optional(), own: z.object({ adv: z.literal(true).optional(), dis: z.literal(true).optional() }).strict().optional() }).strict(),
   damage: attackDamage.optional(),
   traits: traits.optional(),
   cover: z.enum(['half', 'threeQuarters']).optional(),
@@ -109,6 +109,7 @@ const CombatAttackRequestSchema = z.object({
   weapon: weapon.optional(),
   reaction: z.literal(true).optional(),
   stopAfterHit: z.literal(true).optional(),
+  sweep: name.optional(),
   spell: spell.optional(),
   casting: casting.optional(),
   groupId: id.optional(),
@@ -145,7 +146,7 @@ const CombatSaveRequestSchema = z.object({
   abilities: abilities.optional(),
   dc: whole(1, 40).optional(),
   damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
-  onSuccess: z.enum(['half', 'none']).optional(),
+  onSuccess: z.enum(['half', 'none', 'full']).optional(),
   action: weapon.optional(),
   spell: spell.extend({ castAbility: ability.optional() }).optional(),
   casting: casting.optional(),
@@ -162,7 +163,8 @@ const plainRequest = { ...turnFields, mapId: id, actorTokenId: id, casting: cast
 const someTokenIds = tokenIds.refine((ids) => ids.length > 0, { error: 'Pick a target first' });
 const CombatHealRequestSchema = z.object({ kind: z.literal('heal'), ...plainRequest, targetTokenIds: someTokenIds, heal: z.object({ expression }).strict(), spell: spell.optional() }).strict();
 const CombatEffectRequestSchema = z.object({ kind: z.literal('effect'), ...plainRequest, targetTokenIds: someTokenIds, spell }).strict();
-const CombatCastRequestSchema = z.object({ kind: z.literal('cast'), ...plainRequest, targetTokenIds: tokenIds, spell }).strict();
+const said = z.object({ from: name.optional(), options: z.array(z.enum([...METAMAGIC, OVERCHANNEL])).max(METAMAGIC.length + 1).optional() }).strict();
+const CombatCastRequestSchema = z.object({ kind: z.literal('cast'), ...plainRequest, targetTokenIds: tokenIds, spell, said: said.optional() }).strict();
 
 /** `combat.request`: an attack on one target, saves of several, or a cast with neither (healing, an effect, a cast only told). */
 export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema, CombatHealRequestSchema, CombatEffectRequestSchema, CombatCastRequestSchema]);
@@ -258,6 +260,7 @@ const followUp = z.object({
   // Read back through readEffects where it is put on.
   effect: storedEffect,
   clock: z.enum(['source', 'target']).optional(),
+  mark: z.literal(true).optional(),
   push: whole(5, 1000).optional(),
 }).strict();
 
@@ -318,6 +321,7 @@ const announced = z.object({
   piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }) }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
+  castEffect: z.object({ rows: z.array(id), replaced: z.array(z.looseObject({ id })), temporary: whole(0, 1_000_000), grant: z.object({ effectId: id, amount: whole(0, 1_000_000) }).strict().optional() }).strict().optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
 }).strict();
@@ -346,10 +350,12 @@ export const CombatEventSchema = z.object({
   missedDown: z.literal(true).optional(),
   additions: z.array(z.object({ name, versus: versus.optional(), known: z.string().min(1).max(100).optional(), differs: z.literal(true).optional() }).strict()).max(7).optional(),
   heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
-  spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
+  spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable(), from: name.optional(), ritual: z.literal(true).optional() }).strict().optional(),
   weapon: weapon.optional(),
   action: weapon.optional(),
-  feature: z.object({ name, effect: storedEffect, immunity: storedEffect }).strict().optional(),
+  feature: z.object({ name, effect: storedEffect, immunity: storedEffect, toZero: z.literal(true).optional() }).strict().optional(),
+  redirect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
+  redirected: z.literal(true).optional(),
   flask: z.enum(THROWN_FLASKS).optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
@@ -359,7 +365,7 @@ export const CombatEventSchema = z.object({
   announced: announced.optional(),
   dmWindow: z.literal(true).optional(),
   offered: z.array(z.object({ name, spent: z.boolean(), option: name.optional() }).strict()).max(FOLLOW_UPS_MAX).optional(),
-  onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
+  onSuccess: z.object({ damage: z.enum(['half', 'none', 'full']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),
   round: whole(0, 100_000).nullable(),

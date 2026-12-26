@@ -479,7 +479,8 @@ export interface RailCardProps {
  * the map's height (the dock is its size container).
  */
 export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel = 'Close', tabs, children, strip = false, foot, headProps, className }: RailCardProps) {
-  const { ref: bodyCue, more } = useScrollMore<HTMLDivElement>();
+  // Its last 1rem is padding or the air under the last row (.row-list's margins): hidden alone, that is no more to show.
+  const { ref: bodyCue, more } = useScrollMore<HTMLDivElement>(undefined, 'y', parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
   return (
     <section
       aria-label={label}
@@ -502,11 +503,12 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         </div>
         {tabs}
       </div>
-      {/* Its scroll padding brings a focused control in with its ring, not cut off at the edge. */}
-      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16', foot ? 'pb-u12' : 'pb-u16', tabs ? 'pt-u8' : 'pt-u24', scrollFade(more))}>
+      {/* Over a foot its bottom padding is the foot's own room, so what scrolls runs up to the buttons. Its scroll padding brings a focused control in with its ring, not cut off at the edge. */}
+      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16 pb-u16', tabs ? 'pt-u8' : 'pt-u24', !!foot && 'scroll-pb-u24 -mb-u16', scrollFade(more, { axis: 'y' }))}>
         {children}
       </div>
-      {foot && <div className="flex shrink-0 flex-col pb-u16">{foot}</div>}
+      {/* Its own padding lets a press through to what scrolls under it. */}
+      {foot && <div className="pointer-events-none relative flex shrink-0 flex-col py-u16 *:pointer-events-auto">{foot}</div>}
     </section>
   );
 }

@@ -65,6 +65,11 @@
   margin: 0 0 1.5mm;
 }
 
+/* A heading inside a feature's or a spell's text takes the sheet's own font: the app's heading font is not the paper's. */
+.print-root :where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-body);
+}
+
 .print-paper {
   background: #fff;
   color: var(--pp-ink);
@@ -73,8 +78,16 @@
   margin: 0 auto 6mm;
   padding: var(--pp-margin, 10mm);
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
-  /* On a phone the paper is narrower than its tables: it scrolls inside itself, never the page. */
+  /* A table wider than the page scrolls inside the paper, never the page. */
   overflow-x: auto;
+}
+
+/* On screen the paper keeps its real width, so it breaks as printed, and shrinks to the room it has. */
+@media screen {
+  .print-paper {
+    width: var(--pp-sheet, 210mm);
+    zoom: var(--pp-zoom, 1);
+  }
 }
 
 @media print {
@@ -548,6 +561,7 @@ p.pp-marks.pp-marks-left {
 .pp-of {
   margin-left: auto;
   width: 13mm;
+  white-space: nowrap;
 }
 .pp-of .pp-ico {
   width: 1.3em;

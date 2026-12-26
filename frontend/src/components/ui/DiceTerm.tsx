@@ -38,9 +38,11 @@ interface DiceTermProps {
   className?: string;
   /** The space before a modifier is the font's own, as the log's sketch `log-a6` draws it (`wuerfel-text` has 4 px). */
   fontSpace?: boolean;
+  /** A formula too long for its column wraps between its terms, never inside one (the log's middle column). */
+  wrap?: boolean;
 }
 
-export default function DiceTerm({ groups, size, tap = true, after, className, fontSpace }: DiceTermProps) {
+export default function DiceTerm({ groups, size, tap = true, after, className, fontSpace, wrap }: DiceTermProps) {
   const stacked = groups.some((g) => g.source);
   const px = size ?? (stacked ? 20 : 14);
   // At 20 the sketch `wuerfel-text` A: 6 px to the symbol (else 4), 14 round the plus and its side bearings (else 10).
@@ -63,17 +65,23 @@ export default function DiceTerm({ groups, size, tap = true, after, className, f
   });
   return (
     // Several groups in a line wrap between them, also inside a row or cell that does not wrap.
-    <span ref={root} data-dice-term="" className={cn('lining-nums proportional-nums', stacked ? 'flex flex-wrap items-start gap-x-3.5 gap-y-4' : groups.length > 1 && 'whitespace-normal', className)}>
+    <span ref={root} data-dice-term="" className={cn('lining-nums proportional-nums', wrap && 'text-center leading-6', stacked ? 'flex flex-wrap items-start gap-x-3.5 gap-y-4' : groups.length > 1 && 'whitespace-normal', className)}>
       {groups.map((g, i) => {
         const type = readDamageType(g.type);
+        const text = formatFormula(g.expression).replace(/ - /g, ' − ');
+        const parts = (chunk: string) => chunk.split(/(d\d+)/i).map((s, k) => s && (
+          <span key={k} className={k % 2 ? 'font-medium text-ink-secondary' : 'font-bold text-ink'}>
+            {/* The space before a modifier is the sketch's 4 px in every font, unless `fontSpace`; copied text keeps it. */}
+            {!fontSpace && s.startsWith(' ') ? <><span className="inline-block w-0 whitespace-pre"> </span><span className="ml-1">{s.slice(1)}</span></> : s}
+          </span>
+        ));
+        // Each term keeps its sign, so a line never ends in one.
+        const chunks = wrap ? text.split(/(?= [+−] )/) : [text];
         const term = (
-          <span className={cn('whitespace-nowrap', stacked && CAP)}>
-            {formatFormula(g.expression).replace(/ - /g, ' − ').split(/(d\d+)/i).map((s, k) => s && (
-              <span key={k} className={k % 2 ? 'font-medium text-ink-secondary' : 'font-bold text-ink'}>
-                {/* The space before a modifier is the sketch's 4 px in every font, unless `fontSpace`; copied text keeps it. */}
-                {!fontSpace && s.startsWith(' ') ? <><span className="inline-block w-0 whitespace-pre"> </span><span className="ml-1">{s.slice(1)}</span></> : s}
-              </span>
-            ))}
+          <span className={cn(chunks.length > 1 ? 'whitespace-normal' : 'whitespace-nowrap', stacked && CAP)}>
+            {chunks.length > 1
+              ? chunks.map((chunk, c) => <Fragment key={c}>{c > 0 && <wbr />}<span data-term="" className="whitespace-nowrap">{parts(chunk)}</span></Fragment>)
+              : parts(text)}
             {type
               ? (
                 <span className={cn(ON_CAPS, big ? 'ml-1.5' : 'ml-1')} style={{ '--half': `${px / 32}rem` } as CSSProperties}>

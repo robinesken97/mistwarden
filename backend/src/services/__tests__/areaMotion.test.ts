@@ -152,6 +152,18 @@ describe('an area moved by its caster (Flaming Sphere)', () => {
     expect(withinAreaReach(sphere, tok('t', 9, 10), FRAME)).toBe(true);
     expect(withinAreaReach(sphere, tok('t', 12, 10), FRAME)).toBe(false);
   });
+
+  it('on 10-foot squares burns who shares its square, and no neighbour', () => {
+    const tens = { ...FRAME, feetPerSquare: 10 };
+    const sphere = { anchorX: centre(10, 10).x, anchorY: centre(10, 10).y, sizeFt: 5 };
+    expect(withinAreaReach(sphere, tok('t', 10, 10), tens)).toBe(true);
+    expect(withinAreaReach(sphere, tok('t', 9, 9, { size: { width: 2, height: 2 } }), tens)).toBe(true);
+    // A Tiny creature stands on half squares, a token placed freely anywhere.
+    for (const at of [[10, 10], [10.5, 10], [10.5, 10.5]]) expect(withinAreaReach(sphere, tok('t', at[0], at[1], { size: { width: 0.5, height: 0.5 } }), tens)).toBe(true);
+    for (const x of [10.1, 9.6]) expect(withinAreaReach(sphere, tok('t', x, 10), tens)).toBe(true);
+    expect(withinAreaReach(sphere, tok('t', 11, 10), tens)).toBe(false);
+    expect(withinAreaReach(sphere, tok('t', 9.5, 10, { size: { width: 0.5, height: 0.5 } }), tens)).toBe(false);
+  });
 });
 
 describe('a Flaming Sphere stands in a square (turnEnd)', () => {

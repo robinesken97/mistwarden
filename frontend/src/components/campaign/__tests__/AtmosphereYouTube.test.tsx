@@ -7,7 +7,7 @@
  * for everyone. The IFrame API is a fake here.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -69,7 +69,12 @@ const video: NowPlaying = {
   duration: null, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null, queue: [], fromQueue: false, resume: null, playersMayQueue: false,
 };
 
+// Where the table is in the video is read off the clock: it stands still, however long the player takes to come.
+afterEach(() => { vi.useRealTimers(); });
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(video.startedAt! + 12_000);
   vi.clearAllMocks();
   players.length = 0;
   youtubeOn = true;

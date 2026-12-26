@@ -49,10 +49,10 @@ function Parts({ parts }: { parts: string[] }) {
   return <span className="library-row-parts text-sm">{parts.map((part) => <span key={part}>{part}</span>)}</span>;
 }
 
-/** "Left" in the tone of what is left: green, yellow once a third or less is left. */
+/** What is left of the budget, in one count so the group head holds one line on a phone: green, yellow once a third or less is left. */
 export function leftChip(budgetFt: number, movedFt: number): { tone: 'ok' | 'warn'; text: string } {
   const left = Math.max(0, budgetFt - movedFt);
-  return { tone: left * 3 <= budgetFt ? 'warn' : 'ok', text: `Left ${left} ft` };
+  return { tone: left * 3 <= budgetFt ? 'warn' : 'ok', text: `${left} of ${budgetFt} ft left` };
 }
 
 /** Stand up, Dash: one width, so the buttons' right edges and the switches below share a column. */
@@ -145,8 +145,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       <BlockHeader
         tone="sub"
         as="div"
-        count={budgetFt === null ? `Moved ${movedFt} ft` : `${movedFt} of ${budgetFt} ft`}
-        end={left && <span className={LEFT_TONE[left.tone]}>{left.text}</span>}
+        count={left ? <span className={LEFT_TONE[left.tone]}>{left.text}</span> : `Moved ${movedFt} ft`}
       >
         Movement
       </BlockHeader>

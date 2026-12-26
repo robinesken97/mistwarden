@@ -21,7 +21,7 @@ import { effectsOn } from '@/utils/rules/targetContext';
 import type { RollMode } from '@/utils/rollModes';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
-import { judgeTarget, reachFtOf, reachOfAll } from './reach';
+import { judgeTarget, reachFtOf, reachOfAll, spellStandsAt } from './reach';
 import { whenHit } from './hits';
 import { decidePress, sendPress, weaponPress, type HitAsk, type NoPress, type Pressed, type PressBuilt, type PressSend } from './request';
 
@@ -35,6 +35,10 @@ export interface AimedRow {
   turn?: PressSend['turn'];
   /** Uses that count once it has hit. A slot not yet taken is never among them: it is asked for at the hit (HitAsk). */
   once: RiderSpend[];
+  /** Why this row cannot be sent (no ki), said where the press was. */
+  refuse?: string;
+  /** Once the server has taken it, hit or miss: what the press costs is spent. `ki`: what it answered of a Flurry strike. */
+  accepted?: (ki?: boolean) => void;
   /** Once it has hit: the picks come off and what the hit used up ends. */
   hit: (built: Extract<PressBuilt, { ok: true }>) => void;
 }
@@ -74,13 +78,14 @@ export function useAimPlace(props: { character: { id: string }; rollRules?: Shee
       reach, automation, picked, passed,
       own: { sheet: data, mods: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, rules, heavyLoad: heavy, spellAttack: weaponName === undefined },
       around: surroundings ? {
-        ...surroundings, effects: table.effects, attackerConditions: data.conditions,
+        ...surroundings, effects: table.effects, attackerSheet: data, attackerConditions: data.conditions,
         weapon: weaponName === undefined ? null : attackerWeapon(data, weaponName, effectsOn(table.attacker, table.effects)),
       } : undefined,
     })?.situation;
     return {
       ctx: { mapId, actorTokenId: table.attacker.id, secret: !!secret, gm: role === 'GM' },
       situationOf,
+      standsAt: (spell: string) => spellStandsAt(drawnTable(table), surroundings?.areas ?? [], spell),
       /** Past the far end of `reach`, as the map says it. */
       outOf: (targetId: string, reach: AttackReach) => reachOfAll(drawnTable(table), reach).get(targetId) === 'out',
       decide: (press: Pressed | NoPress) => decidePress({ gameSystem: 'FIFTH_EDITION', role, automation, onMap: true }, press),
@@ -103,7 +108,15 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
       from.ask = sent.ask;
       return sent;
     };
-    const press = weaponPress(place.ctx, read, (targetId, picked) => place.situationOf(targetId, reach, picked, sent?.attack.name ?? source.name));
+    // A lasting spell's own attack (Spiritual Weapon) is made from where the spell's thing is: reach is measured from there,
+    // and not at all where the map has none. Cover is that thing's too, so it is not judged from the caster.
+    const running = rowOf(null).options?.spell;
+    const stands = running ? place.standsAt(running) : null;
+    const press = weaponPress(place.ctx, read, (targetId, picked) => {
+      if (!running) return place.situationOf(targetId, reach, picked, sent?.attack.name ?? source.name);
+      const { cover: _cover, ignoresCover: _ignores, ...situation } = place.situationOf(targetId, null, picked) ?? {};
+      return situation;
+    });
     const decision = place.decide(press);
     if (decision.way === 'plain') {
       if (decision.hint) useTargets.setState({ refusal: { text: WITHOUT_TARGET, anyway: false } });
@@ -113,8 +126,9 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
       pressed: decision.pressed,
       turn: rowOf(null).turn,
       ask: place.ask,
-      after: (built, [eventId]) => {
+      after: (built, [eventId], ki) => {
         const row = sent;
+        row?.accepted?.(ki);
         if (row) whenHit(eventId, () => {
           if (row.once.length && recordRiders) void recordRiders(row.once);
           row.hit(built);
@@ -125,9 +139,12 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
     const thrown = !place.ctx.gm && !!carriedFlask(data, source.name);
     chooseTargets({
       ...place.ctx, source: from, mode: 'normal',
-      need: decision.pressed.need!, reachFt: reachFtOf(reach), self: decision.pressed.self, without: today,
-      send: (targets, area, how) => (thrown && place.outOf(targets[0], reach)
-        ? Promise.resolve({ ok: false, error: 'Out of reach.', unsent: true }) : send(targets, area, how)),
+      need: decision.pressed.need!, reachFt: stands && !stands.length ? null : reachFtOf(reach), self: decision.pressed.self, without: today,
+      ...(stands?.length && { reachFrom: stands }),
+      send: (targets, area, how) => {
+        const refused = rowOf(null).refuse ?? (thrown && place.outOf(targets[0], reach) ? 'Out of reach.' : undefined);
+        return refused ? Promise.resolve({ ok: false, error: refused, unsent: true }) : send(targets, area, how);
+      },
     });
   }, [place, data, recordRiders, props.character.id]);
 

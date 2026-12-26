@@ -511,6 +511,17 @@ describe('token picture framing', () => {
     expect(tokens.map((t: { picture: unknown }) => t.picture)).toEqual([null, { assetId: PICTURE, ...framing }]);
     expect(h.sent('GET /api/assets/framing')).toHaveLength(1);
   });
+
+  it('list_tokens gives the darkvision that holds now: the form\'s in a form, and what an effect gives', async () => {
+    const wolf = { ...token, sightRadius: 12, formSight: { darkvision: 0, blindsight: 0, truesight: 0 } };
+    const lit = { ...wolf, id: 'aaaaaaaa-0000-4000-8000-000000000002', effectSightRadius: 6 };
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, tokens: [wolf, lit] } }),
+      'GET /api/assets/framing': () => ({ framings: {} }),
+    });
+    const tokens = JSON.parse((await h.call('list_tokens', { campaignId: C, mapId: MAP })).text);
+    expect(tokens.map((t: { darkvision: number }) => t.darkvision)).toEqual([0, 6]);
+  });
 });
 
 // Mistwarden, 2026-12-05: folders for scenes and notes.

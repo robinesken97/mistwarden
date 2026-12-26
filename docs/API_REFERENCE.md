@@ -365,7 +365,7 @@ Create a new campaign. The authenticated user becomes the GM.
 
 ### `GET /api/campaigns/:id`
 
-Get a single campaign's details. The embedded `maps` and `characters` arrays contain **metadata only** (id, name, and summary fields) — not full map token/wall/fog/light blobs or full character sheets. Fetch those on demand via `GET /api/campaigns/:campaignId/maps/:id` and `GET /api/characters/:id`. As with the map list, a player or spectator is given only the map the campaign is currently showing.
+Get a single campaign's details. The embedded `maps` and `characters` arrays contain **metadata only** (id, name, and summary fields) — not full map token/wall/fog/light blobs or full character sheets. Fetch those on demand via `GET /api/campaigns/:campaignId/maps/:id` and `GET /api/characters/:id`. As with the map list, a player or spectator is given only the map the campaign is currently showing. To the GM alone each entry of `characters` says with `npc` whether its sheet counts as an NPC's.
 
 ---
 
@@ -540,6 +540,35 @@ is a ready body for the `check.request` event.
 The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only its
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
+
+### `POST /api/campaigns/:campaignId/downtime/preview` and `POST /api/campaigns/:campaignId/downtime/apply`
+
+The days between adventures by SRD 5.1: lifestyle, downtime activities,
+hirelings and spellcasting services. **DM only**, in a 5E campaign; otherwise `400`.
+
+Both take `days` (1 to 365) and up to 20 `characters`, each with `characterId`,
+`lifestyle` (`wretched` to `aristocratic`) and an `activity`: `{ kind: "none" }`,
+`{ kind: "crafting", name, valueCp, crafters? }`, `{ kind: "profession",
+organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
+"researching" }` or `{ kind: "training", name }`. Optional are `hirelings`
+(`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
+`costCp`: the DM's price). Money is in copper pieces.
+
+`preview` writes nothing. Each character is answered with its `costs` (`what`,
+`cp`, `atLeast` where the SRD gives a minimum), `totalCp`, `purseCp`, the `purse`
+after paying, `shortCp` where it holds too little, the `project` the days go into
+(`days` done `of` those it takes, `done`), a `save` after recuperating, `notes`
+and a `status`: `ready`, `short`, `by-hand`, `dead` or `not-found`.
+
+`apply` also takes a `downtimeId` of up to 64 characters and `passTime`. It takes
+the coins and keeps the project on the sheet (`downtime`, sent to the owner and
+the DM alone, with the last ten `downtimeId`s). A purse that is `short` pays nothing and gets nothing. The same
+`downtimeId` takes nothing twice (`already-applied`). After recuperating the save
+is rolled for the character's player and the DM, and `saved` says the result; what
+a success ends is the DM's to do. With `passTime` the days pass for the campaign
+as `time.pass` does, ending with a long rest, in the request that is the first to
+store the `downtimeId`; `timePassed` says whether they did.
+
 ### `POST /api/campaigns/:campaignId/encounter/rate`
 
 How hard a planned encounter is for the party. **DM only**, in a 5E campaign,
@@ -1146,7 +1175,7 @@ Creating, changing (`PUT …/maps/:mapId`), duplicating or copying a map from or
 
 `PUT …/maps/:mapId` takes `sceneConditions` too, GM only: up to five `{ id, label, shown, effects }`, always the whole list, which replaces the stored one. An entry may also have `save` `{ ability, dc, everyMinutes }` (`str` to `cha`, 1 to 30, 1 to 1440); the server then keeps its `passedMinutes`, ignores one that is sent, and starts it at 0 for a new or changed save, a copy and an import. As time passes (`time.pass`, a day of travel with `passTime`) on the campaign's current map, the DM gets an `effect.hook` line with the saves due. A changed list is sent to the campaign's GM pages as `map:scene:updated` (`{ mapId, sceneConditions }`). Players are sent the shown entries with the map, without `shown`, and nothing when only hidden ones changed.
 
-`POST …/maps/:mapId/summons`, GM only in a 5E campaign, places the creatures of a conjuring spell, Animate Dead or Create Undead in one step: `{ casterCharacterId, casterTokenId?, spell, slotLevel, option?, tokens }`, each token a body as `POST …/tokens` takes it with its `creatureTemplateId`. `option` is the place of the choice in the spell's list for the slot, 0 the first. It answers `201 { tokenIds }`, or `400` with the reason and nothing placed. Number, challenge rating and type or form are checked against the library rows.
+`POST …/maps/:mapId/summons`, GM only in a 5E campaign, places the creatures of a conjuring spell, Animate Dead or Create Undead in one step: `{ casterCharacterId, casterTokenId?, spell, slotLevel, option?, tokens }`, each token a body as `POST …/tokens` takes it with its `creatureTemplateId`. The tokens take their caster's side, whatever `disposition` a body gives; where that makes them hostile, their hit point bar is off. `option` is the place of the choice in the spell's list for the slot, 0 the first. It answers `201 { tokenIds }`, or `400` with the reason and nothing placed. Number, challenge rating and type or form are checked against the library rows.
 
 `imageUrl` and the optional `spiritLayerUrl` may not name an asset of another kind: one that is not a map picture (type `MAP`), whatever folder an address gives, answers `400` with `The map image must be a map picture from the asset library.` or `The spirit layer image must be a map picture from the asset library.` An address naming no existing asset is stored as sent. An asset the caller may not read answers `403` first. `PUT /api/campaigns/:id/maps/:mapId` checks a new picture or spirit layer the same way, and accepts the address already stored, sent back unchanged. A map picture's address may carry a version, `/api/assets/maps/:id?v=<digits>` (up to 16 digits), as a drawn map's picture does after **Save** in Mapmaker; it is stored as sent and names the same asset. Any other query answers `403`.
 
@@ -1363,7 +1392,7 @@ every write — see [Stat block validation](#stat-block-validation).
 |---|---|---|
 | `ac` | number | Optional. 0–99. None where an imported creature's Armor Class is a sentence, which stands among its traits |
 | `armorDescription` | string | Optional, at most 500 characters. What the Armor Class is from, as printed: `"natural armor"` |
-| `growth` | object | Optional. A companion's numbers that follow its owner's sheet: `ac`, `hpMax`, `attack`, `saveDc` and `damage`, each a formula, and `owner`, a character id, which a campaign import leaves out. Without an `owner` in the campaign it is the character that summoned the token, else the only character of the player who controls it. The server writes the numbers into the token's stat block |
+| `growth` | object | Optional. A companion's numbers that follow its owner's sheet: `ac`, `hpMax`, `attack`, `saveDc` and `damage`, each a formula (replaces the printed number), `{"add": formula}` (added to it) or `{"atLeast": formula}` (the higher of both), and `owner`, a character id, which a campaign import leaves out. A class the rules and the library do not have is refused (`400`, "There is no class called X."), an import keeps it with a warning. The server keeps what was printed beside the grown numbers: `growth.printed` with `ac` and `hpMax` (`null`: the stat block had none), and `printed` with the text of a grown trait or action. Where it stands, the numbers grow from it, so change `printed` itself, or send the block without any `printed` and with the printed numbers. Without an `owner` in the campaign it is the character that summoned the token, else the only character of the player who controls it. The server writes the numbers into the token's stat block |
 | `speed` | string | Required |
 | `abilities` | object | Required. `str`/`dex`/`con`/`int`/`wis`/`cha`, each 0–30, or 0–999 when `gameSystem` is `HORROR_D100`. Ability **scores** (5E's model; a Horror d100 creature keeps its characteristics here) |
 | `hpMax`, `hitDice` | number, string | Optional |
@@ -1585,6 +1614,7 @@ Upload a new asset. Uses `multipart/form-data`.
 - `description` — at most 1,000 characters (optional)
 - `campaignId` — required when `scope` is `CAMPAIGN`
 - `tags` — comma-separated list of tags, at most 50 of at most 50 characters each (optional)
+- `hidden` — `true` to keep a document of a campaign from everyone but its DM until they show it (optional; refused with `400` for any other upload)
 
 A `name`, `description` or `tags` over its limit, or sent more than once, is refused with `400` and a message naming the field, and the file is not kept.
 

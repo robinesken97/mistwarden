@@ -5,7 +5,7 @@
 // preview again). Anyone the server lets read the character may print it.
 // ============================================
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { Ellipsis, FileText, Loader2, Printer } from 'lucide-react';
 import characterService from '@/services/character.service';
@@ -25,13 +25,14 @@ import { useQuery } from '@tanstack/react-query';
 import campaignService from '@/services/campaign.service';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
-import { PAPERS, defaultPaper, type PaperSize } from '@/utils/printSpells';
+import { PAPERS, paperZoom, defaultPaper, type PaperSize } from '@/utils/printSpells';
 import { useItemTexts, useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
-import { usePointerTexts } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
+import { useOriginTexts, usePointerTexts } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
 import { collectSheetFeatures } from '@/utils/featureEntries';
+import { toldBySpellcasting } from '@/utils/printFeatures';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { api } from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -94,9 +95,13 @@ function PrintView({ character }: { character: Character }) {
   const derived = sheetDerivedAttacks(data, linked);
   // A feature an imported book gave stands on the sheet as a pointer: paper takes its text from the library, as the sheet does.
   const { found: texts, loading: textsLoading } = usePointerTexts(character.campaignId ?? null, collectSheetFeatures(data));
+  // The rules' own Spellcasting text is left to the Spellcasting block; one the player wrote over it is printed.
+  // An entry that records no origin is known by its name and the sheet's one class.
+  const lone = data.classes?.length === 1 ? data.classes[0]!.name : undefined;
+  const { texts: rulesTexts, loading: rulesLoading } = useOriginTexts(character.campaignId ?? null, collectSheetFeatures(data).map((f) => (f.origin || !lone ? f : { ...f, origin: { kind: 'class' as const, owner: lone } })), (name) => toldBySpellcasting(data, name));
   // The table's own grapple rule; a campaign that cannot be read prints the 2014 one.
   const { data: campaign, isLoading: campaignLoading } = useQuery({ queryKey: ['print-campaign', character.campaignId], queryFn: () => campaignService.getCampaign(character.campaignId!), enabled: !!character.campaignId, retry: false });
-  const ready = spellsReady && !itemsLoading && !itemTextsLoading && !textsLoading && !campaignLoading;
+  const ready = spellsReady && !itemsLoading && !itemTextsLoading && !textsLoading && !rulesLoading && !campaignLoading;
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
   const formAvailable = useServerConfigQuery().data?.sheetForm?.available === true;
 
@@ -107,7 +112,20 @@ function PrintView({ character }: { character: Character }) {
   }, [character.name, part]);
 
   const form = useFormPdf(character, derived);
-  const paper = useScrollMore<HTMLDivElement>(undefined, 'y');
+  const preview = useRef<HTMLDivElement>(null);
+  const paper = useScrollMore<HTMLDivElement>(preview, 'y');
+  // A phone shows the whole page smaller, never cut off: the preview's room, less its 16 px on each side.
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const box = preview.current;
+    if (!box) return;
+    const measure = () => setRoom(box.clientWidth - 32);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   const classes = sheetClassLevels(data).map((c) => `${c.name} ${c.level}`).join(' / ');
 
   // One board: what to print on top, the paper under it, which alone scrolls from a tablet up.
@@ -167,10 +185,10 @@ function PrintView({ character }: { character: Character }) {
           <div
             className="print-root"
             data-art={art || undefined}
-            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
+            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-zoom': paperZoom(room, measures.sheet) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {part !== 'spells' && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
+            {part !== 'spells' && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
             {part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>

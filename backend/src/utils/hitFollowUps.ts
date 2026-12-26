@@ -46,6 +46,8 @@ export interface PlannedFollowUp {
   option?: string;
   /** Feet the creature is pushed straight away from the attacker. */
   push?: number;
+  /** `effect` is a mark its creature does not notice, on one creature at a time. */
+  mark?: true;
   /** What it does, in words. */
   does: string;
   /** What is left to the DM. */
@@ -154,7 +156,8 @@ function dcOf(dc: Formula | 'sourceSpellDC', sheet: unknown, applied: boolean): 
   return value !== null && Number.isInteger(value) && value >= 1 && value <= 40 ? value : null;
 }
 
-const diceText = (dice: DiceFormula, sheet: unknown): string => `${Math.max(1, Math.min(100, formulaValue(dice.count, sheet)))}d${dice.sides}`;
+const diceText = (dice: Formula | DiceFormula, sheet: unknown): string => (typeof dice !== 'object' || !('sides' in dice) ? String(Math.max(0, formulaValue(dice, sheet)))
+  : `${Math.max(1, Math.min(100, formulaValue(dice.count, sheet)))}d${dice.sides}`);
 
 /** Whether an attack is made with this weapon of the sheet: its row's name, or one that begins with it ("Longsword (off-hand)"); of ammunition, a weapon that fires it. */
 const withWeapon = (attack: string | undefined, weapon: string): boolean => {
@@ -164,13 +167,13 @@ const withWeapon = (attack: string | undefined, weapon: string): boolean => {
   return !!fired && fired === weaponAmmoKind({ name: a });
 };
 
-/** What a cost comes to on this sheet: "1 Ki". */
-export const costText = (cost: FeatureCost, sheet: unknown): string => `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`;
+/** What a cost of the feature `name` comes to on this sheet: "1 Ki", or "a use" of its own. */
+export const costText = (cost: FeatureCost, sheet: unknown, name: string): string => (costPayerNames(cost)[0] === name ? 'a use' : `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`);
 
 /** Whether a stored trigger's action is one this reads: a hand-edited sheet's may be anything, and one bad entry must not take the others with it. */
 const readsAction = ({ action: a }: SourcedTrigger['trigger']): boolean => {
   if (!a || typeof a !== 'object') return false;
-  if ('damage' in a) return !!a.damage && typeof a.damage === 'object' && (DICE_SIDES as readonly unknown[]).includes(a.damage.sides);
+  if ('damage' in a) return typeof a.damage === 'number' || (!!a.damage && typeof a.damage === 'object' && (!('sides' in a.damage) || (DICE_SIDES as readonly unknown[]).includes(a.damage.sides)));
   return !('modifiers' in a) || Array.isArray(a.modifiers);
 };
 
@@ -196,6 +199,13 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       const plan = { ...base, ...save, push: a.push };
       return { ...plan, does: wordsOf(plan), notes: [] };
     }
+    if ('modifiers' in a && t.mark) {
+      // Named after its feature, whose use looks for it (services/featureSave.ts).
+      const days = Math.max(1, formulaValue(t.mark.days, sheet));
+      const effect: Effect = { name: source.name, source: { kind: 'feature', name: source.name }, modifiers: a.modifiers, duration: { rounds: days * 14400 }, tone: 'harmful' };
+      const plan = { ...base, ...save, effect };
+      return { ...plan, mark: true, does: `${source.name.toLowerCase()}, unnoticed, for ${days} days`, notes: [] };
+    }
     if ('modifiers' in a) {
       const conditions = a.modifiers.flatMap((m): EffectCondition[] => (m.kind === 'condition' ? [m.condition] : []));
       const hooks = (t.hooks ?? []).flatMap((h): TurnHook[] => {
@@ -217,7 +227,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
     }
     if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
     return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand.' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand.' : 'Run it by hand.'] };
-  }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
+  }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet, plan.name)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
 
 /**

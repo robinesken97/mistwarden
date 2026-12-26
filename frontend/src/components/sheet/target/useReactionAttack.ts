@@ -58,7 +58,7 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
   const worked = sheet && !held ? sheetDerivedAttacks({ ...sheet, attacks: stored.filter((attack) => able.has(attack.name)) }, linked, { applied, target }) : [];
   const rows: { attack: Omit<FifthEditionAttack, 'mode'>; derived?: DerivedAttack }[] = [
     ...stored.filter((attack) => able.has(attack.name)).map((attack) => ({ attack })),
-    ...worked.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => ({ attack: d, derived: d })),
+    ...worked.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND && !d.spellAttack).map((d) => ({ attack: d, derived: d })),
   ];
   // A bare fist (no damage die) is no choice beside a weapon; a monk's or a brawler's strike is.
   const armed = rows.filter(({ attack }) => attack.name !== UNARMED_STRIKE || /d/.test(attack.damageRoll ?? ''));
@@ -73,7 +73,7 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
     const item = row.derived?.derivedFrom.inventoryIndex;
     // Improved Divine Smite is on without a press. shortcut: no other pick (Sneak Attack, a slot's smite) from the card, only the sheet's row asks them.
     const known = row.derived ?? typedWeaponAttack(name);
-    const menu = known ? addableRiders(known, data) : [];
+    const menu = known ? addableRiders(known, data, applied) : [];
     const added = alwaysPicks([] as { name: string; id: string }[], menu).flatMap((pick) => {
       const damage = riderAdds(menu.find((o) => o.name === pick.name)!, data, undefined, target?.creatureType);
       return 'expression' in damage ? [{ label: pick.name, expression: damage.expression.slice(1), type: damage.type ?? null }] : [];
