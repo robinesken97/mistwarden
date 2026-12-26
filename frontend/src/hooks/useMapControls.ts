@@ -4,6 +4,7 @@
 // ============================================
 
 import { useState, useCallback, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { cellAt, cellCentre, cellOnMap, type GridFrame } from '@/utils/tokenCentre';
 import { gridFrame } from '@/components/campaign/map/layers/types';
 
@@ -22,6 +23,11 @@ interface MapControlsConfig {
   minZoom?: number;
   /** Maximum zoom level */
   maxZoom?: number;
+  /**
+   * A gesture (drag, wheel, pinch) has moved the view, and `commitMove` is due
+   * before the next draw. Without it every step sets state at once.
+   */
+  onMove?: () => void;
 }
 
 interface GridCoordinates {
@@ -73,6 +79,7 @@ export function useMapControls(config: MapControlsConfig) {
     mapHeight,
     minZoom = 0.5,
     maxZoom = 3,
+    onMove,
   } = config;
   const { gridType, gridOffsetX, gridOffsetY } = config;
   const frame: GridFrame = useMemo(
@@ -111,25 +118,51 @@ export function useMapControls(config: MapControlsConfig) {
   // updates on the next render, so two wheel notches before it both read the
   // old zoom and the second undid the first.
   const viewRef = useRef<{ zoom: number; pan: PanOffset }>({ zoom: 1, pan: { x: 0, y: 0 } });
+  // Whether a gesture's view waits in the ref for commitMove.
+  const movedRef = useRef(false);
   const setView = useCallback((nextZoom: number, nextPan: PanOffset) => {
+    movedRef.current = false;
     viewRef.current = { zoom: nextZoom, pan: nextPan };
     setZoom(nextZoom);
     setPanOffset(nextPan);
   }, []);
+
+  // A gesture sends its steps just before a frame, and React would render them
+  // just after it: the map was drawn a step behind the finger. So a step only
+  // sets the ref, and the frame commits the last one before it draws.
+  const moveView = useCallback((nextZoom: number, nextPan: PanOffset) => {
+    if (!onMove) {
+      setView(nextZoom, nextPan);
+      return;
+    }
+    viewRef.current = { zoom: nextZoom, pan: nextPan };
+    movedRef.current = true;
+    onMove();
+  }, [onMove, setView]);
+
+  /** The gesture is over: what the next press reads is the view it ended at. */
+  const settleMove = useCallback(() => {
+    if (movedRef.current) setView(viewRef.current.zoom, viewRef.current.pan);
+  }, [setView]);
+
+  /** Render the view a gesture has moved to, now; nothing when none waits. */
+  const commitMove = useCallback(() => {
+    if (movedRef.current) flushSync(settleMove);
+  }, [settleMove]);
 
   /**
    * Zoom to `value`, keeping the screen point `about` where it is. Without
    * one the pan is left alone, which zooms about the map's top-left corner.
    */
   const zoomTo = useCallback(
-    (value: number, about?: ScreenCoordinates) => {
+    (value: number, about?: ScreenCoordinates, set = setView) => {
       const { zoom: current, pan } = viewRef.current;
       const next = zoomedTo(value, current);
       if (!about) {
-        setView(next, pan);
+        set(next, pan);
         return;
       }
-      setView(next, panKeeping(about, pan, next / current));
+      set(next, panKeeping(about, pan, next / current));
     },
     [zoomedTo, setView]
   );
@@ -213,16 +246,17 @@ export function useMapControls(config: MapControlsConfig) {
       // Lines (a mouse notch is 3) and pages in pixels.
       const unit = e.deltaMode === 1 ? 100 / 3 : e.deltaMode === 2 ? 800 : 1;
       if (!e.ctrlKey && !e.metaKey) {
-        panBy(-e.deltaX * unit, -e.deltaY * unit);
+        const { zoom: current, pan } = viewRef.current;
+        moveView(current, { x: pan.x - e.deltaX * unit, y: pan.y - e.deltaY * unit });
         return;
       }
       // A pinch's small deltas zoom a little each, continuously; a mouse
       // notch (100 px) is capped near a button's step.
       const step = Math.max(-0.1, Math.min(0.1, -e.deltaY * unit / 100));
       // Zoom towards the cursor: the world coordinate under the mouse stays fixed.
-      zoomTo(viewRef.current.zoom * Math.exp(step), { x: e.clientX - canvasRect.left, y: e.clientY - canvasRect.top });
+      zoomTo(viewRef.current.zoom * Math.exp(step), { x: e.clientX - canvasRect.left, y: e.clientY - canvasRect.top }, moveView);
     },
-    [zoomTo, panBy]
+    [zoomTo, moveView]
   );
 
   // The zoom a two-finger pinch began at, which each step of it scales.
@@ -235,8 +269,8 @@ export function useMapControls(config: MapControlsConfig) {
 
   /** A step of Safari's trackpad pinch (a GestureEvent's scale since it began), about `about`. */
   const gestureBy = useCallback((scale: number, about: ScreenCoordinates) => {
-    zoomTo(pinchZoomRef.current * scale, about);
-  }, [zoomTo]);
+    zoomTo(pinchZoomRef.current * scale, about, moveView);
+  }, [zoomTo, moveView]);
 
   /**
    * A step of a pinch: the pan follows the fingers' centre by `dx`, `dy`, then
@@ -249,9 +283,9 @@ export function useMapControls(config: MapControlsConfig) {
     (scale: number, centre: ScreenCoordinates, dx: number, dy: number) => {
       const { zoom: current, pan } = viewRef.current;
       const next = zoomedTo(pinchZoomRef.current * scale, current);
-      setView(next, panKeeping(centre, { x: pan.x + dx, y: pan.y + dy }, next / current));
+      moveView(next, panKeeping(centre, { x: pan.x + dx, y: pan.y + dy }, next / current));
     },
-    [zoomedTo, setView]
+    [zoomedTo, moveView]
   );
 
   /**
@@ -275,18 +309,19 @@ export function useMapControls(config: MapControlsConfig) {
     const deltaX = e.clientX - dragStartRef.current.x;
     const deltaY = e.clientY - dragStartRef.current.y;
 
-    setView(viewRef.current.zoom, {
+    moveView(viewRef.current.zoom, {
       x: panStartRef.current.x + deltaX,
       y: panStartRef.current.y + deltaY,
     });
-  }, [setView]);
+  }, [moveView]);
 
   /**
    * Stop dragging (pan)
    */
   const stopDrag = useCallback(() => {
     isDraggingRef.current = false;
-  }, []);
+    settleMove();
+  }, [settleMove]);
 
   /**
    * Convert screen coordinates to grid coordinates
@@ -371,6 +406,8 @@ export function useMapControls(config: MapControlsConfig) {
     pinchStart,
     pinchBy,
     gestureBy,
+    commitMove,
+    settleMove,
 
     // Bounds
     minZoom,

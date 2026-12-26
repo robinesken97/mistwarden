@@ -61,3 +61,14 @@ it('logs a layer\'s error once while it repeats, and again once the layer has dr
   await frame(result.current.markAll);
   expect(logged).toHaveBeenCalledTimes(2);
 });
+
+it('draws in the same frame what is marked before the draw, and asks for no second frame', async () => {
+  const mark: { all?: () => void } = {};
+  const beforeDraw = { current: () => mark.all?.() };
+  const { result } = renderHook(() => useRenderLoop(drawLayerRef, beforeDraw));
+  mark.all = result.current.markAll;
+  drawn = [];
+  await frame(() => result.current.markDirty('tokens'));
+  await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  expect(drawn).toEqual(['terrain', 'tokens', 'overlay']);
+});

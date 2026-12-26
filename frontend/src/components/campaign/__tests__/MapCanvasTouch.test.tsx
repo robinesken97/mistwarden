@@ -689,6 +689,39 @@ describe('a token selected by a tap, and the next finger', () => {
   });
 });
 
+describe('what a moving pointer costs', () => {
+  const drawing = recordDrawing();
+  const layers = () => [...document.querySelectorAll('canvas')].slice(0, 3);
+  const settle = async () => { await nextFrame(); await nextFrame(); await nextFrame(); };
+  /** How often each layer was drawn since the last take, and the pans it was drawn at. */
+  const pans = () => layers().map((layer) => drawing.take(layer)
+    .filter((c) => c.method === 'setTransform' && c.args[4] !== 0).map((c) => c.args[4]));
+
+  it('draws a drag of many steps once a layer, at its last step', async () => {
+    render(<MapCanvas />);
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
+    await settle();
+    pans();
+    mouse.down(surface(), px(500, 500));
+    for (const x of [510, 530, 550]) mouse.move(surface(), px(x, 500), 1);
+    await settle();
+    expect(pans()).toEqual([[50], [50], [50]]);
+  });
+
+  it('draws nothing while the pointer crosses empty squares', async () => {
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 0, 19));
+    mouse.move(surface(), square(5, 5), 0);
+    await settle();
+    layers().forEach((layer) => drawing.take(layer));
+    mouse.move(surface(), square(6, 5), 0);
+    mouse.move(surface(), square(7, 5), 0);
+    await settle();
+    expect(layers().map((layer) => drawing.take(layer).length)).toEqual([0, 0, 0]);
+    expect(readout()).toBe('(7, 5)');
+  });
+});
+
 describe('where a carried token is drawn', () => {
   const drawing = recordDrawing();
   const tokenLayer = () => document.querySelectorAll('canvas')[1];
@@ -2072,7 +2105,7 @@ describe('two fingers', () => {
     expect(readout()).toBe('(5, 13)');
   });
 
-  it('zoom no further than 300%', () => {
+  it('zoom no further than 300%', async () => {
     render(<MapCanvas />);
 
     const a = contact('touch', 1);
@@ -2082,6 +2115,7 @@ describe('two fingers', () => {
     a.move(surface(), onPage(0, 500));
     b.move(surface(), onPage(1000, 500));
 
+    await nextFrame();
     expect(zoom()).toBe('300%');
   });
 });

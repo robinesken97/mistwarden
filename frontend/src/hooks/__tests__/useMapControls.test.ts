@@ -10,7 +10,7 @@
  * Zoom/pan state is exercised only where it affects those conversions.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useMapControls } from '../useMapControls';
 
@@ -303,5 +303,67 @@ describe('fitting the map', () => {
     it('is left alone by the whole-map fit', () => {
       expect(fitted(390, 700, false, CONFIG, { x: 75, y: 375 }).pan).toEqual(fitted(390, 700, false).pan);
     });
+  });
+});
+
+describe('a gesture with onMove', () => {
+  function moving() {
+    const onMove = vi.fn();
+    const renders = { n: 0 };
+    const hook = renderHook(() => { renders.n += 1; return useMapControls({ ...CONFIG, onMove }); });
+    return { onMove, renders, result: hook.result };
+  }
+
+  it('renders many steps once, at the last one, when the frame commits', () => {
+    const { onMove, renders, result } = moving();
+    const before = renders.n;
+    act(() => {
+      result.current.startDrag({ clientX: 0, clientY: 0 });
+      result.current.handleDrag({ clientX: 10, clientY: 5 });
+      result.current.handleDrag({ clientX: 30, clientY: 20 });
+    });
+    expect(onMove).toHaveBeenCalledTimes(2);
+    expect(renders.n).toBe(before);
+    act(() => result.current.commitMove());
+    expect(result.current.panOffset).toEqual({ x: 30, y: 20 });
+    expect(renders.n).toBe(before + 1);
+    act(() => result.current.commitMove());
+    expect(renders.n).toBe(before + 1);
+  });
+
+  it('works from the waiting view when a button zooms before the frame, and leaves nothing waiting', () => {
+    const { result } = moving();
+    act(() => {
+      result.current.pinchStart();
+      result.current.pinchBy(2, { x: 0, y: 0 }, 40, 0);
+      result.current.zoomIn({ x: 80, y: 0 });
+    });
+    expect(result.current.zoom).toBeCloseTo(2.2);
+    expect(result.current.panOffset.x).toBeCloseTo(80);
+    act(() => result.current.commitMove());
+    expect(result.current.zoom).toBeCloseTo(2.2);
+  });
+
+  it('settles at the end of a drag without waiting for a frame', () => {
+    const { result } = moving();
+    act(() => {
+      result.current.startDrag({ clientX: 0, clientY: 0 });
+      result.current.handleDrag({ clientX: 10, clientY: 0 });
+      result.current.stopDrag();
+    });
+    expect(result.current.panOffset).toEqual({ x: 10, y: 0 });
+  });
+
+  it('a fit during a gesture wins over the step that waits', () => {
+    const { result } = moving();
+    act(() => {
+      result.current.startDrag({ clientX: 0, clientY: 0 });
+      result.current.handleDrag({ clientX: 500, clientY: 0 });
+      result.current.fitToScreen(1000, 750);
+    });
+    const fitted = result.current.panOffset;
+    act(() => result.current.commitMove());
+    expect(result.current.panOffset).toEqual(fitted);
+    expect(fitted.x).toBeCloseTo(50);
   });
 });
