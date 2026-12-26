@@ -29,8 +29,7 @@ import { moveIsSlowed, standUpSpeedFt, type MoveMode } from '../utils/movementCo
 import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed, sheetAbilityScore, sheetSpeedLoad, typedSpeed } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { formOf } from './transform';
-import { secretConditions } from './effectConditions';
-import { hiddenSheetConditions, sheetWithHiddenConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
+import { hiddenSheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
 
 export type SpeedKind = MoveMode;
@@ -109,7 +108,7 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
 
 /** `speeds`, what keeps the creature in the air, and whether nonmagical difficult terrain costs it nothing more (`strides`: Land's Stride, in a Wild Shape too). */
 interface MoverFacts { speeds: CreatureSpeeds; flight: Flight; strides: boolean; conditions: readonly string[] }
-/** `told`: the same without what only the DM knows, the hidden effects on it and its secret conditions (effectConditions.ts secretConditions). What a player is sent or told of it. */
+/** `told`: the same without what only the DM knows, the hidden effects on it and the conditions marked as theirs: one everybody sees counts, though a hidden effect gives it too. What a player is sent or told of it. */
 export type Mover = MoverFacts & { told: MoverFacts };
 
 /** What these tokens move with, by token id. */
@@ -160,9 +159,9 @@ export async function readMovers(db: Db, campaignId: string, tokens: readonly Sp
     const conditions = token.conditions ?? [];
     const all = facts(character, held.map((h) => h.effect), conditions);
     const fifth = character?.gameSystem === 'FIFTH_EDITION' ? character : null;
-    const secret = secretConditions(held, [...token.hiddenConditions ?? [], ...hiddenSheetConditions(fifth?.data)]);
+    const secret = new Set([...(token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()), ...hiddenSheetConditions(fifth?.data)]);
     // A 5E sheet's own conditions count for its speed as well as the token's.
-    const known = fifth ? { ...fifth, data: sheetWithoutHiddenConditions(sheetWithHiddenConditions(fifth.data, [...secret])) } : character;
+    const known = fifth ? { ...fifth, data: sheetWithoutHiddenConditions(fifth.data) } : character;
     const told = secret.size || held.some((h) => h.hidden)
       ? facts(known, held.filter((h) => !h.hidden).map((h) => h.effect), conditions.filter((c) => !secret.has(c.trim().toLowerCase())))
       : all;

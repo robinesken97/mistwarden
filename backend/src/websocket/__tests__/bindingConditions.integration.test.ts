@@ -501,6 +501,12 @@ describe('an incapacitated creature acts no more', () => {
     expect(await call(player, 'economy.use', { tokenId: 'mira', action: 'dodge' })).toEqual({ ok: false, error: 'It cannot act now' });
   });
 
+  it('one the player sees is named, though a hidden effect gives it too', async () => {
+    await put(cleric, { conditions: ['paralyzed'] });
+    await call(gm, 'effect.apply', { targets: [{ characterId: cleric }], effect: condition('Secret Hold', 'paralyzed'), hidden: true });
+    expect(await call(player, 'economy.use', { tokenId: 'mira', action: 'dodge' })).toEqual({ ok: false, error: 'Paralyzed: no actions' });
+  });
+
   it('a death save and a saving throw stay possible; standing up fails on the speed of 0', async () => {
     await automation({ effects: 'auto', movement: 'auto', deathSaves: 'auto' });
     await damage(cleric, 20);

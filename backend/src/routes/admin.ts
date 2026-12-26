@@ -66,6 +66,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { FeatureMappingWriteSchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
 import { clearAllStealth } from '../services/stealth';
+import { markConditionsHiddenBefore } from '../services/effectConditions';
 import { clearRollRequests } from '../services/rollRequests';
 import { clearEventPrompts } from '../services/eventPrompts';
 import { forgetReported } from '../services/trapDetection';
@@ -1664,6 +1665,8 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // otherwise be written over them. A failure leaves no fight under way.
     clearCombatStates();
     await loadCombatStates().catch((err: unknown) => logger.error('Could not read the restored initiative state', { err }));
+    // As at the server's start: the migrations above note what a backup from before the marks holds.
+    await markConditionsHiddenBefore();
 
     // A sheet that could not be converted is left as it was and named in the
     // server log; the restore says how many, and is not complete.

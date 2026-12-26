@@ -24,9 +24,15 @@ jest.mock('../../legacy/storedHorrorD100Sheets', () => ({
   ...jest.requireActual('../../legacy/storedHorrorD100Sheets'),
   convertStoredHorrorD100Sheets: jest.fn(),
 }));
+// So does the marking of the conditions effects hid before (services/__tests__/hiddenConditionsBackfill.test.ts).
+jest.mock('../../services/effectConditions', () => ({
+  ...jest.requireActual('../../services/effectConditions'),
+  markConditionsHiddenBefore: jest.fn(),
+}));
 
 import { execFile } from 'child_process';
 import { convertStoredHorrorD100Sheets } from '../../legacy/storedHorrorD100Sheets';
+import { markConditionsHiddenBefore } from '../../services/effectConditions';
 import crypto from 'crypto';
 import fsSync from 'fs';
 import fs, { type FileHandle } from 'fs/promises';
@@ -592,7 +598,7 @@ describe('POST /api/admin/backups/restore', () => {
     expect(logged[0]).toMatchObject({ level: 'WARNING', context: expect.objectContaining({ migrationsFailed: true }) });
   });
 
-  it('converts the stored Horror d100 sheets once the migrations have run, before it answers', async () => {
+  it('converts the stored Horror d100 sheets and marks the conditions hidden before once the migrations have run, before it answers', async () => {
     const order: string[] = [];
     const calls = stubTools();
     const stub = execFileMock.getMockImplementation();
@@ -604,12 +610,13 @@ describe('POST /api/admin/backups/restore', () => {
       order.push('convert');
       return { converted: 2, kept: [], failed: [] };
     });
+    jest.mocked(markConditionsHiddenBefore).mockImplementationOnce(async () => { order.push('mark'); });
     const zip = await backupZip({ 'database.sql': DUMP_FROM_NEWER_CLIENT });
 
     const res = await restore(admin, zip);
 
     expect(res.status).toBe(200);
-    expect(order).toEqual(['pg_dump', 'psql', MIGRATE, 'convert']);
+    expect(order).toEqual(['pg_dump', 'psql', MIGRATE, 'convert', 'mark']);
     expect(calls.map((c) => c.cmd)).toEqual(['pg_dump', 'psql', MIGRATE]);
   });
 

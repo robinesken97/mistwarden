@@ -245,23 +245,30 @@ export async function takeOffCondition(campaignId: string, target: { characterId
   return ended.map((r) => r.id);
 }
 
-/** A row was hidden from the players or shown to them: so are the conditions it gives. Never throws. */
-export async function hideEffectConditions(row: Pick<ActiveEffect, 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'effect' | 'setConditions'>): Promise<void> {
+type GivingRow = Pick<ActiveEffect, 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'effect' | 'setConditions'>;
+async function settleGiven(row: GivingRow, after?: (tx: Prisma.TransactionClient) => Promise<void>): Promise<void> {
   const settle = givenBy(row);
-  if (settle.length > 0) await bestEffort('effects.conditions.hide', async () => { await onTarget(row, async (_tx, have) => ({ next: [...have], settle })); });
+  if (settle.length > 0) await onTarget(row, async (_tx, have) => ({ next: [...have], settle, after }));
 }
 
+/** A row was hidden from the players or shown to them: so are the conditions it gives. Never throws. */
+export const hideEffectConditions = (row: GivingRow): Promise<void> => bestEffort('effects.conditions.hide', () => settleGiven(row));
+
 /**
- * At the server's start: the effects that were hidden and in force before their conditions were marked as the DM's alone
- * (`conditionsDue`, set by its migration). Once each, so what the DM or a player opened by hand since stays open.
+ * At the server's start, and after a backup is restored: the effects that were hidden and in force before their conditions were marked as the DM's alone
+ * (`conditionsDue`, set by its migration). Once each, so what the DM or a player opened by hand since stays open; one that failed waits for the next start.
  * `campaignIds` keeps it to those campaigns (a test sharing its database with others). Never throws.
  */
 export async function markConditionsHiddenBefore(campaignIds?: string[]): Promise<void> {
   await bestEffort('effects.conditions.hiddenBefore', async () => {
     const rows = await prisma.activeEffect.findMany({ where: { conditionsDue: true, ...(campaignIds && { campaignId: { in: campaignIds } }) }, select: ENDED_ROW_SELECT });
     for (const row of rows) {
-      if (row.hidden && !row.pending) await hideEffectConditions(row);
-      await prisma.activeEffect.updateMany({ where: { id: row.id }, data: { conditionsDue: false } });
+      await bestEffort('effects.conditions.hiddenBefore', async () => {
+        const done = async (tx: Prisma.TransactionClient) => { await tx.activeEffect.updateMany({ where: { id: row.id }, data: { conditionsDue: false } }); };
+        // Cleared with the marks in one transaction, so what is opened by hand afterwards is never covered by a second pass.
+        if (row.hidden && !row.pending) await settleGiven(row, done);
+        await done(prisma);
+      });
     }
   });
 }

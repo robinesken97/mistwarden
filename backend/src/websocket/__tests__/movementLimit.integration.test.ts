@@ -416,6 +416,38 @@ describe('a condition or an effect only the DM knows of', () => {
     expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
   });
 
+  it('an open condition counts in the numbers, though a hidden effect gives it too: opened by hand since, or ticked before', async () => {
+    const hold = { name: 'Gloom Knot', source: { kind: 'manual', name: 'Gloom Knot' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] };
+    const apply = () => call(gm, 'effect.apply', { targets: [{ characterId: charId }, { tokenId: 'horse' }], effect: hold, hidden: true });
+    const known = async () => {
+      expect(await budgets(player)).toMatchObject({ brann: 0, horse: 0 });
+      fight('brann');
+      expect(await drop(player, 'brann', { x: 2, y: 1 })).toBe('That is 5 ft, 0 ft left this turn');
+      fight('horse');
+      expect(await drop(player, 'horse', { x: 2, y: 8 })).toBe('That is 5 ft, 0 ft left this turn');
+    };
+    await both([], []);
+    expect((await apply()).ok).toBe(true);
+    expect(await budgets(player)).toMatchObject({ brann: 30, horse: 60 });
+    await both(['Restrained'], []);
+    await known();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    expect((await apply()).ok).toBe(true);
+    await known();
+  });
+
+  it('answers a Dash that cannot be taken back without the hidden speed', async () => {
+    const back = () => call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { action: 'dash', of: 1 } } });
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).ok).toBe(true);
+    expect((await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: 20 } })).ok).toBe(true);
+    await both(['Restrained'], ['Restrained']);
+    expect(await back()).toEqual({ ok: false, error: 'It cannot be taken back now' });
+    await both(['Restrained'], []);
+    expect(await back()).toEqual({ ok: false, error: 'Already moved with it' });
+    await both([], []);
+    expect((await back()).ok).toBe(true);
+  });
+
   it('refuses a prone one to stand up without its speed of 0', async () => {
     await both(['Prone', 'Restrained'], ['Restrained']);
     expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).toEqual({ ok: false, error: 'It cannot stand up now' });
