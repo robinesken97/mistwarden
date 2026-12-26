@@ -531,7 +531,7 @@ describe('Quivering Palm (Way of the Open Hand)', () => {
     if (name === NAME) expect(await call(socket, 'reaction.resolve', { id: (await cardFor(eventId, socket, 'Stunning Strike')).id, choice: 'skip' })).toMatchObject({ ok: true });
     return (await eventually(() => offers.find((o) => o.eventId === eventId && o.text?.includes(name)), Boolean))!;
   };
-  /** Hit, paid for and applied by the DM. */
+  /** Hit, set for its ki and applied by the DM. */
   const set = async (target: string, socket = player, actor = 'hero') => {
     const hit = await blow(target, 'Unarmed Strike', socket, actor);
     expect(hit).toMatchObject({ ok: true });

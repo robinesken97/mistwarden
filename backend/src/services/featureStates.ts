@@ -23,7 +23,7 @@ import { emitCharacterUpdated } from '../websocket/utils';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { applyEffect, endRows, resendEffects, type EffectMember } from './effects';
 
-/** The cost cannot be paid: thrown in the transaction, so the effect goes back with it. */
+/** The cost cannot be met: thrown in the transaction, so the effect goes back with it. */
 class NotPaid extends Error {}
 
 /** The character an effect is put on, named by itself or by its token. */
