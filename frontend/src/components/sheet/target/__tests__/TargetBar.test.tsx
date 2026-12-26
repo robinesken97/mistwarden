@@ -2,7 +2,7 @@
 /** "First the attack, then the target" on the sheet's Longsword: the press, the choice in the bar, and Divine Smite asked at the hit. */
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { turnSheetKey } from '@/hooks/useSheetOf';
@@ -23,6 +23,7 @@ import Attacks from '../../tab-sheet/Attacks';
 import type { TabProps } from '../../types';
 import TargetBar from '../TargetBar';
 import WholeSheet from '../../Sheet';
+import { useSheetRolls } from '@/components/character-sheets/useSheetRolls';
 import { askAgain } from '../hits';
 
 const socket = vi.hoisted(() => ({
@@ -54,14 +55,16 @@ const cleared = vi.fn();
 function Sheet({ realDice }: { realDice?: boolean }) {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
+  const rolls = useSheetRolls(roll.attack, 'FIFTH_EDITION');
   const props = { character: character(sheet.now, { campaignId: 'k1' }), onRoll: roll.damage, realDice };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
   const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; }, featurePools: { shift: shifted }, resetRider: cleared } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: null, critFor: null, killFor: null } as unknown as TabProps['roll'];
-  return <>
+  return <div {...rolls.rootProps}>
+    {rolls.menu}
     <Attacks data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />
     <TargetBar props={{ ...props, live }} core={core} />
-  </>;
+  </div>;
 }
 const draw = (realDice?: boolean) => {
   const client = new QueryClient();
@@ -102,6 +105,7 @@ beforeEach(() => {
   useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, sent: {}, aside: [] });
   useTableChrome.setState({ targetFootSlot: null });
   campaign.userRole = 'PLAYER';
+  campaign.campaign.automation.attackDamage = 'auto';
   slots.mode = 'auto';
   useCombatEvents.setState({ events: {} });
 });
@@ -275,6 +279,49 @@ describe('the bar at the sheet\'s foot', () => {
     expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
     expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'pc', patch: { bonus: true } });
     expect(socket.requestCombat).not.toHaveBeenCalled();
+  });
+
+  it('a double tap on Use before the sheet has saved spends one strike and 1 ki', async () => {
+    sheet.now = monk(0);
+    inFight();
+    draw(true);
+    shifted.mockReturnValueOnce(new Promise<boolean>(() => {}));
+    await userEvent.dblClick(button('Use Flurry of Blows'));
+    expect(shifted).toHaveBeenCalledTimes(1);
+    expect(spent).toHaveLength(1);
+  });
+
+  it('a to-hit rolled from the die\'s menu is the strike too, and is not rolled where it is refused', async () => {
+    campaign.campaign.automation.attackDamage = 'manual';
+    sheet.now = monk(0);
+    inFight();
+    draw();
+    const fromMenu = async () => {
+      fireEvent.contextMenu(button(/^Roll Flurry of Blows: to hit/));
+      await userEvent.click(screen.getByRole('radio', { name: 'Advantage' }));
+      await userEvent.click(button(/^Roll 1d20 .* with advantage$/));
+    };
+    await fromMenu();
+    expect(roll.attack).toHaveBeenCalledTimes(1);
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(spent).toHaveLength(1);
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'pc', patch: { bonus: true } });
+    inFight({}, 'orc');
+    await fromMenu();
+    expect(roll.attack).toHaveBeenCalledTimes(1);
+    expect(spent).toHaveLength(1);
+    expect(screen.getByText('Not your turn.')).toBeInTheDocument();
+  });
+
+  it.each([['real dice', true], ['damage by hand', false]])('Flurry is off when the bonus action went to something else (%s)', async (_, realDice) => {
+    campaign.campaign.automation.attackDamage = 'manual';
+    sheet.now = monk(0);
+    inFight({ bonus: true });
+    draw(realDice);
+    await userEvent.click(button(realDice ? 'Use Flurry of Blows' : /^Roll Flurry of Blows: to hit/));
+    expect(screen.getByText('Used.')).toBeInTheDocument();
+    expect(shifted).not.toHaveBeenCalled();
+    expect(roll.attack).not.toHaveBeenCalled();
   });
 
   it('an off-hand weapon goes as the bonus action, the main one as the action\'s', async () => {

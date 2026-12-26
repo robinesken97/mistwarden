@@ -97,6 +97,8 @@ import { promptTurnEnd } from './eventPrompts';
 // A cycle (afflictions.ts rolls its saves here), used at call time only.
 import { suspendedRows } from './afflictions';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
+// A cycle (featureTurn.ts imports this file), used at call time only.
+import { dropFlurryMarks } from './featureTurn';
 // A cycle as well (it saves through areaZones.ts), used at call time only.
 import { onTraitTurn } from './monsterTraits';
 // A cycle (suffocating.ts says its rounds through tell), used at call time only.
@@ -853,5 +855,6 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   await passDoorRounds(io, campaignId, minutes * 10);
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).
   if (rest) await restCreatures(io, campaignId, rest);
+  if (rest) await dropFlurryMarks(campaignId);
   return ended;
 }

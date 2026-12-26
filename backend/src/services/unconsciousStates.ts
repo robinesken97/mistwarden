@@ -30,8 +30,8 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { tell } from './effectClock';
 import { endRows, inForce, sendEffectsState } from './effects';
 
-/** What a creature has come to: who falls unconscious is incapacitated too. */
-type Come = StateEnd;
+/** What a creature has come to: who falls unconscious is incapacitated too. A lost speed ends no effect, its state only stops counting (states.ts statesOn). */
+type Come = Exclude<StateEnd, 'speedZero'>;
 const OVER: Record<Come, string> = { idle: 'is over: no attack on an enemy and no damage taken since its holder\'s last turn', unconscious: 'is over: its holder fell unconscious', incapacitated: 'is over: its holder is incapacitated', silenced: 'is over: its holder is silenced', harming: 'is over: its holder attacked, or cast a spell on an enemy' };
 /** Whether a state's effect ends with it: a Rage only as its holder falls unconscious. */
 const endsWith = (come: Come) => (effect: Pick<Effect, 'name' | 'inState'>): boolean => (come === 'unconscious' ? endsUnconscious(effect) : effect.inState?.ends?.includes(come) === true);

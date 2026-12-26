@@ -184,3 +184,11 @@ describe('what waits for a state', () => {
     expect([raged(), raged(applied)]).toEqual([0, 6]);
   });
 });
+
+describe('a rest and half a flurry', () => {
+  it.each(['short', 'long'] as const)('a %s rest ends a begun Flurry of Blows and keeps the other marks', (kind) => {
+    const marks = [{ id: 'f', name: 'Flurry of Blows' }, { id: 's', name: 'Stunning Strike' }];
+    const monk = sheet('Monk', 5, { hp: { current: 10, maximum: 40, temporary: 0 }, riderUses: marks });
+    expect(takeRest(monk, kind).sheet.riderUses).toEqual([marks[1]]);
+  });
+});

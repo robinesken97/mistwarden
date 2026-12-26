@@ -26,7 +26,7 @@ import Button from '@/components/ui/Button';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { creatureTypeWord } from '@/utils/rules/fifthEdition';
 import { holdEarlyPress, justShown } from '@/components/character-sheets/fifth-edition/components/justShown';
-import { notARoll, rollTarget, sheetRoll } from '@/components/character-sheets/useSheetRolls';
+import { MENU_ROLL, notARoll, rollTarget, sheetRoll } from '@/components/character-sheets/useSheetRolls';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { CastRow, type RiderPicks, type RowCasting } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -49,6 +49,7 @@ import { effectState } from '@/utils/tokenStates';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
 import { randomId } from '@/utils/uuid';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { usePending } from '@/hooks/usePending';
 import { cn } from '@/utils/cn';
 import SheetRow, { SheetRowButton, type SheetDetails } from '../../SheetRow';
 import type { OpenRow } from '../../types';
@@ -72,7 +73,7 @@ export interface AttackBlockProps {
   attack: Omit<FifthEditionAttack, 'mode'>;
   derived?: DerivedAttack;
   /** A second row of the same attack with another cost (Flurry of Blows): its own name and fact, the request still the attack's. */
-  variant?: { title: string; fact: string; bonus: 'flurry'; refuse?: string; accepted?: (ki?: boolean) => void };
+  variant?: { title: string; fact: string; bonus: 'flurry'; refuse?: string; accepted?: (ki?: boolean) => unknown };
   glyph: string;
   openRow: OpenRow;
   rowKey: string;
@@ -346,13 +347,26 @@ export default function AttackBlock(p: AttackBlockProps) {
     reachAndRange, (targetId) => rowNow.current(targetId), today,
   );
   // Real dice, damage by hand: nothing goes to the server, so this press is the strike. False where it is refused.
+  // Until its saves are through a second tap is dropped: it would count as the second strike.
+  const striking = usePending();
   const strikeHere = p.variant?.accepted && !p.aim && !locked ? () => {
     const { refuse, accepted } = p.variant!;
+    if (striking.pending()) return false;
     if (refuse) useTargets.setState({ refusal: { text: refuse, anyway: false } });
-    else accepted!();
+    else void striking.run('', () => accepted!());
     return !refuse;
   } : undefined;
   const rollToHit = () => { if (strikeHere?.() !== false) void onRollAttack?.(expression, purpose); };
+  // The to-hit die's menu rolls past `rollToHit`: the row hears it, and refuses it the same way.
+  const entry = useRef<HTMLDivElement>(null);
+  const fromMenu = useRef<(e: Event) => void>(() => {});
+  fromMenu.current = (e) => { if ((e.target as HTMLElement).dataset.rollPurpose === purpose && strikeHere?.() === false) e.preventDefault(); };
+  useEffect(() => {
+    const el = entry.current!;
+    const heard = (e: Event) => fromMenu.current(e);
+    el.addEventListener(MENU_ROLL, heard);
+    return () => el.removeEventListener(MENU_ROLL, heard);
+  }, []);
   // The row whose attack is under way is marked; the rest is as before.
   const aiming = useTargets((t) => t.choice?.source.key === p.rowKey);
   // With a target to choose, the name starts the attack; holding it or a right click opens the row instead.
@@ -431,7 +445,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const switches = offers.length + (quiet ? 0 : menu.length) + shown.length + held.length + castable.length > 0;
   return (
     // Opened, the whole attack stands on the lighter surface: it brings its own space, and no hairline runs beside it.
-    <div data-attack-entry={named} data-attack-open={open || undefined} data-attack-aiming={aiming || undefined}
+    <div ref={entry} data-attack-entry={named} data-attack-open={open || undefined} data-attack-aiming={aiming || undefined}
       {...hold}
       className={cn('border-hairline pb-3 [[data-attack-entry]+&]:border-t', open && 'flow-root border-t-0! pb-0! last:pb-1! [&+[data-attack-entry]]:border-t-transparent',
         aiming && '-mx-2 mt-2 mb-1 rounded-xl border-t-transparent! bg-fill p-2! [&+[data-attack-entry]]:border-t-transparent')}>
