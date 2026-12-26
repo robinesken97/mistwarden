@@ -773,7 +773,7 @@ If you already wrote a second damage die into a weapon's notes, it stays exactly
 
 **Import:** Click **Import** on the My Characters page and upload a previously exported JSON file. The character appears in your library.
 
-A file exported by an older version of CozyVTT imports into a newer one, and a Horror d100 character from before version 1.7.0 is converted to the rebuilt sheet as it comes in, with its **Original values** kept. It does not work the other way: a file exported by 1.7.0 or later names its game system in a way 1.6.0 and older do not know, and they refuse it.
+A file exported by an older version, CozyVTT's included, imports into a newer one, and a Horror d100 character from before version 1.7.0 is converted to the rebuilt sheet as it comes in, with its **Original values** kept. It does not work the other way: a file exported by 1.7.0 or later names its game system in a way 1.6.0 and older do not know, and they refuse it.
 
 > **Tip:** Export your character after every few sessions as a backup. It takes five seconds and could save you hours of re-entry if something goes wrong.
 

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * What the creature editors offer in each game system.
  *
@@ -88,7 +89,7 @@ describe('the token editor\'s stat block', () => {
 });
 
 // A campaign stored with a system this build does not have, such as the
-// value of one CozyVTT no longer supports, is played as one with none: its
+// value of one the app no longer supports, is played as one with none: its
 // code is never written into a stat block, where it would later read as
 // another system's label.
 describe('a campaign of a system this build does not have', () => {

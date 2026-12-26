@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * An account registered while admin approval is required is never approved.
  *
@@ -21,7 +22,7 @@ jest.mock('../../services/systemSettings', () => ({
   getSystemSettings: jest.fn().mockResolvedValue({
     id: 'test-settings',
     setupCompleted: true,
-    instanceName: 'CozyVTT Test',
+    instanceName: 'Mistwarden Test',
     timezone: 'UTC',
     allowRegistration: true,
     requireAdminApproval: true,

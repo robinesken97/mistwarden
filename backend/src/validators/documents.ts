@@ -1,5 +1,6 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
- * Documents written or edited in CozyVTT, as opposed to uploaded.
+ * Documents written or edited in Mistwarden, as opposed to uploaded.
  *
  * Only plain text and Markdown can be typed. A PDF is a file and stays one.
  *

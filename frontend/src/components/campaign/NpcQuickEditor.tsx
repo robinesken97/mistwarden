@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // ============================================
 // NpcQuickEditor
 // The DM's editor for a token on the map, in the table's card at the right (Mistwarden, 2026-12-25; sketch
@@ -128,7 +129,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
   const notes = notesDraft ?? (current.notes ?? '');
 
-  // A campaign of a system CozyVTT no longer supports is played as one with none.
+  // A campaign of a system the app no longer supports is played as one with none.
   const campaignSystem = playedGameSystem(campaign?.gameSystem);
   const offeredConditions = conditionsOffered(campaignSystem);
   const offeredEffects = effectsOffered(campaignSystem);

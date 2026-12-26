@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // ============================================
 // Game System Badge
 // A calm word for the game system (ui-design-rules B18, Robin 19.12.: pills are for choices, a system is a word)
@@ -23,7 +24,7 @@ export default function GameSystemBadge({
   size = 'md',
   showFull = false,
 }: GameSystemBadgeProps) {
-  // A code this build does not know, such as the value of a system CozyVTT
+  // A code this build does not know, such as the value of a system the app
   // no longer supports, is shown as Unsupported system.
   const known = isGameSystem(gameSystem) ? gameSystem : null;
   const label = known

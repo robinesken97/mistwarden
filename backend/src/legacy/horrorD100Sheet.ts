@@ -1,5 +1,6 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
 /**
  * The Horror d100 sheet as versions before 1.7.0 stored it, and its
@@ -28,7 +29,7 @@
  *   Luck's notes.
  * - keeps weapons, possessions, contacts and appearance as typed, and moves
  *   the GM's notes untouched; nothing else is given them.
- * - writes `converted`, the record of the old values, under CozyVTT's names,
+ * - writes `converted`, the record of the old values, under the app's names,
  *   which also marks the sheet as converted, so a second conversion changes
  *   nothing.
  *
@@ -212,7 +213,7 @@ type Target =
  * Each plain skill of the old sheet, by its key: where it goes, and the name
  * its old rating has in the conversion record and in what is kept. The name
  * is the rebuilt sheet's for the skill it became, or a plain one of
- * CozyVTT's for a skill with no counterpart.
+ * the app's for a skill with no counterpart.
  */
 const OLD_SKILLS: Readonly<Record<string, { label: string; to: Target }>> = {
   accounting: { label: 'Knowledge (Accounting)', to: { list: 'knowledge', specialty: 'Accounting' } },
