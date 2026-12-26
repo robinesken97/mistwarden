@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
+import type { LastingSpell, LastingKind } from '@/utils/rules/effects/lasting';
 import type { TypedRoll } from '@/types';
-import type { DamageType, Effect } from '@/utils/rules/effects/model';
+import type { AbilityKey, DamageType, Effect } from '@/utils/rules/effects/model';
 import type { PartDefense } from '@/utils/rules/effects/res';
 
 /**
@@ -126,6 +127,17 @@ export interface EffectControlRequest {
 
 /** `effect.apply`'s answer: the ids of the rows in force and of those held for the GM. */
 export type EffectApplyAck = { ok: true; applied: string[]; pending: string[]; /** What the rules say of a feature's state that went on all the same. */ warning?: string } | { ok: false; error: string; /** Not the server's answer (no connection, none in time). */ local?: true };
+
+/** `character.lasting.give`'s answer. `dies`: the hit point maximum is 0 (the DM decides what that means). */
+export type LastingGiveAck = { ok: true; id: string; hp: { current: number; max: number }; dies: boolean } | { ok: false; error: string; local?: true; unsent?: true };
+/** `character.lasting.end`'s answer. */
+export type LastingEndAck = { ok: true; ended: string[] } | { ok: false; error: string };
+/** To the DMs alone: a cast of Greater Restoration or Remove Curse (`eventId`) reached a character that bears changes it ends. */
+export interface LastingOffer { characterId: string; eventId: string; name: string; by: LastingSpell; changes: LastingChoice[] }
+/** One choice of that offer: the changes it ends (the reductions of one ability score are one), `ability` and `amount` a score's. */
+export interface LastingChoice { id: string; ids: string[]; name: string; source: string; kind: LastingKind; ability?: AbilityKey; amount?: number }
+/** To the DMs alone: changes ended, and with `eventId` that cast's offer is answered. */
+export interface LastingClosed { characterId: string; ids: string[]; eventId?: string }
 
 /** `effect.giveBack`'s answer; the new state comes as `effects.state` and the map. */
 export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };

@@ -26,6 +26,7 @@ import { loadCombatStates } from './websocket/initiativeState';
 import { markConditionsHiddenBefore } from './services/effectConditions';
 import { endTokenFormsWithoutRow } from './services/transform';
 import { endForgottenSessions } from './services/sessionEnd';
+import { loadStandIns } from './services/standIn';
 
 // An error nothing caught is written to the log before the process ends.
 onProcessFailure();
@@ -73,6 +74,7 @@ async function start(): Promise<void> {
   // First, so none of the writes below counts as play in a session left open
   // while the server was off.
   await endForgottenSessions().catch((err: unknown) => logger.error('Could not end forgotten sessions at start', { err }));
+  await loadStandIns().catch((err: unknown) => logger.error('Could not read the stand-ins at start', { err }));
   await convertStoredHorrorD100SheetsAtStart(prisma);
   // The fights under way when the server stopped. A failure is logged and
   // the server starts all the same, with no fight under way.

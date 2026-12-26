@@ -92,6 +92,7 @@ import type {
   GmOverviewCharacter,
   CampaignMembership,
   AssignableCampaignRole,
+  StandInView,
   CreatureImportReport,
   CreaturePictureMatches,
 } from '@/types';
@@ -705,6 +706,15 @@ class ApiClient {
   ): Promise<{ message: string; membership: CampaignMembership }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/members/${userId}/role`, { role });
     return response.data;
+  }
+
+  /** Mistwarden: name the player who plays a character while its owner is away, for the open session or until taken back (GM). */
+  async nameStandIn(campaignId: string, characterId: string, standIn: StandInView): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/characters/${characterId}/stand-in`, standIn);
+  }
+
+  async endStandIn(campaignId: string, characterId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/characters/${characterId}/stand-in`);
   }
 
   /**

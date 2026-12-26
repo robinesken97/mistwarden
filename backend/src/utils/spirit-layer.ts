@@ -14,6 +14,7 @@ import { sceneConditionsSentTo, type SceneConditionShown } from './sceneConditio
 import type { SceneCondition } from '../validators/maps';
 import logger from './logger';
 import type { Token } from '../websocket/shared';
+import { playsToken } from './standIns';
 
 /**
  * Spirit Layer Utility Functions
@@ -53,7 +54,7 @@ function seesSpiritPlane(
 ): boolean {
   if (!role) return false;
   if (role === 'GM' || spiritLayerEnabled) return true;
-  return role === 'PLAYER' && spiritTokens != null && spiritTokens.some((t) => t.controlledBy === userId);
+  return role === 'PLAYER' && spiritTokens != null && spiritTokens.some((t) => playsToken(userId, t));
 }
 
 /**
@@ -249,7 +250,7 @@ export async function getSpiritVisibilityAcrossCampaigns(
  *
  * The rule itself lives in `tokenMask.ts` (`tokenSentTo`), byte-identical
  * with the frontend copy, so the GM's Player Preview applies the same one.
- * "Own" is `controlledBy === userId`, the same test `filterTokensByLighting`
+ * "Own" is `playsToken` (utils/standIns.ts), the same test `filterTokensByLighting`
  * uses. A caller that passes no `userId` is treated as controlling nothing,
  * so forgetting it can only hide too much.
  *
@@ -265,7 +266,7 @@ export async function getSpiritVisibilityAcrossCampaigns(
 export function tokenForRecipient(token: Token, userId: string | undefined, mountSent = false, sheetIdSent: SheetIdSent = NO_SHEET_IDS, sides?: SightFrame['sides']): Token {
   // Revealed: an obscured token the GM shows this one player as it is.
   const revealed = userId !== undefined && Array.isArray(token.revealedTo) && token.revealedTo.includes(userId);
-  const own = userId !== undefined && token.controlledBy === userId;
+  const own = playsToken(userId, token);
   const named = !!token.characterId && sheetIdSent(token.characterId) && (sheetIdSent.owns?.(token.characterId) ? 'owner' : true);
   const hp = !own && named !== 'owner' && token.nameHidden === true && token.characterId && (named || token.showHpBar === true) ? sheetIdSent.hpOf?.(token.characterId) : null;
   return tokenSentTo(hp ? { ...token, hp, showHpBar: true } : token, own, mountSent, revealed, named, sides);
@@ -542,7 +543,7 @@ export interface PlayerSight {
    * otherwise when the visibility rule says its centre is seen. A drag asks
    * it of the carried token at each frame's position.
    */
-  seesToken(token: Pick<Token, 'id' | 'position' | 'size' | 'controlledBy' | 'light'> & { conditions?: string[] }): boolean;
+  seesToken(token: Pick<Token, 'id' | 'position' | 'size' | 'controlledBy' | 'characterId' | 'summon' | 'light'> & { conditions?: string[] }): boolean;
   /**
    * Whether one of the player's tokens makes out a point in map pixels, such
    * as a door's middle. Each viewer tests the point nudged 2 px toward
@@ -659,14 +660,14 @@ export function playerSightOnLitMap(
   // nothing, not the tokens that carry no controller at all. A token whose
   // vision the GM turned off (a familiar, a mount, someone unconscious) is
   // theirs but looks through nothing.
-  const myTokens = playerUserId ? tokens.filter((t) => t.controlledBy === playerUserId && t.visionEnabled !== false) : [];
+  const myTokens = playerUserId ? tokens.filter((t) => playsToken(playerUserId, t) && t.visionEnabled !== false) : [];
 
   // Nobody on the map to look through: nothing is seen, so nothing is sent
   // but the player's own tokens. Lights deliberately do not help here — a
   // light is not a viewer, and a token-less player receiving every visible
   // token was a position leak.
   if (myTokens.length === 0) {
-    return { seesToken: (t) => !!playerUserId && t.controlledBy === playerUserId, seesPoint: () => false };
+    return { seesToken: (t) => playsToken(playerUserId, t), seesPoint: () => false };
   }
 
   const startMs = Date.now();
@@ -688,7 +689,7 @@ export function playerSightOnLitMap(
     // Not in magical darkness: a torch there is smothered (visibilityRule.ts).
     // The torch of a bearer invisibility hides counts only for the viewers that perceive it (an ally's for everyone).
     seesToken: (t) => {
-      if (t.controlledBy === playerUserId) return true;
+      if (playsToken(playerUserId, t)) return true;
       const at = tokenCentre(t, map);
       const there = darkFor(t.id, at);
       return (t.light?.enabled === true && !there?.(at) && carriedLightCounts(false, at, viewers, inside, hiddenByInvisibility(t, map.sides), there))

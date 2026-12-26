@@ -23,6 +23,7 @@ import type { AskLook } from '@/components/sheet/useAskRoll';
 import { withBestSpellAbility } from '@/utils/rules/spellAbility';
 import { fireAmmunition, seenRow } from '@/utils/sheetMechanics';
 import ItemCastResult, { type CastView } from './ItemCastResult';
+import { lastingSpellOf } from '@/utils/rules/effects/lasting';
 
 export interface ItemActions {
   /** The button whose request is out (`read 0`, `cast 1 Fireball`, `recover`), or null: the server buttons wait for its answer. */
@@ -43,7 +44,7 @@ export interface ItemActions {
 interface Result { title: string; icon: LucideIcon; view?: CastView; lines: string[]; anyway?: () => void }
 
 /** An item's cast told to the server before the item spends anything (useSheetActions.tsx). `run` is what follows once it is taken, "Cast anyway" pressed later too. */
-export interface ItemCastTold { item: string; spell: { name: string; level: number }; castFrom: 'item' | 'scroll'; run: () => Promise<void> }
+export interface ItemCastTold { item: string; spell: { name: string; level: number }; castFrom: 'item' | 'scroll'; run: () => Promise<void>; dropped?: () => void }
 /** Null where there is nobody to tell it of (no token of its own on the map): the item then casts by itself. */
 export type TellItemCast = (cast: ItemCastTold) => Promise<boolean> | null;
 
@@ -79,7 +80,7 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
 
   // `before`: the cast to tell the server first, which then stands in the log in place of the chat line. `cast` of an answer: one that is known only now.
   // One request: the answer in the dialog, or the server's refusal under the head it was asked with; then the sheet as the server holds it now.
-  const ask = <T,>(key: string, title: string, icon: LucideIcon, asked: CastView | undefined, request: () => Promise<ItemAck<T> | null>, told: (answer: Extract<ItemAck<T>, { ok: true }>) => { view?: CastView; lines: string[]; anyway?: () => void; log?: string; cast?: Omit<ItemCastTold, 'run'> }, before?: () => Promise<Omit<ItemCastTold, 'run'> | null>) =>
+  const ask = <T,>(key: string, title: string, icon: LucideIcon, asked: CastView | undefined, request: () => Promise<ItemAck<T> | null>, told: (answer: Extract<ItemAck<T>, { ok: true }>) => { view?: CastView; lines: string[]; anyway?: () => void; log?: string; cast?: Omit<ItemCastTold, 'run' | 'dropped'> }, before?: () => Promise<Omit<ItemCastTold, 'run' | 'dropped'> | null>) =>
     void (async () => {
       if (out.current) return;
       out.current = true;
@@ -96,8 +97,11 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
           setResult({ title, icon, view, anyway, lines: [...(answer.warning ? [sentence(answer.warning)] : []), ...lines] });
           // Refused, a cast known only now leaves the chat line: what it was cast from is spent.
           let taken = inLog;
-          if (!inLog && cast) await tell?.({ ...cast, run: async () => { taken = true; } });
-          if (log && !taken) await say(log);
+          // A spell that asks at whom first is still being picked: its line is written where the pick is dropped.
+          const picks = !!cast && !!lastingSpellOf(cast.spell.name);
+          const telling = !inLog && cast ? tell?.({ ...cast, run: async () => { taken = true; }, ...(picks && log && { dropped: () => void say(log) }) }) : null;
+          await telling;
+          if (log && !taken && !(telling && picks)) await say(log);
         } finally {
           reload();
         }

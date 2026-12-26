@@ -437,6 +437,18 @@ describe('Counterspell', () => {
     expect(last('gm', eventId!)?.reactions?.[0].rollId).toBeUndefined();
   });
 
+  it.each([{ choice: 'use' as const, offers: 0 }, { choice: 'skip' as const, offers: 1 }])('offers no lasting change for a countered Remove Curse ($choice: $offers)', async ({ choice, offers }) => {
+    await automation({ effects: 'suggest' });
+    await setSheet(aliceId, counterMage());
+    await setSheet(bobId, { ...base5e, activeEffects: [{ id: 'rot', name: 'Mummy rot', source: 'Mummy', until: null, modifiers: [], lasting: { ends: 'removeCurse', givenAt: '2026-12-26T10:00:00.000Z' } }] });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'orc', targetTokenIds: ['bob'], spell: { name: 'Remove Curse', slotLevel: 3 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice, ...(choice === 'use' && { slotLevel: 3 }) })).toEqual({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the cast over');
+    await quiet();
+    expect(heard.gm.filter(([e]) => e === 'character.lasting.offer')).toHaveLength(offers);
+  });
+
   it('ends the concentration a creature began with the cast', async () => {
     const held = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'orc')!.creatureState?.concentration?.spell;
     await setSheet(aliceId, counterMage());

@@ -5,6 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Save, X, Plus, User, Upload } from 'lucide-react';
 import { Reorder } from 'framer-motion';
+import { useStandsIn } from '@/hooks/useStandsIn';
 import type { Character } from '../../../types';
 import type { FlexibleSection, SectionTemplate } from '../../../types/flexible-character-sheet';
 import { initializeFlexibleData } from './utils/section-helpers';
@@ -48,6 +49,7 @@ export const FlexibleCharacterSheetEdit: React.FC<FlexibleCharacterSheetEditProp
   onDone,
   allowTokenPicture = true,
 }) => {
+  const standsIn = useStandsIn(character.id);
   const initialData = initializeFlexibleData(character.data);
   const [sections, setSections] = useState<FlexibleSection[]>(initialData.sections || []);
   // Whatever the sheet stores beside its sections, from an import or a program
@@ -211,7 +213,7 @@ export const FlexibleCharacterSheetEdit: React.FC<FlexibleCharacterSheetEditProp
         <div className="flex items-center gap-4 min-w-0">
           {/* Token Image Upload, as wide as the portrait so its caption wraps
               under it */}
-          {allowTokenPicture && (
+          {allowTokenPicture && !standsIn && (
           <div className="relative group w-16 shrink-0">
             <input
               type="file"

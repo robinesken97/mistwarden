@@ -50,6 +50,7 @@ import type { ReachMap } from './reactions';
 import { visibleFrom } from './spellLibrary';
 import { inLineOfSight } from './stealth';
 import { campaignSettings, mapTokens, tokenSheet, type EconomyActor, type Outcome } from './turnEconomy';
+import { playsToken } from '../utils/standIns';
 
 export type SourcedCondition = ConditionSource['condition'];
 
@@ -180,7 +181,7 @@ export async function fearInSight(campaignId: string, creature: Creature, hidden
   if (hiddenToo || seen.length === 0) return seen.length > 0;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
   const shown = await shownTo(campaignId, members);
-  const own = members.filter((m) => m.role === 'PLAYER' && m.userId === self.controlledBy);
+  const own = members.filter((m) => m.role === 'PLAYER' && playsToken(m.userId, self));
   const readers = own.length > 0 ? own : members.filter((m) => shown.get(m.userId)?.has(self.id));
   if (seen.some((s) => !s.secret && self.visible !== false && readers.every((m) => knownTo(shown.get(m.userId) ?? new Set())(s)))) return true;
   if (tell) await tellGms(campaignId, 'Frightened', `Frightened: ${tokenDisplayName(self)} rolls without disadvantage, though ${tokenDisplayName(seen[0].token!)}, which frightens it, is in sight: not every player concerned may know.`, self.id);
@@ -224,7 +225,7 @@ export async function fearOnMove(actor: EconomyActor, mapId: string, moving: rea
   if (!map || mode === 'manual') return null;
   const ids = new Set(moving.flatMap((id) => coupledIds(map.tokens, id)));
   const found: Array<{ id: string; sources: Array<Source & { token: Token }> }> = [];
-  for (const t of map.tokens.filter((m) => ids.has(m.id) && canControlToken(actor.role, m.controlledBy, actor.userId))) {
+  for (const t of map.tokens.filter((m) => ids.has(m.id) && canControlToken(actor.role, m, actor.userId))) {
     const sources = (await sourcesOf(actor.campaignId, map.tokens, t, 'frightened')).flatMap((s) => (s.token ? [{ ...s, token: s.token }] : []));
     if (sources.length > 0) found.push({ id: t.id, sources });
   }

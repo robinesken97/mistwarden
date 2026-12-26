@@ -238,6 +238,7 @@ import { TrapSenseNotice } from './map/TrapNotices';
 import { tableRulesOf } from '@/utils/rules/tableRules';
 import TokenResizeHandle from './map/TokenResizeHandle';
 import ApplyEffectDialog from './ApplyEffectDialog';
+import LastingChangeDialog from './LastingChangeDialog';
 import StatBlockCards from './map/StatBlockCards';
 import CreatureBar from './map/creature/CreatureBar';
 import { tokenPressOpens } from './map/tokenPress';
@@ -264,6 +265,7 @@ import { openRect } from './map/mapCover';
 import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN, TABLE_CARD } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
 import { TITLE_FACE } from '@/components/ui/PanelHeader';
+import { playsSheet, useStandIns } from '@/utils/standIns';
 
 /**
  * The time, for the move throttle and the arrow keys' pace, which run in
@@ -612,6 +614,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [tokenMenuTall, setTokenMenuTall] = useState(false);
   /** The token whose Apply effect the menu opened. */
   const [applyingFrom, setApplyingFrom] = useState<string | null>(null);
+  const [lastingFor, setLastingFor] = useState<string | null>(null);
   /**
    * Close the token menu. Focus that was in it goes back to the map, so the
    * keys keep working after a choice from the menu; focus a click has taken
@@ -771,7 +774,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   );
 
   // Tokens this viewer controls, by the server's definition (utils/tokenOwnership.ts).
-  const isOwnToken = useCallback((t: Token): boolean => controlsToken(t, user?.id, userRole), [user?.id, userRole]);
+  // `standIns`: made anew where the viewer begins or ends to stand in for a player, so everything below follows.
+  const standIns = useStandIns((s) => s.held);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- controlsToken reads them
+  const isOwnToken = useCallback((t: Token): boolean => controlsToken(t, user?.id, userRole), [user?.id, userRole, standIns]);
 
   // Whether manual fog applies on this map. Absent on an older payload means
   // on, matching the column default. When fog is on and the player's revealed
@@ -899,7 +905,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const cells = new Set<number>();
     if (!currentMap || !viewerRevealed) return cells;
     for (const t of tokens) {
-      const theirs = viewerOwn(t) || (!previewing && !!t.characterId && campaign?.characters?.some((c) => c.id === t.characterId && c.userId === user?.id));
+      const theirs = viewerOwn(t) || (!previewing && !!t.characterId && campaign?.characters?.some((c) => c.id === t.characterId && playsSheet(user?.id, c)));
       const cell = theirs ? tokenFogCell(t, gridFrame(currentMap)) : null;
       if (cell !== null) cells.add(cell);
     }
@@ -1402,8 +1408,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Player's own token on the current map — used as ruler origin for non-GM users
   const myToken = useMemo(() => {
     if (isGM || !tokens || !user) return null;
-    return tokens.find((t) => controlsToken(t, user.id, userRole)) ?? null;
-  }, [tokens, user, isGM, userRole]);
+    return tokens.find(isOwnToken) ?? null;
+  }, [tokens, user, isGM, isOwnToken]);
 
   // Where a filling fit centres for a player: the own token selected, else
   // their first; none, or the GM, and the map's middle.
@@ -2939,7 +2945,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             lastExploredReportRef.current = now;
             lastExploredSourceRef.current = { composite: lightingCompositeRef.current, explored: exploredCells };
             const seen = exploredCellsFromCoverage(lightCoverageOffscreenRef.current, currentMap.width, currentMap.height, exploredScratchRef, undefined, fogOrigin(gridFrame(currentMap)), currentMap.gridSize);
-            const fresh = seen ? diffNew(exploredCells, seen) : [];
+            // Explored ground is its person's: what they see only through a character they stand in for is not theirs to
+            // keep. shortcut: by the middle of each square, where the coverage counts a quarter of it, so a square seen
+            // at its rim by both is left out, until a report is worked out per token.
+            const own = (t: Token) => viewerOwn(t) && t.controlledBy === exploringAs;
+            const ownSight = tokens.some((t) => viewerOwn(t) && !own(t)) ? ruleFor(sightTokens(tokens, own), viewport).canSee : null;
+            const { originX, originY } = fogOrigin(gridFrame(currentMap));
+            const fresh = (seen ? diffNew(exploredCells, seen) : []).filter((cell) => !ownSight
+              || ownSight(originX + ((cell % currentMap.width) + 0.5) * currentMap.gridSize, originY + (Math.floor(cell / currentMap.width) + 0.5) * currentMap.gridSize));
             if (fresh.length > 0) {
               addExplored(fresh);
               // In parts the server takes: one sight over a large open map sees
@@ -5059,6 +5072,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     push: (token) => setPushTokenId(token.id),
     ...(!previewing && { senseTraps: (token: Token) => setSensing((was) => ({ token, asked: (was?.asked ?? 0) + 1 })) }),
     applyEffect: (token) => setApplyingFrom(token.id),
+    ...(playedGameSystem(campaign?.gameSystem) === 'FIFTH_EDITION' && { lastingChange: (token: Token) => setLastingFor(token.id) }),
     // Its rolls go out under this token's name, from this map: the GM's alone while the map is being prepared (SheetHost).
     viewSheet: (token) => {
       if (token.characterId) openSheet({ characterId: token.characterId, tokenId: token.id, mapId: currentMap?.id });
@@ -7026,6 +7040,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {doorNotices.cards}
 
       {/* Apply effect, from the token menu (the GM's), as from the token card. It goes with the token. */}
+      {isGM && lastingFor && (() => {
+        const token = tokens.find((t) => t.id === lastingFor);
+        return token?.characterId ? <LastingChangeDialog characterId={token.characterId} name={tokenDisplayName(token)} onClose={() => setLastingFor(null)} /> : null;
+      })()}
       {isGM && applyingFrom && (() => {
         const token = tokens.find((t) => t.id === applyingFrom);
         return token ? <ApplyEffectDialog source={token} onClose={() => setApplyingFrom(null)} /> : null;

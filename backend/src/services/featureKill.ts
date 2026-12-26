@@ -32,6 +32,7 @@ import { sheetReadRule, tokenNamesSentTo } from './sheetHp';
 import { seenBy, nameKept } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { tableRulesOf } from '../utils/rules/tableRules';
+import { playsSheet } from '../utils/standIns';
 
 /** The creature that dropped: its token or character, its name as the table sees it, and whether it was hostile. */
 export interface KilledCreature { tokenId?: string; characterId?: string; name: string; hostile: boolean }
@@ -49,7 +50,7 @@ export const droppedToZero = (before: number | null | undefined, after: number):
 export async function mayNameAttacker(campaignId: string, member: { userId?: string; role?: string }, attackerCharacterId: string): Promise<boolean> {
   if (member.role === 'SPECTATOR') return false;
   const found = await prisma.character.findFirst({ where: { id: attackerCharacterId, campaignId }, select: { userId: true } });
-  return !!found && (member.role === 'GM' || found.userId === member.userId);
+  return !!found && (member.role === 'GM' || playsSheet(member.userId, { id: attackerCharacterId, userId: found.userId }));
 }
 
 /** `attacker` reduced `target` to 0 hit points: the table is told and the attacker's kill hooks act. */
@@ -64,7 +65,7 @@ export async function onReducedToZero(io: Server, campaignId: string, attackerCh
     const sockets = stillInCampaign(await campaignSockets(io, campaignId), campaignId);
     const told = sockets.filter((s) => {
       const { role, userId } = s as unknown as AuthenticatedFields;
-      return role === 'GM' || (role !== 'SPECTATOR' && userId === attacker.userId);
+      return role === 'GM' || (role !== 'SPECTATOR' && playsSheet(userId, attacker));
     });
     // A sheet that dropped is down on the map only for who may read its hit points (a bound token keeps none of its
     // own): the attacker's owner is told the kill only then (services/sheetHp.ts). A token's own drop shows as `down`

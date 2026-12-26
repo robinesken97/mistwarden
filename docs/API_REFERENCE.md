@@ -746,6 +746,19 @@ the GM removed them a moment before; `401` when not signed in. The role is read
 in the same transaction as the change, so a hand-over of the seat to the caller
 at the same moment is refused as for any GM.
 
+### `PUT /api/campaigns/:campaignId/characters/:characterId/stand-in`
+
+Name the player who plays a character while its owner is away. **Requires GM role.** Body: `{ userId, until }`, `until`
+`session` (the open one; refused without one) or `manual` (until taken back).
+
+**Response `200`:** `{ standIn: { userId, until } }`. The campaign is sent `roster.updated` (`character.standIn`), and each
+of `characters` in `GET /api/campaigns/:id` carries its `standIn` or null. `400` for anyone but another player of the
+campaign, and for a character that is not a player's; `404` for a character that is not in the campaign.
+
+### `DELETE /api/campaigns/:campaignId/characters/:characterId/stand-in`
+
+End it. **Requires GM role.** **Response `200`:** `{ standIn: null }`.
+
 ### `DELETE /api/campaigns/:campaignId/messages/join-leave`
 
 Remove the legacy "X has joined / has left the campaign" system messages from a campaign's chat. **Requires GM role.**

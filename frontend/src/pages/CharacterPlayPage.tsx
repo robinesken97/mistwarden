@@ -43,12 +43,15 @@ import { useSheetRollTerms } from '@/components/sheet/useSheetRollTerms';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { PlayLog } from '@/components/character/play/PlayLog';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { useStandIns } from '@/utils/standIns';
 
 export default function CharacterPlayPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const [loaded, setLoaded] = useState<{ character: Character; campaign: Campaign | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Read anew where the viewer begins or ends to stand in for its owner: what they may see and do is another.
+  const standInChanges = useStandIns((s) => s.changes);
 
   useEffect(() => {
     if (!id) return;
@@ -64,7 +67,7 @@ export default function CharacterPlayPage() {
       if (!cancelled) setLoaded({ character, campaign });
     })().catch((err: unknown) => { if (!cancelled) setError(errorMessage(err) || 'Failed to load character.'); });
     return () => { cancelled = true; };
-  }, [id, user?.id]);
+  }, [id, user?.id, standInChanges]);
 
   if (error) return <Notice>{error}</Notice>;
   if (!loaded || !user) {

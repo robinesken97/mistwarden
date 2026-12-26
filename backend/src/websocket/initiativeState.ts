@@ -19,6 +19,7 @@ import logger from '../utils/logger';
 import type { MoveMode } from '../utils/movementCost';
 import type { BonusEvent, BonusUnlock, WeaponMatch } from '../utils/rules/effects/bonusAttacks';
 import { openBonuses } from '../services/turnCosts';
+import { playsToken } from '../utils/standIns';
 
 export interface CombatantEntry {
   tokenId: string;
@@ -858,7 +859,7 @@ export function projectCombatState(
       type: token.type ?? 'npc',
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
-      economy: isGM || (!!viewerId && token.controlledBy === viewerId)
+      economy: isGM || playsToken(viewerId, token)
         ? { ...told(), ...budgets?.get(entry.tokenId) }
         : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.

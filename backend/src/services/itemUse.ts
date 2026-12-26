@@ -70,6 +70,7 @@ import {
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
+import { playedBy } from '../utils/standIns';
 
 export type Outcome<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 const lower = (name: string) => name.trim().toLowerCase();
@@ -153,7 +154,7 @@ export async function controlsCharacter(actor: ItemActor, characterId: string): 
   const campaign = await prisma.campaign.findUnique({ where: { id: actor.campaignId }, select: { currentMap: { select: { id: true, tokens: true } } } });
   const map = campaign?.currentMap;
   for (const t of map ? readTokens(map.tokens) : []) {
-    if (t.characterId === characterId && canControlToken(actor.role, t.controlledBy, actor.userId) && (await rolledToken(actor, t.id, map!.id))) return true;
+    if (t.characterId === characterId && canControlToken(actor.role, t, actor.userId) && (await rolledToken(actor, t.id, map!.id))) return true;
   }
   return false;
 }
@@ -161,7 +162,8 @@ export async function controlsCharacter(actor: ItemActor, characterId: string): 
 /** The piece suggested for an attack by who only controls the character: offered to its player and the GMs, as `ammo.offer`. */
 export async function offerShot(io: Server, campaignId: string, offer: AmmoOffer): Promise<void> {
   const character = await prisma.character.findUnique({ where: { id: offer.characterId }, select: { userId: true } });
-  await emitToTokenPeople(io, campaignId, [character?.userId], 'ammo.offer', offer);
+  const holder = character && { controlledBy: character.userId, characterId: offer.characterId };
+  await emitToTokenPeople(io, campaignId, [holder], 'ammo.offer', offer);
 }
 
 /**
@@ -478,7 +480,7 @@ async function drinkAntitoxin(io: Server, actor: ItemActor, character: Character
   if (!before.ok) return before;
   const told = { item: 'antitoxin' as const, spent: false, left: before.left };
   // A player's own characters drink; another's drinks its own. So nothing is told of a creature the vial does nothing for.
-  if (!gm && !('characterId' in target && (await prisma.character.count({ where: { id: target.characterId, userId: actor.userId } })))) return refuse('Only your own character can drink it');
+  if (!gm && !('characterId' in target && (await prisma.character.count({ where: { id: target.characterId, ...playedBy(actor.userId) } })))) return refuse('Only your own character can drink it');
   const token = 'tokenId' in target ? await campaignToken(actor.campaignId, target.tokenId) : undefined;
   const type = token && creatureTypeOf(token);
   if (type && (ANTITOXIN.noBenefit as readonly string[]).includes(type)) return { ok: true, ...told, done: false, warning: `Antitoxin does nothing for ${type === 'undead' ? 'an undead' : 'a construct'}: nothing was changed` };

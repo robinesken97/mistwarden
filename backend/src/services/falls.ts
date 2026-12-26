@@ -20,10 +20,14 @@ import { tokenDisplayName } from '../utils/tokenDisplayName';
 import type { CreatureSpeeds, Flight } from './creatureSpeeds';
 
 /** A line to the campaign's GMs alone, as a turn hook's notice reaches them. Best-effort. */
-export async function tellGms(campaignId: string, effect: string, text: string, tokenId?: string): Promise<void> {
-  await bestEffort('effect.hook', async () => {
+export const tellGms = (campaignId: string, effect: string, text: string, tokenId?: string): Promise<void> =>
+  toGms(campaignId, 'effect.hook', (s) => s.emit('effect.hook', { effect, text, ...(tokenId && { tokenId }) }));
+
+/** `send` for each of the DMs' sockets and no other; `what` names it where it fails. */
+export async function toGms(campaignId: string, what: string, send: (socket: Awaited<ReturnType<typeof campaignSockets>>[number]) => void): Promise<void> {
+  await bestEffort(what, async () => {
     for (const s of stillInCampaign(await campaignSockets(getSocketInstance(), campaignId), campaignId)) {
-      if ((s as unknown as AuthenticatedFields).role === 'GM') s.emit('effect.hook', { effect, text, ...(tokenId && { tokenId }) });
+      if ((s as unknown as AuthenticatedFields).role === 'GM') send(s);
     }
   });
 }

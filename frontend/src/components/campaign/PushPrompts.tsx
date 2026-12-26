@@ -27,6 +27,7 @@ import { Who, What } from '@/components/ui/FeedLine';
 import { Hint } from '@/components/ui/Block';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import RuleText from '@/components/ui/RuleText';
+import { playsToken } from '@/utils/standIns';
 
 /** The spells whose event grants a push, by lower-case name, as the server's PUSH_RULES (backend services/pushGrants.ts). */
 export const PUSH_SPELLS: Readonly<Record<string, { source: string; feet: number; direction: 'away' | 'toward'; on: 'fail' | 'hit' }>> = {
@@ -50,7 +51,7 @@ export interface PushCandidate extends PushGrant {
  */
 export function pushCandidates(
   events: readonly CombatEventSent[],
-  tokens: Readonly<Record<string, Pick<Token, 'id' | 'controlledBy'>>>,
+  tokens: Readonly<Record<string, Pick<Token, 'id' | 'controlledBy' | 'characterId'>>>,
   viewer: { userId: string; isGm: boolean; fight: FightOrder | null },
 ): PushCandidate[] {
   const out: PushCandidate[] = [];
@@ -62,7 +63,7 @@ export function pushCandidates(
     if (event.reactions?.some((r) => r.cancels)) continue;
     const actor = event.actor && 'tokenId' in event.actor ? event.actor : null;
     const caster = actor ? tokens[actor.tokenId] : undefined;
-    if (!actor || !caster || !(viewer.isGm || caster.controlledBy === viewer.userId)) continue;
+    if (!actor || !caster || !(viewer.isGm || playsToken(viewer.userId, caster))) continue;
     const turnTokenId = event.turn && 'tokenId' in event.turn ? event.turn.tokenId : null;
     if (viewer.fight && event.round !== null && casterTurnBegan({ round: event.round, turnTokenId }, actor.tokenId, viewer.fight)) continue;
     for (const target of event.targets) {

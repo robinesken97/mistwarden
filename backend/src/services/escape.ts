@@ -131,7 +131,7 @@ async function tryEscape(io: Server, actor: EconomyActor, data: EffectEscape): P
   const placed = await placedTokens(campaignId);
   const own = placed.find((p) => p.token.id === data.tokenId);
   if (!own || !holds(row, own.token)) return refuse(NOT_FOUND);
-  if (!canControlToken(actor.role, own.token.controlledBy, actor.userId) || (!gm && !(await memberSent(campaignId, actor, own.token.id)))) return refuse(NOT_FOUND);
+  if (!canControlToken(actor.role, own.token, actor.userId) || (!gm && !(await memberSent(campaignId, actor, own.token.id)))) return refuse(NOT_FOUND);
   const contest = isContestGrapple(effect);
   if (!effect.escape && !contest) return refuse('Nothing says how to get free of that');
 

@@ -589,7 +589,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
           )}
 
         {!viewedMap && <p className="mb-u8 text-sm text-warning-ink">No map is currently loaded — load a map first.</p>}
-        <p className="text-sm leading-5 text-ink-muted">The token is placed in the middle of the map. Drag it into position afterwards.</p>
+        <p className="text-sm leading-5 text-ink-muted [text-box:trim-end_cap_alphabetic]">The token is placed in the middle of the map. Drag it into position afterwards.</p>
       </RowGroup>
     </Modal>
   );

@@ -988,6 +988,9 @@ export interface SessionState {
 // Character
 // ============================================
 
+/** Who plays a character while its owner is away, and until when (backend services/standIn.ts standInView). */
+export interface StandInView { userId: string; until: 'session' | 'manual' }
+
 export interface Character {
   id: string;
   userId: string;
@@ -998,6 +1001,8 @@ export interface Character {
   tokenImageUrl: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The member who stands in for the owner: in a campaign's payload alone. */
+  standIn?: StandInView | null;
   /** Whether its sheet is an NPC's: in the DM's campaign payload alone. */
   npc?: boolean;
   /**

@@ -90,6 +90,7 @@ import { sheetAtZero } from './bindingConditions';
 import { economyOf, getState } from '../websocket/initiativeState';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import type { Token } from '../websocket/shared';
+import { tokenPlayers } from '../utils/standIns';
 
 /** A reaction card, as `reaction.offer` sends it. */
 export interface ReactionOffer {
@@ -129,7 +130,9 @@ export interface ReactionResolved { id: string; choice: 'use' | 'skip'; by: 'pla
 export type OfferWords = Pick<ReactionOffer, 'triggerTokenId' | 'triggerName' | 'text'>;
 
 /** `turnId`: an event card's, the turn its window opened in (initiativeState.ts `turnId`): that turn does not pass while it is open (cardsOfTurn). */
-interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; from?: Stood }
+/** The creature the card is for, as far as who plays it goes; null: the DM's alone. */
+type OfferHolder = Pick<Token, 'controlledBy' | 'characterId' | 'summon'>;
+interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; holder: OfferHolder | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number; free?: true; attack?: true; from?: Stood }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
 export interface CardMoment { turnId?: string; turnsBegun: number; /** The card costs no reaction. */ free?: true; /** One of its options is an attack in answer: it stays worth taking whatever another card decided. */ attack?: true }
@@ -165,11 +168,11 @@ function drop(held: HeldOffer): void {
 const cardFor = ({ offer, forGm }: HeldOffer, role: string | undefined): ReactionOffer => (role === 'GM' && forGm ? { ...offer, ...forGm } : offer);
 
 /** Offer a reaction card, unless the same one is open already (a drag that crosses back and forth). */
-export async function offerReaction(io: Server, campaignId: string, controlledBy: string | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose, at?: CardMoment | { from: Stood }, forGm?: OfferWords): Promise<ReactionOffer | null> {
+export async function offerReaction(io: Server, campaignId: string, holder: OfferHolder | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose, at?: CardMoment | { from: Stood }, forGm?: OfferWords): Promise<ReactionOffer | null> {
   const same = campaignOffers(campaignId).some((h) => h.offer.kind === offer.kind && h.offer.reactorTokenId === offer.reactorTokenId && h.offer.triggerTokenId === offer.triggerTokenId && h.offer.eventId === offer.eventId);
   if (same) return null;
   const full: ReactionOffer = { ...offer, id: randomUUID(), expiresAt: timeoutMs === null ? null : Date.now() + timeoutMs };
-  const held: HeldOffer = { offer: full, campaignId, controlledBy, timer: null, ...(close && { close }), ...at, ...(forGm && { forGm }) };
+  const held: HeldOffer = { offer: full, campaignId, holder, timer: null, ...(close && { close }), ...at, ...(forGm && { forGm }) };
   if (timeoutMs !== null) {
     held.timer = setTimeout(() => {
       void finish(io, held, 'skip', 'timeout').catch((err) => logger.warn('reaction timeout failed', { err }));
@@ -177,7 +180,7 @@ export async function offerReaction(io: Server, campaignId: string, controlledBy
     held.timer.unref();
   }
   offers.set(full.id, held);
-  await emitToTokenPeople(io, campaignId, [controlledBy], 'reaction.offer', (role: string | undefined) => cardFor(held, role));
+  await emitToTokenPeople(io, campaignId, [holder], 'reaction.offer', (role: string | undefined) => cardFor(held, role));
   return full;
 }
 
@@ -246,7 +249,7 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
   }
   drop(held);
   const resolved: ReactionResolved = { id: held.offer.id, choice, by };
-  await emitToTokenPeople(io, held.campaignId, [held.controlledBy], 'reaction.resolved', resolved);
+  await emitToTokenPeople(io, held.campaignId, [held.holder], 'reaction.resolved', resolved);
   return { ok: true };
 }
 
@@ -254,7 +257,7 @@ async function finish(io: Server, held: HeldOffer, choice: 'use' | 'skip', by: R
 export async function resolveReaction(io: Server, actor: EconomyActor, id: string, choice: 'use' | 'skip', answer: ReactionAnswer = {}): Promise<Outcome> {
   const held = offers.get(id);
   if (!held || held.campaignId !== actor.campaignId || !campaignOffers(actor.campaignId).includes(held)) return { ok: false, error: 'That reaction is over' };
-  if (!canControlToken(actor.role, held.controlledBy, actor.userId)) return { ok: false, error: 'Only the creature\'s player or the DM can answer this' };
+  if (!canControlToken(actor.role, held.holder, actor.userId)) return { ok: false, error: 'Only the creature\'s player or the DM can answer this' };
   return finish(io, held, choice, actor.role === 'GM' ? 'dm' : 'player', answer, actor);
 }
 
@@ -305,7 +308,7 @@ export async function endOffer(io: Server, id: string, choice: 'use' | 'skip', b
   if (!held) return false;
   drop(held);
   const resolved: ReactionResolved = { id, choice, by };
-  await emitToTokenPeople(io, held.campaignId, [held.controlledBy], 'reaction.resolved', resolved);
+  await emitToTokenPeople(io, held.campaignId, [held.holder], 'reaction.resolved', resolved);
   return true;
 }
 
@@ -328,7 +331,7 @@ export async function fireReady(io: Server, actor: EconomyActor, tokenId: string
   if (surprised) return { ok: false, error: surprised };
   const barred = (await reactionsBarred(actor.campaignId, [token])).get(token.id);
   if (barred) return { ok: false, error: barred };
-  const offer = await offerReaction(io, actor.campaignId, token.controlledBy ?? null, {
+  const offer = await offerReaction(io, actor.campaignId, token, {
     kind: 'ready', reactorTokenId: tokenId, mapId: entry.mapId, reactorName: tokenPublicName(token),
     triggerTokenId: null, triggerName: null, text: economy.readied.spell ? `${economy.readied.trigger} (${economy.readied.spell.name})` : economy.readied.trigger, mode: 'auto',
   }, reactionTimeoutMs(automation));
@@ -337,7 +340,7 @@ export async function fireReady(io: Server, actor: EconomyActor, tokenId: string
 
 /** What a member is still waiting on after a reload: their open cards and contests. */
 export function openFor(campaignId: string, role: string | undefined, userId: string | undefined): { offers: ReactionOffer[]; contests: ReturnType<typeof openContests> } {
-  const mine = campaignOffers(campaignId).filter((h) => canControlToken(role, h.controlledBy, userId)).map((h) => cardFor(h, role));
+  const mine = campaignOffers(campaignId).filter((h) => canControlToken(role, h.holder, userId)).map((h) => cardFor(h, role));
   return { offers: mine, contests: openContests(campaignId, role, userId) };
 }
 
@@ -428,7 +431,7 @@ export async function whoNotices(campaignId: string, mapId: string, reactors: re
     const sheet = await tokenSheet(campaignId, t);
     return { ...t, conditions: [...(t.conditions ?? []), ...(t.hiddenConditions ?? []), ...(sheet ? sheetConditions('FIFTH_EDITION', sheet) : [])] };
   };
-  const controllers = reactors.flatMap((r) => (r.controlledBy ? [r.controlledBy] : []));
+  const controllers = reactors.flatMap(tokenPlayers);
   const [target, inSight, players] = await Promise.all([
     inState(seen), whoSees(campaignId, mapId, map.tokens, reactors, seen),
     prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER', userId: { in: controllers } }, select: { userId: true } }),
@@ -436,8 +439,7 @@ export async function whoNotices(campaignId: string, mapId: string, reactors: re
   const drawn = await seenBy(campaignId, players.map(({ userId }) => ({ userId, role: 'PLAYER' })));
   const noticing = await Promise.all(reactors.map(async (r) => {
     if ((r.layer ?? 'token') !== (seen.layer ?? 'token')) return false;
-    const player = r.controlledBy ? drawn.get(r.controlledBy) : undefined;
-    if (player && !player.tokenIds.has(seen.id)) return false;
+    if (tokenPlayers(r).some((userId) => drawn.get(userId)?.tokenIds.has(seen.id) === false)) return false;
     return noticesMover(await inState(r), target, map, (await reactorBody(campaignId, r)).senses, !inSight || inSight.has(r.id));
   }));
   return new Set(reactors.filter((_, i) => noticing[i]).map((r) => r.id));
@@ -590,7 +592,7 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const cover = await fogCoverOf(event.campaignId, fog);
   const [was, is] = (await Promise.all([asHidden(event.campaignId, fog, [stood]), asHidden(event.campaignId, fog, [mover])])).map(([t]) => t.visible !== false);
   const players = new Set((await prisma.campaignMembership.findMany({ where: { campaignId: event.campaignId, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId));
-  const shown = near.filter((r) => was && !(r.controlledBy && players.has(r.controlledBy) && cover.covers(stood, r.controlledBy, r.controlledBy)));
+  const shown = near.filter((r) => was && !tokenPlayers(r).some((userId) => players.has(userId) && cover.covers(stood, userId, userId)));
   const left = reachesLeft(mover, from, shown, map, bodies, seeing, sides).map((foe) => ({ foe, weapons: null as string[] | null }));
   const entered = !is ? [] : await reachesEntered(event, mover, { ...stood, elevation: from.elevation ?? mover.elevation }, reactors.filter((r) => !left.some((l) => l.foe.id === r.id)), map, rulesOf, sides);
   let foes = [...left, ...entered].filter(({ foe }) => !disengaged || does(foe.id, 'ignoreDisengage'));
@@ -601,7 +603,7 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   for (const { foe, weapons } of foes.filter((f) => !barred.has(f.foe.id))) {
     const attack = weapons ? `Attack with ${weapons.join(' or ')}` : 'Attack';
     const options = does(foe.id, 'spell') ? [{ key: ATTACK_OPTION, name: attack }, { key: SPELL_OPTION, name: 'Cast a spell of 1 action at it alone' }] : weapons && [{ key: ATTACK_OPTION, name: attack }];
-    const offer = await offerReaction(io, event.campaignId, foe.controlledBy ?? null, {
+    const offer = await offerReaction(io, event.campaignId, foe, {
       kind: 'opportunityAttack', reactorTokenId: foe.id, mapId: event.mapId, reactorName: tokenPublicName(foe),
       triggerTokenId: mover.id, triggerName: tokenPublicName(mover), text: `${tokenPublicName(mover)} ${weapons ? 'enters' : 'leaves'} your reach.`, mode, ...(options && { options }),
     }, reactionTimeoutMs(automation), undefined, weapons ? undefined : { from: { x: from.x, y: from.y, ...(from.elevation !== undefined && { elevation: from.elevation }) } });

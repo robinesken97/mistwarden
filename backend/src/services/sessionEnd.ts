@@ -8,6 +8,7 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { toJson } from '../utils/prisma-json';
 import { broadcastToCampaign, sendSystemMessage } from '../websocket/utils';
+import { syncStandIns } from './standIn';
 import { captureGameState, openSession, withSessionsHeld } from './sessionState';
 
 /** Write the end of a session. The caller holds the campaign (withSessionsHeld). */
@@ -30,6 +31,7 @@ export async function announceSessionEnded(
   stateSaved: boolean,
 ): Promise<void> {
   const ids = { sessionId: session.id, sessionNumber: session.sessionNumber };
+  await syncStandIns(campaignId);
   await sendSystemMessage(campaignId, text, { ...ids, action: 'session.ended', stateSaved });
   // So all connected clients update campaign status to INACTIVE.
   broadcastToCampaign(campaignId, 'session.ended', ids);

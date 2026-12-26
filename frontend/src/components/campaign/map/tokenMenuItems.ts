@@ -12,7 +12,7 @@
 // (utils/tokenCharacter, MapCanvas's move rule) and handed in.
 // ============================================
 
-import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, Heart, HeartCrack, HeartPlus, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Sun, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Waves, Wind, Zap } from 'lucide-react';
+import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, Heart, HeartCrack, HeartPlus, Infinity as LastingIcon, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Sun, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Waves, Wind, Zap } from 'lucide-react';
 import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
 import { submenuRows, type MenuAction, type MenuItem, type SubmenuChoice } from '@/components/ui/menu';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
@@ -28,6 +28,8 @@ export interface TokenMenuActions {
   statBlock?: (token: Token) => void;
   /** Opens Apply effect with the token as the source (ApplyEffectDialog.tsx). */
   applyEffect?: (token: Token) => void;
+  /** The DM's lasting change on this token's character. */
+  lastingChange?: (token: Token) => void;
   /** Rolls from the token's character's sheet. */
   rollCharacter: (token: Token) => void;
   /** Temporary hit points, for its character or for the creature itself. */
@@ -193,6 +195,10 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   if (isGM && act.applyEffect) {
     const applyEffect = act.applyEffect;
     play.push(command('apply-effect', 'Apply effect', Sparkles, () => applyEffect(token)));
+  }
+  if (isGM && token.characterId && ctx.mayViewSheet && act.lastingChange) {
+    const lastingChange = act.lastingChange;
+    play.push(command('lasting-change', 'Lasting change', LastingIcon, () => lastingChange(token)));
   }
   if (isGM && ctx.mayPlaceCreatures && act.placeCreatures) {
     const placeCreatures = act.placeCreatures;

@@ -122,8 +122,8 @@ const DIM = 'opacity-[.42]';
 const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
 
 /** One die and its dice, in a line of two or three. Without a handler (view only) the die is a muted drawing, no button. */
-function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, dim, disabled, first, lit, still }: {
-  expression: string; groups: DiceGroup[]; /** A named line's name, a critical hit's word. */ caption?: string; onRoll?: () => void; attrs?: object; label: string; symbol?: ReactNode; dim: boolean; disabled: boolean; first?: boolean; /** On the opened attack's lighter surface. */ lit: boolean; still?: boolean | undefined;
+function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, dim, disabled, first, still }: {
+  expression: string; groups: DiceGroup[]; /** A named line's name, a critical hit's word. */ caption?: string; onRoll?: () => void; attrs?: object; label: string; symbol?: ReactNode; dim: boolean; disabled: boolean; first?: boolean; still?: boolean | undefined;
 }) {
   const face = dieForExpression(expression);
   // View only, the line is as high as its drawing: a tile's height would add air no viewer sees a reason for.
@@ -131,9 +131,9 @@ function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, 
     // 12 after the die as the sketch has it, 8 only for a roll beside the one to hit: stacked, all words start on the title's line.
     <div data-roll-line="" className={cn('flex min-w-0 items-center', (onRoll || disabled || still) && 'min-h-10', first ? 'gap-3' : 'gap-2 [[data-stacked]_&]:gap-3')}>
       {onRoll || disabled ? (
-        <DieButton expression={expression} symbol={symbol} aria-label={`Roll ${label}`} {...attrs} disabled={disabled} onClick={onRoll} className={cn(DIE, lit && 'bg-hover!', dim && DIM)} />
+        <DieButton expression={expression} symbol={symbol} aria-label={`Roll ${label}`} {...attrs} disabled={disabled} onClick={onRoll} className={cn(DIE, dim && DIM)} />
       ) : still ? (
-        <span role="img" aria-label={label} className={cn(STILL, lit && 'bg-hover', dim && DIM)}>
+        <span role="img" aria-label={label} className={cn(STILL, dim && DIM)}>
           {face === null ? symbol : <DieIcon face={face} size={28} className="text-ink!" />}
         </span>
       ) : (
@@ -393,7 +393,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     ...toHitDice.filter((d) => !d.dice.startsWith('-')).map((d) => ({ expression: d.dice, symbol: <span className="text-brand-ink"><SpellMark name={d.label} sheet={sheet} /></span> })),
   ];
   const toHitBlock = (
-    <RollBlock key="hit" first still={p.realDice} lit={open || aiming} expression={expression} groups={toHitGroups} label={`${named}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
+    <RollBlock key="hit" first still={p.realDice} expression={expression} groups={toHitGroups} label={`${named}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
       onRoll={onRollAttack ? () => (aim ? startAim(rollToHit) : rollToHit()) : undefined}
       // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
       attrs={onRollAttack ? { ...rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, p.hints?.length ? { terms: [], notes: [], hints: p.hints } : undefined) } : undefined} />
@@ -417,7 +417,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     const word = `${crit ? `${CRIT_WORD} ` : ''}${line.label ?? 'damage'} ${rolled.expression}`;
     const type = readDamageType(rolled.damageParts[0]?.type ?? undefined);
     return (
-      <RollBlock key={key} still={p.realDice} lit={open} expression={rolled.expression} groups={groups} caption={caption} label={`${named}: ${word}`} dim={dim} disabled={locked}
+      <RollBlock key={key} still={p.realDice} expression={rolled.expression} groups={groups} caption={caption} label={`${named}: ${word}`} dim={dim} disabled={locked}
         symbol={type && <DamageTypeIcon type={type} size={18} />}
         onRoll={onRollDamage ? () => void rollDamage(line) : undefined}
         attrs={{ title: `Click to roll ${line.label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }} />

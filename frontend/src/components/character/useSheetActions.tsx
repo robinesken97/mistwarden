@@ -89,6 +89,7 @@ import { useItemActions, type TellItemCast } from './useItemActions';
 import { playedGameSystem } from '@/constants/game-systems';
 import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { tellCast, type ToldCast } from '@/components/sheet/target/tell';
+import { standsInFor } from '@/utils/standIns';
 
 /** Metamagic on a roll or a save, which a cast that is only told has none of: the server refuses it there. */
 const ROLLED_OPTIONS: ReadonlySet<string> = new Set(['Careful Spell', 'Empowered Spell', 'Heightened Spell']);
@@ -670,10 +671,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   /** A cast from an item (useItemActions.tsx), told the same way: what the item spends is its `run`. */
-  const tellItemCast: TellItemCast = ({ item, spell, castFrom, run }) => {
+  const tellItemCast: TellItemCast = ({ item, spell, castFrom, run, dropped }) => {
     const table = toldFor(spell.name);
     return table && tellCast({
-      ...table, source: { key: `item:${item}:${spell.name}`, name: spell.name, symbol: <CastSymbol name={spell.name} className="size-5" />, sheet: character.id },
+      ...table, dropped, source: { key: `item:${item}:${spell.name}`, name: spell.name, symbol: <CastSymbol name={spell.name} className="size-5" />, sheet: character.id },
       spell: { name: spell.name, level: spell.level || null }, said: { from: item }, turn: { castFrom },
       cast: { spell: () => ({ name: spell.name, spellLevel: spell.level, slotLevel: spell.level || null, ritual: false, spend: false }), run },
     });
@@ -926,6 +927,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     } : deathSaves.pending ? { due: false, pending: deathSaves.pending, dismiss: deathSaves.dismiss } : undefined,
   } : undefined;
 
+  const builds = canEdit && !standsInFor(viewerId, character.id);
   const sheetProps: SheetActionProps = {
     form: sheetForm.form,
     onRevertForm: sheetForm.revert,
@@ -944,13 +946,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         else if (await move((sheet) => countHitDie(sheet, index), 'The hit die could not be saved.')) await regain(hitDieHealing(sheetNow, Math.max(0, total)));
       }
       : undefined),
-    // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
-    onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,
+    // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign. A stand-in plays the character and builds nothing.
+    onLevelUp: builds && character.campaignId ? () => setShowLevelUp(true) : undefined,
     levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,
     levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
-    onUndoLevelUp: canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
+    onUndoLevelUp: builds ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
-    onChoicesChanged: canEdit ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,
+    onChoicesChanged: builds ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,
     onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRest(kind); } : undefined,
     trackEncumbrance,
     inspirationAsPoints,

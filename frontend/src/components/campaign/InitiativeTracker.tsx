@@ -470,7 +470,7 @@ function CombatantRow({
                 if (e.key === 'Escape') { e.stopPropagation(); refocusValue.current = true; setEditing(false); }
               }}
               aria-label={`Initiative for ${name}`}
-              className="input-field-number h-10 w-11 rounded-lg border-2 border-brand bg-well p-0 text-center text-xl font-bold text-ink focus:outline-hidden"
+              className="input-field-number h-10 w-11 rounded-lg border-2 border-brand p-0 text-center text-xl font-bold text-ink focus:outline-hidden"
             />
           ) : entry.initiative === null && canRoll ? (
             <button

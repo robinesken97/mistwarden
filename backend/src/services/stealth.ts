@@ -63,6 +63,7 @@ import { canControlToken } from './permissions';
 import { typedExpression, typedWords, type Asked } from './typedRolls';
 import { formCreatureOf, formOf, formViewOf } from './transform';
 import { campaignSettings, modeOf, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
+import { playsToken } from '../utils/standIns';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
@@ -266,7 +267,7 @@ export function clearAllStealth(): void {
  * told alone, for whether it was heard is theirs to say. Only the DMs read of it; whoever rolled that total themselves has
  * `stealth.ended { tokenId }`, for the sheet that keeps it. The creature's player has not where the DM rolled it, in secret. No feature of SRD 5.1 lets a creature attack and stay hidden.
  */
-export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'name' | 'visible' | 'controlledBy'>, by: 'attack' | 'spell'): Promise<void> {
+export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'name' | 'visible' | 'controlledBy' | 'characterId' | 'summon'>, by: 'attack' | 'spell'): Promise<void> {
   // Read before it is known whether the creature hides, so that the time the answer takes does not tell.
   const mode = modeOf((await campaignSettings(campaignId)).automation, 'standardActions');
   const kept = totals.get(campaignId);
@@ -281,7 +282,7 @@ export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'n
     for (const s of stillInCampaign(await campaignSockets(getSocketInstance(), campaignId), campaignId)) {
       const { userId, role } = s as unknown as AuthenticatedFields;
       // A player whose token was hidden from them since, or given to another, is told nothing of it.
-      if (userId === roller && (role === 'GM' || (token.controlledBy === userId && token.visible !== false))) s.emit('stealth.ended', { tokenId: token.id });
+      if (userId === roller && (role === 'GM' || (playsToken(userId, token) && token.visible !== false))) s.emit('stealth.ended', { tokenId: token.id });
     }
   });
   void tellGms(campaignId, 'Hiding', `${token.name} ${by === 'attack' ? 'attacked' : 'cast a spell aloud'} and is no longer hiding (Stealth ${total} cleared).${token.visible === false ? ' Its token is still hidden from the players.' : ''}`, token.id);
@@ -310,7 +311,7 @@ async function ownToken(actor: EconomyActor, tokenId: string): Promise<Outcome<{
   const map = await shownMap(actor.campaignId);
   const token = map?.tokens.find((t) => t.id === tokenId);
   if (actor.role === 'GM') return token ? { ok: true, token: await asHiddenOn(actor.campaignId, map!.mapId, token), mapId: map!.mapId } : refuse('That token is not on the map the table is on');
-  if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId) || !(await rolledToken(actor, tokenId, map!.mapId))) return refuse(NOT_YOURS);
+  if (!token || !canControlToken(actor.role, token, actor.userId) || !(await rolledToken(actor, tokenId, map!.mapId))) return refuse(NOT_YOURS);
   return { ok: true, token, mapId: map!.mapId };
 }
 

@@ -35,7 +35,7 @@ vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<
 const heard: Record<string, (data: unknown) => void> = {};
 const listen = (event: string) => (cb: (data: never) => void) => { heard[event] = cb as (data: unknown) => void; };
 const listening = {
-  ...socket, onTokenMoveRefused: listen('refused'), onTokenMoved: listen('moved'), onReactionOffer: listen('offer'), onReactionResolved: listen('resolved'), onContestState: listen('contest'),
+  ...socket, onTokenMoveRefused: listen('refused'), onTokenMoved: listen('moved'), onReactionOffer: listen('offer'), onReactionResolved: listen('resolved'), onContestState: listen('contest'), onLastingOffer: listen('lasting'), onLastingClosed: listen('lastingClosed'),
 };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }), useWebSocket: () => ({ socket: listening, joinedEpoch: 0 }) }));
 

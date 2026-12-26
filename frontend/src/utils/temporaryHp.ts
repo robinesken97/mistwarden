@@ -15,6 +15,7 @@ import { CampaignRole, type GameSystem, type Token, type TokenHp } from '@/types
 import type { CharacterHpInfo } from './characterHp';
 import { grantTemporaryHitPoints } from './rules/hitPoints';
 import { playedGameSystem } from '@/constants/game-systems';
+import { playsSheet } from './standIns';
 
 /** What Temporary HP... grants to: a character's sheet, or a creature's token. */
 export type TemporaryHpTarget =
@@ -41,7 +42,7 @@ export function characterTemporaryHp(
   viewer: Viewer,
 ): TemporaryHpTarget | null {
   if (!hp || !hasTemporaryHp(character.gameSystem)) return null;
-  const mayChange = viewer.role === CampaignRole.GM || (viewer.role === CampaignRole.PLAYER && character.userId === viewer.userId);
+  const mayChange = viewer.role === CampaignRole.GM || (viewer.role === CampaignRole.PLAYER && playsSheet(viewer.userId, character));
   if (!mayChange) return null;
   return { kind: 'character', characterId: character.id, current: hp.temp, system: character.gameSystem };
 }

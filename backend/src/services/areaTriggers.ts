@@ -75,6 +75,7 @@ import { campaignEffectsMode } from './effects';
 import type { AreaActor } from './mapAreas';
 import { dropAreas, resendAreas, type AreaOutcome } from './mapAreas';
 import { isRandomAttack, trapAttacks, type TrapAttackRoll } from './trapAttacks';
+import { playsToken } from '../utils/standIns';
 
 /** The automation tile that decides what Resolve does: "Attack and damage" (mock trig-item legends 12 and 15). */
 const TRIGGER_RULE = 'attackDamage';
@@ -437,7 +438,7 @@ export function openerOf(door: { x1: number; y1: number; x2: number; y2: number 
   const near = (list: Token[]) => list
     .map((t) => ({ t, d: Math.hypot(tokenCentre(t, frame).x - mid.x, tokenCentre(t, frame).y - mid.y) }))
     .sort((a, b) => a.d - b.d)[0]?.t ?? null;
-  return (openerUserId ? near(creatures.filter((t) => t.controlledBy === openerUserId)) : null) ?? near(creatures);
+  return (openerUserId ? near(creatures.filter((t) => playsToken(openerUserId, t))) : null) ?? near(creatures);
 }
 
 /**

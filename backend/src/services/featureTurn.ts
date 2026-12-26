@@ -37,6 +37,7 @@ import { bestFeatureTempHp } from '../utils/rules/effects/featureTempHp';
 import { rollDice } from '../utils/dice-parser';
 import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
+import { playsSheet } from '../utils/standIns';
 
 /** One die, rolled as every other roll on the server is (as effectClock.ts rollOneDie; not imported, which would be a cycle). */
 const rollOneDie = (sides: number): number => rollDice(`1d${sides}`).total;
@@ -58,7 +59,7 @@ export async function say(io: Server, campaignId: string, character: Pick<Charac
   const payload = { effect: feature, text: `${feature}: ${text}`, characterId: character.id, ...more };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
-    if (role === 'GM' || (!gmOnly && role !== 'SPECTATOR' && userId === character.userId)) s.emit('effect.hook', payload);
+    if (role === 'GM' || (!gmOnly && role !== 'SPECTATOR' && playsSheet(userId, character))) s.emit('effect.hook', payload);
   }
 }
 

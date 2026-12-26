@@ -93,6 +93,7 @@ import { typedExpression, typedWords } from './typedRolls';
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { skipCardsOpen, turnPassRefusal } from './combatEvents';
 import { cardsOfTurn } from './reactions';
+import { playsSheet } from '../utils/standIns';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -282,7 +283,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(cover, shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, sheetIdsOf(r));
-    const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => c.userId === r.userId).map((c) => c.id);
+    const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => playsSheet(r.userId, c)).map((c) => c.id);
     send(r, projectCombatState(state, byId(withForms(r, forRole)), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets?.told, own));
   }
   if (!only && !changed?.priming) owedToAll.delete(campaignId);
@@ -603,7 +604,7 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
       hiddenCounts ||= aura.hidden;
     }
     // A player reads what a roll is made of for their own character alone, as effects.ts termsReadBy.
-    if (resolution?.kind === 'roll' && actor.role !== 'GM' && character?.userId !== actor.userId) resolution = { ...resolution, terms: undefined };
+    if (resolution?.kind === 'roll' && actor.role !== 'GM' && !playsSheet(actor.userId, character)) resolution = { ...resolution, terms: undefined };
     resolved.set(token.id, { resolution, hiddenCounts, rerolls });
   }
   return resolved;
@@ -1164,7 +1165,7 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
   if (!isGM) {
     const entry = state.combatants.find((c) => c.tokenId === data.tokenId);
     const token = entry ? (await mapTokens(actor.campaignId, entry.mapId))?.tokens.find((t) => t.id === data.tokenId) : undefined;
-    if (!token || !canControlToken(actor.role, token.controlledBy, actor.userId)) return refuse(403, 'You can only end your own turn');
+    if (!token || !canControlToken(actor.role, token, actor.userId)) return refuse(403, 'You can only end your own turn');
   }
   const open = await cardsRefusal(actor, data.turnId, data.skipCards);
   if (open) return refuse(409, open);
