@@ -1407,7 +1407,7 @@ interface WornArmor {
 }
 
 /** What an inventory row gives as armor, or null for a row without usable `armor` data. */
-function armorOfRow(row: Record<string, unknown>): WornArmor | null {
+export function armorOfRow(row: Record<string, unknown>): WornArmor | null {
   // No armor data: the SRD armor its name gives, a "+N" aside ("+1 Chain Mail"), as characterBuilder and equipProficiency read it.
   const byName = typeof row.name === 'string' ? srdArmorByName(row.name.trim().replace(/^\+[1-3]\s+/, '').replace(/,?\s+\+[1-3]$/, '')) : undefined;
   const armor = recOf(row.armor ?? byName);
@@ -1911,7 +1911,10 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
     terms.push({ label: body.magic ? withoutBonus(body.name) : itemDisplayName(body.name), amount: body.value, kind: 'item', key: 'armor' });
     if (body.magic) terms.push({ label: 'Magic armor', amount: body.magic, kind: 'item', key: 'armor' });
     if (body.kind === 'light') terms.push(abilityTermOf('dexterity', dex));
-    else if (body.kind === 'medium') terms.push({ ...abilityTermOf('dexterity', Math.min(2, dex)), ...(dex > 2 && { label: 'Dexterity (max 2)' }) });
+    else if (body.kind === 'medium') {
+      const cap = mods.reduce((most, { modifier: m }) => (m.kind === 'mediumArmor' ? Math.max(most, m.dexCap ?? 0) : most), 2);
+      terms.push({ ...abilityTermOf('dexterity', Math.min(cap, dex)), ...(dex > cap && { label: `Dexterity (max ${cap})` }) });
+    }
   } else {
     // The highest base wins, the usual one on a tie; a base without `ifHigher` is used whatever the usual one gives.
     const candidates = baseCandidates('ac', mods, data);

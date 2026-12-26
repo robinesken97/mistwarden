@@ -360,6 +360,9 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
   z.object({ kind: z.literal('concentrationHinder') }).strict(),
   z.object({ kind: z.literal('shieldSave') }).strict(),
+  // Medium armor worn better (fifthEditionArmorClassBreakdown, evaluate.ts armorRollModifiers).
+  z.object({ kind: z.literal('mediumArmor'), dexCap: whole(3, 10).optional(), quiet: z.literal(true).optional() }).strict()
+    .refine((m) => m.dexCap !== undefined || m.quiet === true, { path: ['dexCap'], message: 'It says what changes in medium armor' }),
   // A number off a nonmagical weapon's hit (effects/res.ts hitAfterDefenses).
   z.object({ kind: z.literal('weaponHitReduce'), amount: whole(1, 20), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), when: sheetOrStateWhen }).strict(),
   z.object({ kind: z.literal('defensePierce'), damage: z.array(damageType).max(DAMAGE_TYPES.length), pierce: z.enum(DEFENSE_PIERCES), ofPick: z.literal(true).optional(), spell: z.literal(true).optional(), leastDie: whole(2, 12).optional(), when: stateWhen }).strict()

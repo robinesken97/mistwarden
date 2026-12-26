@@ -19,6 +19,7 @@ import { type FeatureCost,
   abilityTermOf,
   abilityModifier,
   armorDrawbacks,
+  armorOfRow,
   exhaustionHitPointMaximum,
   exhaustionLevel,
   fifthEditionWornArmor,
@@ -157,12 +158,13 @@ const STEALTH_DISADVANTAGE: Modifier = { kind: 'roll', on: { kind: 'check', abil
  * Dexterity checks, saves and attacks without proficiency in it, labelled "<armor> (not proficient)", and on Stealth
  * where the armor has it. Counted as the campaign's Conditions on rolls says (rollModes.ts applyRollMode).
  */
-function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName: string): SourcedModifier[] {
+function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName: string, mods: readonly SourcedModifier[]): SourcedModifier[] {
   const { unproficient, stealth } = armorDrawbacks(data, row);
+  const quiet = stealth && armorOfRow(row)?.kind === 'medium' && mods.some(({ modifier: m }) => m.kind === 'mediumArmor' && m.quiet);
   const source: EffectSource = { kind: 'item', name: rowName };
   return [
     ...(unproficient ? UNPROFICIENT_ARMOR.map((modifier) => ({ source: { ...source, name: `${rowName} (not proficient)` }, effectName: rowName, modifier })) : []),
-    ...(stealth ? [{ source, effectName: rowName, modifier: STEALTH_DISADVANTAGE }] : []),
+    ...(stealth && !quiet ? [{ source, effectName: rowName, modifier: STEALTH_DISADVANTAGE }] : []),
   ];
 }
 
@@ -317,7 +319,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     const ownAc = typeof row.acBonus === 'number' && row.acBonus !== 0;
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
-    out.push(...armorRollModifiers(data, row, rowName));
+    out.push(...armorRollModifiers(data, row, rowName, out));
     out.push(...sourced(itemEffects(row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'), ...sourced(imbuedEffects(row)));
   }
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));

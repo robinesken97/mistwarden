@@ -3,7 +3,7 @@
 import { bonusHooks } from '../effects/bonusAttacks';
 import { collectModifiers, sheetTags } from '../effects/evaluate';
 import type { Modifier } from '../effects/model';
-import { fifthEditionShieldBonus } from '../fifthEdition';
+import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus } from '../fifthEdition';
 import { defensesAgainst, hitAfterDefenses, leastDamageDie } from '../effects/res';
 import { rollDice } from '../../dice-parser';
 
@@ -70,4 +70,17 @@ it('armor takes its number once off a nonmagical weapon hit, before the resistan
   expect(taken([plate], { attack: true }).parts[1]).toMatchObject({ type: 'piercing', from: 2, amount: 0, level: null, sources: ['Test Drill'] });
   for (const hit of [{}, { attack: true, magical: true }, { attack: false }]) expect(taken([plate], hit).amount).toBe(16);
   expect(taken([shield], { attack: true }).amount).toBe(16);
+});
+
+it('medium armor counts more Dexterity and is quiet, other armor is as it was', () => {
+  const eased: Modifier = { kind: 'mediumArmor', dexCap: 3, quiet: true };
+  const half = { name: 'Half Plate', quantity: 1, equipped: true, armor: { kind: 'medium', base: 15, stealthDisadvantage: true } };
+  const loud = { ...plate, armor: { ...plate.armor, stealthDisadvantage: true } };
+  const read = (row: unknown, ...mods: Modifier[]) => {
+    const data = sheet([row], ...mods);
+    return [fifthEditionArmorClassBreakdown(data).total, collectModifiers({ sheet: data }).filter((m) => m.source.kind === 'item' && m.modifier.kind === 'roll').length];
+  };
+  expect(read(half)).toEqual([17, 1]);
+  expect(read(half, eased)).toEqual([18, 0]);
+  expect(read(loud, eased)).toEqual([18, 1]);
 });
