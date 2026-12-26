@@ -116,8 +116,8 @@ export function ammoKindOf(row: Pick<UseRow, 'name' | 'subtype'>): AmmoKind | nu
   return null;
 }
 
-/** A magic row (a bonus or a rarity), fired only when picked. */
-export const isMagic = (row: UseRow) => !!row.bonus || !!row.libraryBonus || (!!row.rarity && row.rarity !== 'common');
+/** A magic row (a bonus or a rarity, or a name typed by hand that says so: "+1 Arrows", "Arrow of Slaying"), fired only when picked. */
+export const isMagic = (row: UseRow) => !!row.bonus || !!row.libraryBonus || (!!row.rarity && row.rarity !== 'common') || /(^|\s|\()\+\d|\bof slaying\b/i.test(row.name ?? '');
 
 /**
  * The weapon the sheet's attack `attack` is made with, where it fires ammunition; null for any other attack. Its row of the
