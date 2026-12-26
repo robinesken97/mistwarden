@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 // ============================================
 // Effect handlers (services/effects.ts, services/effectClock.ts):
-// effect.apply / end / dispel / accept / hide / mark / giveBack, effects.request_state, time.pass.
+// effect.apply / end / dispel / accept / hide / mark / giveBack, effects.request_state, time.pass, condition.source.
 //
 // The effects are sent to each member as they may see them (`effects.state`).
 // Each handler checks the socket and calls the service, which holds the
@@ -11,12 +11,20 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { EffectApplySchema, EffectDispelSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
-import { acceptEffect, applyEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
+import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectEndSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
+import { effectInFormRefusal, putOnWithCast } from '../../services/combatEvents';
+import { switchOn, undoSwitch } from '../../services/featureStates';
+import { endSheetRage, SHEET_RAGE } from '../../services/unconsciousStates';
+import { acceptEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
 import { dispelEffect } from '../../services/effectDispel';
+import { passSceneTime } from '../../services/sceneSaves';
 import { giveBackControl, passControlTime } from '../../services/effectControl';
 import { grantEffectTempHp } from '../../services/effectTempHp';
+import { campaignSettings, type EconomyActor } from '../../services/turnEconomy';
+import { restMinutes, tableRulesOf } from '../../utils/rules/tableRules';
+import { claimsServerSource, setConditionSource } from '../../services/bindingSources';
+import { passLongRests, tooSoonToRest } from '../../services/longRest';
 import { ackFrom, refuseRequest } from '../ack';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 
@@ -37,10 +45,19 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!withinCeiling(socket, 'effect.apply', ack)) return;
       const parsed = EffectApplySchema.safeParse(data);
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not an effect to apply');
-      const outcome = await applyEffect(io, member(), parsed.data);
+      if (socket.role !== 'GM' && claimsServerSource(parsed.data.effect)) return refuse('Only a won contest or the DM can put that on a creature');
+      const inForm = await effectInFormRefusal(member(), parsed.data);
+      if (inForm) return refuse(inForm);
+      const { campaignId } = socket;
+      const outcome = await putOnWithCast(member(), parsed.data, async (within) => {
+        const done = await switchOn(io, member(), parsed.data, within);
+        if (done.ok) await grantEffectTempHp(io, campaignId, done.created);
+        return done;
+      });
+      // The caster's effect of a countered cast is dropped without a word.
+      if (!outcome) return ack?.({ ok: true, applied: [], pending: [] });
       if (!outcome.ok) return refuse(outcome.error);
-      await grantEffectTempHp(io, socket.campaignId, outcome.created);
-      ack?.({ ok: true, applied: outcome.applied, pending: outcome.pending });
+      ack?.({ ok: true, applied: outcome.applied, pending: outcome.pending, ...('warning' in outcome && outcome.warning && { warning: outcome.warning }) });
     } catch (error) {
       logger.error('effect.apply failed', { err: error });
       refuse('Failed to apply the effect');
@@ -49,7 +66,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * EFFECT.END — end an effect, or decline a player's proposal.
-   * Takes `{ id }`.
+   * Takes `{ id, undo? }`; `undo` takes a feature's state (Rage) back while its clock has not run: its use, its points and its action come back (services/featureStates.ts).
    */
   socket.on('effect.end', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -57,9 +74,10 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     try {
       if (!socket.campaignId) return refuse('Not authenticated to a campaign');
       if (!withinCeiling(socket, 'effect.end', ack)) return;
-      const parsed = EffectIdSchema.safeParse(data);
+      const parsed = EffectEndSchema.safeParse(data);
       if (!parsed.success) return refuse('id (string) is required');
-      const outcome = await endEffect(io, member(), parsed.data.id);
+      const { characterId, undo } = parsed.data;
+      const outcome = characterId && parsed.data.id === SHEET_RAGE ? await endSheetRage(member(), characterId) : undo ? await undoSwitch(io, member(), parsed.data.id) : await endEffect(io, member(), parsed.data.id);
       if (!outcome.ok) return refuse(outcome.error);
       ack?.({ ok: true });
     } catch (error) {
@@ -70,8 +88,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * EFFECT.DISPEL — Dispel Magic on one spell effect (services/effectDispel.ts).
-   * Takes `{ id, slotLevel, casterCharacterId?, spellLevel?, checkBonus? }`. A spell of a level above the slot needs an ability check with the
-   * caster's spellcasting ability, DC 10 + its level, rolled on the server and posted. Answered `{ ok: true, ended, check? }` or `{ ok: false, error }`.
+   * Takes `{ id, slotLevel, casterCharacterId?, spellLevel?, checkBonus?, ask?, typed? }`; `ask` only answers `{ ok: true, expression }`, the check's dice, for who throws them by hand and sends the `typed` total. A spell of a level above the slot needs an ability check with the
+   * caster's spellcasting ability, DC 10 + its level, rolled on the server and posted. Answered `{ ok: true, ended, check? }` (its `dc` only to who is told the level) or `{ ok: false, error }`.
    */
   socket.on('effect.dispel', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -83,6 +101,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!parsed.success) return refuse('id (string) and slotLevel (3 to 9) are required');
       const outcome = await dispelEffect(io, member(), parsed.data);
       if (!outcome.ok) return refuse(outcome.error);
+      if ('expression' in outcome) return ack?.({ ok: true, expression: outcome.expression });
       ack?.({ ok: true, ended: outcome.ended, ...(outcome.check && { check: outcome.check }) });
     } catch (error) {
       logger.error('effect.dispel failed', { err: error });
@@ -177,6 +196,28 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
     }
   });
 
+  /**
+   * CONDITION.SOURCE — the GM says which creature a Charmed or Frightened condition ticked by hand comes from, or that none does.
+   * Takes `{ tokenId, condition, sourceTokenId }`, `sourceTokenId` null to clear it (services/bindingSources.ts). Only the GMs are sent it, as a DM-only effect.
+   */
+  socket.on('condition.source', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'condition.source', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the DM can say what a condition comes from'); return; }
+      const parsed = ConditionSourceSchema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not a condition\'s source');
+      const outcome = await setConditionSource(io, member() satisfies EconomyActor, parsed.data);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.({ ok: true });
+    } catch (error) {
+      logger.error('condition.source failed', { err: error });
+      refuse('Failed to set the source of the condition');
+    }
+  });
+
     /**
    * EFFECTS.REQUEST_STATE — a client asks for the effects it may see.
    * Sent on (re)connect and when the tokens the client is sent change.
@@ -193,7 +234,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * TIME.PASS — the GM lets time pass outside a fight.
-   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it.
+   * Takes `{ minutes }` (1 to 1440) or `{ rest }`, short or long. A long rest within 24 hours of a character's last one is refused with `anyway: true` and goes on when the request says `anyway`. Round-counted effects lose ten rounds a minute, and a rest ends what lasts until it. Saves of the current map's scene conditions that come due are told to the DM as `effect.hook`.
    */
   socket.on('time.pass', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -204,9 +245,17 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (socket.role !== 'GM') { refuse('Only the DM can let time pass'); return; }
       const parsed = TimePassSchema.safeParse(data);
       if (!parsed.success) return refuse('minutes (1 to 1440) or rest (short or long) is required');
+      const settings = await campaignSettings(socket.campaignId);
+      const rest = 'rest' in parsed.data ? parsed.data : null;
+      const soon = rest?.rest === 'long' && !rest.anyway ? await tooSoonToRest(socket.campaignId, settings.rules) : null;
+      if (soon) return ack ? ack({ ok: false, error: soon, anyway: true }) : refuse(soon);
       const ended = await passTime(io, socket.campaignId, parsed.data);
+      // A rest is as long as the campaign's variant says, as passTime has it.
+      const minutes = 'rest' in parsed.data ? restMinutes(tableRulesOf(settings.rules).restVariant, parsed.data.rest) : parsed.data.minutes;
+      await passSceneTime(socket.campaignId, minutes);
+      await passLongRests(socket.campaignId, socket.userId!, settings.rules, minutes, rest?.rest === 'long');
       // The control an effect hands over counts its own rounds (services/effectControl.ts).
-      await passControlTime(socket.campaignId, 'rest' in parsed.data ? (parsed.data.rest === 'short' ? 60 : 480) : parsed.data.minutes);
+      await passControlTime(socket.campaignId, minutes);
       ack?.({ ok: true, ended });
     } catch (error) {
       logger.error('time.pass failed', { err: error });

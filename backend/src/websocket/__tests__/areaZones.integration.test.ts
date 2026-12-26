@@ -25,13 +25,19 @@
 
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
+import request from 'supertest';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { SRD_SPECIES_FEATURES } from '../../utils/rules/effects/srdFeatures.species';
 import { tokenCentre } from '../../utils/tokenCentre';
-import { onAreaTurn, passAreaTime, withAreaWalls, zonesAfterAreaRule } from '../../services/areaZones';
-import { tokensSentTo } from '../../utils/spirit-layer';
+import { onAreaTurn, passAreaTime, withAreaWalls, zonesAfterAreaRule, zonesAfterCharacter } from '../../services/areaZones';
+import * as mapTokens from '../../utils/mapTokens';
+import { NO_COVER, tokensSentTo } from '../../utils/spirit-layer';
 import { onTurnChange } from '../../services/effectClock';
+import { healToken } from '../handlers/damage';
 import { afterTokenMoved } from '../../services/tokenMoved';
 import type { AreaDamageEvent } from '../../services/areaZones';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
@@ -42,6 +48,7 @@ jest.setTimeout(30000);
 const runId = randomUUID().slice(0, 8);
 let server: WsTestServer;
 let gmId: string;
+let gmEmail: string;
 let playerId: string;
 let campaignId: string;
 let mapId: string;
@@ -88,12 +95,17 @@ const QUIET_MS = 500;
 const DAMAGE_WAIT_MS = 10000;
 const place = (socket: ClientSocket, area: Record<string, unknown>) =>
   call(socket, 'area:add', { mapId, area: { shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 10, exact: true, element: 'none', ...area } });
+const goblinAt = async (current: number) => {
+  const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(tokens).map((t) => (t.id === goblin ? { ...t, hp: { current, max: 60, temp: 0 } } : t))) } });
+};
 const setMode = (effects: 'auto' | 'suggest' | 'manual') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects } } });
 
 beforeAll(async () => {
   const users = await Promise.all(['gm', 'player'].map((name) =>
-    prisma.user.create({ data: { email: `zone-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Zone ${name}` } })));
+    createTestUser({ email: `zone-${name}-${runId}@test.mistwarden.local`, displayName: `Zone ${name}` })));
   [gmId, playerId] = users.map((u) => u.id);
+  gmEmail = users[0].email;
   campaignId = (await prisma.campaign.create({ data: { name: `Zone ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
   const sheet = { characterName: 'Brann', level: 6, hp: { current: 50, maximum: 50, temporary: 0 }, stats: { charisma: { score: 16 } } };
   paladinChar = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Brann', gameSystem: 'FIFTH_EDITION', data: toJson(sheet) } })).id;
@@ -173,6 +185,44 @@ describe('entering and leaving a zone', () => {
     expect(await rowsOf({ tokenId: goblin })).toEqual([]);
   });
 
+  it('gives a dead creature no new row', async () => {
+    await goblinAt(0);
+    const { x, y } = centre(15, 15);
+    expect((await place(gm, { effect: 'slowed', anchorX: x, anchorY: y })).ok).toBe(true);
+    expect(await rowsOf({ tokenId: goblin })).toEqual([]);
+  });
+
+  it('gives no condition to a creature its own damage killed', async () => {
+    await setMode('auto');
+    await goblinAt(1);
+    const { x, y } = centre(10, 10);
+    await place(gm, { effect: 'damage', label: 'Flame Ring', damage: '2d6', damageType: 'fire', saveAbility: 'dex', saveDc: 30, anchorX: x, anchorY: y });
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { condition: 'restrained' } });
+    const told = waitForEvent(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 10, 10);
+    await told;
+    await sleep(QUIET_MS);
+    expect(await goblinHp()).toBe(0);
+    expect((await rowsOf({ tokenId: goblin })).filter((r) => JSON.stringify(r.effect).includes('"restrained"'))).toEqual([]);
+  });
+
+  it('works out a sheet change only on the maps with an area or an aura', async () => {
+    const tokens = [tok(`brann-${runId}`, 2, 2, { characterId: paladinChar, type: 'player' })];
+    const bare = (await prisma.map.create({ data: { campaignId, name: 'Road', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson(tokens) } })).id;
+    const locked = jest.spyOn(mapTokens, 'withMapsLocked');
+    try {
+      await zonesAfterCharacter(server.io, campaignId, paladinChar);
+      expect(locked).not.toHaveBeenCalled();
+      await place(gm, { effect: 'slowed', anchorX: 500, anchorY: 500 });
+      locked.mockClear();
+      await zonesAfterCharacter(server.io, campaignId, paladinChar);
+      expect(locked.mock.calls.map(([maps]) => maps)).toEqual([[mapId]]);
+    } finally {
+      locked.mockRestore();
+      await prisma.map.delete({ where: { id: bare } });
+    }
+  });
+
   it('refuses an area source in effect.apply', async () => {
     const effect = { name: 'Forged', source: { kind: 'area', name: 'Forged' }, modifiers: [] };
     expect(await call(gm, 'effect.apply', { targets: [{ tokenId: goblin }], effect })).toMatchObject({ ok: false });
@@ -191,6 +241,17 @@ describe('Aura of Protection', () => {
     await move(paladin, 10, 2);
     expect(await rowsSoon({ tokenId: ally }, 0)).toEqual([]);
     expect(await rowsOf({ characterId: paladinChar })).toHaveLength(1);
+  });
+
+  it('reaches a dead character once it is revived', async () => {
+    const sheet = { characterName: 'Mira', level: 3, hp: { current: 0, maximum: 20, temporary: 0 }, deathSaves: { successes: 0, failures: 3 } };
+    const dead = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(sheet) } })).id;
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...readTokens(tokens), tok(`mira-${runId}`, 2, 3, { characterId: dead, controlledBy: playerId, type: 'player' })]) } });
+    await place(gm, { followTokenId: paladin, effect: 'protection', label: 'Aura of Protection' });
+    expect(await rowsOf({ characterId: dead })).toEqual([]);
+    expect(await call(gm, 'character.hp.update', { characterId: dead, current: 5 })).toMatchObject({ ok: true });
+    await rowsSoon({ characterId: dead }, 1);
   });
 });
 
@@ -266,6 +327,20 @@ describe('dice on entering', () => {
     expect(await eventually(goblinHp, (hp) => hp !== 60)).toBe(60 - event.amount!);
   });
 
+  it('ask and damage no dead creature', async () => {
+    await setMode('auto');
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(tokens).map((t) => (t.id === goblin ? { ...t, hp: { current: 0, max: 60, temp: 0 } } : t))) } });
+    await place(gm, zone());
+    const heard: unknown[] = [];
+    const hear = (event: unknown) => heard.push(event);
+    gm.on('area.damage', hear);
+    await move(goblin, 10, 10);
+    await sleep(QUIET_MS);
+    gm.off('area.damage', hear);
+    expect(heard).toEqual([]);
+  });
+
   it('a zone a player placed is only proposed in auto, the hit points left alone', async () => {
     await setMode('auto');
     await place(gm, zone());
@@ -293,6 +368,38 @@ describe('dice on entering', () => {
     const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
     await onAreaTurn(server.io, campaignId, { prev: null, next: goblin, roundWrapped: false });
     expect(await told).toMatchObject({ tokenId: goblin, when: 'turnStart', mode: 'suggest', applied: false });
+  });
+
+  // Healed or set by hand: it takes the area's row where it stands, and has not entered anything.
+  it.each([
+    ['healed', async () => { await healToken(server.io, campaignId, goblin, 10); }],
+    ['given hit points by the DM', async () => {
+      const agent = request.agent(createTestApp());
+      await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD }).expect(200);
+      await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${goblin}`).send({ hp: { current: 10, max: 60, temp: 0 } }).expect(200);
+    }],
+  ])('meet a dead creature %s inside at its next turn, not as one that entered', async (_how, revive) => {
+    await goblinAt(0);
+    const { x, y } = centre(15, 15);
+    await place(gm, { ...zone(), anchorX: x, anchorY: y });
+    expect(await rowsOf({ tokenId: goblin })).toEqual([]);
+    const noEntry = expectNoEvent(gm, 'area.damage', QUIET_MS);
+    await revive();
+    await rowsSoon({ tokenId: goblin }, 1);
+    await noEntry;
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await onAreaTurn(server.io, campaignId, { prev: null, next: goblin, roundWrapped: false });
+    expect(await told).toMatchObject({ tokenId: goblin, when: 'turnStart' });
+  });
+
+  it('meet at its turn a creature that stands again without a row', async () => {
+    await goblinAt(0);
+    const { x, y } = centre(15, 15);
+    await place(gm, { ...zone(), anchorX: x, anchorY: y });
+    await goblinAt(10);
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await onAreaTurn(server.io, campaignId, { prev: null, next: goblin, roundWrapped: false });
+    expect(await told).toMatchObject({ tokenId: goblin, when: 'turnStart' });
   });
 
   it('are only said in manual', async () => {
@@ -375,6 +482,45 @@ describe('a passed save on a zone', () => {
   });
 });
 
+describe('Evasion in a zone', () => {
+  it('takes nothing on a passed Dexterity save and half on a failed one', async () => {
+    await setMode('auto');
+    const { x, y } = centre(10, 10);
+    for (const [saveDc, share] of [[1, 0], [30, 0.5]]) {
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(goblin, 15, 15, { disposition: 'hostile', hp: { current: 60, max: 60, temp: 0 }, statBlock: { abilities: { dex: 10 }, traits: [{ name: 'Evasion', description: '' }] } })]) } });
+      await place(gm, { effect: 'damage', label: `Flames ${saveDc}`, damage: '4d10', damageType: 'fire', saveAbility: 'dex', saveDc, anchorX: x, anchorY: y });
+      const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+      await move(goblin, 10, 10);
+      const event = await told;
+      expect(event.amount).toBe(Math.floor(event.rolled! * share));
+    }
+  });
+});
+
+describe('what a save on a zone is against', () => {
+  it('counts a dwarf\'s advantage against poison in a poison cloud, and not in fire', async () => {
+    await setMode('auto');
+    const before = (await prisma.character.findUniqueOrThrow({ where: { id: paladinChar } })).data;
+    await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson({ ...(before as object), featuresAndTraits: [{ name: 'Dwarven Resilience', description: '', ...SRD_SPECIES_FEATURES['species:dwarf:dwarven resilience'] }] }) } });
+    const { x, y } = centre(10, 10);
+    const saves: string[] = [];
+    for (const damageType of ['poison', 'fire']) {
+      await place(gm, { effect: 'damage', label: `Cloud ${damageType}`, damage: '1d4', damageType, saveAbility: 'con', saveDc: 10, anchorX: x, anchorY: y });
+      const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+      await move(paladin, 10, 10);
+      await told;
+      saves.push((await prisma.diceRoll.findFirstOrThrow({ where: { campaignId, kind: 'save' }, orderBy: { rolledAt: 'desc' } })).expression.slice(0, 7));
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await move(paladin, 2, 2);
+    }
+    await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(before) } });
+    expect(saves).toEqual(['2d20kh1', expect.stringMatching(/^1d20/)]);
+  });
+});
+
 // Mistwarden, 2026-12-14: cover from the area's point of origin on a Dexterity save (Campaign.optionalRules.cover).
 describe('cover on a Dexterity save', () => {
   const zone = () => { const { x, y } = centre(10, 10); return { effect: 'damage', label: 'Flame Ring', damage: '2d6', damageType: 'fire', saveAbility: 'dex', saveDc: 30, anchorX: x, anchorY: y }; };
@@ -402,6 +548,26 @@ describe('cover on a Dexterity save', () => {
     const roll = await lastSave();
     expect(roll?.purpose).toBe('Dexterity Save (Flame Ring) (Total cover +5 Dex save)');
     expect(roll?.expression).toBe('1d20+5');
+  });
+
+  it('gives none in total cover to a creature that a spell reaches round the corner, and no save to one it does not reach', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { optionalRules: { cover: true } } });
+    await dexGoblin();
+    await place(gm, zone());
+    const spell = (label: string) => prisma.mapArea.updateMany({ where: { mapId, damage: '2d6', damageType: 'fire' }, data: { spellId: 'spell', label } });
+    await spell('Flame Ring');
+    const rolls = () => prisma.diceRoll.count({ where: { campaignId } });
+    const before = await rolls();
+    await move(goblin, 11, 10);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await rolls()).toBe(before);
+    await move(goblin, 18, 18);
+    await spell('Fireball');
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 11, 10);
+    await told;
+    const roll = await prisma.diceRoll.findFirst({ where: { campaignId, purpose: { startsWith: 'Dexterity Save (Fireball)' } }, orderBy: { rolledAt: 'desc' } });
+    expect(roll).toMatchObject({ purpose: 'Dexterity Save (Fireball)', expression: '1d20+0' });
   });
 
   it('adds nothing while the campaign plays without cover', async () => {
@@ -440,12 +606,34 @@ describe('the round clock', () => {
   });
 });
 
+describe('the round clock by hand', () => {
+  it('counts an area to 0, keeps it, and tells the DM once', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effectClock: 'manual' } } });
+    const told: string[] = [];
+    const on = (payload: { text: string }) => { told.push(payload.text); };
+    gm.on('effect.hook', on);
+    try {
+      const byTurn = await place(gm, { effect: 'slowed', remainingRounds: 1 });
+      const byTime = await place(gm, { effect: 'slowed', remainingRounds: 5, label: 'Web' });
+      await onAreaTurn(server.io, campaignId, { prev: null, next: null, roundWrapped: true });
+      await passAreaTime(server.io, campaignId, 1);
+      await passAreaTime(server.io, campaignId, 1);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      for (const id of [byTurn.id!, byTime.id!]) expect(await prisma.mapArea.findUnique({ where: { id } })).toMatchObject({ remainingRounds: 0 });
+      expect(told).toEqual(['Slowed: its time is over. Remove the area to end it.', 'Web: its time is over. Remove the area to end it.']);
+    } finally {
+      gm.off('effect.hook', on);
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+    }
+  });
+});
+
 describe('a wall that blocks sight', () => {
   it('is a wall in the map players are sent, so a token behind it is not sent', async () => {
     // A wall down the map's middle, from top to bottom; the paladin on the left, the goblin on the right.
     await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true } });
     const before = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
-    const sent = async () => tokensSentTo(await withAreaWalls(await prisma.map.findUniqueOrThrow({ where: { id: mapId } })), 'PLAYER', false, playerId).map((t) => t.id);
+    const sent = async () => tokensSentTo(NO_COVER, await withAreaWalls(await prisma.map.findUniqueOrThrow({ where: { id: mapId } })), 'PLAYER', false, playerId).map((t) => t.id);
     expect(await sent()).toContain(goblin);
     // A DM-only wall is no player's.
     expect(await place(gm, { shape: 'line', widthFt: 5, anchorX: 500, anchorY: 0, angle: Math.PI / 2, sizeFt: 100, blocksSight: true, audience: 'GM' })).toMatchObject({ ok: true });

@@ -17,6 +17,24 @@ export const TOKEN_HUES = {
   object: '120 113 108',
 } as const;
 
+/**
+ * The same kinds as the ring of a disc in the approved sketches: lighter than the fills above, the token text
+ * colours (rules §1). `TOKEN_HUES` stays: themes.ts derives fills from it. The log, the rows and the map use these.
+ */
+export const TOKEN_RING_HUES: Record<keyof typeof TOKEN_HUES, string> = {
+  player: '119 167 250',
+  hostile: '244 129 129',
+  friendly: '29 181 85',
+  neutral: '251 191 36',
+  object: '163 161 155',
+};
+
+/** The ring of a creature's disc in a row, a card or the log, from the theme (the map's own rings keep TOKEN_RING_HUES). */
+export const tokenRing = (kind: keyof typeof TOKEN_HUES): string => `rgb(var(--rgb-ring-token-${kind}))`;
+
+/** A creature's disc in a row or a card (SymbolDisc `fill`, `glyph`): the page's near black, the letter or symbol in the ink. */
+export const CREATURE_DISC = { fill: 'rgb(var(--rgb-bg-base))', glyph: 'rgb(var(--rgb-ink))' } as const;
+
 /** The HP bar's colour, by how much is left. */
 export const HP_HUES = {
   full: '34 197 94',
@@ -33,13 +51,13 @@ export const TEMP_HP_FILL = 'rgba(147, 197, 253, 0.75)';
 export type TokenKind = keyof typeof TOKEN_HUES;
 
 /**
- * Which colour a token is drawn in: a player's blue, otherwise its
- * disposition's, otherwise the object stone. `type` is the token's kind
+ * Which colour a token is drawn in: a player's blue, an object's stone, otherwise
+ * its disposition's. `type` is the token's kind
  * ('player', 'npc', 'object'), worked out by the caller where it is missing.
  */
 export function tokenKind(type: string | null | undefined, disposition: string | null | undefined): TokenKind {
   if (type === 'player') return 'player';
-  if (disposition === 'hostile' || disposition === 'friendly' || disposition === 'neutral') return disposition;
+  if (type !== 'object' && (disposition === 'hostile' || disposition === 'friendly' || disposition === 'neutral')) return disposition;
   return 'object';
 }
 

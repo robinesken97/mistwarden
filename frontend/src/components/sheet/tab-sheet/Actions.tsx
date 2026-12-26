@@ -1,0 +1,328 @@
+// Added for Mistwarden on 2026-12-23.
+/**
+ * The sheet tab's Actions group (sketch bogen-final): Dash, Disengage, Dodge and More as buttons; More opens the other actions as rows.
+ * What is left of the turn stands in the sheet's turn line.
+ * Out of a fight, or view only, the actions are read as one line (StandardActionParts); Hide alone can be used there too, for who
+ * waits in ambush.
+ */
+
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { reachFt } from '@/components/campaign/map/grapples';
+import { useState, type FC, type ReactNode } from 'react';
+import { Ellipsis, Hourglass } from 'lucide-react';
+import { RowGroup } from '@/components/ui/Row';
+import Button from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import ActionIcon from '@/components/ui/ActionIcon';
+import Tooltip from '@/components/ui/Tooltip';
+import { escapeWords, holdSymbol, useEscape } from '@/components/character/useEscape';
+import MoveButton from '@/components/character/MoveButton';
+import { useBonusMoves } from '@/components/character/useBonusMoves';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
+import { itemSymbol } from '@/utils/libraryRowContent';
+import type { ActionIconName } from '@/components/campaign/map/actionIconData';
+import { PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
+import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
+import { chooseTargets } from '@/stores/targetStore';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import type { RollMode } from '@/utils/rollModes';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useToast } from '@/contexts/ToastContext';
+import type { socketClient } from '@/services/socket';
+import type { CombatantEntry } from '@/types';
+import type { TurnEconomy } from '@/types/economy';
+import type { BonusAction } from '@/utils/bonusMoves';
+import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
+import { cn } from '@/utils/cn';
+import SheetRow, { SheetRowButton } from '../SheetRow';
+import type { TabProps } from '../types';
+import { useHiding } from './hiding';
+import { useOwnToken } from './ownToken';
+import ReadySpellChoice, { type ReadySpell } from './ReadySpellChoice';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { fifthEditionSkillBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
+import type { SheetCore } from '../model/core';
+
+/** Out of a fight: each action as an inline part, its symbol and name, a short hairline between two, whole parts wrapping; the row's gist is the tooltip. */
+export function StandardActionParts({ dim }: { dim?: boolean }) {
+  return (
+    <p className="parts-line text-sm">
+      <span className="library-row-parts">
+        {TURN_ROWS.map(({ key, name, meta }) => (
+          <Tooltip key={key} content={meta} tap className={cn('whitespace-nowrap', dim ? 'text-ink-muted' : 'text-ink')}>
+            <ActionIcon name={key as ActionIconName} size={14} className={cn(PART_ICON, 'text-ink-secondary', dim && 'opacity-[.42]')} />{name}
+          </Tooltip>
+        ))}
+      </span>
+    </p>
+  );
+}
+
+/** The buttons of the sketch; every other action is behind More. */
+const FRONT = ['dash', 'disengage', 'dodge'] as const;
+const isFront = (key: TurnRowKey) => (FRONT as readonly string[]).includes(key);
+/** The checks Fast Hands takes as the bonus action (SRD 5.1); the check itself is rolled from the skill as any. */
+const CHECKS = [
+  { key: 'sleightOfHand', name: 'Sleight of Hand', symbol: <SKILL_ICONS.sleightOfHand aria-hidden="true" className="size-5" /> },
+  { key: 'thievesTools', name: 'Thieves\' Tools', symbol: <SymbolGlyph src={itemSymbol('tool', { name: 'Thieves\' Tools' }).src} className="size-5" /> },
+] as const;
+/** The sketch's `.btn`: 44 px, radius 10, 600, a 20 px symbol 8 px before the word. */
+const BUTTON = 'h-11 w-full rounded-[0.625rem] px-3 text-sm font-semibold';
+
+/** What the player rolls with real dice for a contest (backend services/turnEconomy.ts). */
+function contestTerm({ data, mods }: SheetCore): string {
+  const bonus = fifthEditionSkillBreakdown(data, 'athletics', mods.rolled).total;
+  return `Athletics d20 ${formatModifier(bonus)}${mods.bonusDice('skill.athletics', 'check.str', 'check.all').replace(/([+-])/g, ' $1 ')} against Athletics or Acrobatics`;
+}
+
+/** At 0 hit points the symbol steps back and the word is muted; the button's fill stays (sketch bogen-zustaende). */
+const face = (icon: ReactNode, name: string, dim: boolean) => (
+  <span className="flex items-center gap-2">
+    <span className={cn('flex text-ink-secondary', dim && 'opacity-[.42]')}>{icon}</span>
+    <span className={cn('[text-box:trim-both_cap_alphabetic]', dim && 'text-ink-muted')}>{name}</span>
+  </span>
+);
+
+const Actions: FC<TabProps> = ({ props, core }) => {
+  const characterId = props.character.id;
+  const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === characterId) : undefined));
+  const socket = useOptionalWebSocket()?.socket;
+  const own = useOwnToken(characterId);
+  return (
+    <RowGroup title="Actions" data-sheet-actions="">
+      {combatant && socket && props.onRoll
+        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? contestTerm(core) : undefined} sheet={core.data} campaignId={props.character.campaignId} />
+        : (
+          <>
+            <StandardActionParts dim={!!core.down} />
+            {own && socket && props.onRoll && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} />}
+          </>
+        )}
+    </RowGroup>
+  );
+};
+
+const HIDE = TURN_ROWS.find((row) => row.key === 'hide')!;
+const hideLine = (total: number | null) => (total === null ? HIDE.meta : <span className="text-brand-ink">Stealth {total}</span>);
+const StopHiding = ({ onStop }: { onStop: () => void }) => <SheetRowButton className="w-auto! bg-fill-on! px-3! text-brand-ink!" onClick={onStop}>Stop hiding</SheetRowButton>;
+
+/** Hide out of a fight: the roll alone, no action is counted. */
+function HideRow({ tokenId, mapId, socket, dim, rollMode }: { tokenId: string; mapId: string; socket: typeof socketClient; dim: boolean; rollMode?: RollMode }) {
+  const { showToast } = useToast();
+  const hiding = useHiding({ tokenId, mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
+  return (
+    <div data-turn-action="hide" className="mt-3 border-t border-hairline">
+      {hiding.dialog}
+      <SheetRow symbol={<ActionIcon name="hide" size={20} />} title={HIDE.name} dim={dim} parts={[hideLine(hiding.total)]}
+        trailing={hiding.total === null ? <SheetRowButton aria-label="Use Hide" onClick={() => void hiding.roll()}>Use</SheetRowButton> : <StopHiding onStop={() => void hiding.stop()} />} />
+    </div>
+  );
+}
+
+/** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
+function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, sheet, campaignId }: { byHand?: string | undefined; /** Its spells can be readied; none for a creature's block. */ sheet?: FifthEditionCharacterData; campaignId?: string | null; characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
+  const campaign = useOptionalCampaign();
+  const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
+  const previewing = useTableChrome((s) => s.playerPreview);
+  const isGm = campaign?.userRole === 'GM' && !previewing;
+  // A creature has no character (''): its effects and its Dodging stand on its token.
+  const effects = useEffectsOfToken({ id: combatant.tokenId, characterId });
+  const dodging = effects.find((e) => e.effect.name === 'Dodging' && !e.pending);
+  const target = useAttackTarget(characterId);
+  const { showToast } = useToast();
+  const escape = useEscape(combatant.tokenId, ({ text, refused, free }) => showToast(text, refused ? 'error' : free ? 'success' : 'info'));
+  const [asking, setAsking] = useState<'ready' | 'shove' | null>(null);
+  // Real dice in By hand: nothing is rolled here, the action is marked and the DM judges. Else the contest card asks the typed roll.
+  const marksOnly = !!byHand && mode === 'manual';
+  const [trigger, setTrigger] = useState('');
+  const [spell, setSpell] = useState<ReadySpell | null>(null);
+  const { casting } = combatant.economy ?? {};
+  const [more, setMore] = useState<boolean | null>(null);
+
+  const tokenId = combatant.tokenId;
+  const economy: TurnEconomy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
+  const turn = useBonusMoves({ characterId, tokenId, economy, socket, say: (problem) => showToast(problem, 'error') });
+  const hiding = useHiding({ tokenId, mapId: combatant.mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
+  const said = (answer: { ok: boolean; error?: string; warning?: string }) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); else if (answer.warning) showToast(answer.warning, 'info'); };
+  // The action first, then the roll: one the server refuses rolls nothing. A roll refused gives back the slot this press marked.
+  const take = async (action: BonusAction, bonus: boolean) => {
+    const slot = bonus ? 'bonus' : 'action';
+    const before = economy[slot];
+    const after = await turn.take(action, bonus);
+    if (after && action === 'hide' && !await hiding.roll() && !before && after[slot]) said(await socket.setEconomy({ tokenId, patch: { [slot]: false } }));
+  };
+  // In By hand the server never marks the slot, so a used action does not lock the buttons there.
+  const actionGone = economy.action && mode !== 'manual';
+
+  // Help names whom it helps where the map shows them: who first, then the enemy it is against, or a task.
+  const help = () => {
+    const take = (of?: { help: 'attack' | 'check'; targetTokenId: string; allyTokenId?: string }) => socket.takeStandardAction({ tokenId, action: 'help', ...of });
+    if (campaign?.viewedMap?.id !== combatant.mapId) return void take().then(said);
+    const choice = {
+      mapId: combatant.mapId, actorTokenId: tokenId, secret: false, need: { kind: 'one' } as const, self: false,
+      source: { key: `help:${tokenId}`, name: 'Help', symbol: <ActionIcon name="help" size={20} />, sheet: characterId || tokenId },
+    };
+    chooseTargets({
+      ...choice, reachFt: null, words: { line: 'Choose who you help.', done: '' }, without: () => void take().then(said),
+      send: async ([ally]) => {
+        const helped = useGameStore.getState().tokens[ally];
+        chooseTargets({
+          ...choice, reachFt: { near: 5 }, words: { line: `Choose ${helped ? `${tokenDisplayName(helped)}'s` : 'your ally\'s'} enemy, or a task.`, done: '' }, withoutWord: 'A task',
+          without: () => void take({ help: 'check', targetTokenId: ally }).then(said),
+          send: async ([enemy]) => {
+            if (enemy === ally) return { ok: false, error: 'Choose an enemy.', unsent: true };
+            const answer = await take({ help: 'attack', targetTokenId: enemy, allyTokenId: ally });
+            return answer.ok ? { ok: true, eventIds: [] } : { ok: false, error: answer.error ?? 'The server refused it' };
+          },
+        }, true);
+        return { ok: true, eventIds: [] };
+      },
+    });
+  };
+
+  const use = (key: TurnRowKey, extra: { trigger?: string; shove?: 'prone' | 'push'; spell?: ReadySpell } = {}) => {
+    if (key === 'help') return help();
+    if (marksOnly && (key === 'grapple' || key === 'shove')) return void socket.setEconomy({ tokenId, patch: { action: true } }).then(said);
+    if (key === 'grapple' || key === 'shove') {
+      // The creature is chosen on the map as an attack's is; with another map shown it is the one selected.
+      const onMap = campaign?.viewedMap?.id === combatant.mapId;
+      if (!onMap && (!target?.tokenId || target.tokenId === tokenId)) { showToast('Select the creature on the map first.', 'info'); return; }
+      if (key === 'shove' && !extra.shove) { setAsking(asking === 'shove' ? null : 'shove'); return; }
+      setAsking(null);
+      const contest = (targetTokenId: string) => socket.startContest({ tokenId, targetTokenId, mapId: combatant.mapId, kind: key, ...(extra.shove && { shove: extra.shove }) });
+      if (!onMap) return void contest(target!.tokenId!).then(said);
+      const own = useGameStore.getState().tokens[tokenId];
+      chooseTargets({
+        mapId: combatant.mapId, actorTokenId: tokenId, secret: false, need: { kind: 'one' }, self: false, without: null,
+        source: { key: `${key}:${extra.shove ?? ''}:${tokenId}`, name: key === 'grapple' ? 'Grapple' : 'Shove', symbol: <ActionIcon name={key} size={20} />, sheet: characterId || tokenId },
+        reachFt: { near: own ? reachFt(own) : 5 },
+        send: async ([chosen]) => {
+          const answer = await contest(chosen);
+          if (!answer.ok) return { ok: false, error: answer.error ?? 'The server refused it' };
+          said(answer);
+          return { ok: true, eventIds: [] };
+        },
+      });
+      return;
+    }
+    if (key === 'ready' && !extra.trigger) { setAsking(asking === 'ready' ? null : 'ready'); return; }
+    setAsking(null);
+    // Those that may be a bonus action too go through the one guard that way has.
+    if (key === 'dash' || key === 'disengage' || key === 'hide' || key === 'dodge' || key === 'useObject') { void take(key, false); return; }
+    void socket.takeStandardAction({ tokenId, action: key, ...(extra.trigger && { trigger: extra.trigger }), ...(extra.spell && { spell: extra.spell, endsConcentration: true as const }) }).then(said);
+  };
+  // Active taken back: the flag cleared, Dodging ended.
+  const undo = (key: TurnRowKey) => {
+    if (key === 'dash') void turn.undo('dash', { dashed: false });
+    else if (key === 'disengage') void turn.undo('disengage', { disengaged: false });
+    else if (key === 'ready') void socket.setEconomy({ tokenId, patch: { readied: null } }).then(said);
+    // With the Dodge on record the server ends Dodging and gives back what it took.
+    else if (key === 'dodge' && economy.taken?.some((t) => t.action === 'dodge')) void turn.undo('dodge', {});
+    else if (key === 'dodge' && dodging?.canEnd) socket.emitEffectEnd(dodging.id);
+  };
+
+  /** One action's button: `label` its face in the grid, none in a row (where it says Use, Active or Fire). */
+  const button = (key: TurnRowKey, name: string, label?: ReactNode): ReactNode => {
+    const until = activeUntil(key, economy, !!dodging);
+    const gone = actionGone || (key === 'ready' && economy.reaction) || (key === 'disengage' && !!until);
+    if (key === 'hide' && hiding.total !== null) return <StopHiding onStop={() => void hiding.stop()} />;
+    const way = key === 'dash' || key === 'disengage' || key === 'hide' || key === 'dodge' || key === 'useObject' ? key : null;
+    const move = way ? turn.moves[way] : undefined;
+    const bonusOff = way && move ? turn.why(way) : undefined;
+    const back = until && (key === 'dash' || key === 'disengage') ? () => undo(key) : undefined;
+    const byBonus = !!back && !!move && turn.byBonus(key as 'dash' | 'disengage');
+    const look = label ? BUTTON : 'w-18 px-0 text-sm';
+    const active = cn(look, 'bg-fill-on! text-brand-ink!');
+    // The DM says the trigger happened: the player gets the reaction card (ready.fire).
+    if (key === 'ready' && until && isGm && !economy.readied?.released) return <Button variant="soft-accent" aria-label={`Fire ${combatant.name}'s readied action`} onClick={() => void socket.fireReady(tokenId).then(said)} className={look}>Fire</Button>;
+    // Two ways and one of them open: the menu. Else what is taken reads Active and a press takes it back.
+    if (way && move && (!until || (key !== 'dodge' && (!gone || !bonusOff)))) {
+      return <MoveButton name={name} move={move} actionOff={gone} bonusOff={bonusOff} back={back && { word: 'Take back', run: back }} onTake={(bonus) => void take(way, bonus)} className={until && label ? active : look} display={label} />;
+    }
+    if (until) {
+      return (
+        <Button variant="soft" aria-pressed="true" title={until} aria-label={`${name}${byBonus ? ' as a bonus action' : ''} is active. Take it back`} onClick={() => undo(key)}
+          disabled={key === 'dodge' && !dodging?.canEnd} className={active}>{label ?? 'Active'}</Button>
+      );
+    }
+    return (
+      <Button variant="soft" aria-label={`Use ${name}`} aria-expanded={key === 'ready' || (key === 'shove' && !marksOnly) ? asking === key : undefined}
+        disabled={gone} onClick={() => use(key)} className={look}>{label ?? 'Use'}</Button>
+    );
+  };
+
+  const rest = TURN_ROWS.filter((row) => !isFront(row.key));
+  const checks = CHECKS.filter((c) => turn.gives.has(c.key));
+  // An action in force behind More is shown without a press.
+  const open = more ?? (hiding.total !== null || rest.some((row) => activeUntil(row.key, economy, false)));
+  return (
+    <div data-turn-actions="">
+      {hiding.dialog}{escape.dialog}
+      <div className="grid grid-cols-2 gap-2">
+        {effects.filter(escape.can).map((view) => (
+          <div key={view.id} className="col-span-2" data-turn-action="escape">
+            <Button variant="soft" disabled={actionGone || escape.pending} onClick={() => escape.escape(view)} className={BUTTON}>{face(holdSymbol(view), escapeWords(view), dim)}</Button>
+          </div>
+        ))}
+        {casting && (
+          <div className="col-span-2" data-turn-action="casting">
+            <SheetRow symbol={<Hourglass aria-hidden="true" className="size-5" />} title={`Casting ${casting.spell.name}`} dim={dim}
+              parts={[casting.done >= casting.rounds ? <span className="text-brand-ink">Done, cast it now</span> : `${casting.done} of ${casting.rounds} turns`]}
+              trailing={(
+                <span className="flex gap-2">
+                  {casting.done < casting.rounds && <SheetRowButton aria-label={`Go on casting ${casting.spell.name}`} disabled={actionGone} onClick={() => void socket.takeStandardAction({ tokenId, action: 'castOn' }).then(said)}>Go on</SheetRowButton>}
+                  <SheetRowButton aria-label={`Stop casting ${casting.spell.name}`} onClick={() => void socket.setEconomy({ tokenId, patch: { casting: null } }).then(said)}>Stop</SheetRowButton>
+                </span>
+              )} />
+          </div>
+        )}
+        {FRONT.map((key) => {
+          const name = TURN_ROWS.find((row) => row.key === key)!.name;
+          return <div key={key} data-turn-action={key}>{button(key, name, face(<ActionIcon name={key as ActionIconName} size={20} />, name, dim))}</div>;
+        })}
+        {/* Open, it wears the opened row's lighter surface and lilac edge. */}
+        <Button variant="soft" aria-expanded={open} onClick={() => setMore(!open)} className={cn(BUTTON, open && 'bg-hover! shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
+          {face(<Ellipsis aria-hidden="true" className="size-5" />, 'More', dim)}
+        </Button>
+      </div>
+      {open && rest.map(({ key, name, meta }) => {
+        const until = activeUntil(key, economy, false);
+        return (
+          // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
+          <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0! [div:not([data-turn-action])+&]:mt-3">
+            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim}
+              parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total) : byHand && (key === 'grapple' || key === 'shove') ? byHand : meta]} trailing={button(key, name)} />
+            {asking === 'ready' && key === 'ready' && (
+              <form className="flex flex-col gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim(), ...(spell && { spell }) }); }}>
+                <span className="flex gap-3">
+                  <Input aria-label="Trigger" placeholder="When the door opens" maxLength={200} value={trigger} onChange={(e) => setTrigger(e.target.value)} className="min-h-11 min-w-0 flex-1" autoFocus />
+                  <SheetRowButton type="submit" disabled={!trigger.trim()} aria-label="Ready the action with this trigger">Ready</SheetRowButton>
+                </span>
+                {sheet && <ReadySpellChoice sheet={sheet} campaignId={campaignId ?? null} value={spell} onChange={setSpell} />}
+              </form>
+            )}
+            {asking === 'shove' && key === 'shove' && (
+              <div className="grid grid-cols-2 gap-2 pb-3 pl-13">
+                <Button variant="soft" onClick={() => use('shove', { shove: 'prone' })} aria-label={`Shove ${target?.name ?? 'the target'} prone`}>Prone</Button>
+                <Button variant="soft" onClick={() => use('shove', { shove: 'push' })} aria-label={`Shove ${target?.name ?? 'the target'} 5 feet away`}>Push 5 ft</Button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {open && checks.map((c) => (
+        <div key={c.key} data-turn-action={c.key} className="border-t border-hairline last:[&_.row]:pb-0!">
+          <SheetRow symbol={c.symbol} title={c.name} dim={dim} mark="bonus" parts={['Then roll the check.']}
+            trailing={<SheetRowButton aria-label={`Use ${c.name}`} disabled={economy.bonus && mode !== 'manual'} onClick={() => void socket.takeStandardAction({ tokenId, action: c.key, slot: 'bonus' }).then(said)}>Use</SheetRowButton>} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The same buttons under a creature's block. */
+export { Turn as TurnActions };
+export default Actions;

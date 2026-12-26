@@ -1,34 +1,47 @@
 // Added for Mistwarden on 2026-12-12.
-/** The GM's Pass time control: five buttons in two rows that each fill the width, every one sending its own `time.pass`. */
+/** The GM's Pass time window: three spans of minutes and two rests as rows, every one sending its own `time.pass`. */
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import PassTime from '../PassTime';
 
-const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean }> => Promise.resolve({ ok: true }));
+const emitTimePass = vi.fn((_request: unknown): Promise<{ ok: boolean; error?: string; anyway?: true }> => Promise.resolve({ ok: true }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { emitTimePass } }) }));
+const seat = vi.hoisted(() => ({ role: 'GM', gameSystem: 'FIFTH_EDITION' }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: { id: 'c1', gameSystem: seat.gameSystem }, userRole: seat.role }) }));
+vi.mock('../TravelDay', () => ({ default: () => <p>The travel window</p>, newTravelDay: () => ({ unsure: false }), keptTravelDay: () => null, keepTravelDay: () => undefined }));
+
+vi.mock('../Downtime', () => ({ default: () => <p>The downtime window</p>, newDowntime: () => ({ unsure: false }) }));
+
+const open = (rules?: unknown) => {
+  const onClose = vi.fn();
+  render(<PassTime open rules={rules} onClose={onClose} />);
+  return onClose;
+};
 
 describe('PassTime', () => {
   it.each([
-    ['1 minute', { minutes: 1 }],
-    ['10 minutes', { minutes: 10 }],
-    ['1 hour', { minutes: 60 }],
-    ['Short rest', { rest: 'short' }],
-    ['Long rest', { rest: 'long' }],
-  ])('%s sends %o', async (label, request) => {
+    [/^1 minute/, { minutes: 1 }, 'One minute passed'],
+    [/^10 minutes/, { minutes: 10 }, 'Ten minutes passed'],
+    [/^1 hour/, { minutes: 60 }, 'One hour passed'],
+    [/^Short rest/, { rest: 'short' }, 'A short rest passed'],
+    [/^Long rest/, { rest: 'long' }, 'A long rest passed'],
+  ])('%s sends %o, says so and closes', async (name, request, said) => {
     emitTimePass.mockClear();
-    const { container } = render(<PassTime />);
-    await userEvent.click(screen.getByRole('button', { name: label }));
+    const onClose = open();
+    await userEvent.click(screen.getByRole('button', { name }));
     expect(emitTimePass).toHaveBeenCalledWith(request);
-    await waitFor(() => expect(container.querySelector('[data-pass-time-said]')!.textContent).not.toBe(''));
+    await waitFor(() => expect(document.querySelector('[data-pass-time-said]')).toHaveTextContent(said));
+    expect(onClose).toHaveBeenCalled();
   });
 
   it('a double click lets the time pass once while the first is unanswered (logic audit 2026-12-14)', async () => {
     emitTimePass.mockClear();
     let answer: (value: { ok: boolean }) => void = () => undefined;
     emitTimePass.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve; }));
-    render(<PassTime />);
-    const button = screen.getByRole('button', { name: 'Long rest' });
+    open();
+    const button = screen.getByRole('button', { name: /^Long rest/ });
     fireEvent.click(button);
     fireEvent.click(button);
     expect(emitTimePass).toHaveBeenCalledTimes(1);
@@ -36,35 +49,55 @@ describe('PassTime', () => {
     await waitFor(() => expect(button).not.toBeDisabled());
   });
 
-  it('fills the width in each row, with 44 px buttons and no wrapping text', () => {
-    render(<PassTime />);
-    const buttons = screen.getAllByRole('button');
-    expect(buttons.map((b) => b.className.match(/col-span-\d/)?.[0])).toEqual(['col-span-2', 'col-span-2', 'col-span-2', 'col-span-3', 'col-span-3']);
-    for (const b of buttons) expect(b.className).toContain('h-11');
-    expect(buttons[0].parentElement!.className).toContain('grid-cols-6');
+  it('stays open when the server refuses', async () => {
+    emitTimePass.mockResolvedValueOnce({ ok: false });
+    const onClose = open();
+    await userEvent.click(screen.getByRole('button', { name: /^1 minute/ }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-pass-time-said]')).toHaveTextContent('');
   });
 
-  // "10 minutes" broke onto two lines in a third of a 296 px row: the short words are what is shown, the long ones what the buttons are called.
-  it('shows short words that stay on one line, and keeps the long names', () => {
-    render(<PassTime />);
-    const shown = screen.getAllByRole('button').map((b) => b.textContent);
-    expect(shown).toEqual(['1 min', '10 min', '1 hour', 'Short rest', 'Long rest']);
-    for (const b of screen.getAllByRole('button')) expect(b.className).toContain('whitespace-nowrap');
-    expect(screen.getByRole('button', { name: '10 minutes' })).toHaveTextContent('10 min');
+  it('asks before a second long rest in 24 hours, and takes it anyway', async () => {
+    emitTimePass.mockClear();
+    emitTimePass.mockResolvedValueOnce({ ok: false, anyway: true, error: 'One long rest in 24 hours. Mira: the last one ended 9 hours ago' });
+    const onClose = open();
+    await userEvent.click(screen.getByRole('button', { name: /^Long rest/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('One long rest in 24 hours. Mira: the last one ended 9 hours ago.');
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Rest anyway' }));
+    expect(emitTimePass).toHaveBeenLastCalledWith({ rest: 'long', anyway: true });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it('says nothing in its text with a semicolon or an ellipsis', () => {
-    const { container } = render(<PassTime />);
-    expect(container.textContent).not.toMatch(/[;…]|\.\.\./);
+  it('opens the days between adventures in their own place', async () => {
+    const onClose = open();
+    await userEvent.click(screen.getByRole('button', { name: /^Days of downtime/ }));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.getByText('The downtime window')).toBeInTheDocument();
   });
 
   // The rest variant (Rules tab) sets how long a rest takes; the server passes that much time.
   it.each([
-    [undefined, 'A short rest takes 1 hour, a long rest 8 hours'],
-    [{ restVariant: 'gritty' }, 'A short rest takes 8 hours, a long rest 7 days'],
-    [{ restVariant: 'epic' }, 'A short rest takes 5 minutes, a long rest 1 hour'],
-  ])('says how long a rest takes under %o', (stored, said) => {
-    const { container } = render(<PassTime rules={stored} />);
-    expect(container.textContent).toContain(said);
+    [undefined, '1 hour', '8 hours'],
+    [{ restVariant: 'gritty' }, '8 hours', '7 days'],
+    [{ restVariant: 'epic' }, '5 minutes', '1 hour'],
+  ])('says how long a rest takes under %o', (stored, short, long) => {
+    open(stored);
+    expect(screen.getByRole('button', { name: /^Short rest/ })).toHaveTextContent(`Takes ${short}`);
+    expect(screen.getByRole('button', { name: /^Long rest/ })).toHaveTextContent(`Takes ${long}`);
+  });
+
+  it('opens the travel day in its own place', async () => {
+    const onClose = open();
+    await userEvent.click(screen.getByRole('button', { name: /^Travel day/ }));
+    expect(onClose).toHaveBeenCalled();
+    expect(screen.getByText('The travel window')).toBeInTheDocument();
+  });
+
+  it.each([['PLAYER', 'FIFTH_EDITION'], ['GM', 'HORROR_D100']])('has no travel day for a %s in %s', (role, gameSystem) => {
+    Object.assign(seat, { role, gameSystem });
+    open();
+    expect(screen.queryByRole('button', { name: /^Travel day/ })).toBeNull();
+    Object.assign(seat, { role: 'GM', gameSystem: 'FIFTH_EDITION' });
   });
 });

@@ -29,6 +29,7 @@ import {
   sheetWithoutPlayerName,
 } from '../validators/game-systems';
 import { sheetWithoutGmNotes } from '../utils/gmNotes';
+import { sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import {
   CreateCharacterTemplateSchema,
@@ -42,6 +43,7 @@ import logger from '../utils/logger';
 import { noteUnversionedWrite } from '../utils/unversionedWrite';
 import { escapeLikePattern } from '../utils/likePattern';
 import { droppedForm } from '../services/transform';
+import { classesOf } from '../utils/sheetClasses';
 
 const router = Router();
 
@@ -50,7 +52,7 @@ const AUTHOR_SELECT = { id: true, displayName: true } as const;
 
 /**
  * What the list returns for each template: everything but the sheet, which
- * GET /:id serves. A page holds up to 100 templates and every user's browser
+ * GET /:id serves (of it only the classes, classesOf). A page holds up to 100 templates and every user's browser
  * loads it, so it carried up to 100 full sheets.
  */
 const TEMPLATE_SUMMARY_SELECT = {
@@ -204,7 +206,8 @@ function validateSheet(
     };
   }
 
-  const sent = sheetAsSent(gameSystem, data || {});
+  // The conditions only the DM saw go while the sheet still says which they are: validation drops the marks.
+  const sent = sheetWithoutHiddenConditions(sheetAsSent(gameSystem, data || {}));
   const result = validateCharacterData(gameSystem, migrateLegacySheetFields(gameSystem, sent));
   if (result.success) {
     const sheet = sheetWithoutConversionRecord(gameSystem, result.data);
@@ -265,12 +268,12 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
         orderBy: { name: 'asc' },
         take,
         skip,
-        select: TEMPLATE_SUMMARY_SELECT,
+        select: { ...TEMPLATE_SUMMARY_SELECT, data: true },
       }),
       prisma.characterTemplate.count({ where: where as never }),
     ]);
 
-    return res.json({ templates, total, limit: take, offset: skip });
+    return res.json({ templates: templates.map(({ data, ...summary }) => ({ ...summary, ...classesOf(summary.gameSystem, data) })), total, limit: take, offset: skip });
   } catch (error) {
     logger.error('Error listing character templates', { err: error });
     return res

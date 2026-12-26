@@ -29,7 +29,6 @@ export interface TargetMapProps {
   /** The creature whose turn it is to answer (a player's own token, the turn ring). */
   turnId?: string | null;
   /** The caster's token ringed as selected (step 1). */
-  casterSelected?: boolean;
   /** The pick order drawn in a disc on each chosen token (a spell with a count). */
   numbered?: boolean;
   /** Creatures dimmed as not choosable. */
@@ -49,7 +48,7 @@ function tokenCentre(id: string) {
   return { x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL };
 }
 
-export default function TargetMap({ spell, chosen = [], showArea = false, showRange = false, marks = {}, turnId = null, casterSelected = false, numbered = false, dim = [], origin, dragging = false, edge = [], label }: TargetMapProps) {
+export default function TargetMap({ spell, chosen = [], showArea = false, showRange = false, marks = {}, turnId = null, numbered = false, dim = [], origin, dragging = false, edge = [], label }: TargetMapProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -68,7 +67,7 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
       clearLayer(ctx);
       const viewport: Viewport = { zoom, panOffset: { x: 0, y: 0 }, gridSize: CELL, mapWidth: COLS, mapHeight: ROWS };
       applyViewport(ctx, viewport, dpr);
-      ctx.fillStyle = themeRgb('bg-base', '3 3 2');
+      ctx.fillStyle = themeRgb('bg-base', '9 9 8');
       ctx.fillRect(0, 0, COLS * CELL, ROWS * CELL);
       drawGrid(ctx, { ...GRID_LOOK_DEFAULT, color: '#ffffff', opacity: 0.1 }, viewport);
 
@@ -105,7 +104,7 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         ctx.beginPath(); ctx.moveTo(CASTER_CENTRE.x + 22, CASTER_CENTRE.y); ctx.lineTo(point.x, point.y); ctx.stroke();
         ctx.setLineDash([]);
         ctx.beginPath(); ctx.arc(point.x, point.y, (dragging ? 7 : 4.5) * px, 0, Math.PI * 2);
-        ctx.fillStyle = dragging ? themeRgb('bg-base', '3 3 2') : themeRgb('ink', '236 235 232');
+        ctx.fillStyle = dragging ? themeRgb('bg-base', '9 9 8') : themeRgb('ink', '236 235 232');
         ctx.fill();
         if (dragging) { ctx.lineWidth = 2.5 * px; ctx.strokeStyle = themeRgb('ink', '236 235 232'); ctx.stroke(); }
         const text = `Point, ${ORIGIN_FT(point)} ft`;
@@ -115,7 +114,7 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         const mx = CASTER_CENTRE.x + 22 + (point.x - CASTER_CENTRE.x - 22) * 0.4;
         const my = CASTER_CENTRE.y + (point.y - CASTER_CENTRE.y) * 0.4 - 26 * px;
         ctx.beginPath(); ctx.roundRect(mx - w / 2, my - h / 2, w, h, 6 * px);
-        ctx.fillStyle = themeRgb('bg-base', '3 3 2', 0.92); ctx.fill();
+        ctx.fillStyle = themeRgb('bg-base', '9 9 8', 0.92); ctx.fill();
         ctx.lineWidth = 1 * px; ctx.strokeStyle = themeRgb('ink', '236 235 232', 0.3); ctx.stroke();
         ctx.fillStyle = themeRgb('ink', '236 235 232'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(text, mx, my + px);
@@ -138,7 +137,7 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         hoverTokenId: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: false, spiritAccentColor: '#7c6df2',
         characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: turnId, pulsePhase: 0.5, peekTokenId: null,
         // The chosen targets carry the app's own selection ring (drawTokens, Robin 18.12. Z6: variant A).
-        selectedTokenId: casterSelected ? 'maren' : null, selectedTokenIds: new Set(casterSelected ? ['maren'] : chosen),
+        selectedTokenId: null, selectedTokenIds: new Set(chosen),
         symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: false,
       };
       drawTokens(ctx, baseState, viewport);
@@ -150,7 +149,7 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         const c = tokenCentre(id);
         ctx.beginPath();
         ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = themeRgb('bg-base', '3 3 2', 0.55);
+        ctx.fillStyle = themeRgb('bg-base', '9 9 8', 0.55);
         ctx.fill();
       }
       // The pick order, in a disc at the token's top left: 22 px across, a 13 px digit, 2 px of the map's ground round it, the same
@@ -160,11 +159,11 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         const c = tokenCentre(id);
         const x = c.x - CELL * 0.38;
         const y = c.y - CELL * 0.38;
-        ctx.beginPath(); ctx.arc(x, y, 13 * u, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '3 3 2'); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 13 * u, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '9 9 8'); ctx.fill();
         ctx.beginPath(); ctx.arc(x, y, 11 * u, 0, Math.PI * 2); ctx.fillStyle = themeRgb('brand', '186 175 230'); ctx.fill();
         ctx.font = `800 ${13 * u}px 'Inter', system-ui, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillStyle = themeRgb('bg-base', '3 3 2');
+        ctx.fillStyle = themeRgb('bg-base', '9 9 8');
         const cap = ctx.measureText('8').actualBoundingBoxAscent || 9.4 * u;
         ctx.fillText(String(i + 1), x, y + cap / 2);
       });
@@ -174,9 +173,9 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         const x = c.x + CELL * 0.38;
         const y = c.y - CELL * 0.38;
         const colour = mark === 'success' ? themeRgb('success', '46 187 92') : mark === 'fail' ? themeRgb('danger', '218 134 128') : themeRgb('warning', '232 156 24');
-        ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '3 3 2'); ctx.fill();
+        ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '9 9 8'); ctx.fill();
         ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fillStyle = colour; ctx.fill();
-        ctx.strokeStyle = themeRgb('bg-base', '3 3 2');
+        ctx.strokeStyle = themeRgb('bg-base', '9 9 8');
         ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         ctx.beginPath();
         if (mark === 'success') { ctx.moveTo(x - 4, y); ctx.lineTo(x - 1, y + 3); ctx.lineTo(x + 4, y - 3); }
@@ -189,6 +188,6 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
     const observer = new ResizeObserver(draw);
     observer.observe(canvas.parentElement!);
     return () => observer.disconnect();
-  }, [spell, chosen, showArea, showRange, marks, turnId, casterSelected, numbered, dim, origin, dragging, edge]);
+  }, [spell, chosen, showArea, showRange, marks, turnId, numbered, dim, origin, dragging, edge]);
   return <div className="grid size-full place-items-center overflow-hidden"><canvas ref={ref} role="img" aria-label={label} className="block rounded-[10px]" /></div>;
 }

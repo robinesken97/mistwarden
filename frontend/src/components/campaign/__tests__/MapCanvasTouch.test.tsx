@@ -61,6 +61,8 @@ const h = vi.hoisted(() => {
   };
 });
 
+// No QueryClientProvider here: no area in this file follows a character, so the card reads no library rows.
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedSpells: () => ({ linked: [], loading: false }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -117,12 +119,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -139,7 +140,7 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
-import { choose, gmCard, gmMode, radio, turn } from '@/test/railCards';
+import { choose, gmCard, gmMode, turn } from '@/test/railCards';
 import CharacterContextMenu from '../CharacterContextMenu';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -241,6 +242,7 @@ let asPlayerSlot: HTMLElement;
 /** Open As player and preview as the choice named `row`. */
 function previewAs(row: string) {
   fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
+  if (row === 'Alice') fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Players' }));
   fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: row }));
 }
 afterEach(() => {
@@ -561,6 +563,74 @@ describe('a carry let go of before the finger lifts', () => {
     // Nothing is held after.
     tap(3, px(10, 10));
     expect(sentOf('token.move.end')).toEqual([]);
+  });
+
+  // Cards that lie over the map (data-table-card): the pointer stays captured by
+  // the map, so the token would be put down under the card.
+  it.each(['touch', 'mouse'] as const)('goes back where it was picked up when a %s lets it go over a card', (kind) => {
+    const card = document.createElement('div');
+    card.setAttribute('data-table-card', '');
+    const inCard = card.appendChild(document.createElement('span'));
+    document.elementFromPoint = () => inCard;
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 0, 19));
+    const finger = contact('touch', 1);
+    const pointer = kind === 'touch' ? finger : mouse;
+    const move = (to: ReturnType<typeof square>) => (kind === 'touch' ? finger.move(surface(), to) : mouse.move(surface(), to, 1));
+    pointer.down(surface(), square(0, 19));
+    move(square(1, 19));
+    move(square(2, 19));
+
+    pointer.up(surface(), square(2, 19));
+
+    expect(lastMove()).toEqual({ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 });
+    expect(sentOf('token.move.end')).toEqual([]);
+    Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
+  it('stays carried while a mouse drag crosses a floating card, and goes back off the map', () => {
+    const card = document.body.appendChild(document.createElement('div'));
+    card.setAttribute('data-table-card', '');
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 0, 19));
+    mouse.down(surface(), square(0, 19));
+    mouse.move(surface(), square(2, 19), 1);
+
+    fireEvent.pointerOut(surface(), { pointerType: 'mouse', buttons: 1, relatedTarget: card });
+    mouse.move(surface(), square(3, 19), 1);
+    mouse.up(surface(), square(3, 19));
+    expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 }]);
+
+    h.sent.length = 0;
+    mouse.down(surface(), square(3, 19));
+    mouse.move(surface(), square(5, 19), 1);
+    fireEvent.pointerOut(surface(), { pointerType: 'mouse', buttons: 1, relatedTarget: document.body });
+    expect(lastMove()).toEqual({ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 });
+    card.remove();
+  });
+
+  // Where the release lands decides: the map under it, or nothing to put the token on.
+  it.each([
+    ['outside the window', 0, () => null],
+    ['over an overlay that is no card', 0, () => document.body],
+    ['on the map again', 3, () => surface()],
+  ] as [string, number, () => Element | null][])('after a mouse drag has crossed a floating card, a release %s leaves the token on square %i', (_, x, under) => {
+    const card = document.body.appendChild(document.createElement('div'));
+    card.setAttribute('data-table-card', '');
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 0, 19));
+    document.elementFromPoint = under;
+    mouse.down(surface(), square(0, 19));
+    mouse.move(surface(), square(2, 19), 1);
+    fireEvent.pointerOut(surface(), { pointerType: 'mouse', buttons: 1, relatedTarget: card });
+
+    // Heard by the window, as a release anywhere but the canvas is.
+    mouse.up(x ? surface() : document.body, square(3, 19));
+
+    expect(sentOf('token.move.end')).toEqual(x ? [{ tokenId: 'tok-goblin', mapId: 'map-a', x, y: 19 }] : []);
+    if (!x) expect(lastMove()).toEqual({ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 });
+    Reflect.deleteProperty(document, 'elementFromPoint');
+    card.remove();
   });
 
   it('goes back where it was picked up when the browser takes the pointer', () => {
@@ -1843,7 +1913,7 @@ describe('the details of the selected token', () => {
       tap(1, square(4, 19));
       expect(card()).not.toBeNull();
 
-      fire('fog:cells', { mapId: 'map-a', revealedCells: [] });
+      fire('fog:cells', { mapId: 'map-a', revealedCells: [], tokens: { appeared: [], gone: ['tok-wolf'] } });
 
       expect(card()).toBeNull();
     });
@@ -2422,7 +2492,8 @@ describe('choosing another DM tool', () => {
     finger.down(surface(), px(150, 100));
     finger.move(surface(), px(150, 130));
     finger.move(surface(), px(150, 150));
-    fireEvent.click(radio('Mode', 'Draw', gmCard()));
+    // The wall under the finger is chosen, so the card holds no tool grid: the Lights tab is the way to another tool.
+    gmMode('Lights', 'Place');
     finger.move(surface(), px(150, 170));
     finger.up(surface(), px(150, 170));
 
@@ -2505,7 +2576,7 @@ describe('the wall tool with no hover', () => {
     await nextFrame();
     const { strokes } = recordPaint(overlay().getContext('2d')!);
 
-    choose('Colour', 'Red', gmCard());
+    choose('Color', 'Red', gmCard());
     await nextFrame();
 
     expect(strokes).toContain('rgba(239,68,68,0.9)');
@@ -2515,11 +2586,12 @@ describe('the wall tool with no hover', () => {
 describe('the AoE template by touch', () => {
   const drawing = recordDrawing();
   const overlay = () => document.querySelectorAll('canvas')[2];
-  /** The overlay's calls of a kind in its last frame. */
+  /** The overlay's calls of a kind in its last frame, with those of the buffers it is painted from (the template lies under the tokens). */
   async function drawn(method: string): Promise<number[][]> {
-    drawing.take(overlay());
+    const layers = () => [overlay(), ...[...drawing.recorded.keys()].filter((c) => !c.isConnected)];
+    layers().forEach((c) => drawing.take(c));
     await nextFrame();
-    return drawing.take(overlay()).filter((c) => c.method === method).map((c) => c.args as number[]);
+    return layers().flatMap((c) => drawing.take(c)).filter((c) => c.method === method).map((c) => c.args as number[]);
   }
   async function shown() {
     render(<MapCanvas />);
@@ -2528,7 +2600,8 @@ describe('the AoE template by touch', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
   }
   /** A 20-foot circle is 4 squares, 200 pixels, across its radius. */
-  const circles = (calls: number[][]) => calls.filter((a) => a[2] === 200).map((a) => [a[0], a[1]]);
+  /** Each circle once, however often its outline is traced (filling, edge). */
+  const circles = (calls: number[][]) => [...new Set(calls.filter((a) => a[2] === 200).map((a) => `${a[0]} ${a[1]}`))].map((c) => c.split(' ').map(Number));
 
   it('snaps a circle to the middle of the square it is placed in', async () => {
     await shown();
@@ -2570,8 +2643,9 @@ describe('the AoE template by touch', () => {
   // A finger has no hover to aim with: a drag sets the cone's square where it
   // lands and aims it at where it lifts, and the aim stays after the lift.
   it.each([
-    ['east', 325, (x: number) => x > 150],
-    ['west', -75, (x: number) => x < 100],
+    // The lit squares start on the edge of the cone's own square.
+    ['east', 325, (x: number) => x >= 150],
+    ['west', -75, (x: number) => x <= 100],
   ])('aims a cone by the drag, %s, and keeps the aim after the lift', async (_way, toX, onThatSide) => {
     await shown();
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Shape' })).getByRole('radio', { name: 'Cone' }));

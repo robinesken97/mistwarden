@@ -2,11 +2,11 @@
 // The wide layout's map rail: one column of cells on the map's right edge,
 // or two balanced columns where one does not fit the map's height.
 //
-// Cells are 40 px with a mouse and 44 on a touch screen, 4 apart, with 4 of
+// Cells are 44 px (40 on a phone layout with a mouse), 4 apart, with 4 of
 // padding; a line between groups adds 1 px and one more gap. The rule
 // (layout spec): one column, unless its height plus 16 px is more than the
-// map is tall. Then the tools go in the inner column and the view and the
-// GM's layers in the outer one.
+// map is tall. Then the cells split in half, read down the left column and on
+// down the right (a phone: the tools inside, view and GM's layers outside).
 // ============================================
 
 export const RAIL_GAP = 4;
@@ -27,6 +27,29 @@ export function railColumnHeight(groups: readonly number[], cell: number): numbe
 /** Whether the rail goes to two columns on a map `mapHeight` tall. */
 export function railTwoColumns(groups: readonly number[], cell: number, mapHeight: number): boolean {
   return mapHeight > 0 && railColumnHeight(groups, cell) + RAIL_MARGIN > mapHeight;
+}
+
+/** Whether columns of so many cells each find room on a map `mapHeight` tall; a phone's rail that does not is left off. */
+export function railFits(columns: readonly number[], cell: number, mapHeight: number): boolean {
+  return columns.every((cells) => railColumnHeight([cells], cell) <= mapHeight);
+}
+
+/**
+ * How the rail stands on the map: whole, left off, or scrolling in the room
+ * there is. A phone or tablet drops it only under a sheet that leaves no room
+ * for it; a phone on its side has top cards but no sheet, and there the tools
+ * stay, since nothing else offers them: under Draw's strip they scroll.
+ */
+export function railRoom(
+  cover: { top: number; bottom: number }, compact: boolean, columns: readonly number[], cell: number, mapHeight: number,
+  /** A sheet or a notice lies over the map from below; the tab card alone does not. */
+  sheet = cover.bottom > 0,
+): 'whole' | 'scroll' | 'none' {
+  if (!compact) return (cover.top > 0 || cover.bottom > 0) && mapHeight < 2 * cell ? 'none' : 'whole';
+  if (railFits(columns, cell, mapHeight)) return 'whole';
+  if (sheet) return 'none';
+  // A height of 0 or less is a map not yet measured.
+  return mapHeight > 0 ? 'scroll' : 'whole';
 }
 
 /** The rail's width with `columns` columns, its 1 px border included. */

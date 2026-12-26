@@ -47,7 +47,7 @@ import {
   type RerollRule,
 } from './rules/fifthEdition';
 import { readEffects, type Effect } from './rules/effects/model';
-import { readBlocksMode, readFeatureOrigin, type BlocksMode, type FeatureOrigin } from './rules/effects/srdFeatures';
+import { baseFeatureName, readBlocksMode, readFeatureOrigin, type BlocksMode, type FeatureOrigin } from './rules/effects/srdFeatures';
 
 /**
  * When a feature's uses come back (Mistwarden, 2026-12-06): a short rest, a
@@ -100,6 +100,10 @@ export interface FeatureEntry {
   cost?: FeatureCost;
   /** What the feature does to numbers and rolls (rules/effects); a copy that beats the SRD mapping of the same name. */
   effects?: Effect[];
+  /** Spells it adds to its class's spell list, by name or in groups by level (rules/spellAbility.ts joinedSpells); a copy that beats the SRD mapping. */
+  listSpells?: ListSpell[];
+  /** The class feature an optional one took the place of, which later levels of the class do not give again. */
+  replaces?: string;
   /** Where the feature came from (class, subclass, species, ...), for finding its mapping. */
   origin?: FeatureOrigin;
   /** Per block: filled from the mapping (computed) or edited by hand (manual). */
@@ -125,26 +129,69 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
   return typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= FORETOLD_MAX ? { count } : undefined;
 }
 
+/** The most spells one feature adds to a class's list. */
+export const LIST_SPELLS_MAX = 60;
+
+/** A spell a feature adds to a class's list, by name, or a group that joins it from a level of that class on. */
+export type ListSpell = string | { level: number; spells: string[] };
+
+const spellNames = (raw: unknown): string[] => (Array.isArray(raw) ? raw.flatMap((n) => (typeof n === 'string' && n.trim() ? [n.trim()] : [])) : []);
+
+/** The spells a feature adds to a class's list as stored, or undefined for none; what does not read is left out. */
+function readListSpells(raw: unknown): ListSpell[] | undefined {
+  let left = LIST_SPELLS_MAX;
+  const out = (Array.isArray(raw) ? raw : []).flatMap((item): ListSpell[] => {
+    const { level, spells } = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const names = spellNames(typeof item === 'string' ? [item] : spells).slice(0, left);
+    if (names.length === 0) return [];
+    if (typeof item !== 'string' && !(typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 20)) return [];
+    left -= names.length;
+    return typeof item === 'string' ? names : [{ level: level as number, spells: names }];
+  });
+  return out.length ? out : undefined;
+}
+
+/** The names of those spells on the list at `level`. */
+export const listSpellsAt = (spells: readonly ListSpell[], level: number): string[] =>
+  spells.flatMap((s) => (typeof s === 'string' ? [s] : s.level <= level ? s.spells : []));
+
 /**
- * `{ uses, foretold, pool, grant, reroll, rider, die, cost, effects, origin, blocksMode }` for whichever the record
+ * Ki was once counted by its uses beside its pool. What was spent there moves
+ * into an untouched pool, once; beside a pool already in use it only reads
+ * unspent, so no later give back or rest can move it there.
+ */
+export function settleKi<T>(entry: T): T {
+  if (!entry || typeof entry !== 'object') return entry;
+  const { name, uses, pool } = entry as Record<string, unknown>;
+  const spent = readFeatureUses(uses);
+  const held = pool === undefined ? undefined : readFeaturePool(pool);
+  if (!spent?.used || !held || typeof name !== 'string' || baseFeatureName(name) !== 'ki') return entry;
+  return { ...entry, uses: { ...spent, used: 0 }, pool: { ...held, used: held.used || spent.used } };
+}
+
+/**
+ * `{ uses, foretold, pool, grant, reroll, rider, die, cost, effects, listSpells, replaces, origin, blocksMode }` for whichever the record
  * has in usable form, else nothing, so an entry without them is written as it
  * always was. One that does not read (a hand-edited file) is left out.
  */
-function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'cost' | 'effects' | 'origin' | 'blocksMode'> {
-  const uses = readFeatureUses(record.uses);
+function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'cost' | 'effects' | 'listSpells' | 'replaces' | 'origin' | 'blocksMode'> {
+  const settled = settleKi(record);
+  const uses = readFeatureUses(settled.uses);
   const foretold = readForetold(record.foretold);
-  const pool = record.pool === undefined ? undefined : readFeaturePool(record.pool);
+  const pool = settled.pool === undefined ? undefined : readFeaturePool(settled.pool);
   const grant = record.grant === undefined ? undefined : readFeatureGrant(record.grant);
   const reroll = record.reroll === undefined ? undefined : readRerollRule(record.reroll);
   const rider = record.rider === undefined ? undefined : readDamageRider(record.rider);
   const die = record.die === undefined ? undefined : readDieAction(record.die);
   const cost = record.cost === undefined ? undefined : readFeatureCost(record.cost);
   const effects = readEffects(record.effects);
+  const listSpells = readListSpells(record.listSpells);
+  const replaces = typeof record.replaces === 'string' ? record.replaces.trim() : '';
   const origin = readFeatureOrigin(record.origin);
   const blocksMode = readBlocksMode(record.blocksMode);
   return {
     ...(uses && { uses }), ...(foretold && { foretold }), ...(pool && { pool }), ...(grant && { grant }), ...(reroll && { reroll }), ...(rider && { rider }), ...(die && { die }), ...(cost && { cost }),
-    ...(effects && { effects }), ...(origin && { origin }), ...(blocksMode && { blocksMode }),
+    ...(effects && { effects }), ...(listSpells && { listSpells }), ...(replaces && { replaces }), ...(origin && { origin }), ...(blocksMode && { blocksMode }),
   };
 }
 

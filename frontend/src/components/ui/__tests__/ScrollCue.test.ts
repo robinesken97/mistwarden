@@ -1,5 +1,6 @@
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { scrollFade, scrollMore } from '../ScrollCue';
+import { scrollFade, scrollMore, useScrollMore } from '../ScrollCue';
 
 /** A box with the given scroll measures, as jsdom lays nothing out. */
 const box = (m: Partial<Record<'scrollLeft' | 'clientWidth' | 'scrollWidth' | 'scrollTop' | 'clientHeight' | 'scrollHeight', number>>): HTMLElement =>
@@ -16,11 +17,31 @@ describe('scrollMore', () => {
     expect(scrollMore(box({ scrollTop: 300, clientHeight: 300, scrollHeight: 600 }), 'y')).toBe('start');
     expect(scrollMore(box({ scrollTop: 0, clientHeight: 300, scrollHeight: 300 }), 'y')).toBe('none');
   });
+
+  it('does not count what is hidden within the slack', () => {
+    expect(scrollMore(box({ scrollTop: 0, clientHeight: 586, scrollHeight: 592 }), 'y', 12)).toBe('none');
+    expect(scrollMore(box({ scrollTop: 0, clientHeight: 586, scrollHeight: 620 }), 'y', 12)).toBe('end');
+  });
 });
 
 describe('scrollFade', () => {
   it('fades a list at its foot with axis y', () => {
     expect(scrollFade('end', { axis: 'y' })).toContain('to_top');
     expect(scrollFade('none', { axis: 'y' })).toBeUndefined();
+  });
+});
+
+describe('useScrollMore', () => {
+  it('measures again when a panel is shown in another\'s place', async () => {
+    const panel = document.createElement('div');
+    let height = 600;
+    Object.defineProperties(panel, { scrollTop: { value: 0 }, clientHeight: { value: 300 }, scrollHeight: { get: () => height } });
+    const short = panel.appendChild(document.createElement('div'));
+    const hook = renderHook(() => useScrollMore<HTMLDivElement>(undefined, 'y'));
+    act(() => { hook.result.current.ref(panel as HTMLDivElement); });
+    expect(hook.result.current.more).toBe('end');
+    height = 300;
+    await act(async () => { short.hidden = true; });
+    expect(hook.result.current.more).toBe('none');
   });
 });

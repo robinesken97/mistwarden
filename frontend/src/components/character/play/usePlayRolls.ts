@@ -26,6 +26,7 @@ import { offTableDieRoll, tableDieRoll } from '@/utils/dieRolls';
 import type { DieUse } from '@/utils/featureBlocks';
 import { errorSummary } from '@/utils/errors';
 import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
+import type { RollTermsOf } from '@/components/sheet/useSheetRollTerms';
 import type { DiceRolledEvent } from '@/types';
 import type socketClient from '@/services/socket';
 
@@ -61,7 +62,7 @@ function merged(entries: PlayLogEntry[], incoming: PlayLogEntry[]): PlayLogEntry
 }
 
 export interface PlayRollsOptions {
-  character: { id: string; name: string };
+  character: { id: string; name: string; gameSystem?: string | null };
   user: { id: string; displayName: string };
   /** The campaign's id, when the character has one. */
   campaignId: string | null;
@@ -73,6 +74,8 @@ export interface PlayRollsOptions {
   joinedEpoch?: number;
   /** The campaign's session is paused and this user is not its GM: the table is not rolled at. */
   paused: boolean;
+  /** What a roll of this sheet is made of, as the field of a roll (components/sheet/useSheetRollTerms.ts). */
+  termsOf?: RollTermsOf;
 }
 
 export interface PlayRolls {
@@ -98,7 +101,7 @@ export interface PlayRolls {
   onClickCapture: ReturnType<typeof useRollFeedback>['onClickCapture'];
 }
 
-export function usePlayRolls({ character, user, campaignId, socket, joined, joinedEpoch = 0, paused }: PlayRollsOptions): PlayRolls {
+export function usePlayRolls({ character, user, campaignId, socket, joined, joinedEpoch = 0, paused, termsOf = () => ({}) }: PlayRollsOptions): PlayRolls {
   const { showToast } = useToast();
   const [entries, setEntries] = useState<PlayLogEntry[]>(() => (campaignId ? [] : stored(character.id)));
   const counter = useRef(0);
@@ -151,14 +154,18 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
       label: label || undefined,
       timestamp,
       secret: false,
+      ...termsOf(expression, purpose),
     };
     setEntries((prev) => merged(prev, [{ key: `local-${timestamp}-${counter.current++}`, kind: 'roll', roll: rolled }]));
     return rolled;
   };
 
-  const roll: SheetRollHandler = async (expression, purpose, damageParts) => {
+  // Whose sheet it is, for the server to name it by. The reroll rules of a 5E sheet's features count at a table (Halfling Lucky); the server refuses the field for another system.
+  const rollsFor = { sheetId: character.id, ...(character.gameSystem === 'FIFTH_EDITION' && { characterId: character.id }) };
+
+  const roll: SheetRollHandler = async (expression, purpose, damageParts, weapon) => {
     feedback.sent();
-    if (atTable) return tableRoll({ expression, purpose, damageParts, characterName: character.name });
+    if (atTable) return tableRoll({ expression, purpose, damageParts, ...termsOf(expression, purpose), ...(weapon && { weapon }), ...rollsFor, characterName: character.name });
     return rollHere(expression, purpose, damageParts) !== null;
   };
 
@@ -166,7 +173,7 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     feedback.sent();
     if (atTable && socket) {
       let made = false;
-      const result = await rollForResult(socket, async (r, onMade) => { made = await tableRoll(r, onMade); return made; }, { expression, purpose, characterName: character.name });
+      const result = await rollForResult(socket, async (r, onMade) => { made = await tableRoll(r, onMade); return made; }, { expression, purpose, ...termsOf(expression, purpose), ...rollsFor, characterName: character.name });
       return { made, result };
     }
     const result = rolledHere(expression, purpose);
@@ -174,12 +181,12 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
   };
 
   const rollTotal = (expression: string, purpose: string, damageParts?: DamageRollPart[]) => (atTable && socket
-    ? rollForTotal(socket, tableRoll, { expression, purpose, damageParts, characterName: character.name })
+    ? rollForTotal(socket, tableRoll, { expression, purpose, damageParts, ...termsOf(expression, purpose), sheetId: character.id, characterName: character.name })
     : Promise.resolve(rollHere(expression, purpose, damageParts)));
 
   const rollForetold = async (value: number, expression: string, purpose: string) => {
     feedback.sent();
-    if (atTable) return tableRoll({ expression, purpose, characterName: character.name, foretold: { characterId: character.id, value } });
+    if (atTable) return tableRoll({ expression, purpose, ...termsOf(expression, purpose), characterName: character.name, foretold: { characterId: character.id, value } });
     const given = withForetoldD20(expression, value);
     if (given === null) return false;
     try {
@@ -193,7 +200,7 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
 
   const rollWithDie = async (use: DieUse, expression: string, purpose: string) => {
     feedback.sent();
-    if (atTable) return tableRoll({ ...tableDieRoll(character.id, use, expression, purpose), characterName: character.name });
+    if (atTable) return tableRoll({ ...tableDieRoll(character.id, use, expression, purpose), ...termsOf(expression, purpose), characterName: character.name });
     try {
       const local = await offTableDieRoll(character.id, use, expression, purpose);
       return rollHere(local.expression, local.purpose) !== null;

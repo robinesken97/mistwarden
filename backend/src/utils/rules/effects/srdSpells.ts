@@ -21,6 +21,7 @@
 
 import { DAMAGE_TYPES, SPEED_KINDS, type AbilityKey, type DamageType, type Effect, type Modifier } from './model';
 import { baseFeatureName, type FeatureMapping } from './srdFeatures';
+import { OTHERWORLDLY_WARD } from './srdFeatures.class';
 import { castSpellEffect } from './upcast';
 
 /** "Resistance to one damage type of your choice: acid, cold, fire, lightning, or thunder": one effect per choice, named "Protection from Energy (fire)". */
@@ -205,7 +206,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     name: 'Slow', source: { kind: 'spell', name: 'Slow' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'speedScale', factor: 0.5 }, { kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'save.dex', amount: -2 }, { kind: 'noReactions' }],
     hooks: [
-      { at: 'turnStart', of: 'target', action: { prompt: 'Slow: no reactions; an action or a bonus action, not both; one attack at most. A spell with a casting time of 1 action works only on a d20 of 11 or higher (cast next turn)' } },
+      { at: 'turnStart', of: 'target', action: { prompt: 'Slow: no reactions. An action or a bonus action, not both. One attack at most. A spell with a casting time of 1 action works only on a d20 of 11 or higher (cast next turn)' } },
       { at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 'sourceSpellDC' }, onSuccess: 'end' } },
     ],
   },
@@ -221,10 +222,9 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   },
   // "Make a melee spell attack ... 1d8 + your spellcasting ability modifier" force, as a bonus action, for 1 minute; +1d8 for every two slot levels above 2nd.
   // Put it on the caster: an attack row of its own (attacks.ts deriveAttacks).
-  // shortcut: an attack an effect gives reads one ability; Wisdom, as the spell is on the Cleric's list. Map it on the instance (kind spell) for another caster.
   'spiritual weapon': {
     name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, duration: { rounds: 10 },
-    modifiers: [{ kind: 'attack', attack: { name: 'Spiritual Weapon', abilities: ['wis'], die: { count: 1, sides: 8 }, damageType: 'force' } }],
+    modifiers: [{ kind: 'attack', attack: { name: 'Spiritual Weapon', abilities: ['wis'], casting: ['Cleric'], die: { count: 1, sides: 8 }, damageType: 'force' } }],
     upcast: { base: 2, every: 2, dice: 1 },
   },
   // "Speed increases by 10 feet" for 1 hour.
@@ -304,12 +304,20 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     name: 'Blur', source: { kind: 'spell', name: 'Blur' }, duration: { rounds: 10 }, concentration: true,
     modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' }],
   },
-  // "Any creature who targets the warded creature with an attack or a harmful spell must first make a Wisdom saving throw": the attacker's
-  // save, the table's to roll; a marker on the warded creature. "If the warded creature makes an attack or casts a spell that affects an
-  // enemy creature, this spell ends": the player's to end. 1 minute.
+  // Against aberrations, celestials, elementals, fey, fiends and undead: "Creatures of those types have disadvantage on attack rolls against
+  // the target. The target also can't be charmed, frightened, or possessed by them": possession is the table's to tell.
+  // Up to 10 minutes, concentration.
+  'protection from evil and good': {
+    name: 'Protection from Evil and Good', source: { kind: 'spell', name: 'Protection from Evil and Good' }, duration: { rounds: 100 }, concentration: true, tone: 'beneficial',
+    modifiers: OTHERWORLDLY_WARD,
+  },
+  // "Any creature who targets the warded creature with an attack or a harmful spell must first make a Wisdom saving throw. On a failed
+  // save, the creature must choose a new target or lose the attack or spell" (services/wards.ts), area effects aside. "If the warded creature
+  // makes an attack or casts a spell that affects an enemy creature, this spell ends." 1 minute.
   sanctuary: {
     name: 'Sanctuary', source: { kind: 'spell', name: 'Sanctuary' }, duration: { rounds: 10 }, tone: 'beneficial',
-    modifiers: [],
+    modifiers: [{ kind: 'ward', ability: 'wis', dc: 'spellDC', spells: true }],
+    inState: { key: 'sanctuary', ends: ['harming'] },
   },
   // "A climbing speed equal to its walking speed". Up to 1 hour, concentration.
   'spider climb': {
@@ -373,7 +381,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   // to pick. Waking on damage, or when shaken awake with an action, is the GM's to end.
   sleep: {
     name: 'Sleep', source: { kind: 'spell', name: 'Sleep' }, duration: { rounds: 10 }, tone: 'harmful',
-    modifiers: [{ kind: 'condition', condition: 'unconscious' }],
+    modifiers: [{ kind: 'condition', condition: 'unconscious', sleep: true }],
   },
   // Frightened; it drops what it holds, and dashes away from the caster each turn. A save "if it ends its turn where it has no line
   // of sight to you" only: said, not rolled. Up to 1 minute, concentration.
@@ -382,7 +390,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     modifiers: [{ kind: 'condition', condition: 'frightened' }],
     hooks: [
       said('turnStart', 'target', 'Fear: take the Dash action and move away from the caster by the safest route, unless there is nowhere to go'),
-      said('turnEnd', 'target', 'Fear: if you end this turn with no line of sight to the caster, make a Wisdom save against the spell; on a success it ends for you'),
+      said('turnEnd', 'target', 'Fear: if you end this turn with no line of sight to the caster, make a Wisdom save against the spell. On a success it ends for you'),
     ],
   },
   // Charmed, and while charmed incapacitated with a speed of 0. Up to 1 minute, concentration. It ends for a creature that takes
@@ -417,12 +425,12 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   entangle: {
     name: 'Entangle', source: { kind: 'spell', name: 'Entangle' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'restrained' }],
-    hooks: [said('turnStart', 'target', 'Entangle: you may use your action for a Strength check against the spell save DC; on a success you are free')],
+    hooks: [said('turnStart', 'target', 'Entangle: you may use your action for a Strength check against the spell save DC. On a success you are free')],
   },
   web: {
     name: 'Web', source: { kind: 'spell', name: 'Web' }, duration: { rounds: 600 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'restrained' }],
-    hooks: [said('turnStart', 'target', 'Web: you may use your action for a Strength check against the spell save DC; on a success you are free')],
+    hooks: [said('turnStart', 'target', 'Web: you may use your action for a Strength check against the spell save DC. On a success you are free')],
   },
   // No reactions, and a d10 at the start of each turn decides what it does; a Wisdom save at the end of each turn ends it.
   // Up to 1 minute, concentration.
@@ -458,14 +466,14 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
       { kind: 'roll', on: { kind: 'attack' }, mode: 'dis' },
       { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' },
     ],
-    hooks: [said('turnStart', 'target', 'Irresistible Dance: you may use your action for a Wisdom save against the spell; on a success it ends')],
+    hooks: [said('turnStart', 'target', 'Irresistible Dance: you may use your action for a Wisdom save against the spell. On a success it ends')],
   },
   // Restrained as its flesh hardens; a Constitution save at the end of each of its turns, three successes end it and three failures
   // petrify it for the rest of the duration (counted by the table). Up to 1 minute, concentration.
   'flesh to stone': {
     name: 'Flesh to Stone', source: { kind: 'spell', name: 'Flesh to Stone' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'restrained' }],
-    hooks: [said('turnEnd', 'target', 'Flesh to Stone: make a Constitution save. Three successes end it; three failures turn you to stone (petrified) until the spell ends')],
+    hooks: [said('turnEnd', 'target', 'Flesh to Stone: make a Constitution save. Three successes end it. Three failures turn you to stone (petrified) until the spell ends')],
   },
   // Stunned, no save on the cast (150 hit points or fewer: the GM's to check); a Constitution save at the end of each of its turns ends it.
   // The spell is instantaneous: the effect lasts until that save, no clock.
@@ -549,6 +557,9 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   },
 };
 
+/** A spell's name as the table's keys are written: an iPad types "Hunter\u2019s Mark" with a curly apostrophe. */
+export const spellKey = (name: string): string => name.trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'");
+
 /** The names the table holds. */
 export const SRD_SPELL_EFFECT_NAMES: readonly string[] = Object.keys(SRD_SPELL_EFFECTS);
 
@@ -558,7 +569,7 @@ export const SRD_SPELL_EFFECT_NAMES: readonly string[] = Object.keys(SRD_SPELL_E
  * of one effect. The Apply effect dialog offers them.
  */
 export function srdSpellVariants(name: string): Array<{ key: string; label: string }> {
-  const base = `${name.trim().toLowerCase()} (`;
+  const base = `${spellKey(name)} (`;
   return Object.entries(SRD_SPELL_EFFECTS)
     .filter(([key]) => key.startsWith(base))
     .map(([key, effect]) => ({ key, label: effect.name.slice(effect.name.lastIndexOf('(') + 1, -1) }));
@@ -566,22 +577,57 @@ export function srdSpellVariants(name: string): Array<{ key: string; label: stri
 
 /** The effect an SRD spell puts on its targets, as a fresh copy, or undefined for a spell the table lacks. */
 export function srdSpellEffect(name: string): Effect | undefined {
-  const effect = SRD_SPELL_EFFECTS[name.trim().toLowerCase()];
+  const effect = SRD_SPELL_EFFECTS[spellKey(name)];
   return effect ? (JSON.parse(JSON.stringify(effect)) as Effect) : undefined;
+}
+
+/**
+ * Concentration spells of the table that go on when no creature has their effect any more, so its end is not theirs: what
+ * they made stays (Web's strands, Entangle's plants, Mislead's double, the aura of Pass without Trace, the objects Faerie
+ * Fire outlines), the mark moves to a new creature (Hunter's Mark), or the creature hit is still held (Branding Smite).
+ */
+const GO_ON_WITHOUT_EFFECT: ReadonlySet<string> = new Set(['web', 'entangle', 'mislead', 'pass without trace', 'faerie fire', "hunter's mark", 'branding smite']);
+
+/** Whether a concentration spell of the table is nothing but its effect, so it is over once the last creature loses it. False for a spell the table lacks. */
+export function effectIsWholeSpell(name: string): boolean {
+  // The options of a spell (Bestow Curse) do not differ in concentration: the first one tells.
+  const effect = SRD_SPELL_EFFECTS[spellKey(name)] ?? SRD_SPELL_EFFECTS[srdSpellVariants(name)[0]?.key];
+  return effect?.concentration === true && !GO_ON_WITHOUT_EFFECT.has(spellKey(name));
 }
 
 /** One instance mapping row, as services/featureMappings.ts mappingRows gives it (resync.ts MappingRow). */
 export interface SpellMappingRow { kind: string; owner: string; name: string; mapping: Pick<FeatureMapping, 'effects'> }
 
+const isSpellRow = (r: SpellMappingRow): boolean => r.kind === 'spell' && r.owner === '*';
+/** The effects the instance's own mapping gives a spell, or undefined where it has none. */
+const ownEffects = (name: string, rows: readonly SpellMappingRow[]): Effect[] | undefined => {
+  const key = baseFeatureName(name);
+  return rows.find((r) => isSpellRow(r) && r.name === key)?.mapping.effects;
+};
+const ownVariantKey = (spell: string, effect: Effect): string => spellKey(`${spell} (${effect.name})`);
+
+/**
+ * The effects a spell comes in where its caster picks one, as srdSpellVariants gives them: the instance's own mapping's, each by its
+ * effect's name, else the SRD table's. None where the spell has one effect or none.
+ */
+export function spellVariantsFor(name: string, rows: readonly SpellMappingRow[] = []): Array<{ key: string; label: string }> {
+  const own = ownEffects(name, rows);
+  if (!own) return srdSpellVariants(name);
+  return own.length > 1 ? own.map((effect) => ({ key: ownVariantKey(baseFeatureName(name), effect), label: effect.name })) : [];
+}
+
 /**
  * The effect a spell puts on its targets, as cast with a slot of `slotLevel`
  * (upcast.ts): the instance's own mapping first (kind `spell`, key
- * `spell:*:<name>`, its first effect), then the SRD table; undefined for
- * neither. A fresh copy.
+ * `spell:*:<name>`), then the SRD table; undefined for neither, and for a
+ * spell of several effects, whose caster picks one: `name` is then its key
+ * (spellVariantsFor). A fresh copy.
  */
 export function spellEffectFor(name: string, rows: readonly SpellMappingRow[] = [], slotLevel?: number): Effect | undefined {
-  const key = baseFeatureName(name);
-  const own = rows.find((r) => r.kind === 'spell' && r.owner === '*' && r.name === key)?.mapping.effects?.[0];
-  const effect = own ?? SRD_SPELL_EFFECTS[name.trim().toLowerCase()];
+  const several = rows.filter(isSpellRow).flatMap((r) => ((r.mapping.effects?.length ?? 0) > 1 ? r.mapping.effects!.map((e) => ({ key: ownVariantKey(r.name, e), effect: e })) : []));
+  const picked = several.find((v) => v.key === spellKey(name))?.effect;
+  const own = picked ? undefined : ownEffects(name, rows);
+  if (own && own.length > 1) return undefined;
+  const effect = picked ?? own?.[0] ?? SRD_SPELL_EFFECTS[spellKey(name)];
   return effect ? castSpellEffect(effect, slotLevel) : undefined;
 }

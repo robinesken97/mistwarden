@@ -85,11 +85,11 @@ describe('the picker by class', () => {
   it('keeps an open row open when a filter removes a group above it, and never opens the spell in the other group', async () => {
     tome();
     // Light stands under Bard and Cleric (and more): open the Bard's.
-    const toggles = await screen.findAllByRole('button', { name: /^Show description of Light/ });
+    const toggles = await screen.findAllByRole('button', { name: /^Light \(/ });
     fireEvent.click(toggles[0]);
     expect(await screen.findByText('A sample spell.')).toBeInTheDocument();
     chooseOption(screen.getByRole('combobox', { name: 'Class' }), 'Cleric');
-    const now = screen.getAllByRole('button', { name: /^Show description of Light/ });
+    const now = screen.getAllByRole('button', { name: 'Light' });
     expect(now).toHaveLength(1);
     expect(now[0]).toHaveAttribute('aria-expanded', 'false');
   });
@@ -98,7 +98,8 @@ describe('the picker by class', () => {
     tome();
     await screen.findAllByRole('button', { name: /^Choose Guidance/ });
     expect(screen.getAllByRole('button', { name: /^Choose Guidance/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Choose Guidance (Cleric)', 'Choose Guidance (Druid)']);
-    expect(screen.getAllByRole('button', { name: /^Show description of Guidance/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Show description of Guidance (Cleric)', 'Show description of Guidance (Druid)']);
+    // The row's own title opens it, under its group's region.
+    expect(screen.getAllByRole('button', { name: /^Guidance \(/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Guidance (Cleric)', 'Guidance (Druid)']);
     expect(screen.getByRole('button', { name: 'Choose Sacred Flame' })).toBeInTheDocument();
   });
 
@@ -124,5 +125,13 @@ describe('the chosen row of a single pick', () => {
     const check = screen.getByText('Chosen').parentElement as HTMLElement;
     expect(check).toHaveClass('justify-center');
     expect(check).not.toHaveClass('justify-end');
+  });
+});
+
+describe('a list without a single symbol', () => {
+  // `.row > .row-ring { display: grid }` is unlayered: an ordinary utility loses to it, and the empty ring takes the name's column.
+  it('hides the empty ring column over the stylesheet', () => {
+    render(<PickerDialog title="Add targets" icon={Sparkles} what="creatures" search="" onSearch={() => {}} filters={null} query={DONE} total={1} rows={[{ id: 'a', name: 'Alpha' }]} onPick={() => ''} onClose={() => {}} />);
+    expect(screen.getByText('Alpha').closest('li')!.className).toContain('[&_.row-ring]:hidden!');
   });
 });

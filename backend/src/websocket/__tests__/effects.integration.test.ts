@@ -85,7 +85,7 @@ beforeAll(async () => {
     { userId: p2Id, campaignId, role: 'PLAYER', characterIds: [charB] },
   ] });
   const here = (await prisma.map.create({ data: {
-    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([
       tok('tokA', { characterId: charA, controlledBy: p1Id, type: 'player' }),
       tok('tokB', { characterId: charB, controlledBy: p2Id, type: 'player' }),
@@ -95,7 +95,7 @@ beforeAll(async () => {
     ]),
   } })).id;
   const far = (await prisma.map.create({ data: {
-    campaignId, name: 'Elsewhere', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Elsewhere', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([tok('stranger'), ...Array.from({ length: 20 }, (_, i) => tok(`foe${i}`))]),
   } })).id;
   void far;
@@ -326,12 +326,38 @@ describe('the same spell again', () => {
     }
   });
 
+  it('cast again by the DM, a hidden one stays hidden, on that target alone; a player’s cast is open as before', async () => {
+    await setMode('auto');
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    await put(gm, { targets: [{ characterId: charB }], effect: aid(2), sourceCharacterId: charA, hidden: true });
+    await later();
+    await put(gm, { targets: [{ characterId: charB }, { tokenId: 'gob' }], effect: aid(3), sourceCharacterId: charA });
+    const rows = await rowsNow();
+    expect(rows.map((r) => [r.targetCharacterId ?? r.targetTokenId, r.hidden]).sort()).toEqual([[charB, true], ['gob', false]].sort());
+    await later();
+    await put(p1, { targets: [{ characterId: charB }], effect: aid(2), sourceCharacterId: charA });
+    expect((await rowsNow()).filter((r) => r.targetCharacterId === charB).map((r) => r.hidden)).toEqual([false]);
+  });
+
   it('within five seconds answers with the old row', async () => {
     const gm = await seat('gm');
     const cast = { targets: [{ characterId: charB }], effect: aid(2), sourceCharacterId: charA };
     const first = await put(gm, cast);
     expect((await put(gm, cast)).applied).toEqual(first.applied);
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(1);
+  });
+
+  it('within five seconds at another level is a new cast: the last one counts, and its own double send stays one', async () => {
+    await setMode('auto');
+    const p1 = await seat('p1');
+    const at = (level: number) => ({ targets: [{ characterId: charA }], effect: aid(level), sourceCharacterId: charA });
+    const low = await put(p1, at(2));
+    const high = await put(p1, at(3));
+    expect(high.applied).not.toEqual(low.applied);
+    expect((await put(p1, at(3))).applied).toEqual(high.applied);
+    const rows = await rowsNow();
+    expect(rows.map((r) => r.id)).toEqual(high.applied);
+    expect(rows[0].effect).toMatchObject({ spellLevel: 3 });
   });
 
   it('keeps both rows from two sources, from no source named, of another name, and on another target', async () => {

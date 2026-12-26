@@ -1,0 +1,305 @@
+// Added for Mistwarden on 2026-12-23.
+/**
+ * The new character sheet: the shared head (components/sheet-head), four tabs and their bodies. It takes the old view's
+ * props. The table mounts it in its panel (SheetHost), the play page in its frame, `wide` from 1100 px (SheetFrame).
+ */
+
+import { useId, useRef, useState, type FC, type MouseEvent, type ReactNode, type UIEvent } from 'react';
+import { ArrowBigUp, CircleCheckBig, Footprints, Pencil, Shield, Star, Sparkles, Backpack, BookOpen, TriangleAlert, UserRound, Zap, type LucideIcon, PawPrint } from 'lucide-react';
+import HeadAbilities from '@/components/sheet-head/HeadAbilities';
+import HeadFacts from '@/components/sheet-head/HeadFacts';
+import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
+import InkIcon from '@/components/sheet-head/InkIcon';
+import HeadName from '@/components/sheet-head/HeadName';
+import HeadShrunk from '@/components/sheet-head/HeadShrunk';
+import HeadState from '@/components/sheet-head/HeadState';
+import HeadTabs from '@/components/sheet-head/HeadTabs';
+import { INK } from '@/components/sheet-head/types';
+import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import StateIcon from '@/components/ui/StateIcon';
+import Tooltip from '@/components/ui/Tooltip';
+import { holdEarlyPress } from '@/components/character-sheets/fifth-edition/components/justShown';
+import { heldForm } from '@/components/character-sheets/fifth-edition/sheetForm';
+import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { applyRollMode, getModeLabels } from '@/utils/rollModes';
+import ActionIcon from '@/components/ui/ActionIcon';
+import { cn } from '@/utils/cn';
+import type { HeadModel, HeadStat, RollSpec } from './model/head';
+import FootStrips from './states/FootStrips';
+import TargetBar from './target/TargetBar';
+import FormSwitch from './states/FormSwitch';
+import HeadDown from './states/HeadDown';
+import HitPointPanel from './HitPointPanel';
+import SheetMenu from './SheetMenu';
+import SheetFrame from './SheetFrame';
+import { useSheetView } from './useSheetView';
+import { useAskRoll } from './useAskRoll';
+import { useGameStore } from '@/stores/gameStore';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useOptionalToast } from '@/components/character/useSheetActions';
+import SheetWindows, { NotesContent, type SheetWindow } from './SheetWindows';
+import EffectsTab from './tab-effects';
+import InventoryTab from './tab-inventory';
+import SheetTab from './tab-sheet';
+import SpellsTab from './tab-spells';
+import TurnLine from './TurnLine';
+import type { SheetProps, SheetTabId, TabProps } from './types';
+import { useCollapse } from './useCollapse';
+import { useSheetModel } from './useSheetModel';
+import { rollTarget, useSheetRoll, type SheetRoll } from './useSheetRoll';
+
+const TABS: Record<SheetTabId, FC<TabProps>> = { sheet: SheetTab, inventory: InventoryTab, spells: SpellsTab, effects: EffectsTab };
+const TAB_ICON: Record<SheetTabId, LucideIcon> = { sheet: UserRound, inventory: Backpack, spells: BookOpen, effects: Sparkles };
+const FACT_ICON: Record<Exclude<HeadStat['id'], 'climb'>, LucideIcon> = { ac: Shield, speed: Footprints, init: Zap, prof: CircleCheckBig };
+const RING_TONE = { concentration: 'concentration', harms: 'harm', helps: 'plain', plain: 'plain' } as const;
+/** As many state rings as fit beside the name; more are counted in a "+N". */
+const RINGS_SHOWN = 3;
+
+interface Props extends SheetProps {
+  /** A dev page's sample tabs in place of the real ones. */
+  content?: Partial<Record<SheetTabId, FC<TabProps>>>;
+  /** The menu's "Open large"; without it there is no entry. */
+  onOpenLarge?: () => void;
+  /** The viewer's other characters, for the menu. */
+  switchTo?: ReadonlyArray<{ name: string; run: () => void }>;
+  /** After the menu, in the full head and the shrunk one: the panel's fold button. */
+  end?: ReactNode;
+  /** The sheet's own page on a wide screen: the head's block beside the tabs' blocks, in place of the tab bar. */
+  wide?: boolean;
+}
+
+export default function Sheet({ content, onOpenLarge, switchTo, end, wide = false, ...props }: Props) {
+  // In a changed form, the own sheet shown instead: kept for that form only, so the next one opens on itself.
+  const held = heldForm(props.character);
+  const formKey = held ? held.effectId ?? held.creatureId : null;
+  const [ownShownIn, setOwnShownIn] = useState<string | null>(null);
+  const { core, head, tabs } = useSheetModel(props, !!formKey && ownShownIn === formKey);
+  const showPage = (own: boolean) => { setOwnShownIn(own ? formKey : null); setHpOpen(false); };
+  const view = useSheetView(props.character.id);
+  // Someone who only looks has no switch for it, whatever this browser stored.
+  const realDice = !!view.realDice && !!props.onRoll;
+  const column = !wide && (view.oneColumn ?? !!props.oneColumnByDefault);
+  const sheetRoll = useSheetRoll({ ...props, realDice }, core);
+  const [picked, setTab] = useState<SheetTabId>('sheet');
+  // The Spells tab goes when the last spell does.
+  const tab = tabs.some((t) => t.id === picked) ? picked : 'sheet';
+  const [openRows, setOpenRows] = useState<Partial<Record<SheetTabId, string | null>>>({});
+  // Side by side every tab is shown, and stays once the screen is turned.
+  const [seen, setSeen] = useState<ReadonlySet<SheetTabId>>(() => new Set([tab]));
+  const shown = wide || column ? tabs.map((t) => t.id) : [tab];
+  if (shown.some((t) => !seen.has(t))) setSeen(new Set([...seen, ...shown]));
+  const [hpOpen, setHpOpen] = useState(false);
+  // In a form, with the hit point panel open and while a death save is due (its button is in the whole head) the head stays whole.
+  const pinned = !!core.held || hpOpen || !!props.live?.deathSave?.due;
+  const { root, head: headBox, body, collapsed: scrolledAway, low, onScroll, open } = useCollapse(column ? 'sheet' : tab, pinned, wide);
+  const collapsed = !wide && scrolledAway;
+  // In a form, with the hit point panel open, at 0 hit points and in a box too low for it (a phone held sideways) the
+  // full head scrolls with the sheet.
+  const whole = !wide && !collapsed && (pinned || !!core.down || low);
+  const viewOnly = !props.onRoll && !props.live;
+  const { ref: fadeRef, more } = useScrollMore<HTMLDivElement>(body, 'y');
+  const id = useId();
+
+  // One column: the tab bar jumps to a block and marks the block in view.
+  const jumped = useRef<SheetTabId | null>(null);
+  const jump = (to: SheetTabId) => {
+    jumped.current = to;
+    setTab(to);
+    body.current?.querySelector(`[data-sheet-block="${to}"]`)?.scrollIntoView?.({ block: 'start' });
+  };
+  const forget = () => { jumped.current = null; };
+  const spy = (e: UIEvent<HTMLDivElement>) => {
+    onScroll(e);
+    const box = e.currentTarget;
+    const blocks = [...box.querySelectorAll<HTMLElement>('[data-sheet-block]')];
+    const order = blocks.map((b) => b.dataset.sheetBlock as SheetTabId);
+    const line = box.getBoundingClientRect().top + 48;
+    let at = Math.max(0, blocks.filter((b) => b.getBoundingClientRect().top <= line).length - 1);
+    // At the end the last blocks never reach the top: the one jumped to stays marked, else the last.
+    if (box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 2) at = Math.max(at, jumped.current ? order.indexOf(jumped.current) : order.length - 1);
+    if (order[at]) setTab(order[at]!);
+  };
+  const toggles = [
+    ...(wide ? [] : [{ label: 'One column', checked: column, run: () => view.set({ oneColumn: !column }) }]),
+    ...(props.onRoll ? [{ label: 'Roll real dice', checked: realDice, run: () => view.set({ realDice: !realDice }) }] : []),
+  ];
+
+  // Real dice: initiative is asked for and put on the tracker; where there is no place for it, it is said to the DM.
+  const asked = useAskRoll();
+  const showToast = useOptionalToast();
+  const combatant = useGameStore((s) => s.combat.combatants.find((c) => c.characterId === props.character.id));
+  const socket = useOptionalWebSocket()?.socket;
+  const isGm = useOptionalCampaign()?.userRole === 'GM';
+  const initiativeByHand = async (spec: NonNullable<HeadStat['roll']>) => {
+    const inMode = applyRollMode(spec.expression, spec.purpose, spec.rollMode, props.character.gameSystem, spec.test);
+    const rolled = await asked.typedRoll(inMode.expression, inMode.purpose, { title: 'Initiative', icon: Zap });
+    if (!rolled) return;
+    const at = combatant && { tokenId: combatant.tokenId, mapId: combatant.mapId };
+    if (isGm && socket && at) socket.emitInitiativeSet({ ...at, value: rolled.total });
+    else if (socket && at && combatant.initiative == null) socket.emitInitiativeRoll({ ...at, typed: rolled });
+    else showToast?.(`Tell your DM: ${rolled.total}.`, 'info');
+  };
+
+  const [dialog, setDialog] = useState<SheetWindow | null>(null);
+  // Someone who only looks finds Notes and Print there: no handler, no entry.
+  const menu = <><SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} switchTo={switchTo} toggles={toggles} />{end}</>;
+  // A roll mode left on is seen, and ended, in the head.
+  const { rollMode = 'normal', onRollModeChange } = props;
+  const mode = onRollModeChange && rollMode !== 'normal' ? { label: getModeLabels(props.character.gameSystem)[rollMode], onEnd: () => onRollModeChange('normal') } : undefined;
+  const headTabs = tabs.map((t) => ({ id: t.id, label: t.label, icon: TAB_ICON[t.id], ...(t.badge && { badge: Number(t.badge) }) }));
+  const ac = head.facts.find((f) => f.id === 'ac')?.figure;
+  // In a form the hit points that can be changed are the form's: where they are not pressable here, they say where.
+  const hpHint = !core.held || (core.form && props.live) ? undefined
+    : core.onOwnPage ? `Damage goes to ${core.held.name} first. Change hit points ${props.form ? 'there' : 'at the table'}.`
+    : `Damage past 0 goes to ${core.data.characterName || props.character.name}, and the form ends.`;
+
+  const showEffects = () => (wide ? root.current?.querySelector('[data-sheet-column="effects"]')?.scrollIntoView({ block: 'nearest' }) : column ? jump('effects') : setTab('effects'));
+  // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
+  const fullHead = (
+    <div ref={headBox} data-sheet-head="" tabIndex={-1} className={cn('px-4 pt-3 outline-hidden', wide && 'pb-4')} onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
+      <HeadName name={head.name} type={head.type} identity={head.identity} rings={<Rings head={head} onPick={showEffects} />} buttons={menu}
+        {...((viewOnly || mode) && { pill: mode ?? 'View only' })} />
+      <FormSwitch props={props} core={core} onPage={showPage} />
+      {head.hp && (
+        <Hinted hint={hpHint}>
+          <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(!hpOpen), buttonProps: { 'aria-expanded': hpOpen } })}
+            {...(head.hp.note && { right: <span className={cn('text-sm text-ink-muted', INK)}>{head.hp.note}</span> })} />
+        </Hinted>
+      )}
+      {/* Under the dying block, whose hand row it takes the place of. */}
+      <HeadDown props={props} core={core} roll={sheetRoll} hpOpen={hpOpen} />
+      <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
+      <HeadFacts facts={head.facts.map((f) => {
+        const Icon = f.id === 'climb' ? null : FACT_ICON[f.id];
+        return {
+          id: f.id, figure: f.figure, word: f.word, icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : <ActionIcon name="climb" size={16} className="shrink-0" />,
+          ...(f.note && { label: `${f.word} ${f.figure}, ${f.note}` }), ...((f.mark || f.faster) && { mark: <FactMarks {...f} /> }),
+          ...(f.parts && { parts: f.parts }), ...(f.roll && { buttonProps: realDice ? { onClick: () => void initiativeByHand(f.roll!) } : initiative(sheetRoll, f.roll, props) }),
+        };
+      })} />
+      <HeadAbilities quiet={!props.onRoll}
+        abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && !realDice && { buttonProps: press(sheetRoll, a.check, props) }) }))}
+        saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && (realDice ? { still: true } : { buttonProps: press(sheetRoll, save, props) })) }))}
+      />
+      {head.turn && <TurnLine turn={head.turn} characterId={props.character.id} canAct={!!props.onRoll} />}
+    </div>
+  );
+  // One sticky foot for both: two of their own would lie on each other.
+  const foot = <div className="sticky bottom-0 z-10 shrink-0 empty:hidden">
+    <FootStrips props={props} core={core} roll={sheetRoll} />
+    <TargetBar props={props} core={core} />
+  </div>;
+  const bodyOf = (tabId: SheetTabId) => {
+    const Body = content?.[tabId] ?? TABS[tabId];
+    return (
+      <Body data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={{ ...props, column, realDice }}
+        openRow={{ key: openRows[tabId] ?? null, toggle: (key) => setOpenRows((rows) => ({ ...rows, [tabId]: rows[tabId] === key ? null : key })) }} />
+    );
+  };
+
+  const headBlock = collapsed ? (
+    <div onContextMenu={openMenu}>
+      <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={viewOnly} {...(mode && { mode })} />
+    </div>
+  ) : fullHead;
+  // In a low box the sheet is one scroller; else the body scrolls under the head and the tabs, and a whole sheet leaves it a minimum.
+  const bodyHeight = !whole ? 'min-h-0 flex-1' : low ? 'shrink-0' : cn(pinned ? 'min-h-48' : 'min-h-12', 'flex-1');
+
+  return (
+    <div ref={root} data-sheet="" style={sheetAccentVariables(core.data.themeColor)}
+      className={wide ? 'h-full min-h-0' : cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
+      {sheetRoll.menu}
+      {asked.dialog}
+      <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
+      <SheetFrame wide={wide} head={headBlock} foot={foot} tabs={headTabs} seen={seen} active={tab} body={bodyOf} onUse={setTab}
+        headTabs={<HeadTabs id={id} tabs={headTabs} active={tab} onSelect={column ? jump : setTab} flush={collapsed} />}
+        {...(column && { column, tail: <NotesContent props={props} core={core} title="Notes" /> })}
+        scroller={{ ref: fadeRef, ...(column ? { onScroll: spy, onTouchStart: forget, onWheel: forget } : { onScroll }), ...sheetTabPanel(id, tab), className: cn(bodyHeight, 'overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' })) }} />
+    </div>
+  );
+}
+
+function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
+  // `block!`: cn only joins, so the tooltip's own inline-flex would win and shrink the hit point bar.
+  return hint ? <Tooltip content={hint} tap className="block!">{children}</Tooltip> : children;
+}
+
+/** A right click or the context menu key on the head opens its "..." menu; a value that rolls and a field keep their own. */
+function openMenu(e: MouseEvent<HTMLElement>) {
+  const target = e.target as Element;
+  // A menu or a window drawn on <body> sends its events up here too: only what stands in the head counts.
+  if (!e.currentTarget.contains(target) || target.closest('[data-roll], input, textarea, a')) return;
+  const menu = e.currentTarget.querySelector<HTMLElement>('[data-sheet-menu]');
+  if (!menu) return;
+  e.preventDefault();
+  menu.click();
+}
+
+/** A value that rolls: its menu's data for a right click or a long press, and the roll on a click. */
+function press(roll: SheetRoll, spec: RollSpec, { character }: SheetProps) {
+  return {
+    ...rollTarget(spec.expression, spec.purpose, character.gameSystem, spec.notes, undefined, spec.workings),
+    onClick: () => void roll.rollTest(spec.expression, spec.purpose, spec.test),
+  };
+}
+
+const MARKS = {
+  typed: { Icon: Pencil, className: 'text-ink-muted' },
+  missing: { Icon: TriangleAlert, className: 'text-warning-ink' },
+  advantage: { Icon: ArrowBigUp, className: 'text-success-ink' },
+} as const;
+
+/** What a fact's figure flags: its mark, and another speed that beats walking. Both are said in the fact's name. */
+function FactMarks({ mark, faster }: HeadStat) {
+  const Mark = mark && MARKS[mark];
+  return (
+    <>
+      {/* Each symbol cut to its ink at the sides, so that the gaps are the ones the eye sees. */}
+      {Mark && <span data-fact-mark={mark} className="flex"><InkIcon size={12} line={false}><Mark.Icon aria-hidden="true" className={cn('size-3', Mark.className)} /></InkIcon></span>}
+      {faster && (
+        <span data-fact-mark={faster.kind} aria-hidden="true" className="flex items-center gap-1 text-sm font-semibold text-ink-muted">
+          <InkIcon size={18} line={false}>{faster.kind === 'burrow' ? <Footprints className="size-4.5" /> : <ActionIcon name={faster.kind} size={18} />}</InkIcon>
+          <span className={INK}>{faster.feet}</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Initiative rolls a plain d20 in the initiative's mode, which the conditions of a check do not know. */
+function initiative(roll: SheetRoll, spec: NonNullable<HeadStat['roll']>, { character }: SheetProps) {
+  return {
+    ...rollTarget(spec.expression, spec.purpose, character.gameSystem, spec.notes, undefined, spec.workings, spec.rollMode),
+    onClick: () => {
+      const inMode = applyRollMode(spec.expression, spec.purpose, spec.rollMode, character.gameSystem, spec.test);
+      void roll.roll(inMode.expression, inMode.purpose);
+    },
+  };
+}
+
+/** Concentration, conditions and exhaustion, then heroic inspiration. A press shows them on the Effects tab. */
+function Rings({ head, onPick }: { head: HeadModel; onPick: () => void }) {
+  const shown = head.rings.length > RINGS_SHOWN ? head.rings.slice(0, RINGS_SHOWN - 1) : head.rings;
+  const rest = head.rings.length - shown.length;
+  return (
+    <>
+      {shown.map((ring) => (
+        <HeadState key={ring.key} label={ring.label} tone={RING_TONE[ring.tone]} onClick={onPick}>
+          {ring.state ? <StateIcon name={ring.state.icon} size={18} /> : <PawPrint className="size-4.5" aria-hidden="true" />}
+        </HeadState>
+      ))}
+      {rest > 0 && (
+        <button type="button" aria-label={`${rest} more effects`} onClick={onPick} className="hit-44 inline-flex h-7 min-w-8 items-center justify-center rounded-full border border-hairline px-2 text-sm font-bold text-ink">
+          <span className={INK}>{`+${rest}`}</span>
+        </button>
+      )}
+      {head.inspiration > 0 && (
+        <HeadState label={head.inspiration > 1 ? `Heroic Inspiration, ${head.inspiration}` : 'Heroic Inspiration'} tone="ready" onClick={onPick}>
+          <Star className="size-4.5" aria-hidden="true" />
+        </HeadState>
+      )}
+    </>
+  );
+}

@@ -4,22 +4,27 @@
  * its save DC is the feature's ability's, and a fighter who has no spellcasting of their own still sees it.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { SpellcastingBlock } from '../components/SpellcastingBlock';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { SpellsSheet, openSpells } from './spellsSheet';
+import WideSheet from '@/test/wideSheet';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const SRD: Record<string, unknown> = {
-  'hellish rebuke': { id: 'hr', name: 'Hellish Rebuke', level: 1, school: 'Evocation', castingTime: '1 reaction', damage: '2d10 fire', higherLevel: '1d10', saveAbility: 'dexterity', concentration: false, classes: ['Warlock'] },
-  darkness: { id: 'dk', name: 'Darkness', level: 2, school: 'Evocation', castingTime: '1 action', concentration: true, classes: ['Sorcerer', 'Wizard'] },
+  'hellish rebuke': { id: 'hr', source: 'srd', name: 'Hellish Rebuke', level: 1, school: 'Evocation', castingTime: '1 reaction', damage: '2d10 fire', higherLevel: '1d10', saveAbility: 'dexterity', concentration: false, classes: ['Warlock'] },
+  darkness: { id: 'dk', source: 'srd', name: 'Darkness', level: 2, school: 'Evocation', castingTime: '1 action', concentration: true, classes: ['Sorcerer', 'Wizard'] },
 };
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
-vi.mock('../components/LibraryLink', () => ({
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }), useCampaignSpellsQuery: () => ({ data: undefined }) }));
+vi.mock('../components/LibraryLink', async (original) => ({
+  ...await original<object>(),
+  WithLinkedItems: ({ rows, children }: { rows: unknown[]; children: (linked: null[]) => React.ReactNode }) => children(rows.map(() => null)),
   LibraryChangedNotice: () => <p>Library changed notice</p>,
   useLibraryReadable: () => true,
+  useLinkedItems: () => ({ linked: [] }),
+  SpellSymbols: ({ children }: { children: (symbolOf: () => undefined) => unknown }) => children(() => undefined),
   useLinkedSpells: (_campaign: unknown, rows: Array<{ byName?: string }>) => ({ linked: rows.map((row) => (row.byName ? SRD[row.byName.toLowerCase()] ?? null : null)) }),
 }));
 
@@ -39,14 +44,15 @@ describe('innate spells read from the library', () => {
     const live = { cast, slotsOnCast: 'auto', concentrationMode: 'auto' } as unknown as SheetLive;
     render(
       <QueryClientProvider client={client()}>
-        <SpellcastingBlock spellcasting={tiefling.spellcasting as never} character={tiefling} campaignId="c" live={live} onRollDamage={vi.fn()} />
+        <SpellsSheet spellcasting={tiefling.spellcasting as never} character={tiefling} campaignId="c" live={live} onRollDamage={vi.fn()} />
       </QueryClientProvider>,
     );
+    openSpells();
     // Grouped under the level it goes at, with the library's casting time.
     expect(screen.getByText('2nd level')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Details of Hellish Rebuke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hellish Rebuke' }));
     expect(screen.getByRole('button', { name: 'Roll Damage 3d10 fire for Hellish Rebuke' })).toBeInTheDocument();
-    expect(screen.getByText('DC 14')).toBeInTheDocument(); // the save's DC in the spell's box (Robin 18.12., 01c)
+    expect(document.querySelector('[data-spells-tab]')).toHaveTextContent('DC 14');
     expect(screen.queryByText('Library changed notice')).toBeNull(); // no sheet row was copied from the library, so none can be out of date
     fireEvent.click(screen.getByRole('button', { name: 'Cast Hellish Rebuke' }));
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({
@@ -57,9 +63,10 @@ describe('innate spells read from the library', () => {
   it('takes the concentration of the library spell', () => {
     render(
       <QueryClientProvider client={client()}>
-        <SpellcastingBlock spellcasting={tiefling.spellcasting as never} character={tiefling} campaignId="c" live={{ cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'auto' } as unknown as SheetLive} />
+        <SpellsSheet spellcasting={tiefling.spellcasting as never} character={tiefling} campaignId="c" live={{ cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'auto' } as unknown as SheetLive} />
       </QueryClientProvider>,
     );
+    openSpells();
     expect(screen.getAllByText('Concentration').length).toBeGreaterThan(1); // the filter and Darkness's tag
   });
 });
@@ -67,15 +74,14 @@ describe('innate spells read from the library', () => {
 describe('a character with no spellcasting of their own', () => {
   const view = () => render(
     <QueryClientProvider client={client()}>
-      <FifthEditionCharacterView character={fifthEditionCharacter({ ...tiefling, spellcasting: { spells: [], slots: {} } })} />
+      <WideSheet character={fifthEditionCharacter({ ...tiefling, spellcasting: { spells: [], slots: {} } })} />
     </QueryClientProvider>,
   );
   it('has the Spells tab with the innate spells, and no save DC or attack tile of its own', () => {
     view();
-    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
     expect(screen.getByText('Hellish Rebuke')).toBeInTheDocument();
-    expect(screen.queryByText('Spell Save DC')).toBeNull();
-    expect(screen.queryByText(/prepared/)).toBeNull();
-    expect(screen.queryByText('This character is not a spellcaster.')).toBeNull();
+    const tab = within(document.querySelector<HTMLElement>('[data-spells-tab]')!);
+    expect(tab.queryByText('Save DC')).toBeNull();
+    expect(tab.queryByText('Prepared')).toBeNull();
   });
 });

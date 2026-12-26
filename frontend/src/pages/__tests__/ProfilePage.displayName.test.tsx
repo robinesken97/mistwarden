@@ -32,9 +32,10 @@ vi.mock('@/services/profile.service', () => ({
 
 it('names the box, counts to the limit and saves a one-letter name', async () => {
   render(<MemoryRouter initialEntries={['/profile']}><ProfilePage /></MemoryRouter>);
-  await userEvent.click(screen.getAllByRole('button', { name: /^Edit/ })[0]);
-  const box = screen.getByLabelText('Display Name');
-  expect(screen.getByText(`3/${DISPLAY_NAME_MAX_LENGTH}`)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: /^More for/ }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit profile' }));
+  const box = screen.getByLabelText('Display name');
+  expect(screen.getByText(`3 of ${DISPLAY_NAME_MAX_LENGTH}`)).toBeInTheDocument();
   await userEvent.clear(box);
   await userEvent.type(box, 'Q');
   await userEvent.click(screen.getByRole('button', { name: /^Save/ }));

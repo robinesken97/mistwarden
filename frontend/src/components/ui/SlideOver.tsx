@@ -74,13 +74,13 @@ export const PanelCollapseContext = createContext<{ collapsed: boolean; setColla
  */
 export const PanelCloseContext = createContext<{ back: string } | 'fold' | null>(null);
 
-/** A Library header's close: Back to the tab under it, Fold, or an X; `className` gives its look. */
+/** A Library header's close: Back to the tab under it, Fold, or an X; `className` gives its look. The named one is as wide as its name, though a panel head sizes its buttons square. */
 function HeaderClose({ className, iconClassName }: { className: string; iconClassName: string }) {
   const { close } = useSlideOver('HeaderClose');
   const kind = useContext(PanelCloseContext);
   if (kind && kind !== 'fold') {
     return (
-      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'gap-1.5 px-2.5 text-sm font-medium')}>
+      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
         <ArrowLeft className={iconClassName} aria-hidden="true" />
         <span className="max-w-28 truncate">{kind.back}</span>
       </button>
@@ -279,12 +279,11 @@ function CollapsibleHeader({ children }: { children: ReactNode }) {
  * A Library panel's header (Mistwarden, 2026-12-04): the tab panels'
  * PanelHeader, its heading naming the panel, the count beside it and the X
  * last, drawn 40 px with its icon 16 px from the edge (a finger gets 44,
- * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext,
- * 2026-12-05) it is taller: a 40 px tile with the tab's icon, the title in
- * 21 px over a line about it, the count 10 px beside the title, and the X
- * framed (PanelHeader's tall header). The Scenes and Documents panels draw
- * the same header. Outside the tab, `icon` gives the panel the same tile before
- * its title, the X as before.
+ * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext)
+ * it is the tall header: the tab's tile, one title for all of them over a line
+ * about it and the fold without a frame. A list with a group head passes no
+ * count: the head says it. Outside the tab, `icon`
+ * gives the panel the same tile before its title, the X as before.
  */
 export function SlideOverHeader({ title, icon, count, countLabel }: { title: string; icon?: LucideIcon; count?: number; countLabel?: string }) {
   const { titleId } = useSlideOver('SlideOverHeader');
@@ -293,8 +292,6 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
     return (
       <CollapsibleHeader>
         <PanelHeader
-          // The tab strip under it carries the head's line.
-          rule={false}
           title={tabbed.title}
           titleId={titleId}
           icon={tabbed.icon}
@@ -303,7 +300,7 @@ export function SlideOverHeader({ title, icon, count, countLabel }: { title: str
           countLabel={countLabel}
           actions={
             <HeaderClose
-              className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               iconClassName="w-[18px] h-[18px]"
             />
           }

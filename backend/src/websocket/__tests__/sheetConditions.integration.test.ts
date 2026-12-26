@@ -107,10 +107,10 @@ beforeAll(async () => {
       { userId: watcherId, campaignId, role: 'SPECTATOR', characterIds: [] },
     ],
   });
-  mapA = (await prisma.map.create({ data: { ...mapData('A'), tokens: tokensA() } })).id;
-  mapB = (await prisma.map.create({ data: { ...mapData('B'), tokens: [{ ...base, id: 'hero-b', name: 'Aldra', position: { x: 1, y: 1 }, characterId: heroId }] } })).id;
+  mapA = (await prisma.map.create({ data: { fogEnabled: false, ...mapData('A'), tokens: tokensA() } })).id;
+  mapB = (await prisma.map.create({ data: { fogEnabled: false, ...mapData('B'), tokens: [{ ...base, id: 'hero-b', name: 'Aldra', position: { x: 1, y: 1 }, characterId: heroId }] } })).id;
   // Lit, dark and lightless: the other player's scout sees its own square, not the far corner.
-  mapDark = (await prisma.map.create({ data: { ...mapData('Dark'), tokens: tokensDark(), lightingEnabled: true, globalIllumination: false, lights: [], wallSegments: [] } })).id;
+  mapDark = (await prisma.map.create({ data: { fogEnabled: false, ...mapData('Dark'), tokens: tokensDark(), lightingEnabled: true, globalIllumination: false, lights: [], wallSegments: [] } })).id;
 
   server = await createWsTestServer();
   [ownerCookie, otherCookie] = await Promise.all([server.loginAs(ownerId), server.loginAs(otherId)]);

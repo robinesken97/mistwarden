@@ -560,7 +560,8 @@ unless one of these shows it to them:
   stops a campaign of one's own from opening someone else's picture;
 - a document of the asset's campaign's list (linked to it by
   `CampaignDocument`, or a `CAMPAIGN` document written or uploaded in it)
-  whose text the campaign's GM now controls, as they uploaded it, and whose
+  that the GM does not keep from this member (`maySeeDocument` in
+  `utils/documentViewers.ts`: `hidden`, and not named in `shownTo`), and whose text the campaign's GM now controls, as they uploaded it, and whose
   text names the asset (`/api/assets/<kind>/<id>`, its folder in any case,
   in a plain text or Markdown document; a mention counts as an embed). That is the GM choosing to
   show the picture in a handout. A document a former GM wrote while they
@@ -625,7 +626,12 @@ token placed on a map, a character, a creature template, a token template, or
 the track recorded in a campaign's `atmosphereAudio` setting, in one of the
 caller's campaigns, points at that asset; and `documentSharedWithUser`, true
 when a GM has linked the document to a campaign the caller belongs to
-(`CampaignDocument`). The linking route runs the same `canReadAsset` against
+(`CampaignDocument`) and shows it to them there: to everyone, or to them by
+name (`utils/documentViewers.ts`, the one rule every reader of the two columns
+asks). A `CAMPAIGN` document its GM keeps from a member is refused to them by
+the same rule. A `GLOBAL` one is every account's to read, whatever a campaign's
+list says: there the choice only takes it off the list and lends none of its
+pictures. The linking route runs the same `canReadAsset` against
 the GM first, so a link can only ever grant what the GM could already read,
 and then requires the document to be the GM's own or `GLOBAL`, so a document
 shared into one campaign cannot be passed on by a member who runs another. A

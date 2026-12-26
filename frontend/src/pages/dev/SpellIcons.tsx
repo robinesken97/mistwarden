@@ -1,30 +1,23 @@
 // Added for Mistwarden on 2026-12-18.
 // ============================================
 // Dev only (/dev/spell-icons, never in a production build): every spell its own
-// icon, as the real components draw it. The sheet's Spells tab (SpellcastingBlock
-// rows) and the play page's roll log (PlayRollLog) take whatever spellSymbol gives;
+// icon, as the real components draw it. The play page's roll log (PlayLog) takes
+// whatever spellSymbol gives;
 // the Library rows are drawn twice, "today" (the school's glyph, spellSymbol with
 // a school only) and "new" (the whole spell). Sample names are SRD 5.1, except
 // the one fixture (Sample spell).
 // ============================================
 
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
-import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import LibraryRow from '@/components/campaign/LibraryRow';
-import { PlayRollLog } from '@/components/character/play/PlayRollLog';
+import { PlayLog } from '@/components/character/play/PlayLog';
 import { SettingsCard } from '@/components/ui';
-import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import { spellLine, spellSource, spellSymbol, spellSymbolPick, spellType } from '@/utils/libraryRowContent';
 import facts from '@/utils/__tests__/fixtures/srdSpellFacts.json';
 
-const CAMPAIGN = 'dev-spell-icons';
 const SAVED = '2026-12-01T00:00:00.000Z';
-const SYNCED = { librarySyncedAt: '2026-12-02T00:00:00.000Z' };
 
 interface Sample { name: string; level: number; school: string; why: string; extra?: Partial<SpellSummary> }
 const base = { castingTime: '1 action', range: '60 feet', duration: 'Instantaneous', classes: ['Wizard'] };
@@ -40,6 +33,14 @@ const SAMPLES: Sample[] = [
   { name: 'Ice Storm', level: 4, school: 'Evocation', why: 'map', extra: { damage: '2d8 bludgeoning; 4d6 cold', saveAbility: 'dexterity' } },
   { name: 'Spiritual Weapon', level: 2, school: 'Evocation', why: 'map', extra: { castingTime: '1 bonus action' } },
   { name: 'Darkness', level: 2, school: 'Evocation', why: 'map' },
+  { name: 'Produce Flame', level: 0, school: 'Conjuration', why: 'map', extra: { damage: '1d8 fire', attackType: 'ranged', range: 'Self' } },
+  { name: 'Flaming Sphere', level: 2, school: 'Conjuration', why: 'map', extra: { damage: '2d6 fire', saveAbility: 'dexterity' } },
+  { name: 'Call Lightning', level: 3, school: 'Conjuration', why: 'map', extra: { damage: '3d10 lightning', saveAbility: 'dexterity' } },
+  { name: 'Ray of Frost', level: 0, school: 'Evocation', why: 'map', extra: { damage: '1d8 cold', attackType: 'ranged' } },
+  { name: 'Disintegrate', level: 6, school: 'Transmutation', why: 'map', extra: { damage: '10d6+40 force', saveAbility: 'dexterity' } },
+  { name: 'Forcecage', level: 7, school: 'Evocation', why: 'map', extra: { range: '100 feet' } },
+  { name: 'Scorching Ray', level: 2, school: 'Evocation', why: 'map', extra: { damage: '2d6 fire', attackType: 'ranged', projectiles: 3 } },
+  { name: 'Faerie Fire', level: 1, school: 'Evocation', why: 'map', extra: { saveAbility: 'dexterity' } },
   { name: 'Cure Wounds', level: 1, school: 'Evocation', why: 'family', extra: { healing: '1d8+mod', castingTime: '1 action', range: 'Touch' } },
   { name: 'Mass Cure Wounds', level: 5, school: 'Evocation', why: 'family', extra: { healing: '3d8+mod' } },
   { name: 'Healing Word', level: 1, school: 'Evocation', why: 'family', extra: { healing: '1d4+mod', castingTime: '1 bonus action' } },
@@ -87,20 +88,6 @@ const SAMPLES: Sample[] = [
 
 const SPELLS = SAMPLES.map((s, i) => ({ id: `s${i}`, updatedAt: SAVED, source: 'srd', gameSystem: null, campaignId: null, area: null, element: 'none', components: 'V, S', concentration: false, ritual: false, ...base, ...s.extra, name: s.name, level: s.level, school: s.school })) as unknown as SpellSummary[];
 
-const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
-const SHEET = {
-  characterName: 'Ilse', level: 17, proficiencyBonus: 6, class: 'Wizard', classes: [{ name: 'Wizard', level: 17 }],
-  stats: { strength: stat(10), dexterity: stat(14), constitution: stat(14), intelligence: stat(20), wisdom: stat(12), charisma: stat(12) },
-  hp: { maximum: 90, current: 90, temporary: 0 }, featuresAndTraits: [],
-  spellcasting: {
-    ability: 'Intelligence',
-    slots: Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => [l, { total: 2, expended: 0 }])),
-    spells: SPELLS.map((s) => ({ name: s.name, level: s.level, prepared: true, librarySpellId: s.id, libraryAppliedId: s.id, ...SYNCED })),
-  },
-};
-const noop = () => {};
-const LIVE = { cast: noop, slotsOnCast: 'auto', concentrationMode: 'suggest', markSlot: noop, concentrate: noop, setPrepared: noop, endConcentration: noop } as unknown as SheetLive;
-
 const LOG = [
   ['Fireball', '3rd level', '8d6 = 27'], ['Cure Wounds', '1st level', '1d8+4 = 9'], ['Mass Healing Word', '3rd level', '1d4+4 = 7'],
   ['Magic Missile', '1st level', '1d4+1 = 4'], ['Burning Hands', '1st level', '3d6 = 11'], ['Detect Magic', '1st level', ''],
@@ -145,8 +132,6 @@ function AllSpells({ noLines }: { noLines: boolean }) {
 }
 
 export default function SpellIcons() {
-  const client = useQueryClient();
-  const [ready] = useState(() => { client.setQueryData(queryKeys.campaignSpells(CAMPAIGN), SPELLS); return true; });
   // The log opens as the play page's bar does.
   useEffect(() => { (document.querySelector('[data-play-log] button[aria-expanded=false]') as HTMLElement | null)?.click(); }, []);
   if (new URLSearchParams(window.location.search).has('all')) {
@@ -155,11 +140,8 @@ export default function SpellIcons() {
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
       <div className="grid w-full max-w-[85rem] items-start gap-6 md:grid-cols-2">
-        <section data-section="sheet" style={sheetAccentVariables(undefined)}>
-          {ready && <SpellcastingBlock spellcasting={SHEET.spellcasting as never} character={SHEET} campaignId={CAMPAIGN} live={LIVE} onRollAttack={noop} onRollDamage={noop} />}
-        </section>
         <div className="flex flex-col gap-6">
-          <SettingsCard title="Roll log (casts)"><div data-section="log" className="relative min-h-[40rem] [--play-log-max:38rem]"><PlayRollLog entries={LOG} userId="u1" where="This page only." /></div></SettingsCard>
+          <SettingsCard title="Roll log (casts)"><div data-section="log" className="relative min-h-[40rem] [--play-log-max:38rem]"><PlayLog entries={LOG} userId="u1" where="This page only." /></div></SettingsCard>
           <SettingsCard title="Library rows, new"><div data-section="library-new"><LibraryList today={false} /></div></SettingsCard>
           <SettingsCard title="Library rows, today (school glyph)"><div data-section="library-today"><LibraryList today /></div></SettingsCard>
         </div>

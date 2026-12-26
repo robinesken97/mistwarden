@@ -55,33 +55,35 @@ beforeEach(() => {
 });
 
 const editButton = () => screen.queryByLabelText('Edit notes for session 1');
+/** A row opens in place; its notes and buttons are inside. */
+const open = async () => fireEvent.click(await screen.findByRole('button', { name: 'Session 1' }));
 
 describe('SessionHistory', () => {
-  it('shows a past session and its notes', async () => {
+  it('shows a past session under its month, and its notes in the opened row', async () => {
     render(<SessionHistory />);
-    expect(await screen.findByText('The party met the twisted tree.')).toBeInTheDocument();
-  });
-
-  it('keeps each session title a heading for heading navigation', async () => {
-    render(<SessionHistory />);
-    expect(await screen.findByRole('heading', { level: 4, name: 'Session 1' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 3, name: /^January/ })).toBeInTheDocument();
+    expect(screen.queryByText('The party met the twisted tree.')).not.toBeInTheDocument();
+    await open();
+    expect(screen.getByText('The party met the twisted tree.')).toBeInTheDocument();
   });
 
   it('offers the DM an edit button', async () => {
     render(<SessionHistory />);
-    await waitFor(() => expect(editButton()).toBeInTheDocument());
+    await open();
+    expect(editButton()).toBeInTheDocument();
   });
 
   it.each(['PLAYER', 'SPECTATOR', null])('does not offer one to %s', async (role) => {
     campaignState.userRole = role;
     render(<SessionHistory />);
-    await screen.findByText('The party met the twisted tree.');
+    await open();
+    expect(screen.getByText('The party met the twisted tree.')).toBeInTheDocument();
     expect(editButton()).not.toBeInTheDocument();
   });
 
   it('saves a rewritten recap', async () => {
     render(<SessionHistory />);
-    await waitFor(() => expect(editButton()).toBeInTheDocument());
+    await open();
     fireEvent.click(editButton()!);
 
     fireEvent.change(screen.getByLabelText('Notes for session 1'), {
@@ -97,7 +99,7 @@ describe('SessionHistory', () => {
 
   it('clears the recap when saved empty', async () => {
     render(<SessionHistory />);
-    await waitFor(() => expect(editButton()).toBeInTheDocument());
+    await open();
     fireEvent.click(editButton()!);
 
     fireEvent.change(screen.getByLabelText('Notes for session 1'), { target: { value: '' } });
@@ -112,7 +114,7 @@ describe('SessionHistory', () => {
 
   it('cancels without sending anything', async () => {
     render(<SessionHistory />);
-    await waitFor(() => expect(editButton()).toBeInTheDocument());
+    await open();
     fireEvent.click(editButton()!);
 
     fireEvent.change(screen.getByLabelText('Notes for session 1'), {
@@ -127,7 +129,7 @@ describe('SessionHistory', () => {
   it('keeps the text on screen when the save fails', async () => {
     updateSessionNotes.mockRejectedValue(new Error('nope'));
     render(<SessionHistory />);
-    await waitFor(() => expect(editButton()).toBeInTheDocument());
+    await open();
     fireEvent.click(editButton()!);
 
     fireEvent.change(screen.getByLabelText('Notes for session 1'), {
@@ -139,5 +141,16 @@ describe('SessionHistory', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('Notes for session 1')).toHaveValue('worth keeping')
     );
+  });
+
+  it('keeps what is typed while the row is closed', async () => {
+    render(<SessionHistory />);
+    await open();
+    fireEvent.click(editButton()!);
+    fireEvent.change(screen.getByLabelText('Notes for session 1'), { target: { value: 'half a recap' } });
+    await open();
+    expect(screen.queryByLabelText('Notes for session 1')).not.toBeInTheDocument();
+    await open();
+    expect(screen.getByLabelText('Notes for session 1')).toHaveValue('half a recap');
   });
 });

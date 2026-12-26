@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The restore route, with the database tools stubbed.
  *
@@ -24,9 +25,15 @@ jest.mock('../../legacy/storedHorrorD100Sheets', () => ({
   ...jest.requireActual('../../legacy/storedHorrorD100Sheets'),
   convertStoredHorrorD100Sheets: jest.fn(),
 }));
+// So does the marking of the conditions effects hid before (services/__tests__/hiddenConditionsBackfill.test.ts).
+jest.mock('../../services/effectConditions', () => ({
+  ...jest.requireActual('../../services/effectConditions'),
+  markConditionsHiddenBefore: jest.fn(),
+}));
 
 import { execFile } from 'child_process';
 import { convertStoredHorrorD100Sheets } from '../../legacy/storedHorrorD100Sheets';
+import { markConditionsHiddenBefore } from '../../services/effectConditions';
 import crypto from 'crypto';
 import fsSync from 'fs';
 import fs, { type FileHandle } from 'fs/promises';
@@ -59,6 +66,9 @@ import {
   getState as getCombatState,
   setState as setCombatState,
 } from '../../websocket/initiativeState';
+import * as rollRequests from '../../services/rollRequests';
+import * as trapDetection from '../../services/trapDetection';
+import * as stealth from '../../services/stealth';
 import logger from '../../utils/logger';
 import * as setupGate from '../../middleware/setup';
 import { LEFT_OUT_OF_BACKUP, NAME_LEFT_OUT_OF_BACKUP } from '../admin';
@@ -589,7 +599,7 @@ describe('POST /api/admin/backups/restore', () => {
     expect(logged[0]).toMatchObject({ level: 'WARNING', context: expect.objectContaining({ migrationsFailed: true }) });
   });
 
-  it('converts the stored Horror d100 sheets once the migrations have run, before it answers', async () => {
+  it('converts the stored Horror d100 sheets and marks the conditions hidden before once the migrations have run, before it answers', async () => {
     const order: string[] = [];
     const calls = stubTools();
     const stub = execFileMock.getMockImplementation();
@@ -601,12 +611,13 @@ describe('POST /api/admin/backups/restore', () => {
       order.push('convert');
       return { converted: 2, kept: [], failed: [] };
     });
+    jest.mocked(markConditionsHiddenBefore).mockImplementationOnce(async () => { order.push('mark'); });
     const zip = await backupZip({ 'database.sql': DUMP_FROM_NEWER_CLIENT });
 
     const res = await restore(admin, zip);
 
     expect(res.status).toBe(200);
-    expect(order).toEqual(['pg_dump', 'psql', MIGRATE, 'convert']);
+    expect(order).toEqual(['pg_dump', 'psql', MIGRATE, 'convert', 'mark']);
     expect(calls.map((c) => c.cmd)).toEqual(['pg_dump', 'psql', MIGRATE]);
   });
 
@@ -688,6 +699,9 @@ describe('POST /api/admin/backups/restore', () => {
     // or not the migrations succeed, and a socket left open would keep the
     // identity and role it cached from the database that was replaced.
     const ws = await createWsTestServer();
+    const stealthCleared = jest.spyOn(stealth, 'clearAllStealth');
+    const requestsCleared = jest.spyOn(rollRequests, 'clearRollRequests');
+    const reportsForgotten = jest.spyOn(trapDetection, 'forgetReported');
     const campaignId = `restore-combat-${Date.now()}`;
     setCombatState(campaignId, { active: true, round: 3, currentTokenId: null, combatants: [] });
     try {
@@ -707,7 +721,13 @@ describe('POST /api/admin/backups/restore', () => {
       expect(await told).toMatchObject({ reason: 'signed-out', message: 'The instance is being restored from a backup. Sign in again once it has finished.' });
       expect(await dropped).toBe('io server disconnect');
       expect(getCombatState(campaignId).active).toBe(false);
+      expect(stealthCleared).toHaveBeenCalled();
+      expect(requestsCleared).toHaveBeenCalledWith();
+      expect(reportsForgotten).toHaveBeenCalledWith();
     } finally {
+      stealthCleared.mockRestore();
+      requestsCleared.mockRestore();
+      reportsForgotten.mockRestore();
       clearCombatState(campaignId);
       await ws.close();
     }
@@ -1315,8 +1335,8 @@ describe('POST /api/admin/backups', () => {
   });
 
   // Each part of a stored file's name is one the file system holds to 255
-  // bytes, in folders of CozyVTT's own, so the longest has room to spare.
-  it('gives every file CozyVTT stores a name a restore takes', () => {
+  // bytes, in folders of Mistwarden's own, so the longest has room to spare.
+  it('gives every file Mistwarden stores a name a restore takes', () => {
     const folder = path.relative(UPLOAD_DIR, getFilePath('DOCUMENT', 'CAMPAIGN', crypto.randomUUID()));
     const longest = `uploads/${folder.split(path.sep).join('/')}/${'f'.repeat(255)}`;
     expect(Buffer.byteLength(longest)).toBeLessThanOrEqual(archive.MAX_ARCHIVE_NAME_BYTES / 3);

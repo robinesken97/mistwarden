@@ -78,6 +78,12 @@ let openings = 0;
  */
 export const BENEATH_EVERY_SHEET = 0;
 
+/**
+ * The place of the table's own panel, whenever it takes its hold (a reload, the
+ * phone turned): over a hold beneath every sheet, under all the sheets and dialogs.
+ */
+export const UNDER_EVERY_SHEET = 0.5;
+
 /** A number that grows with each opening of a sheet or a dialog's trap, which keeps its place in the list. */
 export function nextOpening(): number {
   openings += 1;
@@ -201,8 +207,8 @@ function holdEntry(kind: OpenSheet['kind'], close: () => void, opened: number): 
 }
 
 /** A sheet has opened: Back now calls `close`, unless a sheet or dialog that opened after it is still open. */
-export function sheetOpened(close: () => void): SheetEntry {
-  return holdEntry('sheet', close, nextOpening());
+export function sheetOpened(close: () => void, opened = nextOpening()): SheetEntry {
+  return holdEntry('sheet', close, opened);
 }
 
 /**

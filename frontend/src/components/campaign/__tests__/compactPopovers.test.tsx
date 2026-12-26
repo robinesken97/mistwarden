@@ -10,11 +10,15 @@ import { useState, type ReactNode } from 'react';
 import { Eye, Dices } from 'lucide-react';
 import CharacterRollPicker from '../CharacterRollPicker';
 import NpcRollPicker from '../NpcRollPicker';
+import { PICKER_SCROLL } from '../CustomRollFooter';
 import CharacterContextMenu from '../CharacterContextMenu';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { Character, CharacterData, GameSystem, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import type { FlatMenuItem } from '@/components/ui/menu';
+
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
@@ -80,7 +84,7 @@ describe("a character's roll picker on the compact layout", () => {
     render(<Compact><CharacterRollPicker character={maren} onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} /></Compact>);
     const sheet = screen.getByRole('dialog', { name: 'Roll for Maren' });
     expect(sheet).toHaveAttribute('aria-modal', 'true');
-    const rolls = within(sheet).getAllByRole('button').filter((b) => b.className.includes('px-3 py-1.5'));
+    const rolls = within(sheet).getAllByRole('button').filter((b) => b.className.includes('px-4 py-1.5'));
     expect(rolls.length).toBeGreaterThan(0);
     for (const row of rolls) expect(row.className).toContain('min-h-11');
     // No popover's close button: the sheet has its own X.
@@ -93,7 +97,7 @@ describe("a character's roll picker on the compact layout", () => {
     const onClose = vi.fn();
     render(<Compact><CharacterRollPicker character={maren} onRoll={onRoll} onClose={onClose} anchorX={0} anchorY={0} /></Compact>);
     const sheet = screen.getByRole('dialog', { name: 'Roll for Maren' });
-    const first = within(sheet).getAllByRole('button').find((b) => b.className.includes('min-h-11') && b.className.includes('px-3 py-1.5'));
+    const first = within(sheet).getAllByRole('button').find((b) => b.className.includes('min-h-11') && b.className.includes('px-4 py-1.5'));
     fireEvent.click(first as HTMLElement);
     expect(onRoll).toHaveBeenCalledTimes(1);
     expect(onRoll.mock.calls[0][2]).toBe('Maren');
@@ -116,7 +120,7 @@ describe("a creature's roll picker on the compact layout", () => {
     render(<Compact><NpcRollPicker token={goblin} gameSystem="FIFTH_EDITION" onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} /></Compact>);
     const sheet = screen.getByRole('dialog', { name: 'Roll for Goblin' });
     expect(sheet).toHaveAttribute('aria-modal', 'true');
-    const rolls = within(sheet).getAllByRole('button').filter((b) => b.className.includes('px-3 py-1.5'));
+    const rolls = within(sheet).getAllByRole('button').filter((b) => b.className.includes('px-4 py-1.5'));
     expect(rolls.length).toBeGreaterThan(0);
     for (const row of rolls) expect(row.className).toContain('min-h-11');
     expect(within(sheet).getByPlaceholderText('e.g. 2d6+3')).toBeInTheDocument();
@@ -136,10 +140,10 @@ describe("a creature's roll picker on the compact layout", () => {
 describe('the popovers off the compact layout', () => {
   it('keep their rows as they were', () => {
     render(<NpcRollPicker token={goblin} gameSystem="FIFTH_EDITION" onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    const rows = screen.getAllByRole('button').filter((b) => b.className.includes('px-3 py-1.5'));
+    const rows = screen.getAllByRole('button').filter((b) => b.className.includes('px-4 py-1.5'));
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      expect(row.className).toBe('w-full flex items-center gap-2 px-3 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left');
+      expect(row.className).toBe('w-full flex items-center gap-2 px-4 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left');
     }
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -159,7 +163,7 @@ describe("the pickers' custom roll on the compact layout", () => {
 
   it("the popover's custom roll is the same one look: 44 px boxes, no text-xs", () => {
     render(<NpcRollPicker token={goblin} gameSystem="FIFTH_EDITION" onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    for (const name of ['e.g. 2d6+3', 'Label (optional)']) {
+    for (const name of ['e.g. 2d6+3', 'Optional']) {
       expect(screen.getByPlaceholderText(name).className).toContain('h-11');
       expect(screen.getByPlaceholderText(name).className).not.toContain('text-xs');
     }
@@ -175,7 +179,7 @@ describe("the pickers' list on the compact layout", () => {
 
   it("is the popover's list as it was off the compact layout", () => {
     render(<NpcRollPicker token={goblin} gameSystem="FIFTH_EDITION" onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    expect((screen.getByText('Abilities').closest('div.overflow-y-auto') as HTMLElement).className).toBe('flex-1 min-h-0 overflow-y-auto');
+    expect((screen.getByText('Abilities').closest('div.overflow-y-auto') as HTMLElement).className).toBe(PICKER_SCROLL);
   });
 });
 

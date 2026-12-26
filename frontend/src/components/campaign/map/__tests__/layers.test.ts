@@ -8,7 +8,7 @@
  * cells) without being brittle about styling.
  */
 
-import { TOKEN_HUES, hueColour } from '@/utils/tokenColours';
+import { TOKEN_RING_HUES, hueColour } from '@/utils/tokenColours';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { drawGrid, gridLookOf, gridStroke, GRID_LOOK_DEFAULT } from '../layers/drawGrid';
 import { cellCentre, cellOnMap } from '@/utils/tokenCentre';
@@ -25,6 +25,7 @@ import { computeVisionState, wholeMapSight } from '../vision';
 import { MAX_BACKING_PIXELS } from '../layerCanvas';
 import type { Viewport } from '../layers/types';
 import type { AreaOutline } from '@/utils/areaGeometry';
+import { wallForPlayers } from '@/utils/doorLocks';
 import type { Token } from '@/types';
 import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 import type { FogState, LightSource, WallSegment } from '@/types/walls';
@@ -130,10 +131,13 @@ function makeToken(id: string, overrides: Partial<Token> = {}): Token {
   } as Token;
 }
 
+const fakeImage = {} as HTMLImageElement;
+
 function baseTokenState(overrides: Partial<TokenDrawState> = {}): TokenDrawState {
   return {
     tokens: [],
-    tokenImages: new Map(),
+    // Each test token's picture is in the cache: without one it is drawn as a lettered disc with its own ring.
+    tokenImages: new Map((overrides.tokens ?? []).map((t) => [t.id, fakeImage])),
     animatingTokens: new Map(),
     heldAt: {},
     now: Date.now(),
@@ -158,8 +162,6 @@ function baseTokenState(overrides: Partial<TokenDrawState> = {}): TokenDrawState
     ...overrides,
   };
 }
-
-const fakeImage = {} as HTMLImageElement;
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
@@ -425,15 +427,50 @@ describe('drawTokens', () => {
     drawTokens(ctx, baseTokenState({ tokens: [veiled], tokenImages: new Map([['v', fakeImage]]), isGM: false }), viewport3x3);
     expect(count(ctx, 'drawImage')).toBe(0);
     expect(ctx.calls.filter((c) => c.method === 'fillText' && c.args[0] === '?')).toHaveLength(1);
-    expect(placeholderColor(veiled)).toBe(hueColour(TOKEN_HUES.object));
+    expect(placeholderColor(veiled)).toBe(hueColour(TOKEN_RING_HUES.object));
   });
 
   it('keeps an obscured token\'s own colour for the DM, who sees it as it is', () => {
     // The grey the table sees comes from the mask (no kind, no disposition),
     // not from the flag, so the GM's lettered circle stays blue for a
     // character and red for a hostile.
-    expect(placeholderColor(makeToken('v', { obscured: true, type: TokenType.PLAYER }))).toBe(hueColour(TOKEN_HUES.player));
-    expect(placeholderColor(makeToken('v', { obscured: true, type: TokenType.NPC, disposition: TokenDisposition.HOSTILE }))).toBe(hueColour(TOKEN_HUES.hostile));
+    expect(placeholderColor(makeToken('v', { obscured: true, type: TokenType.PLAYER }))).toBe(hueColour(TOKEN_RING_HUES.player));
+    expect(placeholderColor(makeToken('v', { obscured: true, type: TokenType.NPC, disposition: TokenDisposition.HOSTILE }))).toBe(hueColour(TOKEN_RING_HUES.hostile));
+  });
+
+  it('draws a token without a picture as the sketch: a ring a sixth of the radius, the letter 16 of 18', () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('v', { name: 'Vex', imageUrl: '' })] }), viewport3x3);
+    const radii = ctx.calls.filter((c) => c.method === 'arc').map((c) => c.args[2] as number);
+    const disc = radii[0];
+    expect(radii).toContain(disc - disc / 12);
+    expect(ctx.font).toBe(`bold ${Math.max(12, disc * (16 / 18))}px 'Inter', system-ui, sans-serif`);
+  });
+
+  it('paints a letter in the ink on the sketch\'s disc', () => {
+    const ctx = makeMockCtx();
+    const letters: string[] = [];
+    ctx.fillText = (text: string) => { letters.push(`${text} ${String(ctx.fillStyle)}`); };
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('v', { name: 'Vex', imageUrl: '' })] }), viewport3x3);
+    expect(ctx.calls.filter((c) => c.method === 'fill').map((c) => c.fillStyle)).toContain('rgb(32, 32, 30)');
+    expect(letters).toContain('V rgb(236, 235, 232)');
+  });
+
+  it('rings a picture token in the lighter hue of its disposition, in every display mode', () => {
+    for (const [disposition, colour] of [
+      [TokenDisposition.HOSTILE, 'rgb(244 129 129)'], [TokenDisposition.FRIENDLY, 'rgb(29 181 85)'], [TokenDisposition.NEUTRAL, 'rgb(251 191 36)'],
+    ] as const) {
+      for (const displayMode of ['pog', 'top-down', 'full-art']) {
+        const ctx = makeMockCtx();
+        const painted: unknown[] = [];
+        ctx.stroke = () => { painted.push(ctx.strokeStyle); };
+        ctx.fillRect = () => { painted.push(ctx.fillStyle); };
+        drawTokens(ctx, baseTokenState({
+          tokens: [makeToken('a', { disposition, displayMode } as Partial<Token>)], tokenImages: new Map([['a', fakeImage]]),
+        }), viewport3x3);
+        expect(painted, `${displayMode} ${disposition}`).toContain(colour);
+      }
+    }
   });
 
   it('draws the drag ghost from cached art only when the token has an address', () => {
@@ -485,6 +522,16 @@ describe('drawTokens', () => {
       const masked = makeMockCtx();
       drawTokens(masked, baseTokenState({ tokens: [veiled], symbolSprites: new Map([['person', sprite]]), isGM: false }), viewport3x3);
       expect(count(masked, 'drawImage')).toBe(0);
+      expect(masked.calls.some((c) => c.method === 'fillText' && c.args[0] === '?')).toBe(true);
+    });
+
+    it('shows its name\'s letter, ringed like a symbol, when nothing gives it a symbol', () => {
+      const ctx = makeMockCtx();
+      const varnir = makeToken('n', { name: 'Varnir', imageUrl: '', statBlock: null, disposition: TokenDisposition.HOSTILE });
+      drawTokens(ctx, baseTokenState({ tokens: [varnir], symbolSprites: new Map([['person', sprite]]), isGM: true, nameMode: 'never' }), viewport3x3);
+      expect(count(ctx, 'drawImage')).toBe(0);
+      expect(ctx.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0])).toEqual(['V']);
+      expect(count(ctx, 'stroke')).toBe(2);
     });
   });
 
@@ -575,7 +622,7 @@ describe('drawTokens', () => {
 
   it('tokens without images get a lettered placeholder circle', () => {
     const ctx = makeMockCtx();
-    drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { name: 'Goblin' })] }), viewport3x3);
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { name: 'Goblin' })], tokenImages: new Map() }), viewport3x3);
     expect(count(ctx, 'fillText')).toBe(1);
     expect(ctx.calls.find((c) => c.method === 'fillText')?.args[0]).toBe('G');
   });
@@ -585,6 +632,7 @@ describe('drawTokens', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({
       tokens: [makeToken('a', { name: 'Goblin', conditions: ['constructor', '__proto__', 'Prone'] })],
+      tokenImages: new Map(),
     }), viewport3x3);
     const texts = ctx.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]);
     // The letter, then one harmful badge with its count.
@@ -673,7 +721,7 @@ describe('drawTokens', () => {
       drawTokens(ctx, baseTokenState({ tokens: [makeToken('a')], currentTurnTokenId: 'a' }), viewport3x3);
 
       // The palette's background, then its warning gold (the theme's fallbacks in a test), no hex.
-      expect(strokes).toEqual(['rgb(3, 3, 2)', 'rgb(232, 156, 24)']);
+      expect(strokes).toEqual(['rgb(9, 9, 8)', 'rgb(232, 156, 24)']);
       // 1x1 token on a 50 px grid, radius 25: the band 25..34 (centre 29.5, 9 wide), the gold 28..33 (centre 30.5, 5 wide).
       expect(ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25).map((c) => c.args[2])).toEqual([29.5, 30.5]);
       expect(ctx.calls.filter((c) => c.method === 'stroke').length).toBe(2);
@@ -710,12 +758,13 @@ describe('drawTokens', () => {
       drawTokens(ctx, baseTokenState({
         tokens: [makeToken('a', { displayMode: 'full-art' } as Partial<Token>)],
         currentTurnTokenId: 'a',
+        tokenImages: new Map(),
       }), viewport3x3);
 
-      // No image, so the placeholder still draws its circle; the ring itself
-      // must be the two rounded rects, not arcs.
+      // No image, so the lettered disc still draws its circle with its ring
+      // and edge; the turn ring itself must be the two rounded rects, not arcs.
       expect(count(ctx, 'roundRect')).toBe(2);
-      expect(count(ctx, 'stroke')).toBe(2);
+      expect(count(ctx, 'stroke')).toBe(4);
     });
   });
 
@@ -765,7 +814,7 @@ describe('drawTokens', () => {
       const text = ctx.fillText.bind(ctx);
       ctx.fillText = (...a: Parameters<typeof ctx.fillText>) => { inks.push(String(ctx.fillStyle)); text(...a); };
       drawNamePlate(ctx, 0, 0, 1, 'Maren', { active: true });
-      expect(inks).toEqual(['rgb(3, 3, 2)']);
+      expect(inks).toEqual(['rgb(9, 9, 8)']);
     });
   });
 
@@ -863,7 +912,7 @@ describe('the selection ring', () => {
     expect(count(ctx, 'stroke')).toBe(3); // background band + accent ring + dark edge
     expect(ctx.calls.some((c) => c.method === 'setLineDash' && (c.args[0] as number[]).length > 0)).toBe(false);
     // The palette's background, then its accent (the theme's fallbacks in a test), never the old cyan, then the background again as the edge.
-    expect(strokes).toEqual(['rgb(3, 3, 2)', 'rgb(186, 175, 230)', 'rgb(3, 3, 2)']);
+    expect(strokes).toEqual(['rgb(9, 9, 8)', 'rgb(186, 175, 230)', 'rgb(9, 9, 8)']);
     // Around b, whose centre is (125, 125) on a 3-square map: the band 25..27, the ring 27..31, the edge 31..32.
     const ring = ctx.calls.filter((c) => c.method === 'arc' && (c.args[2] as number) > 25);
     expect(ring.map((c) => [c.args[0], c.args[1], c.args[2]])).toEqual([[125, 125, 26], [125, 125, 29], [125, 125, 31.5]]);
@@ -1109,6 +1158,21 @@ describe('drawWalls', () => {
       ...overrides,
     };
   }
+
+  it('marks a secret and a stuck door for the DM, and draws a player none of it', () => {
+    const secret: WallSegment = { ...door, type: 'door-locked', secret: true, stuck: true };
+    const dm = makeMockCtx();
+    drawWalls(dm, wallsState({ isGM: true, wallSegments: [secret] }), viewport3x3);
+    expect(dm.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0])).toEqual(['S']);
+    const player = makeMockCtx();
+    drawWalls(player, wallsState({ wallSegments: [secret].map(wallForPlayers) }), viewport3x3);
+    const plain = makeMockCtx();
+    drawWalls(plain, wallsState({ wallSegments: [{ ...door, type: 'wall' }] }), viewport3x3);
+    expect(player.calls).toEqual(plain.calls);
+    const open = makeMockCtx();
+    drawWalls(open, wallsState({ isGM: true, wallSegments: [{ ...secret, type: 'door-open', stuck: undefined }] }), viewport3x3);
+    expect(count(open, 'fillText')).toBe(0);
+  });
 
   it('players with lighting OFF see doors AND wall outlines', () => {
     const ctx = makeMockCtx();

@@ -1,10 +1,12 @@
 // Added for Mistwarden on 2026-12-14 (p05b): a combatant's hit points open damage by hand under its row, for the GM only.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, cleanup, render, screen, fireEvent } from '@testing-library/react';
 import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
+import { useTargets, type TargetChoice } from '@/stores/targetStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 
 const seat = vi.hoisted(() => ({ role: 'GM' }));
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -31,24 +33,105 @@ beforeEach(() => {
 });
 
 describe('hit points in the initiative list', () => {
-  it('opens the damage form under the row from the HP, and closes it again', () => {
+  it('opens the one hit point row under the row from a press on the name, and closes it again', () => {
     seat.role = 'GM';
     render(<InitiativeTracker />);
-    const hp = screen.getByRole('button', { name: 'HP 7/7' });
-    expect(hp).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(hp);
-    expect(screen.getByLabelText('Amount and type')).toBeInTheDocument();
+    const name = screen.getByRole('button', { name: 'Goblin' });
+    expect(name).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(name);
+    expect(name).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.change(screen.getByRole('textbox', { name: 'Hit points of Goblin' }), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    // Damage asks for the type, so the creature's defenses act.
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'Damage for Goblin' })).toBeInTheDocument();
-    fireEvent.click(hp);
-    expect(screen.queryByRole('button', { name: 'Damage for Goblin' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
+    expect(screen.getByRole('menuitem', { name: 'Remove from initiative' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Goblin' }));
+    expect(screen.queryByRole('button', { name: 'More for the hit points' })).not.toBeInTheDocument();
   });
 
-  it('is plain text for a player', () => {
+  it('says that new temporary hit points replace the ones held, before it does', () => {
+    seat.role = 'GM';
+    useGameStore.getState().setTokens([{ ...goblin, hp: { current: 7, max: 7, temp: 10 } }], 'map-1');
+    render(<InitiativeTracker />);
+    fireEvent.click(screen.getByRole('button', { name: 'Goblin' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Hit points of Goblin' }), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Temporary hit points' }));
+    expect(screen.getByText(/Replaces the 10/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('4')).toBeInTheDocument();
+  });
+
+  it('opens nothing for a player, who reads the figures', () => {
     seat.role = 'PLAYER';
     render(<InitiativeTracker />);
-    expect(screen.queryByRole('button', { name: 'HP 7/7' })).not.toBeInTheDocument();
-    expect(screen.getByText('HP 7/7')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Goblin' })).not.toBeInTheDocument();
+    expect(screen.getByText('7 / 7')).toBeInTheDocument();
+  });
+});
+
+describe('while an action’s targets are chosen', () => {
+  const choice = { mapId: 'map-1', actorTokenId: 'pc', source: { key: 'bless', name: 'Bless', symbol: null }, need: { kind: 'several', max: 3 }, self: false } as unknown as TargetChoice;
+
+  it.each(['GM', 'PLAYER'])('a press on a row takes its creature and opens nothing, for a %s', (role) => {
+    seat.role = role;
+    useTargets.setState({ choice, marks: [], drawn: new Set(['g']) });
+    render(<InitiativeTracker />);
+    const name = screen.getByRole('button', { name: 'Goblin' });
+    fireEvent.click(name);
+    expect(useTargets.getState().marks).toEqual(['g']);
+    fireEvent.click(name.closest('.row')!);
+    expect(useTargets.getState().marks).toEqual([]);
+    expect(screen.queryByRole('textbox', { name: 'Hit points of Goblin' })).toBeNull();
+    // One the map does not show this viewer cannot be taken here either.
+    act(() => useTargets.setState({ drawn: new Set() }));
+    fireEvent.click(name);
+    expect(useTargets.getState().marks).toEqual([]);
+    act(() => useTargets.setState({ choice: null }));
+  });
+});
+
+describe('what stands behind a name, and the lair', () => {
+  it('shows three state symbols and counts the rest', () => {
+    seat.role = 'GM';
+    useGameStore.getState().setTokens([{ ...goblin, conditions: ['poisoned', 'prone', 'stunned', 'deafened', 'blinded'] }], 'map-1');
+    render(<InitiativeTracker />);
+    const marks = document.querySelector('[data-states]')!;
+    expect(marks.querySelectorAll('svg')).toHaveLength(3);
+    expect(marks).toHaveTextContent('+2');
+  });
+
+  it('shows a player none of a creature the map does not draw for them, and the DM looking as a player neither', () => {
+    const held = { id: 'e', targetTokenId: 'g', pending: false, control: { controlledBy: null, remainingRounds: null, endsOnDamage: false }, effect: { name: 'Dominated', source: { kind: 'spell', name: 'Dominate Person' }, modifiers: [] } };
+    useGameStore.getState().setTokens([{ ...goblin, conditions: ['poisoned'] }], 'map-1');
+    act(() => { useGameStore.setState({ effects: [held] as never }); useTargets.setState({ drawn: new Set(['g']) }); });
+    seat.role = 'PLAYER';
+    const { rerender } = render(<InitiativeTracker />);
+    const said = () => [document.querySelectorAll('[data-states]').length, screen.queryAllByText('Controlled by DM').length];
+    expect(said()).toEqual([1, 1]);
+    act(() => useTargets.setState({ drawn: new Set() }));
+    expect(said()).toEqual([0, 0]);
+    expect(screen.getByText('Goblin')).toBeInTheDocument();
+    seat.role = 'GM';
+    rerender(<InitiativeTracker key="gm" />);
+    expect(said()).toEqual([1, 1]);
+    act(() => useTableChrome.setState({ playerPreview: true }));
+    expect(said()).toEqual([0, 0]);
+    act(() => { useTableChrome.setState({ playerPreview: false }); useGameStore.setState({ effects: [] }); useTargets.setState({ drawn: null }); });
+  });
+
+  it("gives the lair a row of its own at count 20, and its turn in the foot", () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, tokenId: 'fast', name: 'Fast', initiative: 22 }, entry],
+      lairs: { g: {} }, lairStop: { turnId: 't', round: 1 },
+    } as never);
+    render(<InitiativeTracker />);
+    const rows = [...document.querySelectorAll('[data-row-item] .row')].map((r) => r.querySelector('.row-title')!.textContent);
+    expect(rows).toEqual(['Fast', 'Lair actions', 'Goblin']);
+    expect(screen.getByText('Lair’s turn')).toBeInTheDocument();
+    expect(document.querySelector('[aria-current="true"]')).toHaveTextContent('Lair actions');
   });
 });
 
@@ -57,9 +140,23 @@ describe('a combatant in a form', () => {
     seat.role = 'PLAYER';
     useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, hp: { current: 31, max: 31, temp: 0, form: { current: 26, max: 34 } } }] });
     render(<InitiativeTracker />);
-    expect(screen.getByText('HP 26/34')).toBeInTheDocument();
-    expect(screen.getByText('31 own')).toBeInTheDocument();
-    expect(screen.queryByText('HP 31/31')).not.toBeInTheDocument();
+    expect(screen.getByText('26 / 34')).toBeInTheDocument();
+    expect(screen.getByText('Own 31')).toBeInTheDocument();
+    expect(screen.queryByText('31 / 31')).not.toBeInTheDocument();
+  });
+
+  it('names the form the server sends, in the row and in the hit point note, and never guesses one', () => {
+    seat.role = 'PLAYER';
+    const hp = { current: 31, max: 31, temp: 0, form: { current: 26, max: 34 } };
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, hp, form: 'Wolf' }] });
+    render(<InitiativeTracker />);
+    expect(screen.getByText('as Wolf')).toBeInTheDocument();
+    expect(screen.getByTitle('Hit points as Wolf.')).toBeInTheDocument();
+    cleanup();
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, hp }] });
+    render(<InitiativeTracker />);
+    expect(screen.getByTitle('Hit points of the form.')).toBeInTheDocument();
+    expect(screen.queryByText(/^as /)).not.toBeInTheDocument();
   });
 });
 
@@ -72,6 +169,6 @@ describe('a combatant whose hit points a player is not sent', () => {
     useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: 'g', combatants: [{ ...entry, characterId: 'npc-sheet', hp: null }] });
     const { container } = render(<InitiativeTracker />);
     expect(screen.getByText('Goblin')).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/HP|NaN/);
+    expect(container.textContent).not.toMatch(/\d \/ \d|NaN/);
   });
 });

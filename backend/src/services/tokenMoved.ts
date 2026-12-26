@@ -7,10 +7,16 @@ export type TokenMovedEvent = {
   tokenId: string;
   from: { x: number; y: number };
   to: { x: number; y: number };
+  /** The feet above the ground it started from, where the move changed its height; `from` and `to` are the same square where it only rose or sank. */
+  fromElevation?: number;
   path?: Array<{ x: number; y: number }>;
   byUserId?: string;
+  /** The mover judged this move's crossing of the fog itself, on the map as it was before the write (services/fogChange.ts afterFogEdited). */
+  fogFollowed?: true;
   /** Every token that moved in this same action (a take-along teleport, a mount and its riders), this one included. One event is sent per token, and the first listener run settles the zones for all of them. */
   group?: readonly string[];
+  /** Where each token of the group stood before, by id, where the mover's handler says it: for what is judged on the map before the move. */
+  groupFrom?: ReadonlyMap<string, { x: number; y: number }>;
   /**
    * How it moved. `move` is a drop on the map, or a player's token update over REST; `put` the GM's over REST; `drop`
    * the GM's "Place anyway" past a creature's speed, which provokes no opportunity attack. `teleport` (token.teleport, services/teleport.ts) is no walk:
@@ -45,11 +51,14 @@ export async function afterTokenMoved(event: TokenMovedEvent): Promise<void> {
   }
 }
 
-/** The tokens of `after` that stand somewhere else than in `before`, each with where it was; a token only in one list is no move. */
-export function changedPositions(before: readonly Token[], after: readonly Token[]): Array<{ token: Token; from: { x: number; y: number } }> {
-  const was = new Map(before.map((t) => [t.id, t.position]));
+/** The tokens of `after` that stand somewhere else than in `before`, at another height included, each with where it was; a token only in one list is no move. */
+export function changedPositions(before: readonly Token[], after: readonly Token[]): Array<{ token: Token; from: { x: number; y: number }; fromElevation?: number }> {
+  const was = new Map(before.map((t) => [t.id, t]));
   return after.flatMap((token) => {
-    const from = was.get(token.id);
-    return from && (from.x !== token.position.x || from.y !== token.position.y) ? [{ token, from }] : [];
+    const old = was.get(token.id);
+    if (!old) return [];
+    const rose = (old.elevation ?? 0) !== (token.elevation ?? 0);
+    const shifted = old.position.x !== token.position.x || old.position.y !== token.position.y;
+    return shifted || rose ? [{ token, from: old.position, ...(rose && { fromElevation: old.elevation ?? 0 }) }] : [];
   });
 }

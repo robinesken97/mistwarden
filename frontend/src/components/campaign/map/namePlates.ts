@@ -9,7 +9,7 @@
 
 import { drawStateGlyph } from './stateBadges';
 import { optionalStorage } from '@/utils/optionalStorage';
-import { themeRgb } from './themeRgb';
+import { mapRgb } from './themeRgb';
 import { HP_HUES, TOKEN_HUES, hpTier, type DispositionValue } from '@/utils/tokenColours';
 
 export const TOKEN_NAME_MODES = ['always', 'hover', 'never'] as const;
@@ -43,6 +43,8 @@ export const UNDER_TOKEN_GAP = 3;
 export const UNDER_FLYING_TOKEN_GAP = 12;
 /** The room between the HP bar and the token under it: the plate's, so the bar and the plate stand equally far off. */
 export const OVER_TOKEN_GAP = UNDER_TOKEN_GAP;
+/** How far the aim's target ring reaches past a token, in screen px: the bar and the name plate of a ringed token clear it. */
+export const AIM_RING_REACH = 7;
 
 /**
  * How big a token's bar, plate and badges are drawn: the mock's sizes where
@@ -66,6 +68,8 @@ export const PLATE_INK = '#eceae8';
 export const plateFont = (px: number): string => `600 ${px}px 'Inter', system-ui, -apple-system, sans-serif`;
 /** A plate's height for a label in `size` px of text. */
 export const plateHeight = (size: number): number => size * 1.75;
+/** And its room left and right of the text. */
+export const platePadX = (size: number): number => size * 0.75;
 
 /** A plate's pill at x, y, w, h; `unit` is one screen pixel in the current units. Leaves the pill as the path. */
 export function fillPlate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, unit: number): void {
@@ -103,7 +107,7 @@ export function drawLabelPlate(
 ): number {
   ctx.save();
   ctx.font = plateFont(textSize);
-  const padX = textSize * 0.75;
+  const padX = platePadX(textSize);
   const dot = options.accent ? textSize * 0.5 : 0;
   const gap = options.accent ? textSize * 0.45 : 0;
   const w = ctx.measureText(text).width + padX * 2 + dot + gap;
@@ -147,7 +151,7 @@ const CUE_GAP = 4;
 /** The cue's glyph by disposition [pending: Robin's reference pictures; lucide swords and handshake, the minus for neither side]. */
 const CUE_GLYPH = { hostile: 'swords', friendly: 'handshake', neutral: 'minus' } as const;
 /** White on the red and the green disc, the map's dark on the yellow one. */
-const cueInk = (d: DispositionValue): string => (d === 'neutral' ? themeRgb('bg-base', '3 3 2') : '#ffffff');
+const cueInk = (d: DispositionValue): string => (d === 'neutral' ? mapRgb('bg-base', '9 9 8') : '#ffffff');
 
 /** Each name as it fits a plate, with its width: measured once, not every frame. */
 const fitted = new Map<string, { text: string; width: number }>();
@@ -177,6 +181,10 @@ function fit(ctx: CanvasRenderingContext2D, name: string): { text: string; width
   return entry;
 }
 
+/** Said on the plate of a target too far away, `PART_GAP` either side of the line before it. */
+export const OUT_OF_REACH = 'Out of reach';
+const PART_GAP = 8;
+
 export interface NamePlateMarks {
   /** The GM keeps the name from the table: a dashed amber edge and a crossed eye, on the GM's screen only. */
   nameHidden?: boolean;
@@ -188,6 +196,8 @@ export interface NamePlateMarks {
   active?: boolean;
   /** A creature's disposition as a disc with a glyph at the plate's left end; a plate with no name is the disc alone. */
   disposition?: DispositionValue;
+  /** Too far for the action whose targets are chosen: said after the name, a short line between. */
+  outOfReach?: boolean;
 }
 
 /**
@@ -205,17 +215,20 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   const height = flying ? String(marks.elevation) : '';
   const heightW = flying ? ctx.measureText(height).width : 0;
   const mark = marks.nameHidden ? MARK : 0;
+  const said = marks.outOfReach ? ctx.measureText(OUT_OF_REACH).width : 0;
+  /** No name to set it apart from. */
+  const saidAlone = said > 0 && text === '';
   const cue = marks.disposition ? CUE_INSET + CUE + CUE_GAP - PAD_X : 0;
   // No name: the disc alone, the plate's round end all round it.
-  const bare = !!marks.disposition && text === '';
-  const w = bare ? NAME_PLATE_HEIGHT : width + PAD_X * 2 + cue + mark + (flying ? WING_GAP * 2 + WING + heightW : 0);
+  const bare = !!marks.disposition && text === '' && !said;
+  const w = bare ? NAME_PLATE_HEIGHT : width + PAD_X * 2 + cue + mark + (flying ? WING_GAP * 2 + WING + heightW : 0) + said + (said > 0 && !saidAlone ? PART_GAP * 2 + 1 : 0);
   const left = -w / 2;
   const h = NAME_PLATE_HEIGHT;
   const cy = h / 2;
   ctx.beginPath();
   if (ctx.roundRect) ctx.roundRect(left, 0, w, h, h / 2);
   else ctx.rect(left, 0, w, h);
-  ctx.fillStyle = marks.active ? themeRgb('warning-ink', '232 156 24') : marks.tokenHidden ? 'rgba(35, 33, 38, 0.95)' : NAME_FILL;
+  ctx.fillStyle = marks.active ? mapRgb('warning-ink', '232 156 24') : marks.tokenHidden ? 'rgba(35, 33, 38, 0.95)' : NAME_FILL;
   ctx.fill();
   // The mock's inset edge: a 1 px line just inside the pill.
   ctx.beginPath();
@@ -227,8 +240,8 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   if (marks.disposition) {
     // A dark ring round the disc stands it off the gold plate and the dark one alike.
     const cx = left + CUE_INSET + CUE / 2;
-    const tone = themeRgb(`token-${marks.disposition}`, TOKEN_HUES[marks.disposition]);
-    ctx.beginPath(); ctx.arc(cx, cy, CUE / 2 + 1, 0, Math.PI * 2); ctx.fillStyle = themeRgb('bg-base', '3 3 2'); ctx.fill();
+    const tone = mapRgb(`token-${marks.disposition}`, TOKEN_HUES[marks.disposition]);
+    ctx.beginPath(); ctx.arc(cx, cy, CUE / 2 + 1, 0, Math.PI * 2); ctx.fillStyle = mapRgb('bg-base', '9 9 8'); ctx.fill();
     ctx.beginPath(); ctx.arc(cx, cy, CUE / 2, 0, Math.PI * 2); ctx.fillStyle = tone; ctx.fill();
     drawStateGlyph(ctx, CUE_GLYPH[marks.disposition], cx, cy, CUE * 0.84, cueInk(marks.disposition), 1.5);
   }
@@ -252,8 +265,8 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
   // Centred on the capitals, not on 'middle', which sits Inter a pixel or two
   // low. The wings' ink box sits on the same cap band (Robin, 2026-12-13).
   ctx.textBaseline = 'alphabetic';
-  const ink = marks.active ? themeRgb('bg-base', '3 3 2') : PLATE_INK;
-  ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : PLATE_INK;
+  const ink = marks.active ? mapRgb('bg-base', '9 9 8') : PLATE_INK;
+  ctx.fillStyle = marks.active ? ink : marks.nameHidden ? 'rgba(236, 234, 232, 0.8)' : marks.outOfReach ? mapRgb('ink-muted', '177 175 167') : PLATE_INK;
   const nameX = left + PAD_X + cue + mark;
   if (!bare) ctx.fillText(text, nameX, cy + capHeight / 2);
   if (flying) {
@@ -261,6 +274,15 @@ export function drawNamePlate(ctx: CanvasRenderingContext2D, x: number, y: numbe
     drawStateGlyph(ctx, 'wing', wingX, cy, WING, ink);
     ctx.fillStyle = marks.active ? ink : ELEVATION_INK;
     ctx.fillText(height, wingX + WING / 2 + WING_GAP, cy + capHeight / 2);
+  }
+  if (said > 0) {
+    const saidX = -left - PAD_X - said;
+    if (!saidAlone) {
+      ctx.fillStyle = marks.active ? 'rgba(0, 0, 0, 0.3)' : NAME_RIM;
+      ctx.fillRect(saidX - PART_GAP - 1, cy - 6, 1, 12);
+    }
+    ctx.fillStyle = marks.active ? ink : mapRgb('warning-ink', '232 156 24');
+    ctx.fillText(OUT_OF_REACH, saidX, cy + capHeight / 2);
   }
   ctx.restore();
 }
@@ -290,7 +312,7 @@ export function contrastRatio(a: string, b: string): number {
 
 /** The figures' ink on a bar's fill: the map's dark or the plate's light, whichever has the higher contrast (the fills are bright: dark wins). */
 export function figureInk(fill: string): string {
-  const dark = themeRgb('bg-base', '3 3 2');
+  const dark = mapRgb('bg-base', '9 9 8');
   return contrastRatio(fill, dark) >= contrastRatio(fill, 'rgb(236, 234, 232)') ? dark : PLATE_INK;
 }
 
@@ -298,8 +320,8 @@ export function figureInk(fill: string): string {
 const HP_PALETTE: Partial<Record<keyof typeof HP_HUES, string>> = { full: 'success-ink', low: 'warning-ink', critical: 'token-hostile' };
 export function hpFillColour(share: number): string {
   const tier = hpTier(share);
-  if (tier !== 'good') return themeRgb(HP_PALETTE[tier]!, HP_HUES[tier]);
-  const [r, g, b] = [themeRgb('success-ink', HP_HUES.full), themeRgb('warning-ink', HP_HUES.low)]
+  if (tier !== 'good') return mapRgb(HP_PALETTE[tier]!, HP_HUES[tier]);
+  const [r, g, b] = [mapRgb('success-ink', HP_HUES.full), mapRgb('warning-ink', HP_HUES.low)]
     .map((c) => c.match(/\d+/g)!.map(Number))
     .reduce((x, y) => x.map((v, i) => Math.round((v + y[i]) / 2)));
   return `rgb(${r}, ${g}, ${b})`;

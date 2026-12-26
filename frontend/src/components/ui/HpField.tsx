@@ -68,7 +68,7 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
       )}
     >
       <button type="button" onClick={() => onStep(-1)} title="−1 HP" aria-label={`One hit point less for ${label}`} {...hold}
-        className={cn(STEP, 'w-11 border-r border-ink/15 hover:bg-danger/10 hover:text-danger-ink')}>
+        className={cn(STEP, 'w-11 border-r border-hairline hover:bg-danger/10 hover:text-danger-ink')}>
         <Minus className="size-4" aria-hidden="true" />
       </button>
       <label className={'flex min-w-0 flex-1 cursor-text items-center justify-center gap-1 text-sm tabular-nums whitespace-nowrap'}>
@@ -97,7 +97,7 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
         {!alone && <span className="text-ink-muted">/ {max}</span>}
       </label>
       <button type="button" onClick={() => onStep(1)} title="+1 HP" aria-label={`One hit point more for ${label}`} {...hold}
-        className={cn(STEP, 'w-11 border-l border-ink/15 hover:bg-success/10 hover:text-success-ink')}>
+        className={cn(STEP, 'w-11 border-l border-hairline hover:bg-success/10 hover:text-success-ink')}>
         <Plus className="size-4" aria-hidden="true" />
       </button>
     </div>
@@ -122,17 +122,19 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
   );
 }
 
-/** The hit points as a figure, "38 +5 / 44": the current ones strong, the temporary ones in the info blue, the maximum muted; one line, never wrapped. Read by a screen reader as one sentence. */
+/** The hit points as a row's figure: "38 / 44" with the current ones strong, the temporary ones in the info blue under it (sketch tisch-panels/1-party). Read by a screen reader as one sentence. */
 export function HpFigure({ hp, className }: { hp: { current: number; max: number; temp: number }; className?: string }) {
   return (
     <span
       role="img"
       aria-label={`Hit points ${hp.current}${hp.temp > 0 ? `, ${hp.temp} temporary` : ''}, of ${hp.max}`}
-      className={cn('whitespace-nowrap tabular-nums', className)}
+      className={cn('flex flex-col items-center gap-2 whitespace-nowrap', className)}
     >
-      <span className="font-semibold text-ink">{hp.current}</span>
-      {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
-      <span className="text-ink-muted"> / {hp.max}</span>
+      <span className="flex items-baseline gap-1">
+        <span className="text-2xl/6 font-bold text-ink [text-box:trim-both_cap_alphabetic]">{hp.current}</span>
+        <span className="text-base/5 font-medium text-ink-muted [text-box:trim-both_cap_alphabetic]">/ {hp.max}</span>
+      </span>
+      {hp.temp > 0 && <span className="text-base/5 font-bold text-info-ink [text-box:trim-both_cap_alphabetic]">+{hp.temp}</span>}
     </span>
   );
 }

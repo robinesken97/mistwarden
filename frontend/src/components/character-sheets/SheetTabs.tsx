@@ -88,10 +88,10 @@ export function SheetTabs<Id extends string>({ id, tabs, active, onSelect, under
       role="tablist"
       aria-label="Sheet sections"
       className={sheet
-        ? 'flex flex-wrap gap-1 border-b border-ink/10'
+        ? 'flex flex-wrap gap-1 border-b border-hairline'
         : boxed
         ? `grid gap-2 rounded-[14px] border-4 border-(--sheet-accent) bg-(--sheet-accent-bg) p-2 ${BOXED_COLUMNS[longLabels ? 'long' : 'short']}`
-        : 'flex flex-wrap gap-1 border-b-2 border-ink/10 bg-ink/5 px-4'}
+        : 'flex flex-wrap gap-1 border-b-2 border-hairline bg-ink/5 px-4'}
     >
       {tabs.map(({ id: tab, label, icon: Icon, badge }, index) => {
         const isActive = tab === active;

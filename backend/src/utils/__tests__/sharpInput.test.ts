@@ -1,8 +1,9 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * sharp is given only bytes identified as PNG, JPEG, WebP or GIF.
  *
  * The image library has readers for many more formats than a picture in
- * CozyVTT can be, and reads whatever it is handed with whichever claims it.
+ * Mistwarden can be, and reads whatever it is handed with whichever claims it.
  * openPicture identifies the bytes first, with the real file-type, and
  * refuses everything else before sharp sees it; and nothing else in the
  * backend may import sharp, so there is no way round it.

@@ -52,22 +52,22 @@ async function openAccountStep() {
     </MemoryRouter>
   );
   fireEvent.click(await screen.findByRole('button', { name: /next/i }));
-  await screen.findByText('Create Admin Account');
+  await screen.findByText('Create admin account');
 }
 
 function fillAccount(withToken: boolean) {
-  fireEvent.change(screen.getByLabelText('Display Name'), { target: { value: 'First Admin' } });
-  fireEvent.change(screen.getByLabelText('Email Address'), { target: { value: 'admin@example.com' } });
+  fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'First Admin' } });
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'admin@example.com' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
-  fireEvent.change(screen.getByLabelText('Confirm Password'), { target: { value: PASSWORD } });
+  fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: PASSWORD } });
   if (withToken) fireEvent.change(screen.getByLabelText('Setup token'), { target: { value: TOKEN } });
 }
 
 async function reachReview() {
   fireEvent.click(screen.getByRole('button', { name: /next/i }));
-  await screen.findByText('System Configuration');
+  await screen.findByText('System configuration');
   fireEvent.click(screen.getByRole('button', { name: /next/i }));
-  await screen.findByText('Review & Confirm');
+  await screen.findByText('Review and confirm');
 }
 
 describe('a setup the server refuses', () => {

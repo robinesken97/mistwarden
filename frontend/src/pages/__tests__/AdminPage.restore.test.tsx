@@ -37,7 +37,7 @@ beforeEach(() => {
   adminService.restoreBackup.mockResolvedValue({ message: 'Restore complete.', safetyBackup: 'backup-2026-10-10T12-00-00.zip' });
 });
 
-it('points Go to Login at the sign-in page', async () => {
+it('points Go to sign in at the sign-in page', async () => {
   render(
     <MemoryRouter>
       <AdminPage />
@@ -47,9 +47,14 @@ it('points Go to Login at the sign-in page', async () => {
   const input = document.querySelector<HTMLInputElement>('input[type="file"]');
   expect(input).not.toBeNull();
   fireEvent.change(input!, { target: { files: [new File(['zip'], 'backup.zip', { type: 'application/zip' })] } });
-  await userEvent.click(await screen.findByRole('button', { name: /Restore Instance/ }));
-  await userEvent.click(await screen.findByRole('button', { name: 'Restore Backup' }));
+  await userEvent.click(await screen.findByRole('button', { name: /Restore instance/ }));
+  const confirm = await screen.findByRole('button', { name: 'Restore backup' });
+  // What the server does (routes/admin.ts restore), before it is asked to.
+  expect(screen.getByRole('list', { name: 'Replaced' })).toHaveTextContent('None deleted');
+  expect(screen.getByRole('list', { name: 'Ends' })).toHaveTextContent('You included');
+  expect(screen.getByRole('list', { name: 'Saved first' })).toHaveTextContent('Without uploads');
+  await userEvent.click(confirm);
 
-  const login = await screen.findByRole('link', { name: 'Go to Login' });
+  const login = await screen.findByRole('link', { name: 'Go to sign in' });
   expect(login).toHaveAttribute('href', '/auth/login');
 });

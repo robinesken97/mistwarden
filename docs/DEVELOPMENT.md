@@ -509,9 +509,9 @@ On Linux, WebKit needs system libraries that `--with-deps` installs with
 Run one with `npx playwright test --project=iphone`. The phone checks apply to
 any project whose screen matches the app's `COMPACT_LAYOUT_QUERY`, which the
 spec imports and asks the browser (1024 px at the usual text size): the
-campaign page shows the compact layout's bar and no columns, its **Chat**
-button opens the Chat sheet, and nothing scrolls sideways. The iPad, in
-landscape, takes the desktop path, where the rail's **Chat** tab shows and
+campaign page shows the compact layout's bar and no columns, its **Log**
+tab opens the Log sheet, and nothing scrolls sideways. The iPad, in
+landscape, takes the desktop path, where the rail's **Log** tab shows and
 no bar. Each run makes a campaign named `Smoke <project> <time>`; delete it
 afterwards on an instance that is not throwaway. WebKit here is Playwright's build, not Safari:
 it catches layout and engine differences, but final checks on iOS belong on a

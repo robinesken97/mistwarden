@@ -1,7 +1,8 @@
+// Modified for Mistwarden on 2026-12-25: the other presets and the custom colours come from utils/themeLadder.ts.
 // Modified for Mistwarden on 2026-12-20: four preset themes instead of seventeen; RETIRED_THEMES reads a retired id as its successor. applyThemeColors makes the light discs' symbol filter.
 // Modified for Mistwarden on 2026-12-04: the Cozy Default theme is shown as Warm Earth; its id stays.
 /**
- * CozyVTT Theme Definitions
+ * Mistwarden Theme Definitions
  *
  * Modified for Mistwarden on 2026-11-24: added the Mistwarden theme and font
  * and made them the first entries, which are the defaults.
@@ -20,8 +21,11 @@
  * Authored values that already pass are never modified.
  */
 
-import { TOKEN_HUES } from './utils/tokenColours';
-import { AA_LARGE, ensureReadableChannels, ensureReadableOnAll, parseRgb, readableTextOn, relativeLuminance } from './utils/color';
+import { TOKEN_HUES, TOKEN_RING_HUES } from './utils/tokenColours';
+import { AA_LARGE, AA_TEXT, contrastRatioChannels, ensureReadableChannels, ensureReadableOnAll, parseRgb, relativeLuminance } from './utils/color';
+import { custom, DAMAGE_HUES, DARK_DISC, ladder, over, RING_HUES, STATE_HUES, type CustomPicks } from './utils/themeLadder';
+
+export { DAMAGE_HUES, RING_HUES, STATE_HUES, type CustomPicks };
 
 export interface ThemeColors {
   brand: string;
@@ -39,12 +43,16 @@ export interface ThemeColors {
   paper: string;
   danger: string;
   spirit: string;
+  /** Derived tokens a theme writes itself, over what deriveReadableTokens would work out (the sketches' values in the default). */
+  authored?: Record<string, string>;
   /**
    * The surfaces the coloured inks are worked out on, when a theme wants the
    * inks of other surfaces than its own (the default theme keeps the coloured
    * words it had on its first, lighter ground). Unset: the theme's own.
    */
   inkBasis?: { bgBase: string; bgSurface: string; bgSurfaceLight: string; paper: string };
+  /** Custom colours only: the picks that were moved so that they read (Admin's and the profile's Readability). */
+  adjusted?: ('background' | 'accent' | 'text')[];
 }
 
 export interface ThemeDefinition {
@@ -78,28 +86,31 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   {
     id: 'mistwarden',
     name: 'Mistwarden',
-    description: 'Lantern light and lilac mist over a night-dark table',
+    description: 'Lantern light and lilac mist over a night-dark table.',
     category: 'dark',
     colors: {
-      brand: '169 155 224',
-      brandDark: '196 187 236',
-      accent: '169 155 224',
-      accentHover: '188 177 232',
-      accentText: '27 26 29',
+      brand: '186 175 230',
+      brandDark: '208 201 238',
+      accent: '186 175 230',
+      accentHover: '201 193 236',
+      // One night blue on every lilac fill, the sketches' --onbrand (9:1).
+      accentText: '22 18 40',
       // Calm neutral warm greys (style B): page, card, one fill, and a darker well.
-      bgBase: '3 3 2',
-      bgSurface: '13 13 12',
-      bgSurfaceLight: '23 23 21',
-      bgSurfaceDark: '1 1 0',
+      bgBase: '9 9 8',
+      bgSurface: '19 19 18',
+      bgSurfaceLight: '32 32 30',
+      bgSurfaceDark: '5 5 4',
       ink: '236 235 232',
       inkSecondary: '194 192 182',
       inkMuted: '177 175 167',
       // Panels drawn on paper are cards: the surface, not the fill.
-      paper: '13 13 12',
+      paper: '19 19 18',
       danger: '200 70 60',
       spirit: '160 130 230',
       // The coloured words keep the look they had on the old, lighter ground (20 / 30 / 30).
       inkBasis: { bgBase: '20 20 19', bgSurface: '30 30 29', bgSurfaceLight: '40 40 38', paper: '30 30 29' },
+      // Lilac words are the fill's own lilac, not lifted for the tints; the label on a brand fill is the accent's.
+      authored: { '--rgb-brand-ink': '186 175 230', '--rgb-accent-ink': '186 175 230', '--rgb-brand-text': '22 18 40' },
     },
   },
 
@@ -107,75 +118,28 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   {
     id: 'cozy-default',
     name: 'Warm Earth',
-    description: 'The original warm, earthy palette',
+    description: 'The original warm, earthy palette.',
     category: 'warm',
-    colors: {
-      brand: '74 93 78',
-      brandDark: '44 62 47',
-      accent: '212 165 116',
-      accentHover: '232 158 91',
-      accentText: '44 62 47',
-      bgBase: '255 249 230',
-      bgSurface: '244 236 216',
-      bgSurfaceLight: '251 247 238',
-      bgSurfaceDark: '224 212 184',
-      ink: '31 41 55',
-      inkSecondary: '107 96 90',
-      inkMuted: '107 114 128',
-      paper: '254 254 254',
-      danger: '192 57 43',
-      spirit: '147 112 219',
-    },
+    // Moss green for the buttons.
+    colors: ladder({ scheme: 'light', neutral: { h: 88, C: 0.03, cardK: 1, shift: -0.025 }, accent: { h: 136, C: 0.085, L: 0.34 } }),
   },
 
   // ── DARK ──
   {
     id: 'midnight-court',
     name: 'Midnight Court',
-    description: 'Royal dark blue with gold accents for noble intrigue',
+    description: 'Royal dark blue with gold accents for noble intrigue.',
     category: 'dark',
-    colors: {
-      brand: '160 145 90',
-      brandDark: '195 175 110',
-      accent: '185 165 95',
-      accentHover: '205 185 110',
-      accentText: '25 20 5',
-      bgBase: '18 22 35',
-      bgSurface: '25 30 48',
-      bgSurfaceLight: '32 38 58',
-      bgSurfaceDark: '12 15 25',
-      ink: '220 225 235',
-      inkSecondary: '155 162 180',
-      inkMuted: '115 122 145',
-      paper: '35 42 62',
-      danger: '220 70 60',
-      spirit: '140 120 220',
-    },
+    colors: ladder({ scheme: 'dark', neutral: { h: 270, C: 0.036 }, accent: { h: 92, C: 0.095 }, lift: 0.035 }),
   },
 
   // ── NEUTRAL ──
   {
     id: 'slate-modern',
     name: 'Slate Modern',
-    description: 'Clean modern greys with blue-grey accent',
+    description: 'Clean modern greys with blue-grey accent.',
     category: 'neutral',
-    colors: {
-      brand: '70 85 105',
-      brandDark: '40 55 75',
-      accent: '120 150 180',
-      accentHover: '140 170 200',
-      accentText: '15 25 40',
-      bgBase: '245 247 250',
-      bgSurface: '235 238 242',
-      bgSurfaceLight: '242 244 248',
-      bgSurfaceDark: '220 225 232',
-      ink: '25 30 40',
-      inkSecondary: '80 90 105',
-      inkMuted: '115 125 140',
-      paper: '252 253 255',
-      danger: '195 55 45',
-      spirit: '110 120 200',
-    },
+    colors: ladder({ scheme: 'light', neutral: { h: 255, C: 0.012 }, accent: { h: 252, C: 0.09 } }),
   },
 ];
 
@@ -309,41 +273,6 @@ export function hexToRgbChannels(hex: string): string {
   return `${r} ${g} ${b}`;
 }
 
-/**
- * Canonical hues for states the palettes don't define. Each is adapted per
- * theme (see deriveReadableTokens) so a dark theme gets a lighter green rather
- * than one that disappears into the background.
- */
-export const STATE_HUES = {
-  success: '34 139 68',
-  warning: '191 129 20',
-  info: '37 99 190',
-  // The dice log's damage and check rolls (rollKinds.ts).
-  damage: '200 60 140',
-  check: '30 150 160',
-} as const;
-
-/**
- * The damage types' symbol colours (ui/DamageTypeIcon), the spell-area colours
- * of the map (areaFx.ts). Bludgeoning, piercing and slashing have none: they
- * are drawn in ink-secondary. Each is nudged per theme until the symbol stands
- * out 3:1 from the surfaces (a radiant sun on a light paper turns amber).
- */
-export const DAMAGE_HUES = {
-  acid: '190 242 100',
-  cold: '125 190 240',
-  fire: '234 100 16',
-  // Dark red (Robin 15.12.), lightened per theme as far as it must be to read.
-  force: '190 40 45',
-  lightning: '234 179 8',
-  necrotic: '167 139 250',
-  poison: '101 163 13',
-  psychic: '236 72 153',
-  radiant: '254 249 195',
-  // Dark pink (Robin 15.12.), well under psychic's bright one.
-  thunder: '160 40 100',
-} as const;
-
 /** A coin's metal (ui/Price), the same in every theme: the colours of the sheet's purse (Robin 15.12.: every coin looks like those). */
 export const COIN_HUES = {
   gp: '224 180 105',
@@ -364,13 +293,6 @@ export const COIN_HUES = {
  *     unchanged, so this only moves the themes whose muted text is genuinely
  *     too faint.
  */
-/** `fill` laid over `background` at `alpha`, as `bg-danger/15` draws it. */
-function over(fill: string, background: string, alpha: number): string {
-  const f = fill.split(/\s+/).map(Number);
-  const b = background.split(/\s+/).map(Number);
-  return f.map((v, i) => Math.round(v * alpha + b[i] * (1 - alpha))).join(' ');
-}
-
 export function deriveReadableTokens(colors: ThemeColors): Record<string, string> {
   const basis = colors.inkBasis ?? colors;
   const onPage = [basis.bgBase, basis.bgSurface];
@@ -379,18 +301,15 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
   // Coloured text also sits on its own colour's tint (a chip or panel at 10
   // to 15%: the alert and badge classes, deepened to 25 or 30% on hover), and
   // plain text on a wash of the ink (an inset panel or a hovered row at 5 to
-  // 10%).
-  // Light themes: buttons and fields are the surface under a wash of the ink, 17 % where hovered or chosen (index.css --color-fill, --color-fill-on).
-  const light = relativeLuminance(parseRgb(basis.paper)) >= 0.18;
-  const onFill = light ? [over(colors.ink, basis.bgSurface, 0.1), over(colors.ink, basis.bgSurface, 0.17)] : [];
+  // 10%). The other themes write every shade themselves (utils/themeLadder.ts).
   const andItsTint = (fill: string) => [
     ...everywhere,
-    ...onFill,
     ...everywhere.map((bg) => over(fill, bg, 0.15)),
     ...everywhere.map((bg) => over(fill, bg, 0.3)),
   ];
-  const andInkWash = [...everywhere, ...onFill, over(colors.ink, basis.paper, 0.1), over(colors.ink, basis.bgSurface, 0.1)];
+  const andInkWash = [...everywhere, over(colors.ink, basis.paper, 0.1), over(colors.ink, basis.bgSurface, 0.1)];
   const brandText = ensureReadableChannels('255 255 255', colors.brand);
+  const brandInk = ensureReadableOnAll(colors.brand, andItsTint(colors.brand));
 
   return {
     '--rgb-ink-secondary': ensureReadableOnAll(colors.inkSecondary, andInkWash),
@@ -409,7 +328,9 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
     '--rgb-danger-fill': ensureReadableChannels(colors.danger, '255 255 255'),
     // brand is a fill in ~290 places (buttons, borders) AND text in ~470.
     // The fill keeps the authored color; text uses this readable shade of it.
-    '--rgb-brand-ink': ensureReadableOnAll(colors.brand, andItsTint(colors.brand)),
+    '--rgb-brand-ink': brandInk,
+    // A symbol or figure on a brand-ink fill: a night blue, white where that fill is too dark for it.
+    '--rgb-on-brand': contrastRatioChannels('22 18 40', brandInk) >= AA_TEXT ? '22 18 40' : ensureReadableChannels('255 255 255', brandInk),
     '--rgb-accent-ink': ensureReadableOnAll(colors.accent, andItsTint(colors.accent)),
     '--rgb-spirit-ink': ensureReadableOnAll(colors.spirit, andItsTint(colors.spirit)),
     '--rgb-danger-ink': ensureReadableOnAll(colors.danger, andItsTint(colors.danger)),
@@ -428,8 +349,20 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
       [`--rgb-token-${kind}-ink`, ensureReadableOnAll(TOKEN_HUES[kind], andItsTint(TOKEN_HUES[kind]))],
     ])),
     // A symbol, not text: 3:1 on the surfaces and the fill it sits on (a select, a chip).
-    ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
+    ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, basis.bgSurfaceLight], AA_LARGE)])),
+    ...Object.fromEntries(Object.entries(RING_HUES).map(([name, hue]) => [`--rgb-${name}`, ensureReadableOnAll(hue, [...everywhere, basis.bgSurfaceLight], AA_LARGE)])),
     ...Object.fromEntries(Object.entries(COIN_HUES).map(([coin, hue]) => [`--rgb-coin-${coin}`, hue])),
+    // The ring round a creature in a row or the log; a light theme writes its own (the map's tokens keep TOKEN_RING_HUES).
+    ...Object.fromEntries((['player', 'hostile', 'friendly', 'neutral', 'object'] as const).map((kind) => [`--rgb-ring-token-${kind}`, TOKEN_RING_HUES[kind]])),
+    '--rgb-ring-token-neutral-edge': TOKEN_RING_HUES.neutral,
+    '--rgb-ring-concentration': colors.brand,
+    '--rgb-die': colors.ink,
+    // The hovered or chosen fill, one step above the fill.
+    '--rgb-fill-on': over(colors.ink, colors.bgSurfaceLight, 0.05),
+    '--rgb-disc-centre': DARK_DISC.centre,
+    '--rgb-disc-edge': DARK_DISC.edge,
+    '--rgb-disc-glyph': DARK_DISC.glyph,
+    ...colors.authored,
   };
 }
 
@@ -461,8 +394,7 @@ export function applyThemeColors(colors: ThemeColors): void {
   // The browser draws its own controls (text boxes, checkboxes, a dropdown's
   // open list) for the scheme it is told; a dark paper is a dark theme,
   // custom ones included.
-  // data-scheme carries it to the stylesheet: the GM's tool panels turn light
-  // on a light theme (index.css, .gm-panels).
+  // data-scheme carries it to the stylesheet's light-theme rules (index.css).
   const scheme = relativeLuminance(parseRgb(colors.paper)) < 0.18 ? 'dark' : 'light';
   root.style.colorScheme = scheme;
   root.dataset.scheme = scheme;
@@ -515,57 +447,5 @@ export function applyFont(font: FontOption): void {
   root.style.setProperty('--font-label', font.label ?? font.heading);
 }
 
-export function buildCustomThemeColors(customColors: {
-  primary: string;
-  accent: string;
-  background: string;
-  text: string;
-  danger?: string;
-  spirit?: string;
-}): ThemeColors {
-  const bg = customColors.background;
-  const bgRgb = bg.split(' ').map(Number);
-  const isLight = (bgRgb[0] + bgRgb[1] + bgRgb[2]) / 3 > 128;
-
-  const darken = (channels: string, amount: number) => {
-    const [r, g, b] = channels.split(' ').map(Number);
-    return `${Math.max(0, r - amount)} ${Math.max(0, g - amount)} ${Math.max(0, b - amount)}`;
-  };
-
-  const lighten = (channels: string, amount: number) => {
-    const [r, g, b] = channels.split(' ').map(Number);
-    return `${Math.min(255, r + amount)} ${Math.min(255, g + amount)} ${Math.min(255, b + amount)}`;
-  };
-
-  const surface = isLight ? darken(customColors.background, 12) : lighten(customColors.background, 8);
-  const paper = isLight ? '254 254 254' : lighten(customColors.background, 20);
-  const readableOn = [customColors.background, surface, paper];
-
-  return {
-    // Brand and ink are the user's choices, nudged only if they would be
-    // unreadable on their own background — text the user cannot read is never
-    // what they meant to pick
-    brand: ensureReadableOnAll(customColors.primary, readableOn),
-    brandDark: isLight ? darken(customColors.primary, 30) : lighten(customColors.primary, 30),
-    accent: customColors.accent,
-    accentHover: lighten(customColors.accent, 20),
-    // Label on an accent-filled button
-    accentText: readableTextOn(customColors.accent),
-    bgBase: customColors.background,
-    bgSurface: surface,
-    bgSurfaceLight: isLight ? darken(customColors.background, 5) : lighten(customColors.background, 12),
-    bgSurfaceDark: isLight ? darken(customColors.background, 25) : darken(customColors.background, 6),
-    ink: ensureReadableOnAll(customColors.text, readableOn),
-    inkSecondary: ensureReadableOnAll(
-      isLight ? lighten(customColors.text, 60) : darken(customColors.text, 60),
-      readableOn
-    ),
-    inkMuted: ensureReadableOnAll(
-      isLight ? lighten(customColors.text, 90) : darken(customColors.text, 90),
-      readableOn
-    ),
-    paper,
-    danger: customColors.danger || '192 57 43',
-    spirit: customColors.spirit || '147 112 219',
-  };
-}
+/** A theme from the user's picks as "R G B" channels (utils/themeLadder.ts `custom`). */
+export const buildCustomThemeColors = (picks: CustomPicks): ThemeColors => custom(picks);

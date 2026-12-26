@@ -2,7 +2,7 @@
  * The initiative tracker while the GM prepares a map the table is not on.
  *
  * The order stays the table's, but the tokens the tracker can offer are the
- * ones on the GM's screen. Add Combatant listed the prepared map's tokens
+ * ones on the GM's screen. Add combatant listed the prepared map's tokens
  * and sent the table's map with them, which the server answered "Token not
  * found". And a combatant standing on a map the table is not on could be
  * rolled for in front of everyone, under its name.
@@ -19,6 +19,8 @@ const seat = vi.hoisted(() => ({ viewedMapId: 'map-prepared' }));
 const emitInitiativeAdd = vi.fn();
 const rollDice = vi.fn();
 
+// It reads the server (EncounterLine.test.tsx).
+vi.mock('../EncounterLine', () => ({ default: () => null }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     userRole: 'GM',
@@ -48,7 +50,7 @@ const entry = (tokenId: string, mapId: string): CombatantEntry => ({
 /** A custom roll from the combatant's Roll..., as the GM makes it. */
 async function rollFromRow(name: string) {
   fireEvent.click(screen.getByRole('button', { name }));
-  fireEvent.click(screen.getByText('Roll...'));
+  fireEvent.click(screen.getByText('Roll attack, check or save'));
   fireEvent.change(screen.getByPlaceholderText('e.g. 2d6+3'), { target: { value: '1d20' } });
   await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
 }
@@ -61,31 +63,32 @@ beforeEach(() => {
   useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [] });
 });
 
-describe('Add Combatant while preparing', () => {
+describe('Add combatant while preparing', () => {
   it("adds a token of the map on screen, on that map", () => {
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByText('Add Combatant'));
+    fireEvent.click(screen.getByText('Add combatant'));
     fireEvent.click(within(screen.getByRole('dialog')).getByText('Lich'));
     expect(emitInitiativeAdd).toHaveBeenCalledWith({ tokenId: 'lich', mapId: 'map-prepared' });
   });
 });
 
 // The list printed the stored value with a capital, "Npc".
-describe('Add Combatant\'s list', () => {
+describe('Add combatant\'s list', () => {
   it('says the kind and the disposition once, in the group head, and keeps the kind word only where one group has no head', () => {
     useGameStore.getState().setTokens([token('lich', 'Lich'), { ...token('ward', 'Ward'), type: TokenType.OBJECT }, { ...token('scout', 'Scout'), type: TokenType.PLAYER, disposition: TokenDisposition.FRIENDLY }]);
     const { unmount } = render(<InitiativeTracker />);
-    fireEvent.click(screen.getByText('Add Combatant'));
+    fireEvent.click(screen.getByText('Add combatant'));
+    // A token with no symbol shows its letter in the ring, so the row's text starts with it.
     const row = (name: string) => within(screen.getByRole('dialog')).getByText(name).closest('button');
-    expect(row('Lich')).toHaveTextContent(/^Lich$/);
-    expect(row('Ward')).toHaveTextContent(/^Ward$/);
-    expect(row('Scout')).toHaveTextContent(/^Scout$/);
+    expect(row('Lich')).toHaveTextContent(/^LLich$/);
+    expect(row('Ward')).toHaveTextContent(/^WWard$/);
+    expect(row('Scout')).toHaveTextContent(/^SScout$/);
     expect(within(screen.getByRole('dialog')).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Party1', 'Indifferent1', 'Objects1']);
     unmount();
     useGameStore.getState().setTokens([token('lich', 'Lich')]);
     render(<InitiativeTracker />);
-    fireEvent.click(screen.getByText('Add Combatant'));
-    expect(within(screen.getByRole('dialog')).getByText('Lich').closest('button')).toHaveTextContent(/^LichNPC$/);
+    fireEvent.click(screen.getByText('Add combatant'));
+    expect(within(screen.getByRole('dialog')).getByText('Lich').closest('button')).toHaveTextContent(/^LLichNPC$/);
   });
 });
 

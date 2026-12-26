@@ -1,0 +1,119 @@
+// Added for Mistwarden on 2026-12-25.
+// ============================================
+// The dashboard with a sample account: a dev-only route (/dev/dashboard,
+// App.tsx, never in a production build). The real DashboardPage; its requests
+// are answered here, nothing is saved. Query states:
+//   ?state=new               an account with nothing yet
+//   ?state=loading           nothing has answered yet
+//   ?state=error             the campaigns failed to load
+//   ?state=error-characters  only the characters failed
+//   ?state=error-invitations only the invitations failed
+//   ?state=one               one campaign, nothing else
+//   ?state=many              many campaigns
+//   ?state=long              long names, the rarer statuses, an owner who is not the DM
+//   ?user                    not an administrator
+// ============================================
+
+import { useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthContext } from '@/contexts/AuthContext';
+import DashboardPage from '@/pages/DashboardPage';
+import api from '@/services/api';
+
+const QUERY = new URLSearchParams(window.location.search);
+const STATE = QUERY.get('state') ?? 'default';
+
+const CONTEXT = {
+  user: { id: 'dev', email: 'maren@example.com', displayName: 'Maren', avatarUrl: null, platformRole: QUERY.has('user') ? 'USER' : 'ADMIN' },
+  authenticated: true, loading: false, serverUnreachable: false,
+  logout: async () => {}, refreshUser: async () => {},
+} as never;
+
+const DAY = 86_400_000;
+const ago = (days: number) => new Date(Date.now() - (days + 0.25) * DAY).toISOString();
+
+function campaign(name: string, role: 'GM' | 'PLAYER' | 'SPECTATOR', o: {
+  status?: string; dm?: string; members?: number; played?: number; system?: string | null; owner?: string;
+} = {}) {
+  const dm = role === 'GM' ? 'Maren' : o.dm ?? 'Ilse';
+  const dmId = role === 'GM' ? 'dev' : `u-${dm}`;
+  const memberships = [{ userId: dmId, role: 'GM', user: { displayName: dm } }];
+  if (role !== 'GM') memberships.push({ userId: 'dev', role, user: { displayName: 'Maren' } });
+  if (o.owner) memberships.push({ userId: 'u-owner', role: 'PLAYER', user: { displayName: o.owner } });
+  while (memberships.length < (o.members ?? 2)) memberships.push({ userId: `u-${memberships.length}`, role: 'PLAYER', user: { displayName: `Player ${memberships.length}` } });
+  return {
+    id: name, name, description: '', ownerId: o.owner ? 'u-owner' : dmId,
+    gameSystem: o.system === undefined ? 'FIFTH_EDITION' : o.system,
+    status: o.status ?? 'ACTIVE', memberships: memberships.slice(0, Math.max(o.members ?? 2, role === 'GM' ? 1 : 2)),
+    lastPlayedAt: o.played === undefined ? null : ago(o.played), isPractice: false,
+  };
+}
+
+const SKETCH = [
+  campaign('Harbour of Glass', 'GM', { members: 5, played: 1 }),
+  campaign('The Winter Court of the Ninth Lantern', 'PLAYER', { dm: 'Konstantin Aurelius Weidenbach', status: 'PAUSED', played: 21 }),
+  campaign('Ashes of the Old Road', 'SPECTATOR', { status: 'COMPLETED', played: 65 }),
+  campaign('Salt and Cinder', 'GM', { status: 'PREPARATION', members: 1 }),
+];
+const LONG = [
+  campaign('The Exceedingly Long Chronicle of the Lighthouse Keepers beneath the Drowned Cathedral of Saint Verrin', 'PLAYER', { dm: 'Bartholomew Maximilian Featherstonehaugh', owner: 'Seraphine of the Upper Glassworks', played: 400 }),
+  campaign('Supercalifragilisticexpialidocious-Unbroken-Campaign-Name', 'GM', { status: 'ARCHIVED', system: null, members: 12, played: 0 }),
+  campaign('Grey Ledger', 'GM', { status: 'INACTIVE', system: 'FIFTH_EDITION', members: 3, played: 4 }),
+];
+const CAMPAIGNS = STATE === 'new' ? [] : STATE === 'one' ? SKETCH.slice(0, 1) : STATE === 'long' ? LONG
+  : STATE === 'many' ? Array.from({ length: 14 }, (_, i) => ({ ...SKETCH[i % 4], id: `c${i}`, name: `${SKETCH[i % 4].name} ${i + 1}` })) : SKETCH;
+
+const character = (name: string, i: number) => ({ id: `ch${i}`, userId: 'dev', campaignId: null, gameSystem: i === 1 ? null : 'FIFTH_EDITION', name, data: {}, tokenImageUrl: null, createdAt: ago(9), updatedAt: ago(i), ...(i === 0 ? { classes: [{ name: 'Paladin', level: 5 }], level: 5 } : {}) });
+const CHARACTERS = STATE === 'new' || STATE === 'one' ? []
+  : ['Aldric Vane', 'Odalys Thornbury of the Lower Glassworks', 'Brannoc', 'Sister Ysolde', 'Pim Halloran', 'Quill'].map(character);
+
+const track = (i: number, seconds: number | null) => ({ id: `t${i}`, assetId: `a${i}`, name: `Track ${i + 1}`, durationSeconds: seconds });
+const PLAYLISTS = STATE === 'new' || STATE === 'one' ? [] : [
+  { id: 'p1', name: 'Harbour nights', shuffle: false, tracks: Array.from({ length: 12 }, (_, i) => track(i, 190)) },
+  { id: 'p2', name: 'Something is under the floor', shuffle: false, tracks: Array.from({ length: 5 }, (_, i) => track(i, null)) },
+];
+
+const INVITATIONS = STATE === 'new' || STATE === 'one' ? [] : [{
+  id: 'i1', campaignId: 'sunken', userId: 'dev', status: 'PENDING', createdAt: ago(1), expiresAt: ago(-6),
+  campaign: { id: 'sunken', name: 'The Sunken Abbey', description: '', gameSystem: 'FIFTH_EDITION', status: 'ACTIVE', owner: { displayName: 'Jonas' }, gm: { displayName: 'Jonas' } },
+}];
+const LEFT = STATE === 'new' || STATE === 'one' ? [] : [{ id: 'l1', name: 'Crown of Cinders', notes: Array.from({ length: 4 }, (_, i) => ({ id: `n${i}` })), macros: Array.from({ length: 12 }, (_, i) => ({ id: `m${i}` })) }];
+
+const never = () => new Promise<never>(() => {});
+const answer = <T,>(value: T, fails = false) => () => (STATE === 'loading' ? never() : fails ? Promise.reject(new Error('Failed to load data.')) : Promise.resolve(value));
+
+Object.assign(api as unknown as Record<string, unknown>, {
+  listCampaigns: answer({ campaigns: CAMPAIGNS }, STATE === 'error'),
+  listCharacters: answer({ characters: CHARACTERS }, STATE === 'error-characters'),
+  getPendingInvitations: answer(INVITATIONS, STATE === 'error-invitations'),
+  listOwnPlaylists: answer({ playlists: PLAYLISTS }),
+  listLeftCampaigns: answer({ campaigns: LEFT }),
+  importCampaign: answer({
+    campaignId: 'c1', campaignName: 'Harbour of Glass', mapCount: 12, tokenCount: 214, creatureCount: 38, tokenTemplateCount: 6,
+    skipped: [{ kind: 'map', name: 'Old ferry map', reason: 'Its picture is missing from the archive.' }, { kind: 'tokenTemplate', name: 'Gulls at dawn', reason: 'Its picture is missing from the archive.' }],
+    warnings: ['The name of one scene was shortened.'],
+  }),
+  getLeftCampaign: answer({
+    campaign: LEFT[0],
+    notes: ['The toll at the old bridge', 'What the ferryman said', 'Names we owe', 'Loot not yet split'].map((title, i) => ({ id: `n${i}`, title, updatedAt: ago(40 + i * 9) })),
+    macros: [
+      { id: 'm0', name: 'Longsword attack', expression: '1d20+5', characterName: 'Aldric Vane', purpose: 'the gate' },
+      { id: 'm1', name: 'Healing word', expression: '1d4+3', characterName: null, purpose: null },
+    ],
+  }),
+  getLeftCampaignNote: answer({ note: { id: 'n0', title: 'The toll at the old bridge', content: 'Pay with copper, never silver. The keeper counts twice.' } }),
+  getUserPreferences: async () => ({}),
+  deleteCampaign: async () => ({ message: 'ok' }),
+  openPracticeCampaign: never,
+});
+
+export default function DashboardDev() {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } }));
+  return (
+    <AuthContext.Provider value={CONTEXT}>
+      <QueryClientProvider client={client}>
+        <DashboardPage />
+      </QueryClientProvider>
+    </AuthContext.Provider>
+  );
+}

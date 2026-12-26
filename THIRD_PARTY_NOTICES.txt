@@ -1,7 +1,7 @@
 THIRD-PARTY SOFTWARE NOTICES AND INFORMATION
 =============================================
 
-CozyVTT incorporates third-party software components. The following notices
+Mistwarden incorporates third-party software components. The following notices
 are provided for informational purposes and to comply with license requirements.
 
 Last brought in line with the lockfiles: 2026-11-01
@@ -119,6 +119,14 @@ is at the end of this file and in frontend/src/assets/fonts/OFL.txt:
     game-icons.net. Each file names its icon in THIRD_PARTY_CREDITS.md; the
     only change is a width and height added to its <svg> tag. Five class symbols
     are Mistwarden's own, as the same file says.
+    License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+    https://creativecommons.org/licenses/by/3.0/
+
+  Dice (pictures, bundled)
+    The dice in frontend/src/assets/dice/ come from dicefont by Franco
+    Ponticelli, https://github.com/fponticelli/dicefont. Changed: drawn in
+    currentColor, brought to one scale, each die centred on its drawing, and
+    the small versions with heavier lines and no number.
     License: Creative Commons Attribution 3.0 Unported (CC BY 3.0)
     https://creativecommons.org/licenses/by/3.0/
 
@@ -504,7 +512,7 @@ them:
 
 LGPL-3.0-or-later is the licence of libvips, the image library inside the
 prebuilt binaries sharp loads at run time; it places no requirement on
-CozyVTT's own code. CozyVTT publishes no images: each install downloads those
+Mistwarden's own code. Mistwarden publishes no images: each install downloads those
 binaries from npm when it builds. The libvips source is at
 https://github.com/libvips/libvips.
 
@@ -521,7 +529,7 @@ Two Apache-2.0 packages come with a NOTICE file, both brought by the Prisma
 command-line tool: @prisma/studio-core, whose notice says Prisma Studio may be
 used in production under the Apache License 2.0 as long as Prisma's branding
 is left in place, and @prisma/streams-local, whose notice says its xxhash
-files are copied from hash-wasm (MIT, Copyright (c) 2020 Dani Biró). CozyVTT
+files are copied from hash-wasm (MIT, Copyright (c) 2020 Dani Biró). Mistwarden
 changes neither, and each notice stays with its package.
 
 CozyVTT itself is licensed under AGPL-3.0-only (see LICENSE).

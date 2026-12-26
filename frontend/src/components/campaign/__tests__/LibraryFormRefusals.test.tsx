@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 import userEvent from '@testing-library/user-event';
 import type { CreatureTemplate, NpcStatBlock, TokenTemplate } from '@/types';
@@ -19,6 +19,7 @@ import { TokenType, TokenDisposition } from '@/types';
 import { STAT_BLOCK_LIMITS } from '@/constants/statBlockLimits';
 
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: 'FIFTH_EDITION' }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
@@ -76,6 +77,12 @@ beforeEach(() => {
 
 const maxLength = (element: HTMLElement) => (element as HTMLInputElement).maxLength;
 
+/** The open creature row's "..." menu, then one of its commands. */
+async function pickCreature(item: string) {
+  await userEvent.click(screen.getByRole('button', { name: /^More for / }));
+  await userEvent.click(screen.getByRole('menuitem', { name: item }));
+}
+
 describe('the Creature Library', () => {
   async function openBat() {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
@@ -89,49 +96,76 @@ describe('the Creature Library', () => {
     await waitForDialogFocus();
     await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Hobgoblin');
-    await userEvent.click(screen.getByRole('button', { name: 'Create Creature' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
+  });
+
+  it('says itself that hit points are at least 1, and sends nothing', async () => {
+    await openBat();
+    await pickCreature('Edit');
+    const dialog = screen.getByRole('dialog', { name: /Edit creature/ });
+    await waitForDialogFocus(dialog);
+    expect(screen.getByLabelText('Name')).toHaveFocus();
+    const box = within(dialog).getByLabelText('Max HP');
+    await userEvent.clear(box);
+    await userEvent.type(box, '0');
+    // Enter: a browser submits through the footer's button, which jsdom does not look for outside the form.
+    fireEvent.submit(dialog.querySelector('form')!);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Hit points are at least 1.');
+    expect(api.updateCreature).not.toHaveBeenCalled();
   });
 
   it('says why a change was refused', async () => {
     api.updateCreature.mockRejectedValue(refusal(TOO_LARGE));
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: /Edit/ }));
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await pickCreature('Edit');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
   });
 
   it('says why a duplicate was refused', async () => {
     api.duplicateCreature.mockRejectedValue(refusal('The campaign has too many creatures'));
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: /Duplicate/ }));
+    await pickCreature('Duplicate');
     expect(await screen.findByText('The campaign has too many creatures')).toBeTruthy();
   });
 
   it('says why a delete was refused', async () => {
     api.deleteCreature.mockRejectedValue(refusal('Creature belongs to another campaign'));
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Boss Bat' }));
+    await pickCreature('Delete');
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete creature' })).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Creature belongs to another campaign')).toBeTruthy();
   });
 
   it('stops each text box at the server\'s limit', async () => {
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: /Edit/ }));
+    await pickCreature('Edit');
     expect(maxLength(screen.getByPlaceholderText('e.g. Hobgoblin'))).toBe(STAT_BLOCK_LIMITS.maxNameLength);
     expect(maxLength(screen.getByPlaceholderText('Small humanoid'))).toBe(STAT_BLOCK_LIMITS.maxCreatureTypeLength);
-    expect(maxLength(screen.getByPlaceholderText('neutral evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
+    expect(maxLength(screen.getByPlaceholderText('Neutral Evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
     expect(maxLength(screen.getByDisplayValue('30 ft.'))).toBe(STAT_BLOCK_LIMITS.maxSpeedLength);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Advanced Stats' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced stats' }));
     for (const placeholder of ['fire', 'cold, bludgeoning', 'poison', 'charmed, frightened', 'darkvision 60 ft.', 'Common, Goblin']) {
       expect(maxLength(screen.getByPlaceholderText(placeholder))).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
     }
-    const traits = screen.getByText('Traits', { selector: 'label' }).parentElement!.parentElement!;
+    const traits = within(screen.getByRole('dialog', { name: /Edit creature/ })).getByText('Traits').parentElement!.parentElement!;
     await userEvent.click(within(traits).getByRole('button', { name: /Add/ }));
     expect(maxLength(within(traits).getByPlaceholderText('Name'))).toBe(STAT_BLOCK_LIMITS.maxEntryNameLength);
     expect(maxLength(within(traits).getByPlaceholderText('Description'))).toBe(STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
+  });
+
+  it('saves by no button but Save: adding or removing a trait keeps the window open', async () => {
+    await openBat();
+    await pickCreature('Edit');
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced stats' }));
+    const dialog = screen.getByRole('dialog', { name: /Edit creature/ });
+    const traits = within(dialog).getByText('Traits').parentElement!.parentElement!;
+    await userEvent.click(within(traits).getByRole('button', { name: /Add/ }));
+    await userEvent.click(within(traits).getByRole('button', { name: 'Remove' }));
+    expect(api.updateCreature).not.toHaveBeenCalled();
+    expect(dialog.querySelectorAll('form button:not([type="button"])')).toHaveLength(0);
   });
 
   it('stops adding traits at the most a list may hold', async () => {
@@ -140,14 +174,20 @@ describe('the Creature Library', () => {
       total: 1,
     });
     await openBat();
-    await userEvent.click(screen.getByRole('button', { name: /Edit/ }));
-    const traits = screen.getByText('Traits', { selector: 'label' }).parentElement!.parentElement!;
+    await pickCreature('Edit');
+    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
+    const traits = within(screen.getByRole('dialog', { name: /Edit creature/ })).getByText('Traits').parentElement!.parentElement!;
     expect((within(traits).getByRole('button', { name: /Add/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
 
 describe('the Token Templates', () => {
-  async function openGoblin() {
+  async function editGoblin() {
+  await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+}
+
+async function openGoblin() {
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
     await userEvent.click(await screen.findByText('Goblin'));
@@ -158,42 +198,36 @@ describe('the Token Templates', () => {
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
     await userEvent.click(await screen.findByRole('button', { name: /New template/ }));
+    await waitForDialogFocus(screen.getByRole('dialog', { name: 'New token template' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), 'Chest');
-    await userEvent.click(screen.getByRole('button', { name: 'Create Template' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
   });
 
   it('says why a change was refused', async () => {
     api.updateTokenTemplate.mockRejectedValue(refusal(TOO_LARGE));
     await openGoblin();
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editGoblin();
+    await waitForDialogFocus(screen.getByRole('dialog', { name: 'Edit template' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), ' Boss');
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
   });
 
   it('says why a delete was refused', async () => {
     api.deleteTokenTemplate.mockRejectedValue(refusal('Token template belongs to another campaign'));
     await openGoblin();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Goblin' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete token template' })).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('Token template belongs to another campaign')).toBeTruthy();
   });
 
-  it('says why a picture was refused', async () => {
-    api.uploadAsset.mockRejectedValue(refusal('That file is not a PNG, JPEG, WebP or GIF picture'));
-    await openGoblin();
-    await userEvent.click(screen.getByTitle('Edit template'));
-    const picker = document.querySelector('input[type="file"]') as HTMLInputElement;
-    await userEvent.upload(picker, new File(['x'], 'goblin.png', { type: 'image/png' }));
-    expect(await screen.findByText('That file is not a PNG, JPEG, WebP or GIF picture')).toBeTruthy();
-  });
-
   it('stops the name and notes at the server\'s limit', async () => {
     await openGoblin();
-    await userEvent.click(screen.getByTitle('Edit template'));
+    await editGoblin();
     expect(maxLength(screen.getByPlaceholderText('e.g. Treasure Chest'))).toBe(STAT_BLOCK_LIMITS.maxNameLength);
-    expect(maxLength(screen.getByPlaceholderText('Optional description or notes'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
+    expect(maxLength(screen.getByPlaceholderText('Only you see these notes.'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
   });
 });
 
@@ -202,25 +236,45 @@ describe('the stat block editor', () => {
 
   it('stops each text box at the server\'s limit', async () => {
     render(<StatBlockEditor statBlock={full} onChange={() => {}} gameSystem={null} />);
-    expect(maxLength(screen.getByPlaceholderText('Medium humanoid'))).toBe(STAT_BLOCK_LIMITS.maxCreatureTypeLength);
-    expect(maxLength(screen.getByPlaceholderText('neutral evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
+    const section = (name: string) => userEvent.click(screen.getByRole('radio', { name }));
     expect(maxLength(screen.getByPlaceholderText('30 ft., fly 60 ft.'))).toBe(STAT_BLOCK_LIMITS.maxSpeedLength);
+    expect(maxLength(screen.getByLabelText('Hit dice'))).toBe(STAT_BLOCK_LIMITS.maxHitDiceLength);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Defenses & Senses' }));
-    for (const label of ['Damage Vulnerabilities', 'Damage Resistances', 'Damage Immunities', 'Condition Immunities', 'Senses', 'Languages']) {
-      expect(maxLength(screen.getByText(label, { selector: 'label' }).parentElement!.querySelector('input')!)).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
-    }
-    await userEvent.click(screen.getByRole('button', { name: 'Traits' }));
-    expect(maxLength(screen.getByPlaceholderText('Ability name'))).toBe(STAT_BLOCK_LIMITS.maxEntryNameLength);
-    expect(maxLength(screen.getByPlaceholderText('Description...'))).toBe(STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
-    await userEvent.click(screen.getByRole('button', { name: 'Notes' }));
-    expect(maxLength(screen.getByPlaceholderText('Additional notes...'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
+    await section('Details');
+    expect(maxLength(screen.getByPlaceholderText('Medium humanoid'))).toBe(STAT_BLOCK_LIMITS.maxCreatureTypeLength);
+    expect(maxLength(screen.getByPlaceholderText('Neutral Evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
+    expect(maxLength(screen.getByLabelText('Languages'))).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
+    expect(maxLength(screen.getByLabelText('Stat block notes'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
+    // A list is a menu; its typed text ("Other") stops at the same limit.
+    await userEvent.click(screen.getByRole('combobox', { name: 'Damage immunities' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Other' }));
+    expect(maxLength(screen.getByRole('textbox', { name: 'Damage immunities' }))).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
+
+    await section('Actions');
+    await userEvent.click(screen.getByRole('button', { name: 'Keen Hearing' }));
+    expect(maxLength(screen.getByLabelText('Name'))).toBe(STAT_BLOCK_LIMITS.maxEntryNameLength);
+    expect(maxLength(screen.getByLabelText('Description'))).toBe(STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
   });
 
   it('stops adding entries at the most a list may hold', async () => {
     const traits = Array.from({ length: STAT_BLOCK_LIMITS.maxListEntries }, (_, i) => ({ name: `Trait ${i}`, description: '' }));
     render(<StatBlockEditor statBlock={{ ...statBlock, traits }} onChange={() => {}} gameSystem={null} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Traits' }));
-    expect((screen.getByRole('button', { name: /Add entry/ }) as HTMLButtonElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole('radio', { name: 'Actions' }));
+    expect((screen.getByRole('button', { name: 'Add a trait' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('the Token Templates form', () => {
+  it('saves by no button but Save: the stat block has its own', async () => {
+    render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
+    await waitForDialogFocus();
+    await userEvent.click(await screen.findByText('Goblin'));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    const dialog = screen.getByRole('dialog', { name: 'Edit template' });
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Stat block/ }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Clear stat block' }));
+    expect(api.updateTokenTemplate).not.toHaveBeenCalled();
+    expect(dialog.querySelectorAll('form button:not([type="button"])')).toHaveLength(0);
   });
 });

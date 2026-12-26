@@ -6,9 +6,17 @@
  * night picture only while the period in force says night and it has one.
  */
 
+import { Clock, Moon, Sun, Sunrise, Sunset, type LucideIcon } from 'lucide-react';
 import type { CampaignMap, VibePeriod } from '@/types';
 
 export type PeriodPicture = 'day' | 'night';
+
+const PERIOD_ICONS: Record<string, LucideIcon> = { dawn: Sunrise, day: Sun, dusk: Sunset, night: Moon };
+
+/** A period's symbol, by its name; a clock for one of the DM's own. */
+export function periodIcon(name: string): LucideIcon {
+  return PERIOD_ICONS[name.trim().toLowerCase()] ?? Clock;
+}
 
 /** The picture a period shows: as stored, else night for a period named "night" and day for any other. */
 export function periodPicture(period: Pick<VibePeriod, 'name' | 'picture'>): PeriodPicture {

@@ -26,13 +26,15 @@ interface ChoiceProps {
 interface RadioRowProps extends ChoiceProps {
   name: string;
   value: string;
+  /** Only the picked row carries a mark, a plain check: no empty circles. 'brand': the check in lilac, as a menu's. */
+  quiet?: boolean | 'brand';
 }
 
 /**
  * The list of RadioRows: 12 px of room each side for the chosen row's fill and the focus ring, which a scrolling list would cut: the dialog scrolls, never the list.
  * Not a `row-list` (its negative bottom margin would take the air under the last row from the hairline to the next group).
  * The fill is the list's frame: its end, not the last row's ink, is what stands 16 px from the footer. The hairlines
- * beside a filled row (chosen or hovered) go, as a select row's do (index.css .select-rows). A one-line row is 44 px tall (a pressable row with no ring, index.css ROWS). The check overhangs its slot by 4 px.
+ * beside a filled row (chosen among radios, or hovered) go, as a select row's do (index.css .select-rows). A one-line row is 44 px tall (a pressable row with no ring, index.css ROWS). The check overhangs its slot by 4 px.
  * `scrolls`, a max-height class, makes the list scroll in itself where a dialog cannot (a card in a panel, a short window):
  * it then fades where there is more (ScrollCue) and keeps 4 px of room above and below for the first line's tops and the focus ring.
  * `groups`: its children are RowGroups, each holding a list of its own, which draw their rows' hairlines, so this one only frames and scrolls them.
@@ -40,7 +42,7 @@ interface RadioRowProps extends ChoiceProps {
 function ChoiceList({ several, label, children, scrolls, groups }: { several?: boolean; label?: string; children: ReactNode; scrolls?: string; groups?: boolean }) {
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   return (
-    <div ref={scrolls ? ref : undefined} role={label ? (several ? 'group' : 'radiogroup') : undefined} aria-label={label} className={cn('-mx-3 px-3', !groups && '[&>:is(:hover,:has(:checked))]:border-t-transparent! [&>:is(:hover,:has(:checked))+*]:border-t-transparent!', scrolls && ['-my-1 overflow-y-auto overscroll-contain py-1', scrolls, scrollFade(more, { axis: 'y' })].filter(Boolean).join(' '))}>
+    <div ref={scrolls ? ref : undefined} role={label ? (several ? 'group' : 'radiogroup') : undefined} aria-label={label} className={cn('-mx-3 px-3', !groups && (several ? '[&>:hover]:border-t-transparent! [&>:hover+*]:border-t-transparent!' : '[&>:is(:hover,:has(:checked))]:border-t-transparent! [&>:is(:hover,:has(:checked))+*]:border-t-transparent!'), scrolls && ['-my-1 overflow-y-auto overscroll-contain py-1', scrolls, scrollFade(more, { axis: 'y' })].filter(Boolean).join(' '))}>
       {children}
     </div>
   );
@@ -66,7 +68,8 @@ function ChoiceRow({ type, name, value, mark, checked, onChange, title, pill, li
       line={line}
       className={cn(
         'relative isolate cursor-pointer before:absolute before:-inset-x-3 before:inset-y-0 before:-z-10 before:rounded-lg before:content-[""]',
-        'hover:before:bg-ink/[.08] has-[:checked]:before:bg-ink/[.08]',
+        // Several ticked rows in a run would be one block of fill against the heads and buttons: their filled box says it.
+        'hover:before:bg-ink/[.08]', type === 'radio' && 'has-[:checked]:before:bg-ink/[.08]',
         'has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand',
         'has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 has-[:disabled]:hover:before:bg-transparent',
       )}
@@ -78,8 +81,9 @@ function ChoiceRow({ type, name, value, mark, checked, onChange, title, pill, li
   );
 }
 
-export default function RadioRow({ checked, ...rest }: RadioRowProps) {
-  return <ChoiceRow type="radio" checked={checked} mark={checked ? <Check className="size-5 text-brand-ink" /> : <span className="size-5 rounded-full border border-ink/40" />} {...rest} />;
+export default function RadioRow({ checked, quiet, ...rest }: RadioRowProps) {
+  const off = quiet ? null : <span className="size-5 rounded-full border border-ink/40" />;
+  return <ChoiceRow type="radio" checked={checked} mark={checked ? <Check className={cn('size-5', quiet === true ? 'text-ink' : 'text-brand-ink')} /> : off} {...rest} />;
 }
 
 /** A row that goes along or not, among several: an empty rounded square when it is not chosen, a filled one with a check when it is. */

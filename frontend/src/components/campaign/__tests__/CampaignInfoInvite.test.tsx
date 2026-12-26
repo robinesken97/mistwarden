@@ -34,7 +34,7 @@ it('closes the invite dialog without reloading the page', () => {
   Object.defineProperty(window, 'location', { configurable: true, value: { ...realLocation, reload } });
   render(<CampaignInfo onLeft={vi.fn()} />);
 
-  fireEvent.click(screen.getByRole('button', { name: /Invite Player/ }));
+  fireEvent.click(screen.getByRole('button', { name: /Invite player/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Send invitation' }));
 
   expect(reload).not.toHaveBeenCalled();

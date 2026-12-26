@@ -18,6 +18,9 @@ import type { BurningSide } from '@/utils/spellAreaPresets';
 
 const BURNING = ' (burning side)';
 
+/** Whether an area is a wall's burning side: a trigger, but no trap (backend services/areaZones.ts isBurningSide). */
+export const isBurningSide = (area: { kind: string; label: string | null }): boolean => area.kind === 'trigger' && !!area.label?.endsWith(BURNING);
+
 /**
  * The trigger along a wall's burning side, as area:add takes it; null for a wall that is no line. `wall` is the wall
  * as placed: its anchor, aim, length and width, and the label, spell, clock and save DC it keeps.

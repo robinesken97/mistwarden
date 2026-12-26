@@ -41,12 +41,13 @@ describe('TermParts', () => {
     expect(container.querySelector('.sr-only')).toHaveTextContent('10 + Moonbeam Charm +1 + Poisoned -2');
   });
 
-  it('draws a die and a damage type with their symbols, the die without a sign', () => {
+  it('writes a die as dice, without a symbol or a sign, and a damage type with its symbol', () => {
     const terms: BreakdownTerm[] = [{ label: '1d6', amount: 0, kind: 'die', key: '6' }, { label: 'Fire', amount: 0, kind: 'damage', key: 'fire' }];
     const { container } = render(<TermParts terms={terms} />);
     const [die, fire] = [...container.querySelectorAll('.library-row-parts > span')];
     expect(die).toHaveTextContent(/^1d6$/);
-    expect(die.querySelector('svg')).not.toBeNull();
+    expect(die.querySelector('[data-dice-term]')).not.toBeNull();
+    expect(die.querySelector('svg')).toBeNull();
     expect(fire.querySelector('svg')).not.toBeNull();
   });
 
@@ -75,6 +76,18 @@ describe('TermParts', () => {
     const parts = [...container.querySelectorAll('.library-row-parts > span')];
     expect(parts[0]).toHaveAttribute('data-line-start');
     expect(parts[1]).not.toHaveAttribute('data-line-start');
+  });
+
+  it('draws a term with a key that is none by its name, as an old roll may carry it', () => {
+    const odd = ['constructor', '__proto__', 'toString', 'zzz', '(', ''];
+    const kinds = ['ability', 'proficiency', 'expertise', 'skill', 'save', 'die', 'damage', 'ac', 'hp', 'speed', 'distance', 'spell', 'item', 'feature', 'effect', 'condition'] as const;
+    for (const kind of kinds) for (const word of odd) {
+      for (const key of [word, `class:${word}`]) {
+        const { container, unmount } = render(<TermParts terms={[{ label: word || 'Ring', amount: 1, kind, key }]} />);
+        expect(container.querySelector('.library-row-parts')).toHaveTextContent(word || 'Ring');
+        unmount();
+      }
+    }
   });
 
   it('draws Proficiency with circle-check-big and Expertise with check-check', () => {

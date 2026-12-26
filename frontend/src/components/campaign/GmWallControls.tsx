@@ -6,13 +6,13 @@
  * and inline type picker for selected segments.
  */
 
-import { useEffect, useRef, useState } from 'react';
-import { Redo2, Undo2 } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Eraser, Minus, Paintbrush, Pencil, Pentagon, SquareDashedMousePointer } from 'lucide-react';
 import type { WallType } from '@/types/walls';
-import { lockDcOf, type DoorLock } from '@/utils/doorLocks';
+import { lockDcOf, type DoorLock, type DoorLockChange } from '@/utils/doorLocks';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { ButtonRow, CardButton, CardSelect, ColourGrid, Seg, Sep, Slider, type SegOption } from './map/cardParts';
+import { ButtonRow, CardButton, CardMore, CardSelect, ColourGrid, GroupHeading, Seg, Slider, type SegOption } from './map/cardParts';
 import { wallSnapFlags, wallSnapOf, type WallSnap } from './map/mapControlItems';
 
 export type WallToolMode = 'wall-draw' | 'wall-select' | 'wall-split' | 'wall-erase' | 'wall-polygon' | 'wall-brush' | null;
@@ -20,7 +20,6 @@ export type WallToolMode = 'wall-draw' | 'wall-select' | 'wall-split' | 'wall-er
 export const WALL_PRESET_COLORS = [
   { label: 'Orange (default)', value: '#f97316' },
   { label: 'White', value: '#ffffff' },
-  { label: 'Yellow', value: '#facc15' },
   { label: 'Cyan', value: '#22d3ee' },
   { label: 'Red', value: '#ef4444' },
   { label: 'Green', value: '#4ade80' },
@@ -49,8 +48,8 @@ export interface GmWallControlsProps {
   onSelectedTypeChange?: (type: WallType) => void;
   /** The lock of the one door the Select tool holds (backend services/doorLocks.ts); null for anything else. */
   selectedDoorLock?: DoorLock | null;
-  /** Sets that door's lock: a DC (null takes it off) or whether an Arcane Lock holds it. */
-  onSelectedDoorLockChange?: (lock: Partial<DoorLock>) => void;
+  /** Sets that door's lock: a DC (null takes it off), or whether an Arcane Lock holds it, it is stuck or it is secret. */
+  onSelectedDoorLockChange?: (lock: DoorLockChange) => void;
   /** How many walls the Select tool holds, of whatever types. */
   selectedCount?: number;
   onDeleteSelected?: () => void;
@@ -84,21 +83,21 @@ const ALL_WALL_TYPES: WallType[] = ['wall', 'door-closed', 'door-open', 'door-lo
 const LOCK_DCS = Array.from({ length: 30 }, (_, i) => i + 1);
 
 const MODES: SegOption<Exclude<WallToolMode, null>>[] = [
-  { value: 'wall-draw', label: 'Draw' },
-  { value: 'wall-select', label: 'Select' },
-  { value: 'wall-split', label: 'Split' },
-  { value: 'wall-erase', label: 'Erase' },
-  { value: 'wall-polygon', label: 'Polygon' },
-  { value: 'wall-brush', label: 'Brush' },
+  { value: 'wall-draw', label: 'Draw', icon: Pencil },
+  { value: 'wall-select', label: 'Select', icon: SquareDashedMousePointer },
+  { value: 'wall-split', label: 'Split', icon: Minus },
+  { value: 'wall-erase', label: 'Erase', icon: Eraser },
+  { value: 'wall-polygon', label: 'Polygon', icon: Pentagon },
+  { value: 'wall-brush', label: 'Brush', icon: Paintbrush },
 ];
 
 /** What the armed mode does, under the modes. */
 const MODE_HINTS: Record<Exclude<WallToolMode, null>, string> = {
-  'wall-draw': 'Click to place points; double-click or Esc finishes the line.',
-  'wall-select': 'Click a wall to change its type or delete it; Shift or Add to selection adds more.',
-  'wall-split': 'Point at a wall to see where it splits; click to split it.',
+  'wall-draw': 'Tap to place points. Double tap or Esc finishes the line.',
+  'wall-select': 'Tap a wall to change its type or delete it. Shift or Add to selection adds more.',
+  'wall-split': 'Point at a wall to see where it splits, then tap to split it.',
   'wall-erase': 'Drag over walls to erase them.',
-  'wall-polygon': 'Click each corner; double-click or Done closes the room.',
+  'wall-polygon': 'Tap each corner. Double tap or Done closes the room.',
   'wall-brush': 'Paint over walls to trace them. Snap Grid keeps them straight.',
 };
 
@@ -146,7 +145,6 @@ export default function GmWallControls({
   brushSize = 20,
   onBrushSizeChange,
 }: GmWallControlsProps) {
-  const [confirmClear, setConfirmClear] = useState(false);
   // Done, and Cancel for a polygon, come in under the mode buttons as the
   // first point is placed. The card's body scrolls on a short screen, which
   // left them out of sight; each time they appear they are brought into
@@ -157,36 +155,43 @@ export default function GmWallControls({
     if (finishing) finishRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [finishing]);
 
-  const handleClearAll = () => {
-    if (!confirmClear) { setConfirmClear(true); return; }
-    setConfirmClear(false);
-    onClearAll();
-  };
   const drawing = wallMode === 'wall-draw' || wallMode === 'wall-polygon' || wallMode === 'wall-brush';
+
+  const selecting = wallMode === 'wall-select';
+  const typed = selecting && selectedCount > 0 && (selectedSegmentType != null || !!selectedDoorLock);
+  const canMerge = selecting && selectedEndpoint != null && selectedSegmentType == null;
+  const canDelete = selecting && selectedCount > 0;
+  // While something is chosen the card is about it alone (sketch karte 7): tool, snap and colour are back after Esc or a tap on the empty map.
+  const chosen = canDelete || canMerge;
 
   return (
     <>
-      <Seg label="Mode" options={MODES} value={wallMode} onChange={onWallModeChange} columns={3} deselect />
-      {wallMode && <Hint>{MODE_HINTS[wallMode]}</Hint>}
+      {!chosen && (<>
+        <GroupHeading>Tool</GroupHeading>
+        <Seg label="Tool" caption={null} options={MODES} value={wallMode} onChange={onWallModeChange} columns={3} tools deselect />
+        {wallMode && <Hint>{MODE_HINTS[wallMode]}</Hint>}
+      </>)}
 
       {/* What a double-click or Esc ends, as buttons: a finger or a pen has
           no Esc, and a double tap is easy to miss. A line's walls are sent
           click by click, so only a polygon has anything to cancel. */}
       {finishing && (
-        <div ref={finishRef} className="grid shrink-0 auto-cols-fr grid-flow-col gap-2">
-          {wallMode === 'wall-draw' ? (
-            <CardButton onClick={() => onFinishLine?.()} title="Finish the line, as a double-click or Esc does." pressed>Done</CardButton>
-          ) : (<>
-            <CardButton
-              onClick={() => onClosePolygon?.()}
-              disabled={polygonCorners < 3}
-              title={polygonCorners < 3 ? 'Place at least three corners first.' : 'Close the shape, as a double-click does.'}
-              pressed
-            >
-              Done
-            </CardButton>
-            <CardButton onClick={() => onDropPolygon?.()} title="Drop the corners, as Esc does.">Cancel</CardButton>
-          </>)}
+        <div ref={finishRef} className="flex shrink-0 flex-col">
+          <ButtonRow>
+            {wallMode === 'wall-draw' ? (
+              <CardButton onClick={() => onFinishLine?.()} title="Finish the line, as a double-click or Esc does." primary>Done</CardButton>
+            ) : (<>
+              <CardButton onClick={() => onDropPolygon?.()} title="Drop the corners, as Esc does.">Cancel</CardButton>
+              <CardButton
+                onClick={() => onClosePolygon?.()}
+                disabled={polygonCorners < 3}
+                title={polygonCorners < 3 ? 'Place at least three corners first.' : 'Close the shape, as a double-click does.'}
+                primary
+              >
+                Done
+              </CardButton>
+            </>)}
+          </ButtonRow>
         </div>
       )}
 
@@ -194,96 +199,116 @@ export default function GmWallControls({
         <Slider label="Brush size" valueText={`${brushSize} px`} min={8} max={60} step={2} value={brushSize} onChange={onBrushSizeChange} />
       )}
 
-      {/* The selection: its type, when it is all one, and Delete, for any selection, as the Delete key. */}
-      {wallMode === 'wall-select' && selectedCount > 0 && (<>
-        {selectedSegmentType != null && (
-          <CardSelect label="Type of the selected walls" value={selectedSegmentType} onChange={(v) => onSelectedTypeChange?.(v as WallType)}>
-            {ALL_WALL_TYPES.map((t) => <option key={t} value={t}>{WALL_TYPE_LABELS[t]}</option>)}
-          </CardSelect>
-        )}
-        {/* One door: its lock (D3). The DC to pick or force it, and Arcane Lock, which adds 10 and lets its caster's named creatures pass. */}
-        {selectedDoorLock && (<>
-          <CardSelect
-            label="Lock DC"
-            value={selectedDoorLock.lockDc === null ? '' : String(selectedDoorLock.lockDc)}
-            onChange={(v) => onSelectedDoorLockChange?.({ lockDc: v === '' ? null : Number(v) })}
-          >
-            <option value="">No DC</option>
-            {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
-          </CardSelect>
-          <BlockRows ruleFirst>
+      {/* The selection: its type, when it is all one, one door's lock, then what can be done to it. */}
+      {chosen && <GroupHeading>{selectedCount > 1 ? 'Selected walls' : 'Selected wall'}</GroupHeading>}
+      {(typed || (selecting && onAddToSelectionChange)) && (
+        <BlockRows>
+          {typed && selectedSegmentType != null && (
+            <CardSelect label="Type" title="The type of every selected wall." value={selectedSegmentType} onChange={(v) => onSelectedTypeChange?.(v as WallType)}>
+              {ALL_WALL_TYPES.map((t) => <option key={t} value={t}>{WALL_TYPE_LABELS[t]}</option>)}
+            </CardSelect>
+          )}
+          {/* One door: its lock (D3). The DC to pick or force it, and Arcane Lock, which adds 10 and lets its caster's named creatures pass. */}
+          {typed && selectedDoorLock && (<>
+            <CardSelect
+              label="Lock DC"
+              title="To pick or force the lock."
+              value={selectedDoorLock.lockDc === null ? '' : String(selectedDoorLock.lockDc)}
+              onChange={(v) => onSelectedDoorLockChange?.({ lockDc: v === '' ? null : Number(v) })}
+            >
+              <option value="">No DC</option>
+              {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+            </CardSelect>
+            <CardSelect
+              label="Break DC"
+              title="To force the door."
+              value={selectedDoorLock.breakDc === undefined ? '' : String(selectedDoorLock.breakDc)}
+              onChange={(v) => onSelectedDoorLockChange?.({ breakDc: v === '' ? null : Number(v) })}
+            >
+              <option value="">As the lock</option>
+              {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+            </CardSelect>
             <BlockRow
               label="Arcane Lock"
               hint={selectedDoorLock.arcaneLock
-                ? `${lockDcOf(selectedDoorLock) === null ? 'Adds 10 to the DC' : `DC ${lockDcOf(selectedDoorLock)} with the spell`}${selectedDoorLock.suppressedRounds ? `, Knock suppresses it ${selectedDoorLock.suppressedRounds} more rounds` : ''}`
-                : 'Locks the door to all but its caster and the creatures they name, and adds 10 to the DC'}
+                ? `${lockDcOf(selectedDoorLock) === null ? 'Adds 10 to the DC' : `DC ${lockDcOf(selectedDoorLock)} with the spell`}${selectedDoorLock.suppressedRounds ? `, Knock suppresses it ${selectedDoorLock.suppressedRounds} more rounds` : ''}.`
+                : 'Adds 10 to the DC.'}
             >
               <OnOff label="Arcane Lock" checked={selectedDoorLock.arcaneLock} onChange={(on) => onSelectedDoorLockChange?.({ arcaneLock: on })} />
             </BlockRow>
-          </BlockRows>
-        </>)}
-        <CardButton
-          onClick={() => onDeleteSelected?.()}
-          danger
-          title={selectedCount === 1 ? 'Delete the selected wall segment' : `Delete the ${selectedCount} selected wall segments`}
-        >
-          {selectedCount === 1 ? 'Delete segment' : `Delete ${selectedCount} segments`}
-        </CardButton>
-      </>)}
-
-      {/* Shift's adding to the selection, for a finger or a pen. */}
-      {wallMode === 'wall-select' && onAddToSelectionChange && (
-        <BlockRows ruleFirst>
-          <BlockRow label="Add to selection" hint="A tap adds a wall, as Shift does">
-            <OnOff label="Add to selection" checked={addToSelection} onChange={onAddToSelectionChange} />
-          </BlockRow>
+            <BlockRow label="Stuck" hint="Shuts and locks the door. Only you open it, and Knock frees it.">
+              <OnOff label="Stuck" checked={selectedDoorLock.stuck === true} onChange={(on) => onSelectedDoorLockChange?.({ stuck: on })} />
+            </BlockRow>
+            <BlockRow label="Secret" hint="A wall to the players while it is shut.">
+              <OnOff label="Secret" checked={selectedDoorLock.secret === true} onChange={(on) => onSelectedDoorLockChange?.({ secret: on })} />
+            </BlockRow>
+            {selectedDoorLock.secret && (
+              <CardSelect
+                label="Find DC"
+                title="To notice the door."
+                value={selectedDoorLock.findDc === undefined ? '' : String(selectedDoorLock.findDc)}
+                onChange={(v) => onSelectedDoorLockChange?.({ findDc: v === '' ? null : Number(v) })}
+              >
+                <option value="">No DC</option>
+                {LOCK_DCS.map((dc) => <option key={dc} value={dc}>{`DC ${dc}`}</option>)}
+              </CardSelect>
+            )}
+          </>)}
+          {/* Shift's adding to the selection, for a finger or a pen. */}
+          {selecting && onAddToSelectionChange && (
+            <BlockRow label="Add to selection" hint="A tap adds a wall, as Shift does.">
+              <OnOff label="Add to selection" checked={addToSelection} onChange={onAddToSelectionChange} />
+            </BlockRow>
+          )}
         </BlockRows>
       )}
-
-      {/* An endpoint chosen with Select: merge the two walls there into one straight wall. */}
-      {wallMode === 'wall-select' && selectedEndpoint != null && selectedSegmentType == null && (<>
-        <CardButton onClick={() => onMergeEndpoint?.()}>Merge point</CardButton>
-        <Hint>Removes this point and joins the two segments into one straight wall.</Hint>
-      </>)}
-
-      {drawing && (
-        <CardSelect label="Draw type" value={wallType} onChange={(v) => onWallTypeChange(v as WallType)}>
-          {ALL_WALL_TYPES.map((t) => <option key={t} value={t}>{WALL_TYPE_LABELS[t]}</option>)}
-        </CardSelect>
-      )}
-
-      <ColourGrid label="Colour" swatches={SWATCHES} value={wallColor} onChange={onWallColorChange} />
-
-      <Seg
-        label="Snap"
-        options={SNAPS}
-        value={wallSnapOf(snapToGrid, snapToEndpoint)}
-        onChange={(v) => {
-          if (!v) return;
-          const flags = wallSnapFlags(v);
-          onSnapToGridChange(flags.snapToGrid);
-          onSnapToEndpointChange(flags.snapToEndpoint);
-        }}
-      />
-
-      {(onUndo || onRedo) && (
+      {(canMerge || canDelete) && (
         <ButtonRow>
-          <CardButton onClick={() => onUndo?.()} disabled={!canUndo} icon={Undo2} title="Undo the last corner, the line being drawn or the last wall change (Ctrl+Z).">Undo</CardButton>
-          <CardButton onClick={() => onRedo?.()} disabled={!canRedo} icon={Redo2} title="Redo wall change (Ctrl+Y)">Redo</CardButton>
+          {/* An endpoint chosen with Select: merge the two walls there into one straight wall. */}
+          {canMerge && <CardButton onClick={() => onMergeEndpoint?.()} title="Removes this point and joins the two segments into one straight wall.">Merge point</CardButton>}
+          {/* Delete, for any selection, as the Delete key. */}
+          {canDelete && (
+            <CardButton
+              onClick={() => onDeleteSelected?.()}
+              danger
+              title={selectedCount === 1 ? 'Delete the selected wall segment' : `Delete the ${selectedCount} selected wall segments`}
+            >
+              {selectedCount === 1 ? 'Delete segment' : `Delete ${selectedCount} segments`}
+            </CardButton>
+          )}
         </ButtonRow>
       )}
 
-      {wallCount > 0 && (<>
-        <Sep />
-        <CardButton
-          onClick={handleClearAll}
-          onBlur={() => setConfirmClear(false)}
-          danger
-          title={confirmClear ? 'Press again to confirm: delete all walls.' : 'Delete all wall segments'}
-        >
-          {confirmClear ? 'Confirm clear all?' : `Clear all (${wallCount})`}
-        </CardButton>
+      {drawing && (
+        <BlockRows>
+          <CardSelect label="New walls" title="The type of the walls you draw." value={wallType} onChange={(v) => onWallTypeChange(v as WallType)}>
+            {ALL_WALL_TYPES.map((t) => <option key={t} value={t}>{WALL_TYPE_LABELS[t]}</option>)}
+          </CardSelect>
+        </BlockRows>
+      )}
+
+      {!chosen && (<>
+        <Seg
+          label="Snap"
+          options={SNAPS}
+          value={wallSnapOf(snapToGrid, snapToEndpoint)}
+          onChange={(v) => {
+            if (!v) return;
+            const flags = wallSnapFlags(v);
+            onSnapToGridChange(flags.snapToGrid);
+            onSnapToEndpointChange(flags.snapToEndpoint);
+          }}
+        />
+
+        <ColourGrid label="Color" swatches={SWATCHES} value={wallColor} onChange={onWallColorChange} />
       </>)}
+
+      <ButtonRow more={<CardMore actions={wallCount > 0 ? [{ id: 'clear', label: `Clear all (${wallCount})`, ask: 'Press again to clear all walls.', run: onClearAll }] : []} />}>
+        {(onUndo || onRedo) && (<>
+          <CardButton onClick={() => onUndo?.()} disabled={!canUndo} title="Undo the last corner, the line being drawn or the last wall change (Ctrl+Z).">Undo</CardButton>
+          <CardButton onClick={() => onRedo?.()} disabled={!canRedo} title="Redo wall change (Ctrl+Y)">Redo</CardButton>
+        </>)}
+      </ButtonRow>
     </>
   );
 }

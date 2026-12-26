@@ -26,6 +26,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { AtmosphereEngine } from './atmosphereEngine';
 import AtmosphereYouTube from './AtmosphereYouTube';
+import { UNDER_HEADER_CLASS } from '@/constants/layout';
 import type { AtmosphereEffectUpdatedBroadcast, AtmosphereListenersBroadcast, AtmosphereStateBroadcast } from '@/types';
 
 export default function AtmospherePlayer() {
@@ -129,17 +130,17 @@ export default function AtmospherePlayer() {
     {youtube}
     <div
       role="status"
-      className="fixed left-1/2 top-[66px] z-[60] flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-brand/50 bg-paper/95 py-2 pl-3 pr-2 text-sm text-ink shadow-lg"
+      className={`fixed left-1/2 ${UNDER_HEADER_CLASS} z-[60] flex -translate-x-1/2 items-center gap-u12 whitespace-nowrap rounded-full border border-float-edge bg-paper py-u8 pr-u8 pl-u16 font-semibold text-ink shadow-lg`}
     >
-      <VolumeX className="size-[18px] shrink-0 text-brand-ink" aria-hidden="true" />
-      <span>{userRole === 'GM' ? 'Music is playing' : 'The DM is playing music.'}</span>
+      <VolumeX className="size-[18px] shrink-0 text-ink-muted" aria-hidden="true" />
+      <span className="[text-box:trim-both_cap_alphabetic]">{userRole === 'GM' ? 'Music is playing.' : 'The DM is playing music.'}</span>
       <button
         type="button"
         onClick={() => { void engineRef.current?.unlock().then((ok) => socket?.emitAtmosphereListening(ok)); }}
-        className="touch-hit inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3 text-[0.8125rem] font-semibold text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className="touch-hit inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-u12 text-sm font-semibold text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
       >
-        <Volume2 className="size-[15px]" aria-hidden="true" />
-        Sound on
+        <Volume2 className="size-4" aria-hidden="true" />
+        <span className="[text-box:trim-both_cap_alphabetic]">Sound on</span>
       </button>
     </div>
     </>

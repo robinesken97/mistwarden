@@ -7,24 +7,36 @@
 // Used on the 20 px (1.25 rem) icon of BlockHeader: the box is pulled left by the inset, so the whole head (icon, 8 px gap,
 // words) moves left with it. An action sheet's rows would need the words kept in their column, which grows the gap from
 // the icon's box to them by the inset (12 px to 12.8 to 15.3): left to the owner (PR #481).
+// OriginGlyph (a symbol inline before its word) takes off both sides, so the gap to the word is one ink gap.
 // ============================================
 
 export const INK_LEAD_HEAD = 'ml-[calc(var(--ink-lead,0)*-1.25rem)]';
 
-/** Sets `--ink-lead` (the ink's left inset, a fraction of the width) on the svg; false where it has no drawn size to read (not rendered yet). */
-function measure(svg: SVGSVGElement): boolean {
+/** The ink's left and right inset as fractions of the svg's width; null where it has no drawn size to read (not rendered yet). Reads only. */
+export function inkOf(svg: SVGSVGElement): { lead: number; tail: number } | null {
   const view = svg.viewBox.baseVal;
-  if (!view || !view.width) return false;
-  let left = Infinity;
+  if (!view || !view.width) return null;
+  let left = Infinity, right = -Infinity;
   for (const part of svg.querySelectorAll<SVGGraphicsElement>('path,circle,rect,line,polyline,polygon,ellipse')) {
     try {
       const box = part.getBBox();
-      if (box.width || box.height) left = Math.min(left, box.x);
+      if (box.width || box.height) { left = Math.min(left, box.x); right = Math.max(right, box.x + box.width); }
     } catch { /* not drawn */ }
   }
-  if (!Number.isFinite(left)) return false;
-  const stroke = parseFloat(getComputedStyle(svg).strokeWidth) || 0;
-  svg.style.setProperty('--ink-lead', String(Math.max(0, (left - view.x - stroke / 2) / view.width)));
+  if (!Number.isFinite(left)) return null;
+  const style = getComputedStyle(svg);
+  // A non-scaling stroke is set in screen px, not in view box units.
+  const scale = svg.querySelector('[vector-effect="non-scaling-stroke"]') ? view.width / (parseFloat(style.width) || view.width) : 1;
+  const stroke = (parseFloat(style.strokeWidth) || 0) * scale;
+  return { lead: Math.max(0, (left - view.x - stroke / 2) / view.width), tail: Math.max(0, (view.x + view.width - right - stroke / 2) / view.width) };
+}
+
+/** Sets them as `--ink-lead` and `--ink-tail` on the svg; false where there is nothing to read yet. */
+export function measure(svg: SVGSVGElement): boolean {
+  const ink = inkOf(svg);
+  if (!ink) return false;
+  svg.style.setProperty('--ink-lead', String(ink.lead));
+  svg.style.setProperty('--ink-tail', String(ink.tail));
   return true;
 }
 

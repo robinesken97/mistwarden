@@ -3,9 +3,11 @@
 // GM slide-over panel for adding and managing tokens on the current map
 // ============================================
 
+import { cn } from '@/utils/cn';
+import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DISPOSITION_PICKED, DISPOSITION_WORDS } from '@/utils/tokenColours';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Loader2,
   Eye,
@@ -16,43 +18,41 @@ import {
   Trash2,
   ChevronRight,
   Plus,
-  Upload,
-  Check,
+  Heart,
+  Zap,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
 import api from '@/services/api';
 import type { Asset, CreateTokenRequest, Token, TokenDisplayMode } from '@/types';
-import { AssetType, AssetScope, TokenLayer, TokenType, TokenDisposition } from '@/types';
+import { AssetType, TokenLayer, TokenType, TokenDisposition } from '@/types';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { apiErrorMessage } from '@/utils/errors';
+import AssetPicker from '@/components/assets/AssetPicker';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
-import { IconButton, SectionHeader, Select } from '@/components/ui';
-import AssetGrid from '@/components/assets/AssetGrid';
-import { ASSET_TILE_CHECK, ASSET_TILE_PICKED, assetTileClass } from '@/components/assets/assetTile';
+import { IconButton, Select } from '@/components/ui';
 import TokenVisionField, { squaresForFeet, useSheetDarkvisionFeet } from './TokenVisionField';
 import TokenLightField from './TokenLightField';
 import type { CarriedLight } from '@/types/walls';
 import RemoveTokenDialog from './RemoveTokenDialog';
 import { setTokenFlag, showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
-import { assetNameFrom } from '@/utils/assetName';
 import FramedPicture from '@/components/assets/FramedPicture';
 import LibraryRow, { useLibraryColumns } from './LibraryRow';
 import { TokenSymbolAvatar } from './TokenSymbol';
 import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
 import { OnOff, SettingsRow, FieldLabel } from '@/components/ui/SettingsBlocks';
-import { Block } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import Modal from '@/components/ui/Modal';
+import { RowGroup } from '@/components/ui/Row';
 import { LIBRARY_ICONS } from './libraryIcons';
 
 // ============================================
 // Constants
 // ============================================
 
-/** New token: as the Item Library's New item. */
-const PANEL_ACTION = 'touch-target flex min-h-10 pointer-coarse:min-h-11 w-full items-center justify-center gap-1 rounded-ui border border-moss-green/20 px-2 text-xs text-brand-ink hover:bg-moss-green/10 transition-colors';
 /** Tokens have no source of their own: each is the campaign's, so no pill. */
 const TOKEN_SOURCE = { label: 'Campaign', own: true };
 
@@ -69,6 +69,8 @@ const SIZE_OPTIONS = [
 
 interface TokenManagerProps {
   isOpen: boolean;
+  /** The "Add token" window alone, for the Scenes panel's Tokens tab; closing it calls onClose. */
+  addOnly?: boolean;
   onClose: () => void;
 }
 
@@ -76,20 +78,12 @@ interface TokenManagerProps {
 // Component
 // ============================================
 
-export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
+export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerProps) {
   const { campaign, viewedMap } = useCampaign();
   // Manager lists tokens by name/flags — no need to re-render on moves.
   const tokens = useTokenListIgnoringMovement();
 
-  // ── Asset picker state ──
-  // The picker grid fetches and searches the pictures itself; these are what
-  // was typed into its search box, and pictures uploaded here, shown first.
-  const [pictureSearch, setPictureSearch] = useState('');
-  const [uploadedPictures, setUploadedPictures] = useState<Asset[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Add-token form state ──
   const [tokenName, setTokenName] = useState('');
@@ -131,6 +125,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
   const [showAdd, setShowAdd] = useState(false);
   const [openTokenId, setOpenTokenId] = useState<string | null>(null);
   const rowsRef = useLibraryColumns<HTMLUListElement>({ line2: [TOKEN_PLANES] });
+  const closeAdd = useCallback(() => { setShowAdd(false); if (addOnly) onClose(); }, [addOnly, onClose]);
 
   // Cleared each time the manager opens, as it was when it fetched itself.
   useEffect(() => {
@@ -179,34 +174,6 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
     if (!tokenName) setTokenName(asset.name || asset.originalName || '');
   };
 
-  const handleFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !campaign) return;
-    // Reset file input so the same file can be re-uploaded if needed
-    e.target.value = '';
-
-    setIsUploading(true);
-    setUploadError(null);
-
-    const baseName = file.name.replace(/\.[^.]+$/, '');
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('type', AssetType.TOKEN);
-    formData.append('scope', AssetScope.CAMPAIGN);
-    formData.append('campaignId', campaign.id);
-    formData.append('name', assetNameFrom(baseName));
-
-    try {
-      const { asset } = await api.uploadAsset(formData);
-      setUploadedPictures((prev) => [asset, ...prev]);
-      setSelectedAsset(asset);
-      setTokenName((prev) => prev || asset.name || baseName);
-    } catch (err) {
-      setUploadError(apiErrorMessage(err) || 'Upload failed — check file type and size.');
-    } finally {
-      setIsUploading(false);
-    }
-  }, [campaign]);
 
   const handleAddToken = useCallback(async () => {
     if (!campaign || !viewedMap || !tokenName.trim()) return;
@@ -295,12 +262,13 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
       setSightRadius(0);
       setLight(null);
       setPlaceHidden(tokenType === TokenType.OBJECT);
+      closeAdd();
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to add token to map.');
     } finally {
       setIsAdding(false);
     }
-  }, [campaign, viewedMap, selectedAsset, pickedCharacter, tokenName, tokenSize, tokenLayer, assignTo, tokenType, displayMode, disposition, hpMax, tokenNotes, showHpBar, initiative, sightRadius, light, placeHidden]);
+  }, [campaign, viewedMap, selectedAsset, pickedCharacter, tokenName, tokenSize, tokenLayer, assignTo, tokenType, displayMode, disposition, hpMax, tokenNotes, showHpBar, initiative, sightRadius, light, placeHidden, closeAdd]);
 
   // ============================================
   // Token List Actions
@@ -384,33 +352,23 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
   // Render
   // ============================================
 
-  return (
-    <>
-    <SlideOver
+  const addDialog = (showAdd || addOnly) && (
+    <Modal mid
       open={isOpen}
-      onClose={onClose}
-      className="max-w-sm bg-paper-white shadow-2xl flex h-full flex-col overflow-hidden"
+      onClose={closeAdd}
+      size="sm"
+      title="Add token"
+      icon={Plus}
+      subtitle={viewedMap?.name}
+      footer={(
+        <>
+          <Button variant="soft" onClick={closeAdd}>Cancel</Button>
+          <Button onClick={handleAddToken} disabled={!canAdd} loading={isAdding}>Create</Button>
+        </>
+      )}
     >
-      <SlideOverHeader icon={LIBRARY_ICONS.tokens} title="Token Manager" />
-
-      {/* Body; its scroll padding keeps a focused field's ring in view at the edges. */}
-      <LibraryScroll className="scroll-py-u8 p-u16 space-y-u24">
-        {/* Error */}
-        {error && (
-          <div className="px-u16 py-u12 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-ui">
-            {error}
-          </div>
-        )}
-
-        <button type="button" className={PANEL_ACTION} aria-expanded={showAdd} onClick={() => setShowAdd(!showAdd)}>
-          <Plus className="w-3 h-3" aria-hidden="true" /> New token
-        </button>
-
-        {/* ── Section 1: Add Token ── */}
-        {showAdd && (
-        <section>
-          <SectionHeader title="Add Token" className="mb-u16" />
-
+      {error && <p role="alert" className="mb-u16 text-sm text-danger-ink">{error}</p>}
+      <RowGroup as="div" title="Basics">
           {/* Token Type Selector */}
           <div className="mb-u24">
             <ChoiceSegments
@@ -420,9 +378,9 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
               onChange={(type) => { setTokenType(type); setPlaceHidden(type === TokenType.OBJECT); }}
             />
             {tokenType === TokenType.PLAYER && (
-              <p className="text-xs text-stone-gray mt-u4">
+              <Hint className="mt-u12 text-center">
                 A player token stands for a character: the token opens its sheet and rolls with its numbers. For summoned creatures, use NPC type and assign a player as controller.
-              </p>
+              </Hint>
             )}
           </div>
 
@@ -436,7 +394,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                     id="token-manager-character"
                     value={characterId}
                     onChange={(e) => pickCharacter(e.target.value)}
-                    className="text-sm"
+                    className={SELECT_BOX}
                   >
                     <option value="">No character</option>
                     {characters.map((c) => (
@@ -447,103 +405,55 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                   </Select>
                 </>
               ) : (
-                <p className="text-xs text-stone-gray">
+                <Hint className="text-center">
                   No characters are in this campaign yet. A player brings one from their Characters page.
-                </p>
+                </Hint>
               )}
             </Block>
           )}
 
-          {/* Asset picker grid */}
-          <div className="mb-u24">
-            {/* Hidden file input for inline upload */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-
-            <div className="flex items-center justify-between gap-u8 mb-u8">
-              <p className="text-xs text-stone-gray">Token image (optional)</p>
-              <IconButton
-                icon={isUploading ? Loader2 : Upload}
-                label={isUploading ? 'Uploading…' : 'Upload'}
-                showLabel
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading}
-                title="Upload a new token image"
-                className={isUploading ? '[&>svg]:animate-spin' : undefined}
-              />
-            </div>
-            {uploadError && (
-              <p className="text-xs text-danger-ink mb-u8">{uploadError}</p>
-            )}
-            <input
-              type="search"
-              value={pictureSearch}
-              onChange={(e) => setPictureSearch(e.target.value)}
-              aria-label="Search token pictures"
-              placeholder="Search by name or tag"
-              className="input-field w-full text-sm mb-u8"
-            />
-            <AssetGrid
+          <Block className="mb-u24">
+            <AssetPicker
+              label="Token image"
+              optional
               type={AssetType.TOKEN}
-              search={pictureSearch}
-              prepend={uploadedPictures}
-              onLoadError={() => setError('Failed to load token assets.')}
-              emptyMessage="No token pictures yet. Upload one above, or add some in the Asset Library."
-              selectedId={selectedAsset?.id ?? null}
+              campaignId={campaign?.id}
+              selectedAssetId={selectedAsset?.id ?? null}
               onSelect={(asset) => (asset ? handleSelectAsset(asset) : setSelectedAsset(null))}
               columns={4}
-              // Two whole rows and the top of a third, so it reads as a list that scrolls.
-              maxHeightClass="max-h-56"
-              leadingItem={
-                <button
-                  type="button"
-                  onClick={() => setSelectedAsset(null)}
-                  title="Use colored-letter placeholder"
-                  className={assetTileClass(!selectedAsset)}
-                >
-                  {/* A circle the size of the token pictures' (shown whole, 4 px in from the tile), with its name in it. */}
-                  <span className="absolute inset-1 flex items-center justify-center rounded-full border-[3px] border-ink-muted/40 bg-ink-muted/15 text-sm font-medium text-ink-secondary">None</span>
-                  {!selectedAsset && (
-                    <span className={ASSET_TILE_PICKED}>
-                      <Check className={`size-4 ${ASSET_TILE_CHECK}`} />
-                    </span>
-                  )}
-                </button>
-              }
+              searchPlaceholder="Search by name or tag"
+              emptyMessage="No token pictures yet. Upload one above, or add some in the Asset Library."
+              onLoadError={() => setError('Failed to load token assets.')}
             />
-          </div>
+          </Block>
 
           {/* Token Name */}
           <Block className="mb-u24">
-            <FieldLabel>Token Name</FieldLabel>
+            <FieldLabel>Token name</FieldLabel>
             <input
               type="text"
               value={tokenName}
               onChange={(e) => setTokenName(e.target.value)}
-              placeholder="e.g. Goblin, Party Wizard…"
-              className="input-field w-full text-sm"
+              placeholder="e.g. Goblin, Party Wizard"
+              className={cn(FIELD_BOX, 'w-full')}
             />
           </Block>
 
           {/* Display Mode Selector — all token types */}
-          <div className="mb-u24">
+          <Block>
             <ChoiceSegments
               label="Display mode"
               value={displayMode}
-              options={[['pog', 'Pog'], ['top-down', 'Top-Down'], ['full-art', 'Full Art']]}
+              options={[['pog', 'Pog'], ['top-down', 'Top-down'], ['full-art', 'Full art']]}
               onChange={setDisplayMode}
             />
-            <p className="text-xs text-stone-gray mt-u4">
-              {displayMode === 'pog' && 'Classic round token with a colored disposition ring.'}
-              {displayMode === 'top-down' && 'Circular crop, ideal for overhead/bird\u2019s-eye art.'}
-              {displayMode === 'full-art' && 'Shows full image including transparency — great for standees and monsters.'}
-            </p>
-          </div>
+            {/* The template editor's note: the other two modes say what they do. */}
+            {displayMode === 'pog' && <Hint>Pog is a round token.</Hint>}
+          </Block>
+      </RowGroup>
+
+      {tokenType === TokenType.NPC && (
+        <RowGroup as="div" title="In a fight">
 
           {/* NPC-specific fields */}
           {tokenType === TokenType.NPC && (
@@ -559,47 +469,69 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 />
               </div>
 
-              {/* HP Max */}
+              {/* HP and initiative, side by side */}
               <Block className="mb-u24">
-                <FieldLabel>HP Max <span className="font-normal text-ink-muted">(0 = no HP bar)</span></FieldLabel>
-                <input
-                  type="number"
-                  min={0}
-                  value={hpMax}
-                  onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                  className="input-field input-field-number w-full text-sm"
-                />
+                <div className="field-row grid grid-cols-2 items-end gap-x-2">
+                  <label className="flex flex-col gap-3">
+                    <span className="field-label text-sm"><Heart className="size-3.5 shrink-0" aria-hidden="true" /><span>Max HP</span></span>
+                    <input type="number" min={0} aria-label="Max HP" value={hpMax} onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))} className={NUMBER_BOX} />
+                  </label>
+                  <label className="flex flex-col gap-3">
+                    <span className="field-label text-sm"><Zap className="size-3.5 shrink-0" aria-hidden="true" /><span>Initiative <span className="font-normal text-ink-muted">(optional)</span></span></span>
+                    <input type="number" aria-label="Initiative" value={initiative} onChange={(e) => setInitiative(e.target.value)} className={NUMBER_BOX} />
+                  </label>
+                </div>
+                <p className="mt-3 text-center text-sm text-ink-muted">Max HP 0 means no HP bar.</p>
                 {hpMax > 0 && (
-                  <SettingsRow bare className="mt-u8" label="Show HP bar to players" hint="The bar under the token, for everyone">
+                  <SettingsRow bare className="mt-u8" label="Show HP bar to players" hint="The bar under the token, for everyone.">
                     <OnOff label="Show HP bar to players" checked={showHpBar} onChange={setShowHpBar} />
                   </SettingsRow>
                 )}
               </Block>
 
-              {/* Initiative */}
-              <Block className="mb-u24">
-                <FieldLabel>Initiative <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
-                <input
-                  type="number"
-                  value={initiative}
-                  onChange={(e) => setInitiative(e.target.value)}
-                  placeholder="e.g. 14"
-                  className="input-field input-field-number w-full text-sm"
-                />
-              </Block>
-
               {/* GM Notes */}
               <Block className="mb-u24">
-                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
+                <FieldLabel>DM notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
-                  placeholder="Guard post, key holder…"
+                  placeholder="Guard post, key holder"
                   rows={2}
-                  className="input-field w-full text-sm resize-none"
+                  className={AREA_BOX}
                 />
               </Block>
             </>
+          )}
+        </RowGroup>
+      )}
+
+      <RowGroup as="div" title="On the map">
+          {/* Size */}
+          <div className="mb-u24">
+            {/* The segments say the size, the line under them its squares (a segment holds one line). */}
+            <ChoiceSegments
+              label="Size"
+              value={String(tokenSize.width)}
+              options={SIZE_OPTIONS.map((opt) => [String(opt.value.width), opt.label] as const)}
+              onChange={(w) => setTokenSize(SIZE_OPTIONS.find((opt) => String(opt.value.width) === w)!.value)}
+              describedBy="token-manager-size-squares"
+            />
+            <Hint id="token-manager-size-squares" className="mt-u12 text-center">
+              {SIZE_OPTIONS.find((opt) => opt.value.width === tokenSize.width)?.note ?? `${tokenSize.width}×${tokenSize.height} grid squares`}
+            </Hint>
+          </div>
+
+          {/* Layer (not shown for Object — always placed on material plane) */}
+          {tokenType !== TokenType.OBJECT && (
+            <div className="mb-u24">
+              <ChoiceSegments
+                label="Place on layer"
+                value={tokenLayer}
+                options={[[TokenLayer.TOKEN, 'Material Plane'], [TokenLayer.SPIRIT, 'Spirit Realm']]}
+                onChange={setTokenLayer}
+                chosenClass={{ [TokenLayer.SPIRIT]: 'bg-spirit/20 font-semibold text-spirit-ink ring-1 ring-inset ring-spirit/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' }}
+              />
+            </div>
           )}
 
           {/* Hidden on placement — NPCs and objects, the tokens that are secrets */}
@@ -616,44 +548,16 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             <>
               {/* GM Notes */}
               <Block className="mb-u24">
-                <FieldLabel>DM Notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
+                <FieldLabel>DM notes <span className="font-normal text-ink-muted">(not shown to players)</span></FieldLabel>
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
-                  placeholder="Locked with iron key…"
+                  placeholder="Locked with iron key"
                   rows={2}
-                  className="input-field w-full text-sm resize-none"
+                  className={AREA_BOX}
                 />
               </Block>
             </>
-          )}
-
-          {/* Size */}
-          <div className="mb-u24">
-            {/* The segments say the size, the line under them its squares (a segment holds one line). */}
-            <ChoiceSegments
-              label="Size"
-              value={String(tokenSize.width)}
-              options={SIZE_OPTIONS.map((opt) => [String(opt.value.width), opt.label] as const)}
-              onChange={(w) => setTokenSize(SIZE_OPTIONS.find((opt) => String(opt.value.width) === w)!.value)}
-              describedBy="token-manager-size-squares"
-            />
-            <p id="token-manager-size-squares" className="text-xs text-stone-gray mt-u4">
-              {SIZE_OPTIONS.find((opt) => opt.value.width === tokenSize.width)?.note ?? `${tokenSize.width}×${tokenSize.height} grid squares`}
-            </p>
-          </div>
-
-          {/* Layer (not shown for Object — always placed on material plane) */}
-          {tokenType !== TokenType.OBJECT && (
-            <div className="mb-u24">
-              <ChoiceSegments
-                label="Place on layer"
-                value={tokenLayer}
-                options={[[TokenLayer.TOKEN, 'Material Plane'], [TokenLayer.SPIRIT, 'Spirit Realm']]}
-                onChange={setTokenLayer}
-                chosenClass={{ [TokenLayer.SPIRIT]: 'bg-spirit/20 font-semibold text-spirit-ink ring-1 ring-inset ring-spirit/50 shadow-[0_1px_2px_rgb(0_0_0/0.25)]' }}
-              />
-            </div>
           )}
 
           {/* Darkvision (NPC and Player only; objects do not see) */}
@@ -672,7 +576,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                 id="token-manager-controller"
                 value={assignTo}
                 onChange={(e) => setAssignTo(e.target.value)}
-                className="text-sm"
+                className={SELECT_BOX}
               >
                 <option value="none">Nobody (DM controls)</option>
                 {players.map((m) => (
@@ -684,35 +588,46 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
             </Block>
           )}
 
-          {!viewedMap && (
-            <p className="text-xs text-warning-ink mb-u8">
-              No map is currently loaded — load a map first.
-            </p>
-          )}
+        {!viewedMap && <p className="mb-u8 text-sm text-warning-ink">No map is currently loaded — load a map first.</p>}
+        <p className="text-sm leading-5 text-ink-muted">The token is placed in the middle of the map. Drag it into position afterwards.</p>
+      </RowGroup>
+    </Modal>
+  );
 
-          <Button
-            onClick={handleAddToken}
-            disabled={!canAdd}
-            loading={isAdding}
-            icon={Plus}
-            className="w-full"
-          >
-            {isAdding ? 'Placing…' : 'Place on Map'}
-          </Button>
-          <p className="text-xs text-stone-gray mt-u8 text-center">
-            Token is placed at the map center — drag it into position afterwards.
-          </p>
-        </section>
+  if (addOnly) return <>{addDialog}</>;
+
+  return (
+    <>
+    {addDialog}
+    <SlideOver
+      open={isOpen}
+      onClose={onClose}
+      className="max-w-sm bg-paper-white shadow-2xl flex h-full flex-col overflow-hidden"
+    >
+      <SlideOverHeader icon={LIBRARY_ICONS.tokens} title="Token Manager" />
+
+      {/* Body; its scroll padding keeps a focused field's ring in view at the edges. */}
+      <LibraryScroll className="scroll-py-u8 p-u16 space-y-u24">
+        {/* Error */}
+        {error && !showAdd && (
+          <div className="px-u16 py-u12 bg-danger/10 border border-danger/20 text-danger-ink text-sm rounded-ui">
+            {error}
+          </div>
         )}
+
+        {/* No margin of the stack's own under it: the group head brings its 28 px. */}
+        <Button variant="soft" className="!mb-0 w-full" aria-haspopup="dialog" onClick={() => setShowAdd(true)}>
+          <Plus className="size-5" aria-hidden="true" /> New token
+        </Button>
 
         {/* ── Section 2: Tokens on This Map ── */}
         <section>
-          <SectionHeader title="Tokens on Map" count={tokens.length > 0 ? tokens.length : undefined} className="mb-u8" />
+          <BlockHeader tone="sub" count={tokens.length > 0 ? tokens.length : undefined}>Tokens on map</BlockHeader>
 
           {!viewedMap ? (
-            <p className="text-sm text-stone-gray italic">No map loaded.</p>
+            <p className="text-sm text-stone-gray">No map loaded.</p>
           ) : tokens.length === 0 ? (
-            <p className="text-sm text-stone-gray italic">
+            <p className="text-sm text-stone-gray">
               No tokens on this map yet. Add one with New token.
             </p>
           ) : (
@@ -812,14 +727,14 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                         </div>
                     {/* Inline map picker for Move to Map */}
                     {isShowingMapPicker && (
-                      <div className="mt-u8 pt-u8 border-t border-moss-green/10">
+                      <div className="mt-u8 pt-u8 border-t border-hairline">
                         <p className="text-xs text-stone-gray mb-u4">
                           Move to which map?
                         </p>
                         {isMovingTokenMap ? (
                           <div className="flex items-center gap-u8 text-stone-gray text-xs py-u4">
                             <Loader2 className="w-3 h-3 animate-spin" />
-                            Moving token…
+                            Moving token.
                           </div>
                         ) : (
                           <div className="space-y-u4">

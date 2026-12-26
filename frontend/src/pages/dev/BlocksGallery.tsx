@@ -6,14 +6,22 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bomb, Sparkles, Undo2, Wand2, X } from 'lucide-react';
+import { ArrowRight, Bomb, ShieldCheck, Sparkles, Undo2, Wand2, X } from 'lucide-react';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { DieButton, DieIcon } from '@/components/ui/DieButton';
+import RolledDie from '@/components/ui/RolledDie';
+import DiceTerm from '@/components/ui/DiceTerm';
+import RollEntry from '@/components/ui/RollEntry';
+import CastMenu from '@/components/character-sheets/fifth-edition/components/castMenu';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import StateIcon from '@/components/ui/StateIcon';
 import StatusPill from '@/components/ui/StatusPill';
 import Button from '@/components/ui/Button';
+import Markdown from '@/components/common/Markdown';
+import RuleText from '@/components/ui/RuleText';
+import { RULE_TEXTS } from './ruleTextSamples';
+import '@/styles/note-markdown.css';
 import Price from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -28,14 +36,13 @@ import EffectRow from '@/components/ui/EffectRow';
 import LibraryField from '@/components/ui/LibraryField';
 import PromptCard from '@/components/ui/PromptCard';
 import { FeedLine, What, Who } from '@/components/ui/FeedLine';
-import DiceResult from '@/components/campaign/DiceResult';
-import HealChipSample from './HealChipSample';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { OriginGlyph } from '@/components/campaign/OptionIcon';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { ButtonRow, CardButton } from '@/components/campaign/map/cardParts';
 import { drawMapTip, type MapTipTone } from '@/components/campaign/map/mapTip';
-import { spellSymbol, spellType } from '@/utils/libraryRowContent';
-import type { DiceRolledEvent } from '@/types';
+import { spellSymbol } from '@/utils/libraryRowContent';
+import { KIND_RING, type SpellKind } from '@/utils/spellKinds';
 
 const EFFECTS: StateIconName[] = ['bless', 'mark', 'crown', 'ghost', 'glyph', 'target', 'sun', 'portal', 'waves', 'wall', 'frightened', 'prone', 'charmed'];
 
@@ -45,22 +52,10 @@ const ring = (icon: StateIconName) => (
   </span>
 );
 
-/** A 40 px disc in a school's ring with an effect symbol (EffectRow, LibraryField). */
-const disc = (icon: StateIconName, school: string | null) => (
-  <SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>
+/** A 40 px disc in a kind's ring with an effect symbol (EffectRow, LibraryField). */
+const disc = (icon: StateIconName, kind: SpellKind) => (
+  <SymbolDisc ring={KIND_RING[kind]} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>
 );
-
-/** A dice log roll for the gallery: the dice, the modifiers, the total. */
-const roll = (purpose: string, expression: string, dice: { sides: number; results: number[] } | null, mods: number[], result: number): DiceRolledEvent => ({
-  userId: 'u1', userName: 'Robin', characterName: 'Ilse', expression, result, purpose, timestamp: new Date().toISOString(),
-  breakdown: {
-    expression, total: result, formula: '',
-    rolls: [
-      ...(dice ? [{ type: 'dice' as const, notation: `${dice.results.length}d${dice.sides}`, sides: dice.sides, count: dice.results.length, results: dice.results }] : []),
-      ...mods.map((value) => ({ type: 'modifier' as const, value })),
-    ],
-  },
-});
 
 const TIPS: Array<{ text: string; tone: MapTipTone; x: number; y: number }> = [
   { text: 'Spirit Guardians', tone: 'accent', x: 0.3, y: 0.3 },
@@ -100,10 +95,10 @@ function MapTips() {
 // As the live SpellPicker draws them: school, casting time, range, and a description behind the toggle (one row with a long SRD name).
 const details = (text: string) => <p className="pb-3 text-sm text-ink-muted">{text}</p>;
 const PICKER_ROWS = [
-  { id: 'sg', name: 'Spirit Guardians', parts: ['Conjuration', '1 action', 'Self (15 ft)'], group: 'Level 3', symbol: spellSymbol('conjuration'), details: details('Spirits flit around you to a distance of 15 feet.') },
-  { id: 'gw', name: 'Glyph of Warding', parts: ['Abjuration', '1 hour', 'Touch'], group: 'Level 3', symbol: spellSymbol('abjuration'), details: details('A glyph that harms creatures who enter it.') },
-  { id: 'pe', name: 'Protection from Energy', parts: ['Abjuration', '1 action', 'Touch'], group: 'Level 3', symbol: spellSymbol('abjuration'), details: details('The willing creature you touch has resistance to one damage type.') },
-  { id: 'gf', name: 'Guardian of Faith', parts: ['Conjuration', '1 action', '30 ft'], group: 'Level 4', symbol: spellSymbol('conjuration'), details: details('A spectral guardian appears and occupies an unoccupied space.') },
+  { id: 'sg', name: 'Spirit Guardians', parts: ['Conjuration', '1 action', 'Self (15 ft)'], group: 'Level 3', symbol: spellSymbol({ name: 'Spirit Guardians', school: 'conjuration' }), details: details('Spirits flit around you to a distance of 15 feet.') },
+  { id: 'gw', name: 'Glyph of Warding', parts: ['Abjuration', '1 hour', 'Touch'], group: 'Level 3', symbol: spellSymbol({ name: 'Glyph of Warding', school: 'abjuration' }), details: details('A glyph that harms creatures who enter it.') },
+  { id: 'pe', name: 'Protection from Energy', parts: ['Abjuration', '1 action', 'Touch'], group: 'Level 3', symbol: spellSymbol({ name: 'Protection from Energy', school: 'abjuration' }), details: details('The willing creature you touch has resistance to one damage type.') },
+  { id: 'gf', name: 'Guardian of Faith', parts: ['Conjuration', '1 action', '30 ft'], group: 'Level 4', symbol: spellSymbol({ name: 'Guardian of Faith', school: 'conjuration' }), details: details('A spectral guardian appears and occupies an unoccupied space.') },
 ];
 
 /** The shared picker, open: /dev/blocks?picker (a dialog covers the page, so ui-check takes it on its own URL). */
@@ -121,6 +116,28 @@ function PickerSample() {
   );
 }
 
+/** The group heads of the approved sketches (sheet, then log), in their column (384 px, 16 inset), to lay one over the other. */
+function HeadSample() {
+  const heads = [
+    ...['Attacks', 'Actions', 'Reactions', 'Skills'].map((t) => <BlockHeader tone="sub">{t}</BlockHeader>),
+    <BlockHeader tone="sub" end="Level 5"><OriginGlyph kind="class" name="Paladin">Paladin</OriginGlyph></BlockHeader>,
+    <BlockHeader tone="sub">Rest</BlockHeader>,
+    <BlockHeader tone="sub">Senses and proficiencies</BlockHeader>,
+    <BlockHeader tone="sub" size={14} icon={<svg viewBox="1 3 22 18" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3 w-[.9167rem]"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>}>Abilities</BlockHeader>,
+    <BlockHeader tone="sub" size={14} icon={ShieldCheck}>Saves</BlockHeader>,
+    <BlockHeader tone="sub">Outside a fight</BlockHeader>,
+    <BlockHeader tone="sub">Round 2</BlockHeader>,
+  ];
+  return (
+    <main className="flex min-h-page flex-col items-start bg-canvas p-4 text-ink">
+      <div className="flex w-96 flex-col bg-paper px-4">
+        {/* The log's column is 372 px wide, the sheet's 352. */}
+        {heads.map((head, i) => <div key={i} data-head className={`py-2 [&>.group-head]:m-0! ${i > 8 ? '-mx-2.5' : ''}`}>{head}</div>)}
+      </div>
+    </main>
+  );
+}
+
 export default function BlocksGallery() {
   const [type, setType] = useState<DamageType>('bludgeoning');
   const [arrows, setArrows] = useState(12);
@@ -130,12 +147,26 @@ export default function BlocksGallery() {
   const [hidden, setHidden] = useState(true);
   const [darkness, setDarkness] = useState(false);
   if (new URLSearchParams(window.location.search).has('picker')) return <main className="min-h-page bg-canvas"><PickerSample /></main>;
-  if (new URLSearchParams(window.location.search).has('heal')) return <HealChipSample />;
+  if (new URLSearchParams(window.location.search).has('heads')) return <HeadSample />;
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
       <div className="w-full max-w-[85rem]">
       <h1 className="font-heading text-xl font-semibold">Shared blocks</h1>
       <div className="mt-6 grid gap-6 md:grid-cols-2">
+        {/* The content of the approved dice sketch (wuerfel-text A), to lay over it: a 368 px card body, so not on a phone. The level choice is inert, so it takes no focus. */}
+        <div className="max-md:hidden">
+          <SettingsCard title="Dice terms as sketched" note="The damage line and the level choice">
+            <div className="flex w-92 max-w-full flex-col gap-6 bg-surface">
+              <div data-sample="dice-single"><RollEntry expression="1d8+3" headline="1d8 + 3" label="Damage, Longsword" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }]} /></div>
+              <div data-sample="dice-two"><RollEntry expression="1d8+3+3d8" headline="1d8 + 3 + 3d8" label="Damage, Longsword and Divine Smite" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite, undead' }]} /></div>
+              <div data-sample="dice-level" inert>
+                <CastMenu name="Divine Smite" verb="Add" onChoose={() => {}}
+                  rows={[1, 2].map((level) => ({ choice: level, label: level === 1 ? '1st level' : '2nd level', left: '', what: { text: <DiceTerm groups={[{ expression: `${level + 1}d8` }]} />, after: <DamageTypeIcon type="radiant" size={20} named /> } }))} />
+              </div>
+            </div>
+          </SettingsCard>
+        </div>
+
         <SettingsCard title="Damage types" note="Each symbol in its colour, beside its word">
           <div className="flex flex-wrap gap-x-4 gap-y-3">
             {DAMAGE_TYPES.map((t) => (
@@ -160,8 +191,55 @@ export default function BlocksGallery() {
           <div className="mt-3 flex flex-wrap items-center gap-3">
             {([4, 6, 8, 10, 12, 20] as const).map((f) => <DieIcon key={f} face={f} label={`+1d${f}`} />)}
           </div>
+          {[16, 28].map((size) => (
+            <div key={size} className="mt-3 flex flex-wrap items-center gap-3">
+              {([4, 6, 8, 10, 12, 20] as const).map((f) => <DieIcon key={f} face={f} size={size} />)}
+            </div>
+          ))}
         </SettingsCard>
 
+        <SettingsCard title="Rolled dice" note="24, 30, 32 and 48 px: a roll, a natural 20 and 1, a die that does not count, a d100, a d7">
+          {[24, 30, 32, 48].map((size) => (
+            <div key={size} className="mt-3 flex flex-wrap items-center gap-3 first:mt-0">
+              {([[4, 3], [6, 5], [8, 5], [10, 10], [12, 11], [20, 14]] as const).map(([f, v]) => <RolledDie key={f} faces={f} value={v} size={size} />)}
+              <RolledDie faces={20} value={20} size={size} state="critical" />
+              <RolledDie faces={20} value={1} size={size} state="fumble" />
+              <RolledDie faces={20} value={4} size={size} state="dropped" />
+              <RolledDie faces={100} value={57} size={size} />
+              <RolledDie faces={7} value={6} size={size} />
+            </div>
+          ))}
+        </SettingsCard>
+
+        <SettingsCard title="Dice terms" note="One group, a flat modifier, two groups, with their sources, a fixed damage">
+          <div className="flex flex-col items-start gap-4 [&>*]:[text-box:trim-both_cap_alphabetic]">
+            <DiceTerm groups={[{ expression: '2d6', type: 'fire' }]} size={18} />
+            <DiceTerm groups={[{ expression: '1d20+7' }]} />
+            <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing' }, { expression: '3d8', type: 'radiant' }]} size={18} />
+            <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite' }]} />
+            <DiceTerm groups={[{ expression: '5', type: 'bludgeoning' }]} />
+          </div>
+          <div className="mt-6 flex flex-col [&>*+*]:border-t [&>*+*]:border-hairline [&>*+*]:pt-3 [&>*:not(:last-child)]:pb-3">
+            {/* Two long groups: on a phone the second wraps as a whole. */}
+            <RollEntry expression="10d10+15+12d6+20" headline="10d10 + 15 + 12d6 + 20" label="Damage" onRoll={() => {}}
+              dice={[{ expression: '10d10+15', type: 'piercing' }, { expression: '12d6+20', type: 'necrotic' }]} />
+            {/* An attack with riders, a critical hit: each group with its source, the longest names. */}
+            <RollEntry expression="2d10+5+10d8+2d8" headline="2d10 + 5 + 10d8 + 2d8" at="critical" label="Critical damage" onRoll={() => {}}
+              dice={[{ expression: '2d10+5', type: 'piercing', source: 'Heavy Crossbow +1' }, { expression: '10d8', type: 'radiant', source: 'Improved Divine Smite' }, { expression: '2d8', type: 'piercing', source: 'Colossus Slayer' }]} />
+          </div>
+        </SettingsCard>
+
+        <SettingsCard title="Rule terms in texts" note="Every kind of term in the text of an opened spell, feature or item, then in a stat block's small text">
+          <div className="flex flex-col gap-5">
+            {Object.entries(RULE_TEXTS).map(([name, text]) => (
+              <section key={name} data-rule-sample={name}>
+                <h4 className="mb-2 font-body text-base font-semibold text-ink">{name}</h4>
+                <div className="prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0"><Markdown terms>{text}</Markdown></div>
+              </section>
+            ))}
+            <p data-rule-sample="Bite" className="text-xs leading-snug text-ink-secondary"><span className="font-semibold text-ink italic">Bite.</span> <RuleText text="Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage. If the target is a creature, it must succeed on a DC 11 Strength saving throw or be knocked prone." /></p>
+          </div>
+        </SettingsCard>
 
         <SettingsCard title="Effect symbols" note="The map pictograms in a panel, named on a tap">
           <div className="flex flex-wrap items-center gap-3 text-accent-ink">
@@ -227,11 +305,11 @@ export default function BlocksGallery() {
           </ul>
         </SettingsCard>
 
-        <SettingsCard title="Section headers and rhythm" note="16/20 semibold headers with a 20 px accent icon, sub-headers in the accent without one. 12 px inside a block, 24 px between blocks">
+        <SettingsCard title="Section headers and rhythm" note="16/20 semibold headers with a 20 px accent icon, group heads between two lines. 12 px inside a block, 24 px between blocks">
           <BlockStack>
             <Block>
               <BlockHeader icon={Wand2}>Spell</BlockHeader>
-              <LibraryField ghost aria-label="Spell: Misty Step" symbol={disc('portal', 'conjuration')} name="Misty Step" parts={['Level 2', '30 ft', 'Bonus action']} placeholder="Choose a spell" />
+              <LibraryField ghost aria-label="Spell: Misty Step" symbol={disc('portal', 'plain')} name="Misty Step" parts={['Level 2', '30 ft', 'Bonus action']} placeholder="Choose a spell" />
               <Hint>Opens the spell picker. The destination is the green ghost on the map.</Hint>
             </Block>
             <Block>
@@ -243,41 +321,36 @@ export default function BlocksGallery() {
 
         <SettingsCard title="Library fields" note="The picked spell or item, a press opens the shared picker">
           <BlockStack>
-            <LibraryField aria-label="Effect or spell: Dominate Person" symbol={disc('crown', 'enchantment')} name="Dominate Person" parts={['Level 5', 'Wisdom save']} placeholder="Choose an effect or spell" />
+            <LibraryField aria-label="Effect or spell: Dominate Person" symbol={disc('crown', 'harms')} name="Dominate Person" parts={['Level 5', 'Wisdom save']} placeholder="Choose an effect or spell" />
             <LibraryField aria-label="Effect or spell" placeholder="Choose an effect or spell" />
           </BlockStack>
         </SettingsCard>
 
         <SettingsCard title="Effect rows" note="Library rows: the ring, one meta line, chips, actions in fixed slots" body="list">
           <ul>
-            <EffectRow icon={<StateIcon name="crown" size={20} />} ring={spellType('enchantment')!.color} name="Dominate Person" parts={['Odo', '3 rounds']}
+            <EffectRow icon={<StateIcon name="crown" size={20} />} ring={KIND_RING.harms} name="Dominate Person" parts={['Odo', '3 rounds']}
               chips={<StatusPill size="md" tone="brand">Ends on damage</StatusPill>}
               slotWidth={[72, 64]} actions={[{ label: 'Return', ariaLabel: 'Give back Dominate Person', onClick: () => {} }, { label: 'End', onClick: () => {} }]} />
-            <EffectRow icon={<StateIcon name="mark" size={20} />} ring={spellType('divination')!.color} name="Hunter's Mark" parts={['Bandit Captain', '58 min']}
+            <EffectRow icon={<StateIcon name="mark" size={20} />} ring={KIND_RING.harms} name="Hunter's Mark" parts={['Bandit Captain', '58 min']}
               slotWidth={[72, 64]} actions={[{ label: 'Move', onClick: () => {} }, { label: 'End', onClick: () => {} }]} />
-            <EffectRow icon={<StateIcon name="bless" size={20} />} ring={spellType('enchantment')!.color} name="Bless" parts={['8 rounds left', 'Tamsin']}
+            <EffectRow icon={<StateIcon name="bless" size={20} />} ring={KIND_RING.helps} name="Bless" parts={['8 rounds left', 'Tamsin']}
               chips={hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
               slotWidth={[72, 64]} actions={[{ label: 'Hide', pressed: hidden, onClick: () => setHidden(!hidden) }, { label: 'End', onClick: () => {} }]} />
-            <EffectRow icon={<StateIcon name="frightened" size={20} />} ring={spellSymbol(null).ring} name="Frightened" parts={['Until the end of its next turn']}
+            <EffectRow icon={<StateIcon name="frightened" size={20} />} ring={KIND_RING.harms} name="Frightened" parts={['Until the end of its next turn']}
               slotWidth={[72, 64]} actions={[null, null]} />
           </ul>
         </SettingsCard>
 
         <SettingsCard title="Effect rows without actions" note="A player's view: the text runs to the right edge" body="list">
           <ul>
-            <EffectRow icon={<StateIcon name="ghost" size={20} />} ring={spellType('conjuration')!.color} name="Spirit Guardians" parts={['Ilse', 'Speed halved']} />
-            <EffectRow icon={<StateIcon name="prone" size={20} />} ring={spellSymbol(null).ring} name="Prone" />
-            <EffectRow icon={<StateIcon name="faith" size={20} />} ring={spellType('abjuration')!.color} name="Shield of Faith" parts={['8 rounds left']} chips={<StatusPill size="md" tone="ok">+2 AC</StatusPill>} />
+            <EffectRow icon={<StateIcon name="ghost" size={20} />} ring={KIND_RING.harms} name="Spirit Guardians" parts={['Ilse', 'Speed halved']} />
+            <EffectRow icon={<StateIcon name="prone" size={20} />} ring={KIND_RING.harms} name="Prone" />
+            <EffectRow icon={<StateIcon name="faith" size={20} />} ring={KIND_RING.helps} name="Shield of Faith" parts={['8 rounds left']} chips={<StatusPill size="md" tone="ok">+2 AC</StatusPill>} />
           </ul>
         </SettingsCard>
 
-        <SettingsCard title="Dice log" note="Heal in green, the slot level muted, the terms as chips; a typed damage roll names its type">
-          <div className="flex flex-col gap-2">
-            <DiceResult dense isCurrentUser roll={roll('Cure Wounds Healing (2nd level, Disciple of Life +4)', '2d8+3+4', { sides: 8, results: [5, 6] }, [3, 4], 18)} />
-            <DiceResult dense isCurrentUser roll={roll('Cure Wounds Healing (2nd level, Disciple of Life +4, Supreme Healing: highest)', '16+3+4', null, [16, 3, 4], 23)} />
-            <DiceResult dense isCurrentUser roll={roll('Longbow Damage (piercing)', '1d8+3', { sides: 8, results: [6] }, [3], 9)} />
-          </div>
-          <ul className="mt-3">
+        <SettingsCard title="Feed lines">
+          <ul>
             <FeedLine when="Round 4"><Who>Ilse</Who> regains <What>4 HP</What> from <What>Blessed Healer</What> for healing Brann</FeedLine>
             <FeedLine when="Round 4"><Who>Brann</Who> set off <What>Glyph of Warding</What> and takes <What>26</What> fire damage</FeedLine>
           </ul>
@@ -285,13 +358,13 @@ export default function BlocksGallery() {
 
         <SettingsCard title="Prompt cards" note="One question, one row, two equal buttons; the countdown is the caller's">
           <BlockStack>
-            <PromptCard title="Reaction" icon={<ElementIcon name="reaction" size={20} />} countdown={{ left: 8, total: 10 }}
+            <PromptCard title="Reaction" icon={<ElementIcon name="reaction" size={20} />} countdown={{ left: 8 }}
               lead={<><Who>Bandit Captain</Who> hits you with <What>Scimitar</What>.</>} note="17 to hit against your AC 15"
-              row={<StaticLibraryRow symbol={disc('faith', 'abjuration')} name="Shield" parts={['+5 AC until your next turn']} slots={[{ width: 80, node: <StatusPill size="md">2 slots</StatusPill> }]} />}
+              row={<StaticLibraryRow symbol={disc('faith', 'helps')} name="Shield" parts={['+5 AC until your next turn']} slots={[{ width: 80, node: <StatusPill size="md">2 slots</StatusPill> }]} />}
               primary={{ label: 'Use', onClick: () => {} }} secondary={{ label: 'Skip', onClick: () => {} }} />
             <PromptCard title="Trigger" icon={Bomb}
               lead={<><Who>Brann</Who> enters the <What>Glyph of Warding</What> square.</>}
-              row={<StaticLibraryRow symbol={disc('glyph', 'abjuration')} name="Explosive runes" parts={['5d8 fire', 'DC 14 DEX']} slots={[{ width: 80, node: <StatusPill size="md" tone="warn">Hidden</StatusPill> }]} />}
+              row={<StaticLibraryRow symbol={disc('glyph', 'harms')} name="Explosive runes" parts={['5d8 fire', 'DC 14 DEX']} slots={[{ width: 80, node: <StatusPill size="md" tone="warn">Hidden</StatusPill> }]} />}
               primary={{ label: 'Resolve', onClick: () => {} }} secondary={{ label: 'Skip', onClick: () => {} }}>
               <AutomationHint ruleKey="attackDamage">Resolve rolls the damage and the save by itself.</AutomationHint>
             </PromptCard>

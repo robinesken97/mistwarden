@@ -29,6 +29,7 @@ import {
   setFantasyD20Bonus,
 } from './fantasyD20StatBlock';
 import { Select } from '@/components/ui/Input';
+import { BlockHeader } from '@/components/ui/Block';
 
 interface FantasyD20ProficiencyEditorProps {
   statBlock: NpcStatBlock;
@@ -100,25 +101,21 @@ export default function FantasyD20ProficiencyEditor({
 
   return (
     <div className="space-y-3 pl-1">
-      <p className="rounded-ui border border-moss-green/20 bg-parchment/40 px-2 py-1.5 text-xs text-ink-muted">
+      <p className="rounded-ui border border-hairline bg-parchment/40 px-2 py-1.5 text-xs text-ink-muted">
         Fantasy d20 stat blocks list final modifiers, so these are entered
         directly rather than derived. Compare against the creature-building
         benchmarks for the creature&apos;s level.
       </p>
 
       <section>
-        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-gray">
-          Saving Throws
-        </h4>
+        <BlockHeader tone="sub" as="h4">Saving Throws</BlockHeader>
         {FANTASY_D20_SAVES.map((save) =>
           bonusInput('savingThrows', save.key, save.label, saves[save.key] ?? 0)
         )}
       </section>
 
       <section>
-        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-gray">
-          Skills
-        </h4>
+        <BlockHeader tone="sub" as="h4">Skills</BlockHeader>
         {listedSkills.length === 0 && (
           <p className="py-1 text-xs text-ink-muted">
             No trained skills. Add one below — creatures are untrained in
@@ -140,7 +137,7 @@ export default function FantasyD20ProficiencyEditor({
             }}
             className="flex-1 text-xs"
           >
-            <option value="">Add a trained skill…</option>
+            <option value="">Add a trained skill</option>
             {availableSkills.map((skill) => (
               <option key={skill} value={skill}>
                 {skill}

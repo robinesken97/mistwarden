@@ -110,7 +110,38 @@ const imported = () => prisma.creatureTemplate.findMany({ where: { source: `cust
 const importFile = (agent: request.Agent, body: Record<string, unknown>) =>
   agent.post('/api/creatures/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014', ...body });
 
+describe('a creature whose numbers are sentences', () => {
+  it('is stored with them empty, kept on a second import, and placed on a map', async () => {
+    const markdown = block(`Lamp Pebble ${run}`)
+      .replace(/\*\*Armor Class:?\*\* .*/, "**Armor Class** equal to its keeper's").replace(/\*\*Hit Points:?\*\* .*/, "**Hit Points** equal to its keeper's level").replace(/\*\*Challenge:?\*\* .*/, '**Challenge** — (0 XP)');
+    const own = { markdown, sourceTag: `${tag}s` };
+    const res = await importFile(admin.agent, own);
+    expect(res.body.counts).toMatchObject({ imported: 1, errors: 0 });
+    expect(res.body.rows[0].warnings).toEqual(expect.arrayContaining([expect.stringMatching(/^Hit Points: no number/), expect.stringMatching(/^Armor Class: no number/), expect.stringMatching(/^Challenge: no number/)]));
+    const stored = await prisma.creatureTemplate.findFirstOrThrow({ where: { source: `custom:${tag}s` } });
+    expect(stored.challengeRating).toBeNull();
+    expect(stored.statBlock).not.toHaveProperty('hpMax');
+    expect(stored.statBlock).not.toHaveProperty('ac');
+    expect((await importFile(admin.agent, own)).body.counts).toMatchObject({ kept: 1, errors: 0 });
+
+    const map = await prisma.map.create({ data: { campaignId, name: 'Lamp Road', imageUrl: '', baseLayerUrl: '', width: 20, height: 20, annotations: [], tokens: [] } });
+    const placed = await gm.agent.post(`/api/campaigns/${campaignId}/maps/${map.id}/tokens`).send({
+      name: 'Pebble', imageUrl: '', position: { x: 2, y: 2 }, size: { width: 1, height: 1 }, type: 'npc', hp: { current: 10, max: 10, temp: 0 }, statBlock: stored.statBlock, creatureTemplateId: stored.id,
+    });
+    expect([placed.status, placed.body.token?.statBlock?.traits?.map((t: { name: string }) => t.name)]).toEqual([201, expect.arrayContaining(['Hit Points', 'Armor Class', 'Challenge'])]);
+  });
+});
+
 describe('POST /api/creatures/import-markdown', () => {
+  it('reads a growth that adds and one that takes the higher number, and keeps a number with a class it does not know', async () => {
+    const markdown = `${block(`Trail Hound ${run}`).replace('**Actions**', '***Grows with Its Owner.*** Armor Class + PB; hit points at least 4 x ranger level; damage + rnager level.\n\n**Actions**')}`;
+    const res = await importFile(admin.agent, { markdown, sourceTag: `${tag}g` });
+    expect(res.body.counts).toMatchObject({ imported: 1, errors: 0 });
+    expect(res.body.rows[0].warnings).toEqual(expect.arrayContaining(['"Grows with Its Owner": There is no class called rnager in the library yet. The number counts 0 until there is.']));
+    const stored = await prisma.creatureTemplate.findFirstOrThrow({ where: { source: `custom:${tag}g` } });
+    expect((stored.statBlock as { growth?: unknown }).growth).toEqual({ ac: { add: { proficiency: true } }, hpMax: { atLeast: { class: 'ranger', times: 4 } }, damage: { add: { class: 'rnager' } } });
+  });
+
   it('is an administrator\'s alone', async () => {
     expect((await request(app).post('/api/creatures/import-markdown').send({ markdown: FILE, sourceTag: tag, edition: '2014' })).status).toBe(401);
     expect((await importFile(gm.agent, {})).status).toBe(403);
@@ -145,21 +176,42 @@ describe('POST /api/creatures/import-markdown', () => {
   it('imports only the blocks under a heading, keeps them when run again, and updates them in place when asked', async () => {
     const first = await importFile(admin.agent, { onlyUnderHeading: '## Checked Blocks' });
     expect(first.status).toBe(200);
-    expect(first.body.counts).toEqual({ imported: 2, updated: 0, kept: 0, skipped: 1, errors: 0 });
+    expect(first.body.counts).toEqual({ imported: 2, updated: 0, kept: 0, skipped: 1, errors: 0, descriptions: 0 });
     const before = await imported();
     expect(before.map((c) => c.name)).toEqual([`Moss Toad ${run}`, `Reed Stalker ${run}`]);
     expect(before[0]).toMatchObject({ campaignId: null, createdById: null, imageUrl: null, challengeRating: '1/4', creatureType: 'Medium beast', alignment: 'unaligned' });
 
     const changedFile = FILE.replace(block(`Moss Toad ${run}`), block(`Moss Toad ${run}`, 13));
     const kept = await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown: changedFile });
-    expect(kept.body.counts).toEqual({ imported: 0, updated: 0, kept: 2, skipped: 1, errors: 0 });
+    expect(kept.body.counts).toEqual({ imported: 0, updated: 0, kept: 2, skipped: 1, errors: 0, descriptions: 0 });
     expect(((await imported())[0].statBlock as { hpMax: number }).hpMax).toBe((before[0].statBlock as { hpMax: number }).hpMax);
 
     const again = await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown: changedFile, replaceExisting: true });
-    expect(again.body.counts).toEqual({ imported: 0, updated: 2, kept: 0, skipped: 1, errors: 0 });
+    expect(again.body.counts).toEqual({ imported: 0, updated: 2, kept: 0, skipped: 1, errors: 0, descriptions: 0 });
     const after = await imported();
     expect(after.map((c) => c.id)).toEqual(before.map((c) => c.id));
     expect((after[0].statBlock as { hpMax: number }).hpMax).toBe(13);
+  });
+
+  it('gives a stored creature the description it has none of when the file has one, and nothing else', async () => {
+    const [toad] = await imported();
+    const stored = { ...(toad.statBlock as Record<string, unknown>), ac: 19 };
+    await prisma.creatureTemplate.update({ where: { id: toad.id }, data: { statBlock: stored as object } });
+    const markdown = FILE.replace(block(`Moss Toad ${run}`), `${block(`Moss Toad ${run}`)}\nIt waits under fallen leaves.\n`);
+    const res = await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown });
+    expect(res.body.counts).toEqual({ imported: 0, updated: 1, kept: 1, skipped: 1, errors: 0, descriptions: 1 });
+    expect((await imported())[0].statBlock).toEqual({ ...stored, description: 'It waits under fallen leaves.' });
+  });
+
+  it('gives a stored creature the lair a new reading of the file finds before its block, once, and says how much', async () => {
+    const [toad] = await imported();
+    const markdown = FILE.replace(block(`Moss Toad ${run}`), `#### The Moss Toad ${run}'s Lair\n\n#### Lair Actions\n\nOne of these:\n\n- Moss grows.\n- Mud rises.\n\n${block(`Moss Toad ${run}`)}`);
+    const again = async () => (await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown })).body.rows[0];
+    expect(await again()).toMatchObject({ name: toad.name, status: 'updated', lairActionItems: 2, regionalEffectItems: 0, descriptionLength: 0 });
+    const filled = (await imported())[0].statBlock;
+    expect(filled).toEqual({ ...(toad.statBlock as object), lairActions: [{ name: 'Lair Actions', description: 'One of these:\n- Moss grows.\n- Mud rises.' }] });
+    expect(await again()).toMatchObject({ status: 'kept', lairActionItems: 2 });
+    expect((await imported())[0].statBlock).toEqual(filled);
   });
 
   it('keeps one of an SRD creature\'s name beside it, and lists the imported one first', async () => {

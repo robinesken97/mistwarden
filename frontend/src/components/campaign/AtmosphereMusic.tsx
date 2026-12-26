@@ -11,7 +11,7 @@
 // ============================================
 
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Check, Ellipsis, GripVertical, Library, Link, ListEnd, ListMusic, ListPlus, ListStart, Music, Pause, Square, Pencil, Play, Plus, Repeat, Shuffle, SkipBack, SkipForward, SquarePlay, Trash2, Users, Volume2, Waves, X } from 'lucide-react';
+import { Check, GripVertical, Library, ListMusic, ListPlus, Music, Pause, Pencil, Play, Plus, SkipBack, SkipForward, SquarePlay, Trash2, Volume2, Ellipsis, X } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -23,7 +23,7 @@ import { ownPlaylistAudio, settableAudioAssets } from '@/utils/audioAssets';
 import { formatTime, positionSeconds } from '@/utils/nowPlaying';
 import { cn } from '@/utils/cn';
 import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
-import { Button, CheckChip, Field, IconButton, Input, Modal } from '@/components/ui';
+import { Button, Field, IconButton, Input, Modal } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ScenesMenu from './ScenesMenu';
 import type { MenuItem } from '@/components/ui/menu';
@@ -31,33 +31,48 @@ import { AssetScope } from '@/types';
 import type { Asset, AtmospherePlaylist, AtmosphereQueueItem, NowPlaying } from '@/types';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import { BlockHeader } from '@/components/ui/Block';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { Row, RowGroup } from '@/components/ui/Row';
+import OpenRow from '@/components/common/OpenRow';
+import { RingSymbol } from '@/components/common/ChangeList';
+import { RowMore, useRowMenu } from './panelList';
 
 const DEFAULT_CROSSFADE = 4;
 /** How far an arrow key moves the seek bar (s). */
 const SEEK_STEP = 5;
-const LINE = 'border-ink/15';
-/** A plain list (style B): no frame, hairlines between rows; pulled out by the rows' 12 px padding, so their text lines up with the headings and a row's fill reaches past it. */
-const FLAT_LIST = '-mx-3';
+/** A group's lead or empty line, centred under its head as the sketch has it. */
+export const NOTE_CENTRED = '[&_.group-note]:text-center';
 
-/** The card's second line: where the track comes from, and how far along the list. */
-export function sourceLine(state: NowPlaying, moodName: string | null = null): string {
-  const parts: string[] = moodName ? [`Mood: ${moodName}`] : [];
+/** The row's second line in parts, a short hairline between them. */
+export const parts = (list: ReadonlyArray<string | false | null | undefined>) => (
+  <span className="library-row-parts">{list.filter(Boolean).map((p) => <span key={p as string}>{p}</span>)}</span>
+);
+
+/** The track's second line: where it comes from, and how far along the list. */
+export function sourceParts(state: NowPlaying, moodName: string | null = null): string[] {
+  const list: string[] = moodName ? [`Mood: ${moodName}`] : [];
   if (state.fromQueue) {
-    parts.push(state.source === 'youtube' ? 'Queue · YouTube' : 'Queue');
+    list.push('Queue', ...(state.source === 'youtube' ? ['YouTube'] : []));
   } else if (state.source === 'playlist') {
-    parts.push(state.playlistName ?? 'Playlist');
-    if (state.trackIndex >= 0) parts.push(`track ${state.trackIndex + 1} of ${state.order.length}`);
+    const name = state.playlistName ?? 'Playlist';
+    list.push(state.trackIndex >= 0 ? `${name}, ${state.trackIndex + 1} of ${state.order.length}` : name);
   } else if (state.source === 'youtube') {
-    parts.push('YouTube');
+    list.push('YouTube');
   } else {
-    parts.push(state.loop ? 'Single track' : 'Single track, plays once');
+    list.push(state.loop ? 'Single track' : 'Single track, plays once');
   }
-  if (state.pausedAt !== null) parts.push('paused');
-  return parts.join(' · ');
+  if (state.pausedAt !== null) list.push('Paused');
+  return list;
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** The playing ring's mark. */
+const EQ = (
+  <span className="flex h-3.5 items-end gap-0.5">
+    {[8, 14, 11].map((h) => <i key={h} className="block w-[0.1875rem] rounded-[1px] bg-current" style={{ height: h }} />)}
+  </span>
+);
 
 // ============================================
 // Now playing
@@ -107,10 +122,9 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
 
   if (!state || !item) {
     return (
-      <div className={cn('flex items-center gap-u12 rounded-2xl border p-4 text-sm text-ink-secondary', LINE)}>
-        <Music className="size-5 shrink-0" aria-hidden="true" />
-        {readOnly ? 'Nothing is playing.' : 'Nothing is playing. Start a playlist below.'}
-      </div>
+      <RowGroup title="Now playing" className={NOTE_CENTRED} note={readOnly ? 'Nothing is playing.' : 'Nothing is playing. Start a playlist below.'}>
+        {null}
+      </RowGroup>
     );
   }
 
@@ -125,31 +139,24 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
     if (e.repeat) return;
     sendSeek.current(Math.min(duration, Math.max(0, position + step)));
   };
-  const control = (action: 'pause' | 'resume' | 'next' | 'previous' | 'stop') => socket?.emitAtmosphereControl({ action });
+  const control = (action: 'previous' | 'pause' | 'resume' | 'next' | 'stop') => socket?.emitAtmosphereControl({ action });
   const crossfadeOn = state.crossfadeSeconds > 0;
+  const shuffles = state.source === 'playlist';
+  const menu: MenuItem[] = [
+    { kind: 'command', id: 'shuffle', label: 'Shuffle', checked: shuffles && state.shuffle, disabled: !shuffles, run: () => socket?.emitAtmosphereControl({ action: 'shuffle', value: !state.shuffle }) },
+    { kind: 'command', id: 'crossfade', label: crossfadeOn ? `Crossfade ${state.crossfadeSeconds} s` : 'Crossfade', checked: crossfadeOn, run: () => socket?.emitAtmosphereControl({ action: 'crossfade', value: crossfadeOn ? 0 : DEFAULT_CROSSFADE }) },
+    { kind: 'separator', id: 'sep' },
+    // Undone by playing again, so no confirmation; playlists, moods and the library stay.
+    { kind: 'command', id: 'stop', label: 'Stop and clear queue', tone: 'danger', run: () => control('stop') },
+  ];
 
   return (
-    <section
-      aria-label="Now playing"
-      className="rounded-2xl border border-brand/40 bg-linear-135 from-spirit/30 to-info/20 p-4"
-    >
-      <div className="flex items-center gap-u12">
-        <div className="flex size-14 shrink-0 items-center justify-center rounded-xl bg-radial-[at_30%_30%] from-spirit to-charcoal text-paper-white">
-          {state.source === 'youtube' ? <SquarePlay className="size-6" aria-hidden="true" /> : <Music className="size-6" aria-hidden="true" />}
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.06em] text-brand-ink">
-            Now playing
-            {playing && (
-              <span className="flex h-2.5 items-end gap-0.5" aria-hidden="true">
-                {[5, 9, 6, 10].map((h, i) => <i key={i} className="block w-[2.5px] rounded-sm bg-brand" style={{ height: h }} />)}
-              </span>
-            )}
-          </p>
-          <p className="mt-0.5 truncate text-base font-semibold text-ink">{state.title ?? 'Audio track'}</p>
-          <p className="truncate text-xs text-ink-secondary">{sourceLine(state, moodName)}</p>
-        </div>
-      </div>
+    <RowGroup title="Now playing">
+      <Row
+        lead={<RingSymbol ring="border-brand text-brand-ink">{playing ? EQ : <Music />}</RingSymbol>}
+        title={state.title ?? 'Audio track'}
+        line={parts(sourceParts(state, moodName))}
+      />
 
       {readOnly || !duration ? (
         <div
@@ -158,91 +165,64 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
           aria-valuemin={0}
           aria-valuemax={Math.round(duration ?? 0)}
           aria-valuenow={Math.round(position)}
-          className="mt-3 mb-1 h-1 overflow-hidden rounded bg-ink/15"
+          className="mt-1 h-1 overflow-hidden rounded-sm bg-ink/15"
         >
           <div className="h-full bg-brand" style={{ width: `${share * 100}%` }} />
         </div>
       ) : (
         // The 44 px hit area overlaps the rows above and below; the 4 px track sits where the bar was.
         // The margins are the wrapper's: .card-slider sets its own to 0.
-        <div className="relative -mt-1.5 -mb-4">
-        <input
-          type="range" min={0} max={duration} step={1} ref={seekSlider} value={Math.min(position, duration)}
-          onChange={(e) => setSeekTarget(parseFloat(e.target.value))}
-          onKeyDown={seekKey}
-          aria-label="Seek"
-          aria-valuetext={`${formatTime(position)} of ${formatTime(duration)}`}
-          className="seek-slider card-slider block h-11 w-full cursor-pointer"
-          style={{ '--fill': `${share * 100}%` } as CSSProperties}
-        />
+        <div className="relative -mt-4 -mb-5">
+          <input
+            type="range" min={0} max={duration} step={1} ref={seekSlider} value={Math.min(position, duration)}
+            onChange={(e) => setSeekTarget(parseFloat(e.target.value))}
+            onKeyDown={seekKey}
+            aria-label="Seek"
+            aria-valuetext={`${formatTime(position)} of ${formatTime(duration)}`}
+            className="seek-slider card-slider block h-11 w-full cursor-pointer"
+            style={{ '--fill': `${share * 100}%` } as CSSProperties}
+          />
         </div>
       )}
-      <div className="pointer-events-none flex justify-between text-[11px] tabular-nums text-ink-secondary">
-        <span>{formatTime(position)}</span>
-        <span>{duration ? formatTime(duration) : '–:––'}</span>
+      <div className="pointer-events-none mt-u12 flex justify-between text-sm tabular-nums text-ink-muted">
+        <span className="[text-box:trim-both_cap_alphabetic]">{formatTime(position)}</span>
+        <span className="[text-box:trim-both_cap_alphabetic]">{duration ? formatTime(duration) : '–:––'}</span>
       </div>
 
       {!readOnly && <>
-      <div className="mt-2 flex items-center gap-2">
-        <button type="button" aria-label="Previous track" onClick={() => control('previous')}
-          className={cn('touch-hit flex size-10 items-center justify-center rounded-xl border text-ink hover:bg-ink/5', LINE)}>
-          <SkipBack className="size-[18px]" aria-hidden="true" />
-        </button>
-        <button type="button" aria-label={playing ? 'Pause' : 'Play'} onClick={() => control(playing ? 'pause' : 'resume')}
-          className="flex size-12 items-center justify-center rounded-full bg-brand text-brand-text hover:bg-brand-hover">
-          {playing ? <Pause className="size-5" fill="currentColor" aria-hidden="true" /> : <Play className="size-5" fill="currentColor" aria-hidden="true" />}
-        </button>
-        <button type="button" aria-label="Next track" onClick={() => control('next')}
-          className={cn('touch-hit flex size-10 items-center justify-center rounded-xl border text-ink hover:bg-ink/5', LINE)}>
-          <SkipForward className="size-[18px]" aria-hidden="true" />
-        </button>
-        <span className="flex-1" />
-        <Volume2 className="size-[18px] shrink-0 text-ink-secondary" aria-hidden="true" />
-        <input
-          type="range" min={0} max={1} step={0.05} ref={slider} value={volume}
-          onChange={(e) => setVolume(parseFloat(e.target.value))}
-          aria-label="Volume for the table"
-          className="w-24 accent-ink"
-        />
-      </div>
-
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        <CheckChip
-          checked={crossfadeOn}
-          onChange={() => socket?.emitAtmosphereControl({ action: 'crossfade', value: crossfadeOn ? 0 : DEFAULT_CROSSFADE })}
-          title="Fade each track into the next"
-        >
-          <Waves className="size-3.5" aria-hidden="true" />
-          {crossfadeOn ? `Crossfade ${state.crossfadeSeconds} s` : 'Crossfade'}
-        </CheckChip>
-        <CheckChip
-          checked={state.source === 'playlist' && state.shuffle}
-          disabled={state.source !== 'playlist'}
-          onChange={(e) => socket?.emitAtmosphereControl({ action: 'shuffle', value: e.target.checked })}
-          title={state.source === 'playlist' ? 'Play the playlist in a random order' : 'Shuffle is for playlists'}
-        >
-          <Shuffle className="size-3.5" aria-hidden="true" />
-          Shuffle
-        </CheckChip>
-        {/* Undone by playing again, so no confirmation; playlists, moods and the library stay. */}
-        <button type="button" onClick={() => control('stop')} title="Stop the music for everyone and empty the queue"
-          className={cn('inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-semibold text-ink hover:bg-ink/5', LINE)}>
-          <Square className="size-3" fill="currentColor" aria-hidden="true" />
-          Stop and clear queue
-        </button>
-      </div>
-
-      {listeners && (
-        <p className={cn('mt-3 flex items-center gap-2 border-t pt-2.5 text-xs text-ink-secondary', LINE)}>
-          <Users className="size-4 shrink-0" aria-hidden="true" />
-          <span>
-            <b className="font-semibold text-ink">{listeners.listening} listening</b>
-            {listeners.notListening > 0 && ` · ${listeners.notListening} ${listeners.notListening === 1 ? "hasn't" : "haven't"} tapped Sound on yet`}
+        <div className="mt-u12 flex items-center gap-u8">
+          <Button variant="soft" className="w-11 px-0!" aria-label="Previous track" title="Previous track." onClick={() => control('previous')}>
+            <SkipBack className="size-[18px]" aria-hidden="true" />
+          </Button>
+          <Button variant="soft-accent" className="w-14 px-0!" aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause.' : 'Play.'} onClick={() => control(playing ? 'pause' : 'resume')}>
+            {playing ? <Pause className="size-[18px]" fill="currentColor" aria-hidden="true" /> : <Play className="size-[18px]" fill="currentColor" aria-hidden="true" />}
+          </Button>
+          <Button variant="soft" className="w-11 px-0!" aria-label="Next track" title="Next track." onClick={() => control('next')}>
+            <SkipForward className="size-[18px]" aria-hidden="true" />
+          </Button>
+          <span className="flex min-w-0 flex-1 items-center gap-u12 px-1">
+            <Volume2 className="size-[18px] shrink-0 text-ink-secondary" aria-hidden="true" />
+            <input
+              type="range" min={0} max={1} step={0.05} ref={slider} value={volume}
+              onChange={(e) => setVolume(parseFloat(e.target.value))}
+              aria-label="Volume for the table"
+              className="seek-slider card-slider block h-11 min-w-0 flex-1 cursor-pointer"
+              style={{ '--fill': `${volume * 100}%` } as CSSProperties}
+            />
           </span>
-        </p>
-      )}
+          <ScenesMenu label="More for the music" sheetTitle="Music" title="More for the music" items={menu}
+            buttonClassName="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-fill text-ink hover:bg-fill-on aria-expanded:bg-fill-on focus-visible:outline-2 focus-visible:outline-brand">
+            <Ellipsis className="size-[18px]" aria-hidden="true" />
+          </ScenesMenu>
+        </div>
+        {listeners && (
+          <p className="mt-u16 text-center text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">
+            <b className="font-semibold text-ink">{listeners.listening} listening.</b>
+            {listeners.notListening > 0 && ` ${listeners.notListening} ${listeners.notListening === 1 ? 'has' : 'have'} not tapped Sound on yet.`}
+          </p>
+        )}
       </>}
-    </section>
+    </RowGroup>
   );
 }
 
@@ -250,28 +230,10 @@ export function NowPlayingCard({ moodName = null, readOnly = false }: { moodName
 // The queue: under Now playing, for everyone
 // ============================================
 
-const PILL = 'touch-hit inline-flex h-8 items-center gap-1.5 rounded-full border border-brand px-3 text-[0.8125rem] font-semibold text-brand-ink hover:bg-brand/10 disabled:border-ink/15 disabled:text-ink-secondary disabled:hover:bg-transparent';
-
-/** Play next and Add to end, for one track or video. */
-function QueueButtons({ name, onAdd }: { name: string; onAdd: (at: 'next' | 'end') => void }) {
-  return (
-    <>
-      <button type="button" onClick={() => onAdd('next')} aria-label={`Play ${name} next`} className={PILL}>
-        <ListStart className="size-3.5" aria-hidden="true" />
-        Play next
-      </button>
-      <button type="button" onClick={() => onAdd('end')} aria-label={`Add ${name} to the end of the queue`} className={PILL}>
-        <ListEnd className="size-3.5" aria-hidden="true" />
-        Add to end
-      </button>
-    </>
-  );
-}
-
 /**
  * What plays next, in order, and the playlist it goes back to. The GM drags
  * an item by its grip (or moves it with the arrow keys) and takes any out;
- * a player takes out their own while the GM lets players add; the GM's chip
+ * a player takes out their own while the GM lets players add; the GM's switch
  * opens the queue to players. The server checks all of it again.
  */
 export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | undefined }) {
@@ -299,98 +261,105 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
     setOver(null);
     if (from && from !== target) move(from, queue.findIndex((i) => i.id === target));
   };
+  const note = [
+    queue.length === 0 && (isGM || open ? 'Nothing queued. "Play next" and "Add to end" put music here. It plays before the playlist.' : 'Nothing queued.'),
+    holdsQueue && 'Waits for Next: the track loops.',
+    backTo && `Then back to ${backTo}${state?.resume ? ', where it left off' : ''}.`,
+  ].filter(Boolean).join(' ');
 
   return (
-    <section aria-label="Queue">
-      <div className="mb-3 flex min-h-8 items-center justify-between gap-2">
-        <BlockHeader tone="sub">Up next</BlockHeader>
-        {isGM && (
-          <span className="flex items-center gap-3 text-sm text-ink-secondary">
-            <span aria-hidden="true">Players may add</span>
-            <OnOff label="Players may add" title="Let players add music to the queue" checked={open} onChange={(on) => socket?.emitAtmosphereQueue({ action: 'players', value: on })} />
-          </span>
-        )}
-      </div>
+    <RowGroup title="Up next" count={queue.length || undefined} note={note || undefined} className={NOTE_CENTRED}>
+      {queue.length > 0 && (
+        <ol aria-label="Queue">
+          {queue.map((item, i) => {
+            const by = nameOf(item.addedBy);
+            const mayRemove = isGM || (open && item.addedBy === userId);
+            const ring = <RingSymbol>{item.videoId ? <SquarePlay /> : <Music />}</RingSymbol>;
+            return (
+              <Row
+                key={item.id}
+                as="li"
+                grip={isGM}
+                onDragStart={isGM ? (e) => { showRowWhileDraggedByGrip(e); dragged.current = item.id; } : undefined}
+                onDragOver={isGM ? (e) => { e.preventDefault(); setOver(item.id); } : undefined}
+                onDrop={isGM ? () => drop(item.id) : undefined}
+                onDragEnd={isGM ? () => { dragged.current = null; setOver(null); } : undefined}
+                fill={over === item.id ? 'before:bg-brand/8' : undefined}
+                lead={isGM ? (
+                  <span className="flex items-center gap-3">
+                    <Grip name={item.title} hintId={hintId} onStep={(step) => move(item.id, i + step)} />
+                    {ring}
+                  </span>
+                ) : ring}
+                title={item.title}
+                line={parts([item.videoId ? 'YouTube' : 'Audio', by && `Added by ${by}`])}
+                trailing={mayRemove ? <span className="-my-2 -mr-2 flex"><IconButton ghost icon={X} label={`Take ${item.title} out of the queue`} onClick={() => socket?.emitAtmosphereQueue({ action: 'remove', itemId: item.id })} /></span> : undefined}
+              />
+            );
+          })}
+        </ol>
+      )}
       {isGM && <p id={hintId} className="sr-only">Drag by the grip, or use the arrow keys on it, to change the order.</p>}
-      <ol className={FLAT_LIST}>
-        {queue.length === 0 && (
-          <li className="px-3 py-2.5 text-sm text-ink-secondary">
-            {isGM || open ? 'Nothing queued. Play next and Add to end put music here; it plays before the playlist.' : 'Nothing queued.'}
-          </li>
-        )}
-        {queue.map((item, i) => {
-          const by = nameOf(item.addedBy);
-          const mayRemove = isGM || (open && item.addedBy === userId);
-          return (
-            <li
-              key={item.id}
-              onDragStart={isGM ? (e) => { showRowWhileDraggedByGrip(e); dragged.current = item.id; } : undefined}
-              onDragOver={isGM ? (e) => { e.preventDefault(); setOver(item.id); } : undefined}
-              onDrop={isGM ? () => drop(item.id) : undefined}
-              onDragEnd={isGM ? () => { dragged.current = null; setOver(null); } : undefined}
-              className={cn('flex items-center gap-2.5 px-3 py-2', i > 0 && `border-t ${LINE}`, over === item.id && 'bg-brand/8')}
-            >
-              {isGM && (
-                <button
-                  type="button"
-                  data-drag-grip
-                  draggable
-                  aria-label={`Move ${item.title}`}
-                  aria-describedby={hintId}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-                    e.preventDefault();
-                    e.stopPropagation();
-                    move(item.id, i + (e.key === 'ArrowUp' ? -1 : 1));
-                  }}
-                  className="touch-target -ml-1 inline-flex shrink-0 cursor-grab items-center justify-center rounded-sm text-ink-muted hover:text-ink active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-brand"
-                >
-                  <GripVertical className="size-4" aria-hidden="true" />
-                </button>
-              )}
-              {item.videoId
-                ? <SquarePlay className="size-[18px] shrink-0 text-ink-secondary" aria-hidden="true" />
-                : <Music className="size-[18px] shrink-0 text-ink-secondary" aria-hidden="true" />}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[0.8125rem] font-semibold text-ink">{item.title}</span>
-                <span className="block truncate text-xs text-ink-secondary">
-                  {[item.videoId ? 'YouTube' : 'Audio', by && `added by ${by}`].filter(Boolean).join(' · ')}
-                </span>
-              </span>
-              {mayRemove && (
-                <IconButton icon={X} tone="danger" label={`Take ${item.title} out of the queue`} onClick={() => socket?.emitAtmosphereQueue({ action: 'remove', itemId: item.id })} />
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      {holdsQueue && (
-        <p className="mt-2 flex items-center gap-2 text-xs text-ink-secondary">
-          <Repeat className="size-3.5 shrink-0" aria-hidden="true" />
-          Waits for Next: the track loops.
-        </p>
+      {isGM && (
+        <Row
+          className={queue.length > 0 ? 'border-t border-hairline' : undefined}
+          title="Players may add"
+          line="Players can put music in the queue."
+          trailing={<OnOff label="Players may add" title="Let players add music to the queue" checked={open} onChange={(on) => socket?.emitAtmosphereQueue({ action: 'players', value: on })} />}
+        />
       )}
-      {backTo && (
-        <p className="mt-2 flex items-center gap-2 text-xs text-ink-secondary">
-          <ListMusic className="size-3.5 shrink-0" aria-hidden="true" />
-          Then back to {backTo}{state?.resume ? ', where it left off' : ''}
-        </p>
-      )}
-    </section>
+    </RowGroup>
   );
 }
 
-/** A row that opens the list of audio this user may play, each with Play next and Add to end. */
-function QueueFromAudio({ campaignId, userId, isGM, className }: { campaignId: string; userId: string | undefined; isGM: boolean; className?: string }) {
+/** The drag handle of an ordered row, which the arrow keys move as well. */
+function Grip({ name, hintId, onStep }: { name: string; hintId: string; onStep: (step: -1 | 1) => void }) {
+  return (
+    <button
+      type="button"
+      data-drag-grip
+      draggable
+      aria-label={`Move ${name}`}
+      aria-describedby={hintId}
+      title="Drag to reorder."
+      onKeyDown={(e) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        e.stopPropagation();
+        onStep(e.key === 'ArrowUp' ? -1 : 1);
+      }}
+      className="touch-target -ml-1 inline-flex shrink-0 cursor-grab items-center justify-center rounded-sm text-ink-muted hover:text-ink active:cursor-grabbing focus-visible:outline-2 focus-visible:outline-brand"
+    >
+      <GripVertical className="size-4" aria-hidden="true" />
+    </button>
+  );
+}
+
+/** A row that opens the list of audio this user may play. */
+function QueueFromAudio({ campaignId, userId, isGM }: { campaignId: string; userId: string | undefined; isGM: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', className)}>
-        <ListPlus className="size-4" aria-hidden="true" />
-        Queue a track from your audio
-      </button>
+      <OpenRow lead={<RingSymbol className="border-dashed"><ListPlus /></RingSymbol>} title="Queue a track from your audio" label="Queue a track from your audio" onOpen={() => setOpen(true)} />
       {open && <QueueAudioDialog campaignId={campaignId} userId={userId} isGM={isGM} onClose={() => setOpen(false)} />}
     </>
+  );
+}
+
+/** A track of one's own audio as a row that is pressed on and off. */
+function PickRow({ name, label, on, onToggle }: { name: string; label: string; on: boolean; onToggle: () => void }) {
+  return (
+    <Row
+      as="button"
+      aria-label={label}
+      aria-pressed={on}
+      onClick={onToggle}
+      className="w-full text-left"
+      fill="hover:before:bg-ink/[.06]"
+      lead={<RingSymbol><Music /></RingSymbol>}
+      title={name}
+      trailing={<span className={cn('flex size-6 items-center justify-center', on ? 'text-brand-ink' : 'text-ink-muted')} aria-hidden="true">{on ? <Check className="size-5" /> : <Plus className="size-5" />}</span>}
+    />
   );
 }
 
@@ -399,7 +368,7 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
   const sent = useRef(false);
   const [audio, setAudio] = useState<Asset[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [added, setAdded] = useState<ReadonlySet<string>>(() => new Set());
+  const [at, setAt] = useState<'end' | 'next'>('end');
   /** What Done sends, in the order it was pressed; Cancel and the X send nothing (Robin 19.12.). */
   const [queued, setQueued] = useState<ReadonlyArray<{ assetId: string; at: 'next' | 'end' }>>([]);
 
@@ -410,15 +379,14 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
       .catch(() => setError('Could not load your audio.'));
   }, [userId, campaignId, isGM]);
 
-  const add = (asset: Asset, at: 'next' | 'end') => {
-    setQueued((q) => [...q, { assetId: asset.id, at }]);
-    setAdded((s) => new Set(s).add(asset.id));
-  };
+  // A track chosen for the other place as well stays chosen there: it is queued twice, as with the two buttons before.
+  const picked = (assetId: string) => queued.some((x) => x.assetId === assetId && x.at === at);
+  const toggle = (assetId: string) => setQueued((q) => (picked(assetId) ? q.filter((x) => x.assetId !== assetId || x.at !== at) : [...q, { assetId, at }]));
   const done = () => {
     if (sent.current) return;
     if (!socket || status !== 'connected') { setError('Not connected to the table. Your choice is kept, try Done again once it is back.'); return; }
     sent.current = true;
-    for (const { assetId, at } of queued) socket?.emitAtmosphereQueue({ action: 'add', assetId, at });
+    for (const { assetId, at: place } of queued) socket?.emitAtmosphereQueue({ action: 'add', assetId, at: place });
     onClose();
   };
 
@@ -436,24 +404,16 @@ function QueueAudioDialog({ campaignId, userId, isGM, onClose }: { campaignId: s
     >
       {/* The body scrolls, so a long list never runs under the footer. */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {audio === null && !error && <p className="text-sm text-ink-secondary">Loading…</p>}
-        {audio?.length === 0 && <p className="text-sm text-ink-secondary">No audio yet. Upload tracks in the Library, as Audio.</p>}
+        <ChoiceSegments label="Where in the queue" hideLabel value={at} onChange={setAt} options={[['end', 'Add to end'], ['next', 'Play next']]} />
+        {audio === null && !error && <p className="mt-u16 text-sm text-ink-muted">Loading audio</p>}
+        {audio?.length === 0 && <p className="mt-u16 text-sm text-ink-muted">No audio yet. Upload tracks in the Library, as Audio.</p>}
         {audio && audio.length > 0 && (
-          <ul className={FLAT_LIST}>
-            {audio.map((a, i) => (
-              // Icon column + text column: the full name, then the buttons under it where the row runs out (always on a phone).
-              <li key={a.id} className={cn('grid grid-cols-[18px_minmax(0,1fr)] items-start gap-x-2.5 px-3 py-2.5', i > 0 && `border-t ${LINE}`)}>
-                <Music className="mt-px size-[18px] text-ink-secondary" aria-hidden="true" />
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-                  <span className="flex min-w-[9rem] flex-1 items-start gap-1.5 break-words text-[0.8125rem] font-semibold leading-5 text-ink max-sm:basis-full">
-                    <span className="min-w-0 flex-1">{a.name}</span>
-                    {added.has(a.id) && <Check className="size-4 shrink-0 text-brand-ink" aria-label="Added" />}
-                  </span>
-                  <span className="flex gap-1.5"><QueueButtons name={a.name} onAdd={(at) => add(a, at)} /></span>
-                </div>
-              </li>
+          <RowGroup title="Your audio" count={audio.length}>
+            {audio.map((a) => (
+              <PickRow key={a.id} name={a.name} on={picked(a.id)} onToggle={() => toggle(a.id)}
+                label={at === 'end' ? `Add ${a.name} to the end of the queue` : `Play ${a.name} next`} />
             ))}
-          </ul>
+          </RowGroup>
         )}
         {error && <p className="text-sm text-danger-ink" role="alert">{error}</p>}
       </div>
@@ -476,10 +436,10 @@ export function MusicSources({ campaignId, userId, forPlayer = false }: { campai
   const { data: config } = useServerConfigQuery();
   const [source, setSource] = useState<MusicSource>('library');
   const id = useId();
-  const library = forPlayer
-    ? <div className={FLAT_LIST}><QueueFromAudio campaignId={campaignId} userId={userId} isGM={false} /></div>
-    : <PlaylistLibrary campaignId={campaignId} userId={userId} />;
-  if (!config?.youtube?.enabled) return library;
+  const add = <QueueFromAudio campaignId={campaignId} userId={userId} isGM={false} />;
+  if (!config?.youtube?.enabled) {
+    return forPlayer ? <RowGroup title="Add to the queue">{add}</RowGroup> : <PlaylistLibrary campaignId={campaignId} userId={userId} />;
+  }
 
   const choose = (next: MusicSource) => {
     setSource(next);
@@ -494,33 +454,35 @@ export function MusicSources({ campaignId, userId, forPlayer = false }: { campai
 
   return (
     <>
-      <div role="tablist" aria-label="Music source" onKeyDown={onKeyDown} className={cn('mb-3 grid grid-cols-2', SEGMENT_TRACK)}>
-        {SOURCES.map(({ id: tab, label, icon: Icon }) => {
-          const on = tab === source;
-          return (
-            <button
-              key={tab}
-              id={`${id}-${tab}`}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              aria-controls={`${id}-panel`}
-              tabIndex={on ? 0 : -1}
-              onClick={() => choose(tab)}
-              className={cn(
-                'flex h-9 pointer-coarse:h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-[color,background-color,box-shadow]',
-                'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
-                on ? SEGMENT_ON : SEGMENT_OFF,
-              )}
-            >
-              <Icon className="size-4 shrink-0" aria-hidden="true" />
-              {label}
-            </button>
-          );
-        })}
-      </div>
+      <RowGroup title={forPlayer ? 'Add to the queue' : 'Music'}>
+        <div role="tablist" aria-label="Music source" onKeyDown={onKeyDown} className={cn('grid grid-cols-2', SEGMENT_TRACK)}>
+          {SOURCES.map(({ id: tab, label, icon: Icon }) => {
+            const on = tab === source;
+            return (
+              <button
+                key={tab}
+                id={`${id}-${tab}`}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                aria-controls={`${id}-panel`}
+                tabIndex={on ? 0 : -1}
+                onClick={() => choose(tab)}
+                className={cn(
+                  'flex h-9 pointer-coarse:h-11 items-center justify-center gap-2 rounded-lg px-3 text-sm pointer-coarse:text-[1rem] whitespace-nowrap transition-[color,background-color,box-shadow]',
+                  'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
+                  on ? SEGMENT_ON : SEGMENT_OFF,
+                )}
+              >
+                <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </RowGroup>
       <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${source}`}>
-        {source === 'library' ? library : <YouTubeAdd campaignId={campaignId} forPlayer={forPlayer} />}
+        {source === 'youtube' ? <YouTubeAdd campaignId={campaignId} forPlayer={forPlayer} /> : forPlayer ? add : <PlaylistLibrary campaignId={campaignId} userId={userId} />}
       </div>
     </>
   );
@@ -564,54 +526,55 @@ function YouTubeAdd({ campaignId, forPlayer }: { campaignId: string; forPlayer: 
     setFound(null);
     setLink('');
   };
+  const name = title.trim() || found?.title || 'the video';
 
   return (
-    <div className="space-y-3">
-      <form onSubmit={add} className="flex gap-2">
-        <div className="relative min-w-0 flex-1">
-          <Link className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-          <Input
-            aria-label="YouTube link"
-            placeholder="youtube.com/watch?v=..."
-            inputMode="url"
-            autoComplete="off"
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            className="h-11 pl-9"
-          />
-        </div>
-        <Button type="submit" loading={busy} disabled={!link.trim()} className="h-11 shrink-0">Add</Button>
+    <div className="mt-u12 flex flex-col gap-u12">
+      <p className="text-center text-sm text-ink-muted">YouTube shows a small player on every screen while it plays, as YouTube requires. It may show ads. Your own audio has neither.</p>
+      <form onSubmit={add} className="flex gap-u8">
+        <Input
+          aria-label="YouTube link"
+          placeholder="A YouTube link"
+          inputMode="url"
+          autoComplete="off"
+          value={link}
+          onChange={(e) => { setLink(e.target.value); setFound(null); }}
+          className="h-11 min-w-0 flex-1"
+        />
+        {!!link.trim() && !found && <Button type="submit" variant="soft" loading={busy} className="shrink-0">Add</Button>}
       </form>
       {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
 
       {found && (
-        <div className={cn('flex gap-3 rounded-2xl border p-3', LINE)}>
-          <div className="flex h-[62px] w-[110px] shrink-0 items-center justify-center rounded-lg bg-linear-135 from-ink/5 to-brand/30 text-ink">
-            <SquarePlay className="size-7" aria-hidden="true" />
-          </div>
-          <div className="min-w-0 flex-1">
+        <div className="mt-u4 flex flex-col gap-u16">
+          <div className="flex flex-col gap-u12">
             {found.title !== null ? (
-              <p className="truncate text-[1rem] font-semibold text-ink">{found.title}</p>
+              <p className="font-bold text-ink">{found.title}</p>
             ) : (
-              <Input aria-label="Title" placeholder="Title (YouTube could not be asked)" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="h-9" />
+              <Input aria-label="Title" placeholder="Title (YouTube could not be asked)" maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="h-11" />
             )}
-            <p className="mt-0.5 truncate text-xs text-ink-secondary">Pasted link · plays for everyone</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {!forPlayer && (
-                <button type="button" onClick={play} disabled={playing} className={PILL}>
-                  <Play className="size-3.5" fill="currentColor" aria-hidden="true" />
-                  {playing ? 'Playing for everyone' : 'Play for everyone'}
-                </button>
-              )}
-              <QueueButtons name={title.trim() || found.title || 'the video'} onAdd={queue} />
-            </div>
+            <p className="text-sm text-ink-muted">{parts(['Pasted link', forPlayer && 'Plays for everyone'])}</p>
+          </div>
+          <div className="flex gap-u8">
+            {forPlayer ? (
+              <>
+                <Button variant="soft-accent" className="flex-1" aria-label={`Add ${name} to the end of the queue`} onClick={() => queue('end')}>Add to end</Button>
+                <Button variant="soft" className="flex-1" aria-label={`Play ${name} next`} onClick={() => queue('next')}>Play next</Button>
+              </>
+            ) : (
+              <>
+                <Button variant="soft-accent" className="flex-1" onClick={play} disabled={playing}>{playing ? 'Playing for everyone' : 'Play for everyone'}</Button>
+                <ScenesMenu label="More for this link" sheetTitle={name} title="More for this link" items={[
+                  { kind: 'command', id: 'next', label: 'Play next', run: () => queue('next') },
+                  { kind: 'command', id: 'end', label: 'Add to end', run: () => queue('end') },
+                ]} buttonClassName="inline-flex size-11 shrink-0 items-center justify-center rounded-xl bg-fill text-ink hover:bg-fill-on aria-expanded:bg-fill-on focus-visible:outline-2 focus-visible:outline-brand">
+                  <Ellipsis className="size-[18px]" aria-hidden="true" />
+                </ScenesMenu>
+              </>
+            )}
           </div>
         </div>
       )}
-
-      <p className="text-xs text-ink-secondary">
-        YouTube shows a small player on every screen while it plays, as YouTube requires; it may show ads. Your own audio has neither.
-      </p>
     </div>
   );
 }
@@ -620,35 +583,29 @@ function YouTubeAdd({ campaignId, forPlayer }: { campaignId: string; forPlayer: 
 // Playlists
 // ============================================
 
-/** The kinds of playlist: the campaign's, and the GM's own, which plays in every campaign they run (Mistwarden). */
-type PlaylistKind = 'campaign' | 'own';
+/** A playlist's length in minutes, or null when it is empty or a track's length is unknown. */
+function playlistMinutes(p: AtmospherePlaylist): number | null {
+  if (p.tracks.length === 0 || !p.tracks.every((t) => t.durationSeconds)) return null;
+  return Math.round(p.tracks.reduce((sum, t) => sum + (t.durationSeconds ?? 0), 0) / 60);
+}
 
-/** One playlist as a row: its name, tracks and minutes, its menu, and `action` (the panel's play button). */
-function PlaylistRow({ playlist: p, first, isOn = false, menu, children }: {
+/** One playlist as a row: its name, tracks and minutes, "..." and, in the panel, the play button. */
+function PlaylistRow({ playlist: p, isOn = false, menuOpen, onMenu, children }: {
   playlist: AtmospherePlaylist;
-  first: boolean;
   isOn?: boolean;
-  menu: MenuItem[];
+  menuOpen: boolean;
+  onMenu: Parameters<typeof RowMore>[0]['onPress'];
   children?: ReactNode;
 }) {
-  const known = p.tracks.every((t) => t.durationSeconds);
-  const minutes = Math.round(p.tracks.reduce((sum, t) => sum + (t.durationSeconds ?? 0), 0) / 60);
+  const minutes = playlistMinutes(p);
   return (
-    <div className={cn('flex items-center gap-2.5 px-3 py-2.5', !first && `border-t ${LINE}`, isOn && 'bg-brand/8')}>
-      <ListMusic className={cn('size-[18px] shrink-0', isOn ? 'text-brand-ink' : 'text-ink-secondary')} aria-hidden="true" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[0.8125rem] font-semibold text-ink">{p.name}</span>
-        <span className="text-xs text-ink-secondary">
-          {plural(p.tracks.length, 'track', 'tracks')}
-          {known && p.tracks.length > 0 && ` · ${minutes} min`}
-        </span>
-      </span>
-      <ScenesMenu label={`More for ${p.name}`} sheetTitle={p.name} title="More for this playlist" items={menu}
-        buttonClassName="touch-hit inline-flex size-8 pointer-coarse:size-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink">
-        <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
-      </ScenesMenu>
-      {children}
-    </div>
+    <Row
+      data-menu={p.id}
+      lead={<RingSymbol ring={isOn ? 'border-brand text-brand-ink' : undefined}><ListMusic /></RingSymbol>}
+      title={p.name}
+      line={parts([plural(p.tracks.length, 'track', 'tracks'), minutes !== null && `${minutes} min`])}
+      trailing={<span className="-my-2 -mr-3.5 flex items-center">{children}<RowMore name={p.name} menuKey={p.id} open={menuOpen} onPress={onMenu} /></span>}
+    />
   );
 }
 
@@ -672,8 +629,8 @@ function usePlaylistEditing(campaignId: string | null, userId: string | undefine
     }
   };
   const menuFor = (p: AtmospherePlaylist): MenuItem[] => [
-    { kind: 'command', id: 'edit', label: 'Edit playlist…', icon: Pencil, run: () => setEditing(p) },
-    { kind: 'command', id: 'delete', label: 'Delete playlist…', icon: Trash2, tone: 'danger', run: () => setDeleting(p) },
+    { kind: 'command', id: 'edit', label: 'Edit playlist', icon: Pencil, run: () => setEditing(p) },
+    { kind: 'command', id: 'delete', label: 'Delete playlist', icon: Trash2, tone: 'danger', run: () => setDeleting(p) },
   ];
   const dialogs = (
     <>
@@ -689,6 +646,7 @@ function usePlaylistEditing(campaignId: string | null, userId: string | undefine
       <ConfirmDialog
         isOpen={deleting !== null}
         title="Delete playlist"
+        icon={Trash2}
         message={campaignId
           ? `Delete "${deleting?.name ?? ''}"? Its tracks stay in your audio. If it is playing, the music stops.`
           : `Delete "${deleting?.name ?? ''}" from every campaign? Its tracks stay in your audio. Where it is playing, the music stops.`}
@@ -721,6 +679,7 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
   const [playlists, setPlaylists] = useState<AtmospherePlaylist[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const own = useOwnPlaylists();
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
 
   const load = useCallback(() => {
     api.listPlaylists(campaignId)
@@ -733,25 +692,24 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
   useEffect(load, [load]);
   const campaignEditing = usePlaylistEditing(campaignId, userId, load);
   const ownEditing = usePlaylistEditing(null, userId, own.load);
-  const kinds: Record<PlaylistKind, typeof campaignEditing> = { campaign: campaignEditing, own: ownEditing };
-  const error = loadError ?? own.error ?? kinds.campaign.error ?? kinds.own.error;
+  const error = loadError ?? own.error ?? campaignEditing.error ?? ownEditing.error;
+  const openedOwn = own.playlists?.find((p) => p.id === menu?.key);
+  const opened = openedOwn ?? playlists?.find((p) => p.id === menu?.key);
 
-  const row = (p: AtmospherePlaylist, i: number, kind: PlaylistKind) => {
+  const row = (p: AtmospherePlaylist) => {
     const isOn = state?.source === 'playlist' && state.playlistId === p.id;
     const isPlaying = isOn && state?.pausedAt === null;
     return (
-      <PlaylistRow key={p.id} playlist={p} first={i === 0} isOn={isOn} menu={kinds[kind].menuFor(p)}>
+      <PlaylistRow key={p.id} playlist={p} isOn={isOn} menuOpen={menu?.key === p.id} onMenu={toggleMenu}>
         <button
           type="button"
           aria-label={isPlaying ? `Pause ${p.name}` : `Play ${p.name}`}
+          title={isPlaying ? `Pause ${p.name}.` : `Play ${p.name}.`}
           disabled={p.tracks.length === 0}
           onClick={() => socket?.emitAtmosphereControl(isPlaying ? { action: 'pause' } : isOn ? { action: 'resume' } : { action: 'play', playlistId: p.id })}
-          className={cn(
-            'touch-hit flex size-9 shrink-0 items-center justify-center rounded-full disabled:opacity-40',
-            isPlaying ? 'bg-brand text-brand-text' : `border ${LINE} text-ink hover:bg-ink/5`,
-          )}
+          className={cn('inline-flex size-11 shrink-0 items-center justify-center rounded-xl hover:bg-ink/[.08] disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-brand', isPlaying ? 'text-brand-ink' : 'text-ink-muted hover:text-ink')}
         >
-          {isPlaying ? <Pause className="size-3.5" fill="currentColor" aria-hidden="true" /> : <Play className="size-3.5" fill="currentColor" aria-hidden="true" />}
+          {isPlaying ? <Pause className="size-[18px]" aria-hidden="true" /> : <Play className="size-[18px]" aria-hidden="true" />}
         </button>
       </PlaylistRow>
     );
@@ -759,30 +717,23 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
 
   return (
     <>
-      <div className={FLAT_LIST}>
-        {playlists === null && !loadError && <p className="px-3 py-2.5 text-sm text-ink-secondary">Loading playlists…</p>}
-        {playlists?.map((p, i) => row(p, i, 'campaign'))}
-        <button
-          type="button"
-          onClick={kinds.campaign.newPlaylist}
-          className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', playlists && playlists.length > 0 && `border-t ${LINE}`)}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          New playlist from your audio
-        </button>
-        <QueueFromAudio campaignId={campaignId} userId={userId} isGM className={`border-t ${LINE}`} />
-      </div>
+      <RowGroup title="In this campaign" {...handlers}>
+        {playlists === null && !loadError && <p className="text-sm text-ink-muted">Loading playlists</p>}
+        {playlists?.map(row)}
+        <OpenRow lead={<RingSymbol className="border-dashed"><Plus /></RingSymbol>} title="New playlist from your audio" label="New playlist from your audio" onOpen={campaignEditing.newPlaylist} />
+        <QueueFromAudio campaignId={campaignId} userId={userId} isGM />
+      </RowGroup>
       {own.playlists && own.playlists.length > 0 && (
-        <section aria-label="Your own playlists" className="mt-4">
-          <BlockHeader as="h4" tone="sub" className="mb-(--sub-gap)">Yours, in every campaign</BlockHeader>
-          <div className={FLAT_LIST}>
-            {own.playlists.map((p, i) => row(p, i, 'own'))}
-          </div>
-        </section>
+        <RowGroup title="Yours, in every campaign" {...handlers}>
+          {own.playlists.map(row)}
+        </RowGroup>
       )}
-      {error && <p className="mt-2 text-sm text-danger-ink">{error}</p>}
-      {kinds.campaign.dialogs}
-      {kinds.own.dialogs}
+      {error && <p role="alert" className="mt-u8 text-sm text-danger-ink">{error}</p>}
+      {menu && opened && (
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${opened.name}`} sheetTitle={opened.name} asPanel items={(openedOwn ? ownEditing : campaignEditing).menuFor(opened)} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
+      )}
+      {campaignEditing.dialogs}
+      {ownEditing.dialogs}
     </>
   );
 }
@@ -795,22 +746,29 @@ export function PlaylistLibrary({ campaignId, userId }: { campaignId: string; us
 export function OwnPlaylists({ userId }: { userId: string | undefined }) {
   const own = useOwnPlaylists();
   const editing = usePlaylistEditing(null, userId, own.load);
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
+  const opened = own.playlists?.find((p) => p.id === menu?.key);
   const error = own.error ?? editing.error;
   return (
     <>
-      <div className={FLAT_LIST}>
-        {own.playlists === null && !own.error && <p className="px-3 py-2.5 text-sm text-ink-secondary">Loading playlists…</p>}
-        {own.playlists?.map((p, i) => <PlaylistRow key={p.id} playlist={p} first={i === 0} menu={editing.menuFor(p)} />)}
-        <button
-          type="button"
-          onClick={editing.newPlaylist}
-          className={cn('flex w-full items-center gap-2 px-3 py-3 text-[0.8125rem] text-brand-ink hover:bg-brand/5', own.playlists && own.playlists.length > 0 && `border-t ${LINE}`)}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          New playlist from your audio
-        </button>
-      </div>
-      {error && <p className="mt-2 text-sm text-danger-ink">{error}</p>}
+      <RowGroup title="Your playlists" icon={ListMusic} headAs="h2" note="Yours, in every campaign you run as DM." {...handlers}>
+        {own.playlists === null && !own.error && <p className="text-sm text-ink-muted">Loading playlists</p>}
+        {own.playlists?.map((p) => (
+          <Row
+            key={p.id}
+            data-menu={p.id}
+            lead={<RingSymbol grey><ListMusic /></RingSymbol>}
+            title={p.name}
+            line={parts([plural(p.tracks.length, 'track', 'tracks'), playlistMinutes(p) !== null && `${playlistMinutes(p)} min`])}
+            trailing={<span className="-my-2 -mr-3.5 flex"><RowMore name={p.name} menuKey={p.id} open={menu?.key === p.id} onPress={toggleMenu} /></span>}
+          />
+        ))}
+        <OpenRow lead={<RingSymbol><Plus /></RingSymbol>} title="New playlist from your audio" label="New playlist from your audio" onOpen={editing.newPlaylist} />
+      </RowGroup>
+      {error && <p role="alert" className="mt-2 text-sm text-danger-ink">{error}</p>}
+      {menu && opened && (
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${opened.name}`} sheetTitle={opened.name} asPanel items={editing.menuFor(opened)} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
+      )}
       {editing.dialogs}
     </>
   );
@@ -859,12 +817,17 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
   const chosen = new Set(tracks.map((t) => t.assetId));
   const toggle = (asset: Asset) =>
     setTracks((list) => (chosen.has(asset.id) ? list.filter((t) => t.assetId !== asset.id) : [...list, { assetId: asset.id, name: asset.name, durationSeconds: null }]));
-  const move = (from: number, to: number) =>
+  const move = (from: number, to: number) => {
+    if (to < 0 || to >= tracks.length) return;
     setTracks((list) => {
       const next = [...list];
       next.splice(to, 0, ...next.splice(from, 1));
       return next;
     });
+  };
+  const hintId = useId();
+  const dragged = useRef<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
 
   const save = async () => {
     if (!name.trim()) { setError('Give the playlist a name.'); return; }
@@ -886,7 +849,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
   };
 
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
       title={playlist ? 'Edit playlist' : 'New playlist'}
@@ -895,47 +858,51 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
       fitViewport
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={save} loading={saving}>{playlist ? 'Save' : 'Create'}</Button>
+          <Button variant="soft" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant="soft-accent" onClick={save} loading={saving} disabled={!playlist && !name.trim() && tracks.length === 0}>{playlist ? 'Save' : 'Create'}</Button>
         </>
       }
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-u16 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto">
         <Field label="Name" required>
-          {(props) => <Input {...props} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Crypt" />}
+          {(props) => <Input {...props} value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="Name of the playlist" />}
         </Field>
 
-        <div>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">In this playlist, in order</BlockHeader>
-          {tracks.length === 0 && <p className="text-sm text-ink-secondary">Pick tracks from your audio below.</p>}
-          <ol className="flex flex-col gap-1">
-            {tracks.map((t, i) => (
-              // Number column + text column: the full name, the buttons under it where the row runs out (always on a phone).
-              <li key={t.assetId} className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-center gap-x-u8 text-sm">
-                <span className="self-start pt-0.5 text-right tabular-nums text-ink-muted">{i + 1}</span>
-                <div className="flex flex-wrap items-center gap-x-u8">
-                  <span className="min-w-[9rem] flex-1 break-words max-sm:basis-full">{t.name}</span>
-                  <span className="flex">
-                    <IconButton icon={ArrowUp} label={`Move ${t.name} up`} disabled={i === 0} onClick={() => move(i, i - 1)} />
-                    <IconButton icon={ArrowDown} label={`Move ${t.name} down`} disabled={i === tracks.length - 1} onClick={() => move(i, i + 1)} />
-                    <IconButton icon={X} tone="danger" label={`Take ${t.name} out`} onClick={() => setTracks((list) => list.filter((x) => x.assetId !== t.assetId))} />
-                  </span>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
+        <RowGroup title="In this playlist" count={tracks.length || undefined} className={NOTE_CENTRED}
+          note={tracks.length === 0 ? 'Pick tracks from your audio below.' : 'In this order. Drag to change it.'}>
+          <p id={hintId} className="sr-only">Drag by the grip, or use the arrow keys on it, to change the order.</p>
+          {tracks.length > 0 && (
+            <ol>
+              {tracks.map((t, i) => (
+                <Row
+                  key={t.assetId}
+                  as="li"
+                  grip
+                  onDragStart={(e) => { showRowWhileDraggedByGrip(e); dragged.current = i; }}
+                  onDragOver={(e) => { e.preventDefault(); setOver(i); }}
+                  onDrop={() => { if (dragged.current !== null) move(dragged.current, i); dragged.current = null; setOver(null); }}
+                  onDragEnd={() => { dragged.current = null; setOver(null); }}
+                  fill={over === i ? 'before:bg-brand/8' : undefined}
+                  lead={(
+                    <span className="flex items-center gap-3">
+                      <Grip name={t.name} hintId={hintId} onStep={(step) => move(i, i + step)} />
+                      <RingSymbol><Music /></RingSymbol>
+                    </span>
+                  )}
+                  title={t.name}
+                  line={t.durationSeconds ? formatTime(t.durationSeconds) : undefined}
+                  trailing={<span className="-my-2 -mr-2 flex"><IconButton ghost icon={X} label={`Take ${t.name} out of the playlist`} onClick={() => setTracks((list) => list.filter((x) => x.assetId !== t.assetId))} /></span>}
+                />
+              ))}
+            </ol>
+          )}
+        </RowGroup>
 
-        <div className="min-h-0">
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Your audio</BlockHeader>
-          {audio === null && !error && <p className="text-sm text-ink-secondary">Loading…</p>}
-          {audio?.length === 0 && <p className="text-sm text-ink-secondary">No audio yet. Upload tracks in the Library, as Audio.</p>}
-          <div className="flex flex-wrap gap-1.5">
-            {audio?.map((a) => (
-              <CheckChip key={a.id} checked={chosen.has(a.id)} onChange={() => toggle(a)}>{a.name}</CheckChip>
-            ))}
-          </div>
-        </div>
+        <RowGroup title="Your audio" count={audio?.length || undefined}>
+          {audio === null && !error && <p className="text-sm text-ink-muted">Loading audio</p>}
+          {audio?.length === 0 && <p className="text-sm text-ink-muted">No audio yet. Upload tracks in the Library, as Audio.</p>}
+          {audio?.map((a) => <PickRow key={a.id} name={a.name} label={a.name} on={chosen.has(a.id)} onToggle={() => toggle(a)} />)}
+        </RowGroup>
         {error && <p className="text-sm text-danger-ink" role="alert">{error}</p>}
       </div>
     </Modal>

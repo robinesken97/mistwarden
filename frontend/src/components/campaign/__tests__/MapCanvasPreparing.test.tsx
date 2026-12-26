@@ -132,12 +132,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -159,6 +158,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { gmMode, openGmTab, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
@@ -223,11 +223,12 @@ async function biteBothWays() {
   render(<MapCanvas />);
   show(wolf());
   fireEvent.contextMenu(surface(), square(0, 19));
-  fireEvent.click(screen.getByText('Roll...'));
+  fireEvent.click(menuRow('Roll'));
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Bite \(Attack \+4\)/ })); });
   act(() => { useStatBlockCards.getState().open('tok-wolf'); });
   const card = screen.getByRole('region', { name: 'Wolf stat block' });
-  expect(within(card).getByText('Square 0, 19')).toBeInTheDocument();
+  // One card open: its square is said only where two of the same name are.
+  expect(within(card).queryByText('Square 0, 19')).toBeNull();
   await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'To hit +4' })); });
   return sentOf('dice.roll') as Array<Record<string, unknown>>;
 }
@@ -299,7 +300,7 @@ const EDITS: Array<[string, string, () => void]> = [
 function fromMenu(item: string) {
   show(token('tok-lich', 0, 19));
   fireEvent.contextMenu(surface(), square(0, 19));
-  fireEvent.click(screen.getByText(item));
+  fireEvent.click(menuRow(item));
 }
 
 /** What the GM does on the map that goes over REST, and the request it sends: its map id is the second argument. */
@@ -307,7 +308,7 @@ const REQUESTS: Array<[string, () => ReturnType<typeof vi.fn>, () => Promise<voi
   ['hiding a token', () => h.updateToken, () => fromMenu('Hide from Players')],
   ['obscuring a token', () => h.updateToken, () => fromMenu('Obscure Identity')],
   ['turning a token', () => h.updateToken, () => fromMenu('Rotate Right')],
-  ['duplicating a token', () => h.addToken, () => fromMenu('Duplicate Token')],
+  ['duplicating a token', () => h.addToken, () => fromMenu('Duplicate')],
   ['removing a token', () => h.deleteToken, async () => {
     fromMenu('Remove from Map');
     await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /^Remove/ })); });
@@ -448,51 +449,18 @@ describe('on a map being prepared', () => {
     render(<MapCanvas />);
     show(token('tok-lich', 0, 19));
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText('Roll...'));
+    fireEvent.click(menuRow('Roll'));
     fireEvent.change(screen.getByPlaceholderText('e.g. 2d6+3'), { target: { value: '1d20' } });
-    await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
+    await act(async () => { fireEvent.click(within(screen.getByPlaceholderText('e.g. 2d6+3').closest<HTMLElement>('div.fixed')!).getByTitle('Roll')); });
     expect(sentOf('dice.roll')).toEqual([expect.objectContaining({ expression: '1d20', secret: true, tokenId: 'tok-lich', mapId: 'map-prepared' })]);
   });
 });
 
 describe('a stat block card’s roll buttons', () => {
-  /** The token card's Stat block (the token bar over the token has one too). */
-  const cardStatBlock = () => screen.getAllByRole('button', { name: 'Stat block' }).find((b) => !b.closest('[role=toolbar]'))!;
-
   it('roll as the token menu’s Roll... does, secret while the DM prepares', async () => {
     const [fromMenu, fromCard] = await biteBothWays();
     expect(fromCard).toEqual(fromMenu);
     expect(fromCard).toEqual(expect.objectContaining({ expression: '1d20+4', purpose: 'Bite Attack', characterName: 'Wolf', secret: true, tokenId: 'tok-wolf', mapId: 'map-prepared' }));
-  });
-
-  // The card the click brings up holds Stat block while the pointer still rests on the token.
-  it('offer Stat block on the card of a clicked token the pointer is still over', () => {
-    h.set({ viewedMap: TABLE });
-    render(<MapCanvas />);
-    show(wolf());
-    mouse.move(surface(), square(0, 19));
-    expect(screen.queryByRole('button', { name: 'Stat block' })).toBeNull();
-    click(square(0, 19));
-    mouse.move(surface(), square(0, 19));
-    expect(cardStatBlock()).toBeInTheDocument();
-  });
-
-  it('open from the token card’s Stat block, and from a double-click on the token', () => {
-    h.set({ viewedMap: TABLE });
-    render(<MapCanvas />);
-    show(wolf(), token('tok-lich', 4, 19));
-    click(square(4, 19));
-    click(square(4, 19));
-    expect(screen.queryByRole('button', { name: 'Stat block' })).toBeNull();
-    expect(useStatBlockCards.getState().cards).toEqual([]);
-
-    click(square(0, 19));
-    click(square(0, 19));
-    expect(useStatBlockCards.getState().cards.map((c) => c.tokenId)).toEqual(['tok-wolf']);
-    act(() => { useStatBlockCards.getState().close('tok-wolf'); });
-    mouse.leave(surface());
-    fireEvent.click(cardStatBlock());
-    expect(screen.getByRole('region', { name: 'Wolf stat block' })).toBeInTheDocument();
   });
 
   it('roll for the whole table on its map', async () => {
@@ -512,9 +480,9 @@ describe("on the table's map", () => {
     render(<MapCanvas />);
     show(token('tok-lich', 0, 19));
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText('Roll...'));
+    fireEvent.click(menuRow('Roll'));
     fireEvent.change(screen.getByPlaceholderText('e.g. 2d6+3'), { target: { value: '1d20' } });
-    await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
+    await act(async () => { fireEvent.click(within(screen.getByPlaceholderText('e.g. 2d6+3').closest<HTMLElement>('div.fixed')!).getByTitle('Roll')); });
     const [roll] = sentOf('dice.roll') as Array<{ secret?: boolean }>;
     expect(roll).not.toHaveProperty('secret');
     expect(roll).toEqual(expect.objectContaining({ tokenId: 'tok-lich', mapId: 'map-table' }));

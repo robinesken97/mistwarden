@@ -17,19 +17,25 @@
  *     exactly, never "corrected".
  */
 
-import type { NpcProficiencies, NpcStatBlock, ProficiencyLevel } from '@/types';
+import type { NpcProficiencies, NpcStatBlock, ProficiencyLevel, Token } from '@/types';
 import {
   ABILITY_KEYS,
   ABILITY_LABELS,
   FIFTH_EDITION_SKILLS,
   abilityModifier,
+  abilityTermOf,
   decomposeBonus,
   derivedBonus,
   findSkill,
   formatModifier,
   proficiencyBonusForCR,
+  skillLabel,
   type AbilityKey,
 } from '@/utils/rules/fifthEdition';
+import { abilityCode } from '@/utils/libraryRowMeta';
+import { rollKindLabel, splitReason } from '@/utils/rollKinds';
+import { soundRollTerms, type RollTerm } from '@/utils/rules/effects/rollTerms';
+import type { RollWorkings } from '@/components/character-sheets/RollWorkings';
 
 /** One row in the saves or skills editor. */
 export interface ProficiencyRow {
@@ -205,6 +211,13 @@ export function readSkillRows(statBlock: NpcStatBlock): ProficiencyRow[] {
   return [...standard, ...custom];
 }
 
+/** The rows as they are rolled: a stored total wins over the one its recorded proficiency derives. Not for writing back. */
+export function rolledRows(statBlock: NpcStatBlock, kind: ProficiencyKind): ProficiencyRow[] {
+  const totals = statBlock[RECORD_FIELD[kind]] ?? {};
+  const rows = kind === 'saves' ? readSaveRows(statBlock) : readSkillRows(statBlock);
+  return rows.map((row) => ({ ...row, bonus: totals[row.key] ?? row.bonus }));
+}
+
 /**
  * Write a set of rows back into a stat block.
  *
@@ -372,4 +385,36 @@ export function setProficiencyBonusOverride(
     ...statBlock,
     proficiencies: hasProficiencyData ? proficiencies : undefined,
   });
+}
+
+/** What a creature's check, save or initiative rolled off its stat block is made of (`terms` of a roll); undefined where the block does not say it. */
+export function creatureRollTerms(token: Pick<Token, 'characterId' | 'statBlock'> | undefined, expression: string, purpose: string): RollTerm[] | undefined {
+  const statBlock = token?.statBlock;
+  if (!statBlock || token.characterId) return undefined;
+  const { kind, label } = rollKindLabel({ purpose });
+  const { what } = splitReason(label, purpose);
+  const ability = kind === 'initiative' ? 'dex' : ABILITY_KEYS.find((key) => ABILITY_LABELS[key] === what);
+  const row = kind === 'check' ? rolledRows(statBlock, 'skills').find((r) => (r.isCustomSkill ? skillLabel(r.key) : r.label) === what)
+    : kind === 'save' ? rolledRows(statBlock, 'saves').find((r) => r.ability === ability) : undefined;
+  const terms = row ? proficiencyWorkings(statBlock, kind === 'save' ? 'saves' : 'skills', row).terms
+    : ability && (kind === 'check' || kind === 'initiative') ? [abilityTermOf(ability, abilityModifier(statBlock.abilities?.[ability] ?? 10))] : [];
+  return terms.some((t) => t.label === 'Set by hand') ? undefined : soundRollTerms(terms, expression) ?? undefined;
+}
+
+/** What a row's figure is made of, for the tooltip of a save or a skill ("DEX +2 | Proficiency +5"). */
+export function proficiencyWorkings(statBlock: NpcStatBlock, kind: ProficiencyKind, row: ProficiencyRow): RollWorkings {
+  const name = kind === 'saves' && row.ability ? `${abilityCode(row.ability)} save` : row.isCustomSkill ? skillLabel(row.key) : row.label;
+  const lead = { label: name, amount: row.bonus, kind: kind === 'saves' ? 'save' as const : 'skill' as const, key: row.key };
+  const head = { lead, title: name, total: formatModifier(row.bonus) };
+  const pb = getProficiencyBonus(statBlock);
+  const modifier = row.ability ? abilityModifier(statBlock.abilities?.[row.ability] ?? 10) : 0;
+  if (row.level === 'custom' || row.bonus !== row.derived) {
+    const untouched = row.ability ? abilityTermOf(row.ability, derivedBonus(modifier, pb, 'none')) : undefined;
+    return { ...head, terms: [{ label: 'Set by hand', amount: row.bonus }], notes: [], hints: [], worked: untouched };
+  }
+  const terms = row.ability ? [abilityTermOf(row.ability, modifier)] : [];
+  if (row.level !== 'none') {
+    terms.push({ label: row.level === 'expertise' ? 'Expertise' : 'Proficiency', amount: derivedBonus(0, pb, row.level), kind: row.level === 'expertise' ? 'expertise' : 'proficiency' });
+  }
+  return { ...head, terms, notes: [], hints: [] };
 }

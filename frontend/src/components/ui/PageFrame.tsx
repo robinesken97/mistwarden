@@ -1,0 +1,100 @@
+// Added for Mistwarden on 2026-12-25.
+// ============================================
+// PageFrame: the frame of a page outside the table, as the table's own (Robin 22.12. "Alles schwebt"):
+// a floating card top left (the way back, the page's name) and one top right (its buttons), under them
+// the board with its head. On a tablet or desktop the board scrolls inside; a phone has no board, the
+// content scrolls under the two cards. index.css gives the frame the whole screen ([data-page-frame]).
+// `floating` is the board alone, over a page that stays in view (the campaign's settings over the table).
+// ============================================
+
+import type { ReactNode } from 'react';
+import { ChevronLeft, type LucideIcon } from 'lucide-react';
+import { cn } from '@/utils/cn';
+import { TABLE_CARD } from '@/constants/layout';
+import { PanelHeader } from './PanelHeader';
+import { scrollFade, useScrollMore } from './ScrollCue';
+
+/** A button in one of the frame's two top cards: 44 px, its glyph 20. */
+export const FRAME_BUTTON = 'flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink aria-expanded:bg-fill aria-expanded:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
+
+const CARD = cn(TABLE_CARD, 'flex h-13 items-center px-0.75');
+
+export interface PageFrameProps {
+  /** The board's head: a symbol in a tile, the page's title and a line under it. */
+  icon: LucideIcon;
+  title: string;
+  subtitle?: ReactNode;
+  /** The top left card: the page's name, a mark before it and the way back. */
+  name?: ReactNode;
+  logo?: ReactNode;
+  back?: { label: string; onClick: () => void };
+  /** The top right card's buttons (FRAME_BUTTON). */
+  actions?: ReactNode;
+  /** A button at the right of the board's head (a page's Refresh). */
+  headActions?: ReactNode;
+  /** A tab band under the head (sheet-head/HeadTabs); the head then has no line of its own. */
+  tabs?: ReactNode;
+  /** Only the board, over a page that stays in view: no top cards, no canvas. The caller's box places it; its head is a panel's. */
+  floating?: boolean;
+  children: ReactNode;
+}
+
+/** The frame's two top cards: the way back and the page's name, and what stands at the right. `className` sets the row's width. */
+export function FrameTop({ name, logo, back, end, className }: Pick<PageFrameProps, 'name' | 'logo' | 'back'> & { end?: ReactNode; className?: string }) {
+  return (
+    <header className={cn('mx-auto flex w-[calc(100%_-_1rem)] shrink-0 items-start justify-between gap-2 pt-2 md:pb-2', className)}>
+      {/* Without a name (the play page on a phone) the card is its back button alone. */}
+      <div className={cn(CARD, name ? 'min-w-0 gap-2 pr-4 max-md:pr-2.75' : 'shrink-0')}>
+        {back && (
+          <button type="button" onClick={back.onClick} aria-label={`Back to ${back.label}`} title={`Back to ${back.label}.`} className={FRAME_BUTTON}>
+            <ChevronLeft className="size-5" aria-hidden="true" />
+          </button>
+        )}
+        {logo && <span className="ml-2.25 flex shrink-0">{logo}</span>}
+        {name && <span className={cn('mr-1 min-w-0 truncate text-base font-bold leading-5 text-ink md:ml-1', !logo && !back && 'ml-3')}>{name}</span>}
+      </div>
+      {end}
+    </header>
+  );
+}
+
+export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, floating, children }: PageFrameProps) {
+  // A phone scrolls the whole board, a wider screen only what stands under its head.
+  const board = useScrollMore<HTMLElement>(undefined, 'y');
+  const body = useScrollMore<HTMLDivElement>(undefined, 'y');
+  if (floating) {
+    return (
+      <section data-board="" aria-label={title} className={cn(TABLE_CARD, 'flex max-h-full min-h-0 flex-1 flex-col overflow-hidden text-ink')}>
+        {/* A phone's sheet shows the grip a dialog's does. */}
+        <span className="mx-auto mt-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />
+        <PanelHeader icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className="max-sm:pt-u8" />
+        {tabs}
+        <div ref={body.ref} data-board-body="" className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain px-4', scrollFade(body.more, { axis: 'y' }))}>
+          {children}
+        </div>
+      </section>
+    );
+  }
+  return (
+    <div data-page-frame="" className="flex min-h-0 flex-1 flex-col bg-canvas">
+      <FrameTop name={name} logo={logo} back={back} className="max-w-[65rem]" end={actions && <div className={cn(CARD, 'gap-1')}>{actions}</div>} />
+      <main
+        id="main-content"
+        ref={board.ref}
+        data-page-scroll=""
+        className={cn(
+          TABLE_CARD,
+          'mx-auto mb-2 flex min-h-0 w-[calc(100%_-_1rem)] max-w-[65rem] flex-1 flex-col md:overflow-hidden',
+          'max-md:mb-0 max-md:w-full max-md:overflow-y-auto max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:pt-7 max-md:shadow-none',
+          scrollFade(board.more, { axis: 'y' }),
+        )}
+      >
+        <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className={cn('max-md:mx-4 max-md:px-0 max-md:pt-2', !!tabs && 'max-md:border-b max-md:border-hairline')} />
+        {tabs}
+        <div ref={body.ref} data-page-scroll="" className={cn('px-4 md:min-h-0 md:flex-1 md:overflow-y-auto', scrollFade(body.more, { axis: 'y' }))}>
+          {children}
+        </div>
+      </main>
+    </div>
+  );
+}

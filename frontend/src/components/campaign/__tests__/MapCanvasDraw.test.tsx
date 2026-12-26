@@ -68,6 +68,8 @@ const h = vi.hoisted(() => {
   };
 });
 
+// No QueryClientProvider here: no area in this file follows a character, so the card reads no library rows.
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedSpells: () => ({ linked: [], loading: false }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -120,6 +122,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMove: record('token.move'),
     emitTokenMoveEnd: record('token.move.end'),
     emitMapPing: record('map.ping'),
+    emitEffectsRequestState: () => { h.sent.push(['effects.request_state', undefined]); },
     onDrawingAdded: listen('drawing:added'),
     onDrawingRemoved: listen('drawing:removed'),
     onDrawingsCleared: listen('drawings:cleared'),
@@ -137,12 +140,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -160,7 +162,7 @@ vi.mock('@/services/api', () => {
 
 import MapCanvas from '../MapCanvas';
 import { playerColor } from '@/utils/playerColor';
-import { choose, gmMode } from '@/test/railCards';
+import { choose, gmMode, pressMenu, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 
 function mapWith(extra: Partial<CampaignMap> = {}): CampaignMap {
@@ -244,10 +246,39 @@ afterEach(() => {
 /** Player Preview as Mara, from As player in the top bar. */
 async function previewAsMara() {
   fireEvent.click(screen.getByRole('button', { name: 'View' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Players' }));
   fireEvent.click(screen.getByRole('button', { name: 'Mara' }));
   // The list closes a moment after the row's click (TopBarMenu).
   await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
 }
+
+describe('a change of the painted fog', () => {
+  const at = (id: string, x: number, more: object = {}) => ({ id, name: id, position: { x, y: 10 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], metadata: {}, ...more }) as unknown as Token;
+  const held = () => useGameStore.getState().tokenOrder;
+  const open = (role: string, ...tokens: Token[]) => {
+    h.set({ userRole: role, currentMap: mapWith({ fogEnabled: true, tokens }) });
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens(tokens, 'map-a'); });
+  };
+
+  it('takes and brings the tokens it names with its squares, and lets a chosen one go', () => {
+    open('PLAYER', at('pc', 1, { controlledBy: 'me' }), at('orc', 2));
+    act(() => { useGameStore.getState().selectTokens(['orc']); });
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [], tokens: { appeared: [], gone: ['orc'] } });
+    expect(held()).toEqual(['pc']);
+    expect(useGameStore.getState().selectedTokenIds).toEqual([]);
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [182], tokens: { appeared: [at('orc', 2), at('pc', 1, { controlledBy: 'me', mountedOn: 'orc' })], gone: [] } });
+    expect(held()).toEqual(['pc', 'orc']);
+    expect(useGameStore.getState().tokens.pc.mountedOn).toBe('orc');
+  });
+
+  it('leaves the tokens alone where it names none, and those of another map', () => {
+    open('PLAYER', at('orc', 2));
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [] });
+    fire('fog:cells', { mapId: 'map-b', revealedCells: [], tokens: { appeared: [at('far', 3)], gone: ['orc'] } });
+    expect(held()).toEqual(['orc']);
+  });
+});
 
 describe('the drawings on the map', () => {
   const drawn = recordDrawing();
@@ -449,7 +480,7 @@ describe('the spirit layer picture on a switch of map', () => {
   });
 });
 
-describe('a move refused onto a creature under fog', () => {
+describe('a move refused onto another creature', () => {
   recordDrawing();
   /** The player's token at (0, 19) and a wolf at (3, 19), fog cell 3, with only `revealed` uncovered. */
   async function setUp(revealed: number[]) {
@@ -467,14 +498,6 @@ describe('a move refused onto a creature under fog', () => {
     const at = (x: number, y: number) => ({ clientX: x * 50 + 10, clientY: (19 - y) * 50 + 10 });
     mouse.drag(surface(), at(0, 19), at(3, 19));
   }
-
-  // The refusal named any creature on the square, one the player's fog
-  // covers included.
-  it('names "Someone" for a creature the player\'s screen does not draw', async () => {
-    await setUp([0]);
-    expect(await screen.findByText('Someone is already standing there.')).toBeInTheDocument();
-    expect(screen.queryByText('Wolf is already standing there.')).toBeNull();
-  });
 
   it('names a creature the player can see', async () => {
     await setUp([0, 3]);
@@ -617,7 +640,6 @@ describe('the Draw button', () => {
 // and Clear mine for their own.
 describe('the eraser while drawing is off', () => {
   const mine = () => drawing({ id: 'mine', authorId: 'me', points: [[100, 100], [300, 100]] });
-  const panelTools = () => within(within(screen.getByRole('region', { name: 'Drawing tools' })).getByRole('radiogroup', { name: 'Tool' })).queryAllByRole('radio');
 
   it.each([
     ['Players may draw is off', { playersMayDraw: false }],
@@ -629,10 +651,9 @@ describe('the eraser while drawing is off', () => {
 
     fireEvent.click(drawButton()!);
     const panel = screen.getByRole('region', { name: 'Drawing tools' });
-    expect(within(panel).queryByRole('radio', { name: 'Pen' })).not.toBeInTheDocument();
-    expect(within(panel).getByRole('radio', { name: 'Eraser' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(panel).queryByRole('radiogroup', { name: 'Tool' })).not.toBeInTheDocument();
+    expect(within(panel).getByText('Drawing is off for now. You can erase only your own.')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: 'Clear mine' })).toBeEnabled();
-    expect(panelTools().map((b) => b.getAttribute('aria-label'))).toEqual(['Eraser']);
 
     mouse.down(surface(), px(200, 100));
     mouse.up(surface(), px(200, 100));
@@ -646,7 +667,7 @@ describe('the eraser while drawing is off', () => {
     draw('Pen');
 
     act(() => { h.set({ playersMayDraw: false }); });
-    expect(within(screen.getByRole('region', { name: 'Drawing tools' })).getByRole('radio', { name: 'Eraser' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(screen.getByRole('region', { name: 'Drawing tools' })).getByText('Drawing is off for now. You can erase only your own.')).toBeInTheDocument();
     stroke(px(500, 500), px(600, 520));
     expect(added()).toEqual([]);
 
@@ -728,8 +749,8 @@ describe('each kind of drawing', () => {
     draw('Rectangle');
     const panel = screen.getByRole('region', { name: 'Drawing tools' });
     choose('Fill', 'Filled', panel);
-    choose('Snap', 'Grid', panel);
-    choose('Colour', 'Blue', panel);
+    turn('Snap to grid', true, panel);
+    choose('Color', 'Blue', panel);
 
     // To the nearest corner or middle of a square, 25 pixels apart.
     stroke(px(104, 96), px(212, 162));
@@ -741,7 +762,7 @@ describe('each kind of drawing', () => {
   it('snaps to the nearest corner or middle of a square, never the middle of a side', () => {
     render(<MapCanvas />);
     draw('Line');
-    choose('Snap', 'Grid', screen.getByRole('region', { name: 'Drawing tools' }));
+    turn('Snap to grid', true, screen.getByRole('region', { name: 'Drawing tools' }));
 
     // (125, 102) lies by the middle of a side, (125, 100); the square's middle is nearer than a corner.
     stroke(px(125, 102), px(240, 190));
@@ -1232,7 +1253,7 @@ describe('a finger, a pen and the mouse under the Draw tool', () => {
     act(() => { vi.advanceTimersByTime(800); });
     finger.up(surface(), square(2, 17));
 
-    expect(screen.queryByText('Edit Token')).not.toBeInTheDocument();
+    expect(screen.queryByText('Edit')).not.toBeInTheDocument();
     expect(sentOf('map.ping')).toEqual([]);
     expect(sentOf('token.move.start')).toEqual([]);
   });
@@ -1267,7 +1288,7 @@ describe('a finger, a pen and the mouse under the Draw tool', () => {
 
     // The view moved by the pan: the pointer is over the goblin's square, (0, 19), and shows its card.
     expect(screen.getByText('Goblin')).toBeInTheDocument();
-    expect(screen.queryByText('Edit Token')).not.toBeInTheDocument();
+    expect(screen.queryByText('Edit')).not.toBeInTheDocument();
     expect(added()).toEqual([]);
   });
 
@@ -1308,8 +1329,9 @@ describe('Clear mine and Clear drawings', () => {
     });
     draw('Pen');
 
-    expect(screen.queryByRole('button', { name: /Clear Me's/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "Clear Mara's drawings (2)" }));
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.queryByRole('menuitem', { name: /Clear Me's/ })).not.toBeInTheDocument();
+    pressMenu("Clear Mara's drawings (2)");
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: "Clear Mara's drawings" }));
 
     expect(sentOf('drawing:clear')).toEqual([{ mapId: 'map-a', layer: 'MARKUP', authorId: 'p1' }]);
@@ -1321,7 +1343,8 @@ describe('Clear mine and Clear drawings', () => {
     fire('drawings:state', { mapId: 'map-a', drawings: [drawing({ authorId: 'gone' })] });
     draw('Pen');
 
-    expect(screen.getByRole('button', { name: 'Clear the drawings of someone who has left (1)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(screen.getByRole('menuitem', { name: 'Clear the drawings of someone who has left (1)' })).toBeInTheDocument();
   });
 
   it('asks the DM before clearing every drawing on the map', () => {

@@ -40,7 +40,7 @@ const OWNED: Owned[] = [
   { name: 'Torch', group: 'Adventuring gear', facts: { kind: '' }, cost: 1, quantity: 10 },
 ];
 const byName = new Map(OWNED.map((o) => [o.name, o] as const));
-const symbol = (o: Owned) => itemSymbol(o.facts.kind || 'gear', null);
+const symbol = (o: Owned) => itemSymbol(o.facts.kind || 'gear');
 
 /** What the slots hold, by item name; `both` is a versatile weapon held in two hands. */
 export interface Worn { armor: string; main: string; both?: boolean; off: string; attuned: string[]; other: string[] }
@@ -91,7 +91,7 @@ function Slot({ slot, value, options, onPick, note, warning, alike, state, cost 
               </span>
             ) : <span aria-hidden="true" className="size-10 shrink-0 rounded-full border-2 border-dashed border-ink/20" />}
             <span className="library-picker-text min-w-0 flex-1">
-              <span className={cn('row-title block text-base font-bold', item ? 'text-ink' : 'text-ink-muted')}>{item?.name ?? 'Nothing'}</span>
+              <span className={cn('row-title block text-base', item ? 'text-ink' : 'text-ink-muted')}>{item?.name ?? 'Nothing'}</span>
               <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
             </span>
           </span>
@@ -178,7 +178,7 @@ export function EquipmentSlots({ initial, combat, unproficient = [] }: { initial
 /** The quantity's chevron ink on the rows' right line, as a filter row's last select (index.css .library-filters): the 64 px select reaches 12 px past it, so its slot is 52, and 40 where the number has one or two figures (its left stays empty: line 2 gets the room at 360 px); 64 while it is typed. Its 44 px stand 2 px over the ring's 40 above and below, so it never sets the row's height. */
 const EDGE_SELECT = '-my-0.5 flex justify-end has-[[role=combobox]]:mr-[calc(-.5rem_-_var(--chevron-ink-in))]';
 
-/** The inventory (InventoryList's groups and meta lines, itemMeta) with one item's value as the last part, the quantity as the one column, and a check on what is in use. */
+/** The inventory (the Inventory tab's groups and meta lines, itemMeta) with one item's value as the last part, the quantity as the one column, and a check on what is in use. */
 export function Inventory({ worn }: { worn: Worn }) {
   const [count, setCount] = useState<Record<string, number>>({});
   const used = new Set([worn.armor, worn.main, worn.off, ...worn.attuned.filter((name) => !byName.get(name)?.hands), ...worn.other]);

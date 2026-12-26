@@ -5,25 +5,38 @@
  * The server never spends a slot, sorcery points or Overchannel for a `casting` request: the sheet's cast path does
  * (useSheetActions cast). So the request goes first and the sheet spends only on an ok answer: a cast the server
  * refuses (the caster in a form, surprised, a target not there, a refused option) costs nothing. The server rolls the
- * damage with the request, so the sheet's cast is sent without `damage` (else it would roll and log it twice).
+ * damage with the request, so the sheet's cast is sent without `damage` (else it would roll and log it twice). The effect
+ * on the caster (utils/castEffect.ts) stays the sheet's: the server puts effects on targets alone. A `heal` request rolls
+ * the healing too: the sheet's is marked `onServer` and not rolled, but what the caster regains by it (Blessed Healer)
+ * stays the sheet's. A `cast` request is only told (Blur): the sheet's cast goes on whole, its damage too.
  * A spell of several attacks (rays) sends the later ones with the first one's group: spent once for the group.
  *
  * Not atomic: a sheet that refuses the spend after the server took the request (its last slot spent meanwhile in
- * another tab) leaves the event standing with nothing spent; the sheet says why, the GM decides.
+ * another tab) leaves the event standing with nothing spent (`unspent`); the sheet says why, the GM decides.
  *
- * Nothing calls it yet: no screen picks targets on the live table (the round-13 screens are mocks).
+ * A hit that waits for its damage (`awaitsDamage`) spends the same way: `damageWithAdditions` sends what is added to it
+ * first, and the sheet spends its slots and uses only on an ok answer.
+ *
+ * Called by components/sheet/target/request.ts sendPress.
  */
 
 import type { CombatRequestAck } from '@/services/socket';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
-import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
+import type { CombatDamageAddition, CombatDamageAnswer, CombatEventSent, CombatRequest } from '@/utils/rules/effects/combatEvent';
 import { attackDamageMode } from '@/utils/rules/attackAutomation';
+import type { DoneAck } from '@/types';
+import type { RiderSpend } from '@/utils/sheetMechanics';
 
-export type CastWithTargetsResult = { ok: true; eventIds: string[] } | { ok: false; error: string };
+export type CastWithTargetsResult =
+  | { ok: true; eventIds: string[]; /** What the server says against it, though it went on. */ warning?: string; /** The first refusal of a later request. */ refused?: string; /** The sheet did not take the spend. */ unspent?: true }
+  | Extract<CombatRequestAck, { ok: false }>;
+
+/** The server's refusal of a later ray of a cast that was countered meanwhile (backend services/combatEvents.ts): so are the rest. */
+export const CAST_OVER = 'That cast is over';
 
 /**
  * Send `requests` (the first decides), then spend through `cast` on an ok answer. A later request refused does not
- * undo the first: its refusal is said as any is (requestCombat), the events sent so far stand.
+ * undo the first: the events sent so far stand, the rest is sent all the same, unless the cast is over.
  */
 export async function castWithTargets(
   send: (request: CombatRequest) => Promise<CombatRequestAck>,
@@ -35,13 +48,55 @@ export async function castWithTargets(
   if (!first) return { ok: false, error: 'Pick a target first' };
   const answer = await send(first);
   if (!answer.ok) return answer;
-  await cast({ ...spell, damage: undefined });
+  // The server has taken the material with the request.
+  const { material: _material, ...told } = spell;
+  const named = { ...told, castEventId: answer.eventId };
+  const taken = await cast(first.kind === 'cast' ? named : { ...named, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }) });
   const eventIds = [answer.eventId];
+  let refused: string | undefined;
   for (const request of rest) {
     const more = await send(request.kind === 'attack' && answer.groupId ? { ...request, groupId: answer.groupId } : request);
     if (more.ok) eventIds.push(more.eventId);
+    else refused ??= more.error;
+    if (!more.ok && more.error === CAST_OVER) break;
   }
-  return { ok: true, eventIds };
+  return { ok: true, eventIds, ...(answer.warning && { warning: answer.warning }), ...(refused && { refused }), ...(taken === false && { unspent: true as const }) };
+}
+
+/** What is added to a waiting hit's damage: as riderDamage works it out (a leading `+` is fine), and what it costs. */
+export interface HitAddition extends CombatDamageAddition {
+  /** Once per turn (Sneak Attack): it counts in the turn of the hit, not the one now. */
+  once?: boolean;
+  /** The slot level it takes. */
+  spend?: number;
+}
+
+/** The uses the sheet records for `additions` to this hit. The same answer gives the same ids, so a second save after one that failed spends once. */
+export const additionSpends = (event: Pick<CombatEventSent, 'id' | 'damageQuestion'>, additions: readonly HitAddition[]): RiderSpend[] =>
+  additions.flatMap(({ name, once, spend }, i) => {
+    const turn = event.damageQuestion?.turnId;
+    // An id holds 64 characters (the backend's fifthEdition.schema.ts riderUses).
+    return once || spend !== undefined ? [{ id: `${event.id}:${i}:${name}`.slice(0, 64), name, ...(once && turn && { turn }), ...(spend !== undefined && { spend }) }] : [];
+  });
+
+/**
+ * Answer a waiting hit with what is added to its damage, then record what that costs through the sheet (sheetLive.ts
+ * recordRiders) on an ok answer only: one refused (rolled already, the target gone) costs nothing. `spent` is false where
+ * the sheet did not take it (it says why): the damage stands, `additionSpends` again is the second try.
+ */
+export async function damageWithAdditions(
+  send: (answer: CombatDamageAnswer) => Promise<DoneAck>,
+  recordRiders: (uses: readonly RiderSpend[]) => Promise<boolean>,
+  event: Pick<CombatEventSent, 'id' | 'damageQuestion'>,
+  additions: readonly HitAddition[],
+): Promise<{ ok: true; spent: boolean } | { ok: false; error: string }> {
+  const answer = await send({
+    eventId: event.id,
+    additions: additions.map(({ name, expression, type, versus }) => ({ name, expression: expression.trim().replace(/^\+\s*/, ''), type, ...(versus && { versus }) })),
+  });
+  if (!answer.ok) return { ok: false, error: answer.error };
+  const uses = additionSpends(event, additions);
+  return { ok: true, spent: uses.length === 0 || await recordRiders(uses) };
 }
 
 /**

@@ -2,14 +2,19 @@
 // Formatting Utilities
 // ============================================
 
-export function formatDate(date: string | Date): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-  return d.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * The one way the app writes a day: "6 Sep", with the year when it is not this one, or always (`withYear`). Its own month names, not the
+ * browser's: the interface is English, and en-GB writes "Sept".
+ */
+export function dayText(date: string | number | Date, now: Date = new Date(), withYear = false): string {
+  const d = new Date(date);
+  const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return withYear || d.getFullYear() !== now.getFullYear() ? `${day} ${d.getFullYear()}` : day;
 }
+
+export const formatDate = (date: string | Date): string => dayText(date);
 
 export function formatDateTime(date: string | Date): string {
   const d = typeof date === 'string' ? new Date(date) : date;
@@ -50,10 +55,11 @@ export function formatRelativeTime(date: string | Date, options: RelativeTimeOpt
 
 /**
  * How a length of time is written:
- * - `largest`: its largest whole unit, "45s", "5m", "3h", "2d".
+ * - `largest`: its largest whole unit, "45s", "5m", "3h", "1 day", "2 days".
  * - `hoursMinutes`: to the nearest minute, "3h 30m", "3h" on the hour, "45m", or "<1m" under half a minute.
+ * - `words`: the same, spaced: "3 h 30 min", "3 h", "45 min", "<1 min".
  */
-export type DurationStyle = 'largest' | 'hoursMinutes';
+export type DurationStyle = 'largest' | 'hoursMinutes' | 'words';
 
 export function formatDuration(ms: number, style: DurationStyle): string {
   if (style === 'largest') {
@@ -63,13 +69,15 @@ export function formatDuration(ms: number, style: DurationStyle): string {
     if (minutes < 60) return `${minutes}m`;
     const hours = Math.floor(minutes / 60);
     if (hours < 24) return `${hours}h`;
-    return `${Math.floor(hours / 24)}d`;
+    const days = Math.floor(hours / 24);
+    return days === 1 ? '1 day' : `${days} days`;
   }
+  const [h, m] = style === 'words' ? [' h', ' min'] : ['h', 'm'];
   const minutes = Math.round(ms / 60000);
-  if (minutes < 1) return '<1m';
+  if (minutes < 1) return `<1${m}`;
   const hours = Math.floor(minutes / 60);
-  if (hours === 0) return `${minutes}m`;
-  return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
+  if (hours === 0) return `${minutes}${m}`;
+  return minutes % 60 === 0 ? `${hours}${h}` : `${hours}${h} ${minutes % 60}${m}`;
 }
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;
@@ -99,3 +107,9 @@ export function formatFileSize(bytes: number, options: FileSizeOptions = {}): st
     unit === 'B' ? (options.byteDecimals ?? 0) : unit === 'KB' ? (options.kbDecimals ?? options.decimals ?? 1) : (options.decimals ?? 1);
   return `${(bytes / 1024 ** i).toFixed(decimals)} ${unit}`;
 }
+
+/** Words of the server's as a sentence: with a period where they end without one. */
+export const asSentence = (words: string): string => (/[.!?]$/.test(words.trim()) ? words.trim() : `${words.trim()}.`);
+
+/** A whole number as the app writes it: ungrouped up to four digits, a point between thousands from five, whatever the locale. */
+export const formatCount = (n: number): string => (Math.abs(n) < 10_000 ? String(n) : n.toLocaleString('de-DE'));

@@ -3,14 +3,19 @@ import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
-import type { CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import { diceOfToken } from '@/utils/diceWord';
+import type { AskedThrow, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
 import type {
-  Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
+  CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
-import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
+import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
+import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
+import type { CombatAreaMoment, CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
-import type { FormView } from '@/utils/rules/transform';
+import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
+import type { FormView, TransformRule } from '@/utils/rules/transform';
 import type { FifthEditionForm } from '@/types/game-systems/fifthEdition';
 import type { AreaMoveAck, AreaMoveRequest, DifficultCellsUpdatedEvent, ForcedMoveAck, ForcedMoveRequest, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
@@ -21,11 +26,12 @@ import type {
   TokenMoveRefusedEvent,
   TokenMovedEvent,
   DiceRollEvent,
+  TypedRoll,
   DiceRolledEvent,
   DiceRolledSecretEvent,
   ChatMessageEvent,
   ChatMessageAck,
-  DiceRollAck,
+  AmmoOffer, DiceRollAck,
   GrantDieAck,
   DoneAck,
   ChatMessageBroadcast,
@@ -82,15 +88,22 @@ import type {
 import type {
   AreaAddEvent, AreaAddAck, AreaRemoveEvent, AreaClearEvent, AreasRequestEvent,
   AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
-  TriggerFiredEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
+  TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
+  TrapNoticeAck, TrapNoticedEvent, TrapStateEvent, TrapStateAck, TrapDisarmEvent, TrapDisarmAck, TrapSenseAck,
 } from '@/types/areas';
+import type { DoorKnockAck, DoorKnockEvent, DoorNoticeAck, DoorNoticedEvent } from '@/types/walls';
+import type {
+  CharacterDiedEvent, CheckAnswer, CheckAnswerAck, CheckPrompt, CheckRequest, CheckRequestAck, CheckState, CurseNoticeEvent, CurseRevealedEvent, EventPromptCard,
+  IdentifyAskedEvent, LairNotice, LairUseAck, LegendaryNotice, UndeadTurnCard, UndeadTurned,
+} from '@/types/tableCards';
 
 export { TURN_CARDS_OPEN };
 /** What Next and Next round answer. */
 export type TurnPassAnswer = { ok: true; advanced?: boolean } | { ok: false; error: string };
 
 /** `combat.request`'s answer: the event's id, and its group (a cast's later rays send it back as `groupId`). */
-export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null } | { ok: false; error: string };
+/** `warning`: what the rules say against it where the server went on all the same (the action used, a spell not prepared). */
+export type CombatRequestAck = { ok: true; eventId: string; groupId: string | null; warning?: string; /** A Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */ ki?: boolean; /** Answered from memory: the first request of this `requestId` counted, nothing was done now. */ repeated?: true; /** Suggest mode: the piece the attack's weapon fires, not taken. */ ammo?: AmmoOffer } | { ok: false; error: string; /** Sent again with `anyway: true`, the cast goes on (a missing material component). */ anyway?: true; /** Not the server's answer (askFor): sent again with its `requestId`, it counts once. */ local?: true; /** With `local`: it never left (no connection). */ unsent?: true };
 
 /**
  * A character's form (backend services/transform.ts, validators/transform.ts): taken by a feature use (Wild Shape) or a
@@ -103,7 +116,13 @@ export interface FormStartRequest {
   creatureId: string;
   source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
 }
+/** One creature a cast took hold of, whose new form is still to be chosen (`awaitsForm` of its event; backend services/castForms.ts). */
+export interface WaitingCast { eventId: string; tokenId: string }
 export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } | { ok: false; error: string };
+/** A creature the character's feature allows as a form, as `character.form.options` lists it (backend services/transform.ts formOptions). */
+export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null; picture?: string }
+/** `limit`: what the list was chosen by, for the line above it; without `maxCr` for a cast at a creature this viewer does not read whole. */
+export type FormOptionsAck = { ok: true; options: FormOption[]; limit: Pick<TransformRule, 'types' | 'noSpeeds'> & Partial<Pick<TransformRule, 'maxCr'>> } | { ok: false; error: string };
 /**
  * The form's page (backend services/transform.ts viewForm FormPage), for whoever reads the sheet whole; `form` without
  * the copy of its creature, which `view` reads. Without a form
@@ -111,7 +130,7 @@ export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } 
  * (`attacks`), `keepsProficiencies` and the Armor Class with the effects on the character; it is null too where the
  * form's creature is gone from the library and the form kept no copy of it. `remainingRounds`: the rounds left on the
  * row that times it (null: no clock). `picture`: the creature's picture where the server serves it to this viewer.
- * `canRevert`: the viewer may end the form (the owner, the GM).
+ * `canRevert`: the viewer may end the form (a feature's: the owner, the GM; a spell's: the GM, whoever runs its caster).
  */
 export type FormViewAck = {
   ok: true; form: FifthEditionForm | null; view: FormView | null; remainingRounds: number | null; picture: string | null; canRevert: boolean;
@@ -121,11 +140,19 @@ export type FormViewAck = {
 export interface CreatureUpdateRequest {
   mapId: string;
   tokenId: string;
-  recharge?: { key: string; ready: boolean };
-  legendary?: { spend: string } | { used: number };
+  recharge?: { key: string; ready: boolean; rolled?: number };
+  legendary?: { spend: string } | { used: number } | { step: 1 | -1 };
   legendaryMax?: number | null;
-  resistance?: { spend: true } | { used: number };
+  resistance?: { spend: true } | { used: number } | { step: 1 | -1 };
+  daily?: { key: string } & ({ used: number } | { step: 1 | -1 });
+  /** Its spell slots of a level, and the uses of a spell of "x/day" (`key`: the spell's name). */
+  slot?: { level: number } & ({ used: number } | { step: 1 | -1 });
+  spell?: { key: string } & ({ used: number } | { step: 1 | -1 });
   clearDamage?: true;
+  /** A form its Shapechanger trait names; null for its true one. */
+  form?: string | null;
+  /** Its concentration, sent alone: begun or ended by hand (with all it holds up), or the oldest save it owes rolled by the server or taken off. */
+  concentration?: { start: { spell: string; librarySpellId?: string } } | { end: true } | { save: 'roll' | 'dismiss'; offer?: true };
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };
 
@@ -172,6 +199,15 @@ type EventCallback<T = unknown> = (data: T) => void;
 const CHAT_ANSWER_TIMEOUT_MS = 10_000;
 /** How long a roll, or a clear of the dice history, waits for its answer. */
 const ROLL_ANSWER_TIMEOUT_MS = 10_000;
+
+/** What the item.* events answer (backend services/itemUse.ts); `local` is no server's answer, so whether it was done is unknown. */
+export type ItemAck<T> = ({ ok: true; warning?: string } & T) | { ok: false; error: string; local?: true };
+export type AmmoSpentAck = ItemAck<{ spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number; /** The offer's piece was taken before. */ repeated?: true }>;
+export type AmmoRecoveredAck = ItemAck<{ recovered: AmmoRecovered[] }>;
+/** `done` false: it did nothing, as `warning` says. */
+export type GearUsedAck = ItemAck<{ done: boolean; spent: boolean; left: number; /** Answered from memory: the earlier use counted. */ repeated?: true }>;
+export type ItemCastAck = ItemAck<ItemCast & { spent: boolean; left: number | null; lastChargeD20: boolean }>;
+export type ScrollReadAck = ItemAck<ScrollReading & { spell: string; level: number; usedUp: boolean; check?: { total: number; dc: number } }>;
 /** How long a drawing, an erase or a clear waits for its answer. */
 const DRAWING_ANSWER_TIMEOUT_MS = 10_000;
 
@@ -228,6 +264,8 @@ class SocketClient {
   private refusedBeforeJoin = false;
   /** The current socket has joined the campaign. */
   private joined = false;
+  /** The connection that joined: socket.io reconnects on its own under a new id, and is not at the table until it has joined again. */
+  private joinedAs: string | undefined;
   private reconnectDelay = 1000; // Start with 1 second
   private isConnecting = false;
   private campaignId: string | null = null;
@@ -370,6 +408,7 @@ class SocketClient {
         this.signInChecks = 0;
         this.refusedRetries = 0;
         this.joined = true;
+        this.joinedAs = this.socket?.id;
         resolve();
       });
 
@@ -550,6 +589,11 @@ class SocketClient {
     return this.socket?.connected ?? false;
   }
 
+  /** Whether the connection stands and has joined its campaign: what is sent now is taken as this member's. With `campaignId`, whether that campaign is the one. */
+  isAtTable(campaignId?: string): boolean {
+    return (campaignId === undefined || campaignId === this.campaignId) && this.isConnected() && !!this.joinedAs && this.socket?.id === this.joinedAs;
+  }
+
   /** Whether the current socket has joined its campaign at least once. */
   hasJoined(): boolean {
     return this.joined;
@@ -604,7 +648,15 @@ class SocketClient {
    * ROLL_ANSWER_TIMEOUT_MS, it counts as not made.
    */
   rollDice(data: DiceRollEvent): Promise<DiceRollAck> {
-    return this.askFor<DiceRollAck>('dice.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
+    return this.offering(this.askFor<DiceRollAck>('dice.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again."));
+  }
+
+  /** An attack's answer offers the piece its weapon fires, told as `ammo.offer` (hooks/useAmmoOffers.ts). */
+  private offering<T extends { ok: boolean; ammo?: AmmoOffer; repeated?: true }>(asked: Promise<T>): Promise<T> {
+    return asked.then((answer) => {
+      if (answer.ammo && !answer.repeated) for (const callback of this.listeners.get('ammo.offer') ?? []) (callback as (offer: AmmoOffer) => void)(answer.ammo);
+      return answer;
+    });
   }
 
   onDiceRolled(callback: EventCallback<DiceRolledEvent>) {
@@ -624,6 +676,48 @@ class SocketClient {
     return this.askFor<GrantDieAck>('character.die.grant', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  // The item events (item.*): the row is named too, so a list that moved meanwhile is refused.
+  spendAmmo(data: { characterId: string; weaponIndex?: number; attack?: string; weaponName?: string; ammoIndex?: number; spend?: boolean; offerId?: string }): Promise<AmmoSpentAck> {
+    return this.askFor<AmmoSpentAck>('item.ammo.spend', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  recoverAmmo(characterId: string): Promise<AmmoRecoveredAck> {
+    return this.askFor<AmmoRecoveredAck>('item.ammo.recover', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Use a healer's kit or an antitoxin on the character or the creature of `targetTokenId`, or coat `weapon` with basic poison: the server counts the use. */
+  applyItem(data: { characterId: string; itemIndex: number; itemName: string; targetTokenId?: string; weapon?: string; /** Basic poison as the bonus action (Fast Hands). */ slot?: 'action' | 'bonus'; spend?: boolean; /** The same again after no answer came: nothing is counted twice. */ requestId?: string }): Promise<GearUsedAck> {
+    return this.askFor<GearUsedAck>('item.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the inventory before you try again.');
+  }
+
+  /** The character's owner asks the DM what an item is; the answer is the same whatever it is. */
+  askAboutItem(data: { characterId: string; inventoryIndex: number; name: string }): Promise<DoneAck> {
+    return this.askFor<DoneAck>('item.identify.ask', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Use a feature that heals (types/featureHeal.ts); a player may be asked back (`ask`) and send it again with `anyway` and a new `requestId`. */
+  healByFeature(data: FeatureHealRequest): Promise<FeatureHealAck> {
+    return this.askFor<FeatureHealAck>('feature.heal', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Use a feature that works by a percentile roll (Divine Intervention): the server rolls and spends the use. */
+  chanceByFeature(data: FeatureChanceRequest): Promise<FeatureChanceAck> {
+    return this.askFor<FeatureChanceAck>('feature.chance', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Turn Undead, or a paladin's Turn the Unholy (`feature`). Answered the same whatever stands there; `repeated`: a double press, nothing was done. */
+  turnUndead(data: { mapId: string; tokenId: string; feature?: 'Turn Undead' | 'Turn the Unholy' }): Promise<{ ok: true; repeated?: true; warning?: string } | { ok: false; error: string }> {
+    return this.askFor<{ ok: true; repeated?: true; warning?: string }>('undead.turn', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; charges?: number; spend?: boolean }): Promise<ItemCastAck> {
+    return this.askFor<ItemCastAck>('item.charges.cast', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  readScroll(data: { characterId: string; itemIndex: number; itemName: string; mode?: 'advantage' | 'disadvantage'; onClassList?: boolean; typed?: TypedRoll; byHand?: boolean; look?: boolean; roll?: { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean } }): Promise<ScrollReadAck> {
+    return this.askFor<ScrollReadAck>('item.scroll.read', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Clear the dice history for everyone (the GM's), and wait for the answer. */
   clearDiceHistory(): Promise<DoneAck> {
     return this.askFor<DoneAck>('dice.clearHistory', undefined, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
@@ -634,10 +728,10 @@ class SocketClient {
    * answer, or with a refusal saying `noAnswer` when none comes in time, or
    * at once with no connection.
    */
-  private askFor<T extends { ok: boolean }>(event: string, data: unknown, timeoutMs: number, noAnswer: string): Promise<T | { ok: false; error: string; local?: true }> {
+  private askFor<T extends { ok: boolean }>(event: string, data: unknown, timeoutMs: number, noAnswer: string): Promise<T | { ok: false; error: string; local?: true; unsent?: true }> {
     const socket = this.socket;
     // `local`: this refusal is not the server's (no connection, no answer), so a caller may offer a retry.
-    if (!socket?.connected) return Promise.resolve({ ok: false, error: 'Not connected to server', local: true });
+    if (!socket?.connected) return Promise.resolve({ ok: false, error: 'Not connected to server', local: true, unsent: true });
     return new Promise((resolve) => {
       const answered = (err: Error | null, answer?: T) => resolve(err || !answer ? { ok: false, error: noAnswer, local: true } : answer);
       if (data === undefined) socket.timeout(timeoutMs).emit(event, answered);
@@ -648,11 +742,11 @@ class SocketClient {
   /**
    * askFor, for a request that was fire-and-forget: a refusal still reaches the
    * `error` listeners (TableRefusals' message), as the server's `error` event did
-   * before the request waited for its answer.
+   * before the request waited for its answer. `quiet`: the caller says it where it was asked.
    */
-  private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown): Promise<T | { ok: false; error: string }> {
+  private askAndSayRefusal<T extends { ok: boolean }>(event: string, data: unknown, quiet = false): Promise<T | { ok: false; error: string }> {
     return this.askFor<T>(event, data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.').then((answer) => {
-      if (!answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
+      if (!quiet && !answer.ok && 'error' in answer) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: answer.error as string });
       return answer;
     });
   }
@@ -712,6 +806,11 @@ class SocketClient {
   // Gallery (Mistwarden, 2026-11-27): the list changed, or a picture was shown to this user.
   onGalleryChanged(callback: EventCallback<{ campaignId: string }>) {
     this.addListener('gallery.changed', callback);
+  }
+
+  /** The GM, and each member whose own list changed: read the campaign's documents again. */
+  onDocumentsChanged(callback: EventCallback<{ campaignId: string }>) {
+    this.addListener('documents.changed', callback);
   }
 
   onGalleryShown(callback: EventCallback<{ campaignId: string; picture: GalleryPicture }>) {
@@ -847,6 +946,11 @@ class SocketClient {
     this.socket?.emit('character.hp.update', data);
   }
 
+  /** The same change with the server's answer, for a caller that says it or spends for it: `regained`, what a healing gave (an older server says none); a refusal's reason comes on the `error` event too. `local`: no answer came, so the change may have been made. */
+  changeCharacterHp(data: CharacterHpUpdateEvent): Promise<{ ok: true; regained?: number } | { ok: false; error: string; local?: true }> {
+    return this.askFor<{ ok: true; regained?: number }>('character.hp.update', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
+  }
+
   /** The character takes these temporary hit points in place of any it has. */
   emitCharacterTemporaryHp(data: CharacterTemporaryHpEvent) {
     this.socket?.emit('character.hp.temporary', data);
@@ -886,8 +990,8 @@ class SocketClient {
     this.socket?.emit('concentration.roll', data);
   }
 
-  /** Takes the oldest concentration save owed off unrolled. */
-  emitConcentrationDismiss(data: { characterId: string }) {
+  /** Takes the oldest concentration save owed off unrolled; `offer`: the failed one offered, and no other. */
+  emitConcentrationDismiss(data: { characterId: string; offer?: true }) {
     this.socket?.emit('concentration.dismiss', data);
   }
 
@@ -911,8 +1015,13 @@ class SocketClient {
   }
 
   /** End an effect, or decline a proposal; the new state comes as `effects.state`. Resolves once the server answered, so a button can wait. */
-  emitEffectEnd(id: string): Promise<DoneAck | { ok: false; error: string }> {
-    return this.askAndSayRefusal<DoneAck>('effect.end', { id });
+  emitEffectEnd(id: string, /** Take a feature's state back, with its use and its action. */ undo?: true, /** The caller says a refusal itself. */ quiet = false): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.end', { id, ...(undo && { undo }) }, quiet);
+  }
+
+  /** End the rage a character's sheet keeps by hand; it has no effect at the table. */
+  endSheetRage(characterId: string): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.end', { id: 'sheet:rage', characterId });
   }
 
   /** The GM puts a player's proposed effect in force. Resolves once the server answered. */
@@ -946,8 +1055,36 @@ class SocketClient {
   }
 
     /** The GM lets time pass: minutes, or a rest. */
-  emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string }> {
-    return this.askAndSayRefusal<DoneAck>('time.pass', request);
+  async emitTimePass(request: TimePassRequest): Promise<DoneAck | { ok: false; error: string; /** It asks whether to go on: say it again with `anyway`. */ anyway?: true }> {
+    const answer = await this.askFor<DoneAck | { ok: false; error: string; anyway?: true }>('time.pass', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+    // A question is the window's to ask, not an error.
+    if (!answer.ok && !('anyway' in answer)) for (const callback of this.listeners.get('error') ?? []) (callback as (data: { message: string }) => void)({ message: (answer as { error: string }).error });
+    return answer;
+  }
+
+  /** The DM puts a disease, a poison or a madness on creatures; answered with what became of each. */
+  applyAffliction(request: AfflictionApplyRequest): Promise<AfflictionApplyAck> {
+    return this.askFor<AfflictionApplyAck>('affliction.apply', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM steps one creature's affliction on: a rest, or the next save, which the server rolls. */
+  advanceAffliction(request: AfflictionAdvanceRequest): Promise<AfflictionAdvanceAck> {
+    return this.askFor<AfflictionAdvanceAck>('affliction.advance', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM marks a creature as out of breath: an effect counts its last rounds. */
+  markOutOfBreath(tokenId: string): Promise<BreathOutAck> {
+    return this.askFor<BreathOutAck>('breath.out', { tokenId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM says sunlight, running water or a stake befalls a creature; answered with what it did. */
+  setOffWeakness(request: WeaknessRequest): Promise<WeaknessAck> {
+    return this.askFor<WeaknessAck>('undead.weakness', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM says which creature a Charmed or Frightened set by hand comes from; it comes back as a DM-only effect. */
+  setConditionSource(request: ConditionSourceRequest): Promise<DoneAck> {
+    return this.askFor<DoneAck>('condition.source', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   emitEffectsRequestState() {
@@ -1013,6 +1150,31 @@ class SocketClient {
     this.socket?.emit('initiative.roll', data);
   }
 
+  /** The DM rolls for several tokens of a map at once, identical creatures together; the order comes as `initiative.state`. */
+  rollInitiativeGroup(data: { mapId: string; tokenIds: string[] }): Promise<GroupRollAck> {
+    return this.askFor<GroupRollAck>('initiative.rollGroup', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: who notices no opponent as the fight starts, by Stealth and passive Perception. It only answers: nothing is marked. */
+  suggestSurprise(): Promise<SurpriseSuggestAck> {
+    return this.askFor<SurpriseSuggestAck>('surprise.suggest', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: each hidden creature's Stealth total against the passive Perception of its opponents on the map shown. */
+  compareStealth(): Promise<StealthCompareAck> {
+    return this.askFor<StealthCompareAck>('stealth.compare', {}, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Forget one creature's Stealth total, or for the DM without a token every one. */
+  clearStealth(tokenId?: string): Promise<DoneAck> {
+    return this.askFor<DoneAck>('stealth.clear', { ...(tokenId && { tokenId }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The DM says that a creature of the order is in its lair, or is not; the DMs' `initiative.state` has it. */
+  setInLair(data: { tokenId: string; inLair: boolean }): Promise<DoneAck> {
+    return this.askFor<DoneAck>('initiative.lair.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   emitInitiativeReorder(data: InitiativeReorderEvent) {
     this.socket?.emit('initiative.reorder', data);
   }
@@ -1028,6 +1190,11 @@ class SocketClient {
    */
   emitInitiativeNext(turnId?: string, skipCards = false): Promise<TurnPassAnswer> {
     return this.askTurnPass('initiative.next', { ...(turnId && { turnId }), ...(skipCards && { skipCards }) });
+  }
+
+  /** The GM's Previous turn: the marker goes one combatant back and nothing is undone. Guarded and refused as Next is; the fight's first turn has none before it. */
+  emitInitiativePrevious(turnId?: string, skipCards = false): Promise<TurnPassAnswer> {
+    return this.askTurnPass('initiative.previous', { ...(turnId && { turnId }), ...(skipCards && { skipCards }) });
   }
 
   /** The GM's Next round: the acting turn ends, the next round starts at the top of the order. Refused as Next is. */
@@ -1049,7 +1216,7 @@ class SocketClient {
    * reaches the `error` listeners, so the table says why.
    */
   emitInitiativeEndTurn(data: InitiativeEndTurnEvent): Promise<{ ok: true; advanced?: boolean } | { ok: false; error: string }> {
-    return this.askAndSayRefusal<{ ok: true; advanced?: boolean }>('initiative.endTurn', data);
+    return this.askAndSayRefusal<{ ok: true; advanced?: boolean }>('initiative.endTurn', { ...data, ...diceOfToken(data.tokenId) });
   }
 
   emitInitiativeEnd() {
@@ -1070,7 +1237,7 @@ class SocketClient {
 
   /** Take a standard action for a token in the fight; the new economy also comes in `initiative.state`. */
   takeStandardAction(data: EconomyUseRequest): Promise<EconomyAck> {
-    return this.askFor<EconomyAck>('economy.use', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+    return this.askFor<EconomyAck>('economy.use', { ...data, ...diceOfToken(data.tokenId) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Change equipment in a fight; the server reads the cost from the campaign and marks it on the creature's turn (types/economy.ts EconomyEquipRequest). */
@@ -1083,9 +1250,24 @@ class SocketClient {
     return this.askFor<EconomyAck>('economy.set', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** Real dice: what the server would roll for a check, for the number window; the same request with `typed` then makes it. */
+  askThrow(event: 'stealth.roll' | 'effect.escape' | 'effect.dispel', data: object): Promise<AskedThrow> {
+    return this.askFor<Extract<AskedThrow, { ok: true }>>(event, { ...data, ask: true }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Hide: a token's Dexterity (Stealth) check, rolled on the server, secret, its total kept there. */
+  rollStealth(data: { tokenId: string; mode?: 'advantage' | 'disadvantage'; typed?: TypedRoll }): Promise<{ ok: true; tokenId: string; total: number; rollId: string } | { ok: false; error: string }> {
+    return this.askFor<{ ok: true; tokenId: string; total: number; rollId: string }>('stealth.roll', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Grapple or Shove: the contest then comes as `contest.state` to the DM and both tokens' players. */
   startContest(data: ContestStartRequest): Promise<ContestAck> {
     return this.askFor<ContestAck>('contest.start', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** A creature spends its action on the check that frees it from an effect or a grapple; the server rolls, and a success ends the effect. */
+  escapeEffect(data: { effectId: string; tokenId: string; requestId: string; typed?: TypedRoll }): Promise<EscapeAck> {
+    return this.askFor<EscapeAck>('effect.escape', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** One side's check, rolled on the server and logged as any roll. */
@@ -1121,21 +1303,126 @@ class SocketClient {
   }
 
   // ============================================
-  // Combat events (utils/rules/effects/combatEvent.ts; the server's services/combatEvents.ts)
-  // A refusal is said once, through the `error` listeners (TableRefusals' message): a caller does not say it again.
+  // The table's other cards (types/tableCards.ts), kept in stores/tableCardsStore.ts. A refusal is the caller's to say.
   // ============================================
 
-  /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. */
-  requestCombat(request: CombatRequest): Promise<CombatRequestAck> {
-    return this.askAndSayRefusal<{ ok: true; eventId: string; groupId: string | null }>('combat.request', request);
+  /** GM: ask creatures for an ability check, a skill check or a saving throw; it comes back as `check.state`, to their players as `check.prompt`. */
+  requestCheck(request: CheckRequest): Promise<CheckRequestAck> {
+    return this.askFor<Extract<CheckRequestAck, { ok: true }>>('check.request', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  /** Answer a pending save (`combat.save.prompt`): roll it in the app, a d20 rolled at the table, or let it fail. */
+  /** Roll one creature's check on the server, or with `face`, the d20 rolled at the table. */
+  answerCheck(answer: CheckAnswer): Promise<CheckAnswerAck> {
+    return this.askFor<Extract<CheckAnswerAck, { ok: true }>>('check.answer', answer, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
+  }
+
+  /** GM: end a request with what was rolled, or withdraw it. */
+  closeCheck(requestId: string, withdraw = false): Promise<DoneAck> {
+    return this.askFor<DoneAck>('check.close', { requestId, ...(withdraw && { withdraw }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onCheckPrompt(callback: EventCallback<CheckPrompt>) {
+    this.addListener('check.prompt', callback);
+  }
+
+  /** One of this player's creatures is answered for (by them or the DM). */
+  onCheckAnswered(callback: EventCallback<{ requestId: string; creatureId: string }>) {
+    this.addListener('check.answered', callback);
+  }
+
+  /** The request is over for this player. */
+  onCheckOver(callback: EventCallback<{ requestId: string; withdrawn?: true }>) {
+    this.addListener('check.over', callback);
+  }
+
+  onCheckState(callback: EventCallback<CheckState>) {
+    this.addListener('check.state', callback);
+  }
+
+  /** GM: done with a card of the table's own rules; it goes from every GM's page. */
+  closeEventPrompt(id: string): Promise<DoneAck> {
+    return this.askFor<DoneAck>('event.prompt.close', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onEventPrompt(callback: EventCallback<EventPromptCard>) {
+    this.addListener('event.prompt', callback);
+  }
+
+  onEventPromptClosed(callback: EventCallback<{ id: string }>) {
+    this.addListener('event.prompt.close', callback);
+  }
+
+  /** GM: mark the lair action used on initiative count 20; the mark comes in `initiative.state`. */
+  markLairAction(tokenId: string, action: string): Promise<LairUseAck> {
+    return this.askFor<Extract<LairUseAck, { ok: true }>>('initiative.lair.use', { tokenId, action }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onLairTurn(callback: EventCallback<LairNotice>) {
+    this.addListener('initiative.lair', callback);
+  }
+
+  onLegendaryActions(callback: EventCallback<LegendaryNotice>) {
+    this.addListener('initiative.legendary', callback);
+  }
+
+  /** GM: roll the saves of a Turn Undead card, but for the creatures in `leaveOut`, or let it pass. */
+  resolveTurning(id: string, choice: 'resolve' | 'skip', leaveOut: string[] = []): Promise<DoneAck> {
+    return this.askFor<DoneAck>('undead.turn.resolve', { id, choice, ...(leaveOut.length > 0 && { leaveOut }) }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  onTurnUndeadCard(callback: EventCallback<UndeadTurnCard>) {
+    this.addListener('undead.turn.card', callback);
+  }
+
+  onTurnUndeadClosed(callback: EventCallback<{ id: string }>) {
+    this.addListener('undead.turn.closed', callback);
+  }
+
+  onUndeadTurned(callback: EventCallback<UndeadTurned>) {
+    this.addListener('undead.turned', callback);
+  }
+
+  onCharacterDied(callback: EventCallback<CharacterDiedEvent>) {
+    this.addListener('character.died', callback);
+  }
+
+  onCurseNotice(callback: EventCallback<CurseNoticeEvent>) {
+    this.addListener('item.curse.notice', callback);
+  }
+
+  onCurseRevealed(callback: EventCallback<CurseRevealedEvent>) {
+    this.addListener('item.curse.revealed', callback);
+  }
+
+  onIdentifyAsked(callback: EventCallback<IdentifyAskedEvent>) {
+    this.addListener('item.identify.asked', callback);
+  }
+
+  onItemSecretsChanged(callback: EventCallback<{ characterId: string }>) {
+    this.addListener('item.secrets.changed', callback);
+  }
+
+  // ============================================
+  // Combat events (utils/rules/effects/combatEvent.ts; the server's services/combatEvents.ts)
+  // A refusal is said once, through the `error` listeners (TableRefusals' message): a caller does not say it again, unless it asked for quiet.
+  // ============================================
+
+  /** An attack on one target, or saves of several: the server rolls and resolves it; the event comes as `combat.event`. `quiet`: a refusal is only answered, for a caller that says it itself. */
+  requestCombat(request: CombatRequest & CombatTurnFields, quiet = false): Promise<CombatRequestAck> {
+    return this.offering<CombatRequestAck>(this.askAndSayRefusal<Extract<CombatRequestAck, { ok: true }>>('combat.request', request, quiet));
+  }
+
+  /** Answer a pending save (`combat.save.prompt`): roll it in the app, a d20 or a whole total rolled at the table, or let it fail. */
   answerSave(answer: CombatSaveAnswer): Promise<DoneAck> {
     return this.askAndSayRefusal<DoneAck>('combat.save', answer);
   }
 
-  /** GM: resolve an event at once, rolling every save still pending and skipping open reaction cards. */
+  /** The damage of a hit that waits for it (`awaitsDamage`), with what is added to it: rolled once, a second answer is refused (utils/combatCast.ts damageWithAdditions). */
+  answerDamage(answer: CombatDamageAnswer): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.damage', answer);
+  }
+
+  /** GM: resolve an event at once, rolling every save still pending and a waiting hit's own damage, and skipping open reaction cards. */
   resolveCombatEvent(eventId: string): Promise<DoneAck> {
     return this.askAndSayRefusal<DoneAck>('combat.resolve', { eventId });
   }
@@ -1150,6 +1437,16 @@ class SocketClient {
     this.addListener('combat.event', callback);
   }
 
+  /** A cast's area goes off, once: it bursts on the map. Its outline stands with `CombatEventSent.area`. */
+  onCombatArea(callback: EventCallback<CombatAreaMoment>) {
+    this.addListener('combat.area', callback);
+  }
+
+  /** An attack or a spell ended the hiding this member rolled for this token (backend services/stealth.ts endHiding). */
+  onStealthEnded(callback: EventCallback<{ tokenId: string }>) {
+    this.addListener('stealth.ended', callback);
+  }
+
   /** A save this member answers (their creature's; every one for a GM); sent again with `reactions.request_state`. */
   onCombatSavePrompt(callback: EventCallback<CombatSavePrompt>) {
     this.addListener('combat.save.prompt', callback);
@@ -1157,17 +1454,33 @@ class SocketClient {
 
   // ============================================
   // A character's form, a creature's legendary actions (backend handlers/transform.ts, handlers/creatureCombat.ts)
-  // A refusal is said once through the `error` listeners, as for the combat events.
+  // A creature's refused change is said once through the `error` listeners, as for the combat events; a form's refusal is
+  // answered alone, the sheet says it (components/character/useSheetForm.ts).
   // ============================================
 
   /** The character takes a creature's shape; the sheet comes again as `character.updated`. */
   startForm(request: FormStartRequest): Promise<FormStartAck> {
-    return this.askAndSayRefusal<Extract<FormStartAck, { ok: true }>>('character.form.start', request);
+    return this.askFor<Extract<FormStartAck, { ok: true }>>('character.form.start', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
   }
 
   /** Back to the character's own shape. */
   revertForm(characterId: string): Promise<DoneAck> {
-    return this.askAndSayRefusal<{ ok: true }>('character.form.revert', { characterId });
+    return this.askFor<{ ok: true }>('character.form.revert', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
+  }
+
+  /** The creatures the character may become now, for its owner and the GM; nothing said on a refusal (a read). */
+  formOptions(characterId: string): Promise<FormOptionsAck> {
+    return this.askFor<Extract<FormOptionsAck, { ok: true }>>('character.form.options', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The creatures a cast of Polymorph or its kin can make of its target, for who may choose; nothing said on a refusal (a read). */
+  castFormOptions(cast: WaitingCast): Promise<FormOptionsAck> {
+    return this.askFor<Extract<FormOptionsAck, { ok: true }>>('character.form.options', { cast }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Turn the cast's target into the creature; the event comes again without it in `awaitsForm`. */
+  startCastForm(cast: WaitingCast, creatureId: string): Promise<DoneAck> {
+    return this.askFor<{ ok: true }>('character.form.start', { cast, creatureId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Look at the creature before you try again.');
   }
 
   /** The form and its values over the sheet, for whoever reads the sheet whole; nothing said on a refusal (a read). */
@@ -1337,6 +1650,51 @@ class SocketClient {
   /** GM: answer a trigger's card. Resolve's outcome comes as `area.damage` (`when: 'trigger'`). */
   resolveTrigger(data: TriggerResolveEvent): Promise<TriggerResolveAck> {
     return this.askFor<TriggerResolveAck>('trigger.resolve', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: set a trigger off by hand; its card follows as `trigger.fired`. */
+  fireTrigger(data: TriggerFireEvent): Promise<TriggerResolveAck> {
+    return this.askFor<TriggerResolveAck>('trigger.fire', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: who would notice a trap in passing. */
+  noticeTrap(areaId: string): Promise<TrapNoticeAck> {
+    return this.askFor<TrapNoticeAck>('trap.notice', { areaId }, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: show or hide a trap, disable or arm it; the map's areas come again as `areas:state`. */
+  setTrapState(data: TrapStateEvent): Promise<TrapStateAck> {
+    return this.askFor<TrapStateAck>('trap.state', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: the total of a check to disarm or dispel a trap. */
+  disarmTrap(data: TrapDisarmEvent): Promise<TrapDisarmAck> {
+    return this.askFor<TrapDisarmAck>('trap.disarm', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: Find Traps cast by this creature. */
+  senseTraps(tokenId: string): Promise<TrapSenseAck> {
+    return this.askFor<TrapSenseAck>('trap.sense', { tokenId }, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: a creature came near a trap it notices, or may notice. */
+  onTrapNoticed(callback: EventCallback<TrapNoticedEvent>) {
+    this.addListener('trap.noticed', callback);
+  }
+
+  /** GM: Knock on a door; the door itself comes as `wall:updated`. */
+  knockDoor(data: DoorKnockEvent): Promise<DoorKnockAck> {
+    return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: who would notice a secret door in passing. */
+  noticeDoor(mapId: string, wallId: string): Promise<DoorNoticeAck> {
+    return this.askFor<DoorNoticeAck>('door.notice', { mapId, wallId }, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: a creature came near a secret door it notices, or may notice. */
+  onDoorNoticed(callback: EventCallback<DoorNoticedEvent>) {
+    this.addListener('door.noticed', callback);
   }
 
   /** GM: a card was answered, here or on another DM page: close it. */

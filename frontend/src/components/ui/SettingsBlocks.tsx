@@ -3,8 +3,7 @@
 // SettingsBlocks: the page, section and row of a settings board
 //
 // What the campaign settings (Campaign and Rules tabs) are built from, and
-// what a dashboard can import: the page shell (header with a compact Back,
-// tabs, the 1360 px column), a section (a bold heading with a slot for an
+// what a dashboard can import: a section (a bold heading with a slot for an
 // action, a note, rows below; no frame) and its rows: a label with a grey line
 // under it at the left, the control at the right (SettingsRow) or, on a phone,
 // under the label (SettingsSegRow). On/Off is a switch (OnOff), never a segment.
@@ -15,14 +14,12 @@
 // ============================================
 
 import { useId } from 'react';
-import { ChevronLeft, type LucideIcon } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { ICON_ON_CAPS_14 } from './AbilityWord';
 import { Block, Hint } from './Block';
 import { Row, RowGroup, RowText } from './Row';
-import { SEGMENT_LABEL } from './ChoiceSegments';
 
-/** The page's side padding: a 1360 px column from 1360 px up. */
-export const PAGE_PAD = 'px-4 md:px-6 xl:px-[max(24px,calc((100%-1360px)/2))]';
 /** Words centred on their cap height, for pills, buttons and titles. */
 export const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** Mixed-case words beside a pill, a dot or an icon: the lowercase body centred. */
@@ -41,86 +38,26 @@ export const CARD = 'flex flex-col';
 /** A column of sections: the one gap between blocks. Two columns: add `md:grid md:grid-cols-2`, a row's gap then counts from its taller section. */
 export const BLOCKS = 'flex flex-col gap-x-6 gap-y-(--block-gap)';
 export const CARD_SUB = 'text-sm text-ink-muted';
-export const SUB_LINE = 'text-sm leading-5 text-ink-muted';
 /** The row primitive's classes for a row whose markup is its own: <RowLabel> then its control (index.css ROWS). */
 export const ROW = 'row';
+/** A second column of groups: stacked on a phone it follows the first one's last row, whose 12 px of air count to the 28 over its head. */
+export const NEXT_COLUMN = 'flex min-w-0 flex-col max-md:[&>section:first-child>.group-head]:[--sub-air:var(--row-air)]';
 /** A row of any other content (a ruleset picker, a description box): one column. */
 export const BLOCK_ROW = 'row row-stack';
 /** A row whose control sits at its right from the tablet up, under its label (12 px) on a phone. */
 export const SEG_ROW = 'row row-stack-phone';
-/** What a segment looks like in a settings row: the chosen one filled, the others plain on the track. */
-const SEG_FILLED = '[&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-fill-on [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
+/** What a segment looks like in a settings row: the chosen one lilac, the others plain on the track. */
+const SEG_FILLED = '[&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-brand/22 [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
 /** The filled track for a segment control that is the radiogroup itself (the ruleset picker). */
 export const TRACK = cn('bg-fill! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED);
 /** The same track on a segment control inside a row: the wrapper's radiogroup. */
 export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-fill [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
-/** A segment control in a row: 336 px wide from the tablet up, the row's width on a phone. */
-export const SEG = cn('w-full md:w-[336px] md:shrink-0', TRACK_SEG);
-/** A text box in a settings card: 48 px high. */
-export const FIELD = 'min-h-12 w-full bg-canvas! text-base';
-
-export interface SettingsTab { id: string; label: string }
-
-interface SettingsPageProps {
-  /** The campaign's (or dashboard's) name; it may wrap. */
-  title: string;
-  onBack: () => void;
-  tabs: readonly SettingsTab[];
-  tab: string;
-  onTab: (id: string) => void;
-  /** Names the page for screen readers; no visible heading under the tabs. */
-  heading: string;
-  /** Under the heading, a line saying how changes are kept. */
-  note?: string;
-  children: React.ReactNode;
-}
-
-/** Header (Back at the right), tabs and the column the cards sit in. */
-export function SettingsPage({ title, onBack, tabs, tab, onTab, heading, note, children }: SettingsPageProps) {
-  return (
-    <div className="min-h-page bg-canvas text-ink">
-      <header className={cn('flex min-h-16 items-center gap-3 border-b border-ink/10 py-2 xl:gap-4', PAGE_PAD)}>
-        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-brand/18 font-bold text-brand-ink"><span className={CAP}>M</span></span>
-        <span className="min-w-0 flex-1 break-words font-heading text-lg font-semibold xl:text-xl">{title}</span>
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label="Back to the table"
-          className="inline-flex h-11 shrink-0 items-center gap-2 rounded-[10px] border border-ink/15 bg-surface-light pl-3 pr-4 text-[1rem] font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand"
-        >
-          <ChevronLeft className="size-[18px]" aria-hidden="true" />
-          <span className={CAP}>Table</span>
-        </button>
-      </header>
-
-      <nav aria-label="Settings sections" className={cn('border-b border-ink/10 py-2.5 xl:py-3', PAGE_PAD)}>
-        {/* Equal columns on a phone, so the row is flush; the tabs' own width from the tablet up. */}
-        <div className="grid gap-1.5 md:flex" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={tab === t.id}
-              onClick={() => onTab(t.id)}
-              className={cn(
-                'inline-flex h-11 items-center justify-center rounded-[10px] px-2 text-[1rem] md:px-4 focus-visible:outline-2 focus-visible:outline-brand',
-                tab === t.id ? 'bg-brand/16 font-semibold text-ink ring-1 ring-inset ring-brand/55' : 'text-ink-secondary hover:bg-ink/5',
-              )}
-            >
-              <span className={SEGMENT_LABEL}>{t.label}</span>
-            </button>
-          ))}
-        </div>
-      </nav>
-
-      <main className={cn('pt-6 pb-8', PAGE_PAD)}>
-        <h1 className="sr-only">{heading}</h1>
-        {note && <p className={cn('mb-(--head-gap) text-sm text-ink-muted', CAP)}>{note}</p>}
-        <div className={BLOCKS}>{children}</div>
-      </main>
-    </div>
-  );
-}
+/** A segment control in a settings row: the row's width, under its label (the settings board's columns are narrow). */
+export const SEG = cn('w-full', TRACK_SEG);
+/** The segments of the scene windows as sketched: a 44 px track, the chosen one lilac. */
+export const SCENE_SEG = cn(SEG, '[&_[role=radio]]:h-10! [&_[role=radio]]:font-semibold pointer-coarse:[&_[role=radio]]:h-11!');
+/** A text box in the settings board: 44 px high, on the darker well. */
+export const FIELD = 'min-h-11 w-full px-3! bg-surface-dark! text-base';
 
 interface SettingsCardProps {
   title: string;
@@ -173,7 +110,7 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
   const list = body === 'list';
   const spacing = head ? cn(gap ? (list ? GAP_LIST : GAP_ROWS)[gap] : head === 'b' && 'mt-3', !!gap && list && '-mb-(--row-air)') : 'card-body';
   return (
-    <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-ink/12 bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
+    <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-hairline bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
       <div className={cn('flex items-center justify-between gap-3', head === 'a' && 'h-11')}>
         {/* The heading itself cap-trimmed, so the section starts at its capitals. */}
         {Icon
@@ -214,14 +151,14 @@ export function SettingsField({ label, htmlFor, hint, grow, className, children 
 /**
  * A label over the one control it names, in a block or a rail card (index.css .field-label): 14 semibold in full ink, its capitals one
  * 10 px line, so the column's 12 px gap runs ink to ink; a value may sit at its right (hidden from a label's name: the control says it itself, aria-valuetext). `slider`: over a slider, whose
- * track sits in the middle of its 40 px hit area.
+ * track sits in the middle of its 40 px hit area. `icon`: the symbol of the game element the field holds, 14 px before the words.
  */
-export function FieldLabel({ children, value, slider, as: Tag = 'label', htmlFor, id, className }: {
-  children: React.ReactNode; value?: React.ReactNode; slider?: boolean; as?: 'label' | 'div'; htmlFor?: string; id?: string; className?: string;
+export function FieldLabel({ children, icon, value, slider, as: Tag = 'label', htmlFor, id, className }: {
+  children: React.ReactNode; icon?: React.ReactNode; value?: React.ReactNode; slider?: boolean; as?: 'label' | 'div'; htmlFor?: string; id?: string; className?: string;
 }) {
   return (
     <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('field-label text-sm', slider && 'field-label-slider', className)}>
-      <span>{children}</span>
+      <span>{icon && <span aria-hidden="true" className={cn('mr-1.5 inline-block *:size-3.5', ICON_ON_CAPS_14)}>{icon}</span>}{children}</span>
       {value !== undefined && value !== null && <b aria-hidden={Tag === 'label' || undefined}>{value}</b>}
     </Tag>
   );
@@ -238,15 +175,14 @@ export function RowLabel({ label, hint, hintId, tag }: { label: React.ReactNode;
 }
 
 /**
- * A sub-header group of a dialog (ui/Row RowGroup): a hairline 16 px of ink under what is above, 16 px from the line to
- * the sub-header's capitals, then its rows, the first 16 px of ink under it.
+ * A group of a dialog under its group head (ui/Row RowGroup).
  */
 export function SettingsGroup({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
-  return <RowGroup title={title} data-group="" className={cn('row-group-ruled', className)}>{children}</RowGroup>;
+  return <RowGroup title={title} data-group="" className={className}>{children}</RowGroup>;
 }
 
 interface SettingsRowProps {
-  label: string;
+  label: React.ReactNode;
   /** A grey line under the label. */
   hint?: React.ReactNode;
   /** The grey line's id, for a control it describes. */
@@ -268,25 +204,25 @@ export function SettingsRow({ label, hint, hintId, tag, bare, stacked, className
     : <Row title={label} line={hint} lineId={hintId} tag={tag} flush={bare} className={className} trailing={children} />;
 }
 
-/** A row with a text or field at the left and a 240 px action (a button) at the right from the tablet up, under it on a phone. */
-export function SettingsSplitRow({ children, action, align = 'center' }: { children: React.ReactNode; action: React.ReactNode; align?: 'center' | 'end' }) {
-  return (
-    <div className={cn('row row-split', align === 'end' && 'row-end')}>
-      {children}
-      {action}
-    </div>
-  );
-}
-
-/** A label (and an optional grey line) with a segment control at its right, under it on a phone. */
+/** A label (and an optional grey line) with a segment control under it. */
 export function SettingsSegRow({ label, hint, tag, children }: { label: React.ReactNode; hint?: string; tag?: string; children: React.ReactNode }) {
-  return <Row title={label} line={hint} tag={tag} stack="phone">{children}</Row>;
+  return <Row title={label} line={hint} tag={tag} stack="always">{children}</Row>;
 }
 
 /**
- * An on/off switch: a 44 x 26 track, a 20 px knob, the accent fill while on. A real switch for the keyboard and
+ * An on/off switch: a 44 x 26 track, a 20 px knob. The pixel-checked sketches' colours: off, secondary ink on the step over the
+ * fill; on, the card's colour on the accent fill. A real switch for the keyboard and
  * screen readers; the button is 44 px high around the track (the padding), so a finger finds it, and the row does not grow.
  */
+/** The toggle's look alone; a `group` with aria-checked round it sets it. */
+export function SwitchTrack() {
+  return (
+    <span className="relative block h-6.5 w-11 rounded-full bg-fill-on transition-[background-color,filter] group-enabled:group-hover:brightness-110 group-aria-checked:bg-brand group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand">
+      <span className="absolute left-0.75 top-0.75 size-5 rounded-full bg-ink-secondary transition-transform group-aria-checked:translate-x-4.5 group-aria-checked:bg-surface" />
+    </span>
+  );
+}
+
 export function OnOff({ label, checked, onChange, disabled, describedBy, title, hit44 = false }: {
   label: string; checked: boolean; onChange: (next: boolean) => void; disabled?: boolean; describedBy?: string; title?: string;
   /** Pilot (/dev/pilot): the hit area exactly 44 px high (the padding's 10 + 26 + 10 is 46), the track centred in it. */
@@ -302,11 +238,9 @@ export function OnOff({ label, checked, onChange, disabled, describedBy, title, 
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cn('group -my-2.5 shrink-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40', hit44 ? 'flex h-11 items-center' : 'py-2.5')}
+      className={cn('group -my-2.5 shrink-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-42', hit44 ? 'flex h-11 items-center' : 'py-2.5')}
     >
-      <span className="relative block h-6.5 w-11 rounded-full bg-ink/25 transition-colors group-hover:bg-ink/35 group-aria-checked:bg-brand group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand">
-        <span className="absolute left-0.75 top-0.75 size-5 rounded-full bg-white shadow-sm transition-transform group-aria-checked:translate-x-4.5" />
-      </span>
+      <SwitchTrack />
     </button>
   );
 }

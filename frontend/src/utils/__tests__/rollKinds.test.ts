@@ -79,6 +79,10 @@ describe('critText', () => {
     expect(critText('save', d('1d20', 20, [1]))).toMatchObject({ text: 'Critical\nMiss!', tone: 'danger' });
     expect(critText('attack', d('2d20kh1', 20, [20, 3], [20]))?.text).toBe('Critical\nHit!');
   });
+  it('reads the d20 beside the dice added to it (Bless, Bane)', () => {
+    const blessed = { expression: '1d20+1d4', total: 23, rolls: [{ type: 'dice', sides: 20, count: 1, results: [20] }, { type: 'dice', sides: 4, count: 1, results: [3] }] } as unknown as DiceRollBreakdown;
+    expect(critText('attack', blessed)?.face).toBe(20);
+  });
   it('is none for damage, a dropped 20 or many dice', () => {
     expect(critText('damage', d('1d20', 20, [20]))).toBeNull();
     expect(critText('attack', d('2d20kl1', 20, [20, 3], [3]))).toBeNull();
@@ -172,5 +176,13 @@ describe('a heal or damage roll in its parts (Mistwarden, 2026-12-14)', () => {
   });
   it('leaves other kinds whole', () => {
     expect(rollParts('attack', 'Longsword (Two-handed)')).toEqual({ what: 'Longsword (Two-handed)', terms: [] });
+  });
+});
+
+describe("the sheet's own initiative roll", () => {
+  it('is an initiative roll with no word beside its kind, which the server reads the Lucky trait by', () => {
+    for (const purpose of ['Initiative', 'Initiative (Advantage)']) expect(rollKindLabel({ purpose })).toEqual({ kind: 'initiative', label: '' });
+    expect(rollKindLabel({ kind: 'initiative', label: null, purpose: 'Initiative (Advantage)' })).toEqual({ kind: 'initiative', label: '' });
+    expect(rollKindLabel({ purpose: 'Initiative Banner' }).kind).toBeNull();
   });
 });

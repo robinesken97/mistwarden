@@ -42,6 +42,28 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null });
   });
 
+  it('sends a typed DC, or a wand\'s, for an area that gives a condition and deals no dice', () => {
+    const web = { id: 'web', name: 'Web', level: 2, area: { shape: 'cube' as const, sizeFt: 20 }, element: 'none' as const, duration: 'Concentration, up to 1 hour', saveAbility: 'dexterity' as const, concentration: true };
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(spellAoE(web)!));
+    expect(result.current.conditionSave).toBe('dex');
+    expect(result.current.zone('cube', true)).toMatchObject({ damage: null, saveAbility: null, saveDc: null });
+    act(() => result.current.setSaveDc(13));
+    expect(result.current.zone('cube', true)).toMatchObject({ damage: null, saveAbility: 'dex', saveDc: 13 });
+    act(() => result.current.applySpell(itemAreaAoE('Wand of Web', [web as unknown as SpellSummary], { src: '', ring: '' })!.aoe));
+    expect(result.current.zone('cube', true)).toMatchObject({ damage: null, saveAbility: 'dex', saveDc: 15 });
+  });
+
+  it('keeps a condition spell\'s own save ability, and drops the DC with "None"', () => {
+    const web = spellAoE({ id: 'web', name: 'Web', level: 2, area: { shape: 'cube', sizeFt: 20 }, element: 'none', duration: 'Concentration, up to 1 hour', saveAbility: 'constitution' })!;
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(web));
+    expect(result.current.saveAbility).toBe('dex');
+    act(() => result.current.setSaveDc(13));
+    act(() => result.current.setSaveAbility(null));
+    expect(result.current.zone('cube', true)).toMatchObject({ saveAbility: null, saveDc: null });
+  });
+
   it('sends an instantaneous spell\'s area with no dice, save or clock, and a lasting one\'s with them', () => {
     const { result } = renderHook(() => useAreaChoices());
     act(() => result.current.applySpell(spellAoE({ id: 'fb', name: 'Fireball', level: 3, area: { shape: 'sphere', sizeFt: 20 }, element: 'fire', duration: 'Instantaneous', damage: '8d6 fire', saveAbility: 'dexterity' })!));
@@ -80,6 +102,19 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.zone('cube', false)).not.toHaveProperty('kind');
   });
 
+  it('sends what makes a trap hard to find and disarm only where it is set, and a DC to dispel only for a magical one', () => {
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.setKind('trigger'));
+    act(() => { result.current.setDetectDc(15); result.current.setDisableDc(12); result.current.setFallFt(20); result.current.setDispelDc(13); result.current.setMagical(false); });
+    const mechanical = result.current.zone('cube', true);
+    expect(mechanical).toMatchObject({ detectDc: 15, disableDc: 12, fallFt: 20, magical: false });
+    expect(mechanical).not.toHaveProperty('dispelDc');
+    act(() => result.current.setMagical(true));
+    expect(result.current.zone('cube', true)).toMatchObject({ magical: true, dispelDc: 13 });
+    // A player's area is none of it.
+    for (const field of ['detectDc', 'disableDc', 'dispelDc', 'magical', 'fallFt']) expect(result.current.zone('cube', false)).not.toHaveProperty(field);
+  });
+
   // Mistwarden, 2026-12-14 (terrain mock 11): Difficult terrain is a switch of its own, on for the spells that make it.
   // D2: Spike Growth's preset names its 2d4 piercing, dealt per 5 ft moved.
   it.each([['Spike Growth', 'damage'], ['Web', 'none'], ['Entangle', 'none'], ['Grease', 'none'], ['Plant Growth', 'none']])('turns Difficult terrain on for %s, and off again for the next spell', (name, effect) => {
@@ -104,6 +139,7 @@ describe('the Spell area card\'s choices for a placed area', () => {
     const spells = [{ id: 'web', name: 'Web', source: 'srd', campaignId: null, level: 2, school: 'Conjuration', area: { shape: 'cube', sizeFt: 20 }, element: 'none', duration: 'Concentration, up to 1 hour' }] as unknown as SpellSummary[];
     const wand = itemAreaAoE('Wand of Web', spells, symbol)!;
     expect(wand.aoe.fromItem).toEqual(expect.objectContaining({ name: 'Wand of Web', parts: ['1 charge', 'Web', 'DC 15'] }));
+    expect(itemAreaAoE('Caltrops (bag of 20)', spells, symbol)!.aoe.fromItem?.hint).toMatch(/Dexterity save\.$/);
     const { result } = renderHook(() => useAreaChoices());
     act(() => result.current.applySpell(wand.aoe));
     expect(result.current.fromItem?.name).toBe('Wand of Web');

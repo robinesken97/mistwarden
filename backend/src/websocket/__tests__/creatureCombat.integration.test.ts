@@ -6,7 +6,8 @@
  * rolled for at the start of its turn as a secret roll, its legendary actions
  * spent at their cost and back at its turn, Legendary Resistance; the Troll's
  * Regeneration as a turn hook, stopped by fire or acid damage taken through
- * token.damage; the rests time.pass gives. None of it ever reaches a player,
+ * token.damage; the rests time.pass gives; the spell slots and uses a day of
+ * the Mage and the Couatl (utils/creatureSpells.ts). None of it ever reaches a player,
  * not even the one who controls the creature.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -18,7 +19,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
-import { ADULT_RED_DRAGON, TROLL } from '../../__tests__/helpers/srdCreatures';
+import { ADULT_RED_DRAGON, COUATL, MAGE, TROLL } from '../../__tests__/helpers/srdCreatures';
 
 jest.setTimeout(30000);
 
@@ -74,6 +75,7 @@ beforeAll(async () => {
     { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] },
   ] });
   mapId = (await prisma.map.create({ data: {
+    fogEnabled: false,
     campaignId, name: 'Cave', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson([]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -126,7 +128,7 @@ describe('Recharge 5–6, at the start of the creature\'s turn', () => {
     const back = roll.result >= 5;
     expect(saidOf('Fire Breath:')).toBe(back ? `Fire Breath: recharges (rolled ${roll.result})` : `Fire Breath: not recharged (rolled ${roll.result})`);
     // Its legendary actions are all back too.
-    expect((await tokenOf('dragon')).creatureState ?? null).toEqual(back ? null : { spent: ['Fire Breath'] });
+    expect((await tokenOf('dragon')).creatureState ?? null).toEqual(back ? null : { spent: ['Fire Breath'], rechargeRolled: { 'Fire Breath': roll.result } });
     await until(() => gmStates.length > 0);
     expect(gmStates.at(-1)).toMatchObject({ tokenId: 'dragon', creature: { legendary: { used: 0, left: 3 }, recharge: [{ key: 'Fire Breath', ready: back }] } });
   });
@@ -218,6 +220,14 @@ describe('token.creature.update and token.creature.get, the DM\'s', () => {
     await until(async () => (await tokenOf('dragon')).creatureState === undefined);
   });
 
+  it('starts a fight with every legendary action back, for the creature that does not act first too', async () => {
+    await setTokens({}, { creatureState: { legendaryUsed: 2 } });
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [combatant('troll', 20), combatant('dragon', 15)] });
+    await start();
+    await until(async () => (await tokenOf('dragon')).creatureState === undefined);
+    expect((await tokenOf('dragon')).creatureState).toBeUndefined();
+  });
+
   it('refuses a legendary action on the creature\'s own turn', async () => {
     await start();
     expect(await call(gm, 'token.creature.update', { mapId, tokenId: 'dragon', legendary: { spend: 'Detect' } }))
@@ -230,6 +240,47 @@ describe('token.creature.update and token.creature.get, the DM\'s', () => {
     expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
     await until(async () => (await tokenOf('dragon')).creatureState === undefined && !!saidOf('dragon:'));
     expect(saidOf('dragon:')).toBe('dragon: Fire Breath, Legendary Resistance back after the long rest');
+  });
+
+  it('counts the uses a day, tells a second DM window, refuses the player, and a long rest gives them back', async () => {
+    const actions = [...ADULT_RED_DRAGON.actions, { name: 'Healing Touch (3/Day)', description: 'The unicorn touches another creature.' }];
+    await setTokens({}, { statBlock: statBlock({ ...ADULT_RED_DRAGON, actions }) });
+    const other = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+    const otherStates: Array<{ tokenId: string; creature: { daily: unknown[] } }> = [];
+    other.on('token.creature.state', (s: (typeof otherStates)[number]) => otherStates.push(s));
+    const update = { mapId, tokenId: 'dragon', daily: { key: 'Healing Touch', used: 1 } };
+    expect(await call(player, 'token.creature.update', update)).toMatchObject({ ok: false });
+    expect(await call(gm, 'token.creature.update', update)).toMatchObject({ ok: true, creature: { daily: [{ key: 'Healing Touch', used: 1, left: 2 }] } });
+    expect((await tokenOf('dragon')).creatureState).toEqual({ dailyUsed: { 'Healing Touch': 1 } });
+    await until(() => otherStates.length > 0);
+    expect(otherStates.at(-1)).toMatchObject({ tokenId: 'dragon', creature: { daily: [{ left: 2 }] } });
+    other.disconnect();
+    expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
+    await until(async () => (await tokenOf('dragon')).creatureState === undefined && !!saidOf('dragon:'));
+    expect(saidOf('dragon:')).toBe('dragon: Healing Touch back after the long rest');
+  });
+
+  it('counts a caster\'s spell slots and uses a day for the DM alone, and a long rest gives them back', async () => {
+    // The player controls the Mage, as a summon would be, and is told nothing of it (afterEach).
+    await setTokens({ statBlock: statBlock(MAGE) }, { statBlock: statBlock(COUATL) });
+    const slot = { mapId, tokenId: 'troll', slot: { level: 3, step: 1 } };
+    const spell = { mapId, tokenId: 'dragon', spell: { key: 'bless', used: 2 } };
+    for (const update of [slot, spell]) expect(await call(player, 'token.creature.update', update)).toMatchObject({ ok: false });
+    expect(await call(player, 'token.creature.get', { mapId, tokenId: 'troll' })).toMatchObject({ ok: false });
+    expect(await call(gm, 'token.creature.update', slot)).toMatchObject({ ok: true, creature: { spellcasting: [{ saveDc: 14, attackBonus: 6, casterLevel: 9 }], spellsUnread: [] } });
+    expect(await call(gm, 'token.creature.update', spell)).toMatchObject({ ok: true });
+    expect((await tokenOf('troll')).creatureState).toEqual({ slotsUsed: { 3: 1 } });
+    expect((await tokenOf('dragon')).creatureState).toEqual({ spellsUsed: { bless: 2 } });
+    expect(await call(gm, 'token.creature.update', { ...spell, spell: { key: 'bless', used: 4 } })).toEqual({ ok: false, error: 'bless is used up (3/Day)' });
+    expect(await call(gm, 'token.creature.update', { ...slot, slot: { level: 10, step: 1 } })).toMatchObject({ ok: false });
+
+    expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true });
+    await sleep(400);
+    expect((await tokenOf('troll')).creatureState).toEqual({ slotsUsed: { 3: 1 } });
+    expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
+    await until(async () => (await tokenOf('troll')).creatureState === undefined && (await tokenOf('dragon')).creatureState === undefined && !!saidOf('troll:') && !!saidOf('dragon:'));
+    expect(saidOf('troll:')).toBe('troll: Spell slots back after the long rest');
+    expect(saidOf('dragon:')).toBe('dragon: bless back after the long rest');
   });
 
   it('shows the DM the Multiattack as a list, and the player nothing', async () => {

@@ -299,6 +299,26 @@ about; the list is not exhaustive.
   second run changes nothing (`src/__tests__/retiredThemesMigration.test.ts`).
   An earlier release paints the four themes it still knows, and the app reads a
   retired id it meets anywhere else as its successor.
+- `20261222120000_document_viewers` - Adds `CampaignDocument.shownTo`, the
+  members a hidden document is shown to all the same. It only adds a column with
+  an empty list as its default: no row is rewritten, and who sees each document
+  stays as it was (`src/__tests__/documentViewersMigration.test.ts`). An earlier
+  release reads `hidden` alone, so it shows a document with a list to no player.
+  After a rollback, showing and hiding such a document there leaves its old list
+  in place, and the members on it see it again once this release is back.
+- `20261223093000_shown_at` - Adds since when each reader sees what the GM
+  shows: `GalleryPicture.shownAt` and `CampaignDocument.shownAt` (a date per
+  reader, `src/utils/shownAt.ts`) and `PersonalNote.sharedAt`. It only adds
+  nullable columns: no row is rewritten, and what was shown before has no date,
+  which the player's list says as "Earlier"
+  (`src/__tests__/shownAtMigration.test.ts`). An earlier release leaves the
+  columns alone, so what is shown there after a rollback keeps the date it had,
+  or none.
+- `20261226210000_hidden_conditions_due` - Adds `ActiveEffect.conditionsDue`
+  and sets it on the effects that are hidden from players and in force. The
+  backend's next start marks the conditions those effects gave as the GM's
+  alone, once each, and clears it. No other column is changed; it runs by
+  itself with the other migrations.
 
 ## Data migrations (one-off scripts)
 
@@ -316,7 +336,7 @@ itself like any other: see `20260417000000_migrate_light_bright_dim` above.)
 | `npm run migrate:avatar-scope` | Moves AVATAR assets from GLOBAL to USER scope. | `docker compose exec -u appuser backend node dist/scripts/migrate-avatar-scope.js` |
 | `npm run validate:characters` | Changes nothing. Lists the characters the server would refuse when next saved. See below. | `docker compose exec -u appuser backend node dist/scripts/validate-characters.js` |
 | `npx ts-node src/scripts/backfillCreatureProficiency.ts` | Records which saves and skills each seeded SRD creature is proficient in, worked out from its printed bonuses, and renames Open5e's snake_case skill keys. No bonus changes, and custom creatures are not touched. `--dry-run` reports only; `--verbose` lists each creature. | `docker compose exec -u appuser backend node dist/scripts/backfillCreatureProficiency.js` |
-| `npx ts-node src/scripts/backfillSpellMechanics.ts` | Fills the Spell Library's empty mechanics columns (`damage`, `saveAbility`, `attackType`, `higherLevel`, `castingTimeKind`) from each spell's description, and prints how many spells per source it could read. Never replaces a value, keeps `updatedAt`; a second run writes nothing. `--dry-run` reports only. | `docker compose exec -u appuser backend node dist/scripts/backfillSpellMechanics.js` |
+| `npx ts-node src/scripts/backfillSpellMechanics.ts` | Fills the Spell Library's empty mechanics columns (`damage`, `saveAbility`, `attackType`, `higherLevel`, `noCastDamage`, `damageAddsUp`, `scaledDamage`, `castingTimeKind` and the rest) from each spell's description, and prints how many spells per source it could read. Never replaces a value, keeps `updatedAt`; a second run writes nothing. `--dry-run` reports only. | `docker compose exec -u appuser backend node dist/scripts/backfillSpellMechanics.js` |
 | `npm run import:starter-music` | Optional. Downloads the starter music pack (CC BY 4.0 tracks) into the global audio library; `--campaign <id>` also makes one playlist per mood there and sets it on the campaign's moods; `--dry-run` reports only. See [DEPLOYMENT.md](../docs/DEPLOYMENT.md#optional-starter-music-pack). | `docker compose exec -u appuser backend node dist/scripts/import-starter-music.js` |
 
 The `npm run` forms run the TypeScript source and need a development checkout.

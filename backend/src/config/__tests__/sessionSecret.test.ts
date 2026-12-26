@@ -1,9 +1,10 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * What the backend says outside production about a SESSION_SECRET it would
  * refuse in production.
  *
  * The Docker stacks pass SESSION_SECRET from the .env file at the top of the
- * CozyVTT folder (docker-compose.yml, docker-compose.dev.yml), as an empty
+ * Mistwarden folder (docker-compose.yml, docker-compose.dev.yml), as an empty
  * value when it is unset, and a variable already set is never replaced from
  * backend/.env. The warning named backend/.env alone, so a developer on the
  * Docker dev stack who followed it changed nothing.

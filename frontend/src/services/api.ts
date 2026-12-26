@@ -1,6 +1,10 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
+import type { DowntimeApplied, DowntimeApplyRequest, DowntimePreview, DowntimeRequest } from '@/types/downtime';
+import type { CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
+import type { TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest } from '@/types/travel';
+import type { CurseRef, IdentifyRequest, IdentifyResult, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
@@ -10,8 +14,11 @@ import type { WallSegment, WallsAdded } from '@/types/walls';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import type { CharacterOptions } from '@/types/characterOptions';
 import type { AdminLibrary, BookImportBody, BookImportReport, CampaignLibrarySources, LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
+import type { AdminFeatureMapping, FeatureMappingInput, LibraryTablesReport, StoredEncounterTable } from '@/types/libraryData';
+import type { EventPrompt, EventPromptInput } from '@/types/eventPrompts';
+import type { EncounterRating, XpAwardRequest, XpAwarded, XpPreview } from '@/types/initiativeTools';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
-import type { ChoiceView, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
+import type { ChoiceView, ResyncResult, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type { AiDraftResult, AiDraftSummary, AiHelpStatus, BackstoryRequest } from '@/types/aiHelp';
@@ -46,6 +53,7 @@ import type {
   UpdateMapRequest,
   DuplicateMapRequest,
   CreateTokenRequest,
+  PlaceSummonsRequest,
   UpdateTokenRequest,
   Token,
   CreatureTemplate,
@@ -55,7 +63,7 @@ import type {
   CampaignImportPreview,
   CampaignImportResult,
 
-  MessageHistoryPage,
+  CampaignLogPage,
   DiceRolledEvent,
   Session,
   SessionSummary,
@@ -88,6 +96,9 @@ import type {
 } from '@/types';
 import { withKnownCreatureChoices, withKnownTemplateChoices } from '@/utils/knownChoices';
 import { saveBlob } from '@/utils/download';
+
+/** The answer of POST /api/characters/:id/feature-sync (utils/rules/effects/resync.ts). */
+export type FeatureSync = Omit<ResyncResult, 'sheet'> & { dryRun: boolean; character?: Character };
 
 /** One change of POST /api/characters/:id/choices (backend validators/characterChoices.ts); the app sends a picker's whole draft as a list of them. */
 export type ChoiceChange =
@@ -898,17 +909,21 @@ class ApiClient {
   }
 
   /** Share a document with a campaign. GM only; the GM must already be able to read it. A global one files under Rules, the rest under Handouts, unless `folder` says. */
-  async linkCampaignDocument(campaignId: string, assetId: string, opts: { folder?: string | null; hidden?: boolean } = {}): Promise<{ link: { id: string } }> {
+  async linkCampaignDocument(campaignId: string, assetId: string, opts: { folder?: string | null; hidden?: boolean; shownTo?: string[] } = {}): Promise<{ link: { id: string } }> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/documents`, { assetId, ...opts });
     return response.data;
   }
 
-  /** File a campaign document in a folder, hide it from the players or show it again. GM only. */
+  /**
+   * File a campaign document in a folder, or change who sees it: everyone
+   * (`hidden: false`), some members (`hidden: true` with their user ids in
+   * `shownTo`) or nobody (`hidden: true` alone). GM only.
+   */
   async updateCampaignDocument(
     campaignId: string,
     assetId: string,
-    patch: { folder?: string | null; hidden?: boolean },
-  ): Promise<{ link: { id: string; folder: string; hidden: boolean } }> {
+    patch: { folder?: string | null; hidden?: boolean; shownTo?: string[] },
+  ): Promise<{ link: { id: string; folder: string; hidden: boolean; shownTo: string[] } }> {
     const response = await this.client.patch(`/api/campaigns/${campaignId}/documents/${assetId}`, patch);
     return response.data;
   }
@@ -1186,6 +1201,18 @@ class ApiClient {
     return response.data;
   }
 
+  /** Mistwarden: a picked option put into an item of the inventory, or (no `item`) taken out of the one it is in. */
+  async imbueItem(id: string, change: { feature: string; option: string; item?: { index: number; name: string } }): Promise<{ character: Character; choice: ChoiceView }> {
+    const response = await this.client.post<{ character: Character; choice: ChoiceView }>(`/api/characters/${id}/choices`, { action: 'imbue', ...change });
+    return response.data;
+  }
+
+  /** Mistwarden: a 5E character's features brought up to the instance's and the SRD's mappings; a `dryRun` only says what would change. The owner's and the GM's. Answers the character where it changed. */
+  async syncFeatures(id: string, dryRun: boolean): Promise<FeatureSync> {
+    const response = await this.client.post<FeatureSync>(`/api/characters/${id}/feature-sync`, { dryRun });
+    return response.data;
+  }
+
   /** Spends one foretold d20 of a 5E character, taken out of its stored list by the server (a value it does not hold is refused). */
   async spendForetold(id: string, value: number): Promise<{ character: Character }> {
     const response = await this.client.post(`/api/characters/${id}/foretold/spend`, { value });
@@ -1198,11 +1225,17 @@ class ApiClient {
     return response.data;
   }
 
+  /** Takes a granted die whose time is over off the sheet, without a roll. */
+  async dropGrantedDie(id: string, { index, die, from, featureName }: { index: number; die: number; from: string; featureName: string }, copies: number): Promise<{ character: Character }> {
+    const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, die, from, featureName, drop: true, copies });
+    return response.data;
+  }
+
   /**
    * Pays for a feature's dice action ('die') or for an extra d20 ('extraD20') of a 5E character, for a roll of `kind`; the server reads
    * the action off the sheet. `die` says what a dice action rolls (add and reduce roll `sides`, set20 and reroll none).
    */
-  async spendFeatureDie(id: string, use: 'die' | 'extraD20', featureIndex: number, featureName: string, kind: string): Promise<{ character: Character; die?: { do: 'add' | 'reduce' | 'set20' | 'reroll'; sides?: number } }> {
+  async spendFeatureDie(id: string, use: 'die' | 'extraD20', featureIndex: number, featureName: string, kind: string): Promise<{ character: Character; die?: { do: 'add' | 'reduce' | 'set20' | 'reroll' | 'hit'; sides?: number } }> {
     const response = await this.client.post(`/api/characters/${id}/feature-dice/spend`, { use, featureIndex, featureName, kind });
     return response.data;
   }
@@ -1292,7 +1325,7 @@ class ApiClient {
   }
 
   /**
-   * Write a new picture over a picture drawn in CozyVTT, under the same id:
+   * Write a new picture over a picture drawn in the app, under the same id:
    * Paint's Save. Answers the asset and `imageUrl`, the picture's address
    * with a version new on every save, to give the map. No limit of the
    * page's own, as for an upload.
@@ -1491,6 +1524,12 @@ class ApiClient {
 
   async addToken(campaignId: string, mapId: string, data: CreateTokenRequest): Promise<{ message: string; token: Token }> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`, data);
+    return response.data;
+  }
+
+  /** The creatures of a summoning or raising spell, all of them or none (DM only). The answer names the new tokens; the tokens themselves come with the map. */
+  async placeSummons(campaignId: string, mapId: string, data: PlaceSummonsRequest): Promise<{ message: string; tokenIds: string[] }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/maps/${mapId}/summons`, data);
     return response.data;
   }
 
@@ -1705,7 +1744,7 @@ class ApiClient {
    * entry ("Armor, +1, +2, or +3") needs `baseItemId` and `bonus`, a
    * base-dependent entry (Adamantine Armor) `baseItemId` alone.
    */
-  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number; bonus?: 1 | 2 | 3; baseItemId?: string }): Promise<void> {
+  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number; bonus?: 1 | 2 | 3; baseItemId?: string; unidentified?: { name: string }; curse?: ItemCurse }): Promise<void> {
     await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/inventory`, data);
   }
 
@@ -1770,6 +1809,122 @@ class ApiClient {
     return response.data;
   }
 
+  /** GM: roll on one of the campaign's random tables. Told to nobody else, or with `share` its texts go to the chat. */
+  async rollCampaignTable(campaignId: string, tableId: string, share = false): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, share ? { share } : {});
+    return response.data;
+  }
+
+  /** The library's tables of the sources the campaign lists, without their rows. The DM only, as all of these. */
+  async listLibraryTables(campaignId: string): Promise<LibraryTableHead[]> {
+    const response = await this.client.get<{ tables: LibraryTableHead[] }>(`/api/campaigns/${campaignId}/library-tables`);
+    return response.data.tables;
+  }
+
+  async getLibraryTable(campaignId: string, { source, key }: TableRef): Promise<LibraryTable> {
+    const response = await this.client.get<{ table: LibraryTable }>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}`);
+    return response.data.table;
+  }
+
+  async rollLibraryTable(campaignId: string, { source, key }: TableRef, share = false): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/roll`, share ? { share } : {});
+    return response.data;
+  }
+
+  /** A campaign table of its own with the library table's rows. */
+  async copyLibraryTable(campaignId: string, { source, key }: TableRef): Promise<CampaignTable> {
+    const response = await this.client.post<{ table: CampaignTable }>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/copy`);
+    return response.data.table;
+  }
+
+  /** `table` is a file's, which the server checks. */
+  async createCampaignTable(campaignId: string, table: object): Promise<CampaignTable> {
+    const response = await this.client.post<{ table: CampaignTable }>(`/api/campaigns/${campaignId}/tables`, table);
+    return response.data.table;
+  }
+
+  async updateCampaignTable(campaignId: string, tableId: string, table: object): Promise<CampaignTable> {
+    const response = await this.client.patch<{ table: CampaignTable }>(`/api/campaigns/${campaignId}/tables/${tableId}`, table);
+    return response.data.table;
+  }
+
+  async deleteCampaignTable(campaignId: string, tableId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/tables/${tableId}`);
+  }
+
+  /** Coins and items to several characters: every sheet or none. The same `requestId` again gives nothing more. */
+  async giveLoot(campaignId: string, request: GiveLootRequest): Promise<{ characterIds: string[] }> {
+    const response = await this.client.post<{ characterIds: string[] }>(`/api/campaigns/${campaignId}/loot/give`, request);
+    return response.data;
+  }
+
+  /** The days between adventures worked out: nothing is written. The DM only, in a 5E campaign. */
+  async previewDowntime(campaignId: string, request: DowntimeRequest): Promise<DowntimePreview> {
+    const response = await this.client.post<DowntimePreview>(`/api/campaigns/${campaignId}/downtime/preview`, request);
+    return response.data;
+  }
+
+  /** The days taken from the purses. The same `downtimeId` again takes nothing twice. */
+  async applyDowntime(campaignId: string, request: DowntimeApplyRequest): Promise<DowntimeApplied> {
+    const response = await this.client.post<DowntimeApplied>(`/api/campaigns/${campaignId}/downtime/apply`, request);
+    return response.data;
+  }
+
+  /** A day of travel worked out: nothing is rolled or written. The DM only, in a 5E campaign, as the two after it. */
+  async previewTravel(campaignId: string, request: TravelRequest): Promise<TravelPreview> {
+    const response = await this.client.post<TravelPreview>(`/api/campaigns/${campaignId}/travel/preview`, request);
+    return response.data;
+  }
+
+  /** The day rolled, and written where the campaign's effects are automatic. The same `dayId` again rolls and writes nothing new. */
+  async applyTravel(campaignId: string, request: TravelApplyRequest): Promise<TravelApplied> {
+    const response = await this.client.post<TravelApplied>(`/api/campaigns/${campaignId}/travel/apply`, request);
+    return response.data;
+  }
+
+  /** The numbers of a day written on the sheets. */
+  async confirmTravel(campaignId: string, request: TravelConfirmRequest): Promise<TravelConfirmed> {
+    const response = await this.client.post<TravelConfirmed>(`/api/campaigns/${campaignId}/travel/confirm`, request);
+    return response.data;
+  }
+
+  /** GM: what is kept about a character's unidentified and cursed items. Never asked for by a player's page. */
+  async listItemSecrets(campaignId: string, characterId: string): Promise<ItemSecretEntry[]> {
+    const response = await this.client.get<{ secrets: ItemSecretEntry[] }>(`/api/campaigns/${campaignId}/characters/${characterId}/item-secrets`);
+    return response.data.secrets;
+  }
+
+  /** GM: the true item onto the sheet; the sheet comes again as `character.updated`. */
+  async identifyItem(campaignId: string, characterId: string, secretId: string, data: IdentifyRequest): Promise<IdentifyResult> {
+    const response = await this.client.post<IdentifyResult>(`/api/campaigns/${campaignId}/characters/${characterId}/item-secrets/${secretId}/identify`, data);
+    return response.data;
+  }
+
+  /** GM: forget what an item truly is; its row stays as the player knows it. */
+  async forgetItemSecret(campaignId: string, characterId: string, secretId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/characters/${characterId}/item-secrets/${secretId}`);
+  }
+
+  /** GM: set or change an item's curse. */
+  async setItemCurse(campaignId: string, characterId: string, ref: CurseRef, curse: ItemCurse): Promise<void> {
+    await this.client.put(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses`, { ...ref, curse });
+  }
+
+  /** GM: take an item's curse away for good. */
+  async removeItemCurse(campaignId: string, characterId: string, ref: CurseRef): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses/remove`, ref);
+  }
+
+  /** GM: the row shows its curse from now on. */
+  async revealItemCurse(campaignId: string, characterId: string, secretId: string, row: RowRef): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses/reveal`, { secretId, ...row });
+  }
+
+  /** GM: Remove Curse on a row that shows one: the attunement ends, the curse stays with the item. */
+  async liftItemCurse(campaignId: string, characterId: string, row: RowRef): Promise<void> {
+    await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/item-curses/lift`, row);
+  }
+
   /** Every library source with its counts, and the names two sources share. Administrators only. */
   async getAdminLibrary(): Promise<AdminLibrary> {
     const response = await this.client.get('/api/admin/library');
@@ -1788,6 +1943,78 @@ class ApiClient {
     return response.data;
   }
 
+  /** The table encounters are rated by, null without one. Administrators only. */
+  async getEncounterTable(): Promise<StoredEncounterTable> {
+    const response = await this.client.get('/api/admin/encounter-table');
+    return response.data;
+  }
+
+  /** Stores the encounter table in place of the one there. Administrators only. */
+  async putEncounterTable(table: unknown): Promise<StoredEncounterTable> {
+    const response = await this.client.put('/api/admin/encounter-table', table);
+    return response.data;
+  }
+
+  /** Deletes the encounter table. Administrators only. */
+  async deleteEncounterTable(): Promise<void> {
+    await this.client.delete('/api/admin/encounter-table');
+  }
+
+  /** All roll tables of one book, in place of those stored; a dry run answers the same counts. Administrators only. */
+  async putLibraryTables(body: object): Promise<LibraryTablesReport> {
+    const response = await this.client.put('/api/admin/library-tables', body);
+    return response.data;
+  }
+
+  /** The instance's feature mappings with their sources and dates. Administrators only. */
+  async listAdminFeatureMappings(): Promise<AdminFeatureMapping[]> {
+    const response = await this.client.get<{ mappings: AdminFeatureMapping[] }>('/api/admin/feature-mappings');
+    return response.data.mappings;
+  }
+
+  /** Writes one feature mapping, or deletes it with `mapping` null. Administrators only. */
+  async putFeatureMapping(mapping: FeatureMappingInput): Promise<{ warnings?: string[] }> {
+    const response = await this.client.put('/api/admin/feature-mappings', mapping);
+    return response.data;
+  }
+
+  /** The DM's house rules. The DM only. */
+  async getEventPrompts(campaignId: string): Promise<EventPrompt[]> {
+    const response = await this.client.get<{ prompts: EventPrompt[] }>(`/api/campaigns/${campaignId}/event-prompts`);
+    return response.data.prompts;
+  }
+
+  /** Stores the whole list, and answers it as stored. The DM only. */
+  async putEventPrompts(campaignId: string, prompts: EventPromptInput[]): Promise<EventPrompt[]> {
+    const response = await this.client.put<{ prompts: EventPrompt[] }>(`/api/campaigns/${campaignId}/event-prompts`, { prompts });
+    return response.data.prompts;
+  }
+
+  /** What creature tokens are worth, and each named character's part. Writes nothing. The DM only. */
+  async previewXp(campaignId: string, tokenIds: string[], characterIds: string[]): Promise<XpPreview> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/xp/preview`, { tokenIds, characterIds });
+    return response.data;
+  }
+
+  /** Adds experience points to character sheets, once a `requestId`. The DM only. */
+  async awardXp(campaignId: string, award: XpAwardRequest): Promise<XpAwarded> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/xp/award`, award);
+    return response.data;
+  }
+
+  /** How hard these creatures are for the campaign's characters, by the administrator's encounter budget. The DM only. */
+  async rateEncounter(campaignId: string, tokenIds: string[]): Promise<EncounterRating | null> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/encounter/rate`, { tokens: tokenIds.map((tokenId) => ({ tokenId })) });
+    // 204 while no encounter table is stored.
+    return response.data || null;
+  }
+
+  /** The campaign's random tables, oldest first. The DM only. */
+  async listCampaignTables(campaignId: string): Promise<CampaignTable[]> {
+    const response = await this.client.get<{ tables: CampaignTable[] }>(`/api/campaigns/${campaignId}/tables`);
+    return response.data.tables;
+  }
+
   async deleteImportedSpells(sourceTag: string): Promise<{ sourceTag: string; deleted: number }> {
     const response = await this.client.delete(`/api/spells/imported/${encodeURIComponent(sourceTag)}`);
     return response.data;
@@ -1800,6 +2027,17 @@ class ApiClient {
 
   async seedSrdSpells(): Promise<{ message: string; fetched: number; created: number; updated: number; rejected: number }> {
     const response = await this.client.post('/api/spells/seed');
+    return response.data;
+  }
+
+  /** `canSeed`: whether the caller may run the SRD import, which only an administrator may. */
+  async getItemSeedStatus(): Promise<{ srdCount: number; seedInProgress: boolean; canSeed: boolean }> {
+    const response = await this.client.get('/api/items/seed/status');
+    return response.data;
+  }
+
+  async seedSrdItems(): Promise<{ message: string; fetched: number; created: number; updated: number; unchanged: number; rejected: number; skipped: number }> {
+    const response = await this.client.post('/api/items/seed');
     return response.data;
   }
 
@@ -1827,6 +2065,15 @@ class ApiClient {
   /** A class's symbol key (CLASS_ICON_KEYS); null leaves its name's own. Administrators only. */
   async setClassIcon(classId: string, icon: string | null): Promise<{ id: string; icon: string | null }> {
     const response = await this.client.patch(`/api/classes/${classId}/icon`, { icon });
+    return response.data;
+  }
+
+  /** A species' or feat's symbol key (utils/optionIcons); null leaves the automatic one. Administrators only. */
+  async setOptionIcon(kind: 'species' | 'feat', id: string, icon: string | null): Promise<{ id: string; icon: string | null }> {
+    // Two literal addresses, so that scripts/spec-coverage.py finds both.
+    const response = kind === 'feat'
+      ? await this.client.patch(`/api/character-options/feats/${id}/icon`, { icon })
+      : await this.client.patch(`/api/character-options/species/${id}/icon`, { icon });
     return response.data;
   }
 
@@ -1979,17 +2226,6 @@ class ApiClient {
   // Messages
   // ============================================
 
-  async getMessages(
-    campaignId: string,
-    params?: { limit?: number; cursor?: string }
-  ): Promise<MessageHistoryPage> {
-    const response = await this.client.get<MessageHistoryPage>(
-      `/api/campaigns/${campaignId}/messages`,
-      { params }
-    );
-    return response.data;
-  }
-
   /**
    * Remove the legacy "X has joined / has left" system messages from a
    * campaign's chat. GM only. These are no longer written; this clears what
@@ -2013,6 +2249,12 @@ class ApiClient {
       `/api/campaigns/${campaignId}/dice-rolls`,
       { params }
     );
+    return response.data;
+  }
+
+  /** The campaign's log, newest first: rolls, combat events with their rolls, and messages, as this member is sent them. */
+  async getCampaignLog(campaignId: string, params?: { limit?: number; cursor?: string }): Promise<CampaignLogPage> {
+    const response = await this.client.get<CampaignLogPage>(`/api/campaigns/${campaignId}/log`, { params });
     return response.data;
   }
 }

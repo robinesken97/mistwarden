@@ -9,16 +9,13 @@
 // ============================================
 
 import type { ReactNode } from 'react';
-import { Ruler } from 'lucide-react';
+import { Footprints, Ruler } from 'lucide-react';
+import ActionIcon from '@/components/ui/ActionIcon';
+import { npcSpeedOf, npcWalkSpeed } from '@/utils/rules/effects/npcStat';
 import { cn } from '@/utils/cn';
-import { conditionKey } from '@/utils/conditions';
-import { conditionState, type StateKind } from '@/utils/tokenStates';
-import { CONDITION_TEXTS } from '@/constants/conditionTexts';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
-import StateIcon from '@/components/ui/StateIcon';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
-import Tooltip from '@/components/ui/Tooltip';
 import { SKILL_ICONS } from './skillIcons';
 
 /** A fact's label symbol, 14 px before the label (the spell facts' look). */
@@ -39,7 +36,7 @@ export function FactList({ children, className, ...rest }: { children: ReactNode
  */
 export function Fact({ icon, label, children, parts = false, bare = false }: { icon?: ReactNode; label: string; children: ReactNode; parts?: boolean; bare?: boolean }) {
   return (
-    <div data-fact={label} className={cn('col-span-2 grid grid-cols-subgrid items-start border-t border-ink/12 first:border-t-0', icon || (bare && parts) ? SYMBOL_ROW : 'py-3 first:pt-0 last:pb-0')}>
+    <div data-fact={label} className={cn('col-span-2 grid grid-cols-subgrid items-start border-t border-hairline first:border-t-0', icon || (bare && parts) ? SYMBOL_ROW : 'py-3 first:pt-0 last:pb-0')}>
       <dt className={bare ? 'sr-only' : cn('whitespace-nowrap text-ink-muted', TRIM)}>{bare ? label : <>{icon}{label}</>}</dt>
       <dd className={cn('min-w-0 text-ink', !parts && TRIM, bare && 'col-span-2')}>{children}</dd>
     </div>
@@ -47,7 +44,31 @@ export function Fact({ icon, label, children, parts = false, bare = false }: { i
 }
 
 /** A value that says nothing ("None"): muted. */
-export const NoFact = ({ children = 'None' }: { children?: ReactNode }) => <span className="text-ink-muted">{children}</span>;
+
+// ── Speeds ──
+
+const MOVES = ['fly', 'swim', 'climb', 'burrow'] as const;
+const MOVE_WORD = { fly: 'Fly', swim: 'Swim', climb: 'Climb', burrow: 'Burrow' };
+
+/** One comma part of a printed speed that the parts below say in full. */
+const PLAIN_MOVE = /^\s*(?:(?:walk\s+)?\d+\s*(?:ft\.?|feet)?|(?:swim|climb|burrow)\s+\d+\s*(?:ft\.?|feet)?|fly\s+\d+\s*(?:ft\.?|feet)?(?:\s*\(hover\))?)\s*$/i;
+
+/**
+ * A printed speed ("40 ft., climb 30 ft.") as one part a movement, each with its symbol (burrowing has none: its word alone).
+ * Empty for a speed that says more than that ("40 ft. in wolf form"): the caller shows the whole text.
+ */
+export function speedParts(speed: string | null | undefined, symbol: string, size: number): ReactNode[] {
+  if (!speed || !speed.split(',').every((part) => PLAIN_MOVE.test(part))) return [];
+  const walk = npcWalkSpeed(speed);
+  const moves = [
+    ...(walk != null ? [{ word: 'Walk', feet: walk, icon: <Footprints className={symbol} strokeWidth={2} aria-hidden="true" /> }] : []),
+    ...MOVES.flatMap((kind) => {
+      const feet = npcSpeedOf(speed, kind);
+      return feet ? [{ word: MOVE_WORD[kind], feet, icon: kind === 'burrow' ? null : <ActionIcon name={kind} size={size} className={symbol} /> }] : [];
+    }),
+  ];
+  return moves.map(({ word, feet, icon }) => <span key={word} className="whitespace-nowrap">{icon}{word} {feet} ft.{word === 'Fly' && /hover/i.test(speed) && ' (hover)'}</span>);
+}
 
 // ── Senses ──
 
@@ -98,49 +119,14 @@ export function SenseParts({ senses }: { senses: readonly Sense[] }) {
   );
 }
 
-// ── Conditions ──
-
-const KIND_INK: Readonly<Record<StateKind, string>> = { harmful: 'text-danger-ink', beneficial: 'text-success-ink', neutral: 'text-info-ink' };
-const SUMMARIES = new Map(Object.entries(CONDITION_TEXTS).map(([name, { summary }]) => [conditionKey(name), summary]));
-
-/** The conditions as a line of parts: each its state symbol in its kind's colour, a tooltip with its few words. */
-export function ConditionParts({ conditions }: { conditions: readonly string[] }) {
-  const states = conditions.map((name, index) => ({ ...conditionState(name), key: `${index}:${name}`, name }));
-  if (states.length === 0) return <p className={TRIM}><NoFact /></p>;
-  return (
-    <p className="parts-line">
-      <span className="library-row-parts">
-        {states.map((state) => {
-          const summary = SUMMARIES.get(conditionKey(state.name));
-          const part = (
-            <>
-              <StateIcon name={state.icon} size={14} className={cn(PART_ICON, KIND_INK[state.kind])} />
-              <span className="capitalize">{state.name}</span>
-            </>
-          );
-          // The tooltip's own box is the part (index.css .parts-line > *), so its words trim as the other parts' do.
-          return summary
-            ? <Tooltip key={state.key} content={summary} tap className="whitespace-nowrap text-ink">{part}</Tooltip>
-            : <span key={state.key} className="whitespace-nowrap text-ink">{part}</span>;
-        })}
-      </span>
-    </p>
-  );
-}
-
-/** The exhaustion level: its state symbol before the label (a tooltip says what it is), "0" muted, the level in ink. */
-export const exhaustionIcon = () => <StateIcon name={conditionState('Exhaustion').icon} size={14} className={FACT_ICON} />;
-export const ExhaustionValue = ({ level }: { level: number }) => (level > 0
-  ? <span className="font-semibold lining-nums tabular-nums">{level}</span>
-  : <NoFact><span className="lining-nums tabular-nums">0</span></NoFact>);
-
 // ── Damage types in running words ──
 
 const DAMAGE_WORD = new RegExp(`\\b(${DAMAGE_TYPES.join('|')})\\b`, 'gi');
 
 /** A creature's resistances, immunities or vulnerabilities as it prints them ("bludgeoning, piercing from nonmagical attacks"): each damage type with its symbol, the rest as written. */
-export function DamageWords({ text }: { text: string }) {
+/** `big`: the 18 px symbol of a row's second line. */
+export function DamageWords({ text, big }: { text: string; big?: boolean }) {
   return <>{text.split(DAMAGE_WORD).map((part, i) => (i % 2 === 1
-    ? <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={part.toLowerCase() as DamageType} size={14} className={PART_ICON} />{part}</span>
+    ? <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={part.toLowerCase() as DamageType} size={big ? 18 : 14} className={big ? cn('mr-1 inline-block', ICON_ON_CAPS_18) : PART_ICON} />{part}</span>
     : part))}</>;
 }

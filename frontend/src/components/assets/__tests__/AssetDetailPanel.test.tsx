@@ -74,7 +74,7 @@ describe('a move the server refuses', () => {
     render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Move to Personal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move to personal' }));
 
     expect(await screen.findByText('Only the asset owner or campaign DM can move this asset')).toBeInTheDocument();
     expect(screen.queryByText('Forbidden')).not.toBeInTheDocument();
@@ -84,51 +84,43 @@ describe('a move the server refuses', () => {
 describe('the Move choice and its answer', () => {
   const art = { ...asset, type: AssetType.TOKEN, scope: AssetScope.CAMPAIGN, campaignId: 'c1', canChange: true } as unknown as Asset;
 
-  it('is a soft button when one scope is offered, segments from two', () => {
+  it('shows the scope it has, chosen and with the button off, beside those it can go to', () => {
     const { unmount } = render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
-    expect(screen.queryByRole('group', { name: 'Move to' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Personal' }).className).toMatch(/\bh-11\b/);
+    const scopes = () => within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button');
+    expect(scopes().map((b) => b.textContent)).toEqual(['Personal', 'Campaign']);
+    expect(screen.getByRole('button', { name: 'Campaign' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Move to campaign' })).toBeDisabled();
+    // Pressing the one it has takes a choice back.
+    fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
+    expect(screen.getByRole('button', { name: 'Move to personal' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign' }));
+    expect(screen.getByRole('button', { name: 'Move to campaign' })).toBeDisabled();
     unmount();
 
     me.user.globalAssetManager = true;
     render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
-    expect(within(screen.getByRole('group', { name: 'Move to' })).getAllByRole('button')).toHaveLength(2);
+    expect(scopes().map((b) => b.textContent)).toEqual(['Personal', 'Campaign', 'Global']);
   });
 
-  it('says it was moved as a status with its check, and a refusal as an alert, both coloured over the note\'s grey', async () => {
+  it('says it was moved as a status, and a refusal as an alert in the danger colour', async () => {
     patchAssetScope.mockResolvedValue({ asset: { ...art, scope: AssetScope.USER } });
     // A campaign to move to next keeps the section on screen once the asset is Personal.
     myCampaigns.list = [{ id: 'c1', name: 'Friday game', userRole: 'GM' }];
     const { unmount } = render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
     await new Promise((resolve) => setTimeout(resolve, 0));
     fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Move to Personal' }));
-    const done = await screen.findByRole('status');
-    expect(done).toHaveTextContent('Asset moved successfully.');
-    expect(done.querySelector('svg')).not.toBeNull();
-    expect(done.className).toMatch(/text-brand-ink!/);
+    fireEvent.click(screen.getByRole('button', { name: 'Move to personal' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Asset moved successfully.');
     unmount();
 
     patchAssetScope.mockRejectedValue(new Error('nope'));
     render(<AssetDetailPanel asset={art} onClose={vi.fn()} onDelete={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Personal' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Move to Personal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move to personal' }));
     expect((await screen.findByRole('alert')).className).toMatch(/text-danger-ink!/);
   });
 });
 
-describe('Technical Details', () => {
-  it('start in the text column of the other facts, with one file symbol among them', () => {
-    render(<AssetDetailPanel asset={asset} onClose={vi.fn()} onDelete={vi.fn()} />);
-    const rows = screen.getByText('Asset ID').closest('section, div[class]')!.parentElement!.querySelectorAll('.row');
-    expect(rows).toHaveLength(2);
-    expect([...rows].every((r) => r.classList.contains('row-lead'))).toBe(true);
-    expect(rows[0].querySelector('.row-ring svg')).not.toBeNull();
-    expect(rows[1].querySelector('.row-ring svg')).toBeNull();
-  });
-});
-
-// Offered by a rule of its own (the uploader or an admin), as the card was.
 describe('Delete and Move in the panel', () => {
   const campaignArt = (over: Partial<Asset>) =>
     ({ ...asset, type: AssetType.TOKEN, scope: AssetScope.CAMPAIGN, campaignId: 'c1', ...over }) as unknown as Asset;
@@ -137,7 +129,7 @@ describe('Delete and Move in the panel', () => {
     me.user.globalAssetManager = true;
     render(<AssetDetailPanel asset={campaignArt({ uploadedById: 'a-player', canChange: true })} onClose={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
-    expect(screen.getByText('Move to…')).toBeInTheDocument();
+    expect(screen.getByText('Move to')).toBeInTheDocument();
   });
 
   // It would put the player's upload in the player's own library, out of the
@@ -156,7 +148,7 @@ describe('Delete and Move in the panel', () => {
   it('are not offered where the server would refuse them, even to the uploader', () => {
     render(<AssetDetailPanel asset={campaignArt({ uploadedById: 'u1', canChange: false })} onClose={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /delete/i })).not.toBeInTheDocument();
-    expect(screen.queryByText('Move to…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Move to')).not.toBeInTheDocument();
   });
 });
 

@@ -17,15 +17,18 @@ import { bestEffort, getSocketInstance, emitToMapReadersAs } from '../websocket/
 import { canDraw, drawRefusal, canEraseDrawing, eraseRefusal, drawingSentTo, canReadMap } from './permissions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { drawingShare } from '../validators/drawings';
-import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, type NewArea } from '../validators/areas';
+import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, hasAttackFields, hasTrapFields, type NewArea, type TrapAttack } from '../validators/areas';
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
-import { SIGHT_EFFECTS, burningSideOf, endAreas, followAnchor, frameOf, syncZones } from './areaZones';
+import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, frameOf, syncZones } from './areaZones';
 import { dropStaleCrossings } from './areaTriggers';
+import { areaSpellName, withSpellCondition } from './areaConditions';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
 import { seenBy } from './effects';
-import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
+import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas, spellOfArea } from './areaConcentration';
+import { areaConcentration } from './creatureConcentration';
 import { readTokens } from '../utils/prisma-json';
+import { getSpiritVisibilityBatch, wallsSentTo } from '../utils/spirit-layer';
 import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
 import { resendSightAfterChange } from '../websocket/shared';
@@ -61,6 +64,12 @@ export interface AreaSent {
   damageType: string | null;
   saveAbility: string | null;
   saveDc: number | null;
+  /** The condition a failed save gives (services/areaConditions.ts). */
+  condition?: string | null;
+  /** How long it lasts (areaLimits.ts AREA_CONDITION_LASTS), its rounds, and the ability of the save that ends it. */
+  conditionLasts?: string | null;
+  conditionRounds?: number | null;
+  conditionSave?: string | null;
   /** A wall (a line) that blocks sight, or movement. */
   blocksSight: boolean;
   blocksMovement: boolean;
@@ -70,7 +79,7 @@ export interface AreaSent {
   movementCost: number | null;
   /** When its dice are dealt: `enter`, `moved` (per 5 feet travelled inside) or `turnEnd` (areaLimits.ts AREA_DAMAGE_WHEN). */
   damageWhen: string;
-  /** The character whose concentration holds it; it ends with that concentration. */
+  /** The character, or the stat block creature's token, whose concentration holds it; it ends with that concentration. */
   concentrationOf: string | null;
   /** `area`, or `trigger` (p10): a square that waits for a creature (services/areaTriggers.ts). */
   kind: string;
@@ -92,6 +101,24 @@ export interface AreaSent {
   storedSpellLevel: number | null;
   /** The slot a spell glyph is cast with, when above 3rd: it then holds a spell up to that level. Null: 3rd. */
   glyphSlotLevel: number | null;
+  /** A trap's, to the DM alone and on a trigger alone: the DCs to notice, disable and dispel it, whether it is magical, and whether it is disarmed. */
+  detectDc?: number | null;
+  disableDc?: number | null;
+  magical?: boolean | null;
+  dispelDc?: number | null;
+  disabled?: boolean;
+  /** What a trap does as it goes off, to the DM alone and on a trigger alone: its attack rolls, a second kind of damage, what a passed save leaves of each. */
+  attack?: TrapAttack | null;
+  extraDamage?: string | null;
+  extraDamageType?: string | null;
+  damageOnSave?: string | null;
+  extraDamageOnSave?: string | null;
+  /** The condition it gives whatever the save says, and the check to get free. */
+  conditionAlways?: string | null;
+  escapeDc?: number | null;
+  escapeAbility?: string | null;
+  /** Feet it drops a creature. */
+  fallFt?: number | null;
   createdAt: string;
 }
 
@@ -134,7 +161,8 @@ export interface AreaActor {
   opId?: string;
 }
 
-export type AreaOutcome = { ok: true; id?: string } | { ok: false; error: string };
+/** `anyway`: the refusal is a question, and the same area is placed with `anyway`. */
+export type AreaOutcome = { ok: true; id?: string } | { ok: false; error: string; anyway?: true };
 
 export const AREA_MAP_NOT_FOUND = 'Map not found';
 export const AREA_NOT_FOUND = 'Area not found';
@@ -142,6 +170,8 @@ export const AREA_FOLLOW_NOT_FOUND = 'The token to follow is not on this map';
 export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token you control';
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
 export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
+export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trigger is to find and disarm';
+export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trigger attacks, a fall, a second kind of damage, or a condition no save prevents';
 export const AREA_HIDDEN_GLYPHS_FULL = `This map holds ${AREA_LIMITS.perShare} glyphs players have hidden already. Ask the DM to clear some.`;
 export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
 
@@ -158,8 +188,7 @@ export function areaSentTo(role: string | undefined, area: { audience: string; h
 export type FollowSight = ReadonlyMap<string, ReadonlySet<string>>;
 
 /**
- * The tokens each non-GM member is sent of the campaign's current map (effects.ts seenBy, the filter the
- * table's effects use), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
+ * The tokens each non-GM member is sent of the campaign's current map (effects.ts seenBy), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
  */
 export async function followSight(campaignId: string, rows: ReadonlyArray<{ followTokenId: string | null }>, only?: { userId: string; role: string }): Promise<FollowSight | null> {
   if (!rows.some((r) => r.followTokenId)) return null;
@@ -205,7 +234,7 @@ export async function casterPlayers(db: Pick<typeof prisma, 'character'> | Prism
 export function areaForReader<A extends Pick<AreaSent, 'concentrationOf' | 'saveDc' | 'authorId'>>(area: A, role: string | undefined, userId: string | undefined, casters: ReadonlyMap<string, string | null>, seeNumbers: boolean): A {
   if (role === 'GM') return area;
   // What sets a glyph off, its burst and the spell it holds are the GM's, even once it is shown (D3).
-  const known = 'triggerOn' in area ? { ...area, ...GLYPH_UNSENT } : area;
+  const known = 'triggerOn' in area ? withoutTrapRules({ ...area, ...GLYPH_UNSENT }, userId) : area;
   const ownSpell = !!userId && (area.authorId === userId || (!!area.concentrationOf && casters.get(area.concentrationOf) === userId));
   const seen = seeNumbers || ownSpell || area.saveDc === null ? known : { ...known, saveDc: null };
   if (!seen.concentrationOf) return seen;
@@ -222,6 +251,29 @@ export async function playersSeeNumbers(db: Pick<typeof prisma, 'campaign'> | Pr
 const GLYPH_UNSENT = {
   triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
 } as const satisfies Partial<AreaSent>;
+
+/** What a shown trap deals, its save, whom it waits for and how often, its spell and its rounds, as anyone but the GM is sent them: as those of an area that has none. */
+const TRAP_UNSENT = {
+  damage: null, damageType: null, saveAbility: null, saveDc: null, triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, spellId: null, remainingRounds: null,
+} as const satisfies Partial<AreaSent>;
+
+/**
+ * A trigger as a member is sent it: its place, shape, label and look. What it does stays the GM's, and so does that it has a
+ * condition or a DC at all, so those fields are left out. A member's own glyph keeps what they gave it: once only and without a
+ * DC, as a player places one, so one who was the GM once is not sent the rules of the traps they placed then.
+ * That it is disabled does not count: its missing values would tell them so.
+ */
+function withoutTrapRules<A extends object>(area: A, userId: string | undefined): A {
+  const {
+    detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave,
+    conditionAlways, escapeDc, escapeAbility, fallFt, ...kept
+  } = area as Partial<AreaSent>;
+  const deals = [attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave, conditionAlways, escapeDc, escapeAbility, fallFt].some((v) => v != null);
+  const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !deals;
+  if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId && asPlayersPlace)) return kept as A;
+  const { condition: _c, conditionLasts: _l, conditionRounds: _r, conditionSave: _s, ...shown } = kept;
+  return { ...shown, ...TRAP_UNSENT } as unknown as A;
+}
 
 /** A stored area as it is sent. */
 export function areaSent(row: MapArea): AreaSent {
@@ -247,6 +299,8 @@ export function areaSent(row: MapArea): AreaSent {
     damageType: row.damageType,
     saveAbility: row.saveAbility,
     saveDc: row.saveDc,
+    // Only an area that gives a condition carries them.
+    ...(row.condition && { condition: row.condition, conditionLasts: row.conditionLasts, conditionRounds: row.conditionRounds, conditionSave: row.conditionSave }),
     blocksSight: row.blocksSight,
     blocksMovement: row.blocksMovement,
     difficultTerrain: row.difficultTerrain,
@@ -265,9 +319,17 @@ export function areaSent(row: MapArea): AreaSent {
     storedSpellName: row.storedSpellName,
     storedSpellLevel: row.storedSpellLevel,
     glyphSlotLevel: row.glyphSlotLevel,
+    ...(row.kind === 'trigger' && { detectDc: row.detectDc, disableDc: row.disableDc, magical: row.magical, dispelDc: row.dispelDc, disabled: row.disabled }),
+    ...(row.kind === 'trigger' && {
+      attack: (row.attack as TrapAttack | null) ?? null, extraDamage: row.extraDamage, extraDamageType: row.extraDamageType, damageOnSave: row.damageOnSave, extraDamageOnSave: row.extraDamageOnSave,
+      conditionAlways: row.conditionAlways, escapeDc: row.escapeDc, escapeAbility: row.escapeAbility, fallFt: row.fallFt,
+    }),
     createdAt: row.createdAt.toISOString(),
   };
 }
+
+/** An area as it is written: a JSON column takes no plain null. */
+export const areaStored = <A extends { attack: unknown }>(area: A) => ({ ...area, attack: area.attack === null ? Prisma.DbNull : (area.attack as Prisma.InputJsonValue) });
 
 /**
  * An area as a campaign archive carries it, in its map file's `areas`: the
@@ -315,7 +377,7 @@ async function shareHeld(tx: Prisma.TransactionClient, mapId: string, share: Mar
   return tx.mapArea.count({ where: { mapId, ...inShare, ...hidden } });
 }
 
-type Locked<T> = { refused: string } | { done: T };
+type Locked<T> = { refused: string; anyway?: true } | { done: T };
 
 /**
  * Whether a player's trigger is a Glyph of Warding as its caster places it (D3): hidden from the players and gone once
@@ -328,8 +390,8 @@ export function playersGlyph(area: Pick<NewArea, 'kind' | 'hiddenFromPlayers' | 
 }
 
 /** Whether a map's walls hold this door. */
-function isDoorOn(walls: Prisma.JsonValue, doorId: string): boolean {
-  return (Array.isArray(walls) ? walls : []).some((w) => {
+function isDoorOn(walls: readonly unknown[], doorId: string): boolean {
+  return walls.some((w) => {
     const wall = w as { id?: unknown; type?: unknown };
     return wall.id === doorId && typeof wall.type === 'string' && wall.type.startsWith('door-');
   });
@@ -343,8 +405,9 @@ const labels = (actor: AreaActor) => (actor.opId ? { opId: actor.opId } : {});
  * to each reader it may be sent to, the sender included. One cast from a
  * spell ends the areas its spell dispels where they overlap, or is refused
  * where one already there dispels it (services/spellLight.ts).
+ * `anyway`: placed though the creature it names lets go of another spell for it.
  */
-export async function addArea(actor: AreaActor, mapId: string, area: NewArea): Promise<AreaOutcome> {
+export async function addArea(actor: AreaActor, mapId: string, area: NewArea, anyway = false): Promise<AreaOutcome> {
   const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ row: MapArea; dispelled: MapArea[] }>> => {
     const map = await readableMap(tx, mapId, actor);
     if (!map) return { refused: AREA_MAP_NOT_FOUND };
@@ -352,10 +415,14 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     if ((area.blocksSight || area.blocksMovement) && actor.role !== 'GM') return { refused: AREA_WALL_GM_ONLY };
     // A player places a trigger only as its caster places a Glyph of Warding: hidden, once only (playersGlyph).
     if (area.kind === 'trigger' && actor.role !== 'GM' && !playersGlyph(area)) return { refused: AREA_TRIGGER_GM_ONLY };
-    if (area.triggerDoorId && !isDoorOn(map.wallSegments, area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
+    // How hard it is to find and to disarm is the DM's to say, on a glyph too.
+    if (actor.role !== 'GM' && hasTrapFields(area)) return { refused: AREA_TRAP_GM_ONLY };
+    if (actor.role !== 'GM' && hasAttackFields(area)) return { refused: AREA_ATTACK_GM_ONLY };
+    // Among the walls as this member is sent them: a secret door is no door to a player.
+    if (area.triggerDoorId && !isDoorOn(wallsSentTo(actor.role, map.wallSegments), area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
     // The caster's concentration that holds it (services/areaConcentration.ts).
-    const unheld = await concentrationRefusal(tx, actor, area);
-    if (unheld) return { refused: unheld };
+    const unheld = await concentrationRefusal(tx, actor, area, readTokens(map.tokens), anyway);
+    if (unheld) return typeof unheld === 'string' ? { refused: unheld } : { refused: unheld.ask, anyway: true };
     // An area that follows a token sits on its centre (services/areaZones.ts).
     let placed = area;
     if (area.followTokenId) {
@@ -393,11 +460,13 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
       dispelled = plan.ends;
       if (dispelled.length > 0) await tx.mapArea.deleteMany({ where: { mapId, id: { in: dispelled.map((d) => d.id) } } });
     }
+    // What the SRD gives the spell's area on a failed save (services/areaConditions.ts).
+    if (placed.spellId) placed = withSpellCondition(placed, await areaSpellName(tx, { spellId: placed.spellId, label: placed.label }));
     // The id is the server's, so no client's id ever meets another campaign's row.
-    const row = await tx.mapArea.create({ data: { ...placed, audience, mapId, authorId: actor.userId } });
+    const row = await tx.mapArea.create({ data: { ...areaStored(placed), audience, mapId, authorId: actor.userId } });
     return { done: { row, dispelled } };
   });
-  if ('refused' in outcome) return { ok: false, error: outcome.refused };
+  if ('refused' in outcome) return { ok: false, error: outcome.refused, ...(outcome.anyway && { anyway: true as const }) };
   const { row, dispelled } = outcome.done;
   const sent = areaSent(row);
   const casters = await casterPlayers(prisma, [row]);
@@ -409,6 +478,14 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     areaSentTo(reader, row) && followSentTo(reader, userId, row, sight) ? { event: 'area:added', data: { mapId, area: areaForReader(sent, reader, userId, casters, seeNumbers), ...labels(actor) } satisfies AreaAddedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(row) || dispelled.some(changesSight));
+  // Placed for a creature: it concentrates on that spell from now on (services/creatureConcentration.ts).
+  if (row.concentrationOf && !(await prisma.character.count({ where: { id: row.concentrationOf } }))) {
+    await bestEffort('areas.concentration', async () => {
+      const spell = await spellOfArea(prisma, row);
+      if (spell) await areaConcentration(actor.campaignId, row.concentrationOf!, spell, row.id);
+    });
+  }
+  await bestEffort('areas.appear', () => appearSaves(io, actor.campaignId, row.id));
   // After the area is out: what it dispelled ends its caster's concentration.
   await bestEffort('areas.concentration', () => endConcentrationOfAreas(actor.campaignId, dispelled));
   return { ok: true, id: row.id };
@@ -458,7 +535,7 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
   const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ all: number; forEveryone: number; walls: boolean; held: MapArea[] }>> => {
     if (!(await readableMap(tx, mapId, actor))) return { refused: AREA_MAP_NOT_FOUND };
     const forEveryone = await tx.mapArea.count({ where: { ...where, audience: 'ALL', hiddenFromPlayers: false } });
-    const walls = (await tx.mapArea.count({ where: { ...where, OR: [{ blocksSight: true }, { effect: { in: [...SIGHT_EFFECTS] } }] } })) > 0;
+    const walls = (await tx.mapArea.count({ where: { ...where, audience: 'ALL', OR: [{ blocksSight: true }, { effect: { in: [...SIGHT_EFFECTS] } }] } })) > 0;
     const held = await tx.mapArea.findMany({ where: { ...where, concentrationOf: { not: null } } });
     const { count } = await tx.mapArea.deleteMany({ where });
     return { done: { all: count, forEveryone, walls, held } };
@@ -475,8 +552,12 @@ export async function clearAreas(actor: AreaActor, mapId: string): Promise<AreaO
   return { ok: true };
 }
 
-/** Whether placing or ending this area changes what players see: a wall, magical darkness or a light it sheds (utils/visibilityRule.ts). */
-const changesSight = (row: Pick<MapArea, 'blocksSight' | 'effect'>): boolean => row.blocksSight || (SIGHT_EFFECTS as readonly string[]).includes(row.effect);
+/**
+ * Whether placing, moving or ending this area changes what players see: a wall, magical darkness, fog or a light it sheds
+ * (utils/visibilityRule.ts). One for the DM alone never does, and players sent the map again for it would learn of it.
+ */
+export const changesSight = (row: Pick<MapArea, 'blocksSight' | 'effect' | 'audience'>): boolean =>
+  row.audience === 'ALL' && (row.blocksSight || (SIGHT_EFFECTS as readonly string[]).includes(row.effect));
 
 /** After areas were placed or ended: the zones are worked out again, and players' sight where a wall or darkness came or went. Never fails the change. */
 async function afterAreasChanged(campaignId: string, mapId: string, wall: boolean): Promise<void> {
@@ -501,6 +582,27 @@ export async function dropAreas(campaignId: string, mapId: string, rows: Readonl
   await announceRemoved(campaignId, mapId, rows);
   await bestEffort('areas.crossings', () => dropStaleCrossings(getSocketInstance(), campaignId));
   if (rows.some(changesSight)) resendSightAfterChange(getSocketInstance(), campaignId, mapId);
+}
+
+/**
+ * A trap came onto the players' map (`area:added`) or left it (`area:removed`): to the players and spectators alone, the
+ * DMs being sent the change itself (services/trapDetection.ts). Called under the map's lock, in the transaction of the change,
+ * so that players hear of two changes in the order they were made.
+ */
+export async function tellAreaShown(tx: Prisma.TransactionClient, campaignId: string, row: MapArea, shown: boolean): Promise<void> {
+  const casters = await casterPlayers(tx, [row]);
+  const seeNumbers = await playersSeeNumbers(tx, campaignId);
+  const sent = areaSent(row);
+  const io = getSocketInstance();
+  if (shown) {
+    await emitToMapReadersAs(io, campaignId, row.mapId, 'area:added', (role, userId) =>
+      role === 'GM' ? null : { event: 'area:added', data: { mapId: row.mapId, area: areaForReader(sent, role, userId, casters, seeNumbers) } satisfies AreaAddedBroadcast }
+    );
+    return;
+  }
+  await emitToMapReadersAs(io, campaignId, row.mapId, 'area:removed', (role) =>
+    role === 'GM' ? null : { event: 'area:removed', data: { mapId: row.mapId, areaId: row.id } satisfies AreaRemovedBroadcast }
+  );
 }
 
 type RemovedArea = Pick<MapArea, 'id' | 'audience' | 'authorId' | 'blocksSight' | 'effect' | 'hiddenFromPlayers'>;
@@ -540,14 +642,24 @@ export async function scaleAreas(
  * a player is no longer sent leaves their list, and one whose token they now are joins it (followSentTo). A no-op, one
  * count, for a map with no following area; best-effort.
  */
-export async function resendFollowingAreas(campaignId: string, mapId: string): Promise<void> {
+export async function resendFollowingAreas(campaignId: string, mapId: string, to?: 'token' | 'spirit'): Promise<void> {
   try {
     if ((await prisma.mapArea.count({ where: { mapId, followTokenId: { not: null } } })) === 0) return;
   } catch (error) {
     logger.warn('Following areas not sent again; the change stands', { err: error, mapId });
     return;
   }
-  await resendAreas(campaignId, mapId);
+  await resendAreas(campaignId, mapId, to);
+}
+
+/**
+ * The painted fog now covers, or no more covers, creatures that areas follow (services/fogChange.ts): `areas:state` goes again, by
+ * token to the members it came or went for. Only where an area they may be sent follows it: nobody else hears that anything does.
+ */
+export async function resendAreasOf(campaignId: string, mapId: string, concerned: ReadonlyMap<string, ReadonlySet<string>>): Promise<void> {
+  const areas = await prisma.mapArea.findMany({ where: { mapId, followTokenId: { in: [...concerned.keys()] } } });
+  const members = new Set(areas.filter((a) => areaSentTo('PLAYER', a)).flatMap((a) => [...concerned.get(a.followTokenId!) ?? []]));
+  if (members.size > 0) await resendAreas(campaignId, mapId, undefined, members);
 }
 
 /**
@@ -555,9 +667,11 @@ export async function resendFollowingAreas(campaignId: string, mapId: string): P
  * them, as `areas:state`: after Edit Map has moved them, and after a role
  * change that alters which a member may have. Read and sent under the map's
  * lock; the caller must not hold it. Best-effort: the change is saved by
- * then, so a failure is logged and nothing else.
+ * then, so a failure is logged and nothing else. `to`: only the DM is
+ * sent them (`gm`), or the DM and the members who see this plane, where nobody
+ * else may have the areas that changed. `only`: just these members.
  */
-export async function resendAreas(campaignId: string, mapId: string): Promise<void> {
+export async function resendAreas(campaignId: string, mapId: string, to?: 'gm' | 'token' | 'spirit', only?: ReadonlySet<string>): Promise<void> {
   try {
     await withMapsLocked([mapId], async (tx) => {
       const all = await areasFor(mapId, 'GM', undefined, tx);
@@ -566,7 +680,10 @@ export async function resendAreas(campaignId: string, mapId: string): Promise<vo
       const io = getSocketInstance();
       // Sent again as a followed token moves (areaZones.ts followToken): one that left a player's sight leaves their list.
       const sight = await followSight(campaignId, all);
-      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => ({
+      const members = to && to !== 'gm' ? await tx.campaignMembership.findMany({ where: { campaignId }, select: { userId: true } }) : [];
+      const spirit = members.length ? await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId)) : null;
+      const reaches = (userId: string | undefined) => !to || (!!spirit && !!userId && (spirit.get(userId) ?? false) === (to === 'spirit'));
+      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => ((role !== 'GM' && !reaches(userId)) || (only && (!userId || !only.has(userId))) ? null : {
         event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters, seeNumbers)) } satisfies AreasStateBroadcast,
       }));
     });

@@ -92,18 +92,18 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMoveStart: record('token.move.start'),
     emitTokenMove: record('token.move'),
     emitTokenMoveEnd: record('token.move.end'),
+    onAreasState: (cb: (data: never) => void) => { h.raw.on('areas:state', cb); },
   } as Record<string, unknown>, {
     get(target, prop: string) {
       if (prop in target) return target[prop];
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -131,11 +131,25 @@ vi.mock('../map/layers/drawFog', async (original) => {
   const real = await original<typeof import('../map/layers/drawFog')>();
   return { ...real, drawFog: vi.fn(real.drawFog) };
 });
+vi.mock('../map/layers/drawOverlays', async (original) => {
+  const real = await original<typeof import('../map/layers/drawOverlays')>();
+  return { ...real, drawAoEOverlay: vi.fn(real.drawAoEOverlay) };
+});
+vi.mock('../map/AreaSpellList', () => ({ default: () => null }));
+vi.mock('../map/layers/drawAreas', async (original) => {
+  const real = await original<typeof import('../map/layers/drawAreas')>();
+  return { ...real, drawAreas: vi.fn(real.drawAreas) };
+});
 
 import MapCanvas from '../MapCanvas';
 import { drawTokens } from '../map/layers/drawTokens';
 import { drawWalls } from '../map/layers/drawWalls';
 import { drawFog } from '../map/layers/drawFog';
+import { drawAreas } from '../map/layers/drawAreas';
+import { drawAoEOverlay } from '../map/layers/drawOverlays';
+import { requestSpellArea } from '@/utils/spells';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
 
 /** A 20 by 20 map of 50 pixel squares: 1,000 by 1,000 map pixels. */
@@ -303,4 +317,64 @@ it('draws a player\'s fog over the whole map, in a fresh state, when a step befo
   expect(fog.filter((c) => c.method === 'rect')).toHaveLength(400);
   expect(fog.some((c) => c.method === 'clip')).toBe(false);
   expect(fog.some((c) => c.method === 'fill')).toBe(true);
+});
+
+it('cuts a player\'s fog out of casts and of another\'s placed area, not out of their own or one that follows them', async () => {
+  const placed = (id: string, over: Record<string, unknown>) => ({
+    id, authorId: 'gm', audience: 'ALL', kind: 'area', shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 20, widthFt: null, exact: false,
+    element: 'fire', animated: false, label: null, spellId: null, followTokenId: null, effect: 'none', createdAt: '2026-12-25T00:00:00.000Z', ...over,
+  });
+  const run = async (userRole: string) => {
+    pictures.length = 0;
+    h.set({ userRole, currentMap: mapWith({ fogEnabled: true }) });
+    const view = render(<MapCanvas />);
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
+    await nextFrame();
+    act(() => { useGameStore.getState().setTokens([{ ...token('tok-mine', 'Mine', 2, 2), controlledBy: 'me' } as Token], 'map-a'); });
+    await nextFrame();
+    vi.mocked(drawAreas).mockClear();
+    vi.mocked(drawFog).mockClear();
+    act(() => {
+      h.handlers.get('areas:state')?.forEach((fn) => (fn as (d: unknown) => void)({
+        mapId: 'map-a', areas: [placed('other', {}), placed('own', { authorId: 'me' }), placed('aura', { followTokenId: 'tok-mine' })],
+      }));
+      useCombatEvents.getState().areaArrived({ eventId: 'e1', secret: false, area: { mapId: 'map-a', shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 20 } });
+    });
+    await nextFrame();
+    const calls = vi.mocked(drawAreas).mock.calls;
+    const [, state] = calls[calls.length - 1];
+    // Drawn after the fog, in one pass: what lies under it is cut out instead.
+    const after = vi.mocked(drawAreas).mock.invocationCallOrder[calls.length - 1] > Math.max(...vi.mocked(drawFog).mock.invocationCallOrder);
+    const cut = state.fog && state.areas.filter(state.fog.lies).map((a) => a.id);
+    view.unmount();
+    act(() => { useCombatEvents.getState().reset(); });
+    return { after, cut, drawn: state.areas.map((a) => a.id) };
+  };
+
+  expect(await run('PLAYER')).toEqual({ after: true, cut: ['other', 'cast:e1'], drawn: ['other', 'own', 'aura', 'cast:e1'] });
+  expect((await run('GM')).cut).toBeUndefined();
+});
+
+it('clips a player\'s aim by the fog and draws it after the placed areas', async () => {
+  h.set({ userRole: 'PLAYER', currentMap: mapWith({ fogEnabled: true }) });
+  render(<QueryClientProvider client={new QueryClient()}><MapCanvas /></QueryClientProvider>);
+  pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
+  await nextFrame();
+  act(() => { requestSpellArea({ config: { shape: 'sphere', sizeFt: 20 }, element: 'fire', label: 'Fireball', spellId: null }); });
+  await nextFrame();
+  const overlay = layers()[2];
+  drawing.take(overlay);
+  vi.mocked(drawAoEOverlay).mockClear();
+  vi.mocked(drawAreas).mockClear();
+  act(() => {
+    h.handlers.get('areas:state')?.forEach((fn) => (fn as (d: unknown) => void)({ mapId: 'map-a', areas: [{
+      id: 'a1', authorId: 'gm', audience: 'ALL', kind: 'area', shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 20, widthFt: null, exact: false,
+      element: 'fire', animated: false, label: null, spellId: null, followTokenId: null, effect: 'none', createdAt: '2026-12-25T00:00:00.000Z',
+    }] }));
+  });
+  await nextFrame();
+  const aim = Math.max(...vi.mocked(drawAoEOverlay).mock.invocationCallOrder);
+  expect(aim).toBeGreaterThan(Math.max(...vi.mocked(drawAreas).mock.invocationCallOrder));
+  const calls = drawing.take(overlay);
+  expect(calls.some((c) => c.method === 'clip' && c.args[0] === 'evenodd')).toBe(true);
 });

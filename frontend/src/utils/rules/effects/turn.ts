@@ -14,11 +14,12 @@
 
 import { poolRemaining, readFeaturePool, restoreToPool } from '../fifthEdition';
 import { readFeatureUses } from '../../featureEntries';
-import { collectModifiers } from './evaluate';
-import { hpMaxLoweredBy } from './lasting';
+import { collectModifiers, hpMaxBonus } from './evaluate';
+import { effectiveMaxHitPoints } from '../hitPoints';
 import { formulaValue } from './formula';
-import type { FeatureTurnHook } from './model';
+import type { Effect, FeatureTurnHook } from './model';
 import { baseFeatureName } from './srdFeatures';
+import { isRageName, RAGE_STATE, statesOn } from './states';
 import { readFormHp } from '../../characterHp';
 
 type TurnHookOf<D extends FeatureTurnHook['do']> = Extract<FeatureTurnHook, { do: D }>;
@@ -35,8 +36,8 @@ export function turnStartHealing(sheet: unknown): Array<{ name: string; amount: 
   const hp = rec(rec(sheet).hp);
   // In a form (Wild Shape) its hit points are the ones in play, and the heal goes to them (utils/characterHp.ts).
   const form = readFormHp(hp.form);
-  // Half of the maximum as a drain lowers it (lasting.ts).
-  const [current, maximum] = form ? [form.current, form.max] : [hp.current, typeof hp.maximum === 'number' ? hp.maximum + hpMaxLoweredBy(sheet) : hp.maximum];
+  // Half of the maximum as it is now (a drain lowers it).
+  const [current, maximum] = form ? [form.current, form.max] : [hp.current, typeof hp.maximum === 'number' ? effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet)) : hp.maximum];
   if (typeof current !== 'number' || typeof maximum !== 'number' || current <= 0 || current * 2 > maximum) return [];
   return turnHooks(sheet, 'heal').flatMap(({ name, hook }) => {
     const amount = Math.floor(formulaValue(hook.amount, sheet));
@@ -44,13 +45,20 @@ export function turnStartHealing(sheet: unknown): Array<{ name: string; amount: 
   });
 }
 
-/** Whether the sheet lists a Rage among its active effects, by name as a player puts the state on. */
-export const isRaging = (sheet: unknown): boolean =>
-  Array.isArray(rec(sheet).activeEffects) && (rec(sheet).activeEffects as unknown[]).some((e) => /^rag(e|ing)$/i.test(String(rec(e).name ?? '').trim()));
+/** Whether the sheet lists a Rage among its active effects, by name as a player puts the state on, or one of the table's effects on it (`applied`) is one. */
+export const isRaging = (sheet: unknown, applied: readonly Effect[] = []): boolean =>
+  (Array.isArray(rec(sheet).activeEffects) && (rec(sheet).activeEffects as unknown[]).some((e) => isRageName(rec(e).name))) || statesOn({ sheet, applied }).has(RAGE_STATE);
+
+/** What a raging character is told where it casts a spell (SRD 5.1, Rage: "you can't cast them or concentrate on them while raging"), or null. A hint, never a lock. */
+export const rageCastingHint = (sheet: unknown, applied?: readonly Effect[]): string | null =>
+  (isRaging(sheet, applied) ? 'Raging: by the rules it can neither cast a spell nor concentrate on one until the rage ends' : null);
+
+/** Whether the holder's rage "ends early only if you fall unconscious or if you choose to end it" (Persistent Rage). */
+export const ragePersists = (sheet: unknown): boolean => turnHooks(sheet, 'rage').some(({ hook }) => hook.persistent);
 
 /** The line (after "Rage: ") for the end of a raging character's turn, or null: not raging, or a rage that only ends by choice. */
-export function rageEndHint(sheet: unknown): string | null {
-  if (!isRaging(sheet) || turnHooks(sheet, 'rage').some(({ hook }) => hook.persistent)) return null;
+export function rageEndHint(sheet: unknown, applied?: readonly Effect[]): string | null {
+  if (!isRaging(sheet, applied) || ragePersists(sheet)) return null;
   return 'ends now unless you attacked a hostile creature or took damage since your last turn';
 }
 

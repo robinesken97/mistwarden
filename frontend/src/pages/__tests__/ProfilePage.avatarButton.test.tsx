@@ -75,7 +75,7 @@ describe('the avatar on the Profile page', () => {
     await tabTo(avatar);
 
     fireEvent.change(input, { target: { files: [new File(['picture'], 'me.png', { type: 'image/png' })] } });
-    await waitForDialogFocus(await screen.findByRole('dialog', { name: 'Crop Avatar' }));
+    await waitForDialogFocus(await screen.findByRole('dialog', { name: 'Crop avatar' }));
     await userEvent.keyboard('{Escape}');
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

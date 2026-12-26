@@ -1,457 +1,425 @@
 // Added for Mistwarden on 2026-12-06.
 /**
- * The builder's first three steps: species, class, background. Each is a
- * list (cards for the classes, rows for the rest) with a search, a "+" for
- * an entry of the player's own, and the chosen one's details beside it
- * (below it on a phone and in portrait).
+ * The builder's first three steps: species, class, background. Each is a ruled list with a search and a row for an
+ * entry of the player's own, and what is chosen beside it (a phone opens the chosen row and shows it there).
  */
 
-import { useState } from 'react';
-import { ChevronRight, Coins, Dices, Footprints, Moon, Plus, Ruler, Search, ShieldCheck, Star } from 'lucide-react';
-import { ELEMENT_LUCIDE } from '@/components/ui/ElementIcon';
-import { Input, Select } from '@/components/ui/Input';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { BookOpen, Coins, Dices, Footprints, Minus, Moon, Plus, Ruler, ShieldCheck, Target, WandSparkles } from 'lucide-react';
+import AbilityWord from '@/components/ui/AbilityWord';
 import Button from '@/components/ui/Button';
+import Price from '@/components/ui/Price';
+import { ELEMENT_LUCIDE } from '@/components/ui/ElementIcon';
+import { Select } from '@/components/ui/Input';
+import { RowGroup, Row } from '@/components/ui/Row';
+import { BlockRows } from '@/components/ui/Block';
+import { PartsLine } from '@/components/ui/TermParts';
+import { EditorField } from '@/components/campaign/EditorWindow';
+import { SearchBox } from '@/components/campaign/panelList';
+import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { Fact, FactList, PART_ICON } from '@/components/character-sheets/fifth-edition/components/FactList';
+import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
+import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { StepColumns } from '@/components/character/StepFrame';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
 import { featureText, type Ability } from '@/utils/levelUp';
 import { proficiencyBonusForLevel } from '@/utils/rules/fifthEdition';
+import { xpText } from '@/utils/sheetMechanics';
 import { XP_BY_LEVEL, backgroundSkillOptions, backgroundSkillPicks, speciesNumbers, type BuilderState } from '@/utils/characterBuilder';
-import { PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
+import { MULTICLASS_PREREQUISITES } from '@/utils/rules/tableRules';
 import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
-import { BigStepper, CARD, DotList, SECTION, SECTION_LABEL, Tile } from './ui';
+import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
+import { plainLine } from '@/utils/plainText';
+import { ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp } from './lists';
+import { withoutPicksOf } from '@/utils/featureChoices';
+import RuleText from '@/components/ui/RuleText';
 
 export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
+/** A rule text of the library with its terms' symbols, or no line at all. */
+const terms = (text: string) => text ? <RuleText text={text} /> : undefined;
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
-const firstSentence = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
+export const firstSentence = (text: string | null | undefined) => plainLine(text).match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
+const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
+const COUNT_WORDS = ['', 'one', 'two', 'three', 'four'];
+const PROSE = 'text-sm leading-5 text-ink-secondary';
 
-/** The SRD classes' marks, drawn for Mistwarden: an icon and its ring's colour. */
-const CLASS_MARKS: Record<string, { icon: string; ring: string }> = {
-  barbarian: { icon: 'M6 21 18 9M14 3c3 0 7 4 7 7l-4 1-4-4z', ring: '#e05a4f' },
-  bard: { icon: 'M14 4l6 6M9 11a5 5 0 1 0 4 4l5-5-4-4z', ring: '#e07ab8' },
-  cleric: { icon: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v3M12 20v3M1 12h3M20 12h3', ring: '#e8c45a' },
-  druid: { icon: 'M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l7-7', ring: '#5bbf7a' },
-  fighter: { icon: 'M20 3v4L9 18l-3-3L17 4zM5 16l3 3M3 21l3-3', ring: '#9aa3b5' },
-  monk: { icon: 'M7 11V6a2 2 0 0 1 4 0v4M11 9V5a2 2 0 0 1 4 0v5M15 10V7a2 2 0 0 1 4 0v6c0 4-3 8-7 8s-6-2-7-5l-1-3a2 2 0 0 1 3-2z', ring: '#4fc0b0' },
-  paladin: { icon: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z', ring: '#f0d98a' },
-  ranger: { icon: 'M5 3c8 2 14 8 16 16M5 3l14 14M5 3v6M5 3h6', ring: '#8fb85a' },
-  rogue: { icon: 'M14 3l7 7-9 9-3-3zM9 16l-6 6', ring: '#8d8b96' },
-  sorcerer: { icon: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z', ring: '#e8774a' },
-  warlock: { icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', ring: '#a06ee0' },
-  wizard: { icon: 'M12 2 6 20h12L12 2zM9 14h6', ring: '#5b9be0' },
+/** The SRD classes' marks, drawn for Mistwarden: a drawing, the box round it (its larger side 20 of 24, as a line icon's, so that all read one size) and its ring's colour. */
+const CLASS_MARKS: Record<string, { icon: string; view: string; ring: string }> = {
+  barbarian: { icon: 'M6 21 18 9M14 3c3 0 7 4 7 7l-4 1-4-4z', view: '2.7 1.2 21.6 21.6', ring: '#e05a4f' },
+  bard: { icon: 'M14 4l6 6M9 11a5 5 0 1 0 4 4l5-5-4-4z', view: '1.39 2.31 20.3 20.3', ring: '#e07ab8' },
+  cleric: { icon: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v3M12 20v3M1 12h3M20 12h3', view: '-1.2 -1.2 26.4 26.4', ring: '#e8c45a' },
+  druid: { icon: 'M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l7-7', view: '3.5 3.5 18 18', ring: '#5bbf7a' },
+  fighter: { icon: 'M20 3v4L9 18l-3-3L17 4zM5 16l3 3M3 21l3-3', view: '0.7 1.2 21.6 21.6', ring: '#9aa3b5' },
+  monk: { icon: 'M7 11V6a2 2 0 0 1 4 0v4M11 9V5a2 2 0 0 1 4 0v5M15 10V7a2 2 0 0 1 4 0v6c0 4-3 8-7 8s-6-2-7-5l-1-3a2 2 0 0 1 3-2z', view: '0.69 1.2 21.6 21.6', ring: '#4fc0b0' },
+  paladin: { icon: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z', view: '0 0 24 24', ring: '#f0d98a' },
+  ranger: { icon: 'M5 3c8 2 14 8 16 16M5 3l14 14M5 3v6M5 3h6', view: '3.4 1.4 19.2 19.2', ring: '#8fb85a' },
+  rogue: { icon: 'M14 3l7 7-9 9-3-3zM9 16l-6 6', view: '0.6 1.1 22.8 22.8', ring: '#8d8b96' },
+  sorcerer: { icon: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z', view: '1.2 0.2 21.6 21.6', ring: '#e8774a' },
+  warlock: { icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', view: '0 0 24 24', ring: '#a06ee0' },
+  wizard: { icon: 'M12 2 6 20h12L12 2zM9 14h6', view: '1.2 0.2 21.6 21.6', ring: '#5b9be0' },
 };
-/** The SRD species' marks, all in the species green (origin colour coding). */
-const SPECIES_RING = '#5bbf7a';
-const SPECIES_MARKS: Record<string, { icon: string; ring: string }> = {
-  dragonborn: { icon: 'M3 20c4-1 7-4 8-9 2 3 5 4 10 4-3-5-7-11-10-12-1 5-4 9-8 17z', ring: SPECIES_RING },
-  dwarf: { icon: 'M14 4l6 6-3 3-6-6zM11 7l-8 8 3 3 8-8', ring: SPECIES_RING },
-  elf: { icon: 'M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10z', ring: SPECIES_RING },
-  gnome: { icon: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2', ring: SPECIES_RING },
-  'half-elf': { icon: 'M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18', ring: SPECIES_RING },
-  'half-orc': { icon: 'M7 4c0 8 2 12 5 14M17 4c0 8-2 12-5 14M7 13h10', ring: SPECIES_RING },
-  halfling: { icon: 'M8 13c-2 0-3 2-3 4s1 3 3 3 3-1 3-3-1-4-3-4zM16 3c-2 0-3 2-3 4s1 3 3 3 3-1 3-3-1-4-3-4z', ring: SPECIES_RING },
-  human: { icon: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c0-4 4-7 8-7s8 3 8 7', ring: SPECIES_RING },
-  aarakocra: { icon: 'M20 4C10 4 5 10 5 17M20 4c0 8-6 13-14 13M5 17l-2 4M10 14h5', ring: SPECIES_RING },
-  aasimar: { icon: 'M7 5a5 2 0 1 0 10 0 5 2 0 1 0-10 0zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM5 22c0-3 3-5 7-5s7 2 7 5', ring: SPECIES_RING },
-  bugbear: { icon: 'M5 4c2 5 2 11 0 16M12 4c2 5 2 11 0 16M19 4c2 5 2 11 0 16', ring: SPECIES_RING },
-  centaur: { icon: 'M5 21c-1-8 0-17 7-17s8 9 7 17M5 17h3M16 17h3', ring: SPECIES_RING },
-  changeling: { icon: 'M4 5c5 2 11 2 16 0v7c0 5-4 8-8 8s-8-3-8-8zM8 11h2M14 11h2M9 15c2 1.5 4 1.5 6 0', ring: SPECIES_RING },
-  dhampir: { icon: 'M6 4h12c0 7-3 11-6 17-3-6-6-10-6-17z', ring: SPECIES_RING },
-  firbolg: { icon: 'M12 21V10M12 10c-5 0-7-4-7-7 5 0 7 3 7 7zM12 14c4 0 7-3 7-6-4 0-7 2-7 6z', ring: SPECIES_RING },
-  genasi: { icon: 'M3 8h11a3 3 0 1 0-3-3M3 13h16a3 3 0 1 1-3 3M3 18h8', ring: SPECIES_RING },
-  gith: { icon: 'M12 2c1 6 4 9 10 10-6 1-9 4-10 10-1-6-4-9-10-10 6-1 9-4 10-10z', ring: SPECIES_RING },
-  goblin: { icon: 'M2 5l8 4c4 0 8 2 8 7 0 3-2 5-5 5s-5-2-5-5M13 13h2', ring: SPECIES_RING },
-  goliath: { icon: 'M2 20 9 6l4 7 3-4 6 11z', ring: SPECIES_RING },
-  hexblood: { icon: 'M12 2l9 5v10l-9 5-9-5V7zM12 8l4 7H8z', ring: SPECIES_RING },
-  hobgoblin: { icon: 'M4 14a8 8 0 0 1 16 0v3H4zM12 6v5M4 17v3h16v-3', ring: SPECIES_RING },
-  kalashtar: { icon: 'M12 4c3 3 3 9 0 14-3-5-3-11 0-14zM4 9c4 0 7 3 8 9M20 9c-4 0-7 3-8 9', ring: SPECIES_RING },
-  kenku: { icon: 'M3 7c10 0 17 3 18 10H9c-3 0-6-3-6-10zM9 12h12', ring: SPECIES_RING },
-  kobold: { icon: 'M7 3l2 6M17 3l-2 6M6 9h12l-2 8-4 4-4-4zM10 14h.01M14 14h.01', ring: SPECIES_RING },
-  lizardfolk: { icon: 'M3 7a3 3 0 0 0 6 0M9 7a3 3 0 0 0 6 0M15 7a3 3 0 0 0 6 0M6 13a3 3 0 0 0 6 0M12 13a3 3 0 0 0 6 0M3 19a3 3 0 0 0 6 0M9 19a3 3 0 0 0 6 0M15 19a3 3 0 0 0 6 0', ring: SPECIES_RING },
-  loxodon: { icon: 'M8 6a4 4 0 0 0-5 5c0 4 2 6 5 6M16 6a4 4 0 0 1 5 5c0 4-2 6-5 6M8 4h8v9c0 3 0 4-2 6s-2-2-2-3M10 9h.01M14 9h.01', ring: SPECIES_RING },
-  minotaur: { icon: 'M4 3c-1 5 1 8 5 9h6c4-1 6-4 5-9M9 12v5a3 3 0 0 0 6 0v-5M10 16h.01M14 16h.01', ring: SPECIES_RING },
-  orc: { icon: 'M3 14c0 5 4 7 9 7s9-2 9-7M8 15V5l2 7M16 15V5l-2 7', ring: SPECIES_RING },
-  reborn: { icon: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 3v18M9 7h3M12 11h3M9 15h3', ring: SPECIES_RING },
-  shifter: { icon: 'M5 10a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM8.5 6a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM12.5 6a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM16 10a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0zM12 12c-3 0-5 3-5 5s2 3 5 3 5-1 5-3-2-5-5-5z', ring: SPECIES_RING },
-  'simic hybrid': { icon: 'M8 3c0 6 8 6 8 9s-8 3-8 9M16 3c0 6-8 6-8 9s8 3 8 9M9.5 6h5M9.5 18h5', ring: SPECIES_RING },
-  tabaxi: { icon: 'M4 20V5l5 4h6l5-4v15zM9 14h.01M15 14h.01M11 17l1 1 1-1', ring: SPECIES_RING },
-  tortle: { icon: 'M3 15a9 8 0 0 1 18 0zM12 7v8M7 10l2 5M17 10l-2 5M5 18h14', ring: SPECIES_RING },
-  triton: { icon: 'M2 9c3-3 5 3 8 0s5 3 8 0 3 0 4 0M2 15c3-3 5 3 8 0s5 3 8 0 3 0 4 0', ring: SPECIES_RING },
-  vedalken: { icon: 'M3 12c3-5 8-6 12-4l6-3v14l-6-3c-4 2-9 1-12-4zM8 11h.01', ring: SPECIES_RING },
-  warforged: { icon: 'M13 2 4 14h7l-1 8 9-12h-7z', ring: SPECIES_RING },
-  'yuan-ti pureblood': { icon: 'M5 20c7 1 13-1 13-5s-10-2-10-6c0-3 3-5 6-4M14 5l4 1-3 3', ring: SPECIES_RING },
-  tiefling: { icon: 'M6 3c0 5 2 8 6 8s6-3 6-8M12 11v10M8 17h8', ring: SPECIES_RING },
-};
-const OWN_MARK = { icon: 'M12 5v14M5 12h14', ring: 'rgb(var(--rgb-brand))' };
-/** Any library species without a mark of its own: the step tab's symbol in the species green. */
-const SPECIES_FALLBACK = { icon: 'M12 3c3 3 5 6 5 9a5 5 0 0 1-10 0c0-3 2-6 5-9z', ring: SPECIES_RING };
-// A scroll (lucide's scroll-text, ISC), in the background pink.
-const BACKGROUND_MARK = { icon: 'M15 12h-5M15 8h-5M19 17V5a2 2 0 0 0-2-2H4M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3', ring: '#e07ab8' };
-type Mark = { icon: string; ring: string };
-const mark = (name: string, fallback: Mark) => CLASS_MARKS[name.toLowerCase()] ?? SPECIES_MARKS[name.toLowerCase()] ?? fallback;
-const PILL = 'inline-flex h-[18px] shrink-0 items-center rounded-md border border-ink/18 px-1.5 text-[11px] font-bold tracking-[.03em] text-brand-ink';
+const OWN_MARK = { icon: 'M12 5v14M5 12h14', view: '3.6 3.6 16.8 16.8', ring: 'rgb(var(--rgb-brand))' };
 
-function Ring({ name, size, fallback }: { name: string; size: 36 | 40 | 52; fallback?: Mark }) {
-  const m = mark(name, fallback ?? OWN_MARK);
+/** A class's mark, bare, in the ink of where it stands. */
+export function ClassGlyph({ name, className }: { name: string; className?: string }) {
+  const m = CLASS_MARKS[name.toLowerCase()] ?? OWN_MARK;
+  return <svg className={cn('shrink-0', className)} viewBox={m.view} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={m.icon} vectorEffect="non-scaling-stroke" /></svg>;
+}
+
+/** A class's ring in its colour, darkened on a light theme as a disc's (index.css .symbol-disc); one of the player's own has a plus. */
+export function ClassRing({ name, className = 'size-10', plain }: { name: string; className?: string; /** Its features' rows: the class's symbol, a grey ring. */ plain?: boolean }) {
+  const m = CLASS_MARKS[name.toLowerCase()] ?? OWN_MARK;
   return (
-    <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full"
-      style={{ width: size, height: size, background: 'radial-gradient(circle at 50% 40%,#3a3843,#17161b)', boxShadow: `inset 0 0 0 ${size === 52 ? 3 : 2}px ${m.ring}` }}>
-      <svg width={size / 2} height={size / 2} viewBox="0 0 24 24" fill="none" stroke="#f2f0f7" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={m.icon} /></svg>
+    <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-full border-[1.5px] text-ink-secondary', plain ? 'border-ink/22' : 'symbol-disc border-(--disc-ring)', className)} style={plain ? undefined : ({ '--ring': m.ring } as CSSProperties)}>
+      <ClassGlyph name={name} className="size-[calc(50%+1.5px)]" />
     </span>
   );
 }
 
-/** A list row's ring: 36 px on a phone, 40 above. */
-const rowRing = (name: string, fallback?: Mark) => (
-  <><span className="sm:hidden"><Ring name={name} size={36} fallback={fallback} /></span><span className="max-sm:hidden"><Ring name={name} size={40} fallback={fallback} /></span></>
-);
+/** A species' ring: the drawing the Library's row shows. */
+export const speciesDisc = (row: OriginRow, className = 'size-10') => <SymbolDisc src={originSymbol('species', row).src} ring={CHOICE_RING} className={className} />;
+export const backgroundDisc = (className = 'size-10') => <SymbolDisc icon={BookOpen} ring={CHOICE_RING} className={className} />;
 
 /** A class's main abilities: the SRD's multiclass prerequisites, else its spellcasting ability. */
-function primary(row: ClassListRow): string[] {
-  const p = PREREQUISITES[row.name.toLowerCase()];
-  if (p?.any) return [p.any.map((a) => SHORT[a]).join('/')];
-  if (p?.all) return p.all.map((a) => SHORT[a]);
-  return row.progression.spellcastingAbility ? [SHORT[row.progression.spellcastingAbility]] : [];
+function primary(row: ClassListRow): Ability[] {
+  const p = MULTICLASS_PREREQUISITES[row.name.toLowerCase()];
+  if (p?.any) return [...p.any];
+  if (p?.all) return [...p.all];
+  return row.progression.spellcastingAbility ? [row.progression.spellcastingAbility] : [];
 }
 
-/** The search box and the "+" for one of the player's own, the "+" opening a name field below. */
-function SearchRow({ noun, search, onSearch, onOwn, ownFields }: {
-  noun: string; search: string; onSearch: (s: string) => void; onOwn: (name: string, extra?: number) => void; ownFields?: 'hitDie';
-}) {
-  const [own, setOwn] = useState<string | null>(null);
-  const [hitDie, setHitDie] = useState(8);
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <label className="relative block flex-1">
-          <span className="sr-only">Search {noun}</span>
-          <Search className="pointer-events-none absolute left-3.5 top-3.5 z-10 size-4 text-ink-muted" aria-hidden="true" />
-          <Input value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${noun}…`} className="h-11 rounded-[10px] bg-surface pl-10 text-base" />
-        </label>
-        <button type="button" aria-label={`Create a custom ${noun.replace(/(e?s)$/, '')}`} title={`Create a custom ${noun.replace(/(e?s)$/, '')}`}
-          aria-expanded={own !== null} onClick={() => setOwn(own === null ? '' : null)}
-          className="grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink/12 bg-surface hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">
-          <Plus className="size-[18px]" aria-hidden="true" />
-        </button>
-      </div>
-      {own !== null && (
-        <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (own.trim()) { onOwn(own.trim(), hitDie); setOwn(null); } }}>
-          <Input autoFocus value={own} onChange={(e) => setOwn(e.target.value)} maxLength={60} aria-label={`Name of your own ${noun.replace(/(e?s)$/, '')}`}
-            placeholder={`Your own ${noun === 'species' ? noun : noun.replace(/(e?s)$/, '')}`} className="h-11 flex-1 rounded-[10px]" />
-          {ownFields === 'hitDie' && (
-            <Select aria-label="Hit die" value={hitDie} onChange={(e) => setHitDie(Number(e.target.value))} className="min-h-11! w-24 rounded-[10px]">
-              {[6, 8, 10, 12].map((d) => <option key={d} value={d}>d{d}</option>)}
-            </Select>
-          )}
-          <Button type="submit" disabled={!own.trim()} className="h-11 rounded-[10px]">Use</Button>
-        </form>
-      )}
-    </div>
-  );
-}
-
-/**
- * A row of a list: 2-px border, the chosen one in the brand colour; name, its line ~6 px below.
- * `more` (subspecies): a right-hand column in a card of 448 px and more, else a third line (kept when empty, so all rows match).
- */
-function OptionRow({ selected, name, line, more, onClick, lead }: { selected: boolean; name: string; line: React.ReactNode; more?: string; onClick: () => void; lead?: React.ReactNode }) {
-  return (
-    <button type="button" aria-pressed={selected} onClick={onClick}
-      className={cn('flex min-h-[60px] w-full items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left focus-visible:outline-2 focus-visible:outline-brand',
-        selected ? 'border-brand bg-brand/12' : 'border-ink/12 bg-surface hover:bg-ink/5')}>
-      {lead}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm font-semibold leading-5 text-ink">{name}</span>
-        <span className="mt-1.5 flex min-h-[18px] min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[13px] leading-4 text-ink-muted">{line}</span>
-        {more !== undefined && <span className="mt-1 min-h-[18px] text-[13px] leading-[18px] text-ink-muted min-[1400px]:hidden">{more}</span>}
-      </span>
-      {more !== undefined && (
-        // From 1400 px the cards are wide enough for a subspecies column (a container query let the grid size rows before the text wrapped). A divider only beside subspecies; the column keeps its width either way, so names and pills line up.
-        <span className={cn('flex shrink-0 basis-1/2 items-center self-stretch pl-2.5 text-[13px] leading-[18px] text-ink-muted max-[1399px]:hidden', more && 'border-l border-ink/12')}>{more}</span>
-      )}
-      <ChevronRight className="size-4 shrink-0 text-ink-muted sm:hidden" aria-hidden="true" />
-    </button>
-  );
-}
-
-/** The chosen one's details: beside the list from 1024 px, below it under that. */
-export function Aside({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <aside aria-label={label} className={cn(CARD, 'flex flex-col gap-3 p-4 lg:w-[340px] lg:shrink-0 lg:overflow-y-auto xl:w-[380px]', className)}>
-      {children}
-    </aside>
-  );
-}
-
-function AsideHead({ ring, title, sub }: { ring?: React.ReactNode; title: string; sub: string }) {
-  return (
-    <div className="flex items-center gap-3">
-      {ring}
-      <div className="min-w-0 flex-1">
-        <div className="truncate font-heading text-[22px] font-bold leading-[1.1] text-ink">{title}</div>
-        <div className="mt-1.5 truncate text-[13px] text-ink-muted">{sub}</div>
-      </div>
-    </div>
-  );
-}
-
-const bonuses = (list: Array<{ ability: Ability; value: number }>) => list.map((b) => `${SHORT[b.ability]} ${b.value >= 0 ? '+' : ''}${b.value}`).join(' · ');
+export const abilityWords = (list: readonly Ability[]) => (
+  <span className="flex flex-wrap items-center gap-x-4">{list.map((a) => <AbilityWord key={a} ability={a} inherit />)}</span>
+);
+const parts = (list: ReactNode[]) => <span className="library-row-parts">{list.filter(Boolean).map((p, i) => <span key={i}>{p}</span>)}</span>;
+const abilityBonus = (a: Ability, value: number) => <><AbilityWord ability={a} inherit /> {signed(value)}</>;
 
 export interface OriginStepProps {
   state: BuilderState;
   set: (patch: Partial<BuilderState>) => void;
 }
 
-/** A species row's numbers as pills: bonuses (all six +1 folded to "+1 all") and speed; its subspecies wrap on the line below. */
-function SpeciesLine({ s }: { s: SpeciesRow }) {
+/** A species row's line: bonuses (six alike folded to "+1 to all"), speed, subspecies. */
+function speciesLine(s: SpeciesRow) {
   const list = s.data.abilityBonuses;
   const all = list.length === 6 && list.every((b) => b.value === list[0].value);
-  const pills = all ? [`${list[0].value >= 0 ? '+' : ''}${list[0].value} all`] : list.map((b) => `${SHORT[b.ability]} ${b.value >= 0 ? '+' : ''}${b.value}`);
-  if (s.data.abilityChoices) pills.push(`+1 ×${s.data.abilityChoices}`);
-  if (s.data.flexibleAbilities) pills.push('+2 +1 any');
+  return parts([
+    ...(all ? [`${signed(list[0].value)} to all`] : list.map((b) => abilityBonus(b.ability, b.value))),
+    s.data.abilityChoices ? `+1 to ${COUNT_WORDS[s.data.abilityChoices] ?? s.data.abilityChoices}` : null,
+    s.data.flexibleAbilities ? '+2 and +1 any' : null,
+    s.data.speed ? `${s.data.speed} ft` : null,
+    s.data.subspecies.map((x) => x.name).join(', ') || null,
+  ]);
+}
+
+/** The list's search and its group of rows, then "Your own" with the add row. */
+function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn, hitDie, children }: {
+  noun: string; plural: string; group: string; search: string; onSearch: (s: string) => void; count: number;
+  own: ReactNode; onOwn: (name: string, hitDie: number) => void; hitDie?: boolean; children: ReactNode;
+}) {
   return (
     <>
-      {pills.map((p) => <span key={p} className={PILL}>{p}</span>)}
-      {s.data.speed ? <b className="ml-1 shrink-0 font-semibold text-ink first:ml-0">{s.data.speed} ft.</b> : null}
+      <SearchBox value={search} onChange={onSearch} aria-label={`Search ${plural}`} placeholder={`Search ${plural}`} />
+      <RowGroup title={group} count={count} as="div">{children}</RowGroup>
+      <RowGroup title="Your own" as="div">
+        {own && <ChoiceList>{own}</ChoiceList>}
+        <OwnEntry label={`Add your own ${noun}`} field={`Name of your own ${noun}`} placeholder={`Your own ${noun}`} hitDie={hitDie} onOwn={onOwn} />
+      </RowGroup>
     </>
   );
 }
 
+/** What is chosen, beside the list; nothing chosen says what to do. */
+const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
+  <aside aria-label={label} className="flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]">
+    {children || <p className="text-sm text-ink-muted">{empty}</p>}
+  </aside>
+);
+
+// The sketch's calm list here: no lines, a row 20 px, 4 px between rows.
+export const FACTS = '[&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-fact]]:min-h-5 [&>[data-fact]]:items-center gap-x-6 gap-y-1';
+export const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
+
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
   const [search, setSearch] = useState('');
+  const phone = useMediaQuery('(max-width: 639px)');
   const row = species.find((s) => s.id === state.species?.id);
   const numbers = speciesNumbers(row, state.species?.subspecies);
-  const choose = (s: SpeciesRow) => set({ species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
+  const choose = (s: SpeciesRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name: s.name, id: s.id, subspecies: s.data.subspecies.find((x) => !x.replacesAbilityBonuses)?.name }, speciesChoices: [], speciesSkills: [], speciesFeats: [], customOrigin: null });
+  const found = species.filter((s) => contains(s.name, search));
+
+  const marks = [
+    ...numbers.abilityBonuses.map((b) => abilityBonus(b.ability, b.value)),
+    numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : null,
+    numbers.flexibleAbilities ? '+2 and +1, or +1 to three, of your choice' : null,
+  ].filter(Boolean);
+  const facts = row && (
+    <FactList className={FACTS}>
+      <Fact label="Size" icon={factIcon(Ruler)}>{row.data.size ?? '—'}</Fact>
+      <Fact label="Speed" icon={factIcon(Footprints)}>{row.data.speed ? `${row.data.speed} ft` : '—'}</Fact>
+      <Fact label="Darkvision" icon={factIcon(Moon)}>{numbers.darkvision ? `${numbers.darkvision} ft` : '—'}</Fact>
+    </FactList>
+  );
+  const pick = row && row.data.subspecies.length > 0 && (
+    <EditorField label="Subspecies" htmlFor="builder-subspecies">
+      <Select id="builder-subspecies" value={state.species?.subspecies ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className={SELECT_BOX}>
+        <option value="">None</option>
+        {row.data.subspecies.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+      </Select>
+    </EditorField>
+  );
+  const traitText = (t: string) => firstSentence(featureText(row?.featureTexts, t)) || (row?.featureTexts ? '' : 'Text in the character options.');
+  const languages = [...numbers.languages, numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean);
+  const head = state.species && (
+    <DetailHead ring={speciesDisc(row ?? state.species, 'size-13')} title={state.species.subspecies || state.species.name} intro={row ? row.description : 'Your own species'} />
+  );
+
+  const opened = row && (
+    <>
+      {row.description && <LibraryText text={row.description} className="text-ink-secondary" />}
+      {facts}
+      {pick}
+      <Marks>{marks}</Marks>
+      {numbers.traits.map((t) => <p key={t} className={PROSE}><b className="font-semibold text-ink">{t}.</b> <RuleText text={traitText(t)} /></p>)}
+      {languages.length > 0 && <Marks>{languages}</Marks>}
+    </>
+  );
+
   return (
-    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
-        <SearchRow noun="species" search={search} onSearch={setSearch} onOwn={(name) => set({ species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} />
-        {/* The scroll box wraps the grid, so the grid itself has no fixed height and its rows size to their cards. */}
-        <div className="lg:min-h-0 lg:overflow-y-auto">
-        <div className="grid grid-cols-1 auto-rows-[minmax(4.5rem,auto)] content-start gap-2 sm:grid-cols-2">
-          {species.filter((s) => contains(s.name, search)).map((s) => (
-            <OptionRow key={s.id} selected={s.id === row?.id} name={s.name} onClick={() => choose(s)}
-              lead={rowRing(s.name, SPECIES_FALLBACK)}
-              line={<SpeciesLine s={s} />} more={s.data.subspecies.map((x) => x.name).join(', ')} />
-          ))}
-          {state.species && !row && <OptionRow selected name={state.species.name} line="Your own species" lead={rowRing(state.species.name)} onClick={() => undefined} />}
-        </div>
-        </div>
-      </section>
-      <Aside label="Selected species">
-        {!state.species ? <p className="text-sm text-ink-muted">Choose a species, or add your own with +.</p> : (
+    <StepColumns aside={phone ? undefined : (
+      <Detail label="Selected species" empty="Choose a species, or add your own.">
+        {state.species && (
           <>
-            <AsideHead ring={<Ring name={state.species.name} size={52} fallback={row ? SPECIES_FALLBACK : undefined} />} title={state.species.subspecies || state.species.name} sub={row ? [row.data.size, state.species.subspecies ? row.name : ''].filter(Boolean).join(' · ') || 'Species' : 'Your own species'} />
+            {head}
             {row && (
               <>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <Tile label="Size" icon={Ruler} value={row.data.size ?? '—'} />
-                  <Tile label="Speed" icon={Footprints} value={row.data.speed ? `${row.data.speed} ft` : '—'} />
-                  <Tile label="Darkvision" icon={Moon} value={numbers.darkvision ? `${numbers.darkvision} ft` : '—'} />
-                </div>
-                {row.data.subspecies.length > 0 && (
-                  <label className="flex flex-col gap-1.5 text-[13px] text-ink-muted">Subspecies
-                    <Select value={state.species.subspecies ?? ''} onChange={(e) => set({ species: { ...state.species!, subspecies: e.target.value || undefined }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })} className="min-h-11! rounded-[10px]">
-                      <option value="">None</option>
-                      {row.data.subspecies.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
-                    </Select>
-                  </label>
-                )}
-                <div className={SECTION}>
-                  <div className={SECTION_LABEL}>Ability scores</div>
-                  <p className="mt-1.5 text-[0.875rem] text-ink-muted">{[bonuses(numbers.abilityBonuses), numbers.abilityChoices ? `+1 to ${numbers.abilityChoices} of your choice` : '', numbers.flexibleAbilities ? '+2 and +1, or +1 to three, of your choice' : ''].filter(Boolean).join(' · ') || 'None'}</p>
-                </div>
+                {facts}
+                {pick}
+                <RowGroup title="Ability scores" as="div">{marks.length ? <Marks>{marks}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
                 {numbers.traits.length > 0 && (
-                  <div className={SECTION}>
-                    <div className={SECTION_LABEL}>Traits</div>
-                    <div className="mt-1.5">
-                      <DotList items={numbers.traits.map((t) => ({
-                        key: t, origin: 'species',
-                        children: <><b className="text-brand-ink">{t}.</b> <span>{firstSentence(featureText(row.featureTexts, t)) || (row.featureTexts ? '' : 'Text in the character options.')}</span></>,
-                      }))} />
-                    </div>
-                  </div>
+                  <RowGroup title="Traits" count={numbers.traits.length} as="div">
+                    <BlockRows>
+                      {numbers.traits.map((t) => <Row key={t} lead={speciesDisc(row)} title={t} line={terms(traitText(t))} />)}
+                    </BlockRows>
+                  </RowGroup>
                 )}
-                <div className={cn(SECTION, 'text-[0.875rem] leading-[1.45] text-ink-muted')}>
-                  <div className={SECTION_LABEL}>Languages</div>
-                  {[numbers.languages.join(', '), numbers.languageChoices ? `${numbers.languageChoices} of your choice` : ''].filter(Boolean).join(' · ') || 'None'}
-                </div>
+                <RowGroup title="Languages" as="div">{languages.length ? <Marks>{languages}</Marks> : <p className={PROSE}>None</p>}</RowGroup>
               </>
             )}
           </>
         )}
-      </Aside>
+      </Detail>
+    )}>
+      <ChooseColumn noun="species" plural="species" group="Species" search={search} onSearch={setSearch} count={found.length}
+        onOwn={(name) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'species'), species: { name }, speciesChoices: [], speciesSkills: [], speciesFeats: [] })}
+        own={state.species && !row && <ChoiceRow selected title={state.species.name} line="Your own species" lead={speciesDisc(state.species)} onClick={() => undefined} />}>
+        <TwoUp items={found} render={(s) => (
+          <ChoiceRow key={s.id} selected={s.id === row?.id} title={s.name} lead={speciesDisc(s)} line={speciesLine(s)} onClick={() => choose(s)}
+            open={phone && s.id === row?.id ? opened : undefined} />
+        )} />
+      </ChooseColumn>
+    </StepColumns>
+  );
+}
+
+export const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Half caster', third: 'Third caster', pact: 'Pact caster', none: 'None' } as const;
+
+/** The starting level: minus, the number, plus, and what the level is worth. */
+function LevelStepper({ level, onChange }: { level: number; onChange: (n: number) => void }) {
+  return (
+    // 8 px more than the column's gap: 24 px of ink from the note to the next field's label.
+    <div className="mb-2">
+      <EditorField label="Starting level" hint={<PartsLine center spoken parts={[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]} />}>
+        <div className="flex items-center justify-center gap-2">
+          <Button type="button" variant="soft" iconOnly aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
+          <output aria-live="polite" className={cn(NUMBER_BOX, 'grid h-11 w-16 place-items-center')}>{level}</output>
+          <Button type="button" variant="soft" iconOnly aria-label="Raise starting level" disabled={level >= 20} onClick={() => onChange(level + 1)}><Plus className="size-5" aria-hidden="true" /></Button>
+        </div>
+      </EditorField>
     </div>
   );
 }
 
 export function ClassStep({ state, set, classes, subclasses, detail }: OriginStepProps & { classes: ClassListRow[]; subclasses: SubclassListRow[]; detail: ClassDetail | undefined }) {
   const [search, setSearch] = useState('');
+  const phone = useMediaQuery('(max-width: 639px)');
   const row = classes.find((c) => c.id === state.cls?.id);
   const level = state.cls?.level ?? 1;
   const prog = (detail?.id === row?.id ? detail : row)?.progression;
-  const own = subclasses.filter((s) => row && sameName(s.className, row.name));
-  const choose = (c: ClassListRow) => set({ cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
-  const features = prog?.levels[0]?.features ?? [];
-  const caster = prog ? { full: 'Full spellcaster', half: 'Half spellcaster', third: 'Third spellcaster', pact: 'Pact spellcaster', none: 'No spellcasting' }[prog.casterKind] : '';
+  const texts = detail?.id === row?.id ? detail?.featureTexts : undefined;
+  const ownSubclasses = subclasses.filter((s) => row && sameName(s.className, row.name));
+  const choose = (c: ClassListRow) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name: c.name, id: c.id, level, hitDie: c.progression.hitDie }, classSkills: [], equipmentChoices: [], spells: [] });
+  const found = classes.filter((c) => contains(c.name, search));
   const skills = prog?.skillChoices;
+  const intro = row && detail?.id === row.id ? detail.description : state.cls && !row ? 'Your own class' : null;
+
+  const facts = state.cls && (
+    <FactList className={FACTS}>
+      <Fact label="Hit die" icon={factIcon(Dices)}>d{state.cls.hitDie}</Fact>
+      {row && <Fact label="Primary" icon={factIcon(Target)}>{primary(row).length ? abilityWords(primary(row)) : '—'}</Fact>}
+      {prog && <Fact label="Saves" icon={factIcon(ShieldCheck)}>{prog.savingThrows.length ? abilityWords(prog.savingThrows) : '—'}</Fact>}
+      {prog && <Fact label="Spellcasting" icon={factIcon(WandSparkles)}>{CASTER[prog.casterKind]}</Fact>}
+    </FactList>
+  );
+  const picks = state.cls && (
+    <>
+      <LevelStepper level={level} onChange={(n) => set({ cls: { ...state.cls!, level: n } })} />
+      {prog && level >= prog.subclassLevel && (
+        <EditorField label="Subclass" htmlFor="builder-subclass" hint={prog.subclassTitle ? `${prog.subclassTitle}, chosen from level ${prog.subclassLevel}.` : undefined}>
+          <Select id="builder-subclass" value={state.cls.subclass ?? ''} onChange={(e) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'subclass'), cls: { ...state.cls!, subclass: e.target.value || undefined } })} className={SELECT_BOX}>
+            <option value="">Choose later</option>
+            {ownSubclasses.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+          </Select>
+        </EditorField>
+      )}
+      {prog?.subclassTitle && level < prog.subclassLevel && <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p>}
+    </>
+  );
+  // The class's features by level, the chosen subclass's among them.
+  const subclass = detail?.id === row?.id ? detail?.subclasses.find((s) => s.name === state.cls?.subclass) : undefined;
+  const features = (prog?.levels.slice(0, level) ?? []).map((l, i) => ({
+    level: i + 1,
+    rows: [
+      ...l.features.map((name) => ({ name, text: featureText(texts, name) })),
+      ...(subclass?.progression.features.filter((f) => f.level === i + 1).map((f) => ({ name: f.name, text: featureText(subclass.featureTexts, f.name) })) ?? []),
+    ],
+  })).filter((l) => l.rows.length > 0);
+  const proficient = prog && [prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count} skills from ${skills.from.length || 'any'}` : ''].filter(Boolean).join(', ');
+
+  const opened = row && (
+    <>
+      {intro && <LibraryText text={intro} className="text-ink-secondary" />}
+      {facts}
+      {picks}
+      {features.flatMap((l) => l.rows.map((f) => <p key={`${l.level}${f.name}`} className={PROSE}><b className="font-semibold text-ink">{f.name}.</b> <RuleText text={firstSentence(f.text)} /></p>))}
+      {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficient with:</b> {proficient}</p>}
+    </>
+  );
+
   return (
-    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
-        <SearchRow noun="classes" search={search} onSearch={setSearch} ownFields="hitDie"
-          onOwn={(name, hitDie) => set({ cls: { name, level, hitDie: hitDie ?? 8 }, classSkills: [], equipmentChoices: [], spells: [] })} />
-        <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-3 xl:grid-cols-4 lg:min-h-0 lg:overflow-y-auto">
-          {classes.filter((c) => contains(c.name, search)).map((c) => {
-            const selected = c.id === row?.id;
-            return (
-              <button key={c.id} type="button" aria-pressed={selected} onClick={() => choose(c)}
-                className={cn('flex min-h-[60px] items-center gap-2.5 rounded-xl border-2 px-2.5 py-2 text-left sm:h-16 sm:py-0 xl:h-[72px] focus-visible:outline-2 focus-visible:outline-brand',
-                  selected ? 'border-brand bg-brand/12' : 'border-ink/12 bg-surface hover:bg-ink/5')}>
-                <span className="sm:hidden"><Ring name={c.name} size={36} /></span>
-                <span className="max-sm:hidden"><Ring name={c.name} size={40} /></span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm font-semibold leading-5 text-ink">{c.name}</span>
-                  <span className="mt-1.5 flex items-center gap-1">
-                    <b className="inline-flex h-[18px] w-[30px] items-center text-[13px] text-ink">d{c.progression.hitDie}</b>
-                    {primary(c).map((a) => (
-                      <span key={a} className="inline-flex h-[18px] items-center rounded-md border border-ink/18 px-1.5 text-[11px] font-bold tracking-[.03em] text-brand-ink">{a}</span>
-                    ))}
-                  </span>
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-ink-muted sm:hidden" aria-hidden="true" />
-              </button>
-            );
-          })}
-          {state.cls && !row && (
-            <div className="flex min-h-[60px] items-center gap-2.5 rounded-xl border-2 border-brand bg-brand/12 px-2.5 sm:h-16 xl:h-[72px]">
-              <Ring name={state.cls.name} size={40} />
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-semibold text-ink">{state.cls.name}</span>
-                <span className="mt-1.5 text-[13px] font-bold text-ink">d{state.cls.hitDie}</span>
-              </span>
-            </div>
-          )}
-        </div>
-      </section>
-      <Aside label="Selected class" className="md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:gap-x-5">
-        {!state.cls ? <p className="text-sm text-ink-muted md:max-lg:col-span-2">Choose a class, or add your own with +.</p> : (
+    <StepColumns aside={phone ? undefined : (
+      <Detail label="Selected class" empty="Choose a class, or add your own.">
+        {state.cls && (
           <>
-            <div className="md:max-lg:col-span-2">
-              <AsideHead ring={<Ring name={state.cls.name} size={52} />} title={state.cls.name}
-                sub={prog ? [caster, prog.spellcastingAbility ? SHORT[prog.spellcastingAbility] : ''].filter(Boolean).join(' · ') : 'Your own class'} />
-            </div>
-            <div className="grid grid-cols-3 gap-1.5 md:max-lg:col-span-2">
-              <Tile label="Hit die" icon={Dices} value={`d${state.cls.hitDie}`} />
-              <Tile label="Primary" icon={Star} value={row ? primary(row).join(' · ') || '—' : '—'} />
-              <Tile label="Saves" icon={ShieldCheck} value={prog?.savingThrows.map((a) => SHORT[a]).join(' · ') || '—'} />
-            </div>
-            {prog && (
-              <>
-                <div className={SECTION}>
-                  <div className={SECTION_LABEL}>Level 1</div>
-                  <ul className="mt-1.5 flex flex-col gap-1.5 text-[0.875rem] leading-[1.4]">
-                    {features.map((f) => (
-                      <li key={f} className="line-clamp-2"><b className="text-brand-ink">{f}.</b> <span className="text-ink-muted">{firstSentence(featureText(detail?.featureTexts, f))}</span></li>
-                    ))}
-                    {prog.subclassTitle && <li><b className="text-brand-ink">Subclass</b> <span className="text-ink-muted">from level {prog.subclassLevel} ({prog.subclassTitle}).</span></li>}
-                  </ul>
-                </div>
-                <div className={cn(SECTION, 'text-[0.875rem] leading-[1.4] text-ink-muted')}>
-                  <div className={SECTION_LABEL}>Proficient with</div>
-                  {[prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count} skills from ${skills.from.length || 'any'}` : ''].filter(Boolean).join(' · ') || '—'}
-                </div>
-              </>
-            )}
-            <div className="flex-1 max-lg:hidden" />
-            <div className={cn(SECTION, 'flex flex-col gap-3 pt-2.5 md:max-lg:col-span-2 md:max-lg:items-center')}>
-              <div className="w-full md:max-lg:w-auto md:max-lg:[&_.grid]:grid-cols-[52px_160px_52px]">
-                <BigStepper label="Starting level" value={level} min={1} max={20} onChange={(n) => set({ cls: { ...state.cls!, level: n } })}
-                  note={`Proficiency +${proficiencyBonusForLevel(level)} · ${XP_BY_LEVEL[level - 1].toLocaleString('en-US')} XP`} />
-              </div>
-              {prog && level >= prog.subclassLevel && (
-                <label className="flex w-full flex-col gap-1.5 text-[13px] text-ink-muted">{prog.subclassTitle ?? 'Subclass'}
-                  <Select value={state.cls.subclass ?? ''} onChange={(e) => set({ cls: { ...state.cls!, subclass: e.target.value || undefined } })} className="min-h-11! rounded-[10px]">
-                    <option value="">Choose later</option>
-                    {own.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
-                  </Select>
-                </label>
-              )}
-            </div>
+            <DetailHead ring={<ClassRing name={state.cls.name} className="size-13" />} title={state.cls.name} intro={intro} />
+            {facts}
+            {picks}
+            {features.map((l) => (
+              <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div">
+                <BlockRows>
+                  {l.rows.map((f) => <Row key={f.name} lead={<ClassRing name={state.cls!.name} plain />} title={f.name} line={terms(firstSentence(f.text))} />)}
+                </BlockRows>
+              </RowGroup>
+            ))}
+            {proficient && <RowGroup title="Proficient with" as="div"><p className={PROSE}>{proficient}</p></RowGroup>}
           </>
         )}
-      </Aside>
-    </div>
+      </Detail>
+    )}>
+      <ChooseColumn noun="class" plural="classes" group="Classes" search={search} onSearch={setSearch} count={found.length} hitDie
+        onOwn={(name, hitDie) => set({ choicePicks: withoutPicksOf(state.choicePicks, 'class', 'subclass'), cls: { name, level, hitDie }, classSkills: [], equipmentChoices: [], spells: [] })}
+        own={state.cls && !row && <ChoiceRow selected title={state.cls.name} line={`d${state.cls.hitDie}`} lead={<ClassRing name={state.cls.name} />} onClick={() => undefined} open={phone ? <>{facts}{picks}</> : undefined} />}>
+        <TwoUp items={found} render={(c) => (
+          <ChoiceRow key={c.id} selected={c.id === row?.id} title={c.name} lead={<ClassRing name={c.name} />}
+            line={parts([`d${c.progression.hitDie}`, ...primary(c).map((a) => <AbilityWord ability={a} inherit />)])}
+            onClick={() => choose(c)} open={phone && c.id === row?.id ? opened : undefined} />
+        )} />
+      </ChooseColumn>
+    </StepColumns>
   );
 }
 
 /** "2 skills of your choice", or nothing for a background without a choice. */
 const skillChoiceText = (d: BackgroundData) => (d.skillChoices ? `${d.skillChoices.count} skill${d.skillChoices.count === 1 ? '' : 's'} of your choice` : '');
 
+const skillWord = (name: string) => {
+  const Icon = SKILL_ICONS[name];
+  return <span className="whitespace-nowrap">{Icon && <Icon className={PART_ICON} aria-hidden="true" />}{name}</span>;
+};
+
 export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepProps & { backgrounds: BackgroundRow[]; numbers: SpeciesNumbers }) {
   const [search, setSearch] = useState('');
+  const phone = useMediaQuery('(max-width: 639px)');
   const row = backgrounds.find((b) => b.id === state.background?.id);
   const d = row?.data;
   const picks = backgroundSkillPicks(state, numbers, row);
+  const found = backgrounds.filter((b) => contains(b.name, search));
+  const choose = (b: BackgroundRow) => set({ background: { name: b.name, id: b.id }, gold: null, backgroundSkills: [] });
+
+  const facts = d && (
+    <FactList className={FACTS}>
+      <Fact label="Languages" icon={factIcon(ELEMENT_LUCIDE.languages)}>{d.languageChoices ? `${d.languageChoices} of your choice` : d.languages.join(', ') || '—'}</Fact>
+      <Fact label="Gold" icon={factIcon(Coins)}>{d.gold ? <Price costCp={d.gold * 100} exact around={24} /> : '—'}</Fact>
+    </FactList>
+  );
+  const proficient = d && [...d.skills.map(skillWord), skillChoiceText(d) || null, d.tools.join(', ') || null].filter(Boolean);
+  const selects = d?.skillChoices && Array.from({ length: d.skillChoices.count }, (_, i) => {
+    const value = picks.includes(state.backgroundSkills[i] ?? '') ? state.backgroundSkills[i] : '';
+    return (
+      <Select key={i} aria-label={`Background skill ${i + 1} of ${d.skillChoices!.count}`} value={value}
+        onChange={(e) => { const next = [...state.backgroundSkills]; next[i] = e.target.value; set({ backgroundSkills: next }); }}
+        className={SELECT_BOX}>
+        <option value="">Choose a skill</option>
+        {backgroundSkillOptions(state, numbers, row, i).map((s) => <option key={s} value={s}>{s}</option>)}
+      </Select>
+    );
+  });
+  const featureLine = d?.feature ? firstSentence(featureText(row?.featureTexts, d.feature)) : '';
+  const equipment = d?.equipment.length ? `${d.equipment.join(', ')}.` : '';
+
+  const opened = d && (
+    <>
+      {row?.description && <LibraryText text={row.description} className="text-ink-secondary" />}
+      {facts}
+      {proficient && proficient.length > 0 && <Marks>{proficient}</Marks>}
+      {selects}
+      {d.feature && <p className={PROSE}><b className="font-semibold text-ink">{d.feature}.</b> <RuleText text={featureLine} /></p>}
+      {equipment && <p className={PROSE}><b className="font-semibold text-ink">Equipment:</b> {equipment}</p>}
+    </>
+  );
+
   return (
-    <div className="flex flex-1 flex-col gap-4 lg:min-h-0 lg:flex-row">
-      <section className="flex min-w-0 flex-col gap-3 lg:min-h-0 lg:flex-1">
-        <SearchRow noun="backgrounds" search={search} onSearch={setSearch} onOwn={(name) => set({ background: { name }, backgroundSkills: [] })} />
-        <div className="grid grid-cols-1 content-start gap-2 sm:grid-cols-2 lg:min-h-0 lg:overflow-y-auto">
-          {backgrounds.filter((b) => contains(b.name, search)).map((b) => (
-            <OptionRow key={b.id} selected={b.id === row?.id} name={b.name} lead={rowRing(b.name, BACKGROUND_MARK)} onClick={() => set({ background: { name: b.name, id: b.id }, gold: null, backgroundSkills: [] })}
-              line={[b.data.skills.join(', '), skillChoiceText(b.data), b.data.feature].filter(Boolean).join(' · ')} />
-          ))}
-          {state.background && !row && <OptionRow selected name={state.background.name} line="Your own background" lead={rowRing(state.background.name)} onClick={() => undefined} />}
-        </div>
-      </section>
-      <Aside label="Selected background">
-        {!state.background ? <p className="text-sm text-ink-muted">Choose a background, or add your own with +.</p> : (
+    <StepColumns aside={phone ? undefined : (
+      <Detail label="Selected background" empty="Choose a background, or add your own.">
+        {state.background && (
           <>
-            <AsideHead ring={<Ring name={state.background.name} size={52} fallback={row ? BACKGROUND_MARK : undefined} />} title={state.background.name} sub={row ? 'Background' : 'Your own background'} />
+            <DetailHead ring={row ? backgroundDisc('size-13') : <ClassRing name={state.background.name} className="size-13" />} title={state.background.name} intro={row ? row.description : 'Your own background'} />
             {d && (
               <>
-                <div className="grid grid-cols-3 gap-1.5">
-                  <Tile label="Skills" icon={Star} value={d.skills.length + (d.skillChoices?.count ?? 0)} />
-                  <Tile label="Languages" icon={ELEMENT_LUCIDE.languages} value={d.languages.length + (d.languageChoices ?? 0)} />
-                  <Tile label="Gold" icon={Coins} value={d.gold ? `${d.gold} gp` : '—'} />
-                </div>
-                <div className={cn(SECTION, 'text-[0.875rem] leading-[1.45] text-ink-muted')}>
-                  <div className={SECTION_LABEL}>Proficient with</div>
-                  {[d.skills.join(', '), skillChoiceText(d), d.tools.join(', '), d.languageChoices ? `${d.languageChoices} languages of your choice` : d.languages.join(', ')].filter(Boolean).join(' · ') || '—'}
-                </div>
-                {d.skillChoices && (
-                  <div className={cn(SECTION, 'flex flex-col gap-2')}>
-                    <div className={SECTION_LABEL}>Choose {d.skillChoices.count === 1 ? 'a skill' : `${d.skillChoices.count} skills`}</div>
-                    {Array.from({ length: d.skillChoices.count }, (_, i) => {
-                      const value = picks.includes(state.backgroundSkills[i] ?? '') ? state.backgroundSkills[i] : '';
-                      return (
-                        <Select key={i} aria-label={`Background skill ${i + 1} of ${d.skillChoices!.count}`} value={value}
-                          onChange={(e) => { const next = [...state.backgroundSkills]; next[i] = e.target.value; set({ backgroundSkills: next }); }}
-                          className={cn('h-11 rounded-[10px] border-2 border-damage-ink/60', !value && 'border-dashed')}>
-                          <option value="">Choose a skill…</option>
-                          {backgroundSkillOptions(state, numbers, row, i).map((s) => <option key={s} value={s}>{s}</option>)}
-                        </Select>
-                      );
-                    })}
-                  </div>
+                {facts}
+                {proficient && proficient.length > 0 && (
+                  <RowGroup title="Proficient with" as="div">
+                    <Marks>{proficient}</Marks>
+                    {selects && <div className="mt-3 flex flex-col gap-2">{selects}</div>}
+                  </RowGroup>
                 )}
                 {d.feature && (
-                  <div className={SECTION}>
-                    <div className={SECTION_LABEL}>Feature</div>
-                    <p className="mt-1.5 text-[0.875rem] leading-[1.4]"><b className="text-brand-ink">{d.feature}.</b> <span className="text-ink-muted">{firstSentence(featureText(row.featureTexts, d.feature))}</span></p>
-                  </div>
+                  <RowGroup title="Feature" as="div">
+                    <BlockRows><Row lead={backgroundDisc()} title={d.feature} line={terms(featureLine)} /></BlockRows>
+                  </RowGroup>
                 )}
-                {d.equipment.length > 0 && (
-                  <div className={SECTION}>
-                    <div className={SECTION_LABEL}>Equipment</div>
-                    <div className="mt-1.5"><DotList items={d.equipment.map((e, i) => ({ key: `${i}`, origin: 'background', children: e }))} /></div>
-                  </div>
-                )}
+                {equipment && <RowGroup title="Equipment" count={d.equipment.length} as="div"><p className={PROSE}>{equipment}</p></RowGroup>}
               </>
             )}
           </>
         )}
-      </Aside>
-    </div>
+      </Detail>
+    )}>
+      <ChooseColumn noun="background" plural="backgrounds" group="Backgrounds" search={search} onSearch={setSearch} count={found.length}
+        onOwn={(name) => set({ background: { name }, backgroundSkills: [] })}
+        own={state.background && !row && <ChoiceRow selected title={state.background.name} line="Your own background" lead={<ClassRing name={state.background.name} />} onClick={() => undefined} />}>
+        <ChoiceList>
+          {found.map((b) => (
+            <ChoiceRow key={b.id} selected={b.id === row?.id} title={b.name} lead={backgroundDisc()}
+              // Opened on a phone, the body says the skills and the feature.
+              line={phone && b.id === row?.id ? undefined : parts([...b.data.skills.map(skillWord), skillChoiceText(b.data), b.data.feature])}
+              onClick={() => choose(b)} open={phone && b.id === row?.id ? opened : undefined} />
+          ))}
+        </ChoiceList>
+      </ChooseColumn>
+    </StepColumns>
   );
 }

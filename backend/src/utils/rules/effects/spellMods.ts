@@ -15,7 +15,8 @@
  *   from a spell of 1st level or higher;
  * - Blessed Healer (Life Domain, 6th): the same, to the caster, when the spell
  *   heals another creature;
- * - Supreme Healing (Life Domain, 17th): healing dice are the highest number.
+ * - Supreme Healing (Life Domain, 17th): healing dice are the highest number;
+ * - Potent Cantrip (School of Evocation, 6th): half a cantrip's damage on a made save.
  */
 
 import type { BreakdownTerm } from '../fifthEdition';
@@ -25,16 +26,19 @@ import { sourceTerm, type SourcedModifier } from './evaluate';
 import { ancestryDamageType } from './res';
 import { baseFeatureName } from './srdFeatures';
 
-/** What the cast says of the spell: its level (the slot's, when cast higher), its school, the class lists it is on and its name. */
-export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null; name?: string | null }
+/** What the cast says of the spell: its level (the slot's, when cast higher), its school, the class lists it is on, the class it belongs to (spellAbility.ts spellClass: for a character with several casting classes) and its name. */
+export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null; class?: string; name?: string | null }
 
 const spellModsOf = (mods: readonly SourcedModifier[]) => mods.flatMap(({ source, modifier }) => (modifier.kind === 'spellMod' ? [{ source, mod: modifier.mod }] : []));
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Whether the modifier's school, class list and spell name this spell; a spell that does not say what it is fits none that asks. */
+/**
+ * Whether the modifier's school, class list and spell name this spell; a spell that does not say what it is fits none that asks.
+ * A spell known to belong to one of several classes is that class's alone, whatever other lists have it.
+ */
 const fits = (mod: { school?: string; list?: string; cantrip?: true; spell?: string }, cast: SpellCastFacts): boolean =>
-  (!mod.cantrip || cast.level === 0) && (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || !!cast.classes?.some((c) => same(c, mod.list!)))
+  (!mod.cantrip || cast.level === 0) && (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || (cast.class ? [cast.class] : cast.classes ?? []).some((c) => same(c, mod.list!)))
   && (!mod.spell || (!!cast.name && same(cast.name, mod.spell)));
 
 /** The damage type of the sheet's draconic ancestry, read from a listed feature named for it ("Dragon Ancestor (Red)", "Elemental Affinity (Fire)"). */
@@ -54,48 +58,70 @@ export function addFlat(expression: string, amount: number): string {
   return total === 0 ? m[1] : `${m[1]}${total > 0 ? '+' : ''}${total}`;
 }
 
+/** Dice more on a dice expression, before its flat part, so that a critical hit doubles them too: "8d6+3" and "1d8" → "8d6+1d8+3". */
+export function addDice(expression: string, dice: string): string {
+  const m = /^(.*d\d+)([+-]\d+)?$/i.exec(expression.replace(/\s+/g, ''));
+  return m ? `${m[1]}+${dice}${m[2] ?? ''}` : `${dice}+${expression}`;
+}
+
+/** What a feature adds to a spell's roll: a flat amount, `dice` ("1d8"), or both; `once`: to the first roll of the cast alone. */
+export type SpellTerm = BreakdownTerm & { dice?: string; once?: true };
+
 /**
  * A spell's damage rolls with the sheet's damage modifiers added: each modifier
  * goes on the first roll that fits (its damage type where it names one, else
  * the first), and the roll says so with a term named after its feature
- * ("Empowered Evocation +3"). A modifier worth 0, or with no roll to fit, adds nothing.
+ * ("Empowered Evocation +3"). A modifier worth 0, or with no roll to fit, adds nothing. `later`: a further roll of the same
+ * cast (the second ray), which a modifier that counts `once` leaves alone.
  */
 export function withSpellDamageMods<P extends { expression: string; type: string }>(
-  parts: readonly P[], data: unknown, mods: readonly SourcedModifier[], cast: SpellCastFacts,
-): Array<P & { terms: BreakdownTerm[] }> {
-  const out = parts.map((p) => ({ ...p, terms: [] as BreakdownTerm[] }));
+  parts: readonly P[], data: unknown, mods: readonly SourcedModifier[], cast: SpellCastFacts, later = false,
+): Array<P & { terms: SpellTerm[] }> {
+  const out = parts.map((p) => ({ ...p, terms: [] as SpellTerm[] }));
   for (const { source, mod } of spellModsOf(mods)) {
-    if (mod.do !== 'damage' || !fits(mod, cast)) continue;
+    if (mod.do !== 'damage' || (later && mod.once) || !fits(mod, cast)) continue;
     const type = mod.type === 'ancestry' ? draconicAncestryType(data) : mod.type;
     if (mod.type && !type) continue;
     const at = out.findIndex((p) => !type || same(p.type, type));
-    const amount = formulaValue(mod.amount, data);
-    if (at < 0 || !amount) continue;
-    out[at].expression = addFlat(out[at].expression, amount);
-    out[at].terms.push(sourceTerm(source, amount));
+    const amount = mod.amount === undefined ? 0 : formulaValue(mod.amount, data);
+    const count = mod.dice ? Math.min(20, formulaValue(mod.dice.count, data)) : 0;
+    const dice = count > 0 ? `${count}d${mod.dice!.sides}` : '';
+    if (at < 0 || (!amount && !dice)) continue;
+    if (dice) out[at].expression = addDice(out[at].expression, dice);
+    if (amount) out[at].expression = addFlat(out[at].expression, amount);
+    out[at].terms.push({ ...sourceTerm(source, amount), ...(dice && { dice }), ...(mod.once && { once: true as const }) });
   }
   return out;
 }
 
-/** "+3 Empowered Evocation": a term as a roll's log line says it. */
-export const spellTermText = (term: BreakdownTerm): string => `${term.label} ${term.amount >= 0 ? '+' : ''}${term.amount}`;
+/** "Empowered Evocation +3", "Test Spark +1d8 once a cast": a term as a roll's log line says it. */
+export const spellTermText = (term: SpellTerm): string =>
+  `${term.label} ${term.dice ? `+${term.dice}` : ''}${term.amount || !term.dice ? `${term.amount >= 0 ? '+' : ''}${term.amount}` : ''}${term.once ? ' once a cast' : ''}`;
 
 /**
  * The extra hit points a healing spell gives, as terms: `to` says who gets
  * them (the creature healed, or the caster where the spell heals another).
- * Only a spell of 1st level or higher counts; `level` is the slot it is cast at.
+ * Only a spell of 1st level or higher counts; `level` is the slot it is cast at. A formula is read off `data`, the caster's sheet.
  */
-export function spellHealTerms(mods: readonly SourcedModifier[], cast: SpellCastFacts, to: Extract<SpellMod, { do: 'heal' }>['to']): BreakdownTerm[] {
+export function spellHealTerms(mods: readonly SourcedModifier[], cast: SpellCastFacts, to: Extract<SpellMod, { do: 'heal' }>['to'], data?: unknown): BreakdownTerm[] {
   if (cast.level < 1) return [];
   return spellModsOf(mods).flatMap(({ source, mod }) => {
     if (mod.do !== 'heal' || mod.to !== to) return [];
-    const amount = mod.flat + (mod.plusSpellLevel ? cast.level : 0);
+    const amount = mod.flat + (mod.plusSpellLevel ? cast.level : 0) + (mod.amount === undefined ? 0 : formulaValue(mod.amount, data));
     return amount ? [sourceTerm(source, amount)] : [];
   });
 }
 
-/** The name of the feature that makes healing dice count at their highest (Supreme Healing), or undefined. */
-export const maximizesHealing = (mods: readonly SourcedModifier[]): string | undefined => spellModsOf(mods).find(({ mod }) => mod.do === 'maximize')?.source.name;
+/**
+ * The name of the feature that makes healing dice count at their highest (Supreme Healing), or undefined. `targetDown`: the
+ * caster is shown the creature healed as down; a modifier for a creature at 0 hit points counts then alone, since the roll tells it.
+ */
+export const maximizesHealing = (mods: readonly SourcedModifier[], targetDown = false): string | undefined =>
+  spellModsOf(mods).find(({ mod }) => mod.do === 'maximize' && (!mod.atZeroHp || targetDown))?.source.name;
+
+/** The name of the feature that makes a cantrip deal half its damage on a made save (Potent Cantrip), or undefined for none or a spell of `level` 1 or higher. */
+export const cantripSaveHalf = (mods: readonly SourcedModifier[], level: number): string | undefined =>
+  (level === 0 ? spellModsOf(mods).find(({ mod }) => mod.do === 'saveHalf')?.source.name : undefined);
 
 /** A dice expression with every die at its highest: "2d8+3" → "16+3". */
 export const maximizeDice = (expression: string): string => expression.replace(/(\d+)d(\d+)/gi, (_, count, sides) => String(Number(count) * Number(sides)));

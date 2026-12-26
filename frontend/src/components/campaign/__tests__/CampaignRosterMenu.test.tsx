@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { CampaignRole, type RosterMember } from '@/types';
+import { useOpenSheet } from '@/stores/openSheetStore';
 import { useGameStore } from '@/stores/gameStore';
 import { characterMenuRows, openCharacterMenu } from '@/test/characterMenuRows';
 
@@ -21,13 +22,14 @@ const h = vi.hoisted(() => ({
     addToken: vi.fn(),
   },
   emitCharacterTemporaryHp: vi.fn(),
+  tableRoll: vi.fn(),
 }));
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     campaign: { id: 'c1', memberships: [{ userId: h.seat.userId, role: h.seat.role }] },
-    // The table on another map than the one on screen, which Add to Map uses.
+    // The table on another map than the one on screen, which Add to map uses.
     currentMap: h.currentMap ? { ...h.currentMap, id: 'map-table' } : null,
     viewedMap: h.currentMap,
     userRole: h.seat.role,
@@ -38,15 +40,17 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: h.seat.userId } }) }));
 vi.mock('@/services/api', () => ({ api: h.api, default: h.api }));
-vi.mock('../../character/CharacterSheetViewerModal', () => ({
-  default: ({ character }: { character: { id: string } }) => <div role="dialog" aria-label={`Sheet of ${character.id}`} />,
-}));
+vi.mock('@/hooks/useTableRoll', () => ({ useTableRoll: () => h.tableRoll }));
 vi.mock('../../character/CharacterSheetEditorModal', () => ({
   default: ({ character }: { character: { id: string } }) => <div role="dialog" aria-label={`Editor of ${character.id}`} />,
 }));
 vi.mock('../CharacterRollPicker', () => ({
-  default: ({ characterId, anchorX, anchorY }: { characterId: string; anchorX: number; anchorY: number }) =>
-    <div data-testid="character-rolls">{`${characterId} at ${anchorX}, ${anchorY}`}</div>,
+  default: ({ characterId, anchorX, anchorY, onRoll }: { characterId: string; anchorX: number; anchorY: number; onRoll: (expression: string, purpose: string) => void }) => (
+    <div data-testid="character-rolls">
+      {`${characterId} at ${anchorX}, ${anchorY}`}
+      <button type="button" onClick={() => onRoll('1d20', 'Check')}>Roll d20</button>
+    </div>
+  ),
 }));
 
 import CampaignRoster from '../CampaignRoster';
@@ -60,6 +64,7 @@ const member = (userId: string, userName: string, role: CampaignRole): RosterMem
 });
 
 beforeEach(() => {
+  useOpenSheet.setState({ asked: null });
   h.seat.role = 'GM';
   h.seat.userId = 'dm';
   h.currentMap = { id: 'map-1', width: 20, height: 20 };
@@ -80,11 +85,12 @@ async function rightClick(name: string) {
 }
 
 const EVERY_ITEM = [
-  '[eye] View Character Sheet',
-  '[dices] Roll...',
-  '[square-pen] Edit Character Sheet',
-  '[map-pin] Add to Map',
-  '[x] Remove from Campaign (danger)',
+  '[eye] View character sheet',
+  '[dices] Roll',
+  '[square-pen] Edit character sheet',
+  '[map-pin] Add to map',
+  '---',
+  '[x] Remove from campaign (danger)',
 ];
 
 describe("a roster character's menu", () => {
@@ -96,20 +102,20 @@ describe("a roster character's menu", () => {
     expect(openCharacterMenu()!.getAttribute('style')).toBe('left: 40px; top: 60px; visibility: visible;');
   });
 
-  it('offers the DM no Add to Map with no map showing', async () => {
+  it('offers the DM no Add to map with no map showing', async () => {
     h.currentMap = null;
     render(<CampaignRoster />);
     await rightClick("Ash's hero");
 
-    expect(characterMenuRows()).toEqual(EVERY_ITEM.filter((r) => !r.includes('Add to Map')));
+    expect(characterMenuRows()).toEqual(EVERY_ITEM.filter((r) => !r.includes('Add to map')));
   });
 
-  it('offers a player all but Add to Map on their own character', async () => {
+  it('offers a player all but Add to map on their own character', async () => {
     h.seat = { role: 'PLAYER', userId: 'p1' };
     render(<CampaignRoster />);
     await rightClick("Ash's hero");
 
-    expect(characterMenuRows()).toEqual(EVERY_ITEM.filter((r) => !r.includes('Add to Map')));
+    expect(characterMenuRows()).toEqual(EVERY_ITEM.filter((r) => !r.includes('Add to map')));
   });
 
   it("offers a player the sheet alone on another player's character", async () => {
@@ -117,18 +123,18 @@ describe("a roster character's menu", () => {
     render(<CampaignRoster />);
     await rightClick("Bea's hero");
 
-    expect(characterMenuRows()).toEqual(['[eye] View Character Sheet']);
+    expect(characterMenuRows()).toEqual(['[eye] View character sheet']);
   });
 
-  it('offers a spectator the sheet and Remove from Campaign on their own character, and the sheet alone on another', async () => {
+  it('offers a spectator the sheet and Remove from campaign on their own character, and the sheet alone on another', async () => {
     h.seat = { role: 'SPECTATOR', userId: 'p1' };
     render(<CampaignRoster />);
     await rightClick("Ash's hero");
-    expect(characterMenuRows()).toEqual(['[eye] View Character Sheet', '[x] Remove from Campaign (danger)']);
+    expect(characterMenuRows()).toEqual(['[eye] View character sheet', '---', '[x] Remove from campaign (danger)']);
     fireEvent.mouseDown(document.body);
 
     await rightClick("Bea's hero");
-    expect(characterMenuRows()).toEqual(['[eye] View Character Sheet']);
+    expect(characterMenuRows()).toEqual(['[eye] View character sheet']);
   });
 });
 
@@ -140,28 +146,34 @@ describe("what a roster character's menu items do", () => {
     return openCharacterMenu() === null;
   }
 
-  it('View Character Sheet opens the sheet and closes the menu', async () => {
-    expect(await choose('View Character Sheet')).toBe(true);
-    expect(await screen.findByRole('dialog', { name: 'Sheet of p1-char' })).toBeInTheDocument();
+  it('View character sheet opens the sheet and closes the menu', async () => {
+    expect(await choose('View character sheet')).toBe(true);
+    expect(useOpenSheet.getState().asked?.characterId).toBe('p1-char');
   });
 
-  it('Roll... opens the roll picker at the menu’s point and closes the menu', async () => {
-    expect(await choose('Roll...')).toBe(true);
+  it('Roll opens the roll picker at the menu’s point and closes the menu', async () => {
+    expect(await choose('Roll')).toBe(true);
     expect(screen.getByTestId('character-rolls')).toHaveTextContent('p1-char at 40, 60');
   });
 
-  it('Edit Character Sheet opens the editor and closes the menu', async () => {
-    expect(await choose('Edit Character Sheet')).toBe(true);
+  it('a roll from the menu names the character and its sheet', async () => {
+    await choose('Roll');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Roll d20' })); });
+    expect(h.tableRoll).toHaveBeenCalledWith(expect.objectContaining({ characterId: 'p1-char', sheetId: 'p1-char' }));
+  });
+
+  it('Edit character sheet opens the editor and closes the menu', async () => {
+    expect(await choose('Edit character sheet')).toBe(true);
     expect(await screen.findByRole('dialog', { name: 'Editor of p1-char' })).toBeInTheDocument();
   });
 
-  it('Add to Map places the character at the middle of the map and closes the menu', async () => {
-    expect(await choose('Add to Map')).toBe(true);
+  it('Add to map places the character at the middle of the map and closes the menu', async () => {
+    expect(await choose('Add to map')).toBe(true);
     expect(h.api.addToken).toHaveBeenCalledWith('c1', 'map-1', expect.objectContaining({ characterId: 'p1-char', position: { x: 10, y: 10 } }));
   });
 
-  it('Remove from Campaign asks first and closes the menu', async () => {
-    expect(await choose('Remove from Campaign')).toBe(true);
+  it('Remove from campaign asks first and closes the menu', async () => {
+    expect(await choose('Remove from campaign')).toBe(true);
     expect(screen.getByRole('button', { name: 'Remove' })).toBeInTheDocument();
     expect(h.api.assignCharacterToCampaign).not.toHaveBeenCalled();
   });
@@ -174,31 +186,31 @@ describe("a roster character's menu on the compact layout", () => {
 
     const sheet = screen.getByRole('dialog', { name: "Ash's hero" });
     expect(within(sheet).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'View Character Sheet', 'Roll...', 'Edit Character Sheet', 'Add to Map', 'Remove from Campaign', 'Cancel',
+      'View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove from campaign', 'Cancel',
     ]);
     expect(openCharacterMenu()).toBeNull();
   });
 });
 
-// Temporary HP...: for whoever may change the character's hit points, in a
+// Temporary HP: for whoever may change the character's hit points, in a
 // system whose rules have temporary hit points (utils/temporaryHp); the rule
 // for a second grant is the dialog's (TemporaryHpDialog.test.tsx).
-describe('Temporary HP... on a roster character', () => {
+describe('Temporary HP on a roster character', () => {
   const inSystem = (gameSystem: string, temp = 0): RosterMember[] => [
     member('dm', 'Mara', CampaignRole.GM),
     ...[member('p1', 'Ash', CampaignRole.PLAYER), member('p2', 'Bea', CampaignRole.PLAYER)].map((m) => ({
       ...m, characters: m.characters.map((c) => ({ ...c, gameSystem, hp: { current: 7, max: 10, temp } })),
     })) as RosterMember[],
   ];
-  const TEMPORARY_HP = '[shield-plus] Temporary HP...';
+  const TEMPORARY_HP = '[shield-plus] Temporary HP';
 
   beforeEach(() => { h.emitCharacterTemporaryHp.mockReset(); });
 
-  it("follows Roll... for the DM and for the character's owner", async () => {
+  it("follows Roll for the DM and for the character's owner", async () => {
     h.api.getCampaignCharacters.mockResolvedValue({ roster: inSystem('FIFTH_EDITION') });
     render(<CampaignRoster />);
     await rightClick("Ash's hero");
-    expect(characterMenuRows().slice(0, 3)).toEqual(['[eye] View Character Sheet', '[dices] Roll...', TEMPORARY_HP]);
+    expect(characterMenuRows().slice(0, 3)).toEqual(['[eye] View character sheet', '[dices] Roll', TEMPORARY_HP]);
   });
 
   it("is not offered on another player's character, nor in Horror d100", async () => {
@@ -229,5 +241,20 @@ describe('Temporary HP... on a roster character', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Take 8' }));
 
     expect(h.emitCharacterTemporaryHp).toHaveBeenCalledWith({ characterId: 'p1-char', temporary: 8 });
+  });
+
+  it.each([['at once where none are held', 0], ['after asking where some are', 3]])("gives a number typed in the opened row %s", async (_, temp) => {
+    h.api.getCampaignCharacters.mockResolvedValue({ roster: inSystem('FIFTH_EDITION', temp) });
+    render(<CampaignRoster />);
+    fireEvent.click(await screen.findByRole('button', { name: /change hit points of Ash's hero/i }));
+    fireEvent.change(screen.getByLabelText("Hit points of Ash's hero"), { target: { value: '4' } });
+    fireEvent.click(screen.getByRole('button', { name: 'More for the hit points' }));
+    await act(async () => { fireEvent.click(screen.getByText('Temporary hit points')); });
+    if (temp) {
+      expect(h.emitCharacterTemporaryHp).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Grant' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Take 4' }));
+    }
+    expect(h.emitCharacterTemporaryHp).toHaveBeenCalledExactlyOnceWith({ characterId: 'p1-char', temporary: 4 });
   });
 });

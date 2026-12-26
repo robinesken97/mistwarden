@@ -1,7 +1,7 @@
 /**
  * The roster's rows (Party tab): groups with their heads, one row per character, a person row for the GM and for a
  * player without a character, the system pill only where a character's system differs from the campaign's, and the
- * hit point control (the figure, the stepper only once the row is opened, typed damage and healing).
+ * hit point control (the figure that opens the one hit point row, typed damage and healing).
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -52,6 +52,17 @@ beforeEach(() => {
 
 const rowOf = (name: string) => screen.getByText((_, el) => !!el?.classList.contains('row-title') && new RegExp(`^${name}(?![a-z])`).test(el.textContent ?? '')).closest('.row') as HTMLElement;
 
+describe('a character\'s classes', () => {
+  it('stand with level and symbol behind the player\'s name', async () => {
+    const roster = [person('p1', 'Ash', CampaignRole.PLAYER, [{ ...hero('a', 'Aria', 'p1', 'FIFTH_EDITION', { current: 27, max: 31, temp: 0 }), classes: [{ name: 'Wizard', level: 5 }] }])];
+    getCampaignCharacters.mockResolvedValue({ roster });
+    render(<CampaignRoster />);
+    await screen.findByText('Aria');
+    expect(rowOf('Aria').textContent).toMatch(/Wizard\s5/);
+    expect(rowOf('Aria').querySelector('.text-brand-ink, [class*="text-brand-ink"]')).toBeTruthy();
+  });
+});
+
 describe('the groups', () => {
   it('heads the DM, the players with their count (people, not characters) and the spectators; a player without a character is one row', async () => {
     render(<CampaignRoster />);
@@ -75,50 +86,40 @@ describe('the system pill', () => {
 });
 
 describe('the hit points of a row', () => {
-  it('shows the figure with its two targets, the stepper only after the row is opened', async () => {
+  it('shows the figure as one button that opens the hit point row', async () => {
     render(<CampaignRoster />);
     await screen.findByText('Aria');
-    const figure = within(rowOf('Aria')).getByRole('button', { name: /type hit points of Aria/i });
-    const chevron = within(rowOf('Aria')).getByRole('button', { name: /change hit points of Aria/i });
+    const figure = within(rowOf('Aria')).getByRole('button', { name: /change hit points of Aria/i });
+    expect(figure).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: 'Damage' })).toBeNull();
 
-    // Two buttons of their own: a press on one is no press on the other.
-    expect(figure).not.toBe(chevron);
-    expect(figure.contains(chevron)).toBe(false);
-    expect(chevron).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByTitle('+1 HP')).toBeNull();
-    expect(within(rowOf('Aria')).getAllByRole('img', { name: /^Hit points/ })).toHaveLength(1);
-
-    fireEvent.click(chevron);
+    fireEvent.click(figure);
     expect(within(rowOf('Aria')).getByRole('button', { name: /close hit points of Aria/i })).toHaveAttribute('aria-expanded', 'true');
-    // The figure has moved into the stepper: it shows once.
-    expect(within(rowOf('Aria')).queryByRole('img', { name: /^Hit points/ })).toBeNull();
-    fireEvent.click(screen.getByTitle('+1 HP'));
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledWith({ characterId: 'a', delta: 1 });
+    // The figure stays where it is, and the caret is in the box in the same tap (a finger's keyboard comes up only then).
+    expect(within(rowOf('Aria')).getAllByRole('img', { name: /^Hit points/ })).toHaveLength(1);
+    expect(screen.getByLabelText('Hit points of Aria')).toHaveFocus();
   });
 
-  it('writes the temporary hit points between the current figure and the maximum', async () => {
+  it('writes the temporary hit points under the current figure and the maximum', async () => {
     render(<CampaignRoster />);
     await screen.findByText('Borin');
 
-    expect(within(rowOf('Borin')).getByRole('img', { name: 'Hit points 38, 5 temporary, of 44' }).textContent?.replace(/\s+/g, ' ').trim()).toBe('38 +5 / 44');
+    const figure = within(rowOf('Borin')).getByRole('img', { name: 'Hit points 38, 5 temporary, of 44' });
+    expect(figure.textContent?.replace(/\s+/g, '')).toBe('38/44+5');
   });
 });
 
-describe('opening a row to type', () => {
-  it('puts the caret into the field in the tap on the figure (the keyboard of a finger comes up only then)', async () => {
+describe('a dead character', () => {
+  it('is said as "Dead" beside its name, a dying one as "Down"', async () => {
+    getCampaignCharacters.mockResolvedValue({ roster: [person('p1', 'Ash', CampaignRole.PLAYER, [
+      hero('a', 'Aria', 'p1', 'FIFTH_EDITION', { current: 0, max: 31, temp: 0, dead: true } as never),
+      hero('b', 'Borin', 'p1', 'FIFTH_EDITION', { current: 0, max: 44, temp: 0 }),
+    ])] });
     render(<CampaignRoster />);
     await screen.findByText('Aria');
-    fireEvent.click(within(rowOf('Aria')).getByRole('button', { name: /type hit points of Aria/i }));
-
-    expect(screen.getByLabelText(/^Hit points of Aria/)).toHaveFocus();
-  });
-
-  it('opens by the chevron without the keyboard', async () => {
-    render(<CampaignRoster />);
-    await screen.findByText('Aria');
-    fireEvent.click(within(rowOf('Aria')).getByRole('button', { name: /change hit points of Aria/i }));
-
-    expect(screen.getByLabelText(/^Hit points of Aria/)).not.toHaveFocus();
+    expect(within(rowOf('Aria')).getByText('Dead')).toBeInTheDocument();
+    expect(within(rowOf('Aria')).queryByText('Down')).toBeNull();
+    expect(within(rowOf('Borin')).getByText('Down')).toBeInTheDocument();
   });
 });
 
@@ -126,49 +127,42 @@ describe('damage and healing in the field of a row', () => {
   const field = async () => {
     render(<CampaignRoster />);
     await screen.findByText('Aria');
-    fireEvent.click(within(rowOf('Aria')).getByRole('button', { name: /type hit points of Aria/i }));
-    return screen.getByLabelText(/^Hit points of Aria/) as HTMLInputElement;
+    fireEvent.click(within(rowOf('Aria')).getByRole('button', { name: /change hit points of Aria/i }));
+    return screen.getByLabelText('Hit points of Aria') as HTMLInputElement;
   };
-  const button = (word: string) => screen.getByRole('button', { name: new RegExp(`^${word} .*Aria$`) });
+  const button = (word: string) => screen.getByRole('button', { name: word });
+  const menu = () => fireEvent.click(button('More for the hit points'));
 
   // The server takes temporary hit points first and stops healing at the maximum (backend characterHpRules.integration.test.ts,
   // "takes damage from temporary hit points first" and "carries damage past the temporary hit points").
-  it.each([['Damage', { delta: -8 }], ['Heal', { delta: 8 }], ['Set', { current: 8 }]])('applies a typed 8 by %s, and by nothing else', async (word, sent) => {
+  it.each([['Damage', -8], ['Heal', 8]])('applies a typed 8 by %s, and by nothing else', async (word, delta) => {
     const input = await field();
-    expect(button(word)).toBeDisabled();
+    fireEvent.click(button(word));
     fireEvent.change(input, { target: { value: '8' } });
-    expect(input.closest('label')!.textContent).not.toContain('/ 31');
-    fireEvent.keyDown(input, { key: 'Enter' });
     fireEvent.blur(input);
     expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
-    expect(input.value).toBe('8');
 
-    // The press keeps the focus, and a finger's keyboard, in the field.
-    expect(fireEvent.mouseDown(button(word))).toBe(false);
     fireEvent.click(button(word));
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', ...sent });
-    expect(button(word)).toBeDisabled();
-    expect(input.closest('label')!.textContent).toContain('/ 31');
+    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta });
+    expect(input.value).toBe('');
   });
 
-  it('takes digits only; 0 is no damage and no healing, and the points as they are need no Set', async () => {
+  it('takes digits only, Enter is damage, and "..." halves it or sets the hit points', async () => {
     const input = await field();
-    fireEvent.change(input, { target: { value: '-x0' } });
-    expect(input.value).toBe('0');
-    expect(button('Damage')).toBeDisabled();
-    expect(button('Heal')).toBeDisabled();
-    expect(button('Set')).toBeEnabled();
-    fireEvent.change(input, { target: { value: '27' } });
-    expect(button('Set')).toBeDisabled();
-    expect(button('Damage')).toBeEnabled();
-  });
+    fireEvent.change(input, { target: { value: '-x9' } });
+    expect(input.value).toBe('9');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(socket.emitCharacterHpUpdate).toHaveBeenLastCalledWith({ characterId: 'a', delta: -9 });
 
-  it('steps one point by − and +, also while a number is typed', async () => {
-    const input = await field();
-    fireEvent.change(input, { target: { value: '8' } });
-    fireEvent.click(screen.getByTitle('−1 HP'));
-    expect(socket.emitCharacterHpUpdate).toHaveBeenCalledExactlyOnceWith({ characterId: 'a', delta: -1 });
-    expect(input.value).toBe('8');
+    fireEvent.change(input, { target: { value: '9' } });
+    menu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Half damage 4' }));
+    expect(socket.emitCharacterHpUpdate).toHaveBeenLastCalledWith({ characterId: 'a', delta: -4 });
+
+    fireEvent.change(input, { target: { value: '12' } });
+    menu();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Set hit points' }));
+    expect(socket.emitCharacterHpUpdate).toHaveBeenLastCalledWith({ characterId: 'a', current: 12 });
   });
 
   it('drops a number never applied when the row closes, and when the Party tab does', async () => {
@@ -177,22 +171,13 @@ describe('damage and healing in the field of a row', () => {
     fireEvent.change(input, { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: /close hit points of Aria/i }));
     open();
-    expect(screen.getByLabelText(/^Hit points of Aria/)).toHaveValue('27');
+    expect(screen.getByLabelText('Hit points of Aria')).toHaveValue('');
 
-    fireEvent.change(screen.getByLabelText(/^Hit points of Aria/), { target: { value: '8' } });
+    fireEvent.change(screen.getByLabelText('Hit points of Aria'), { target: { value: '8' } });
     act(() => useTableChrome.setState({ partyShown: false }));
     act(() => useTableChrome.setState({ partyShown: true }));
     open();
-    expect(screen.getByLabelText(/^Hit points of Aria/)).toHaveValue('27');
-    expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
-  });
-
-  it('drops the typed number on Escape', async () => {
-    const input = await field();
-    fireEvent.change(input, { target: { value: '8' } });
-    fireEvent.keyDown(input, { key: 'Escape' });
-    fireEvent.blur(input);
-    expect(input.closest('label')!.textContent).toContain('/ 31');
+    expect(screen.getByLabelText('Hit points of Aria')).toHaveValue('');
     expect(socket.emitCharacterHpUpdate).not.toHaveBeenCalled();
   });
 });

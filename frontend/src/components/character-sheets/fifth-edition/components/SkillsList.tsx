@@ -4,7 +4,7 @@
  * The eighteen 5E skills, alphabetical down one column and then the next
  * (one column where the section is narrow), each with its proficiency pip,
  * dice mark and bonus; then the player's own. A row rolls its check where the
- * sheet rolls. Passive scores are with the senses (FifthEditionCharacterView).
+ * sheet rolls. Passive scores are with the senses.
  */
 
 import React from 'react';
@@ -19,6 +19,8 @@ interface Skill {
   proficient: boolean;
   expertise: boolean;
   bonus: number;
+  /** The dice effects add to the check, "+1d4" (a die on every check). */
+  dice?: string;
   /** How the bonus is made up, for the hover title and the roll menu. */
   breakdown?: string;
   /** The same as parts with their symbols (RollWorkings). */
@@ -33,7 +35,7 @@ interface SkillsListProps {
    * Checks the eighteen skills do not cover — tool proficiencies and homebrew.
    * Already carries a derived bonus, so this row draws exactly like the rest.
    */
-  customSkills?: { name: string; proficient: boolean; expertise: boolean; bonus: number; rest?: 'dim' | 'off' }[];
+  customSkills?: { name: string; proficient: boolean; expertise: boolean; bonus: number; dice?: string; rest?: 'dim' | 'off' }[];
   /**
    * Click to roll. Omit outside campaign context. Each row is then a d20 test
    * whose roll menu the sheet's root opens on a right-click or a press and hold.
@@ -78,12 +80,12 @@ export const ProficiencyDot: React.FC<{ proficient: boolean; expertise: boolean 
   </span>
 );
 
-const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
+const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-hairline px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
 
 export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, icon: Icon, onRoll: rolls }) => {
   const onRoll = skill.rest === 'off' ? undefined : rolls;
   const row = skill.rest ? `${ROW} ${OUT_OF_USE}` : ROW;
-  const expression = `1d20${formatBonus(skill.bonus)}`;
+  const expression = `1d20${skill.dice ?? ''}${formatBonus(skill.bonus)}`;
   const purpose = `${name} Check`;
   const marked = skill.proficient || skill.expertise;
   const content = (
@@ -120,7 +122,7 @@ export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon;
 };
 
 export const SkillsList: React.FC<SkillsListProps> = ({ skills, customSkills, onRoll }) => (
-  // The list is the container: two columns where it has room for them. Its air to the title and the next section: index.css .sheet-ends-in-skills.
+  // The list is the container: two columns where it has room for them.
   <div className="@container">
     <div className="columns-1 gap-x-6 @min-[28rem]:columns-2">
       {/* Alphabetical, whatever order the sheet stores them in. */}
@@ -131,7 +133,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, customSkills, on
     {/* The player's own, apart from the standard eighteen. */}
     {customSkills && customSkills.length > 0 && (
       <>
-        <BlockHeader as="h4" tone="sub" className="mt-4 mb-2 px-1.5">Your own skills</BlockHeader>
+        <BlockHeader as="h4" tone="sub" className="px-1.5">Your own skills</BlockHeader>
         <div className="columns-1 gap-x-6 @min-[28rem]:columns-2">
           {customSkills.map((custom, index) => (
             <SkillRow key={`${custom.name}-${index}`} name={custom.name} skill={custom} onRoll={onRoll} />

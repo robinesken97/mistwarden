@@ -13,6 +13,7 @@ import { GameSystem } from '@/types';
 import FifthEditionStatBlock from './FifthEditionStatBlock';
 import GenericStatBlock from './GenericStatBlock';
 import { formatSaveList, formatSkillList } from './statBlockProficiency';
+import { runInName } from './buildStatBlock';
 import { FANTASY_D20_ATTRIBUTE_LABELS, FANTASY_D20_SAVES, formatFantasyD20Saves, readAttributeModifiers } from './fantasyD20StatBlock';
 import { ABILITY_KEYS, formatModifier } from '@/utils/rules/fifthEdition';
 import { scoreLabel } from './creatureModel';
@@ -64,7 +65,7 @@ function FantasyD20StatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock
         ) : statBlock.challengeRating ? (
           <div><span className="font-semibold text-danger-ink">CR</span> {statBlock.challengeRating}</div>
         ) : null}
-        <div><span className="font-semibold text-danger-ink">AC</span> {statBlock.ac}</div>
+        {statBlock.ac != null && <div><span className="font-semibold text-danger-ink">AC</span> {statBlock.ac}</div>}
         {statBlock.hpMax != null && (
           <div>
             <span className="font-semibold text-danger-ink">HP</span> {statBlock.hpMax}
@@ -117,7 +118,7 @@ function HorrorD100StatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock
 
       {/* Combat stats */}
       <div className="flex gap-4 flex-wrap text-ink">
-        <div><span className="font-semibold text-success-ink">Armor</span> {statBlock.ac}</div>
+        {statBlock.ac != null && <div><span className="font-semibold text-success-ink">Armor</span> {statBlock.ac}</div>}
         {statBlock.hpMax != null && (
           <div><span className="font-semibold text-success-ink">HP</span> {statBlock.hpMax}</div>
         )}
@@ -205,7 +206,7 @@ function StatBlockActionSections({ statBlock, accentColor }: { statBlock: NpcSta
           <div className="space-y-1">
             {items.map((item, i) => (
               <div key={i}>
-                <span className="font-semibold italic text-ink">{item.name}.</span>{' '}
+                <span className="font-semibold italic text-ink">{runInName(item.name)}</span>{' '}
                 <span className="text-ink-secondary">{item.description}</span>
               </div>
             ))}

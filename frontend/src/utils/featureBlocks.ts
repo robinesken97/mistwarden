@@ -14,7 +14,7 @@
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { DiceRollEvent } from '@/types';
-import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureUses, type FeatureEntry, type FeatureRecharge } from '@/utils/featureEntries';
 import {
   extraD20Expression,
   grantDieSides,
@@ -27,6 +27,7 @@ import {
   riderDamage,
   setPoolRemaining,
   slotEditionOf,
+  srdRider,
   spendFromPool,
   type DamageRider,
   type DieDo,
@@ -36,7 +37,12 @@ import {
   type RiderDamage,
 } from '@/utils/rules/fifthEdition';
 import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
-import { dieChoices, dieChoiceText } from '@/utils/rules/effects/dice';
+import { MISS_HITS, dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
+import { holds, sheetStates, sheetTags } from '@/utils/rules/effects/evaluate';
+import { isStateTag, settleStates, statesHold } from '@/utils/rules/effects/states';
+import type { Effect } from '@/utils/rules/effects/model';
+import { attackFits, baseFeatureName, canSneakAttack, countsForWeapon, markedWeapons, UNARMED_STRIKE, type DerivedAttack } from '@/utils/rules/effects';
+import type { EffectView } from '@/types/effects';
 import { FORETOLD_D20 } from '@/utils/foretold';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -57,7 +63,7 @@ export interface PoolView extends Placed {
   remaining: number;
   used: number;
   typed: boolean;
-  recharge: string;
+  recharge: FeatureRecharge;
 }
 
 /** The sheet's pools, in the order of its features. */
@@ -109,11 +115,14 @@ export function grantOptions(sheet: Sheet): GrantOption[] {
   });
 }
 
+/** A die granted to the sheet, at the index a roll spends it by. */
+export type HeldDie = GrantedDie & { index: number };
+
 /** The dice granted to the sheet, each with the index a roll spends it by. */
-export const heldGrantedDice = (sheet: Sheet): Array<GrantedDie & { index: number }> => readGrantedDice(sheet).map((d, index) => ({ ...d, index }));
+export const heldGrantedDice = (sheet: Sheet): HeldDie[] => readGrantedDice(sheet).map((d, index) => ({ ...d, index }));
 
 /** What `dice.roll` carries to add granted die `index` to a roll of `characterId`'s and spend it. */
-export function grantedDieFields(characterId: string, die: GrantedDie & { index: number }, alone = false): Pick<DiceRollEvent, 'grantedDie'> {
+export function grantedDieFields(characterId: string, die: HeldDie, alone = false): Pick<DiceRollEvent, 'grantedDie'> {
   return { grantedDie: { characterId, index: die.index, die: die.die, from: die.from, featureName: die.featureName, ...(alone && { alone: true as const }) } };
 }
 
@@ -133,10 +142,10 @@ export function extraD20Options(sheet: Sheet, kind: RerollRollKind): ExtraD20Opt
   });
 }
 
-/** The names of the features whose reroll rules the server applies to a roll of `kind` (for a note under the roll button). */
+/** The names of the features whose reroll rules the server applies to a roll of `kind` (for a note under the roll button); one for a damage type alone depends on the roll, so it is left out. */
 export function rerollNotes(sheet: Sheet, kind: RerollRollKind, weapon = false): string[] {
   return collectSheetFeatures(sheet).flatMap((f) =>
-    f.reroll?.type === 'reroll' && f.reroll.on.includes(kind) && (kind !== 'damage' || !f.reroll.weaponOnly || weapon) ? [f.name] : []
+    f.reroll?.type === 'reroll' && f.reroll.on.includes(kind) && (kind !== 'damage' || (!f.reroll.damageType && (!f.reroll.weaponOnly || weapon))) ? [f.name] : []
   );
 }
 
@@ -153,7 +162,7 @@ export function dieRollKind(purpose: string): RerollRollKind | null {
 /** What a roll-menu row spends, as the host's roll needs it. */
 export type DieUse =
   | { type: 'die'; index: number; name: string; do: DieDo; sides?: number }
-  | { type: 'granted'; die: GrantedDie & { index: number } }
+  | { type: 'granted'; die: HeldDie }
   | { type: 'extraD20'; index: number; name: string };
 
 /** A row the roll menu lists under its modes: what it does to the roll, and what it spends. */
@@ -161,6 +170,8 @@ export interface DieRow {
   key: string;
   label: string;
   use: DieUse;
+  /** On a granted die: the words of the button that gives it up unrolled. */
+  drop?: string;
 }
 
 const left = (n: number | undefined) => (n === undefined ? '' : `, ${n} left`);
@@ -177,11 +188,11 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
   const plainD20 = FORETOLD_D20.test(expression.trim());
   const actions = dieChoices(sheet, kind, 'own').flatMap((c): DieRow[] => {
     if (c.problem || (c.action.do === 'set20' && !plainD20) || (c.action.do === 'reroll' && extraD20Expression(expression) === null)) return [];
-    const text = c.action.do === 'set20' ? 'The d20 counts as 20' : c.action.do === 'reroll' ? 'Roll the d20 again' : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
+    const text = c.action.do === 'hit' ? MISS_HITS : c.action.do === 'set20' ? 'The d20 counts as 20' : c.action.do === 'reroll' ? rerollText(c.action) : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
     return [{ key: `die-${c.index}`, label: `${text} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, sides: c.sides } }];
   });
   const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d): DieRow => ({
-    key: `granted-${d.index}`, label: `Add d${d.die} (${d.featureName} from ${d.from})`, use: { type: 'granted', die: d },
+    key: `granted-${d.index}`, label: `Add d${d.die} (${d.featureName} from ${d.from})`, use: { type: 'granted', die: d }, drop: `Remove the d${d.die} (${d.featureName} from ${d.from})`,
   }));
   const extra = extraD20Expression(expression) !== null && kind !== 'damage'
     ? extraD20Options(sheet, kind).map((o): DieRow => ({ key: `extra-${o.index}`, label: `Extra d20 (${o.name}, ${o.usesLeft} left)`, use: { type: 'extraD20', index: o.index, name: o.name } }))
@@ -220,10 +231,18 @@ export interface RiderOption extends Placed {
  * features already added this turn (the menu keeps that), and `targetType`
  * the target's creature type where it is known. A rider that spends a slot is
  * worked out at its lowest slot with one left; with none left it shows why.
+ * One whose sheet tags do not hold (Rage in heavy armor), or whose state is off, is not offered: `applied` are the table's
+ * effects on the character, which switch a state on as the sheet's own active effects do.
  */
-export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: readonly string[]; targetType?: string } = {}): RiderOption[] {
-  return collectSheetFeatures(sheet).flatMap((f: FeatureEntry, index) => {
-    if (!f.rider) return [];
+export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: readonly string[]; targetType?: string; applied?: readonly Effect[] } = {}): RiderOption[] {
+  const tags = sheetTags(sheet);
+  const states = sheetStates(sheet, options.applied);
+  return collectSheetFeatures(sheet).flatMap(({ rider: stored, ...feature }: FeatureEntry, index) => {
+    const settled = stored && settleStates(srdRider(feature.name, stored), states);
+    // On from the start only while its state is on (Rage), else a switch as any other.
+    const always = settled && isStateTag(settled.always) ? (statesHold([settled.always], states) || undefined) : settled?.always;
+    const f = { ...feature, rider: settled && { ...settled, always } };
+    if (!f.rider || !holds(f.rider.when, tags)) return [];
     // Pact slots count at their level, as a cast spends them.
     const slotLevels = f.rider.slot ? castLevels(sheet, f.rider.slot.fromLevel).filter((l) => l.left > 0).map((l) => l.level) : [];
     const slotLevel = slotLevels[0];
@@ -234,6 +253,33 @@ export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: reado
     return [{ index, name: f.name, rider: f.rider, ...(slotLevel !== undefined && { slotLevel }), slotLevels, damage, usedThisTurn }];
   });
 }
+
+/**
+ * An attack's picks with the riders that are on from the start (`always`: Improved Divine Smite) added, for `options` its
+ * attack allows. A pick by hand, one taken off included, stands; the same list where nothing is added.
+ */
+export function alwaysPicks<P extends { name: string; id: string }>(picks: P[], options: ReadonlyArray<Pick<RiderOption, 'name' | 'rider'>>): P[] {
+  const added = options.filter((o) => o.rider.always && !picks.some((p) => p.name === o.name)).map((o) => ({ name: o.name, id: `always:${o.name}` }) as P);
+  return added.length ? [...picks, ...added] : picks;
+}
+
+/** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. A smite without a slot left stays, to say so. */
+export const menuRiders = (sheet?: FifthEditionCharacterData, /** The table's effects on it: a state one of them carries (Rage). */ applied: readonly EffectView[] = []) => (sheet ? damageRiderOptions(sheet, { applied: applied.filter((v) => !v.pending && !v.effect.off).map((v) => v.effect) }).filter((o) => 'expression' in o.damage || o.rider.slot) : []);
+
+/**
+ * The class features the roll menu adds that this weapon allows: one switch each under the weapon. SRD 5.1: Sneak Attack needs a
+ * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon (a thrown one's row is its melee attack; an unarmed strike is no weapon),
+ * Rage a melee weapon attack made with Strength. By the base name, so "Sneak Attack (2d6)" is Sneak Attack.
+ */
+export const addableRiders = (a: Pick<DerivedAttack, 'name' | 'properties' | 'range' | 'riders' | 'ability'> & Partial<Pick<DerivedAttack, 'derivedFrom'>>, sheet?: FifthEditionCharacterData, applied?: readonly EffectView[]) => menuRiders(sheet, applied).filter((o, i, all) => {
+  const name = baseFeatureName(o.name);
+  // A feature the sheet lists twice adds its dice once.
+  return all.findIndex((x) => baseFeatureName(x.name) === name) === i && countsForWeapon(o.rider.onWeapon, a.derivedFrom?.inventoryIndex, markedWeapons(sheet)) && (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || (attackFits(a, 'melee') && a.name !== UNARMED_STRIKE)) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
+});
+
+/** The parts of the riders that are on by themselves at this attack (Improved Divine Smite; Rage while it is on), as attackDamageRoll takes them. */
+export const standingRiders = (attack: Parameters<typeof addableRiders>[0], sheet?: Sheet, applied?: readonly EffectView[]) =>
+  addableRiders(attack, sheet, applied).flatMap(({ name, rider, damage }) => (rider.always && 'expression' in damage ? [{ label: name, expression: damage.expression.slice(1), type: damage.type ?? null }] : []));
 
 /**
  * A damage roll with riders added: the expression, the purpose naming them
@@ -284,7 +330,7 @@ const sorcererLevel = (sheet: Sheet) => (sheet.classes ?? []).filter((c) => /^so
 export function createSlotFromPoints(sheet: Sheet, index: number, name: string, level: number, edition?: string): Sheet {
   if (!Number.isInteger(level) || level < 1 || level > 5) throw new Error('A created spell slot is of 1st to 5th level.');
   const cost = CREATED_SLOT_COST[level - 1];
-  if (slotEditionOf(edition) === '2024' && sorcererLevel(sheet) < CREATED_SLOT_MIN_LEVEL_2024[level - 1]) throw new Error(`A level ${level} slot needs sorcerer level ${CREATED_SLOT_MIN_LEVEL_2024[level - 1]}.`);
+  if (slotEditionOf(edition) === '2024' && sorcererLevel(sheet) < CREATED_SLOT_MIN_LEVEL_2024[level - 1]) throw new Error(`A level ${level} slot needs Sorcerer level ${CREATED_SLOT_MIN_LEVEL_2024[level - 1]}.`);
   if (poolRemaining(poolAt(sheet, index, name), sheet) < cost) throw new Error(`A level ${level} slot costs ${cost} ${name.toLowerCase()}.`);
   const key = String(level) as CreatedLevel;
   const slot = sheet.spellcasting?.slots?.[key] ?? { total: 0, expended: 0 };

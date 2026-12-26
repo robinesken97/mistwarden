@@ -29,8 +29,9 @@ import { areasFor, resendAreas } from '../../services/mapAreas';
 import { clearRammed } from '../../services/areaMove';
 import { clearPushesMade } from '../../services/pushGrants';
 import { endConcentrationOfAreas } from '../../services/areaConcentration';
-import * as sheetConcentration from '../../services/sheetConcentration';
+import * as concentration from '../../services/concentration';
 import { clearOffers } from '../../services/reactions';
+import * as shared from '../shared';
 import { notifyCharacterChanged } from '../utils';
 import { clearState, getState, setState, type CombatState, type CombatantEntry } from '../initiativeState';
 
@@ -100,6 +101,8 @@ const concentrateOn = (spell: string | null) => prisma.character.update({
 });
 
 beforeAll(async () => {
+  // These cases place areas faster than one person can: the flood ceiling (20 `area:add` a second) refused some on a quick run.
+  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   const users = await Promise.all(['gm', 'p', 'o'].map((name) =>
     prisma.user.create({ data: { email: `motion-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Motion ${name}` } })));
   [gmId, playerId, otherId] = users.map((u) => u.id);
@@ -111,7 +114,7 @@ beforeAll(async () => {
     { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] },
   ] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson([]),
+    campaignId, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson([]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -683,6 +686,27 @@ describe.each(WALLS)('%s', (name, rounds, concentration) => {
     }
   });
 
+  if (name === 'Wall of Stone') {
+    it('with the round clock by hand is told as permanent once, and no longer hangs on the concentration', async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effectClock: 'manual' } } });
+      const told: string[] = [];
+      const on = (payload: { text: string }) => { told.push(payload.text); };
+      gm.on('effect.hook', on);
+      try {
+        await concentrateOn(name);
+        const placed = await wall();
+        await passAreaTime(server.io, campaignId, rounds / 10);
+        await passAreaTime(server.io, campaignId, 1);
+        await sleep(200);
+        expect(await areas()).toMatchObject([{ id: placed.id, remainingRounds: null, concentrationOf: null }]);
+        expect(told).toEqual(['Wall of Stone: it is permanent now.']);
+      } finally {
+        gm.off('effect.hook', on);
+        await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+      }
+    });
+  }
+
   if (concentration) {
     it('ends when its caster\'s concentration ends', async () => {
       await concentrateOn(name);
@@ -884,6 +908,7 @@ describe('an area and the concentration that holds it', () => {
   it('its clock running out ends the concentration', async () => {
     await concentrateOn('Wall of Fire');
     const placed = await wall({ remainingRounds: 10 });
+    expect(placed).toMatchObject({ ok: true });
     const updated = hear<Updated>(player, 'character.updated');
     await passAreaTime(server.io, campaignId, 1);
     await eventually(areaIds, (ids) => !ids.includes(placed.id!));
@@ -913,8 +938,8 @@ describe('an area and the concentration that holds it', () => {
   it('one caster\'s sheet failing does not skip the next', async () => {
     const second = await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Cora', gameSystem: 'FIFTH_EDITION', data: toJson({ characterName: 'Cora', concentration: { spell: 'Wall of Fire' } }) } });
     await concentrateOn('Wall of Fire');
-    const real = sheetConcentration.endSheetConcentration;
-    const spy = jest.spyOn(sheetConcentration, 'endSheetConcentration').mockRejectedValueOnce(new Error('boom')).mockImplementation(real);
+    const real = concentration.endConcentrationOf;
+    const spy = jest.spyOn(concentration, 'endConcentrationOf').mockRejectedValueOnce(new Error('boom')).mockImplementation(real);
     try {
       await endConcentrationOfAreas(campaignId, [{ concentrationOf: charId, spellId: null, label: 'Wall of Fire' }, { concentrationOf: second.id, spellId: null, label: 'Wall of Fire' }]);
     } finally { spy.mockRestore(); }

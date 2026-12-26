@@ -1,70 +1,68 @@
 // Added for Mistwarden on 2026-12-14.
 // ============================================
-// ItemForm: the Item Library's editor (approved mock itemedit, Robin 14.12.).
+// ItemForm: the Item Library's editor (sketch bibliothek 9-editors).
 //
-// One dialog whose groups follow the item's type: the type tiles first, the
-// name, then Magic (Magical, Rarity, Bonus, attunement), Weapon (category,
-// range, damage, hands, properties and range in feet), Armor (category, base
-// AC, Strength, Stealth), Shield (AC bonus), Material, Value and weight,
-// Description and Visibility. A group the type hides keeps its values, so the
-// type can change back. The server writes the text fields older readers take
+// One window whose groups follow the item's type: Basics (name, item type,
+// Magical and its fields), Weapon, Armor or Shield, Value and weight,
+// Description, Players. A group the type hides keeps its values, so the type
+// can change back. The server writes the text fields older readers take
 // (subtype, damage, properties, armorClass) from the structured ones
 // (utils/rules/effects/itemFields.ts).
-//
-// Rhythm: the shared rows and groups as they are (SettingsRow, SettingsGroup;
-// ROWS single source, Robin 14.12.), no spacing of its own, so a change to the
-// shared row reaches this dialog.
 // ============================================
 
-import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { Check, Package } from 'lucide-react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
+import { dieOption } from '@/components/ui/DieButton';
+import { weaponSymbol } from '@/components/ui/TermParts';
+import { Package, Ruler, Shield, Weight } from 'lucide-react';
+import { WeaponFact } from '@/components/ui/TermParts';
+import { CoinIcon } from '@/components/ui/Price';
 import { apiErrorMessage } from '@/utils/errors';
 import { coinsOf, costFromCoins, type Coins } from '@/utils/itemCost';
-import { symbolMask } from '@/components/ui/ItemKindIcon';
-import { Button, Modal } from '@/components/ui';
-import { Input, Select, Textarea } from '@/components/ui/Input';
-import { Hint } from '@/components/ui/Block';
-import { BLOCK_ROW, CAP, OnOff, SettingsField, SettingsGroup, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { Seg } from '@/components/campaign/map/cardParts';
-import { SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
-import TogglePill from '@/components/ui/TogglePill';
+import ItemKindIcon, { type ItemKindSymbol } from '@/components/ui/ItemKindIcon';
+import { Select } from '@/components/ui/Input';
+import { Block, Hint } from '@/components/ui/Block';
+import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import AbilityIcon from '@/components/ui/AbilityIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
-import { DieButton } from '@/components/ui/DieButton';
-import { CoinIcon } from '@/components/ui/Price';
-import type { DamageType } from '@/utils/rules/effects/model';
+import { EditorField, EditorHead, EditorSwitch, EditorWindow } from './EditorWindow';
+import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
+import type { DamageType, Effect } from '@/utils/rules/effects/model';
+import { withItemName } from '@/utils/itemEffects';
 import {
   DAMAGE_DICE, EMPTY_STRUCTURE, MATERIALS_BY_KIND, WEAPON_PILLS, filledStructure, propertyName,
   type ArmorCategory, type ItemMaterial, type ItemStructure, type WeaponCategory, type WeaponHands, type WeaponPill, type WeaponRange,
 } from '@/utils/rules/effects/itemFields';
 import { ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
+import { useAutofocusMark } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** The type tiles (mock 2): weapon, armor and wondrous first, three wide, then the rest four to a row. */
+/** The item types, in the menu's order. */
 const TYPE_ORDER = ['weapon', 'armor', 'wondrous', 'shield', 'potion', 'scroll', 'ring', 'rod', 'staff', 'wand', 'gear', 'tool', 'mount', 'vehicle', 'trade'] as const;
 /** The kinds a magic bonus is offered for: a weapon's to attack and damage, armor's and a shield's to AC, a wondrous item's shown (Robin 14.12.). */
 const BONUS_KINDS = new Set(['weapon', 'armor', 'shield', 'wondrous']);
-const BONUS_HINT: Record<string, string> = {
-  weapon: 'Added to attack and damage rolls',
-  armor: 'Added to AC',
-  shield: 'Added to AC',
-  wondrous: 'Shown on the item. Its rules or the sheet say what it adds to.',
-};
 const PILL_WORDS: Record<WeaponPill, string> = {
   finesse: 'Finesse', light: 'Light', heavy: 'Heavy', reach: 'Reach', thrown: 'Thrown', ammunition: 'Ammunition', loading: 'Loading', special: 'Special',
 };
-const MATERIAL_ROWS: Record<ItemMaterial, [string, string]> = {
-  none: ['Normal', 'No special effect'],
+/** A material's name and, for one that does something, what it does. */
+const MATERIAL_WORDS: Record<ItemMaterial, [string, string?]> = {
+  none: ['Normal'],
   silvered: ['Silvered', 'Overcomes resistance of some creatures to non-silvered weapons.'],
   adamantine: ['Adamantine', 'Critical hits against you become normal hits.'],
-  mithral: ['Mithral', 'No Strength requirement, no stealth disadvantage'],
+  mithral: ['Mithral', 'No Strength requirement, no stealth disadvantage.'],
 };
-const DEX_LINE: Record<ArmorCategory, string> = {
-  light: 'AC before Dexterity. Light armor adds the full Dex bonus.',
-  medium: 'AC before Dexterity. Medium armor adds at most +2 Dex.',
-  heavy: 'AC before Dexterity. Heavy armor adds no Dex bonus.',
+const PILL_HELP: Record<WeaponPill, string> = {
+  finesse: 'Strength or Dexterity.', light: 'Fits two-weapon fighting.', heavy: 'Small creatures have disadvantage.', reach: '5 ft farther.',
+  thrown: 'Can be thrown, has a range.', ammunition: 'Needs ammunition, has a range.', loading: 'One shot per action.', special: 'See the description.',
 };
+
+/** Dice as the two boxes show them: "2d6" is 2 and d6, a flat number ("1") has no die. */
+export function splitDice(dice: string): [count: string, die: string] {
+  const m = /^(\d*)(d\d+)$/.exec(dice.trim().toLowerCase());
+  return m ? [m[1], m[2]] : [dice, ''];
+}
 
 interface Draft {
   name: string;
@@ -93,6 +91,9 @@ interface Draft {
   weight: string;
   description: string;
   hidden: boolean;
+  effects: readonly Effect[];
+  /** The name the item opened with: effects that go by it follow a new one. */
+  opened: string;
 }
 
 const text = (n: number | null) => (n === null ? '' : String(n));
@@ -127,8 +128,13 @@ export function draftOf(item: ItemSummary | null, description: string): Draft {
     weight: item?.weightLb === null || item?.weightLb === undefined ? '' : String(item.weightLb),
     description,
     hidden: item?.hidden ?? false,
+    effects: item?.effects ?? [],
+    opened: item?.name ?? '',
   };
 }
+
+/** Dice as typed: a die without a number is one of them ("d8" is "1d8"). */
+const diceOf = (s: string) => s.trim().toLowerCase().replace(/^d/, '1d');
 
 const whole = (s: string): number | null | 'invalid' => (s.trim() === '' ? null : /^\d+$/.test(s.trim()) ? Number(s.trim()) : 'invalid');
 
@@ -139,9 +145,9 @@ export function draftInput(d: Draft): ItemInput | string {
   const weight = d.weight.trim();
   const weightLb = weight === '' ? null : Number(weight);
   if (weightLb !== null && !(weightLb >= 0)) return 'Weight is a number of pounds.';
-  const dice = d.damageDice.trim().toLowerCase();
+  const dice = diceOf(d.damageDice);
   if (dice && !DAMAGE_DICE.test(dice)) return 'Damage is dice, as 1d8, or a number.';
-  const versatileDie = d.versatileDie.trim().toLowerCase();
+  const versatileDie = diceOf(d.versatileDie);
   if (versatileDie && !DAMAGE_DICE.test(versatileDie)) return 'The two-handed die is dice, as 1d10.';
   const rangeNormal = whole(d.rangeNormal);
   const rangeLong = whole(d.rangeLong);
@@ -179,69 +185,33 @@ export function draftInput(d: Draft): ItemInput | string {
     weightLb,
     description: d.description,
     hidden: d.hidden,
+    effects: withItemName(d.effects, d.opened, d.name.trim()),
   };
 }
 
-/** A field's label over its control (Type, Name): 14/20 muted on its cap band, 12 px of ink above the control. */
-
-/**
- * The type tiles (mock 2): a filled track, twelve columns so rows of three and of four both end flush, each tile its
- * library symbol (assets/library-icons, coloured by a mask) over its name; the chosen one a step lighter, its symbol in the accent.
- */
-function TypeTiles({ value, onChange }: { value: string; onChange: (kind: string) => void }) {
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const at = TYPE_ORDER.indexOf(value as (typeof TYPE_ORDER)[number]);
-    const next = (Math.max(at, 0) + step + TYPE_ORDER.length) % TYPE_ORDER.length;
-    onChange(TYPE_ORDER[next]);
-    (e.currentTarget.children[next] as HTMLElement | undefined)?.focus();
-  };
+/** The count, the die and, for the damage, its type. `of` tells a screen reader which dice these are. */
+export function DiceFields({ value, onChange, of = '', type }: {
+  value: string; onChange: (dice: string) => void; of?: string; type?: ReactNode;
+}) {
+  const [count, die] = splitDice(value);
+  const countId = useId();
   return (
-    <div role="radiogroup" aria-label="Type" onKeyDown={onKeyDown} className={cn('grid grid-cols-12', SEGMENT_TRACK)}>
-      {TYPE_ORDER.map((kind, i) => {
-        const on = kind === value;
-        return (
-          <button
-            key={kind}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            tabIndex={on || (!TYPE_ORDER.includes(value as (typeof TYPE_ORDER)[number]) && i === 0) ? 0 : -1}
-            onClick={() => onChange(kind)}
-            className={cn(
-              'flex h-16 min-w-0 flex-col items-center justify-center gap-2 rounded-lg text-base font-medium whitespace-nowrap transition-colors',
-              'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
-              i < 3 ? 'col-span-4' : 'col-span-3',
-              on ? 'bg-fill-on text-ink' : 'text-ink-secondary hover:text-ink',
-            )}
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" className={cn('size-6 shrink-0', on && 'text-brand-ink')} style={symbolMask(kind)}><rect width="24" height="24" fill="currentColor" /></svg>
-            <span className={CAP}>{capital(kind)}</span>
-          </button>
-        );
-      })}
+    // The die is never narrower than its "d12": on a phone the letters broke under each other.
+    <div className="field-row grid grid-cols-[1fr_minmax(max-content,1.2fr)_2.4fr] items-start gap-x-2">
+      <EditorField label="Dice" htmlFor={countId}>
+        <input id={countId} aria-label={`Dice${of}`} inputMode="numeric" maxLength={2} value={count} onChange={(e) => onChange(`${e.target.value.replace(/\D/g, '')}${die}`)} className={cn(NUMBER_BOX, 'w-full!')} />
+      </EditorField>
+      <EditorField label="Die">
+        {/* A die chosen with no number yet is one of them. */}
+        <Select optionIcon={dieOption} aria-label={`Die${of}`} value={die} onChange={(e) => onChange(e.target.value ? `${count || '1'}${e.target.value}` : count)} className={SELECT_BOX}>
+          <option value="">None</option>
+          {['d4', 'd6', 'd8', 'd10', 'd12'].map((d) => <option key={d} value={d}>{d}</option>)}
+        </Select>
+      </EditorField>
+      {type}
     </div>
   );
 }
-
-/** A small filled box for a number or dice (mock `.num`): 44 px high, the value centred. */
-const BOX = 'input-field-number h-11! min-h-11 rounded-xl! border-transparent! px-0! text-center text-base lining-nums';
-
-/** A die tile, the dice box and what follows (mock 9, 10): the die shows the dice's kind; it does not roll here. */
-function DiceRow({ value, onChange, label, children }: { value: string; onChange: (v: string) => void; label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-3">
-      <DieButton expression={DAMAGE_DICE.test(value) && value.includes('d') ? value : '1d6'} disabled tabIndex={-1} aria-hidden="true" className="disabled:cursor-default" />
-      <Input value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} maxLength={5} className={cn(BOX, 'w-14!')} />
-      {children}
-    </div>
-  );
-}
-
-/** A unit after a box, muted 14 (mock `.u`). */
-const Unit = ({ children }: { children: ReactNode }) => <span className={cn('whitespace-nowrap text-sm text-ink-muted', CAP)}>{children}</span>;
 
 export interface ItemFormProps {
   /** Null for a new item of the campaign's own. */
@@ -254,21 +224,30 @@ export interface ItemFormProps {
   origin: 'server' | 'changed' | 'campaign';
   /** Weight only where the campaign tracks encumbrance (mock 14); a hidden weight is kept. */
   showWeight: boolean;
+  /** The second line of a new item's window: where it goes. */
+  campaignName?: string;
+  /** A group of its own at the end of the form (an item's effects), over the form's own draft. */
+  extra?: (form: { name: string; effects: readonly Effect[]; setEffects: (effects: Effect[]) => void }) => ReactNode;
   onSave: (input: ItemInput) => Promise<void>;
   onClose: () => void;
 }
 
-export function ItemForm({ item, from, description, origin, showWeight, onSave, onClose }: ItemFormProps) {
+export function ItemForm({ item, from, description, origin, showWeight, campaignName, extra, onSave, onClose }: ItemFormProps) {
   const [draft, setDraft] = useState(() => draftOf(item ?? from ?? null, description));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const nameFocus = useAutofocusMark();
   const id = useId();
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const setCoin = (coin: keyof Coins, value: string) => setDraft((d) => ({ ...d, coins: { ...d.coins, [coin]: value } }));
   const hasPill = (pill: WeaponPill) => draft.properties.some((p) => propertyName(p) === pill);
-  const togglePill = (pill: WeaponPill) => setDraft((d) => ({
+  // Properties the menu does not offer ("Versatile (1d8)") and a picked one's own wording ("Thrown (range 20/60)") stay as they are.
+  const pickPills = (picked: WeaponPill[]) => setDraft((d) => ({
     ...d,
-    properties: d.properties.some((p) => propertyName(p) === pill) ? d.properties.filter((p) => propertyName(p) !== pill) : [...d.properties, PILL_WORDS[pill]],
+    properties: [
+      ...d.properties.filter((p) => !(WEAPON_PILLS as readonly string[]).includes(propertyName(p)) || picked.includes(propertyName(p) as WeaponPill)),
+      ...picked.filter((pill) => !d.properties.some((p) => propertyName(p) === pill)).map((pill) => PILL_WORDS[pill]),
+    ],
   }));
   const chooseMaterial = (material: ItemMaterial) => setDraft((d) => ({
     ...d,
@@ -285,9 +264,22 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
   const kind = draft.kind;
   const materials = MATERIALS_BY_KIND[kind];
   const mithral = kind === 'armor' && draft.material === 'mithral';
+  const materialHint = MATERIAL_WORDS[draft.material][1];
+  const material = materials && (
+    <ChoiceSegments label="Material" value={draft.material} onChange={chooseMaterial} className={SCENE_SEG}
+      options={materials.map((m) => [m, MATERIAL_WORDS[m][0]] as [ItemMaterial, string])} describedBy={materialHint ? `${id}-material` : undefined} />
+  );
+  const materialField = material && (materialHint ? <Block>{material}<Hint id={`${id}-material`}>{materialHint}</Hint></Block> : material);
+  // `name` is what a screen reader hears where the label alone says too little ("gp").
+  const coinBox = (key: string, label: string, name: string, value: string, onChange: (v: string) => void, icon?: ReactNode, mode: 'numeric' | 'decimal' = 'numeric') => (
+    <EditorField key={key} label={label} icon={icon} htmlFor={`${id}-${key}`}>
+      <input id={`${id}-${key}`} aria-label={name} type="number" inputMode={mode} min={0} step={mode === 'decimal' ? 'any' : 1} value={value} placeholder="0"
+        onChange={(e) => onChange(e.target.value)} className={cn(NUMBER_BOX, 'w-full')} />
+    </EditorField>
+  );
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
+  const submit = async () => {
+    if (draft.name.trim() === '') return;
     const input = draftInput(draft);
     if (typeof input === 'string') { setError(input); return; }
     setSaving(true);
@@ -301,198 +293,121 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
   };
 
   return (
-    <Modal
-      icon={Package}
-      open
-      onClose={onClose}
-      closeDisabled={saving}
-      title={item ? `Edit ${item.name}` : 'New item'}
-      panelClassName="p-u16 border-ink/10 bg-surface sm:max-w-[438px]"
-      footer={<>
-        {/* Two equal buttons at every width (mock 15). */}
-        <Button type="button" variant="soft" className="sm:grow! sm:basis-0!" onClick={onClose} disabled={saving}>Cancel</Button>
-        <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={`${id}-form`} loading={saving} disabled={draft.name.trim() === ''}>Save</Button>
-      </>}
-    >
-      <form id={`${id}-form`} onSubmit={(e) => void submit(e)} className="flex flex-col" data-item-form="">
-        {origin !== 'campaign' && (
-          <p className="mb-4 text-sm text-ink-secondary">
-            {origin === 'server'
-              ? 'Saving keeps a version of this server item for this campaign. The server’s item stays as it is.'
-              : 'This campaign’s own version of a server item. Reset, under the item in the list, brings the server’s back.'}
-          </p>
+    <EditorWindow icon={Package} title={item ? 'Edit item' : 'New item'} subtitle={item ? item.name : campaignName} verb={item ? 'Save' : 'Create'}
+      values={draft} canSubmit={draft.name.trim() !== ''} error={error} busy={saving} onSubmit={() => void submit()} onClose={onClose}>
+      {origin !== 'campaign' && (
+        <p className="text-sm text-ink-secondary">
+          {origin === 'server'
+            ? 'Saving keeps a version of this server item for this campaign. The server’s item stays as it is.'
+            : 'This campaign’s own version of a server item. Reset, under the item in the list, brings the server’s back.'}
+        </p>
+      )}
+
+      <EditorHead>Basics</EditorHead>
+      <EditorField label="Name" htmlFor={`${id}-name`}>
+        <input id={`${id}-name`} value={draft.name} onChange={(e) => set('name', e.target.value)} maxLength={100} {...nameFocus} required className={cn(FIELD_BOX, 'w-full')} />
+      </EditorField>
+      <EditorField label="Item type" hint="The fields below follow it. Trade means goods for sale, like grain or silk." hintId={`${id}-type`}>
+        <Select aria-label="Item type" aria-describedby={`${id}-type`} value={kind} onChange={(e) => chooseKind(e.target.value)} className={SELECT_BOX}
+          optionIcon={(v, closed) => <ItemKindIcon kind={v as ItemKindSymbol} size={closed ? 14 : 16} />}>
+          {TYPE_ORDER.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
+        </Select>
+      </EditorField>
+      <EditorSwitch label="Magical" hint="Magic items have a rarity. Magic weapons overcome nonmagical resistance." checked={draft.magical} onChange={(v) => set('magical', v)} />
+      {draft.magical && (<>
+        <EditorField label="Rarity" hint="How rare it is. Shown in the library." hintId={`${id}-rarity`}>
+          <Select aria-label="Rarity" aria-describedby={`${id}-rarity`} value={draft.rarity} onChange={(e) => set('rarity', e.target.value)} className={SELECT_BOX}>
+            {ITEM_RARITIES.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
+          </Select>
+        </EditorField>
+        {BONUS_KINDS.has(kind) && (() => {
+          const bonus = (
+            <ChoiceSegments label="Bonus" value={String(draft.bonus ?? 0)} onChange={(v) => set('bonus', Number(v) || null)} className={SCENE_SEG}
+              options={[['0', 'Base'], ['1', '+1'], ['2', '+2'], ['3', '+3']]} />
+          );
+          // What a wondrous item's bonus adds to is not known from its type.
+          return kind === 'wondrous' ? <Block>{bonus}<Hint>Shown on the item. Its rules or the sheet say what it adds to.</Hint></Block> : bonus;
+        })()}
+        <EditorSwitch label="Requires attunement" hint="A character can attune to three items at once." checked={draft.requiresAttunement} onChange={(v) => set('requiresAttunement', v)} />
+        {draft.requiresAttunement && (
+          <EditorField label="Attunement note" htmlFor={`${id}-note`} hint="Who may attune, as “by a Cleric”." hintId={`${id}-note-hint`}>
+            <input id={`${id}-note`} value={draft.attunementNote} onChange={(e) => set('attunementNote', e.target.value)} maxLength={300} placeholder="Anyone may attune"
+              aria-describedby={`${id}-note-hint`} className={cn(FIELD_BOX, 'w-full')} />
+          </EditorField>
         )}
+      </>)}
 
-        <SettingsField label="Type" hint="What the item is. The groups below follow it. Trade means goods for sale, like grain or silk.">
-          <TypeTiles value={kind} onChange={chooseKind} />
-        </SettingsField>
-
-        <SettingsField label="Name" htmlFor={`${id}-name`}>
-          <Input id={`${id}-name`} value={draft.name} onChange={(e) => set('name', e.target.value)} maxLength={100} autoFocus required className="h-11! rounded-xl! border-transparent! px-3! text-base" />
-        </SettingsField>
-
-        <SettingsGroup title="Magic">
-          <SettingsRow label="Magical" hint="Magic items have a rarity. Magic weapons overcome nonmagical resistance." hintId={`${id}-magical`}>
-            <OnOff label="Magical" checked={draft.magical} onChange={(v) => set('magical', v)} describedBy={`${id}-magical`} />
-          </SettingsRow>
-          {draft.magical && (<>
-            <SettingsRow label="Rarity" hint="How rare it is. Shown in the library." hintId={`${id}-rarity`}>
-              <Select aria-label="Rarity" aria-describedby={`${id}-rarity`} value={draft.rarity} onChange={(e) => set('rarity', e.target.value)} className="-mr-2 min-h-11! w-auto shrink-0 text-base">
-                {ITEM_RARITIES.map((r) => <option key={r} value={r}>{capital(r)}</option>)}
-              </Select>
-            </SettingsRow>
-            {BONUS_KINDS.has(kind) && (
-              <SettingsRow stacked label="Bonus" hint={BONUS_HINT[kind]}>
-                <div>
-                  <Seg label="Bonus" caption={null} size="field" value={draft.bonus ?? 0} onChange={(v) => set('bonus', v || null)}
-                    options={[{ value: 0, label: 'Base' }, { value: 1, label: '+1' }, { value: 2, label: '+2' }, { value: 3, label: '+3' }]} />
-                </div>
-              </SettingsRow>
-            )}
-            <SettingsRow label="Requires attunement" hint="A character can attune to three items at once" hintId={`${id}-attune`}>
-              <OnOff label="Requires attunement" checked={draft.requiresAttunement} onChange={(v) => set('requiresAttunement', v)} describedBy={`${id}-attune`} />
-            </SettingsRow>
-            {draft.requiresAttunement && (
-              <SettingsRow stacked label="Attunement note" hint="Who may attune, as “by a cleric”" hintId={`${id}-note`}>
-                <Input value={draft.attunementNote} onChange={(e) => set('attunementNote', e.target.value)} maxLength={300} placeholder="Anyone may attune"
-                  aria-label="Attunement note" aria-describedby={`${id}-note`} className="h-11! rounded-xl! border-transparent! px-3! text-base" />
-              </SettingsRow>
-            )}
-          </>)}
-        </SettingsGroup>
-
-        {kind === 'weapon' && (
-          <SettingsGroup title="Weapon">
-            <SettingsRow stacked label="Category" hint="Decides which classes are proficient.">
-              <div><Seg label="Category" caption={null} size="field" value={draft.weaponCategory} onChange={(v) => v && set('weaponCategory', v)}
-                options={[{ value: 'simple', label: 'Simple' }, { value: 'martial', label: 'Martial' }]} /></div>
-            </SettingsRow>
-            <SettingsRow stacked label="Range" hint="Melee attacks use Strength, ranged use Dexterity.">
-              <div><Seg label="Range" caption={null} size="field" value={draft.weaponRange} onChange={(v) => v && set('weaponRange', v)}
-                options={[{ value: 'melee', label: 'Melee' }, { value: 'ranged', label: 'Ranged' }]} /></div>
-            </SettingsRow>
-            <SettingsRow stacked label="Damage" hint="Rolled on a hit. The type decides who resists it.">
-              <DiceRow value={draft.damageDice} onChange={(v) => set('damageDice', v)} label="Damage dice">
-                <DamageTypeSelect aria-label="Damage type" value={draft.damageType} onChange={(t) => set('damageType', t)} className="-ml-3 min-h-11! w-auto text-base" />
-              </DiceRow>
-            </SettingsRow>
-            <SettingsRow stacked label="Hands" hint="Two hands fill both hand slots.">
-              <div><Seg label="Hands" caption={null} size="field" value={draft.hands} onChange={(v) => v && set('hands', v)}
-                options={[{ value: 'one', label: 'One hand' }, { value: 'two', label: 'Two hands' }, { value: 'versatile', label: 'Versatile' }]} /></div>
-              {draft.hands === 'versatile' && (
-                <DiceRow value={draft.versatileDie} onChange={(v) => set('versatileDie', v)} label="Die in two hands"><Unit>when used in two hands</Unit></DiceRow>
-              )}
-            </SettingsRow>
-            <SettingsRow stacked label="Properties" hint="What the weapon can do">
-              <div className="flex flex-wrap gap-2">
-                {WEAPON_PILLS.map((pill) => (
-                  <TogglePill key={pill} on={hasPill(pill)} onToggle={() => togglePill(pill)} className="h-11! px-4! text-base!">{PILL_WORDS[pill]}</TogglePill>
-                ))}
-              </div>
-              {(hasPill('thrown') || hasPill('ammunition')) && (
-                <div className="flex items-center gap-2">
-                  <Input type="number" inputMode="numeric" min={0} value={draft.rangeNormal} onChange={(e) => set('rangeNormal', e.target.value)} aria-label="Normal range in feet" className={cn(BOX, 'w-14!')} />
-                  <Unit>ft normal</Unit>
-                  <Input type="number" inputMode="numeric" min={0} value={draft.rangeLong} onChange={(e) => set('rangeLong', e.target.value)} aria-label="Long range in feet" className={cn(BOX, 'ml-2 w-14!')} />
-                  <Unit>ft long</Unit>
-                </div>
-              )}
-              <Hint>
-                Finesse: Str or Dex. Light: fits two-weapon fighting. Heavy: Small creatures have disadvantage. Reach: 5 ft farther. Thrown: can be thrown, has a range.
-                Ammunition: needs ammo, has a range. Loading: one shot per action. Special: see the description.
-              </Hint>
-            </SettingsRow>
-          </SettingsGroup>
+      {kind === 'weapon' && (<>
+        <EditorHead>Weapon</EditorHead>
+        <div className="field-row grid grid-cols-2 gap-x-2">
+          <ChoiceSegments label="Category" value={draft.weaponCategory ?? ''} onChange={(v) => v && set('weaponCategory', v)} className={SCENE_SEG}
+            options={[['simple', 'Simple'], ['martial', 'Martial']]} />
+          <ChoiceSegments label="Range" value={draft.weaponRange ?? ''} onChange={(v) => v && set('weaponRange', v)} className={SCENE_SEG}
+            options={[['melee', 'Melee'], ['ranged', 'Ranged']]} />
+        </div>
+        <DiceFields value={draft.damageDice} onChange={(v) => set('damageDice', v)}
+          type={<EditorField label="Damage type"><DamageTypeSelect aria-label="Damage type" value={draft.damageType} onChange={(t) => set('damageType', t)} className={SELECT_BOX} /></EditorField>} />
+        <ChoiceSegments label="Hands" value={draft.hands ?? ''} onChange={(v) => v && set('hands', v)} className={SCENE_SEG}
+          options={[['one', 'One hand'], ['two', 'Two hands'], ['versatile', 'Versatile']]} />
+        {draft.hands === 'versatile' && (
+          <DiceFields value={draft.versatileDie} onChange={(v) => set('versatileDie', v)} of=" in two hands" />
         )}
-
-        {kind === 'armor' && (
-          <SettingsGroup title="Armor">
-            <SettingsRow stacked label="Category" hint="Decides how much Dexterity adds to AC.">
-              <div><Seg label="Armor category" caption={null} size="field" value={draft.armorCategory} onChange={(v) => v && set('armorCategory', v)}
-                options={[{ value: 'light', label: 'Light' }, { value: 'medium', label: 'Medium' }, { value: 'heavy', label: 'Heavy' }]} /></div>
-            </SettingsRow>
-            <SettingsRow label="Base AC" hint={draft.armorCategory ? DEX_LINE[draft.armorCategory] : 'AC before Dexterity. Pick a category for the Dex bonus.'} hintId={`${id}-ac`}>
-              <Input type="number" inputMode="numeric" min={0} max={30} value={draft.baseAc} onChange={(e) => set('baseAc', e.target.value)} aria-label="Base AC" aria-describedby={`${id}-ac`} className={cn(BOX, 'w-11!')} />
-            </SettingsRow>
-            <SettingsRow label="Strength requirement" hint={mithral ? 'Mithral armor has none' : 'Below it, speed drops by 10 ft.'} hintId={`${id}-str`}>
-              <Select aria-label="Strength requirement" aria-describedby={`${id}-str`} value={String(draft.strengthReq ?? '')} disabled={mithral}
-                onChange={(e) => set('strengthReq', e.target.value ? Number(e.target.value) : null)} className="-mr-2 min-h-11! w-auto shrink-0 text-base">
-                <option value="">None</option>
-                {[...new Set([13, 15, ...(draft.strengthReq ? [draft.strengthReq] : [])])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>Strength {n}</option>)}
-              </Select>
-            </SettingsRow>
-            <SettingsRow label="Stealth disadvantage" hint={mithral ? 'Mithral armor gives none' : 'Disadvantage on Dexterity (Stealth) checks'} hintId={`${id}-stealth`}>
-              <OnOff label="Stealth disadvantage" checked={draft.stealthDisadvantage} onChange={(v) => set('stealthDisadvantage', v)} disabled={mithral} describedBy={`${id}-stealth`} />
-            </SettingsRow>
-          </SettingsGroup>
-        )}
-
-        {kind === 'shield' && (
-          <SettingsGroup title="Shield">
-            <SettingsRow label="AC bonus" hint="Added to AC while carried in a hand" hintId={`${id}-shield`}>
-              <Input inputMode="numeric" value={draft.shieldAc === '' ? '' : `+${draft.shieldAc.replace(/^\+/, '')}`} onChange={(e) => set('shieldAc', e.target.value.replace(/^\+/, ''))}
-                maxLength={3} aria-label="AC bonus" aria-describedby={`${id}-shield`} className={cn(BOX, 'w-11!')} />
-            </SettingsRow>
-          </SettingsGroup>
-        )}
-
-        {materials && (
-          <SettingsGroup title="Material">
-            <div role="radiogroup" aria-label="Material" className="flex flex-col">
-              {materials.map((m) => {
-                const on = draft.material === m;
-                const [label, hint] = MATERIAL_ROWS[m];
-                return (
-                  // A row per choice (mock 12): the shared row, a real radio over all of it (hidden), so a click anywhere, the arrows and a screen reader work as on any radio group.
-                  <SettingsRow key={m} label={label} hint={hint} hintId={`${id}-material-${m}`} className="relative has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand">
-                    <input type="radio" name={`${id}-material`} value={m} checked={on} onChange={() => chooseMaterial(m)} aria-label={label} aria-describedby={`${id}-material-${m}`}
-                      className="absolute inset-0 m-0 size-full cursor-pointer appearance-none opacity-0" />
-                    {/* The check in the trailing button slot's column (ROWS .row-slot). */}
-                    <span className="row-slot" aria-hidden="true">{on && <Check className="size-5 text-brand-ink" />}</span>
-                  </SettingsRow>
-                );
-              })}
-            </div>
-          </SettingsGroup>
-        )}
-
-        <SettingsGroup title={showWeight ? 'Value and weight' : 'Value'}>
-          <SettingsRow stacked label="Value" hint="What it costs in a shop">
-            <div className="grid grid-cols-[1.5fr_1fr_1fr] gap-3">
-              {(['gp', 'sp', 'cp'] as const).map((coin) => (
-                <label key={coin} className="flex h-11 min-w-0 items-center gap-1 rounded-xl bg-fill px-2.5 focus-within:ring-2 focus-within:ring-brand">
-                  <CoinIcon coin={coin} />
-                  <input type="number" inputMode="numeric" min={0} step={1} value={draft.coins[coin]} onChange={(e) => setCoin(coin, e.target.value)} aria-label={`Value, ${coin}`} placeholder="0"
-                    className="input-field-number min-w-0 flex-1 bg-transparent px-1 text-base text-ink lining-nums outline-none" />
-                  <Unit>{coin}</Unit>
-                </label>
-              ))}
-            </div>
-          </SettingsRow>
-          {showWeight && (
-            <SettingsRow label="Weight" hint="In pounds. Shown because this campaign tracks encumbrance." hintId={`${id}-weight`}>
-              <span className="flex items-center gap-2">
-                <Input type="number" inputMode="decimal" min={0} step="any" value={draft.weight} onChange={(e) => set('weight', e.target.value)} aria-label="Weight in pounds" aria-describedby={`${id}-weight`} className={cn(BOX, 'w-11!')} />
-                <span className={cn('text-base', CAP)}>lb</span>
-              </span>
-            </SettingsRow>
-          )}
-        </SettingsGroup>
-
-        <SettingsGroup title="Description">
-          <div className={BLOCK_ROW}>
-            <Textarea aria-label="Description" value={draft.description} onChange={(e) => set('description', e.target.value)} rows={3} className="block min-h-24 rounded-xl! border-transparent! px-4! py-3! text-base leading-6" />
+        <EditorField label="Properties">
+          <Select multiple menuColumns={2} aria-label="Properties" value={WEAPON_PILLS.filter(hasPill)} className={SELECT_BOX}
+            display={WEAPON_PILLS.some(hasPill) ? WEAPON_PILLS.filter(hasPill).map((p, i) => <Fragment key={p}>{i > 0 && ', '}<WeaponFact word={PILL_WORDS[p]} /></Fragment>) : 'None'} optionLine={(v) => PILL_HELP[v as WeaponPill]} optionIcon={(v) => weaponSymbol(PILL_WORDS[v as WeaponPill])}
+            onChange={(e) => pickPills(Array.from(e.target.selectedOptions, (o) => o.value as WeaponPill))}>
+            {WEAPON_PILLS.map((pill) => <option key={pill} value={pill}>{PILL_WORDS[pill]}</option>)}
+          </Select>
+        </EditorField>
+        {(hasPill('thrown') || hasPill('ammunition')) && (
+          <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
+            {coinBox('range', 'Range (ft)', 'Normal range in feet', draft.rangeNormal, (v) => set('rangeNormal', v), <Ruler />)}
+            {coinBox('long', 'Long (ft)', 'Long range in feet', draft.rangeLong, (v) => set('rangeLong', v), <Ruler />)}
           </div>
-        </SettingsGroup>
+        )}
+        {materialField}
+      </>)}
 
-        <SettingsGroup title="Visibility">
-          <SettingsRow label="Hidden from players" hint="Players see it once a character of theirs holds it." hintId={`${id}-hidden`}>
-            <OnOff label="Hidden from players" checked={draft.hidden} onChange={(v) => set('hidden', v)} describedBy={`${id}-hidden`} />
-          </SettingsRow>
-        </SettingsGroup>
+      {kind === 'armor' && (<>
+        <EditorHead>Armor</EditorHead>
+        <ChoiceSegments label="Category" value={draft.armorCategory ?? ''} onChange={(v) => v && set('armorCategory', v)} className={SCENE_SEG}
+          options={[['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]} />
+        <Block>
+          {/* On touch the segmented control beside it is 48 px high (44 px segments in their track); the box matches. */}
+          <div className="field-row grid grid-cols-[5.5rem_1fr] items-start gap-x-2 pointer-coarse:[&_input]:h-12!">
+            {coinBox('ac', 'Base AC', 'Base AC', draft.baseAc, (v) => set('baseAc', v), <Shield />)}
+            <ChoiceSegments label="Strength requirement" icon={<AbilityIcon ability="strength" />} value={String(draft.strengthReq ?? '')} disabled={mithral} className={SCENE_SEG}
+              onChange={(v) => set('strengthReq', v ? Number(v) : null)}
+              options={[['', 'None'], ...[...new Set([13, 15, ...(draft.strengthReq ? [draft.strengthReq] : [])])].sort((a, b) => a - b).map((n) => [String(n), String(n)] as [string, string])]} />
+          </div>
+          {mithral && <Hint>Mithral armor has no Strength requirement.</Hint>}
+        </Block>
+        <EditorSwitch label="Stealth disadvantage" hint={mithral ? 'Mithral armor gives none.' : 'Stealth checks are rolled with disadvantage while it is worn.'}
+          checked={draft.stealthDisadvantage} onChange={(v) => set('stealthDisadvantage', v)} disabled={mithral} />
+        {materialField}
+      </>)}
 
-        {error && <p role="alert" className="mt-3 text-sm text-danger-ink">{error}</p>}
-      </form>
-    </Modal>
+      {kind === 'shield' && (<>
+        <EditorHead>Shield</EditorHead>
+        <EditorField label="AC bonus" icon={<Shield />} htmlFor={`${id}-shield`} hint="Added to AC while carried in a hand." hintId={`${id}-shield-hint`}>
+          <input id={`${id}-shield`} inputMode="numeric" value={draft.shieldAc === '' ? '' : `+${draft.shieldAc.replace(/^\+/, '')}`} onChange={(e) => set('shieldAc', e.target.value.replace(/^\+/, ''))}
+            maxLength={3} aria-describedby={`${id}-shield-hint`} className={cn(NUMBER_BOX, 'w-full')} />
+        </EditorField>
+      </>)}
+
+      <EditorHead>{showWeight ? 'Value and weight' : 'Value'}</EditorHead>
+      <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
+        {(['gp', 'sp', 'cp'] as const).map((coin) => coinBox(coin, coin, `Value, ${coin}`, draft.coins[coin], (v) => setCoin(coin, v), <CoinIcon coin={coin} />))}
+        {showWeight && coinBox('weight', 'lb', 'Weight in pounds', draft.weight, (v) => set('weight', v), <Weight />, 'decimal')}
+      </div>
+
+      <EditorHead>Description</EditorHead>
+      <textarea aria-label="Description" value={draft.description} onChange={(e) => set('description', e.target.value)} rows={3} className={AREA_BOX} />
+
+      <EditorHead>Players</EditorHead>
+      <EditorSwitch label="Hidden from players" hint={'Players see it once a character of theirs holds\u00a0it.'} checked={draft.hidden} onChange={(v) => set('hidden', v)} />
+
+      {extra?.({ name: draft.name, effects: draft.effects, setEffects: (effects) => set('effects', effects) })}
+    </EditorWindow>
   );
 }

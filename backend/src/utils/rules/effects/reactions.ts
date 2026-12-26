@@ -6,24 +6,51 @@
  * - A feature's: the modifiers of kind `reaction`, read as every other modifier is (the SRD table by class level, a
  *   listed feature's own effects or its mapping).
  * - A spell's: the `reaction` modifier of the effect the spell has (srdSpells.ts spellEffectFor, the instance's spell
- *   mapping first), for a spell of 1st level or higher the sheet can cast now: prepared, or any it lists for a caster
- *   who knows its spells (fifthEditionPreparedMax). Only with a slot of its level or higher left, and the levels left go with it.
+ *   mapping first), for a spell of 1st level or higher the sheet can cast now: prepared, or any it lists for a class
+ *   that knows its spells (awaitsPreparing). Only with a slot of its level or higher left, and the levels left go with it.
+ *   A spell that is nothing but a reaction leaves no effect on anybody, so it stands in SPELL_REACTIONS, not in the spells table.
+ * - A stat block's: the reaction named Parry (parryOption).
  */
 
-import { fifthEditionPreparedMax, isPrepared } from '../fifthEdition';
+import { awaitsPreparing, fifthEditionWornArmor } from '../fifthEdition';
+import { rowWeaponStats, srdWeaponByName } from './attacks';
+import type { WeaponProperty } from './bonusAttacks';
+import { collectSheetFeatures } from '../../featureEntries';
+import { namedLeft } from './dice';
 import { collectModifiers, type SourcedModifier } from './evaluate';
+import { formulaValue } from './formula';
 import type { Effect, ReactionHook } from './model';
 import { spellEffectFor, type SpellMappingRow } from './srdSpells';
 
+export const D20_PICKS = ['higher', 'lower'] as const;
+export type D20Pick = (typeof D20_PICKS)[number];
+
 export interface ReactionOption {
-  /** `feature:<name>` or `spell:<name>`, lower case: what `reaction.resolve` names as its `option`. */
+  /** `feature:<name>`, `spell:<name>` or `statblock:<name>`, lower case: what `reaction.resolve` names as its `option`. */
   key: string;
   name: string;
-  source: 'feature' | 'spell';
+  source: 'feature' | 'spell' | 'statBlock';
   hook: ReactionHook;
+  /** Of an extra d20: which of the two dice counts. The feature's option stands twice, once for each. */
+  pick?: D20Pick;
+  /** With `pick`: the feature that pays a use of its own. */
+  payer?: string;
+  /** A spell's: its own level. */
+  level?: number;
   /** A spell's: the slot levels it can be cast with now, lowest first. */
   slotLevels?: number[];
 }
+
+/**
+ * The spells that are a reaction and nothing else, by name (SRD 5.1):
+ * - Counterspell, "1 reaction, which you take when you see a creature within 60 feet of you casting a spell";
+ * - Hellish Rebuke, "in response to being damaged by a creature within 60 feet of you that you can see": a Dexterity save,
+ *   2d10 fire damage, half on a success, 1d10 more for each slot level above 1st.
+ */
+export const SPELL_REACTIONS: ReadonlyMap<string, ReactionHook> = new Map<string, ReactionHook>([
+  ['counterspell', { on: 'castSpell', do: 'counter', level: 3, feet: 60, sees: true }],
+  ['hellish rebuke', { on: 'damaged', do: 'save', ability: 'dex', dice: { count: 2, sides: 10 }, type: 'fire', perSlot: 1, half: true, feet: 60, sees: true }],
+]);
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const hasRoom = (raw: unknown): boolean => {
@@ -41,36 +68,85 @@ export function slotLevelsLeft(sheet: unknown, min: number): number[] {
   return [...levels].sort((a, b) => a - b);
 }
 
+/** The weapons in use with this property, each with its reach in feet: 10 with the reach property, else 5; none for a ranged one. */
+export function wieldedWith(sheet: unknown, property: WeaponProperty): Array<{ name: string; reachFt: number | null }> {
+  const inventory = rec(sheet).inventory;
+  return (Array.isArray(inventory) ? inventory : []).flatMap((raw) => {
+    const row = rec(raw);
+    if (!row.equipped || (row.requiresAttunement && !row.attuned)) return [];
+    const name = typeof row.name === 'string' ? row.name.trim() : '';
+    const stats = rowWeaponStats(row) ?? srdWeaponByName(name);
+    const has = (word: string) => stats?.properties.some((p) => p.trim().toLowerCase().startsWith(word)) === true;
+    return stats && has(property) ? [{ name, reachFt: stats.ranged ? null : has('reach') ? 10 : 5 }] : [];
+  });
+}
+
 /** The reactions the sheet can take when `on` happens to its holder, each once; `mods` are the modifiers it counts (the sheet's own by default). */
 export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: readonly SpellMappingRow[] = [], mods: readonly SourcedModifier[] = collectModifiers({ sheet })): ReactionOption[] {
   const out: ReactionOption[] = [];
   const add = (option: ReactionOption) => { if (!out.some((o) => o.key === option.key)) out.push(option); };
   // A spell's effect kept on the sheet (put on by hand) is no feature: its reaction is the spell's, below.
   for (const { source, modifier } of mods) {
-    if (modifier.kind === 'reaction' && modifier.reaction.on === on && source.kind !== 'spell') {
-      add({ key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature', hook: modifier.reaction });
-    }
+    if (modifier.kind !== 'reaction' || modifier.reaction.on !== on || source.kind === 'spell') continue;
+    const hook = modifier.reaction;
+    if ((hook.shield && !fifthEditionWornArmor(sheet).shield) || (hook.wields && wieldedWith(sheet, hook.wields).length === 0)) continue;
+    const option = { key: `feature:${source.name.toLowerCase()}`, name: source.name, source: 'feature' as const, hook };
+    if (hook.do !== 'd20') add(option);
+    // A feature that counts no uses, or has none left, offers none.
+    else if ((namedLeft(collectSheetFeatures(sheet), [source.name], sheet) ?? 0) >= 1) for (const pick of D20_PICKS) add({ ...option, key: `${option.key}:${pick}`, name: `${source.name}: the ${pick} d20`, pick, payer: source.name });
   }
   const spells = rec(rec(sheet).spellcasting).spells;
   if (!Array.isArray(spells)) return out;
-  const prepares = fifthEditionPreparedMax(sheet).prepares;
   for (const raw of spells) {
     const spell = rec(raw);
     const name = typeof spell.name === 'string' ? spell.name.trim() : '';
     const level = typeof spell.level === 'number' ? spell.level : 0;
-    if (!name || level < 1 || (prepares && !isPrepared(spell as { prepared?: boolean; alwaysPrepared?: boolean }))) continue;
-    const found = spellEffectFor(name, rows)?.modifiers.find((m) => m.kind === 'reaction' && m.reaction.on === on);
+    if (!name || level < 1 || awaitsPreparing(sheet, spell as Parameters<typeof awaitsPreparing>[1])) continue;
+    // An instance's mapping speaks for its spell, also by naming no reaction.
+    const effect = spellEffectFor(name, rows);
+    const key = name.toLowerCase();
+    const hooks = effect ? effect.modifiers.flatMap((m) => (m.kind === 'reaction' ? [m.reaction] : [])) : [SPELL_REACTIONS.get(key)];
+    const hook = hooks.find((h) => h?.on === on);
     const slotLevels = slotLevelsLeft(sheet, level);
-    if (found?.kind === 'reaction' && slotLevels.length > 0) add({ key: `spell:${name.toLowerCase()}`, name, source: 'spell', hook: found.reaction, slotLevels });
+    if (hook && slotLevels.length > 0) add({ key: `spell:${key}`, name, source: 'spell', hook, level, slotLevels });
   }
   return out;
 }
 
-/** The effect an `ac` reaction puts on its holder: the bonus to Armor Class for its rounds, under the option's name. */
-export function reactionEffect(option: ReactionOption): Effect | null {
-  if (option.hook.do !== 'ac') return null;
+/** The effect an `ac` reaction with `rounds` puts on its holder: the bonus to Armor Class for them, under the option's name; `sheet` gives its amount. */
+export function reactionEffect(option: ReactionOption, sheet?: unknown): Effect | null {
+  if (option.hook.do !== 'ac' || option.hook.rounds === undefined || option.source === 'statBlock') return null;
   return {
     name: option.name, source: { kind: option.source, name: option.name }, duration: { rounds: option.hook.rounds }, tone: 'beneficial',
-    modifiers: [{ kind: 'bonus', target: 'ac', amount: option.hook.amount }],
+    modifiers: [{ kind: 'bonus', target: 'ac', amount: formulaValue(option.hook.amount, sheet) }],
   };
+}
+
+/** The dice expression of a hook's `dice` and `amount` on this sheet, `more` dice added: "1d10+5"; null where it comes to nothing. */
+export function reactionDice(hook: Pick<Extract<ReactionHook, { do: 'reduce' }>, 'dice' | 'amount'>, sheet: unknown, more = 0): string | null {
+  const count = hook.dice ? Math.max(0, formulaValue(hook.dice.count, sheet) + more) : 0;
+  const flat = hook.amount === undefined ? 0 : formulaValue(hook.amount, sheet);
+  if (count === 0) return flat > 0 ? String(flat) : null;
+  return `${count}d${hook.dice!.sides}${flat === 0 ? '' : flat > 0 ? `+${flat}` : flat}`;
+}
+
+/** The damage dice of a `save` reaction cast with a slot of `slotLevel` (Hellish Rebuke: 2d10, 4d10 with a slot of 3rd level). */
+export const reboundDice = (option: ReactionOption, sheet: unknown, slotLevel = option.level ?? 0): string | null =>
+  (option.hook.do === 'save' ? reactionDice(option.hook, sheet, (option.hook.perSlot ?? 0) * Math.max(0, slotLevel - (option.level ?? slotLevel))) : null);
+
+const entries = (block: unknown, list: string): Array<{ name: string; text: string }> => {
+  const raw = rec(block)[list];
+  return (Array.isArray(raw) ? raw : []).flatMap((e) => (typeof rec(e).name === 'string' ? [{ name: (rec(e).name as string).trim(), text: typeof rec(e).description === 'string' ? (rec(e).description as string) : '' }] : []));
+};
+
+/** Whether a stat block's actions hold a melee attack made with a weapon of the SRD's table ("Longsword"; a bite is none). */
+export const wieldsMeleeWeapon = (block: unknown): boolean =>
+  entries(block, 'actions').some(({ name, text }) => /melee (?:or ranged )?weapon attack/i.test(text) && srdWeaponByName(name)?.ranged === false);
+
+/** A stat block's Parry (SRD 5.1: "adds 2 to its AC against one melee attack that would hit it. To do so, [it] must see the attacker and be wielding a melee weapon"); null without one, or where its number does not read. */
+export function parryOption(block: unknown): ReactionOption | null {
+  const entry = entries(block, 'reactions').find((e) => /^parry$/i.test(e.name));
+  const amount = Number(/\badds? (\d{1,2}) to (?:its|his|her|their) AC\b/i.exec(entry?.text ?? '')?.[1] ?? 0);
+  if (!entry || amount < 1 || !wieldsMeleeWeapon(block)) return null;
+  return { key: 'statblock:parry', name: entry.name, source: 'statBlock', hook: { on: 'hit', do: 'ac', amount, attack: 'melee', sees: true } };
 }

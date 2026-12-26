@@ -2,18 +2,19 @@
 /// <reference types="node" />
 /**
  * utils/combatRequests: the requests carry what the sheet's own roll path rolls. The weapon attack is compared with the
- * arguments the real attack list hands to its roll callbacks, the spell with the cast the real Spells tab hands to the
+ * arguments the sheet's attack row hands to its roll callbacks, the spell with the cast the real Spells tab hands to the
  * sheet, a creature's action with npcRolls' actionRolls. The built requests are kept as JSON beside the backend's tests,
  * which reads them and sends them through the server's schema (backend validators/__tests__/combatRequestFixtures.test.ts).
  */
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import AttackBlock, { type AttackBlockProps } from '@/components/sheet/tab-sheet/fight/AttackBlock';
+import { SpellsSheet, openSpells } from '@/components/character-sheets/fifth-edition/__tests__/spellsSheet';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { useGameStore } from '@/stores/gameStore';
 import { sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
@@ -22,6 +23,8 @@ import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { actionRolls } from '@/utils/npcRolls';
 import { applyRollMode } from '@/utils/rollModes';
 import { equipSlotUse } from '@/utils/rules/fifthEdition';
+import { formAttacks } from '@/utils/rules/transform';
+import { weaponInput } from '@/components/sheet/tab-sheet/fight/model';
 import { creatureActionRequest, spellRequests, weaponAttackRequest, type RequestContext, type SpellCastInput } from '@/utils/combatRequests';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 import type { EffectView } from '@/types/effects';
@@ -30,22 +33,23 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import fixtures from './fixtures/combatRequests.json';
 
 /** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
-const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectApply: vi.fn() };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }) }));
 let linkedSpell: unknown = null;
-vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', () => ({
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({
+  ...await original<object>(),
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
-  useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => linkedSpell) }),
+  useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => ({ source: 'srd', ...(linkedSpell as object) })) }),
 }));
 
 const ctx: RequestContext = { mapId: 'map-1', actorTokenId: 'tok-pc', gm: false, secret: false };
 const gm: RequestContext = { ...ctx, actorTokenId: 'tok-boss', gm: true };
 
-// ---- A weapon attack, against the attack list's own callbacks ----
+// ---- A weapon attack, against the sheet's attack row and its own callbacks ----
 
 const stats = { strength: { score: 16 }, dexterity: { score: 18 } };
 const FIST = { name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' };
@@ -67,16 +71,26 @@ function offersOf(attack: DerivedAttack, data: FifthEditionCharacterData, applie
   return attackOptions({ range: attack.range, properties: attack.properties, ability: attack.ability, proficient: attack.proficient }, sheetAttackModifiers(data, applied));
 }
 
-/** The arguments the real attack list rolls with: a click on To hit, then on the first Damage. */
+/** The sheet's attack row of one worked-out attack, as the Attacks tab draws it. */
+function Row({ attack, ...props }: { attack: DerivedAttack } & Pick<AttackBlockProps, 'mods' | 'onRollAttack' | 'onRollDamage'>) {
+  const [added, setAdded] = useState<AttackBlockProps['added']>([]);
+  return (
+    <AttackBlock attack={attack} derived={attack} riders={attack.riders ?? []} heldRiders={[]} riderContext={{ viewOf: () => undefined, nameOf: () => undefined }}
+      added={added} setAdded={setAdded} glyph="" rowKey="row" openRow={{ key: null, toggle: () => {} }} crit={false} kill={false} hit={null}
+      turnKey={null} othersTurn={false} dim={false} locked={false} quiet={false} {...props} />
+  );
+}
+
+/** The arguments the sheet's attack row rolls with: a click on to hit, then on the damage. */
 async function rolledByList(data: FifthEditionCharacterData, name: string, opts: { applied?: EffectView[]; target?: { tokenId: string }; switchOn?: string } = {}) {
   const onRollAttack = vi.fn();
   const onRollDamage = vi.fn();
-  const derived = sheetDerivedAttacks(data, [], { applied: opts.applied, target: opts.target }).filter((a) => a.name === name);
-  render(<AttacksList attacks={[]} derived={derived} mods={sheetAttackModifiers(data, opts.applied)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />);
+  const [attack] = sheetDerivedAttacks(data, [], { applied: opts.applied, target: opts.target }).filter((a) => a.name === name);
+  render(<Row attack={attack} mods={sheetAttackModifiers(data, opts.applied)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />);
   if (opts.switchOn) await userEvent.click(screen.getByRole('switch', { name: `${opts.switchOn} on ${name}` }));
-  await userEvent.click(screen.getByRole('button', { name: /^To hit / }));
-  await userEvent.click(screen.getByRole('button', { name: /^Damage / }));
-  return { attack: derived[0], roll: onRollAttack.mock.calls[0] as [string, string], damage: onRollDamage.mock.calls[0] as [string, string, Array<{ expression: string; type: string | null }>] };
+  await userEvent.click(screen.getByRole('button', { name: /: to hit / }));
+  await userEvent.click(screen.getByRole('button', { name: /: damage / }));
+  return { attack, roll: onRollAttack.mock.calls[0] as [string, string], damage: onRollDamage.mock.calls[0] as [string, string, Array<{ expression: string; type: string | null }>] };
 }
 
 beforeEach(() => {
@@ -84,7 +98,32 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
-describe('weaponAttackRequest carries what the attack list rolls', () => {
+describe('what a repeated attack is worked out from', () => {
+  it('the attacker\'s own part of the mode goes with the d20', () => {
+    const built = weaponAttackRequest(ctx, 't', { name: 'Blade', attackBonus: 2 }, { situation: { mode: 'disadvantage', own: { dis: true } } });
+    expect(built.ok && built.request.roll).toEqual({ expression: '2d20kl1+2', own: { dis: true } });
+  });
+  it('the reach goes with an attack that rolls no damage', () => {
+    const built = weaponAttackRequest(ctx, 't', { name: 'Glaive', attackBonus: 2, range: 10, properties: ['reach'] });
+    expect(built.ok && [built.request.damage, built.request.weaponAttack]).toEqual([undefined, { range: 10, properties: ['reach'] }]);
+  });
+});
+
+describe('weaponAttackRequest carries what the attack row rolls', () => {
+  it("takes every part of a transformation's \"plus\" damage, not the first alone", () => {
+    const [bite] = formAttacks({ actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (1d10 + 2) piercing damage plus 5 (1d10) poison damage.' }] });
+    expect(weaponAttackRequest(ctx, 't', weaponInput(bite, undefined, []))).toMatchObject({
+      ok: true, request: { damage: { expression: '1d10 + 2+1d10', parts: [{ expression: '1d10 + 2', type: 'piercing' }, { expression: '1d10', type: 'poison' }] } },
+    });
+  });
+
+  it('reads a type typed behind the dice, as the sheet does', () => {
+    for (const row of [{ damageRoll: '1d8 + 3 slashing' }, { additionalDamage: [{ label: 'Blade', damageRoll: '1d8 + 3 slashing damage' }] }]) {
+      expect(weaponAttackRequest(ctx, 't', { name: 'Blade', attackBonus: 2, ...row }))
+        .toMatchObject({ ok: true, request: { damage: { expression: '1d8 + 3', parts: [{ expression: '1d8 + 3', type: 'slashing' }] } } });
+    }
+  });
+
   it('a Greatsword: the same bonus, dice and types', async () => {
     const { attack, roll, damage } = await rolledByList(fighter, 'Greatsword');
     const built = weaponAttackRequest(ctx, 'tok-orc', attack);
@@ -98,7 +137,9 @@ describe('weaponAttackRequest carries what the attack list rolls', () => {
     const heavy = offersOf(attack, fighter).filter((o) => o.name === 'Heavy Swing');
     const built = weaponAttackRequest(ctx, 'tok-orc', attack, { options: heavy });
     expect(built.ok && built.request.roll.expression).toBe(roll[0]);
-    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], weapon: true });
+    // What the option adds, for the log: the sheet's own terms join it where it is sent (sheetRollTerms.ts requestWithTerms).
+    expect(built.ok && built.request.roll.terms).toMatchObject([{ label: 'Heavy Swing', amount: -5 }]);
+    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], weapon: true, terms: [expect.objectContaining({ label: 'Heavy Swing', amount: 10 })] });
     expect(roll[0]).toBe('1d20+1');
     expect(damage[0]).toBe('2d6+3+10');
   });
@@ -108,7 +149,7 @@ describe('weaponAttackRequest carries what the attack list rolls', () => {
     const { attack, roll, damage } = await rolledByList(fighter, 'Longbow', { applied, target: { tokenId: 'tok-wight' } });
     const built = weaponAttackRequest(ctx, 'tok-wight', attack);
     expect(built.ok && built.request.roll.expression).toBe(roll[0]);
-    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2] });
+    expect(built.ok && built.request.damage).toEqual({ expression: damage[0], parts: damage[2], terms: [expect.objectContaining({ amount: 0, dice: '1d6' })] });
     expect(damage[0]).toBe('1d8+4+1d6');
     expect(built.ok && built.spent).toEqual([]);
     // Switched off by the player: the dice are not in the request.
@@ -150,13 +191,13 @@ describe('weaponAttackRequest carries what the attack list rolls', () => {
     expect(weaponAttackRequest(ctx, 't', club, { situation: { cover: 'total' } })).toEqual({ ok: false, reason: 'Total cover: it cannot be targeted' });
   });
 
-  it('says what it leaves out: dice an effect adds to the roll, a feature\'s rider added from the roll menu', () => {
+  it('says what it leaves out, a feature\'s rider added from the roll menu, but not the dice the server adds by itself (Bless)', () => {
     const club = {
       name: 'Club', attackBonus: 4, damageRoll: '1d4+2', damageType: 'bludgeoning', range: 5, toHitDice: [{ label: 'Bless', dice: '+1d4' }],
       riders: [{ name: 'Sneak Attack', damage: { expression: '+3d6', dice: 3, sides: 6, bonus: 0, label: 'Sneak Attack' }, effectName: 'Sneak Attack', on: false, type: null }],
     };
     const built = weaponAttackRequest(ctx, 't', club, { on: { 'Sneak Attack': true } });
-    expect(built.ok && built.notCarried).toEqual(['Bless +1d4 is not added to the roll', 'Sneak Attack is added from the roll menu, which spends its use']);
+    expect(built.ok && built.notCarried).toEqual(['Sneak Attack is added from the roll menu, which spends its use']);
     expect(built.ok && built.request.damage?.expression).toBe('1d4+2');
   });
 });
@@ -202,6 +243,14 @@ describe('`damage.weapon` marks a melee weapon (a critical hit\'s extra dice), `
     return { weapon: built.request.damage?.weapon, twoHanded: built.request.weaponAttack?.twoHanded, range: built.request.weaponAttack?.range, notCarried: built.notCarried };
   };
   const vest = (expression: string, label = 'Divine Smite') => ({ name: label, damage: { expression, dice: 2, sides: 8, bonus: 0, label }, effectName: label, on: true, type: 'radiant' as const, effectId: 'fx-1' });
+  it('a sweep switched on goes by its name with the attack; the option changes no number', () => {
+    const sweep = { name: 'Whirlwind Attack', toHit: 0, damage: 0, reckless: false, sweep: { ofSelf: 5 } } as AttackOptionOffer;
+    const [plain, swept] = [{}, { options: [sweep] }].map((o) => weaponAttackRequest(ctx, 'tok-orc', { name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 }, o));
+    if (!plain.ok || !swept.ok) throw new Error('not built');
+    expect(plain.request).not.toHaveProperty('sweep');
+    expect(swept.request).toEqual({ ...plain.request, sweep: 'Whirlwind Attack' });
+  });
+
   const heavySwingOn = { options: [{ name: 'Heavy Swing', toHit: -5, damage: 10 } as AttackOptionOffer] };
 
   it('a two-handed melee weapon: both, also with a flat option beside it; a one-handed melee weapon with the same option keeps its crit dice', () => {
@@ -274,22 +323,44 @@ describe('a versatile weapon\'s damage line is the one for the sheet\'s hand use
     expect(request.damage?.expression).toMatch(/^1d10/);
   });
 
+  it('names the other damage lines that are not rolled, never one grip of the pair', () => {
+    const notes = (attack: Parameters<typeof weaponAttackRequest>[2]) => {
+      const built = weaponAttackRequest(ctx, 't', attack);
+      if (!built.ok) throw new Error(built.reason);
+      return built.notCarried;
+    };
+    const cold = { label: 'underwater', damageRoll: '1d6', damageType: 'cold' };
+    const more = [...longsword.additionalDamage, cold, { damageRoll: '2d6 fire' }, { label: 'by the table', damageRoll: 'two dice' }, { label: 'empty', damageRoll: ' ' }];
+    for (const hands of [1, 2] as const) {
+      expect(notes({ ...longsword, hands })).toEqual([]);
+      expect(notes({ ...longsword, hands, additionalDamage: [{ ...longsword.additionalDamage[0]!, label: 'One-handed' }] })).toEqual([]);
+      expect(notes({ ...longsword, hands, additionalDamage: more })).toEqual(['Not rolled: 1d6 cold (underwater), 2d6 fire, two dice (by the table)']);
+    }
+    // The line that is rolled is not named, also where the sheet has made it the row's own (weaponInput).
+    const { damageRoll: _roll, ...noMain } = longsword;
+    expect(notes({ ...noMain, additionalDamage: more })).toEqual(['Not rolled: 2d6 fire, two dice (by the table)']);
+    expect(notes({ ...longsword, damageRoll: '1d6', damageType: 'cold', additionalDamage: more })).toEqual(['Not rolled: 2d6 fire, two dice (by the table)']);
+  });
+
   it('a versatile weapon thrown from both hands is a ranged attack: the one-handed dice, no grip', () => {
     const spear = { ...longsword, name: 'Spear', damageRoll: '1d6+3', damageType: 'piercing', properties: ['thrown (20/60)', 'versatile (1d8)'], additionalDamage: [{ label: 'Two-handed', damageRoll: '1d8+3', damageType: 'piercing' }], hands: 2 as const };
     const request = sent(spear, { situation: { thrownRange: 20 } });
     expect(request.damage).toEqual({ expression: '1d6+3', parts: [{ expression: '1d6+3', type: 'piercing' }] });
-    expect(request.weaponAttack).toEqual({ range: 20, properties: spear.properties, ability: 'str' });
+    expect(request.weaponAttack).toEqual({ range: 20, properties: spear.properties, ability: 'str', thrown: true });
+    // The same spear in melee is not.
+    expect(sent(spear).weaponAttack).not.toHaveProperty('thrown');
   });
 
   it('a rider\'s dice ride on the two-handed line as on the first: the weapon\'s own dice stay the first part', () => {
     const smite = { name: 'Divine Smite', damage: { expression: '+2d8', dice: 2, sides: 8, bonus: 0, label: 'Divine Smite' }, effectName: 'Divine Smite', on: true, type: 'radiant' as const, effectId: 'fx-1' };
     expect(sent({ ...longsword, hands: 2, riders: [smite] }).damage).toEqual({
       expression: '1d10+3+2d8', parts: [{ expression: '1d10+3', type: 'slashing' }, { expression: '2d8', type: 'radiant' }], weapon: true,
+      terms: [expect.objectContaining({ label: 'Divine Smite', amount: 0, dice: '2d8' })],
     });
   });
 });
 
-describe('a thrown weapon, as the sheet calls the builder: the attack list\'s row, the inventory row\'s hand use, the throw\'s range', () => {
+describe('a thrown weapon, as the sheet calls the builder: the attack row, the inventory row\'s hand use, the throw\'s range', () => {
   const holding = (name: string) => ({ ...fighter, inventory: [{ name, equipped: true, hands: 2 }] }) as unknown as FifthEditionCharacterData;
   it.each(['Spear', 'Trident'])('a %s held in both hands and thrown is a ranged weapon attack: no melee flag, no grip, the throw\'s range', async (name) => {
     const data = holding(name);
@@ -323,12 +394,12 @@ describe('a versatile weapon held in both hands: the two-handed dice in melee, t
     expect(thrown.weaponAttack).not.toHaveProperty('twoHanded');
   });
 
-  it('in melee the attack list shows the row as before: one damage line, one press rolls the two-handed die', async () => {
+  it('in melee the attack row shows it as before: one damage line, one press rolls the two-handed die', async () => {
     const { attack, damage } = await rolledByList(holding('Spear', 2), 'Spear');
     expect(attack.damageRoll).toBe('1d8+3');
     expect(attack.additionalDamage).toBeUndefined();
     expect(damage[0]).toBe('1d8+3');
-    expect(screen.getAllByRole('button', { name: /^Damage / })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /: damage / })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /two-handed|one-handed/i })).toBeNull();
   });
 
@@ -338,6 +409,7 @@ describe('a versatile weapon held in both hands: the two-handed dice in melee, t
     expect(sent(weaponAttackRequest(ctx, 't', input))).toMatchObject({ damage: { expression: '1d8+3', weapon: true }, weaponAttack: { range: 5, twoHanded: true } });
     expect(sent(weaponAttackRequest(ctx, 't', { ...input, riders: [vest] })).damage).toEqual({
       expression: '1d8+3+2d8', parts: [{ expression: '1d8+3', type: 'piercing' }, { expression: '2d8', type: 'radiant' }], weapon: true,
+      terms: [expect.objectContaining({ label: 'Divine Smite', dice: '2d8' })],
     });
     expect(sent(weaponAttackRequest(ctx, 't', input, { reaction: true }))).toMatchObject({ reaction: true, damage: { expression: '1d8+3', weapon: true }, weaponAttack: { twoHanded: true } });
   });
@@ -410,7 +482,7 @@ describe('creatureActionRequest', () => {
     const built = creatureActionRequest(gm, breath, ['a', 'b']);
     expect(built).toEqual({
       ok: true, notCarried: [],
-      request: { kind: 'save', mapId: 'map-1', actorTokenId: 'tok-boss', targetTokenIds: ['a', 'b'], ability: 'dex', dc: 17, damage: { expression: '16d6', parts: [{ expression: '16d6', type: 'fire' }] }, onSuccess: 'half' },
+      request: { kind: 'save', mapId: 'map-1', actorTokenId: 'tok-boss', targetTokenIds: ['a', 'b'], ability: 'dex', dc: 17, damage: { expression: '16d6', parts: [{ expression: '16d6', type: 'fire' }] }, onSuccess: 'half', action: { name: breath.name } },
     });
     const stun = creatureActionRequest(gm, { name: 'Gaze', description: 'One creature must succeed on a DC 13 Wisdom saving throw or be frightened until the end of its next turn.' }, ['a']);
     expect(stun).toMatchObject({ ok: true, request: { ability: 'wis', dc: 13 }, notCarried: ['What a failed save does besides damage (frightened) is not carried'] });
@@ -508,12 +580,12 @@ describe('spellRequests', () => {
     const live = { cast, slotsOnCast: 'manual', concentrationMode: 'manual' } as unknown as SheetLive;
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <SpellcastingBlock spellcasting={(data as unknown as { spellcasting: never }).spellcasting} character={data as never} campaignId="c" live={live} />
+        <SpellsSheet spellcasting={(data as unknown as { spellcasting: never }).spellcasting} character={data as never} campaignId="c" live={live} />
       </QueryClientProvider>,
     );
+    openSpells();
     fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    fireEvent.click(screen.getByRole('radio', { name: '4th' }));
-    fireEvent.click(footCast());
+    fireEvent.click(document.querySelector('[data-cast-row="4"]') as HTMLElement);
     const sent = cast.mock.calls[0][0].damage as { expression: string; damageParts: Array<{ expression: string; type: string }> };
 
     const built = spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 4, characterLevel: 10, sheet: data, mods: sheetModifiers(data), attackBonus: 0, targets: ['a', 'b', 'c'] });
@@ -521,7 +593,7 @@ describe('spellRequests', () => {
       ok: true, notCarried: [],
       requests: [{
         kind: 'save', mapId: 'map-1', actorTokenId: 'tok-pc', targetTokenIds: ['a', 'b', 'c'], ability: 'dex',
-        damage: { expression: sent.expression, parts: sent.damageParts }, spell: { id: 'f', name: 'Fireball', slotLevel: 4 },
+        damage: { expression: sent.expression, parts: sent.damageParts, terms: [expect.objectContaining({ label: 'Empowered Evocation', amount: 5 })] }, spell: { id: 'f', name: 'Fireball', slotLevel: 4 },
       }],
     });
     expect(sent.expression).toBe('9d6+5');
@@ -554,6 +626,13 @@ describe('spellRequests', () => {
     expect(spellRequests(ctx, ray({ targets: ['a', 'a', 'b', 'b'], slotLevel: 3 })).ok).toBe(true);
   });
 
+  it('what a feature adds once a cast rides on the first ray alone, anything else on each', () => {
+    const own = (once?: true) => ({ source: { kind: 'feature' as const, name: 'Test Spark' }, effectName: 'Test Spark', modifier: { kind: 'spellMod' as const, mod: { do: 'damage' as const, dice: { count: 1, sides: 8 as const }, ...(once && { once }) } } });
+    const dice = (once?: true) => { const built = spellRequests(ctx, ray({ mods: [own(once)] })); return built.ok && built.requests.map((r) => r.kind === 'attack' && r.damage?.expression); };
+    expect(dice(true)).toEqual(['2d6+1d8', '2d6', '2d6']);
+    expect(dice()).toEqual(['2d6+1d8', '2d6+1d8', '2d6+1d8']);
+  });
+
   it('a cantrip sends no slot level, and its dice grow with the character', () => {
     const bolt: SpellSummary = { id: 'fb', name: 'Fire Bolt', level: 0, school: 'Evocation', attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10' } as SpellSummary;
     const built = spellRequests(ctx, { spell: { name: 'Fire Bolt', level: 0 }, linked: bolt, slotLevel: null, characterLevel: 11, mods: [], attackBonus: 7, targets: ['a'] });
@@ -582,6 +661,13 @@ describe('spellRequests', () => {
     // A row whose entries stand in another order would grow the wrong part (the cold): refused rather than guessed.
     expect(cast(row('Ice Storm', 4, '4d6 cold; 2d8 bludgeoning', '1d8'), 6)).toEqual({ ok: false, reason: 'The dice a higher slot adds would go on the wrong damage entry' });
     expect(cast(row('Ice Storm', 4, '4d6 cold; 2d8 bludgeoning', '1d8'), 4)).toMatchObject({ ok: true, notCarried: [] });
+  });
+
+  it('a row\'s own flags say that entries add up and which of them a higher slot grows', () => {
+    const linked = (extra: Partial<SpellSummary>) => ({ id: 'tb', name: 'Twin Blast', level: 2, school: 'Evocation', saveAbility: 'dexterity', damage: '2d8 fire; 4d6 cold', higherLevel: '1d8', ...extra } as SpellSummary);
+    const cast = (row: SpellSummary) => spellRequests(ctx, { spell: { name: row.name, level: 2 }, linked: row, slotLevel: 3, characterLevel: 9, mods: [], attackBonus: 0, targets: ['a'] });
+    expect(cast(linked({ damageAddsUp: true, scaledDamage: 'cold' }))).toMatchObject({ ok: true, notCarried: [], requests: [{ damage: { expression: '2d8+4d6+1d8' } }] });
+    expect(cast(linked({ name: 'Flame Strike', damageAddsUp: false }))).toMatchObject({ ok: false, reason: expect.stringMatching(/several damage entries/) });
   });
 
   it('Eldritch Blast: one beam, and the request says so from level 5', () => {

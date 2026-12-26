@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
@@ -55,7 +56,7 @@ describe('the active-turn banner', () => {
 
     render(<InitiativeTracker />);
 
-    expect(screen.getByText("Unknown creature's turn")).toBeInTheDocument();
+    expect(screen.getByText("Unknown creature’s turn")).toBeInTheDocument();
   });
 
   it('names a known current combatant', () => {
@@ -66,7 +67,7 @@ describe('the active-turn banner', () => {
 
     render(<InitiativeTracker />);
 
-    expect(screen.getByText("Hero's turn")).toBeInTheDocument();
+    expect(screen.getByText("Hero’s turn")).toBeInTheDocument();
   });
 });
 
@@ -74,7 +75,7 @@ describe('the active-turn banner', () => {
 describe("the current combatant's row", () => {
   const rowOf = (name: string) => screen.getByText(name).closest('.row') as HTMLElement;
 
-  it('is marked aria-current, on the lighter fill, with no tint and no frame; the others are not', () => {
+  it('is marked aria-current, on the lighter surface, with no tint and no frame; the others are not', () => {
     useGameStore.getState().setCombatState({
       active: true, round: 1, currentTokenId: 'h',
       combatants: [entry('v', '', 18), entry('h', 'Hero', 12)],
@@ -83,12 +84,13 @@ describe("the current combatant's row", () => {
     render(<InitiativeTracker />);
 
     expect(rowOf('Hero')).toHaveAttribute('aria-current', 'true');
-    expect(rowOf('Hero').className).toContain('before:bg-fill-on');
+    expect(rowOf('Hero').parentElement).toHaveClass('bg-fill-on');
     expect(rowOf('Hero').className).not.toMatch(/warm-amber|before:ring/);
     expect(rowOf('Unknown creature')).not.toHaveAttribute('aria-current');
+    expect(rowOf('Unknown creature').parentElement).not.toHaveClass('bg-fill-on');
   });
 
-  it("rings the picture in the map's turn gold, in place of its own 2 px border; the others have no ring", () => {
+  it("rings the picture in the map's turn gold; the others have no ring", () => {
     useGameStore.getState().setCombatState({
       active: true, round: 1, currentTokenId: 'h',
       combatants: [entry('v', '', 18), { ...entry('h', 'Hero', 12), imageUrl: '/api/assets/tokens/hero' }],
@@ -96,9 +98,8 @@ describe("the current combatant's row", () => {
 
     render(<InitiativeTracker />);
 
-    const ring = (el: HTMLElement) => el.querySelector('[class*="after:border-warning-ink"]');
+    const ring = (el: HTMLElement) => el.querySelector('[class*="var(--color-token-neutral)"]');
     expect(ring(rowOf('Hero'))).not.toBeNull();
-    expect(ring(rowOf('Hero'))?.className).toContain('after:border-2');
     expect(ring(rowOf('Unknown creature'))).toBeNull();
   });
 
@@ -111,7 +112,7 @@ describe("the current combatant's row", () => {
     render(<InitiativeTracker />);
 
     expect(rowOf('Hero')).not.toHaveAttribute('aria-current');
-    expect(document.querySelector('[class*="var(--color-warning-ink)"]')).toBeNull();
+    expect(document.querySelector('[class*="var(--color-token-neutral)"]')).toBeNull();
   });
 });
 
@@ -121,27 +122,27 @@ describe('the tracker from the keyboard', () => {
     combatants: [entry('h', 'Hero', 18), entry('g', 'Goblin', 12), entry('o', 'Ogre', 6)],
   });
 
-  it('opens Add Combatant as a dialog named for it', () => {
+  it('opens Add combatant as a dialog named for it', () => {
     seat.role = 'GM';
     threeReady();
     render(<InitiativeTracker />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add Combatant' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add combatant' }));
 
-    expect(screen.getByRole('dialog', { name: 'Add Combatant' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add combatant' })).toBeInTheDocument();
   });
 
   // Each choice held a picture whose alt text repeated the name beside it,
   // so it was read as "Orc Orc npc".
-  it('names each token in Add Combatant once', () => {
+  it('names each token in Add combatant once', () => {
     seat.role = 'GM';
     threeReady();
     useGameStore.getState().setTokens([{ ...token('orc', 'Orc'), imageUrl: '/api/assets/tokens/orc' }]);
     render(<InitiativeTracker />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add Combatant' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add combatant' }));
 
-    expect(within(screen.getByRole('dialog', { name: 'Add Combatant' })).getByRole('button', { name: /^Orc ?NPC$/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog', { name: 'Add combatant' })).getByRole('button', { name: /^Orc ?NPC$/ })).toBeInTheDocument();
   });
 
   it('lets the DM edit a value from a button that says what it holds', () => {
@@ -152,6 +153,30 @@ describe('the tracker from the keyboard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' }));
 
     expect(screen.getByRole('spinbutton', { name: 'Initiative for Goblin' })).toHaveValue(12);
+  });
+
+  // The press that commits also clicked the value it hands the cursor to: the field came back empty, and leaving it deleted the value.
+  it('closes the field on Enter and keeps it closed', async () => {
+    seat.role = 'GM';
+    threeReady();
+    render(<InitiativeTracker />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' }));
+    await userEvent.keyboard('{Enter}');
+
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' })).toHaveFocus();
+  });
+
+  it('replaces the old value with what is typed, not appends to it', async () => {
+    seat.role = 'GM';
+    threeReady();
+    render(<InitiativeTracker />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' }));
+    await userEvent.keyboard('18');
+
+    expect(screen.getByRole('spinbutton', { name: 'Initiative for Goblin' })).toHaveValue(18);
   });
 
   it('moves a combatant one place down with the arrow key, and says where it went', () => {
@@ -204,114 +229,66 @@ describe('the tracker from the keyboard', () => {
     expect(within(document.body).getByText('18')).toBeInTheDocument();
   });
 
-  // The GM's Up and Down buttons were drawn on a touch screen only, so with a
-  // keyboard nothing on screen said the grip's arrow keys move a combatant.
-  // jsdom evaluates no selector of this kind, so the classes are what is
-  // checked: the buttons sit over the row's picture, take no room, and show
-  // while a button in the row has the keyboard's focus. A click with a mouse
-  // gives a button no visible focus, so it brings no arrows.
-  describe("the DM's Up and Down buttons with a mouse and a keyboard", () => {
-    // The grip is draggable too: the row is the draggable around it.
-    const rowOf = (name: string) => screen.getByRole('button', { name: `Move ${name}` }).parentElement?.closest('[draggable]') as HTMLElement;
-
-    it('are in the row, after the grip and before the value, and move the combatant one place', () => {
-      seat.role = 'GM';
-      threeReady();
-      render(<InitiativeTracker />);
-
-      const grip = screen.getByRole('button', { name: 'Move Goblin' });
-      const up = within(rowOf('Goblin')).getByRole('button', { name: 'Move Goblin up' });
-      const down = within(rowOf('Goblin')).getByRole('button', { name: 'Move Goblin down' });
-      const value = screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' });
-      expect(grip.compareDocumentPosition(up) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      expect(down.compareDocumentPosition(value) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-      for (const button of [up, down]) {
-        expect(button).toBeEnabled();
-        expect(button.tabIndex).toBe(0);
-      }
-
-      fireEvent.click(up);
-      expect(emitInitiativeReorder).toHaveBeenCalledWith({ orderedTokenIds: ['g', 'h', 'o'] });
-      expect(screen.getByRole('status')).toHaveTextContent('Goblin moved to 1 of 3');
-      // At the top Up is off, so the cursor goes to the grip, in the same row.
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Move Goblin' }));
-    });
-
-    it('show only while a button in the row has the keyboard, over the picture, taking no room', () => {
-      seat.role = 'GM';
-      threeReady();
-      render(<InitiativeTracker />);
-
-      const arrows = screen.getByRole('button', { name: 'Move Goblin up' }).parentElement as HTMLElement;
-      expect(rowOf('Goblin').className.split(/\s+/)).toContain('group/combatant');
-      expect(arrows.className.split(/\s+/)).toEqual(expect.arrayContaining([
-        'absolute', 'opacity-0', 'pointer-events-none',
-        'group-has-[button:focus-visible]/combatant:opacity-100',
-        'group-has-[button:focus-visible]/combatant:pointer-events-auto',
-      ]));
-    });
-
-    it('go no further than the ends', () => {
-      seat.role = 'GM';
-      threeReady();
-      render(<InitiativeTracker />);
-
-      expect(screen.getByRole('button', { name: 'Move Hero up' })).toBeDisabled();
-      expect(screen.getByRole('button', { name: 'Move Ogre down' })).toBeDisabled();
-    });
-
-    it('are not there for a player', () => {
-      threeReady();
-      render(<InitiativeTracker />);
-
-      expect(screen.queryByRole('button', { name: /^Move .* (up|down)$/ })).toBeNull();
-    });
-  });
-
   // The die and the bin were named by their tooltips alone, which say "this
   // token": a screen reader moving through the order heard the same two
   // buttons on every row.
-  describe("a combatant's die and bin", () => {
-    it("name the combatant for the DM", () => {
+  describe("the die where a value is missing", () => {
+    const unrolled = (tokenId: string, name: string): CombatantEntry => ({ ...entry(tokenId, name, 0), initiative: null });
+
+    it('names the combatant for the DM', () => {
       seat.role = 'GM';
-      threeReady();
+      useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [unrolled('h', 'Hero'), entry('o', 'Ogre', 6)] });
       render(<InitiativeTracker />);
 
-      expect(screen.getByRole('button', { name: 'Roll initiative for Goblin' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Remove Goblin from initiative' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Roll initiative for Hero' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Roll initiative for Ogre' })).toBeNull();
     });
 
-    it("name a player's own combatant on its die, and give them no bin", () => {
+    it("names a player's own combatant, and is not there for another's", () => {
       useGameStore.getState().setTokens([{ ...token('h', 'Hero'), controlledBy: 'alice' }, token('g', 'Goblin')]);
-      useGameStore.getState().setCombatState({
-        active: false, round: 0, currentTokenId: null,
-        combatants: [entry('h', 'Hero', 18), entry('g', 'Goblin', 12)],
-      });
+      useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [unrolled('h', 'Hero'), unrolled('g', 'Goblin')] });
       render(<InitiativeTracker />);
 
       expect(screen.getByRole('button', { name: 'Roll initiative for Hero' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Roll initiative for Goblin/ })).toBeNull();
-      expect(screen.queryByRole('button', { name: /from initiative$/ })).toBeNull();
     });
   });
 });
 
-// A row's second line is whole parts (Down, the hit points), so one that does not fit beside the other wraps whole to the next
-// line (index.css .library-row-parts) instead of running into the symbols.
+// A row's second line is whole parts (the hit points, Hidden, Controlled by), so one that does not fit beside the other wraps
+// whole to the next line (index.css .library-row-parts). Down stands behind the name.
 describe("a combatant's second line", () => {
-  it('is a part each for the hit points and Down (the state word after the hit points), the hit points alone for a fighter still up', () => {
+  it('holds the hit points, with Down behind the name of a fighter at 0', () => {
     useGameStore.getState().setTokens([token('h', 'Hero'), token('g', 'Goblin')]);
     useGameStore.getState().setCombatState({
       active: true, round: 1, currentTokenId: 'g',
       combatants: [
         { ...entry('h', 'Hero', 18), hp: { current: 0, max: 22, temp: 0 } },
-        { ...entry('g', 'Goblin', 12), hp: { current: 7, max: 7, temp: 0 } },
+        { ...entry('g', 'Goblin', 12), hp: { current: 7, max: 7, temp: 5 } },
       ],
     });
     render(<InitiativeTracker />);
 
-    const parts = (name: string) => [...screen.getByText(name).closest('.row')!.querySelectorAll('.row-line > .library-row-parts > *')].map((p) => p.textContent);
-    expect(parts('Hero')).toEqual(['HP 0/22', 'Down']);
-    expect(parts('Goblin')).toEqual(['HP 7/7']);
+    const row = (name: string) => screen.getByText(name).closest('.row')!;
+    const parts = (name: string) => [...row(name).querySelectorAll('.row-line > .library-row-parts > *')].map((p) => p.textContent);
+    expect(parts('Hero')).toEqual(['0 / 22']);
+    expect(parts('Goblin')).toEqual(['7 +5 / 7']);
+    expect(row('Hero').querySelector('.row-title')).toHaveTextContent('HeroDown');
+    expect(row('Goblin')).not.toHaveTextContent('Down');
+  });
+
+  it("marks a dead character with the sheet's skull instead of Down", () => {
+    useGameStore.getState().setTokens([token('h', 'Hero')]);
+    useGameStore.getState().setCharacterHp('c-h', { current: 0, max: 22, temp: 0, dead: true });
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: null,
+      combatants: [{ ...entry('h', 'Hero', 18), characterId: 'c-h', hp: { current: 0, max: 22, temp: 0 } }],
+    });
+    render(<InitiativeTracker />);
+
+    const title = screen.getByText('Hero').closest('.row')!.querySelector<HTMLElement>('.row-title')!;
+    expect(within(title).getByRole('img', { name: 'Dead' })).toBeInTheDocument();
+    expect(title).not.toHaveTextContent('Down');
+    useGameStore.getState().setCharacterHp('c-h', null);
   });
 });

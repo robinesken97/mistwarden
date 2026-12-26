@@ -14,7 +14,7 @@ import type { CarriedLight } from '@/types/walls';
 import { LIGHT_COLOR_PRESETS, LIGHT_PRESETS } from './GmLightControls';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 
-const MAX_RADIUS = 100;
+export const MAX_RADIUS = 100;
 const MIN_DIM = 0.5;
 const TORCH = LIGHT_PRESETS.find((p) => p.label === 'Torch') ?? LIGHT_PRESETS[0];
 
@@ -29,8 +29,11 @@ interface TokenLightFieldProps {
   disabled?: boolean;
 }
 
+/** A token that carries none yet: the Torch, warm, not lit. */
+export const UNLIT: CarriedLight = { brightRadius: TORCH.bright, dimRadius: TORCH.dim, color: LIGHT_COLOR_PRESETS[0].value, enabled: false };
+
 /** Radii the server takes: dim at least bright and at least half a square, both at most MAX_RADIUS. */
-function fitted(light: CarriedLight): CarriedLight {
+export function fitted(light: CarriedLight): CarriedLight {
   const bright = Math.max(0, Math.min(MAX_RADIUS, light.brightRadius));
   const dim = Math.max(bright, MIN_DIM, Math.min(MAX_RADIUS, light.dimRadius));
   return { ...light, brightRadius: bright, dimRadius: dim };
@@ -63,12 +66,12 @@ function RadiusInput({ label, value, onCommit, disabled }: { label: string; valu
 
 export default function TokenLightField({ value, onChange, disabled }: TokenLightFieldProps) {
   const lit = value?.enabled === true;
-  const light: CarriedLight = value ?? { brightRadius: TORCH.bright, dimRadius: TORCH.dim, color: LIGHT_COLOR_PRESETS[0].value, enabled: false };
+  const light: CarriedLight = value ?? UNLIT;
   const change = (next: Partial<CarriedLight>) => onChange(fitted({ ...light, ...next }));
 
   return (
     <div className="mb-3">
-      <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it">
+      <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it.">
         <OnOff label="Carries a light" checked={lit} disabled={disabled} onChange={(on) => change({ enabled: on })} />
       </SettingsRow>
       {lit && (

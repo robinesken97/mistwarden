@@ -1,31 +1,37 @@
 // Added for Mistwarden on 2026-12-11.
-/** Change icon: a class's symbol, one of the fourteen or Auto (its name's own, else the generic one). */
+/** Change icon: a class's, species' or feat's symbol, one of its kind's drawings or Default. */
 
 import { useState } from 'react';
 import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { CLASS_ICON_KEYS, classSymbol } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
+import { FEAT_ICONS, originSymbol, SRD_SPECIES_NAMES } from '@/utils/optionIcons';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
-import type { ClassListRow } from '@/types/classes';
 import { Shapes } from 'lucide-react';
 
 const CELL = 'flex h-[88px] flex-col items-center justify-center gap-2 rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
-const known = (icon: string | null | undefined) => (icon && (CLASS_ICON_KEYS as readonly string[]).includes(icon) ? icon : null);
+const KINDS = {
+  class: { keys: CLASS_ICON_KEYS, auto: 'From name', lead: 'Default uses the icon for the class name, or the generic one.', src: (icon: string) => classSymbol({ name: '', icon }).src, save: (id: string, icon: string | null) => api.setClassIcon(id, icon) },
+  species: { keys: SRD_SPECIES_NAMES, auto: 'From name', lead: 'Default uses the icon for the species name, or the generic one.', src: (icon: string) => originSymbol('species', { name: '', icon }).src, save: (id: string, icon: string | null) => api.setOptionIcon('species', id, icon) },
+  feat: { keys: FEAT_ICONS, auto: 'From text', lead: 'Default picks the icon from what the feat does.', src: (icon: string) => originSymbol('feat', { name: '', icon }).src, save: (id: string, icon: string | null) => api.setOptionIcon('feat', id, icon) },
+};
+const keyLabel = (key: string) => (key === 'armour' ? 'Armor' : key.replace(/(^|-)./g, (m) => m.toUpperCase()));
 
-/** Rendered while open, keyed by the class, so each opening starts from its stored icon. */
-export default function ClassIconDialog({ row, onClose, onSaved }: { row: ClassListRow; onClose: () => void; onSaved: () => void }) {
-  const [icon, setIcon] = useState<string | null>(known(row.icon));
+/** Rendered while open, keyed by the row, so each opening starts from its stored icon. */
+export default function ClassIconDialog({ kind = 'class', row, onClose, onSaved }: { kind?: keyof typeof KINDS; row: { id: string; name: string; icon?: string | null }; onClose: () => void; onSaved: () => void }) {
+  const { keys, auto, lead, src, save: store } = KINDS[kind];
+  const [icon, setIcon] = useState<string | null>(row.icon && (keys as readonly string[]).includes(row.icon) ? row.icon : null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const cells: Array<string | null> = [null, ...CLASS_ICON_KEYS];
+  const cells: Array<string | null> = [null, ...keys];
 
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      await api.setClassIcon(row.id, icon);
+      await store(row.id, icon);
       onSaved();
       onClose();
     } catch (err) {
@@ -51,7 +57,7 @@ export default function ClassIconDialog({ row, onClose, onSaved }: { row: ClassL
         </>
       }
     >
-      <ModalLead>Auto uses the icon for the class name, or the generic one.</ModalLead>
+      <ModalLead>{lead}</ModalLead>
       <div role="radiogroup" aria-label="Icon" className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
         {cells.map((key) => {
           const on = key === icon;
@@ -65,9 +71,9 @@ export default function ClassIconDialog({ row, onClose, onSaved }: { row: ClassL
               className={cn(CELL, on ? 'border-2 border-brand bg-brand/15' : 'border-ink/15 bg-surface-light hover:bg-brand/10')}
             >
               {key === null
-                ? <span className="flex h-[26px] items-center text-base font-semibold text-ink">Auto</span>
-                : <img src={classSymbol({ name: '', icon: key }).src} alt="" className="size-[26px]" draggable={false} />}
-              <span className="text-[13px] text-ink-muted">{key === null ? 'From name' : key.charAt(0).toUpperCase() + key.slice(1)}</span>
+                ? <span className="flex h-[26px] items-center text-base font-semibold text-ink">Default</span>
+                : <img src={src(key)} alt="" className="size-[26px]" draggable={false} />}
+              <span className="text-[13px] text-ink-muted">{key === null ? auto : keyLabel(key)}</span>
             </button>
           );
         })}

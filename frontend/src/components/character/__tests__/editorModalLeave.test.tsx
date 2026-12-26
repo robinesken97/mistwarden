@@ -1,7 +1,7 @@
 /**
  * Leaving the editor that opens over a character sheet.
  *
- * It asks "Discard Changes?" only when something would be lost. It used to ask
+ * It asks "Discard changes?" only when something would be lost. It used to ask
  * every time, straight after opening and with nothing typed, which teaches
  * people to click through the one prompt that guards their edits.
  */
@@ -37,7 +37,7 @@ describe('leaving the in-page editor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
 
     expect(onClose).toHaveBeenCalled();
-    expect(screen.queryByText('Discard Changes?')).not.toBeInTheDocument();
+    expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
   });
 
   it('asks before throwing away something typed', async () => {
@@ -48,7 +48,7 @@ describe('leaving the in-page editor', () => {
     await userEvent.type(screen.getByPlaceholderText('Deity'), 'The Quiet Forge');
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
 
-    expect(screen.getByText('Discard Changes?')).toBeInTheDocument();
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 
@@ -71,7 +71,7 @@ describe('leaving the in-page editor', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
 
     expect(onClose).toHaveBeenCalled();
-    expect(screen.queryByText('Discard Changes?')).not.toBeInTheDocument();
+    expect(screen.queryByText('Discard changes?')).not.toBeInTheDocument();
   });
 
   it('asks once a section is added to a Flexible sheet', async () => {
@@ -83,7 +83,7 @@ describe('leaving the in-page editor', () => {
     await userEvent.click(screen.getByRole('button', { name: /Attributes/ }));
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
 
-    expect(screen.getByText('Discard Changes?')).toBeInTheDocument();
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });
 

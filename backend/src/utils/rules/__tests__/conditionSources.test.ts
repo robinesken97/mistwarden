@@ -22,7 +22,7 @@ const FRONTEND = path.resolve(__dirname, '../../../../../frontend/src');
 /** Files that render a condition picker and must import the shared list. */
 const CONDITION_CONSUMERS = [
   'components/campaign/NpcQuickEditor.tsx',
-  'components/character-sheets/fifth-edition/FifthEditionCharacterEditor.tsx',
+  'components/character-sheets/fifth-edition/editor/StatsSection.tsx',
 ];
 
 /**
@@ -32,7 +32,7 @@ const CONDITION_CONSUMERS = [
  */
 const SHARED_IMPORT: Record<string, string> = {
   'components/campaign/NpcQuickEditor.tsx': 'conditionsOffered',
-  'components/character-sheets/fifth-edition/FifthEditionCharacterEditor.tsx': 'FIFTH_EDITION_CONDITIONS',
+  'components/character-sheets/fifth-edition/editor/StatsSection.tsx': 'FIFTH_EDITION_CONDITIONS',
 };
 
 /**

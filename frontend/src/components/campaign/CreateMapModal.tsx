@@ -1,12 +1,13 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // ============================================
 // CreateMapModal Component
 // Modal for GMs to create a new campaign map: from a picture, or drawn in
-// CozyVTT (Draw a map), which starts as a blank picture of the size and
+// Mistwarden (Draw a map), which starts as a blank picture of the size and
 // colour chosen (map/paint/drawnMapSize.ts)
 // ============================================
 
 import { useState, useEffect, useCallback } from 'react';
-import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
+import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles, Grid3x3 } from 'lucide-react';
 import { api } from '@/services/api';
 import mapService from '@/services/map.service';
 import type { Asset, CampaignMap, CreateMapRequest } from '@/types';
@@ -18,25 +19,33 @@ import { MAP_LIMITS } from '@/constants/mapLimits';
 import { detectedGridForMap, feetPerSquareWithinLimits } from '@/utils/mapSize';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
+import { ScrollBody } from '@/components/ui/Modal';
+import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { DRAWN_MAP_BACKGROUND, DRAWN_MAP_GRID_SIZE, drawnPictureSize, drawnSizeNote } from './map/paint/drawnMapSize';
 import { blankPicture, pictureToPng, releaseCanvas } from './map/paint/blankPicture';
-import { PAINT_COLOURS, pickedColour } from './map/paint/paintColours';
+import { PAINT_COLOURS } from './map/paint/paintColours';
+import { ColourGrid } from './map/cardParts';
 import { DrawnPictureRefused, uploadDrawnPicture } from '@/services/drawnPicture';
 import MapGridPreview from './MapGridPreview';
 import GridAlign, { type AlignResult } from './GridAlign';
 import MapDimensionField from './MapDimensionField';
-import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
+import { NUMBER_BOX } from './npcEditor/shared';
 import type { GridType } from '@/utils/tokenCentre';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
-import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FIELD, FieldLabel, OnOff, SCENE_SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { PartsLine } from '@/components/ui/TermParts';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
+const FEET_CHOICES = [['5', '5 ft'], ['10', '10 ft'], ['custom', 'Custom']] as const;
 
 interface CreateMapModalProps {
   isOpen: boolean;
   campaignId: string;
+  /** The head's second line. */
+  campaignName?: string;
   onClose: () => void;
   /** The map made, and for a drawn map the picture uploaded for it. */
   onCreated: (map: CampaignMap, drawnPicture?: Asset) => void;
@@ -47,7 +56,7 @@ interface CreateMapModalProps {
 /** What a browser that made no PNG of the blank picture is told. */
 const NO_PICTURE_MADE = "This browser could not make the map's picture. Choose fewer squares and try again.";
 
-const count = (n: number) => n.toLocaleString('en-US');
+const count = (n: number) => (n < 10000 ? String(n) : n.toLocaleString('de-DE'));
 
 // ============================================
 // CreateMapModal
@@ -56,11 +65,12 @@ const count = (n: number) => n.toLocaleString('en-US');
 export default function CreateMapModal({
   isOpen,
   campaignId,
+  campaignName,
   onClose,
   onCreated,
   start,
 }: CreateMapModalProps) {
-  // From a picture, or drawn in CozyVTT.
+  // From a picture, or drawn in the app.
   const [making, setMaking] = useState<'picture' | 'drawing'>(start ?? 'picture');
   const drawing = making === 'drawing';
   // A drawn map's pixels per square and colour.
@@ -311,7 +321,8 @@ export default function CreateMapModal({
       <Button
         type="button"
         onClick={onClose}
-        variant="secondary"
+        variant="soft"
+        className="sm:w-40"
         disabled={isSubmitting}
       >
         Cancel
@@ -319,17 +330,18 @@ export default function CreateMapModal({
       <Button
         type="button"
         onClick={handleSubmit}
+        variant="soft-accent"
         disabled={!canSubmit}
-        className="flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="sm:w-40"
       >
         {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-        Create scene
+        Create
       </Button>
     </>
   );
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title={start === 'drawing' ? 'Blank scene' : 'Create scene'} icon={MapPin} size="xl" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+    <Modal mid open={isOpen} onClose={aligning ? () => setAligning(false) : handleClose} title={aligning ? 'Fit the grid' : (start === 'drawing' ? 'Blank scene' : 'Create scene')} subtitle={aligning ? undefined : campaignName} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
             {aligning && previewImageUrl && (
               <GridAlign
                 imageUrl={previewImageUrl}
@@ -340,7 +352,8 @@ export default function CreateMapModal({
               />
             )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
-            <div className={aligning ? 'hidden' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6'}>
+            {/* To the card's edges, so no ring of a swatch or a field is cut at the sides. */}
+            <ScrollBody className={aligning ? 'hidden' : '-mx-u16 flex-1 min-h-0 overflow-y-auto overscroll-contain px-u16 space-y-6'}>
               {/* Error */}
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
@@ -349,30 +362,30 @@ export default function CreateMapModal({
               )}
 
               {/* A picture, or a map drawn here, unless chosen before. */}
-              {!start && <div role="group" aria-label="How to make the map" className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
-                {([['picture', 'Use a picture'], ['drawing', 'Draw a map']] as const).map(([way, label]) => (
-                  <button
-                    key={way}
-                    type="button"
-                    aria-pressed={making === way}
-                    onClick={() => setMaking(way)}
-                    className={`${SEGMENT_BUTTON} ${making === way ? SEGMENT_ON : SEGMENT_OFF}`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>}
+              {!start && (
+                <ChoiceSegments
+                  label="How to make the map"
+                  hideLabel
+                  value={making}
+                  options={[['picture', 'Use a picture'], ['drawing', 'Draw a map']]}
+                  onChange={setMaking}
+                  className={SCENE_SEG}
+                />
+              )}
 
               {/* Map Image. Upload New offers the GM's personal library,
                   selected at first, or the campaign's. Either way players
                   see the picture only once a map using it is on screen; a
                   campaign picture stays with the table if the DM leaves. */}
-              {!drawing && (<>
+              {!drawing && (
+              <Block>
+                <BlockHeader tone="sub" className={start ? undefined : '[--sub-above:1.5rem]'}>Pictures</BlockHeader>
+                <div className="grid items-start gap-x-3 gap-y-6 sm:grid-cols-3">
               <AssetPicker
-                label="Map Image"
-                required
+                tile
+                label="Map image"
                 type={AssetType.MAP}
-                searchPlaceholder="Search maps..."
+                searchPlaceholder="Search maps"
                 emptyMessage="No map assets found. Upload a map image to get started."
                 selectedAssetId={mapAssetId}
                 onSelect={handleMapAssetSelect}
@@ -381,65 +394,67 @@ export default function CreateMapModal({
 
               {/* Spirit Layer, uploaded the same way */}
               <AssetPicker
-                label="Spirit Layer Image"
+                tile
+                label="Spirit layer image"
                 optional
                 type={AssetType.MAP}
-                searchPlaceholder="Search maps..."
+                searchPlaceholder="Search maps"
                 emptyMessage="No map assets found. Upload a map image to get started."
                 selectedAssetId={spiritAssetId}
                 onSelect={handleSpiritAssetSelect}
                 campaignOption={campaignId}
               />
 
-              {/* Night picture, uploaded the same way */}
-              <div>
-                <AssetPicker
-                  label="Night Picture"
+                              <AssetPicker
+                  tile
+                  label="Night picture"
                   optional
                   type={AssetType.MAP}
-                  searchPlaceholder="Search maps..."
+                  searchPlaceholder="Search maps"
                   emptyMessage="No map assets found. Upload a map image to get started."
                   selectedAssetId={nightAssetId}
                   onSelect={(asset) => setNightAssetId(asset?.id ?? null)}
                   campaignOption={campaignId}
                 />
-                <p className="mt-1 text-xs text-ink-muted">Shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</p>
-              </div>
-              </>)}
+                </div>
+                <Hint>The night picture is shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</Hint>
+              </Block>
+              )}
 
               {/* Map Name */}
               <Block>
-                <FieldLabel htmlFor="map-name">Map Name <span className="text-danger-ink">*</span></FieldLabel>
+                <FieldLabel htmlFor="map-name">Name</FieldLabel>
                 <input
                   id="map-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Tavern Interior, World Map..."
-                  className="input-field"
+                  placeholder="e.g. Tavern interior"
+                  className={cn('input-field', FIELD)}
                   maxLength={100}
                 />
               </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
+              <div className="relative grid grid-cols-1 items-start gap-6 sm:grid-cols-2 sm:gap-x-12 sm:before:absolute sm:before:inset-y-0 sm:before:left-1/2 sm:before:w-px sm:before:bg-hairline">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
 
                   {/* Map Dimensions */}
                   <div>
-                    <BlockHeader tone="sub" className="mb-(--sub-gap)">Map Dimensions</BlockHeader>
-                    <div className="space-y-6">
+                    <BlockHeader tone="sub" className="[--sub-above:1.5rem]">Size</BlockHeader>
+                    {/* Two to a row: three side by side wrapped "Width (squares)". */}
+                    <div className="field-row grid grid-cols-2 items-end gap-x-2 gap-y-6 [&>:last-child]:col-span-2 [&>:last-child_input]:mx-auto [&>:last-child_input]:w-24">
                       <MapDimensionField
-                        label="Width (grid squares)"
+                        label="Width (squares)"
                         value={width}
                         onChange={setWidth}
                         min={MAP_LIMITS.minSide}
                         max={MAP_LIMITS.maxSide}
                       />
                       <MapDimensionField
-                        label="Height (grid squares)"
+                        label="Height (squares)"
                         value={height}
                         onChange={setHeight}
                         min={MAP_LIMITS.minSide}
@@ -447,7 +462,7 @@ export default function CreateMapModal({
                       />
                       {drawing ? (
                         <MapDimensionField
-                          label="Detail (pixels per square)"
+                          label="Grid size (px)"
                           value={detail}
                           onChange={setDetail}
                           min={MAP_LIMITS.minGridSize}
@@ -455,7 +470,7 @@ export default function CreateMapModal({
                         />
                       ) : (
                         <MapDimensionField
-                          label="Grid Size (px/square)"
+                          label="Grid size (px)"
                           value={gridSize}
                           onChange={changeGridSize}
                           min={MAP_LIMITS.minGridSize}
@@ -467,73 +482,36 @@ export default function CreateMapModal({
                     {drawing ? (
                       <>
                         {drawnSize.fits && (
-                          <p className="mt-3 text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
+                          <p className="mt-3 text-center text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
                             It is painted at {count(drawnSize.width)} × {count(drawnSize.height)} px.
                           </p>
                         )}
                         {drawnNote && (
-                          <p className={`mt-3 text-xs [text-box:trim-both_cap_alphabetic] ${drawnSize.fits ? 'text-info-ink' : 'text-danger-ink'}`}>{drawnNote}</p>
+                          <p className={`mt-3 text-center text-xs [text-box:trim-both_cap_alphabetic] ${drawnSize.fits ? 'text-info-ink' : 'text-danger-ink'}`}>{drawnNote}</p>
                         )}
                       </>
-                    ) : (
-                      <p className="mt-3 text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
-                        Canvas will be {Math.round(width * gridSize)}×{Math.round(height * gridSize)}px
-                      </p>
-                    )}
+                    ) : null}
                   </div>
 
                   {/* A drawn map's colour, which the eraser paints too. */}
                   {drawing && (
-                    <div>
-                      <span className="block text-sm font-medium text-stone-gray mb-2">Background colour</span>
-                      <div className="flex flex-wrap gap-2">
-                        {PAINT_COLOURS.map((colour) => (
-                          <button
-                            key={colour.value}
-                            type="button"
-                            aria-label={colour.name}
-                            aria-pressed={background === colour.value}
-                            title={colour.name}
-                            onClick={() => setBackground(colour.value)}
-                            className="touch-target inline-flex items-center justify-center w-7 h-7"
-                          >
-                            <span
-                              className={`block w-6 h-6 rounded-full border-2 ${background === colour.value ? 'border-brand scale-110' : 'border-stone-gray/40'}`}
-                              style={{ backgroundColor: colour.value }}
-                            />
-                          </button>
-                        ))}
-                        <label
-                          className={`touch-target inline-flex items-center justify-center w-7 h-7 rounded-full ${PAINT_COLOURS.some((c) => c.value === background) ? '' : 'ring-2 ring-brand'}`}
-                          title="Another colour"
-                        >
-                          <input
-                            type="color"
-                            aria-label="Another colour"
-                            value={background}
-                            onChange={(e) => {
-                              const colour = pickedColour(e.target.value);
-                              if (colour) setBackground(colour);
-                            }}
-                            className="w-6 h-6 cursor-pointer border-0 bg-transparent p-0"
-                          />
-                        </label>
-                      </div>
+                    <div className="flex flex-col gap-u12">
+                      <ColourGrid label="Background color" swatches={PAINT_COLOURS} value={background} onChange={setBackground} hex={false} />
                     </div>
                   )}
 
                   {/* Grid Settings */}
-                  <div className="mt-10 flex flex-col gap-6">
-                    <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Grid Settings</BlockHeader>
+                  <div className="flex flex-col gap-6">
+                    <BlockHeader tone="sub" className="[--sub-above:1.5rem] [--sub-has:1.5rem]">Grid</BlockHeader>
 
                     {/* A drawn map is painted on its own squares, so only a picture's grid has a type and offset. */}
                     {!drawing && (
-                      <div>
-                        <Button type="button" variant="secondary" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
-                          <span className="[text-box:trim-both_cap_alphabetic]">Align on map</span>
+                      <Block>
+                        <Button type="button" variant="soft" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
+                          Align on map
                         </Button>
-                        <p className="text-xs text-stone-gray mt-1">Tap two cell centres on the picture to match a grid printed on it. Needed when the squares or hexes do not fit a whole number across.</p>
-                      </div>
+                        <Hint>Tap two cell centres on the picture to match a grid printed on it. Needed when the squares or hexes do not fit a whole number across.</Hint>
+                      </Block>
                     )}
                     {!drawing && (
                       <MapGridShapeFields
@@ -556,21 +534,16 @@ export default function CreateMapModal({
 
                     {/* Grid Scale */}
                     <Block>
-                      <FieldLabel as="div">Grid Scale</FieldLabel>
+                      <FieldLabel as="div">Grid scale</FieldLabel>
                       <div className="flex gap-2 items-center">
-                        <div role="group" aria-label="Grid Scale" className={`grid flex-1 grid-cols-3 ${SEGMENT_TRACK}`}>
-                          {(['5', '10', 'custom'] as const).map((v) => (
-                            <button
-                              key={v}
-                              type="button"
-                              aria-pressed={feetPreset === v}
-                              onClick={() => setFeetPreset(v)}
-                              className={`${SEGMENT_BUTTON} ${feetPreset === v ? SEGMENT_ON : SEGMENT_OFF}`}
-                            >
-                              {v === 'custom' ? 'Custom' : `${v} ft`}
-                            </button>
-                          ))}
-                        </div>
+                        <ChoiceSegments
+                          label="Grid scale"
+                          hideLabel
+                          value={feetPreset}
+                          options={FEET_CHOICES}
+                          onChange={setFeetPreset}
+                          className={cn(SCENE_SEG, 'flex-1')}
+                        />
                         {feetPreset === 'custom' && (
                           <input
                             type="number"
@@ -578,7 +551,7 @@ export default function CreateMapModal({
                             onChange={(e) => setFeetCustom(feetPerSquareWithinLimits(e.target.value))}
                             min={MAP_LIMITS.minFeetPerSquare}
                             max={MAP_LIMITS.maxFeetPerSquare}
-                            className="input-field w-20"
+                            className={cn(NUMBER_BOX, 'w-18!')}
                             placeholder="ft"
                           />
                         )}
@@ -591,9 +564,10 @@ export default function CreateMapModal({
                     <Block>
                       {/* Two short choices in a filled segment (style B); the hint names both, the costs at the Grid Scale chosen. */}
                       <ChoiceSegments
-                        label="Diagonal Movement"
+                        label="Diagonal movement"
                         value={diagonalRule}
                         options={DIAGONAL_CHOICES}
+                        className={SCENE_SEG}
                         onChange={setDiagonalRule}
                         describedBy="diagonal-note-create"
                       />
@@ -607,7 +581,7 @@ export default function CreateMapModal({
                     <div>
                       <SettingsRow bare label="Tokens snap to grid" hint={!squareGrid
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-create">
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares. The DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-create">
                         <OnOff label="Tokens snap to grid" checked={!squareGrid || snapTokens} disabled={!squareGrid} onChange={setSnapTokens} describedBy="snap-tokens-note-create" />
                       </SettingsRow>
                     </div>
@@ -617,10 +591,10 @@ export default function CreateMapModal({
                 {/* ── Right: Grid Preview + Zoom, or the drawn map's shape and colour ── */}
                 {drawing ? (
                   <div className="space-y-3">
-                    <span className="block text-sm font-medium text-stone-gray">Preview</span>
+                    <FieldLabel as="div">Preview</FieldLabel>
                     <div
                       aria-hidden="true"
-                      className="w-full max-h-72 rounded-sm border border-moss-green/30 mx-auto"
+                      className="w-full max-h-72 rounded-sm border border-hairline mx-auto"
                       style={{ aspectRatio: `${width} / ${height}`, backgroundColor: background, maxWidth: `calc(18rem * ${width / height})` }}
                     />
                     <p className="text-xs text-stone-gray text-center leading-relaxed">
@@ -629,18 +603,7 @@ export default function CreateMapModal({
                   </div>
                 ) : (
                 <div className="space-y-3">
-                  <div className="row-sub flex items-center justify-between">
-                    <FieldLabel as="div">Grid Preview</FieldLabel>
-                    <div className="flex items-center gap-2">
-                      {isDetecting && (
-                        <span className="flex items-center gap-1 text-xs text-stone-gray">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          Analysing…
-                        </span>
-                      )}
-                      <span className="text-xs text-stone-gray tabular-nums">{previewZoom.toFixed(2)}×</span>
-                    </div>
-                  </div>
+                  <BlockHeader tone="sub" className="[--sub-above:1.5rem]">Grid preview</BlockHeader>
 
                   <MapGridPreview
                     imageUrl={previewImageUrl}
@@ -657,7 +620,7 @@ export default function CreateMapModal({
 
                   {/* Zoom control */}
                   <div className="flex items-center gap-2">
-                    <ZoomOut className="w-4 h-4 text-stone-gray shrink-0" />
+                    <ZoomOut className="w-4 h-4 text-ink-secondary shrink-0" />
                     <input
                       type="range"
                       min="0.1"
@@ -665,11 +628,17 @@ export default function CreateMapModal({
                       step="0.05"
                       value={previewZoom}
                       onChange={(e) => setPreviewZoom(parseFloat(e.target.value))}
-                      className="flex-1 pointer-coarse:h-11 accent-moss-green cursor-pointer"
+                      className="flex-1 pointer-coarse:h-11 accent-accent cursor-pointer"
                       aria-label="Preview zoom level"
                     />
-                    <ZoomIn className="w-4 h-4 text-stone-gray shrink-0" />
+                    <ZoomIn className="w-4 h-4 text-ink-secondary shrink-0" />
                   </div>
+                  {isDetecting && (
+                    <p className="flex items-center gap-1.5 text-sm text-ink-muted">
+                      <Loader2 className="size-4 animate-spin" />
+                      Analysing the picture.
+                    </p>
+                  )}
 
                   {/* Auto-detect suggestion banner: detection finds squares only */}
                   {detectedGrid && gridType === 'square' && (
@@ -677,15 +646,12 @@ export default function CreateMapModal({
                       <Sparkles className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-medium text-warning-ink">Grid detected</p>
-                        <p className="text-xs text-warning-ink mt-0.5">
-                          {detectedGrid.width}×{detectedGrid.height} squares · {detectedGrid.gridSize}px/sq
-                          {(detectedGrid.offsetX > 0 || detectedGrid.offsetY > 0) && (
-                            <> · lines start {detectedGrid.offsetX}, {detectedGrid.offsetY}px in</>
-                          )}
-                          <span className="text-warning-ink ml-1">
-                            ({Math.round(detectedGrid.confidence * 100)}% confidence)
-                          </span>
-                        </p>
+                        <PartsLine spoken className="text-xs text-warning-ink mt-0.5" parts={[
+                          `${detectedGrid.width}×${detectedGrid.height} squares`,
+                          `${detectedGrid.gridSize}px/sq`,
+                          (detectedGrid.offsetX > 0 || detectedGrid.offsetY > 0) && `lines start ${detectedGrid.offsetX}, ${detectedGrid.offsetY}px in`,
+                          `${Math.round(detectedGrid.confidence * 100)}% confidence`,
+                        ].filter(Boolean)} />
                       </div>
                       <div className="flex gap-1 shrink-0">
                         <button
@@ -708,20 +674,12 @@ export default function CreateMapModal({
                   )}
 
                   {!isDetecting && !detectedGrid && mapAssetId && gridType === 'square' && (
-                    <p className="text-xs text-stone-gray text-center leading-relaxed">
-                      No grid detected automatically.<br />Use the sliders to align manually.
-                    </p>
-                  )}
-
-                  {!mapAssetId && (
-                    <p className="text-xs text-stone-gray text-center leading-relaxed">
-                      Zoom in to verify the grid aligns.<br />with the lines on your map image.
-                    </p>
+                    <Hint>No grid was detected. Set the size by hand.</Hint>
                   )}
                 </div>
                 )}
               </div>
-            </div>
+            </ScrollBody>
 
     </Modal>
   );

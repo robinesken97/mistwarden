@@ -12,7 +12,9 @@ import logger from '../utils/logger';
 import { acceptInvitationSchema } from '../validators/invitations';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { clearGmNotes } from '../utils/gmNotes';
+import { dropItemSecretsOfOthers } from '../services/itemSecrets';
 import { dropLinksOnMove } from '../services/itemLinks';
+import { endFormsLeaving, formsLeft, type LeftForm } from '../services/transform';
 import { standingInvitation } from '../utils/invitationState';
 import { followTokensOnJoin } from './characters';
 
@@ -152,6 +154,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
     // the writes themselves: the invitation is accepted only while it is still
     // pending, and a character is brought only while it is still in no
     // campaign. Either failing undoes the rest.
+    const forms: LeftForm[] = [];
     const result = await prisma
       .$transaction(async (tx) => {
         const accepted = await tx.campaignInvitation.updateMany({
@@ -173,8 +176,10 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
         // Assign characters to campaign. Each leaves any GM's Notes
         // behind: they belong to the GM of a campaign it was in before.
         if (characterIds.length > 0) {
+          forms.push(...(await endFormsLeaving(tx, { id: { in: characterIds }, userId, campaignId: null })));
           for (const characterId of characterIds) {
             await clearGmNotes(tx, characterId);
+            await dropItemSecretsOfOthers(tx, characterId, invitation.campaignId);
             await dropLinksOnMove(tx, characterId, invitation.campaignId, { userId, isGm: false });
           }
           const assigned = await tx.character.updateMany({
@@ -215,6 +220,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
       // Don't fail the request if broadcast fails
     }
 
+    await formsLeft(forms);
     for (const characterId of characterIds) await followTokensOnJoin(invitation.campaignId, characterId);
 
     return res.json({

@@ -27,7 +27,7 @@ export interface SpellMechanicsChange {
   id: string;
   name: string;
   source: string;
-  patch: Record<string, string | number>;
+  patch: Record<string, string | number | boolean>;
   /** Set only where an existing damage is replaced (the old joined reading, see missingSpellMechanics). */
   damageBefore?: string;
 }
@@ -38,7 +38,8 @@ export async function backfillSpellMechanics(
 ): Promise<Record<string, SpellMechanicsCounts>> {
   const rows = await prisma.spellTemplate.findMany({
     select: { id: true, name: true, source: true, updatedAt: true, description: true, castingTime: true, damage: true, saveAbility: true, attackType: true, higherLevel: true, healing: true,
-      projectiles: true, projectilesPerSlot: true, delayedDamage: true, missEffect: true, hpPool: true, saveEffect: true, castingTimeKind: true },
+      projectiles: true, projectilesPerSlot: true, delayedDamage: true, missEffect: true, hpPool: true, saveEffect: true, castingTimeKind: true,
+      noCastDamage: true, damageAddsUp: true, scaledDamage: true },
     orderBy: [{ source: 'asc' }, { name: 'asc' }],
   });
   const counts: Record<string, SpellMechanicsCounts> = {};
@@ -50,9 +51,10 @@ export async function backfillSpellMechanics(
     if (after.damage ?? after.saveAbility ?? after.attackType ?? after.higherLevel ?? after.healing ?? after.hpPool) c.parsed++;
     else c.unparsed++;
     if (Object.keys(patch).length === 0) continue;
+    // Only the row as read: one edited meanwhile is left to the next run, and not counted.
+    if (!dryRun && (await prisma.spellTemplate.updateMany({ where: { id: row.id, updatedAt: row.updatedAt }, data: { ...patch, updatedAt: row.updatedAt } })).count === 0) continue;
     c.written++;
     onChange?.({ id: row.id, name: row.name, source: row.source, patch, ...(patch.damage !== undefined && row.damage !== null && { damageBefore: row.damage }) });
-    if (!dryRun) await prisma.spellTemplate.update({ where: { id: row.id }, data: { ...patch, updatedAt: row.updatedAt } });
   }
   return counts;
 }

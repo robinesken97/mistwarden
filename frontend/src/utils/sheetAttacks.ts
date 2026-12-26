@@ -11,9 +11,13 @@ import type { ItemSummary } from '@/types/items';
 import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
-import { attackDamage, collectModifiers, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack } from '@/utils/rules/effects';
+import { attackDamage, attackFits, collectModifiers, critExpression, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack, type SweepReach } from '@/utils/rules/effects';
+import { rollDiceExpression, rollDiceTerms, type SourcedModifier } from '@/utils/rules/effects/evaluate';
+import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
+import { spellSymbol, spellSymbolRule, type SpellSymbolSpec } from '@/utils/libraryRowContent';
+import type { SpellSummary } from '@/types/spells';
 
 /** An attack as the sheet lists it, stored or worked out: what the print view, the PDF and the roll picker read of both. */
 export type AttackRow = Pick<FifthEditionAttack, 'name' | 'attackBonus' | 'damageRoll' | 'damageType' | 'range' | 'properties' | 'notes' | 'additionalDamage'>;
@@ -87,28 +91,43 @@ function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectV
  * (rollKinds.ts rollParts: "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)"), then `label`
  * (a further damage line's, "Two-handed") and Critical, the typed parts the roll carries (`damageParts`), and the one-hit
  * riders the hit spends (their effects end). `added` are the dice the player put on this roll (Sneak Attack): written like
- * the riders', and not doubled by a critical hit yet (the later round).
+ * the riders', and doubled like theirs on a critical hit.
  */
 export function attackDamageRoll(
-  attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>,
+  attack: Parameters<typeof attackDamage>[0],
   options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string; added?: ReadonlyArray<DamageRollPart & { label: string }> } = {},
-): { expression: string; purpose: string; damageParts: DamageRollPart[]; spent: AttackRider[] } {
+): { expression: string; purpose: string; damageParts: DamageRollPart[]; /** Who each part's dice come from, in the parts' order: for display only. */ sources: string[]; spent: AttackRider[] } {
   const rolled = attackDamage(attack, options);
-  const added = (options.added ?? []).map((a) => ({ ...a, type: a.type ?? rolled.parts[0].type }));
+  const added = (options.added ?? []).map((a) => ({ ...a, expression: options.critical ? critExpression(a.expression) : a.expression, type: a.type ?? rolled.parts[0].type }));
   const parts = [...rolled.parts, ...added];
   const expression = [rolled.expression, ...added.map((a) => a.expression)].join('+');
   const { spent } = rolled;
   const types = [...new Set(parts.map((p) => p.type).filter((t): t is NonNullable<typeof t> => !!t))];
-  const riders = parts.slice(1).map((p) => `${p.label} +${p.expression}`);
+  // A bracket in a feature's name ("Sneak Attack (2d6)") would nest in the line's own, and the log would read no types off it.
+  const sources = parts.map((p) => p.label.replace(/\s*\([^()]*\)/g, ''));
+  const riders = parts.slice(1).map((p, i) => `${sources[i + 1]} +${p.expression}`);
   const critical = options.critical ? (options.label ? 'critical' : 'Critical') : undefined;
   const line = [...types, ...riders, options.label, critical].filter(Boolean).join(', ');
-  return { expression, purpose: damagePurpose(attack.name, line || undefined), damageParts: parts.map(({ expression, type }) => ({ expression, type })), spent };
+  return { expression, purpose: damagePurpose(attack.name, line || undefined), damageParts: parts.map(({ expression, type }) => ({ expression, type })), sources, spent };
 }
 
-/** A spell's school as the sheet's spell list names it (a spell of the player's own; a library spell's is read from the library), by name. */
-export function sheetSpellSchool(data: FifthEditionCharacterData, name: string): string | undefined {
-  const key = name.trim().toLowerCase();
-  return data.spellcasting?.spells?.find((spell) => spell.name?.trim().toLowerCase() === key)?.school || undefined;
+/** The dice effects add to an attack's d20, by its reach, as they follow it: "+1d4" (Bless), "-1d4" (Bane), "" for none. */
+export function attackRollDice(attack: Pick<AttackRow, 'range' | 'properties'>, mods: readonly SourcedModifier[], data: unknown): string {
+  return rollDiceExpression(rollDiceTerms([`attack.${attackFits(attack, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, data));
+}
+
+/**
+ * A spell's symbol by name as the Spells tab draws it (sheet/tab-spells): the sheet's row, with its library spell's school and damage where
+ * `linked` (one entry for each row) was read. None for a name that is no row of the sheet and says nothing on its own: the caller keeps its glyph.
+ */
+export function sheetSpellSymbol(data: FifthEditionCharacterData, name: string, linked?: readonly (SpellSummary | null)[]): SpellSymbolSpec | undefined {
+  const rows = data.spellcasting?.spells ?? [];
+  const key = spellKey(name);
+  const at = rows.findIndex((spell) => spell.name && spellKey(spell.name) === key);
+  const row = rows[at];
+  const link = linked?.[at];
+  if (!row && spellSymbolRule({ name }) === 'school') return undefined;
+  return spellSymbol({ ...(row ?? { name }), ...link, school: link?.school ?? row?.school });
 }
 
 /** The sheet with a worked-out attack written into its attacks as a manual row. Throws where the list is full. */
@@ -117,3 +136,7 @@ export function addManualAttack(sheet: FifthEditionCharacterData, attack: Derive
   if (attacks.length >= SHEET_LIST_MAX) throw new Error(`The attack list holds at most ${SHEET_LIST_MAX} attacks.`);
   return { ...sheet, attacks: [...attacks, manualAttackRow(attack) as FifthEditionAttack] };
 }
+
+/** What a sweep does with the action (Whirlwind Attack, Volley): one attack against each creature near, target after target. */
+export const sweepParts = (sweep: SweepReach): string[] =>
+  ['The whole action', 'One attack each', 'ofSelf' in sweep ? `Within ${sweep.ofSelf} ft of you` : `Within ${sweep.ofPoint} ft of a point`];

@@ -10,7 +10,7 @@ import type { Asset, CampaignMap, UpdateMapRequest } from '@/types';
 
 const updateMap = vi.fn();
 vi.mock('@/services/map.service', () => ({
-  default: { getMap: vi.fn(), updateMap: (...a: unknown[]) => updateMap(...a) },
+  default: { getMap: () => Promise.resolve({}), updateMap: (...a: unknown[]) => updateMap(...a) },
 }));
 vi.mock('@/services/api', () => {
   const client = { getAssetUrl: (id: string) => `/api/assets/maps/${id}`, getAssetThumbnailUrl: (id: string) => `/api/assets/maps/${id}/thumbnail` };
@@ -48,22 +48,22 @@ beforeEach(() => {
 describe('Edit Map grid', () => {
   it('applies a detected grid with its size and its offset, brought within half a square', async () => {
     render(<EditMapModal isOpen map={map} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
-    fireEvent.click(screen.getByText('Pick Map Image'));
+    fireEvent.click(screen.getByText('Pick Map image'));
     fireEvent.click(await screen.findByText('Apply'));
-    fireEvent.click(screen.getByText('Save Changes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toMatchObject({ imageUrl: 'new-picture', gridSize: 70.4, gridOffsetX: -30.4, gridOffsetY: 12 });
   });
 
   it('sends a hex grid, and has no diagonal rule or detected squares for it', async () => {
     render(<EditMapModal isOpen map={map} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
-    expect(screen.getByText('Diagonal Movement')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Pointy hex' }));
-    expect(screen.queryByText('Diagonal Movement')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Pick Map Image'));
+    expect(screen.getByText('Diagonal movement')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('radio', { name: 'Pointy hex' }));
+    expect(screen.queryByText('Diagonal movement')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('Pick Map image'));
     await waitFor(() => expect(screen.queryByText('Analysing…')).not.toBeInTheDocument());
     expect(screen.queryByText('Grid detected')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('Save Changes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toMatchObject({ gridType: 'hexPointy' });
     expect(sent()).not.toHaveProperty('gridOffsetX');
@@ -71,10 +71,10 @@ describe('Edit Map grid', () => {
 
   it('takes an offset typed over another one character by character', async () => {
     render(<EditMapModal isOpen map={{ ...map, gridOffsetX: 30 } as CampaignMap} campaignId="c" onClose={vi.fn()} onUpdated={vi.fn()} />);
-    const box = screen.getByLabelText('X') as HTMLInputElement;
+    const box = screen.getByLabelText('Grid offset X') as HTMLInputElement;
     for (const typed of ['', '-', '-1', '-12', '-12.', '-12.5']) fireEvent.change(box, { target: { value: typed } });
     expect(box.value).toBe('-12.5');
-    fireEvent.click(screen.getByText('Save Changes'));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toEqual({ gridOffsetX: -12.5 });
   });

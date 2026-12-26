@@ -4,9 +4,10 @@
 // its amount, a short hairline between two (the rows' line of parts, index.css .parts-line). "Dexterity +2 + Proficiency +3"
 // becomes "[symbol] DEX +2 | [symbol] Proficiency +3". The symbol comes from the term's `kind` (rules/fifthEdition.ts
 // BreakdownTerm): an ability is AbilityWord (short name, full name in the title), a skill, save and proficiency their sheet
-// symbols, a die, a damage type, a condition or effect the symbol the table gives it, AC, HP, speed and distance the
+// symbols, a damage type, a condition or effect the symbol the table gives it, AC, HP, speed and distance the
 // symbols the app uses for them. An item is its library kind's symbol (a weapon's bonus the weapon's), a class feature its class's
-// until it has its own, a spell its own glyph, a condition the table's or the library's. A term that has none (NO_SYMBOL) is its name alone.
+// until it has its own, a spell its own glyph, a condition the table's or the library's. Dice are written by DiceTerm, with no
+// symbol before them. A term that has none (NO_SYMBOL) is its name alone.
 // The sentence of today ("Dexterity +2 + Proficiency +3", breakdownText.ts) stays the accessible name; the parts are
 // hidden from screen readers.
 // ============================================
@@ -23,15 +24,19 @@ import twoHandedUrl from '@/assets/library-icons/weapon-two-handed.svg?url';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import { NOT_PROFICIENT, termsText } from '@/utils/breakdownText';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import Tooltip from './Tooltip';
 import { formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import { readDamageType } from '@/utils/rules/effects/res';
 import { knownStateIcon } from '@/utils/tokenStates';
 import { classPicture, optionSymbol, smiteIcon, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
+import { ITEM_KIND_SYMBOLS } from '@/utils/termElement';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
+import ActionIcon from './ActionIcon';
 import DamageTypeIcon from './DamageTypeIcon';
-import { DIE_GLYPHS, DieIcon } from './DieButton';
+import DiceTerm from './DiceTerm';
 import StateIcon from './StateIcon';
 import ItemKindIcon, { type ItemKindSymbol } from './ItemKindIcon';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
@@ -67,15 +72,22 @@ export function WeaponFact({ word }: { word: string }) {
   return Icon ? <span className="whitespace-nowrap">{typeof Icon === 'string' ? <PictureIcon src={Icon} /> : lucide(Icon)}{word}</span> : <>{word}</>;
 }
 
+/** That symbol alone, 16 px, for a menu's row. */
+export function weaponSymbol(word: string) {
+  const Icon = weaponFactIcon(word);
+  return Icon ? <span className="contents [&>*]:size-4">{typeof Icon === 'string' ? <PictureIcon src={Icon} /> : lucide(Icon)}</span> : null;
+}
+
 /** The labels that stay words: no symbol exists for them. The list the owner reads (Robin, 20.12.): a test checks that every other term resolves. */
-export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability'];
+export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability', 'Set by hand'];
 
 type PictureSpec = { picture: string };
 type LineSpec = { line: ComponentType<{ className?: string; strokeWidth?: number }> };
 /** What a term's symbol is, before it is drawn; null where it has none. */
 export type SymbolSpec =
   | { lucide: LucideIcon } | LineSpec | PictureSpec
-  | { ability: string } | { die: keyof typeof DIE_GLYPHS } | { damage: DamageType } | { state: StateIconName } | { item: ItemKindSymbol };
+  | { ability: string } | { damage: DamageType } | { state: StateIconName } | { item: ItemKindSymbol }
+  | { action: 'fly' | 'swim' | 'climb' };
 
 const PICTURE_KINDS: readonly OptionKind[] = ['species', 'background', 'feat', 'class'];
 
@@ -92,15 +104,13 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   if (!kind) return null;
   if (kind === 'ability') return key && ABILITIES.includes(key) ? { ability: key } : null;
   if (kind === 'skill') {
-    const Icon = key ? SKILL_ICONS[key] : undefined;
+    const Icon = key && Object.prototype.hasOwnProperty.call(SKILL_ICONS, key) ? SKILL_ICONS[key] : undefined;
     return Icon ? { lucide: Icon } : null;
   }
-  if (kind === 'die') {
-    const face = Number(key ?? /d(\d+)/i.exec(label)?.[1]);
-    return face in DIE_GLYPHS ? { die: face as keyof typeof DIE_GLYPHS } : null;
-  }
   if (kind === 'damage') return key && (DAMAGE_TYPES as readonly string[]).includes(key) ? { damage: key as DamageType } : null;
-  if (kind === 'item') return { item: (key as ItemKindSymbol | undefined) ?? 'wondrous' };
+  if (kind === 'item') return { item: ITEM_KIND_SYMBOLS.find((k) => k === key) ?? 'wondrous' };
+  // Another way to move has its own symbol; a burrow speed keeps the footprints.
+  if (kind === 'speed' && (key === 'fly' || key === 'swim' || key === 'climb')) return { action: key };
   const state = knownStateIcon(label);
   if (kind === 'feature') {
     if (state) return { state };
@@ -133,12 +143,15 @@ export function symbolOf(term: BreakdownTerm, dim?: boolean): ReactNode {
   if ('lucide' in spec) return lucide(spec.lucide, dim);
   if ('line' in spec) { const Icon = spec.line; return <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />; }
   if ('picture' in spec) return <PictureIcon src={spec.picture} />;
-  if ('die' in spec) return <DieIcon face={spec.die} size={14} className={SYMBOL} />;
   if ('damage' in spec) return <DamageTypeIcon type={spec.damage} size={14} className={SYMBOL} />;
+  if ('action' in spec) return <ActionIcon name={spec.action} size={14} className={SYMBOL} />;
   if ('state' in spec) return <StateIcon name={spec.state} size={14} className={SYMBOL} />;
   if ('item' in spec) return <ItemKindIcon kind={spec.item} size={14} className={SYMBOL} />;
   return null;
 }
+
+/** symbolOf's 14 px in a select: as it is in the closed box, 16 px in the menu. */
+export const selectSymbol = (node: ReactNode, closed?: boolean): ReactNode => (closed || !node ? node : <span className="contents [&>*]:size-4">{node}</span>);
 
 /** A term's symbol and name, no amount ("[symbol] Proficiency", "[symbol] STR"). */
 export function TermName({ term }: { term: BreakdownTerm }) {
@@ -147,8 +160,9 @@ export function TermName({ term }: { term: BreakdownTerm }) {
     const rest = term.label.toLowerCase().startsWith(term.key) ? term.label.slice(term.key.length) : '';
     return <span data-term="ability" className="whitespace-nowrap"><AbilityWord ability={term.key as Ability} inherit />{rest}</span>;
   }
-  // A die's dice are a figure like an amount: bold, in ink.
-  return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.kind === 'die' && /^\d*d\d+$/i.test(term.label) ? 'font-semibold text-ink lining-nums tabular-nums' : term.label === NOT_PROFICIENT ? 'text-ink-muted' : 'text-ink-secondary')}>{symbolOf(term, term.label === NOT_PROFICIENT)}{term.label}</span>;
+  // Dice are written as dice, with no symbol before them; a die's key may be its size instead of a damage type.
+  if (term.kind === 'die') return <span data-term="die" className="whitespace-nowrap"><DiceTerm groups={[{ expression: term.label, type: readDamageType(term.key) }]} /></span>;
+  return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.label === NOT_PROFICIENT ? 'text-ink-muted' : 'text-ink-secondary')}>{symbolOf(term, term.label === NOT_PROFICIENT)}{term.label}</span>;
 }
 
 /** A term's amount as the sentence writes it: signed, a "Base" and a die without a sign. */
@@ -157,19 +171,14 @@ export function TermAmount({ term }: { term: BreakdownTerm }) {
   return <span data-term-amount="" className="font-semibold text-ink lining-nums tabular-nums">{term.base || term.label === 'Base' ? term.amount : formatModifier(term.amount)}</span>;
 }
 
-/** One term as an inline part: its symbol and name, a thin space, its amount. */
-export function TermPart({ term }: { term: BreakdownTerm }) {
+/** One term as an inline part: its symbol and name, a thin space, its amount, or the dice it adds to a roll ("Bless +1d4"). */
+export function TermPart({ term }: { term: RollTerm }) {
+  if (term.dice) return <span className="whitespace-nowrap"><TermName term={term} />{' '}<DiceTerm groups={[{ expression: term.dice.startsWith('-') ? term.dice.replace('-', '\u2212') : `+${term.dice}` }]} tap={false} /></span>;
   return <span className="whitespace-nowrap"><TermName term={term} />{term.kind === 'die' || term.label === NOT_PROFICIENT ? null : ' '}<TermAmount term={term} /></span>;
 }
 
-/**
- * The terms as a line of parts, a short hairline between two; whole parts wrap on a narrow line. `before` is a first part of the
- * caller's (the value the terms add up to), `after` more parts at the end (dice an effect adds, which are no number). The sentence
- * of the terms stays the accessible name. `center`: the line stands centred under a figure (a tile); no part then starts a line with
- * a hairline, so the parts that open a line are marked (`data-line-start`) as the line wraps and index.css hides their hairline. `tips`: a tooltip
- * for the part of that label (where a part's source is said, not shown).
- */
-export default function TermParts({ terms, before, after, className, center, tips }: { terms: readonly BreakdownTerm[]; before?: ReactNode; after?: readonly ReactNode[]; className?: string; center?: boolean; tips?: Readonly<Record<string, string>> }) {
+/** Marks the parts that open a line of a centred row of parts (`data-line-start`, index.css hides their hairline). */
+function useLineStarts(center: boolean | undefined) {
   const line = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = line.current;
@@ -187,6 +196,18 @@ export default function TermParts({ terms, before, after, className, center, tip
     watch.observe(el);
     return () => watch.disconnect();
   });
+  return line;
+}
+
+/**
+ * The terms as a line of parts, a short hairline between two; whole parts wrap on a narrow line. `before` is a first part of the
+ * caller's (the value the terms add up to), `after` more parts at the end (dice an effect adds, which are no number). The sentence
+ * of the terms stays the accessible name. `center`: the line stands centred under a figure (a tile); no part then starts a line with
+ * a hairline, so the parts that open a line are marked (`data-line-start`) as the line wraps and index.css hides their hairline. `tips`: a tooltip
+ * for the part of that label (where a part's source is said, not shown).
+ */
+export default function TermParts({ terms, before, after, className, center, tips }: { terms: readonly BreakdownTerm[]; before?: ReactNode; after?: readonly ReactNode[]; className?: string; center?: boolean; tips?: Readonly<Record<string, string>> }) {
+  const line = useLineStarts(center);
   return (
     <p className={cn('parts-line parts-ink text-sm', center && 'parts-center', className)}>
       <span className="sr-only">{termsText(terms)}</span>
@@ -201,10 +222,13 @@ export default function TermParts({ terms, before, after, className, center, tip
 }
 
 /** Parts of the caller's own as one line, a short hairline between two (a note: "[symbol] Reliable Talent | [d20] at least 10"). */
-export function PartsLine({ parts, className, spoken }: { parts: readonly ReactNode[]; className?: string; /** The parts are the only words there are: screen readers read them. */ spoken?: boolean }) {
+export function PartsLine({ parts, className, spoken, center }: { parts: readonly ReactNode[]; className?: string; /** The parts are the only words there are: screen readers read them. */ spoken?: boolean; center?: boolean }) {
+  const line = useLineStarts(center);
+  // Centred it stands in a menu row's button, where no <p> may.
+  const Box = center ? 'span' : 'p';
   return (
-    <p className={cn('parts-line text-sm', className)}>
-      <span className="library-row-parts" aria-hidden={spoken ? undefined : true}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
-    </p>
+    <Box className={cn('parts-line block text-sm', center && 'parts-center', className)}>
+      <span ref={line} className="library-row-parts" aria-hidden={spoken ? undefined : true}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
+    </Box>
   );
 }

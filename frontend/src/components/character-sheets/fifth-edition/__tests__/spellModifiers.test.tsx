@@ -4,18 +4,19 @@
  * rolls the bonus and names it in the log line, and so does the damage a higher slot rolls on the cast.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from './spellsSheet';
 import type { SheetLive } from '../sheetLive';
 
 /** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
-const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
 
-const FIREBALL = { id: 'f', name: 'Fireball', level: 3, school: 'Evocation', classes: ['Sorcerer', 'Wizard'], damage: '8d6 fire', higherLevel: '1d6', saveAbility: 'dexterity' };
+const FIREBALL = { id: 'f', source: 'srd', name: 'Fireball', level: 3, school: 'Evocation', classes: ['Sorcerer', 'Wizard'], damage: '8d6 fire', higherLevel: '1d6', saveAbility: 'dexterity' };
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
-vi.mock('../components/LibraryLink', () => ({
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('../components/LibraryLink', async (original) => ({
+  ...await original<object>(),
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
   useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => FIREBALL) }),
@@ -34,10 +35,11 @@ function show(features: string[], extra: { live?: SheetLive } = {}) {
   const onRollDamage = vi.fn();
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <SpellcastingBlock spellcasting={data.spellcasting as never} character={data} campaignId="c" onRollDamage={onRollDamage} {...extra} />
+      <SpellsSheet spellcasting={data.spellcasting as never} character={data} campaignId="c" onRollDamage={onRollDamage} {...extra} />
     </QueryClientProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Details of Fireball' }));
+  openSpells();
+  fireEvent.click(screen.getByRole('button', { name: 'Fireball' }));
   return onRollDamage;
 }
 
@@ -57,9 +59,9 @@ describe('a spell chip with Empowered Evocation', () => {
     const live = { cast, slotsOnCast: 'manual', concentrationMode: 'manual' } as unknown as SheetLive;
     show(['Empowered Evocation'], { live });
     fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    fireEvent.click(screen.getByRole('radio', { name: '4th' }));
-    expect(screen.getByRole('button', { name: 'Roll damage 9d6+5 fire for Fireball' })).toBeInTheDocument();
-    fireEvent.click(footCast());
+    const fourth = document.querySelector('[data-cast-row="4"]') as HTMLElement;
+    expect(fourth).toHaveTextContent('9d6 + 5');
+    fireEvent.click(fourth);
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({ damage: { expression: '9d6+5', purpose: 'Fireball Damage (4th level, Empowered Evocation +5)', damageParts: [{ expression: '9d6+5', type: 'fire' }] } }));
   });
 });

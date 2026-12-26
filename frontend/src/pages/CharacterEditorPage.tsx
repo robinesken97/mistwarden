@@ -5,10 +5,11 @@
 // ============================================
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { canEditCharacterIn, characterEditRefusal } from '@/services/permissions';
 import { useParams, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, AlertCircle, Loader2, Lock, Download, FileText } from 'lucide-react';
+import { ArrowLeft, AlertCircle, Loader2, Lock, Download, FileText, AlertTriangle } from 'lucide-react';
 import NewCharacterTemplateModal from '@/components/character/NewCharacterTemplateModal';
 import CharacterSheetSkeleton from '@/components/skeletons/CharacterSheetSkeleton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -326,7 +327,7 @@ export default function CharacterEditorPage() {
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20 p-4">
         <div className="glass-panel p-8 max-w-md w-full text-center">
           <AlertCircle className="w-12 h-12 text-danger-ink mx-auto mb-4" />
-          <h2 className="text-2xl font-bold text-brand-ink mb-2">
+          <h2 className={`${CARD_TITLE_CLASS} mb-2`}>
             Failed to Load Character
           </h2>
           <p className="text-stone-gray mb-6">{error || 'Character not found'}</p>
@@ -344,7 +345,7 @@ export default function CharacterEditorPage() {
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20 p-4">
         <div className="glass-panel p-8 max-w-md w-full text-center">
           <Lock className="w-12 h-12 text-accent-ink mx-auto mb-4" />
-          <h2 className="text-2xl font-bold text-brand-ink mb-2">
+          <h2 className={`${CARD_TITLE_CLASS} mb-2`}>
             Permission Denied
           </h2>
           <p className="text-stone-gray mb-6">{permissionError}</p>
@@ -361,7 +362,8 @@ export default function CharacterEditorPage() {
     <>
     <ConfirmDialog
       isOpen={confirmLeave}
-      title="Unsaved Changes"
+      title="Unsaved changes"
+      icon={AlertTriangle}
       message="You have unsaved changes. Are you sure you want to leave? Your changes will be lost."
       confirmLabel="Leave"
       cancelLabel="Stay"
@@ -381,7 +383,7 @@ export default function CharacterEditorPage() {
                 <span className="max-sm:sr-only">Characters</span>
               </Button>
             <div>
-              <h1 className="text-2xl font-bold text-brand-ink">
+              <h1 className={CARD_TITLE_CLASS}>
                 Editing: {character.name}
               </h1>
               {campaign && (
@@ -401,7 +403,7 @@ export default function CharacterEditorPage() {
             {saving && (
               <span className="text-sm text-brand-ink flex items-center gap-2">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Saving...
+                Saving
               </span>
             )}
             {lastSaved && !hasUnsavedChanges && (

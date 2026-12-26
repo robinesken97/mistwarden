@@ -75,6 +75,7 @@ describe('a spectator never controls a token', () => {
     const base = { imageUrl: '', size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {} };
     const map = await prisma.map.create({
       data: {
+        fogEnabled: false,
         campaignId,
         name: 'Spectator Map',
         imageUrl: '/api/assets/maps/placeholder',

@@ -1,5 +1,6 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
- * The colour a map drawn in CozyVTT was made in.
+ * The colour a map drawn in the app was made in.
  *
  * It is optional, so a map from before the column, and one made from a
  * picture, has none. The migration that makes it only adds: an instance

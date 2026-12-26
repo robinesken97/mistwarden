@@ -12,6 +12,7 @@
  * feature on a sheet.
  */
 
+import { INSTRUMENTS } from '../spellComponents';
 import type { FeatureMapping, ProfGrant } from './srdFeatures';
 
 const give = (what: ProfGrant['what'], ...names: string[]): ProfGrant => ({ what, give: names });
@@ -22,7 +23,8 @@ export const SRD_GRANT_FEATURES: Record<string, FeatureMapping> = {
   // Expertise (Bard, 3rd and 10th level; Rogue, 1st and 6th): two skill proficiencies doubled. A Rogue's thieves' tools stay a hand entry.
   'class:bard:expertise': { grants: [expertise] },
   'class:barbarian:multiclass proficiencies': multiclass(give('armor', 'Shields'), give('weapon', 'Simple weapons', 'Martial weapons')),
-  'class:bard:multiclass proficiencies': multiclass(give('armor', 'Light armor'), { what: 'skill', pick: { count: 1 } }, { what: 'tool', pick: { count: 1 } }),
+  // "One musical instrument of your choice."
+  'class:bard:multiclass proficiencies': multiclass(give('armor', 'Light armor'), { what: 'skill', pick: { count: 1 } }, { what: 'tool', pick: { count: 1, from: INSTRUMENTS.map((name) => name[0].toUpperCase() + name.slice(1)) } }),
   'class:cleric:multiclass proficiencies': multiclass(give('armor', 'Light armor', 'Medium armor', 'Shields')),
   'class:druid:multiclass proficiencies': multiclass(give('armor', 'Light armor', 'Medium armor', 'Shields')),
   'class:fighter:multiclass proficiencies': multiclass(give('armor', 'Light armor', 'Medium armor', 'Shields'), give('weapon', 'Simple weapons', 'Martial weapons')),

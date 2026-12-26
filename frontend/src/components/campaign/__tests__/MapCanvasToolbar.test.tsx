@@ -57,6 +57,8 @@ const h = vi.hoisted(() => {
   };
 });
 
+// No QueryClientProvider here: no area in this file follows a character, so the card reads no library rows.
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedSpells: () => ({ linked: [], loading: false }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -108,12 +110,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -177,8 +178,8 @@ const classesOf = (el: Element) => el.className.split(/\s+/);
 
 /** The buttons of the menu open now. */
 const menuButtons = () => {
-  const first = screen.getByText(/^(Edit Token|Open Door)$/);
-  return Array.from(first.parentElement!.querySelectorAll('button'));
+  const first = screen.getByText(/^(Edit|Open Door)$/);
+  return Array.from(first.closest('.fixed')!.querySelectorAll('button'));
 };
 
 beforeAll(() => {
@@ -392,7 +393,7 @@ describe('the menus on a touch screen', () => {
     act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 19)]); });
 
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText('Move to Map…'));
+    fireEvent.click(screen.getByText('Move to Map'));
 
     const items = menuButtons();
     expect(items.map((b) => b.textContent)).toContain('Map B');
@@ -412,28 +413,61 @@ describe('the menus on a touch screen', () => {
     const capped = ['pointer-coarse:max-h-[calc(100dvh-1rem)]', 'pointer-coarse:overflow-y-auto', 'pointer-coarse:overscroll-contain'];
 
     fireEvent.contextMenu(surface(), square(0, 19));
-    expect(classesOf(screen.getByText('Edit Token').parentElement!)).toEqual(expect.arrayContaining(capped));
+    expect(classesOf(screen.getByText('Edit').closest('.fixed')!)).toEqual(expect.arrayContaining(capped));
 
     fireEvent.click(document.body);
     fireEvent.contextMenu(surface(), px(150, 104));
-    expect(classesOf(screen.getByText('Open Door').parentElement!)).toEqual(expect.arrayContaining(capped));
+    expect(classesOf(screen.getByText('Open Door').closest('.fixed')!)).toEqual(expect.arrayContaining(capped));
   });
 
-  // Opening Move to Map… made the menu taller where it already stood, so its
+  // Opening Move to Map made the menu taller where it already stood, so its
   // foot could pass the bottom of the screen.
-  it('places the token menu again when Move to Map… opens, so it stays on the screen', () => {
+  it('places the token menu again when Move to Map opens, so it stays on the screen', () => {
     render(<MapCanvas />);
     act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 9)]); });
 
     // Opened at y 525 on a window 768 tall, where it fits below the point.
     fireEvent.contextMenu(surface(), square(0, 9));
-    const menu = screen.getByText('Edit Token').parentElement!;
+    const menu = screen.getByText('Edit').closest<HTMLElement>('.fixed')!;
     expect(menu.style.top).toBe('525px');
 
     // With the maps listed it is 400 tall, so it opens upward from the point.
     menu.getBoundingClientRect = () => ({ left: 25, top: 525, width: 200, height: 400, right: 225, bottom: 925, x: 25, y: 525, toJSON: () => ({}) }) as DOMRect;
-    fireEvent.click(screen.getByText('Move to Map…'));
+    fireEvent.click(screen.getByText('Move to Map'));
     expect(menu.style.top).toBe('125px');
+  });
+
+  // A window lower than the menu, with a mouse: its last items could not be reached.
+  it('lets the token menu scroll in a window too low for it, submenus opening inside it', () => {
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 9)]); });
+    const tall = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => box(0, 0, 200, window.innerHeight + 100));
+    try {
+      fireEvent.contextMenu(surface(), square(0, 9));
+      const menu = screen.getByText('Edit').closest<HTMLElement>('.fixed')!;
+      expect(classesOf(menu)).toEqual(expect.arrayContaining(['max-h-[calc(100dvh-1rem)]', 'overflow-y-auto']));
+      expect(menu.style.top).toBe('8px');
+      fireEvent.click(screen.getByText('Move to Map'));
+      // In place under its row: a box beside it would be cut off by the scrolling menu.
+      expect(screen.getByRole('group', { name: 'Move to Map' }).className).not.toContain('absolute');
+    } finally {
+      tall.mockRestore();
+    }
+  });
+
+  it('measures anew when another token\'s menu takes the place of one that scrolled', () => {
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 0, 9), token('tok-wolf', 'Wolf', 3, 9)]); });
+    const tall = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => box(0, 0, 200, window.innerHeight + 100));
+    try {
+      fireEvent.contextMenu(surface(), square(0, 9));
+    } finally {
+      tall.mockRestore();
+    }
+    const menu = () => screen.getByText('Edit').closest<HTMLElement>('.fixed')!;
+    expect(classesOf(menu())).toContain('overflow-y-auto');
+    fireEvent.contextMenu(surface(), square(3, 9));
+    expect(classesOf(menu())).not.toContain('overflow-y-auto');
   });
 
   it("makes the door menu's items tall enough for a finger", () => {
@@ -487,17 +521,18 @@ describe('the rail', () => {
     expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', '---', 'Active effects', 'DM tools']);
   });
 
-  // One column of a mouse's 13 cells is 586 pixels; with 16 to spare it no longer fits a map 594 tall.
-  it('goes to two columns on a short map: the tools inside, the view and the DM’s layers outside', () => {
+  // The floating card's cells are 44 px for a mouse too: one column of 13 is 638 pixels, and
+  // with 16 to spare it no longer fits a map 646 tall.
+  it('goes to two columns on a short map, read down the left one and on down the right', () => {
     render(<MapCanvas />);
-    mapIsTall(594);
+    mapIsTall(646);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
-    const [inner, outer] = Array.from(rail().children) as HTMLElement[];
-    expect(railNames(inner)).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer']);
-    expect(railNames(outer)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Active effects', 'DM tools']);
+    const [left, right] = Array.from(rail().children) as HTMLElement[];
+    expect(railNames(left)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area']);
+    expect(railNames(right)).toEqual(['Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
 
-    mapIsTall(604);
+    mapIsTall(656);
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
   });
 

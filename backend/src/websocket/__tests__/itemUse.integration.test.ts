@@ -3,7 +3,8 @@
  * The item-use events (websocket/handlers/itemUse.ts, services/itemUse.ts):
  * ammunition spent on an attack and half of it recovered after the battle,
  * a spell cast from a wand or staff with its charges spent, a Spell Scroll
- * read, its check rolled on the server above the reader's slots. The
+ * read, its check rolled on the server above the reader's slots, a healer's
+ * kit and antitoxin used. The
  * campaign's `automation.ammoCharges` and who may.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -13,7 +14,10 @@ import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { saveRoller, saveTags } from '../../services/effectClock';
+import { RateLimiter } from '../shared';
 import { toJson } from '../../utils/prisma-json';
+import { clearState, setState } from '../initiativeState';
 
 jest.setTimeout(15000);
 
@@ -76,6 +80,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // The cases together use items faster than the 50 a second one user may, and no limit is what this file is about.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   await automation({});
   await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...SHEET, inventory: INVENTORY }) } });
 });
@@ -169,6 +175,15 @@ describe('the Spell Scroll', () => {
     expect(await call(gm, 'item.scroll.read', { characterId: charId, itemIndex: index, onClassList: true })).toMatchObject({ ok: true, outcome: 'cast', usedUp: true });
   });
 
+  it('is on the reader\'s list where a feature of the character adds the spell to it', async () => {
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
+    const before = data as { inventory: Row[] };
+    const withFeature = { ...before, featuresAndTraits: [{ name: 'Test Lore', listSpells: ['Cure Wounds'], origin: { kind: 'feat', owner: 'Test Lore' } }], inventory: [...before.inventory, { name: 'Spell Scroll (Cure Wounds)', quantity: 1 }] };
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(withFeature) } });
+    expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: before.inventory.length })).toMatchObject({ ok: true, outcome: 'cast', spell: 'Cure Wounds' });
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson(before) } });
+  });
+
   it('rolls the check above the reader\'s slots, and is used up cast or failed', async () => {
     const index = await at('Spell Scroll (Cone of Cold)');
     const before = await prisma.diceRoll.count({ where: { campaignId } });
@@ -180,7 +195,355 @@ describe('the Spell Scroll', () => {
     expect(await at('Spell Scroll (Cone of Cold)')).toBe(-1);
   });
 
+  it('files the check as the page files its rolls: the name sent, secret where asked', async () => {
+    const index = await at('Spell Scroll (Cone of Cold)');
+    const answer = await call(player, 'item.scroll.read', { characterId: charId, itemIndex: index, roll: { characterName: 'Mira', secret: true } });
+    expect(answer).toMatchObject({ ok: true, usedUp: true });
+    const stored = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
+    expect(stored).toMatchObject({ characterName: 'Mira', secret: true });
+    expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: 0, roll: { expression: '20' } })).toMatchObject({ ok: false });
+  });
+
+  describe('with the check rolled with real dice', () => {
+    const table = (dice: 'table' | 'app') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice } } });
+    const cone = async (typed: unknown, by = player) => call(by, 'item.scroll.read', { characterId: charId, itemIndex: await at('Spell Scroll (Cone of Cold)'), typed });
+    afterAll(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }); });
+
+    it.each([[15, 'cast', 'app'], [14, 'failed', 'table'], [-3, 'failed', 'table']] as const)('a total of %s is %s, as a roll of it is, and the log says that it was typed (dice in the %s)', async (total, outcome, where) => {
+      await table(where);
+      expect(await cone({ total })).toMatchObject({ ok: true, outcome, usedUp: true, check: { total, dc: 15 } });
+      const stored = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
+      expect(stored).toMatchObject({ result: total, kind: 'check', purpose: 'Spell Scroll (Cone of Cold): spellcasting ability check (typed)' });
+      expect(await at('Spell Scroll (Cone of Cold)')).toBe(-1);
+    });
+
+    it('is refused out of range and to a spectator, and the scroll stays', async () => {
+      await table('app');
+      const rolls = await prisma.diceRoll.count({ where: { campaignId } });
+      for (const typed of [{ total: 100 }, { total: -21 }, { total: 12.5 }, { total: '15' }, { total: 15, natural: 7 }, {}]) expect(await cone(typed)).toMatchObject({ ok: false });
+      expect((await cone({ total: 15 }, spectator)).ok).toBe(false);
+      // Real dice with no total yet: the server says which check is needed, rolls nothing and keeps the scroll.
+      expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: await at('Spell Scroll (Cone of Cold)'), byHand: true })).toMatchObject({ ok: true, outcome: 'check', dc: 15, usedUp: false });
+      expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
+      expect(await at('Spell Scroll (Cone of Cold)')).not.toBe(-1);
+    });
+  });
+
+  it('is only looked at with `look`: how it would be read, nothing rolled and nothing used up', async () => {
+    const before = await prisma.diceRoll.count({ where: { campaignId } });
+    const look = async (name: string) => call(player, 'item.scroll.read', { characterId: charId, itemIndex: await at(name), look: true });
+    expect(await look('Spell Scroll (Fireball)')).toMatchObject({ ok: true, outcome: 'cast', level: 3, usedUp: false });
+    expect(await look('Spell Scroll (Cone of Cold)')).toMatchObject({ ok: true, outcome: 'check', dc: 15, usedUp: false });
+    expect(await at('Spell Scroll (Fireball)')).toBeGreaterThan(-1);
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(before);
+  });
+
   it('refuses a row that is no Spell Scroll', async () => {
     expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: 0 })).toEqual({ ok: false, error: 'Longbow is no Spell Scroll' });
+  });
+});
+
+describe('adventuring gear used (item.use)', () => {
+  const KIT: Row = { name: "Healer's Kit", quantity: 1 };
+  const VIAL: Row = { name: 'Antitoxin (vial)', quantity: 2 };
+  const dying = { ...SHEET, characterName: 'Oswin', hp: { current: 0, maximum: 12, temporary: 0 }, deathSaves: { successes: 1, failures: 2 } };
+  const CANNOT = { ok: false, error: "The healer's kit cannot help that creature" };
+  let mapId: string;
+  let friendId: string;
+  const token = (id: string, more: Record<string, unknown> = {}) => ({
+    id, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token',
+    conditions: [], showHpBar: false, type: 'npc', controlledBy: null, hp: null, ...more,
+  });
+  const saves = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { deathSaves?: unknown }).deathSaves;
+  const write = (id: string, data: unknown) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  const own = (inv: Row[], more: Record<string, unknown> = {}) => write(charId, { ...SHEET, ...more, inventory: inv });
+  const use = (socket: ClientSocket, more: Record<string, unknown> = {}) => call(socket, 'item.use', { characterId: charId, itemIndex: 0, ...more });
+  const effects = () => prisma.activeEffect.findMany({ where: { campaignId } });
+
+  beforeAll(async () => {
+    friendId = (await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Oswin', gameSystem: 'FIFTH_EDITION', data: toJson(dying) } })).id;
+    mapId = (await prisma.map.create({
+      data: {
+        campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
+        tokens: toJson([
+          token('mirela', { characterId: charId, controlledBy: playerId, type: 'player' }), token('oswin', { characterId: friendId }),
+          token('goblin', { hp: { current: 0, max: 7, temp: 0 }, statBlock: { creatureType: 'Small humanoid (goblinoid)' } }),
+          token('wolf', { hp: { current: 11, max: 11, temp: 0 }, statBlock: { creatureType: 'Medium beast' } }),
+          token('skeleton', { hp: { current: 13, max: 13, temp: 0 }, controlledBy: playerId, statBlock: { creatureType: 'Medium undead' } }),
+          token('unseen', { characterId: friendId, visible: false }),
+        ]),
+      },
+    })).id;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  });
+  beforeEach(async () => {
+    await write(friendId, dying);
+    await own([KIT, VIAL]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+    await prisma.map.deleteMany({ where: { campaignId } });
+  });
+
+  it("stabilizes a dying creature the player is sent, for one use of a kit stored without charges", async () => {
+    expect(await use(player, { itemName: "Healer's Kit", targetTokenId: 'oswin' })).toEqual({ ok: true, item: 'healersKit', done: true, spent: true, left: 9 });
+    expect(await saves(friendId)).toEqual({ successes: 3, failures: 0 });
+    expect((await inventory())[0]).toEqual({ ...KIT, charges: { max: 10, used: 1, recharge: 'none' } });
+  });
+
+  it('takes one use of two requests at once', async () => {
+    const answers = await Promise.all([use(player, { targetTokenId: 'oswin' }), use(player, { targetTokenId: 'oswin' })]);
+    expect(answers.filter((a) => a.ok)).toHaveLength(1);
+    expect((await inventory())[0].charges).toMatchObject({ used: 1 });
+  });
+
+  it('answers the same request again as the first time, and takes no second use; a refused one is asked anew', async () => {
+    const requestId = randomUUID();
+    const answers = await Promise.all([1, 2].map(() => use(player, { targetTokenId: 'oswin', requestId })));
+    answers.push(await use(player, { targetTokenId: 'oswin', requestId }));
+    const first = { ok: true, item: 'healersKit', done: true, spent: true, left: 9 };
+    // Only the one that was acted on says nothing of it: the others were answered from memory.
+    expect(answers).toEqual([first, { ...first, repeated: true }, { ...first, repeated: true }]);
+    expect((await inventory())[0].charges).toMatchObject({ used: 1 });
+    // The id is the sender's own: the DM's of the same text is another request.
+    expect(await use(gm, { targetTokenId: 'oswin', requestId })).toMatchObject({ ok: true, done: false });
+    const again = randomUUID();
+    expect(await use(player, { targetTokenId: 'wolf', requestId: again })).toEqual(CANNOT);
+    await write(friendId, dying);
+    expect(await use(player, { targetTokenId: 'oswin', requestId: again })).toMatchObject({ ok: true, spent: true, left: 8 });
+  });
+
+  it('is used on any token the player is sent, an obscured one too, and on no other', async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<{ id: string }>).map((t) => (t.id === 'oswin' ? { ...t, obscured: true } : t))) } });
+      expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+      const hidden = await use(player, { targetTokenId: 'unseen' });
+      expect(hidden).toEqual({ ok: false, error: 'You cannot see that token' });
+      expect(await use(player, { targetTokenId: 'nobody' })).toEqual(hidden);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(map.tokens) } });
+    }
+  });
+
+  it('is used on no creature under the manual fog, answered as one that is not there; on the player\'s own there, and by the DM on any', async () => {
+    const covered = { fogEnabled: true, fogData: toJson({ fogCols: 10, fogRows: 10, cellPx: 50, revealed: new Array(100).fill(false) }) };
+    try {
+      await prisma.map.update({ where: { id: mapId }, data: covered });
+      expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: false, error: 'You cannot see that token' });
+      expect(await use(player, { targetTokenId: 'nobody' })).toEqual({ ok: false, error: 'You cannot see that token' });
+      expect(await use(player, { itemIndex: 1 })).toMatchObject({ ok: true, item: 'antitoxin', done: true });
+      expect(await use(gm, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  });
+
+  it('is used by a character that can act: another one stabilizes the dying, not it itself', async () => {
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [{ hp: dying.hp, deathSaves: dying.deathSaves }, 'At 0 hit points: no actions'],
+      [{ hp: dying.hp, deathSaves: { successes: 0, failures: 3 } }, 'At 0 hit points: no actions'],
+      [{ exhaustionLevel: 6 }, 'Dead: no actions'],
+      [{ conditions: ['Stunned'] }, 'Stunned: no actions'],
+    ];
+    for (const [state, error] of cases) {
+      await own([KIT, VIAL], state);
+      for (const more of [{}, { targetTokenId: 'oswin' }, { itemIndex: 1 }]) expect(await use(player, more)).toEqual({ ok: false, error });
+      expect(await inventory()).toEqual([KIT, VIAL]);
+    }
+    expect(await saves(friendId)).toEqual(dying.deathSaves);
+    expect(await effects()).toEqual([]);
+    // Up again, the same character helps the other one.
+    await own([KIT]);
+    expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+  });
+
+  it('reads the conditions of its token too, and does not name one only the DM knows of', async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    const mirela = (more: object) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<{ id: string }>).map((t) => (t.id === 'mirela' ? { ...t, ...more } : t))) } });
+    try {
+      await mirela({ conditions: ['paralyzed'] });
+      expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: false, error: 'Paralyzed: no actions' });
+      await mirela({ conditions: ['paralyzed'], hiddenConditions: ['paralyzed'] });
+      expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: false, error: 'It cannot act now' });
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(map.tokens) } });
+    }
+  });
+
+  it('reads the hit points of the form it is in', async () => {
+    await own([KIT], { hp: { ...dying.hp, form: { current: 5, maximum: 11 } } });
+    expect(await use(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true });
+  });
+
+  it('is not used by a surprised character before its first turn ends', async () => {
+    const entry = { tokenId: 'mirela', mapId, name: 'Mirela', imageUrl: '', initiative: 10, hp: null, type: 'player' as const, disposition: null, characterId: charId };
+    try {
+      setState(campaignId, { active: true, round: 1, currentTokenId: 'mirela', combatants: [{ ...entry, surprised: true }] });
+      expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: false, error: 'Surprised: no move and no action on its first turn' });
+      expect(await use(gm, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: true, warning: 'Surprised: no move and no action on its first turn' });
+    } finally {
+      clearState(campaignId);
+    }
+  });
+
+  it("lets the DM go on for a character that cannot act, told so, its counters and the use written together", async () => {
+    await own([KIT], { hp: dying.hp, deathSaves: dying.deathSaves });
+    expect(await use(gm)).toEqual({ ok: true, item: 'healersKit', done: true, spent: true, left: 9, warning: 'At 0 hit points: no actions' });
+    expect(await saves(charId)).toEqual({ successes: 3, failures: 0 });
+    expect((await inventory())[0].charges).toMatchObject({ used: 1 });
+  });
+
+  it('refuses a player in the same words for the dead, the stable, the standing and one without death saves, and spends nothing', async () => {
+    for (const state of [{ deathSaves: { successes: 0, failures: 3 } }, { deathSaves: { successes: 3, failures: 0 } }, { hp: { current: 5, maximum: 12, temporary: 0 } }]) {
+      await write(friendId, { ...dying, ...state });
+      expect(await use(player, { targetTokenId: 'oswin' })).toEqual(CANNOT);
+      expect(await saves(friendId)).toEqual({ ...dying, ...state }.deathSaves);
+    }
+    for (const targetTokenId of ['goblin', 'wolf']) expect(await use(player, { targetTokenId })).toEqual(CANNOT);
+    expect((await inventory())[0]).toEqual(KIT);
+  });
+
+  it('refuses a creature the player is not sent as one that is not there', async () => {
+    const hidden = await use(player, { targetTokenId: 'unseen' });
+    expect(hidden).toEqual({ ok: false, error: 'You cannot see that token' });
+    expect(await use(player, { targetTokenId: 'nobody' })).toEqual(hidden);
+  });
+
+  it('tells the DM of a creature at 0 without death saves, and the player nothing', async () => {
+    const heard: unknown[] = [];
+    player.on('effect.hook', (p: unknown) => heard.push(p));
+    const told = new Promise<{ text: string }>((resolve) => { gm.once('effect.hook', resolve); });
+    expect(await use(player, { targetTokenId: 'goblin' })).toEqual(CANNOT);
+    expect((await told).text).toBe("Mirela uses a healer's kit on goblin, which makes no death saves. Nothing was changed or spent.");
+    await use(player, { targetTokenId: 'nobody' });
+    player.off('effect.hook');
+    expect(heard).toEqual([]);
+  });
+
+  it('tells the DM why, and refuses nothing', async () => {
+    expect(await use(gm, { targetTokenId: 'goblin' })).toEqual({ ok: true, item: 'healersKit', done: false, spent: false, left: 10, warning: 'That creature makes no death saves: nothing was changed' });
+    await write(friendId, { ...dying, deathSaves: { successes: 0, failures: 3 } });
+    expect(await use(gm, { targetTokenId: 'oswin' })).toMatchObject({ ok: true, done: false, spent: false, warning: 'That creature is dead: nothing was changed' });
+    expect((await inventory())[0]).toEqual(KIT);
+    await write(friendId, dying);
+    await own([{ ...KIT, charges: { max: 10, used: 10, recharge: 'none' } }]);
+    expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: false, error: "Healer's Kit has 0 charges left" });
+    expect(await use(gm, { targetTokenId: 'oswin' })).toEqual({ ok: true, item: 'healersKit', done: true, spent: false, left: 0, warning: "Healer's Kit has 0 charges left" });
+  });
+
+  it('spends nothing under manual, and under suggest where the player said no, but does its work', async () => {
+    await automation({ ammoCharges: 'manual' });
+    expect(await use(player, { targetTokenId: 'oswin' })).toEqual({ ok: true, item: 'healersKit', done: true, spent: false, left: 10 });
+    await automation({ ammoCharges: 'suggest' });
+    expect(await use(player, { itemIndex: 1, spend: false })).toEqual({ ok: true, item: 'antitoxin', done: true, spent: false, left: 2 });
+    expect(await effects()).toHaveLength(1);
+    expect(await inventory()).toEqual([KIT, VIAL]);
+  });
+
+  it('puts an hour of antitoxin on who drinks it, one vial for a double request', async () => {
+    const answers = await Promise.all([use(player, { itemIndex: 1 }), use(player, { itemIndex: 1 })]);
+    expect(answers.filter((a) => a.spent)).toEqual([{ ok: true, item: 'antitoxin', done: true, spent: true, left: 1 }]);
+    expect((await inventory())[1]).toEqual({ ...VIAL, quantity: 1 });
+    const rows = await effects();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      targetCharacterId: charId, remainingRounds: 600, pending: false,
+      effect: { name: 'Antitoxin', modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPoison'] }] },
+    });
+  });
+
+  describe('takes the attacks along with their rows', () => {
+    const attack = (name: string, inventoryIndex?: number) => ({ name, attackBonus: 4, damageRoll: '1d4+1', ...(inventoryIndex !== undefined && { derivedFrom: { inventoryIndex }, mode: 'manual' }) });
+    const CLUB = { name: 'Club', quantity: 1, equipped: true };
+    const DAGGER = { name: 'Dagger', quantity: 1, equipped: true };
+    const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as Record<string, unknown>;
+    const drink = () => use(player, { itemIndex: 0 });
+    const read = () => call(player, 'item.scroll.read', { characterId: charId, itemIndex: 0 });
+
+    it.each([['the last antitoxin', VIAL.name, drink], ['a scroll', 'Spell Scroll (Fireball)', read]])('with %s, and nothing else of the sheet changes', async (_what, name, useIt) => {
+      const [bite, gone] = [attack('Bite'), attack('Thrown vial', 0)];
+      await own([{ name, quantity: 2 }, CLUB, DAGGER, CLUB], { attacks: [bite, gone, attack('Club', 1), attack('Dagger', 2), attack('Club', 3)], notes: 'mine' });
+      const before = await stored();
+      expect(await useIt()).toMatchObject({ ok: true });
+      expect(await stored()).toEqual({ ...before, inventory: [{ name, quantity: 1 }, CLUB, DAGGER, CLUB] });
+
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      const answer = await useIt();
+      expect(answer).toMatchObject({ ok: true });
+      expect(answer).not.toHaveProperty('attacks');
+      expect(answer).not.toHaveProperty('sheet');
+      const { derivedFrom: _link, ...typed } = gone as typeof gone & { derivedFrom?: unknown };
+      expect(await stored()).toEqual({ ...before, inventory: [CLUB, DAGGER, CLUB], attacks: [bite, typed, attack('Club', 0), attack('Dagger', 1), attack('Club', 2)] });
+    });
+
+    it('and writes no attacks on a sheet that has none', async () => {
+      await own([{ ...VIAL, quantity: 1 }, CLUB]);
+      expect(await drink()).toMatchObject({ ok: true, spent: true, left: 0 });
+      expect(await stored()).not.toHaveProperty('attacks');
+    });
+  });
+
+  it('gives advantage on a save against poison, and on no other', async () => {
+    expect(await use(player, { itemIndex: 1 })).toMatchObject({ ok: true, done: true });
+    const row = { targetCharacterId: charId, targetTokenId: null };
+    const poison = await saveRoller(campaignId, row, 'con', [], true, saveTags({ damage: ['poison'] }));
+    const cold = await saveRoller(campaignId, row, 'con', [], true, saveTags({ damage: ['cold'] }));
+    expect(poison!.mode.mode).toBe('advantage');
+    expect(cold!.mode.mode).toBe('normal');
+  });
+
+  it("is drunk by a player's own characters only, and does nothing for an undead the DM names", async () => {
+    for (const targetTokenId of ['oswin', 'skeleton']) expect(await use(player, { itemIndex: 1, targetTokenId })).toEqual({ ok: false, error: 'Only your own character can drink it' });
+    expect(await use(gm, { itemIndex: 1, targetTokenId: 'skeleton' })).toEqual({ ok: true, item: 'antitoxin', done: false, spent: false, left: 2, warning: 'Antitoxin does nothing for an undead: nothing was changed' });
+    expect(await effects()).toEqual([]);
+    expect(await use(gm, { itemIndex: 1, targetTokenId: 'wolf' })).toMatchObject({ ok: true, done: true, spent: true, left: 1 });
+    expect(await effects()).toMatchObject([{ targetTokenId: 'wolf' }]);
+  });
+
+  it('refuses another item, a changed inventory, a spectator and a character of someone else', async () => {
+    await own([{ name: 'Rope, Hempen (50 feet)' }]);
+    expect(await use(player)).toEqual({ ok: false, error: 'Rope, Hempen (50 feet) is not used this way' });
+    expect(await use(player, { itemName: "Healer's Kit" })).toEqual({ ok: false, error: 'The inventory changed: open the sheet again' });
+    expect(await use(spectator)).toMatchObject({ ok: false });
+    expect(await use(player, { characterId: friendId })).toMatchObject({ ok: false });
+  });
+});
+
+describe('a Manual or Tome read (item.use)', () => {
+  const TOME: Row = { name: 'Tome of Understanding', quantity: 1 };
+  const stats = { wisdom: { score: 19, modifier: 4 }, constitution: { score: 14, modifier: 2 } };
+  const write = (inv: Row[], more: object = {}) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...SHEET, stats, ...more, inventory: inv }) } });
+  const read = (socket: ClientSocket, more: object = {}) => call(socket, 'item.use', { characterId: charId, itemIndex: 0, itemName: TOME.name, ...more });
+  const sheetNow = async () => (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as { stats: typeof stats; inventory: Row[]; hp: { current: number; maximum: number } };
+
+  it('raises its score by 2 on the sheet, once for two requests at a time, and is used up where the campaign spends by hand', async () => {
+    await automation({ ammoCharges: 'manual' });
+    await write([TOME, { name: 'Rope' }]);
+    const both = await Promise.all([read(player, { spend: false }), read(player)]);
+    expect(both.filter((a) => a.ok)).toEqual([{ ok: true, item: 'abilityBook', done: true, spent: true, left: 0, ability: 'wisdom', score: 21 }]);
+    const { stats: now, inventory: left } = await sheetNow();
+    expect(now).toEqual({ ...stats, wisdom: { score: 21, modifier: 5 } });
+    expect(left).toEqual([{ name: 'Rope' }]);
+  });
+
+  it('takes one of two, and the hit points of a raised Constitution', async () => {
+    await write([{ name: 'Manual of Bodily Health', quantity: 2 }]);
+    expect(await read(gm, { itemName: 'Manual of Bodily Health' })).toMatchObject({ ok: true, left: 1, score: 16 });
+    expect(await sheetNow()).toMatchObject({ inventory: [{ quantity: 1 }], hp: { current: 25, maximum: 25 } });
+  });
+
+  it('is not used up where it does nothing: at 30, none left, for another, by a spectator', async () => {
+    await write([TOME], { stats: { ...stats, wisdom: { score: 30, modifier: 10 } } });
+    expect(await read(player)).toEqual({ ok: false, error: 'The wisdom score is 30 already, the most a sheet holds' });
+    expect(await inventory()).toEqual([TOME]);
+    await write([{ ...TOME, quantity: 0 }]);
+    expect(await read(gm)).toMatchObject({ ok: false });
+    await write([TOME]);
+    expect(await read(player, { targetTokenId: 'oswin' })).toMatchObject({ ok: false });
+    expect(await read(spectator)).toMatchObject({ ok: false });
+    expect((await sheetNow()).stats).toEqual(stats);
   });
 });

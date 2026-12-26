@@ -9,22 +9,23 @@
 // countdown, a save's advantage and its parts, Edit amounts, Undo.
 // ============================================
 
+import { withSymbol } from '@/components/ui/nameSymbol';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, Dices, ShieldCheck, Sword, WandSparkles } from 'lucide-react';
+import { ChevronDown, Dices, ShieldCheck, Sparkles, Sword, WandSparkles } from 'lucide-react';
 import { EventTargets, abilityOf } from '@/components/campaign/combat/EventLog';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
-import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import { StateDisc } from '@/components/campaign/tokenCard/stateTone';
+import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
-import { Hint } from '@/components/ui/Block';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import DcPart from '@/components/ui/DcPart';
-import { DieIcon } from '@/components/ui/DieButton';
 import { What, Who } from '@/components/ui/FeedLine';
+import { Hint } from '@/components/ui/Block';
+import HandRollField from '@/components/ui/HandRollField';
 import IconButton from '@/components/ui/IconButton';
-import { Input } from '@/components/ui/Input';
 import { SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
 import PromptCard from '@/components/ui/PromptCard';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -32,22 +33,27 @@ import { TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import { TokenType, type Token } from '@/types';
 import type { AutomationMode } from '@/types/librarySources';
 import { cn } from '@/utils/cn';
-import { eventHead, notSetOn, rowCreature } from '@/utils/combatEventRows';
+import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
+import { allEvents, type CombatEventsState } from '@/stores/combatEventsStore';
+import { spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
+import { ruledD20 } from '@/components/sheet/askedRoll';
+import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { formatModifier } from '@/utils/rules/fifthEdition';
-import type { CombatConsequence, CombatEventSent, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CombatConsequence, CombatEventSent, CombatFollowUp, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { AbilityKey } from '@/utils/rules/effects/model';
+import RuleText from '@/components/ui/RuleText';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-const WAND = <WandSparkles aria-hidden="true" strokeWidth={1.6} className="ml-0.5 mr-1.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" />;
+const WAND = <WandSparkles aria-hidden="true" strokeWidth={1.6} className="ink-gap ml-0.5 mr-1.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" />;
 /** A card's place in the notices: the mock's width, in the middle over a phone's map, at the right edge from 1024 px as the notices are. */
-const PLACE = 'mx-auto w-full min-[1024px]:mr-0';
+export const PLACE = 'mx-auto w-full min-[1024px]:mr-0';
 /** "Your save" in a row's status slot: the log's outcome look in the warning ink, no pill (Robin 18.12.). */
-const STATUS_SLOT = 96;
+export const STATUS_SLOT = 96;
 
 /** "Odo", "Odo and Tamsin", "Odo, Tamsin and Imp". */
-const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+export const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 /** A creature by the name the GM knows it by. */
 const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const row = rowCreature(c); return row.realName ?? row.name; };
 
@@ -55,12 +61,12 @@ const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const ro
  * A card's lead line with the DC and ability flush right on it (Robin 18.12., 04; 19.12., B1): one cap top and one cap middle. A line too
  * short for words and pair puts the pair at the start of the next line; the pair itself never breaks.
  */
-function LeadWithDc({ dc, ability, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; children: ReactNode }) {
+export function LeadWithDc({ dc, ability, save = true, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; /** False: an ability check's DC. */ save?: boolean; children: ReactNode }) {
   const words = cn('text-ink-secondary', CAP);
-  const pair = dc !== null ? <DcPart dc={dc} ability={ability ? abilityOf(ability) : undefined} className={words} /> : ability && <AbilityWord ability={abilityOf(ability)} className={words} />;
+  const pair = dc !== null ? <DcPart save={save} dc={dc} ability={ability ? abilityOf(ability) : undefined} className={words} /> : ability && <AbilityWord ability={abilityOf(ability)} className={words} />;
   return (
     <span className="flex flex-wrap items-start justify-between gap-x-3 gap-y-3" data-dc-right="">
-      <span className={CAP}>{children}<span className="sr-only">,</span></span>
+      <span className={CAP}>{children}.</span>
       {pair}
     </span>
   );
@@ -78,15 +84,20 @@ export interface SavePromptCardProps {
   bonusOf: (ability: AbilityKey) => number | null;
   /** The campaign rolls its dice at the table: the d20 may be typed in (the server refuses one otherwise). */
   atTable: boolean;
+  /** The creature's player rolls real dice (the sheet's switch): "Roll save" asks what the die shows, in every campaign. */
+  realDice?: boolean;
+  /** Dice the server adds to this save (Bless), as terms after the bonus. */
+  diceOf?: (ability: AbilityKey) => string;
   busy?: boolean;
   onAnswer: (answer: CombatSaveAnswer) => void;
 }
 
-export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = false, onAnswer }: SavePromptCardProps) {
+export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable, realDice = false, busy = false, onAnswer }: SavePromptCardProps) {
   const { eventId, tokenId, abilities } = prompt;
   const [entered, setTyped] = useState('');
+  const asked = useAskRoll();
   // The GM may switch the dice back to the app while the card is open: what was typed no longer counts.
-  const typed = atTable ? entered : '';
+  const typed = atTable && !realDice ? entered : '';
   const [picked, setPicked] = useState<AbilityKey | null>(null);
   // A choice of ability starts on the best bonus; while one is unknown none is named and the server takes the best.
   const known = abilities?.map((a) => [a, bonusOf(a)] as const) ?? [];
@@ -97,9 +108,16 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
   const face = Number(typed);
   const valid = /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
   const withAbility = abilities && choice ? { ability: choice } : {};
-  const roll = () => onAnswer(typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility });
+  const byHand = async () => {
+    const d20 = ability ? prompt.d20?.[ability] : undefined;
+    const expression = bonus === null ? null : ruledD20(`1d20${formatModifier(bonus)}${(ability && diceOf?.(ability)) || ''}`, d20);
+    const rolled = await asked.typedRoll(expression, 'Saving throw', { icon: ShieldCheck }, undefined, ruledD20('1d20', d20));
+    if (rolled) onAnswer({ eventId, tokenId, choice: 'typed', ...rolled, ...withAbility });
+  };
+  const roll = () => (realDice ? void byHand() : onAnswer(typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility }));
   const cast = <>{WAND}<What>{prompt.spell}</What></>;
   const lead = prompt.by && prompt.spell ? <><Who>{prompt.by}</Who> casts {cast}{' at\u00a0you'}</>
+    : prompt.action ? <>{prompt.by && <><Who>{prompt.by}</Who>&apos;s </>}<What>{actionWords(prompt.action)}</What> asks for a <What>saving throw</What></>
     : prompt.by ? <><Who>{prompt.by}</Who> asks for a <What>saving throw</What></>
       : prompt.spell ? <>{cast} strikes you</> : <>You are asked for a <What>saving throw</What></>;
   return (
@@ -108,10 +126,10 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
       icon={ShieldCheck}
       leadAir
       lead={<LeadWithDc dc={prompt.dc} ability={abilities ? null : prompt.ability}>{lead}</LeadWithDc>}
-      note={event?.damage && (event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : 'A fail takes the full damage, a success half.')}
+      note={event?.damage && <RuleText text={event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : event.onSuccess?.damage === 'full' ? 'A success takes the damage, a fail drops to 0 hit points.' : 'A fail takes the full damage, a success half.'} />}
       row={(
         <StaticLibraryRow
-          symbol={<TokenSymbolAvatar token={token} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition} className="size-10" />}
+          symbol={<TokenSymbolAvatar token={token} name={prompt.name} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition} className="size-10" />}
           name={prompt.name}
           parts={[
             ...(ability ? [<><AbilityWord ability={abilityOf(ability)} />{bonus !== null && ` ${formatModifier(bonus)}`}</>] : []),
@@ -124,17 +142,16 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
       secondary={{ label: 'Let it fail', onClick: () => onAnswer({ eventId, tokenId, choice: 'fail' }), disabled: busy }}
       className={cn(PLACE, 'max-w-[28rem]')}
     >
-      {(abilities || atTable) && (
+      {asked.dialog}
+      {(abilities || (atTable && !realDice)) && (
         <>
           {abilities && (
             <ChoiceSegments label="Save with" value={choice} onChange={setPicked} disabled={busy} className={TRACK_SEG}
-              options={known.map(([a, b]) => [a, b === null ? abilityCode(abilityOf(a)) : `${abilityCode(abilityOf(a))} ${formatModifier(b)}`] as const)} />
+              options={known.map(([a, b]) => [a, withSymbol(abilityOf(a), b === null ? abilityCode(abilityOf(a)) : `${abilityCode(abilityOf(a))} ${formatModifier(b)}`, 'ability')] as const)} />
           )}
-          {atTable && (
-            <form className="flex items-center gap-3" data-by-hand onSubmit={(e) => { e.preventDefault(); if (valid && !busy) roll(); }}>
-              <div className="w-20 shrink-0"><Input aria-label="d20 rolled by hand" inputMode="numeric" autoComplete="off" placeholder="d20" maxLength={2} value={typed} onChange={(e) => setTyped(e.target.value.trim())} className="min-h-11 text-center" /></div>
-              <Hint className="min-w-0 flex-1"><span className="inline-flex items-center gap-u4"><DieIcon face={20} size={14} className="shrink-0" />{typed && !valid ? 'A d20 shows 1 to 20.' : 'Real dice? Type the d20.'}</span></Hint>
-            </form>
+          {atTable && !realDice && (
+            <HandRollField value={typed} onChange={setTyped} onEnter={() => { if (valid && !busy) roll(); }}
+              label="d20 rolled by hand" placeholder="d20" maxLength={2} hint={typed && !valid ? 'A d20 shows 1 to 20.' : 'Real dice? Type the d20.'} />
           )}
         </>
       )}
@@ -144,8 +161,11 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
 
 // ---- the GM's cards ----
 
-/** What the GM's cards call an event: its spell, else what it is. */
-export const eventTitle = (event: CombatEventSent) => event.spell?.name ?? (event.against?.kind === 'ac' ? 'Attack' : 'Saving throw');
+/** A creature action as the cards call it: without its stat block's note on recharge, uses or cost. */
+const actionWords = (name: string) => name.replace(/\s*\((?=[^)]*(?:Recharge|\/\s*Day|\bCosts?\b))[^)]*\)/gi, '').trim();
+
+/** What the GM's cards call an event: its spell or creature action, else what it is. */
+export const eventTitle = (event: CombatEventSent) => event.spell?.name ?? (event.action ? actionWords(event.action.name) : eventWord(event));
 const eventIcon = (event: CombatEventSent) => (event.spell ? WandSparkles : event.against?.kind === 'ac' ? Sword : Dices);
 
 /** Who does what, with the DC once (Robin 18.12., 05: no row repeats it). An attack's Armor Class stands in the note. */
@@ -154,7 +174,9 @@ function EventLead({ event }: { event: CombatEventSent }) {
   const who = actor && <Who>{actor.realName ?? actor.name}</Who>;
   const save = against?.kind === 'dc';
   const words = event.spell ? <>{who}{who && ' casts '}{WAND}<What>{event.spell.name}</What></>
-    : save ? <>{who}{who ? ' asks for a ' : 'A '}<What>saving throw</What>{!who && ' is asked'}</>
+    : save && event.action ? <>{who}{who && <>&apos;s </>}<What>{actionWords(event.action.name)}</What> asks for a <What>saving throw</What></>
+      : save ? <>{who}{who ? ' asks for a ' : 'A '}<What>saving throw</What>{!who && ' is asked'}</>
+      : event.kind === 'heal' ? <>{who ? <>{who} heals </> : 'Healing for '}<What>{listed(event.targets.map((t) => gmName(t.creature)))}</What></>
       : <>{who} attacks <What>{listed(event.targets.map((t) => gmName(t.creature)))}</What>{weapon && <>{' with '}<What>{weapon.name}</What></>}</>;
   return <LeadWithDc dc={save ? against.dc : null} ability={save && against.abilities.length === 1 ? against.ability : null}>{words}</LeadWithDc>;
 }
@@ -198,8 +220,59 @@ export function SavesCard({ event, busy = false, folded = false, onLater, onRoll
   );
 }
 
+/** An attack that hit and whose damage nobody has rolled yet: the GM may have the server roll it. */
+export function WaitingHitCard({ event, busy = false, onLater, onResolve }: GmCardProps & { onResolve: () => void }) {
+  const title = eventTitle(event);
+  const weapon = event.weapon?.name ?? 'An attack';
+  return (
+    <PromptCard
+      title={title}
+      icon={eventIcon(event)}
+      lead={<span className={CAP}><What>{weapon}</What> hit <What>{listed(event.targets.map((t) => gmName(t.creature)))}</What>.</span>}
+      note="Waiting for the damage."
+      primary={{ label: 'Resolve', onClick: onResolve, disabled: busy, soft: true }}
+      secondary={onLater && { label: 'Later', onClick: onLater }}
+      aria-label={`${title}, waiting for the damage`}
+      className={cn(PLACE, 'max-w-[36rem]')}
+    />
+  );
+}
+
+/** What a hit or a failed save causes besides (CombatFollowUp, the DM's alone), one row each: what Apply puts on, or what is only told. */
+function FollowUps({ event }: { event: CombatEventSent }) {
+  const rows = event.targets.flatMap((t) => (t.followUps ?? []).map((followUp, at) => ({
+    followUp, at, creature: gmName(t.creature), condition: t.consequences?.flatMap((c) => (c.followUp === at && c.kind === 'condition' ? [c.condition] : []))[0],
+  })));
+  if (rows.length === 0) return null;
+  return (
+    <ul className="border-t border-hairline pb-3" data-follow-ups="">
+      {rows.map(({ followUp, at, creature, condition }) => (
+        <StaticLibraryRow
+          key={`${creature}:${at}`}
+          slots={[]}
+          symbol={condition ? <StateDisc icon={condition} kind="harms" /> : <SymbolDisc ring={spellSymbol(null).ring} className="size-10">{followUp.from === 'feature' ? <Sparkles className="size-5" strokeWidth={1.75} /> : <Sword className="size-5" strokeWidth={1.75} />}</SymbolDisc>}
+          name={followUp.name}
+          parts={[
+            ...(event.targets.length > 1 ? [creature] : []),
+            ...(followUp.save ? [<DcPart save dc={followUp.save.dc} ability={abilityOf(followUp.save.ability)} />] : []),
+            ...[followUpDoes(followUp)].filter(Boolean),
+            ...(FOLLOW_UP_SAID[followUp.result] ? [FOLLOW_UP_SAID[followUp.result]] : []),
+            ...(followUp.notes ?? []),
+          ]}
+        />
+      ))}
+    </ul>
+  );
+}
+/** The server's words without the save its DcPart shows already (utils/hitFollowUps.ts wordsOf), as a part's first word. */
+function followUpDoes({ does, save }: CombatFollowUp): string {
+  const rest = save ? does.replace(/^.*? saving throw, DC \d+(: )?/, '') : does;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+const FOLLOW_UP_SAID: Partial<Record<CombatFollowUp['result'], string>> = { saved: 'Passed the save', immune: 'Immune', notFor: 'Does nothing to it' };
+
 /** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
-function TargetList({ children }: { children: ReactNode }) {
+export function TargetList({ children }: { children: ReactNode }) {
   const own = useRef<HTMLLIElement | null>(null);
   const { ref, more } = useScrollMore<HTMLLIElement>(own, 'y');
   // A list that scrolls ends in the middle of a row, never on a row's edge: that, with the fade, says it goes on. Measured again with every render and resize.
@@ -208,7 +281,8 @@ function TargetList({ children }: { children: ReactNode }) {
       const el = own.current;
       if (!el || el.scrollTop > 0) return;
       el.style.maxHeight = '';
-      if (el.scrollHeight <= el.clientHeight + 1) return;
+      // Held below its own max height by the card (a phone's): the card's size says where it ends, and a fixed cut would outlast that size.
+      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight < parseFloat(getComputedStyle(el).maxHeight) - 1) return;
       const top = el.getBoundingClientRect().top;
       const rows = [...el.querySelectorAll('[data-log-entry]')].map((r) => r.getBoundingClientRect());
       const cut = rows.findIndex((r) => r.bottom - top > el.clientHeight);
@@ -218,7 +292,7 @@ function TargetList({ children }: { children: ReactNode }) {
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   });
-  return <li ref={ref} className={cn('-ml-2 -mt-1 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain pl-2 max-sm:max-h-[38dvh]', SCROLL_TO_EDGE_CARD, scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
+  return <li ref={ref} className={cn('-ml-2 -mt-1 min-h-0 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain pl-2 max-sm:max-h-[38dvh]', SCROLL_TO_EDGE_CARD, scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
 }
 
 /** The list's own outer air stays (a negative margin would scroll it by itself); 12 px under the last row, as under the hairline after it. */
@@ -226,7 +300,7 @@ const ROWS = 'my-0! [&>:last-child]:pb-3!';
 
 const effectName = (c: CombatConsequence): string | null => (c.kind === 'condition' ? c.condition : c.kind === 'effect' ? c.name : null);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** The effects of the event's targets that `want` picks, each with who has it: "Paralyzed" → ["Cult Fanatic", "Goblin Boss"]. */
+/** The effects of the event's targets that `want` picks, each with who has it: "Paralyzed" → ["Cult Fanatic", "Hobgoblin"]. */
 function effectsOn(event: CombatEventSent, want: (c: CombatConsequence) => boolean): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const t of event.targets) {
@@ -239,7 +313,11 @@ function effectsOn(event: CombatEventSent, want: (c: CombatConsequence) => boole
 }
 
 /** What an applied event did not put on, for its card and for whether it has one at all. */
-export const notSet = (event: CombatEventSent) => effectsOn(event, (c) => notSetOn(event.stage, c));
+export const notSet = (event: CombatEventSent) => effectsOn(event, (c) => notSetOn(event, c));
+
+/** The applied events that did not put something on and whose card is not closed: shown after the results to apply, before the saves. */
+export const notSetCards = (s: Pick<CombatEventsState, 'events' | 'closed'>) =>
+  allEvents({ events: s.events, prompts: {}, offers: {} }).filter((e) => e.stage === 'applied' && !s.closed.includes(e.id) && notSet(e).size > 0);
 
 /** "28 [fire] fire damage rolled, half on a passed save." */
 function damageRolled(event: CombatEventSent): ReactNode {
@@ -247,7 +325,7 @@ function damageRolled(event: CombatEventSent): ReactNode {
   return (
     <>
       {event.damage.parts.map((p, i) => <span key={p.type ?? i}>{i > 0 && ' and '}{p.amount} {p.type && <><DamageTypeIcon type={p.type} size={14} className={cn('inline-block', ICON_ON_CAPS_14)} /> {p.type} </>}</span>)}
-      damage rolled{event.against?.kind === 'dc' && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : ', half on a passed save')}.{' '}
+      damage rolled{event.against?.kind === 'dc' && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : event.onSuccess?.damage === 'full' ? ' for a passed save, a failed one drops to 0 hit points' : ', half on a passed save')}.{' '}
     </>
   );
 }
@@ -258,21 +336,25 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
   const applied = event.stage === 'applied';
   // What Apply puts on: a target whose outcome the server left open is the GM's, by hand.
   const decided = event.targets.filter((t) => t.outcome !== null && t.outcome !== undefined);
-  const total = decided.reduce((n, t) => n + (t.damage?.amount ?? 0), 0);
+  // What has not landed yet: an Apply that failed halfway leaves the rest to the next one.
+  const toHurt = decided.flatMap((t) => (t.damage && !t.damage.applied ? [t.damage] : []));
+  const total = toHurt.reduce((n, damage) => n + (damage.amount ?? 0), 0);
   const open = event.targets.filter((t) => t.outcome === null).map((t) => gmName(t.creature));
   const effects = [...effectsOn(event, (c) => c.status === 'proposed')];
   const conditions = [...effectsOn(event, (c) => c.kind === 'condition' && c.status === 'proposed').keys()].map((c) => c.toLowerCase());
   // An effect that is no condition has no row of its own: it is said here.
   const named = [...effectsOn(event, (c) => c.kind === 'effect' && c.status === 'proposed')];
   const put = event.targets.filter((t) => t.consequences?.some((c) => c.status === 'proposed' && effectName(c))).length;
-  const hit = decided.filter((t) => t.damage).length;
-  const verb = total > 0 ? `Apply ${total} damage${hit > 1 ? ` to ${hit}` : ''}` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
+  const hit = toHurt.length;
+  const healed = event.targets.filter((t) => t.heal && !t.heal.withheld && !t.heal.applied).length;
+  const verb = event.heal && healed > 0 ? `Apply ${event.heal.total} healing${healed > 1 ? ` to ${healed}` : ''}` : total > 0 ? `Apply ${total} damage${hit > 1 ? ` to ${hit}` : ''}` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
+  const landed = event.targets.some((t) => t.damage?.applied || t.heal?.applied || t.consequences?.some((c) => c.status === 'applied'));
   const ac = event.targets[0]?.ac;
   // Applied: the rows say "not set", the note says why. An attack's numbers stand in its row, so the note only names the AC.
   const note = applied ? 'The creature takes no more effects, or the caster no longer concentrates on the spell.' : (
     <>
       {attack ? (typeof ac === 'number' && `Against AC ${ac}. `) : damageRolled(event)}
-      {!event.damage && conditions.length > 0 && `A ${attack ? 'hit' : 'fail'} leaves the target ${listed(conditions)}. `}
+      {event.against && !event.damage && conditions.length > 0 && `A ${attack ? 'hit' : 'fail'} leaves the target ${listed(conditions)}. `}
       {named.map(([name, who]) => `${name} goes on ${listed(who)}. `).join('')}
       {open.length > 0 && `${listed(open)} ${open.length === 1 ? 'is' : 'are'} yours to decide: Apply changes nothing there.`}
     </>
@@ -283,7 +365,7 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       icon={eventIcon(event)}
       lead={<EventLead event={event} />}
       note={note}
-      row={<TargetList><EventTargets className={ROWS} event={event} /></TargetList>}
+      row={<TargetList><EventTargets className={ROWS} event={event} /><FollowUps event={event} /></TargetList>}
       ruled
       primary={applied ? { label: 'Done', onClick: onDone } : { label: verb, onClick: onApply, disabled: busy }}
       secondary={applied || !onLater ? undefined : { label: 'Later', onClick: onLater, disabled: busy }}
@@ -291,8 +373,8 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       className={cn(PLACE, 'max-w-[36rem]')}
     >
       {applied ? null
-        // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for.
-        : verb === 'Done' ? (event.spell && decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit') ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
+        // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for. Not one already put on.
+        : verb === 'Done' ? (event.spell && !landed && (!event.against || decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit')) ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
           : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
             : total > 0 && effectsMode === 'suggest' ? <AutomationHint ruleKey="damageDefenses">Resistances and immunities are applied by the app. Nothing changes until you apply.</AutomationHint>
               : <AutomationHint ruleKey="effects">Nothing changes until you apply.</AutomationHint>}

@@ -23,6 +23,7 @@ import Button from '@/components/ui/Button';
 import NoticeText from '@/components/common/NoticeText';
 import { GAME_CONTENT_NOTICES, INDEPENDENT_PRODUCT, MISTWARDEN_ORC_STATEMENTS } from '@/constants/gameContentNotices';
 import { cn } from '@/utils/cn';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /** The licence's text, which the window links. */
 const LICENCE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
@@ -41,7 +42,7 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="space-y-2">
-      <h3 id={headingId} className="text-base font-semibold text-brand-ink font-heading">
+      <h3 id={headingId} className={CARD_TITLE_CLASS}>
         {title}
       </h3>
       {children}
@@ -97,7 +98,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
           </p>
         </div>
 
-        <div className="space-y-4 border-t border-brand/15 pt-4">
+        <div className="space-y-4 border-t border-hairline pt-4">
           <p>
             The open game rules Mistwarden&apos;s sheets draw on are not under its licence. Each is credited here as its
             own licence asks.
@@ -134,22 +135,21 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
 }
 
 /** The quiet button that opens About Mistwarden, for the foot of a page. */
-export function AboutButton({ className }: { className?: string }) {
+export function AboutButton({ className, short = false }: { className?: string; /** The symbol and the one word "About", 44 px high (the foot of the dashboard's board). */ short?: boolean }) {
   const [open, setOpen] = useState(false);
+  const look = short
+    ? 'inline-flex h-11 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold text-ink-muted hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand'
+    : 'touch-target inline-flex items-center justify-center gap-1.5 rounded-ui px-2 py-1 text-sm text-warm-gray hover:text-brand-ink hover:underline underline-offset-2 transition-colors focus:outline-hidden focus:ring-2 focus:ring-brand';
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className={cn(
-          'touch-target inline-flex items-center justify-center gap-1.5 rounded-ui px-2 py-1 text-sm text-warm-gray',
-          'hover:text-brand-ink hover:underline underline-offset-2 transition-colors',
-          'focus:outline-hidden focus:ring-2 focus:ring-brand',
-          className
-        )}
+        aria-label={short ? 'About Mistwarden' : undefined}
+        className={cn(look, className)}
       >
-        <Info className="w-4 h-4" aria-hidden="true" />
-        About Mistwarden
+        <Info className={short ? 'size-4.5' : 'size-4'} aria-hidden="true" />
+        {short ? 'About' : 'About Mistwarden'}
       </button>
       <AboutDialog open={open} onClose={() => setOpen(false)} />
     </>

@@ -10,21 +10,19 @@
 // ============================================
 
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
-import { ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { SHEET_MAX_HEIGHT_CLASS } from '@/constants/layout';
 
 /** A top-bar button's look: 40 px with a mouse, 44 on a touch screen, text 14 px. */
 export const BAR_BUTTON =
   'inline-flex shrink-0 items-center justify-center gap-1.5 h-10 min-w-10 pointer-coarse:h-11 pointer-coarse:min-w-11 px-3 rounded-xl ' +
   'text-sm font-medium text-ink whitespace-nowrap transition-colors hover:bg-ink/5 ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed';
-/**
- * A framed icon button of the bar from tablet width: 38 px square in a thin
- * frame; a finger gets 44 (touch-hit), which 6 px apart do not overlap.
- */
+/** A ghost icon button of the floating bar from tablet width, 44 px square. */
 export const BAR_ICON =
-  'touch-hit inline-flex size-[38px] shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink transition-colors hover:bg-ink/5 ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed';
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:bg-fill hover:text-ink ' +
+  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed';
 /** Pressed: a list open, or what it chose running (As player). */
 export const BAR_BUTTON_ON = 'bg-brand/20! text-brand-ink font-semibold shadow-[inset_0_0_0_1px_var(--color-brand)]';
 
@@ -66,7 +64,8 @@ export interface MenuRowProps {
   keepOpen?: boolean;
   tour?: string;
   title?: string;
-  tone?: 'plain' | 'brand';
+  /** 'danger': a way out, in red (Leave campaign). */
+  tone?: 'plain' | 'brand' | 'danger';
   expanded?: boolean;
 }
 
@@ -83,33 +82,26 @@ export function MenuRow({ icon: Icon, label, onSelect, more, pressed, keepOpen, 
       aria-expanded={expanded}
       title={title}
       className={cn(
-        'flex w-full items-center gap-3 min-h-10 pointer-coarse:min-h-11 px-4 text-left text-sm',
+        'flex w-full items-center gap-3 min-h-8 pointer-coarse:min-h-11 px-4 text-left text-sm',
         'hover:bg-brand/10 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-        tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink',
+        tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink',
         pressed && 'font-semibold',
       )}
     >
-      {Icon && <Icon className={cn('w-4 h-4 shrink-0', tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink-muted')} aria-hidden="true" />}
-      <span className="flex-1 truncate">{label}</span>
+      {Icon && <Icon className={cn('w-4 h-4 shrink-0', tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink-muted')} aria-hidden="true" />}
+      <span className="-my-1 flex-1 truncate py-1 [text-box:trim-both_cap_alphabetic]">{label}</span>
       {more && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
     </button>
   );
 }
 
 /**
- * The round mark of a choice (RADIO_MARK's look, ui/CheckChip.tsx), on a row
- * button: ringed in brand with a dot while the row is pressed (aria-pressed).
+ * A row of a list with marks (Mistwarden: the View menu): the name, a line saying what it does (the row's description, not
+ * its name) and, at the end, a check while it is on. `toggle` is an own on/off switch that keeps the list open; else it is
+ * one of the list's single choices. `more` opens the choices behind it in the list's place.
  */
-const CHOICE_MARK =
-  'mt-0.5 size-4 shrink-0 rounded-full border-2 border-ink-muted/60 transition-colors group-aria-pressed/mark:border-brand group-aria-pressed/mark:bg-[radial-gradient(circle,var(--color-brand)_38%,transparent_44%)]';
-
-/**
- * One of a list's single choices (Mistwarden: the View menu's Look through):
- * a round mark, the name, and a line saying what it does, which the row's
- * name leaves out and its description reads.
- */
-export function MenuChoice({ label, help, checked, onSelect, disabled }: {
-  label: string; help?: string; checked: boolean; onSelect: () => void; disabled?: boolean;
+export function MenuChoice({ label, help, title, checked, onSelect, disabled, toggle = false, more = false }: {
+  label: string; help?: string; title?: string; checked: boolean; onSelect: () => void; disabled?: boolean; toggle?: boolean; more?: boolean;
 }) {
   const helpId = useId();
   return (
@@ -118,33 +110,39 @@ export function MenuChoice({ label, help, checked, onSelect, disabled }: {
       onClick={onSelect}
       disabled={disabled}
       data-menu-row=""
-      aria-pressed={checked}
+      data-keep-open={toggle || more || undefined}
+      role={toggle ? 'switch' : undefined}
+      aria-checked={toggle ? checked : undefined}
+      aria-pressed={toggle || more ? undefined : checked}
       aria-label={label}
       aria-describedby={help ? helpId : undefined}
+      title={title}
       className={cn(
-        'group/mark flex w-full items-start gap-3 min-h-10 pointer-coarse:min-h-11 px-4 py-2 text-left text-sm',
+        'mx-1 flex w-[calc(100%-.5rem)] items-center gap-3 rounded-lg px-3 py-2.5 text-left text-base text-ink',
+        help ? 'min-h-14' : 'min-h-11',
         'hover:bg-brand/10 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
         'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent',
-        checked ? 'font-semibold text-brand-ink' : 'text-ink',
+        checked && !toggle && 'bg-fill-on',
       )}
     >
-      <span aria-hidden="true" className={CHOICE_MARK} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate">{label}</span>
-        {help && <span id={helpId} className="block text-xs font-normal text-ink-muted">{help}</span>}
+        <span className="block break-words [text-box:trim-both_cap_alphabetic]">{label}</span>
+        {help && <span id={helpId} className="mt-u12 block text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{help}</span>}
       </span>
+      {more ? <ChevronRight className="size-5 shrink-0 text-ink-muted" aria-hidden="true" />
+        : checked && <Check className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />}
     </button>
   );
 }
 
 /** A line between groups of rows. */
-export function MenuSeparator() {
-  return <div className="my-1 h-px bg-brand/20" role="separator" />;
+export function MenuSeparator({ inset }: { inset?: boolean }) {
+  return <div className={cn('my-1 h-px bg-hairline', inset && 'mx-3')} role="separator" />;
 }
 
 /** A small heading over a group of rows. */
 export function MenuHeading({ children }: { children: ReactNode }) {
-  return <div className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{children}</div>;
+  return <div className="px-4 pt-u12 pb-u8 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{children}</div>;
 }
 
 export interface TopBarMenuProps {
@@ -153,7 +151,7 @@ export interface TopBarMenuProps {
   icon: LucideIcon;
   /** Words on the button beside the icon; none: an icon button. */
   text?: string;
-  /** An icon button drawn framed (BAR_ICON), as the bar draws them from tablet width. */
+  /** An icon button drawn as the floating bar's (BAR_ICON), from tablet width. */
   framed?: boolean;
   /** Drawn pressed while closed too (As player while a preview runs). */
   pressed?: boolean;
@@ -253,7 +251,7 @@ export default function TopBarMenu({
       </button>
       {/* A sheet's backdrop: a press on it closes the sheet and reaches nothing under it. */}
       {open && pointer && !sheet && (
-        <span aria-hidden="true" className={cn('absolute top-[calc(100%+2px)] z-81 size-2.5 rotate-45 border-l border-t border-brand/20 bg-surface', align === 'right' ? 'right-[14px]' : 'left-[14px]')} />
+        <span aria-hidden="true" className={cn('absolute top-[calc(100%+2px)] z-81 size-2.5 rotate-45 border-l border-t border-float-edge bg-surface', align === 'right' ? 'right-[14px]' : 'left-[14px]')} />
       )}
       {open && sheet && <div aria-hidden="true" onClick={close} className={cn('fixed inset-x-0 top-0 z-79 bg-black/40', listClassName)} />}
       {open && (
@@ -265,8 +263,8 @@ export default function TopBarMenu({
           onKeyDown={moveFocus}
           className={cn(
             sheet
-              ? 'fixed inset-x-0 top-auto! z-80 max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-brand/20 bg-surface pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13'
-              : 'absolute top-[calc(100%+6px)] z-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] overflow-y-auto py-1 rounded-xl border border-brand/20 bg-surface/95 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
+              ? `fixed inset-x-0 top-auto! z-80 ${SHEET_MAX_HEIGHT_CLASS} overflow-y-auto overscroll-contain rounded-t-2xl border-t border-float-edge bg-surface pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13`
+              : 'absolute top-[calc(100%+6px)] z-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] overflow-y-auto py-1 rounded-xl border border-float-edge bg-surface shadow-[0_10px_25px_var(--color-canvas)]',
             !sheet && (align === 'right' ? 'right-0' : 'left-0'),
             listClassName ?? (sheet ? undefined : 'w-60'),
           )}

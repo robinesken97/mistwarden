@@ -6,7 +6,9 @@
  *   window; what belongs to the caster, not the target, stays off; what the target is immune to is left out;
  * - a player's event and the `suggest` setting wait for the GM's `combat.apply`; a player is told nothing of what waits,
  *   and nothing of a creature out of their sight;
+ * - healing, an effect and a cast only told (`heal`, `effect`, `cast`) go the same way, to the targets chosen;
  * - hit points are read again when the event is applied, so a drop to 0 is judged by what the creature has then;
+ * - an apply that fails part way, or meets another, lands every part of the event once;
  * - a spell cast again while it is held keeps the new rows (the client saves the sheet after it sent the request).
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -27,6 +29,9 @@ import { clearOffers } from '../../services/reactions';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { seenBy } from '../../services/effects';
 import * as damageHandlers from '../handlers/damage';
+import { CLOSING, refuseEventWrites } from '../../__tests__/helpers/refuseEventWrites';
+import * as effectControl from '../../services/effectControl';
+import { SRD_SPECIES_FEATURES } from '../../utils/rules/effects/srdFeatures.species';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import type { Socket as ClientSocket } from 'socket.io-client';
 
@@ -114,7 +119,7 @@ beforeAll(async () => {
     ],
   });
   mapId = (await prisma.map.create({
-    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens()) },
+    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -266,6 +271,26 @@ describe('putting the effect on', () => {
     expect(await rows()).toHaveLength(2);
   });
 
+  it('rolls the save with what the target has against magic, poison, charm or fear, and without it where the save is against none', async () => {
+    const trait = (key: string) => ({ featuresAndTraits: [{ description: '', ...SRD_SPECIES_FEATURES[key], name: key.split(':')[2] }] });
+    const rolled = async (key: string, over: Record<string, unknown>) => {
+      await sheet(rogueId, { ...rogue(), ...trait(key) });
+      const { eventId, error } = await save('gm', { targetTokenIds: ['bob'], ...over });
+      expect(error).toBeUndefined();
+      expect(await ask('bob', 'combat.save', { eventId, tokenId: 'bob', choice: 'roll' })).toMatchObject({ ok: true });
+      return (await prisma.diceRoll.findFirstOrThrow({ where: { campaignId, kind: 'save' }, orderBy: { rolledAt: 'desc' } })).expression.split('+')[0];
+    };
+    const poison = (type: string) => ({ spell: undefined, ability: 'con', damage: { expression: '1d4', parts: [{ expression: '1d4', type }] } });
+    expect(await rolled('species:gnome:gnome cunning', {})).toBe('2d20kh1');
+    expect(await rolled('species:gnome:gnome cunning', { spell: undefined })).toBe('1d20');
+    expect(await rolled('species:dwarf:dwarven resilience', poison('poison'))).toBe('2d20kh1');
+    expect(await rolled('species:dwarf:dwarven resilience', poison('fire'))).toBe('1d20');
+    expect(await rolled('species:halfling:brave', { spell: { name: 'Fear', slotLevel: 3 } })).toBe('2d20kh1');
+    expect(await rolled('species:halfling:brave', {})).toBe('1d20');
+    expect(await rolled('species:*:fey ancestry', { spell: { name: 'Charm Person', slotLevel: 1 } })).toBe('2d20kh1');
+    expect(await rolled('species:*:fey ancestry', {})).toBe('1d20');
+  });
+
   it('puts the effect on a creature of the table only after the player\'s own save, never pending', async () => {
     const { eventId } = await save('gm', { actorTokenId: 'orc', targetTokenIds: ['bob', 'orc2'] });
     expect(await rows()).toHaveLength(0);
@@ -326,14 +351,18 @@ describe('putting the effect on', () => {
     expect(gmTarget(eventId!).consequences).toEqual([{ kind: 'effect', name: 'Levitate', status: 'applied', effectId: expect.any(String) }]);
   });
 
-  it('puts no effect on a target whose damage failed, and leaves it proposed for the GM', async () => {
+  it('puts no effect on a target whose damage failed, and leaves both for the GM to apply', async () => {
     const hurt = jest.spyOn(damageHandlers, 'damageToken').mockRejectedValueOnce(new Error('hit points unavailable'));
     try {
       const { eventId } = await save('gm', { targetTokenIds: ['orc'], ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+4' } });
       expect(hurt).toHaveBeenCalled();
       expect(await rows()).toHaveLength(0);
-      expect(last('gm', eventId!)!.stage).toBe('applied');
+      expect(last('gm', eventId!)!.stage).toBe('resolved');
       expect(gmTarget(eventId!).consequences).toEqual([{ kind: 'condition', condition: 'blinded', status: 'proposed' }]);
+      // Applied again, both land.
+      expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+      expect(names(await rows())).toEqual(['Sunburst']);
+      expect(gmTarget(eventId!)).toMatchObject({ damage: { amount: 5, applied: true }, consequences: [{ status: 'applied' }] });
     } finally {
       hurt.mockRestore();
     }
@@ -556,6 +585,155 @@ describe('a spell cast again while it is held (the client saves the sheet after 
   });
 });
 
+/** A cast with neither an attack nor a save: `heal`, `effect` and `cast`, each asked by Aldra's token. */
+describe('healing, an effect and a cast only told', () => {
+  const plain = (who: Who, kind: 'heal' | 'effect' | 'cast', over: Record<string, unknown> = {}) => ask(who, 'combat.request', { kind, mapId, actorTokenId: 'pc', ...over });
+  /** Eight hit points, no die to chance: the roll is still the server's. */
+  const EIGHT = { heal: { expression: '1d1+7' }, spell: { name: 'Mass Healing Word', slotLevel: 3 } };
+  const BLESS = { targetTokenIds: ['pc', 'bob', 'orc'], spell: { name: 'Bless', slotLevel: 1 } };
+  const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { maximum: number; current: number; temporary: number; form?: { current: number } } }).hp;
+  const tokenHp = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!.hp;
+  const hurt = (id: string, sheetOf: object, hp: object, more: object = {}) => sheet(id, { ...sheetOf, hp: { maximum: 300, current: 300, temporary: 0, ...hp }, ...more });
+  const orcs = (hp: number, over: Record<string, unknown> = {}) => put(tokens().map((t) => (t.id === 'orc' || t.id === 'orc2' ? { ...t, hp: { current: hp, max: 15, temp: 2 }, ...over } : t)));
+  const events = () => prisma.combatEvent.count({ where: { campaignId } });
+
+  it('heals several with one roll, each by its own path: over the maximum, at 0 with the death saves, a token without a sheet', async () => {
+    await hurt(wizardId, wizard(), { current: 295 });
+    await hurt(rogueId, rogue(), { current: 0 }, { deathSaves: { successes: 1, failures: 2 } });
+    await orcs(3);
+    const { eventId } = await plain('gm', 'heal', { ...EIGHT, targetTokenIds: ['pc', 'bob', 'orc'] });
+    const event = last('gm', eventId!)!;
+    expect(event).toMatchObject({ kind: 'heal', against: null, stage: 'applied', heal: { rollId: expect.any(String), total: 8 }, spell: { name: 'Mass Healing Word' } });
+    // What each gained, not what was rolled.
+    expect(event.targets.map((t) => t.heal)).toEqual([{ amount: 5, applied: true }, { amount: 8, applied: true }, { amount: 8, applied: true }]);
+    expect(await hpOf(wizardId)).toMatchObject({ current: 300 });
+    expect(await hpOf(rogueId)).toMatchObject({ current: 8 });
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: rogueId } })).data).toMatchObject({ deathSaves: { successes: 0, failures: 0 } });
+    expect(await tokenHp('orc')).toEqual({ current: 11, max: 15, temp: 2 });
+    const dice = await prisma.diceRoll.findMany({ where: { combatEventId: eventId } });
+    expect(dice.map((d) => [d.kind, d.result, d.label])).toEqual([['heal', 8, 'Mass Healing Word']]);
+    // Asked twice, given once.
+    await ask('gm', 'combat.apply', { eventId });
+    expect(await hpOf(rogueId)).toMatchObject({ current: 8 });
+  });
+
+  it('heals a character once where two of its tokens are named, and marks a token that keeps no hit points as not healed', async () => {
+    await hurt(rogueId, rogue(), { current: 100 });
+    await put([...tokens().map((t) => (t.id === 'orc' ? { ...t, hp: null } : t)), { ...tokens()[1], id: 'bob2', position: { x: 5, y: 1 } }]);
+    const { eventId } = await plain('gm', 'heal', { ...EIGHT, targetTokenIds: ['bob', 'bob2', 'orc'] });
+    expect(await hpOf(rogueId)).toMatchObject({ current: 108 });
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'applied' });
+    expect(last('gm', eventId!)!.targets.map((t) => t.heal)).toEqual([{ amount: 8, applied: true }, { amount: 0, applied: true }, { amount: 8, applied: false }]);
+  });
+
+  it('waits for the GM where a player asks, heals once, and tells the amount only to who reads the hit points', async () => {
+    await orcs(10);
+    const { eventId } = await plain('alice', 'heal', { ...EIGHT, targetTokenIds: ['pc', 'orc'] });
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'resolved', byPlayer: true, targets: [{ heal: { amount: 8, applied: false } }, { heal: { amount: 8, applied: false } }] });
+    expect(await tokenHp('orc')).toMatchObject({ current: 10 });
+    await until(() => !!last('bob', eventId!), 'Bob hears the event');
+    expect(last('bob', eventId!)).toMatchObject({ kind: 'heal', heal: { total: 8 } });
+    expect(last('bob', eventId!)!.targets.map((t) => t.heal)).toEqual([{ applied: false }, { applied: false }]);
+    expect(await ask('alice', 'combat.apply', { eventId })).toMatchObject({ ok: false });
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    expect(await tokenHp('orc')).toMatchObject({ current: 15 });
+    await until(() => last('bob', eventId!)?.stage === 'applied', 'the applied event');
+    // Aldra is a player's (0: she was well), the orc's hit points are nobody's to read.
+    expect(last('bob', eventId!)!.targets.map((t) => t.heal)).toEqual([{ amount: 0, applied: true }, { applied: true }]);
+  });
+
+  it('heals the form a creature is in, and gives an undead or a construct nothing: the GM is told, a player is not', async () => {
+    const form = { creatureId: randomUUID(), name: 'Wolf', current: 2, maximum: 7, source: { kind: 'spell', name: 'Polymorph' }, mind: 'form', looks: [] };
+    await hurt(rogueId, rogue(), { current: 40, form });
+    await put(tokens().map((t) => (t.id === 'orc' ? { ...t, hp: { current: 3, max: 15, temp: 0 }, statBlock: { ...block, creatureType: 'Medium undead' } } : t)));
+    const { eventId } = await plain('gm', 'heal', { heal: { expression: '1d1+7' }, targetTokenIds: ['bob', 'orc'] });
+    expect(last('gm', eventId!)!.targets.map((t) => t.heal)).toEqual([{ amount: 5, applied: true }, { amount: 8, applied: false, withheld: 'undead' }]);
+    expect(await hpOf(rogueId)).toMatchObject({ current: 40, form: { current: 7 } });
+    expect(await tokenHp('orc')).toMatchObject({ current: 3 });
+    await until(() => last('alice', eventId!)?.stage === 'applied', 'the applied event');
+    expect(last('alice', eventId!)!.targets[1].heal).toEqual({ applied: true });
+    expect(JSON.stringify(heard.alice)).not.toMatch(/withheld|undead/);
+  });
+
+  it('puts Bless on every target named, once, on the caster\'s concentration, which ends the spell held before', async () => {
+    await sheet(wizardId, concentrating('Hold Person', '2026-12-18T10:00:00.000Z'));
+    await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc2', concentrationOf: wizardId, effect: toJson(srdSpellEffect('hold person')) } });
+    const { eventId } = await plain('gm', 'effect', BLESS);
+    // The client saves the sheet after it sent the request.
+    expect((await aliceRest.put(`/api/characters/${wizardId}`).send({ data: concentrating('Bless', new Date().toISOString()) })).status).toBe(200);
+    await ask('gm', 'combat.apply', { eventId });
+    expect(last('gm', eventId!)).toMatchObject({ kind: 'effect', against: null, stage: 'applied' });
+    expect(last('gm', eventId!)!.targets.map((t) => t.consequences)).toEqual(Array(3).fill([{ kind: 'effect', name: 'Bless', status: 'applied', effectId: expect.any(String) }]));
+    const held = await rows();
+    expect(names(held)).toEqual(['Bless', 'Bless', 'Bless']);
+    expect(held.every((r) => r.concentrationOf === wizardId && r.sourceCharacterId === wizardId && !r.pending)).toBe(true);
+  });
+
+  it('leaves an effect to the GM for a player\'s cast and under the manual setting, and proposes none the table has not', async () => {
+    await sheet(wizardId, { ...wizard(), concentration: { spell: 'Bless' } });
+    const { eventId } = await plain('alice', 'effect', BLESS);
+    expect(await rows()).toHaveLength(0);
+    expect(last('gm', eventId!)!.targets[1].consequences).toEqual([{ kind: 'effect', name: 'Bless', status: 'proposed' }]);
+    await until(() => !!last('alice', eventId!), 'Alice hears the event');
+    expect(last('alice', eventId!)!.targets.map((t) => 'consequences' in t)).toEqual([false, false, false]);
+    expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    expect(await rows()).toHaveLength(3);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const none = await plain('gm', 'effect', { targetTokenIds: ['bob'], spell: { name: 'Enhance Ability', slotLevel: 2 } });
+    expect(last('gm', none.eventId!)!.targets[0].consequences).toBeUndefined();
+    await automation({ effects: 'manual' });
+    const manual = await plain('gm', 'effect', BLESS);
+    expect(last('gm', manual.eventId!)!.targets.every((t) => t.consequences === undefined)).toBe(true);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('heals and leaves the effect of the same spell: Aid raises the maximum first, then fills it', async () => {
+    const { eventId } = await plain('gm', 'heal', { heal: { expression: '5' }, targetTokenIds: ['bob'], spell: { name: 'Aid', slotLevel: 2 } });
+    expect(last('gm', eventId!)!.targets[0]).toMatchObject({ heal: { amount: 5, applied: true }, consequences: [{ kind: 'effect', name: 'Aid', status: 'applied' }] });
+    expect(await hpOf(rogueId)).toMatchObject({ maximum: 300, current: 305 });
+    expect(names(await rows())).toEqual(['Aid']);
+  });
+
+  it('tells of a cast without a target, a player\'s too, applied at once; nobody hears of one whose caster they are not sent', async () => {
+    const STEP = { targetTokenIds: [], spell: { name: 'Misty Step', slotLevel: 2 } };
+    const { eventId } = await plain('alice', 'cast', STEP);
+    await until(() => WHO.every((who) => !!last(who, eventId!)), 'everyone hears the cast');
+    for (const who of WHO) expect(last(who, eventId!)).toMatchObject({ kind: 'cast', stage: 'applied', against: null, targets: [], spell: { name: 'Misty Step' } });
+    expect(await prisma.diceRoll.count({ where: { combatEventId: eventId } })).toBe(0);
+    await put(tokens().map((t) => (t.id === 'pc' ? { ...t, visible: false } : t)));
+    const unseen = await plain('gm', 'cast', STEP);
+    await quiet();
+    expect(last('gm', unseen.eventId!)).toBeDefined();
+    // Her own player is told, nobody else, live and on a reload.
+    sockets.bob.emit('reactions.request_state');
+    await quiet();
+    expect(last('alice', unseen.eventId!)).toBeDefined();
+    expect(last('bob', unseen.eventId!)).toBeUndefined();
+    // By a creature no player is sent: to the GM alone.
+    await put(tokens().map((t) => (t.id === 'orc' ? { ...t, visible: false } : t)));
+    const orc = await plain('gm', 'cast', { ...STEP, actorTokenId: 'orc' });
+    await quiet();
+    expect(last('gm', orc.eventId!)).toBeDefined();
+    for (const who of ['alice', 'bob'] as const) expect(last(who, orc.eventId!)).toBeUndefined();
+  });
+
+  it('refuses a caster that is not the player\'s, a target that is not there, no target and dice that are none; nothing is stored', async () => {
+    const before = await events();
+    for (const [kind, over] of [['heal', EIGHT], ['effect', { spell: BLESS.spell }], ['cast', { spell: { name: 'Light' } }]] as const) {
+      expect(await plain('bob', kind, { ...over, targetTokenIds: ['bob'] })).toMatchObject({ ok: false });
+      expect(await plain('gm', kind, { ...over, targetTokenIds: [randomUUID()] })).toMatchObject({ ok: false });
+      if (kind !== 'cast') expect(await plain('gm', kind, { ...over, targetTokenIds: [] })).toMatchObject({ ok: false });
+    }
+    // A hidden creature and one that does not exist get the same answer.
+    await put(tokens().map((t) => (t.id === 'orc' ? { ...t, visible: false } : t)));
+    const hidden = await plain('alice', 'effect', { ...BLESS, targetTokenIds: ['orc'] });
+    expect(hidden).toEqual(await plain('alice', 'effect', { ...BLESS, targetTokenIds: [randomUUID()] }));
+    expect(hidden.ok).toBe(false);
+    expect(await plain('gm', 'heal', { ...EIGHT, heal: { expression: 'eight' }, targetTokenIds: ['bob'] })).toMatchObject({ ok: false });
+    expect(await events()).toBe(before);
+  });
+});
+
 describe('hit points read again when the event is applied', () => {
   /** Orc hit points, so a hit of 20 takes it to 0 or not. */
   const orcHp = (current: number) => put(tokens().map((t) => (t.id === 'orc' ? { ...t, hp: { current, max: 99, temp: 0 } } : t)));
@@ -592,3 +770,136 @@ describe('hit points read again when the event is applied', () => {
 
 // The fixtures below serve the tests of the commits that follow.
 void [AC];
+
+describe('an event applied where a write or a send fails, and applied again', () => {
+  let allowWrites = async () => {};
+  const refuseWrites = async (when: string) => { allowWrites = await refuseEventWrites(campaignId, when); };
+  const sheetHp = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number } }).hp.current;
+  const orcHp = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'orc')!.hp!.current;
+  const apply = (eventId?: string) => ask('gm', 'combat.apply', { eventId });
+  const REST = { ok: false, error: 'Not all of it could be applied. Apply it again for the rest.' };
+  const DONE = { ok: false, error: 'That event is applied already' };
+  /** Five damage and Blinded on the orc (a token) and Brannoc (a sheet), both failing the save. */
+  const sunburst = async () => {
+    const { eventId } = await save('gm', { targetTokenIds: ['orc', 'bob'], ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+4' } });
+    if (last('gm', eventId!)!.targets[1].pending) await ask('bob', 'combat.save', { eventId, tokenId: 'bob', choice: 'fail' });
+    await until(() => ['resolved', 'applied'].includes(last('gm', eventId!)?.stage ?? ''), 'the resolved event');
+    return eventId!;
+  };
+  const landedOnce = async (eventId: string) => {
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 295]);
+    expect(names(await rows())).toEqual(['Sunburst', 'Sunburst']);
+    expect(last('gm', eventId)).toMatchObject({ stage: 'applied', targets: Array(2).fill({ damage: { amount: 5, applied: true }, consequences: [{ status: 'applied', effectId: expect.any(String) }] }) });
+    expect(await apply(eventId)).toEqual(DONE);
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 295]);
+  };
+  beforeEach(() => automation({ effects: 'suggest' }));
+  afterEach(async () => { await allowWrites(); jest.restoreAllMocks(); });
+
+  it('lands the damage and the effect once where the event could not be closed', async () => {
+    const eventId = await sunburst();
+    await refuseWrites(CLOSING);
+    expect(await apply(eventId)).toEqual(REST);
+    expect(await apply(eventId)).toEqual(REST);
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 295]);
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    await landedOnce(eventId);
+  });
+
+  it('takes the change back from the one target whose part could not be written, and lands only the rest the second time', async () => {
+    const eventId = await sunburst();
+    await refuseWrites(`NEW.data->'targets'->1->'damage'->>'applied' = 'true'`);
+    expect(await apply(eventId)).toEqual(REST);
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 300]);
+    expect((await rows()).map((r) => r.targetTokenId)).toEqual(['orc']);
+    // The players hear of no amount yet: the event still waits.
+    expect(last('alice', eventId)?.targets.map((t) => t.damage?.amount) ?? []).not.toContain(5);
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    await landedOnce(eventId);
+  });
+
+  it('puts no row on where the event could not say so, and leaves the damage dealt', async () => {
+    const eventId = await sunburst();
+    await refuseWrites(`NEW.data->'targets'->0->'consequences'->0->>'status' = 'applied'`);
+    expect(await apply(eventId)).toEqual(REST);
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 295]);
+    expect(await rows()).toHaveLength(0);
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    await landedOnce(eventId);
+  });
+
+  it('answers the GM\'s own event under auto, and leaves what failed for combat.apply', async () => {
+    await automation({ effects: 'auto' });
+    await refuseWrites(CLOSING);
+    const eventId = await sunburst();
+    expect(last('gm', eventId)).toMatchObject({ stage: 'resolved' });
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    await landedOnce(eventId);
+  });
+
+  it('heals once, and only once the maximum the same spell raises is up', async () => {
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'pc', heal: { expression: '5' }, targetTokenIds: ['bob'], spell: { name: 'Aid', slotLevel: 2 } });
+    await refuseWrites(`NEW.data->'targets'->0->'consequences'->0->>'status' = 'applied'`);
+    expect(await apply(eventId)).toEqual(REST);
+    expect(await sheetHp(rogueId)).toBe(300);
+    await allowWrites();
+    await refuseWrites(CLOSING);
+    expect(await apply(eventId)).toEqual(REST);
+    await sheet(rogueId, { ...rogue(), hp: { maximum: 300, current: 290, temporary: 0 } });
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    expect(await sheetHp(rogueId)).toBe(290);
+    expect(names(await rows())).toEqual(['Aid']);
+  });
+
+  it('closes a healing a hidden effect made larger at the second Apply, and heals nothing more', async () => {
+    const boon = { ...srdSpellEffect('Aid')!, name: 'Boon', source: { kind: 'manual', name: 'Boon' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 20 }] };
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: rogueId }], effect: boon, hidden: true })).toMatchObject({ ok: true });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'pc', heal: { expression: '1d1+49' }, targetTokenIds: ['bob'] });
+    await refuseWrites(CLOSING);
+    expect(await apply(eventId)).toEqual(REST);
+    await allowWrites();
+    expect(await sheetHp(rogueId)).toBe(320);
+    expect(await apply(eventId)).toEqual({ ok: true });
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'applied', targets: [{ heal: { amount: 20, told: 0, applied: true } }] });
+    expect(await sheetHp(rogueId)).toBe(320);
+  });
+
+  it('lands a waiting hit\'s damage once', async () => {
+    const { eventId } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, damage: { expression: '1d1+4' }, stopAfterHit: true });
+    expect(await ask('alice', 'combat.damage', { eventId, additions: [] })).toMatchObject({ ok: true });
+    await refuseWrites(CLOSING);
+    expect(await apply(eventId)).toEqual(REST);
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    expect(await orcHp()).toBe(10);
+  });
+
+  it('counts a change as landed where only what follows it failed', async () => {
+    const eventId = await sunburst();
+    const after = jest.spyOn(effectControl, 'controlSavesOnDamage').mockRejectedValue(new Error('no reader could be told'));
+    expect(await apply(eventId)).toEqual({ ok: true });
+    expect(after).toHaveBeenCalledTimes(2);
+    await landedOnce(eventId);
+  });
+
+  it('lands once where two GMs apply at once, and where another apply comes between the check and the write', async () => {
+    const eventId = await sunburst();
+    const answers = await Promise.all([apply(eventId), apply(eventId)]);
+    expect(answers).toEqual(expect.arrayContaining([{ ok: true }, DONE]));
+    await landedOnce(eventId);
+
+    const { eventId: other } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, damage: { expression: '1d1+4' } });
+    const real = damageHandlers.damageToken;
+    jest.spyOn(damageHandlers, 'damageToken').mockImplementationOnce(async (...args) => {
+      await prisma.$executeRaw`UPDATE "CombatEvent" SET data = jsonb_set(data, '{stage}', '"applied"') WHERE id = ${other}`;
+      return real(...args);
+    });
+    await apply(other);
+    expect(await orcHp()).toBe(10);
+  });
+});

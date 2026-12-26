@@ -12,12 +12,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import type { CharacterData } from '../../../../types';
 import { FIFTH_EDITION_SHEET, fifthEditionCharacter } from './fifthEditionFixture';
+import { goTo } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
+  useCampaignItemsQuery: () => ({ data: undefined }), useCampaignSpellsQuery: () => ({ data: undefined }),
 }));
 
 type Entry = { proficient: boolean; expertise?: boolean; bonus: number; otherBonus?: number };
@@ -116,7 +118,8 @@ describe('opening and saving a sheet whose bonuses include something else', () =
 
   it('goes on adding the other bonus when an ability score changes', async () => {
     const onSave = renderEditor();
-    const dex = screen.getByText('dex').parentElement!.querySelector('input') as HTMLInputElement;
+    goTo('Stats');
+    const dex = screen.getByLabelText('Dexterity score');
 
     fireEvent.change(dex, { target: { value: '14' } });
 
@@ -137,6 +140,7 @@ describe('a stored total that does not follow from the scores', () => {
     });
     const onSave = renderEditor(character);
 
+    goTo('Stats');
     expect((screen.getByLabelText('Other bonus to Strength saves') as HTMLInputElement).value).toBe('-5');
     const saved = await save(onSave);
     expect(saved.savingThrows.strength).toEqual({ proficient: true, bonus: 0, otherBonus: -5 });
@@ -147,6 +151,7 @@ describe('the other bonus boxes', () => {
   it('add to a skill', async () => {
     const onSave = renderEditor(fifthEditionCharacter());
 
+    goTo('Skills');
     fireEvent.change(screen.getByLabelText('Other bonus to Athletics'), { target: { value: '2' } });
 
     const saved = await save(onSave);
@@ -157,6 +162,7 @@ describe('the other bonus boxes', () => {
   it('add to a saving throw', async () => {
     const onSave = renderEditor(fifthEditionCharacter());
 
+    goTo('Stats');
     fireEvent.change(screen.getByLabelText('Other bonus to Constitution saves'), { target: { value: '1' } });
 
     const saved = await save(onSave);
@@ -171,7 +177,7 @@ describe('the read-only sheet', () => {
       skills: { ...skills, athletics: { proficient: true, expertise: false, bonus: 0, otherBonus: 1 } },
     });
 
-    render(<FifthEditionCharacterView character={character} />);
+    render(<WideSheet character={character} />);
 
     // Strength 10 and proficiency +2, plus 1: the stored 0 is out of date.
     const row = screen.getByText('Athletics').closest('div')!.parentElement!;

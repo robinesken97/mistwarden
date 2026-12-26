@@ -88,6 +88,7 @@ describe('map token validation', () => {
       data: {
         campaignId,
         name: 'Validation Map',
+        fogEnabled: false,
         imageUrl: '/api/assets/maps/placeholder',
         baseLayerUrl: '/api/assets/maps/placeholder',
         width: 20,

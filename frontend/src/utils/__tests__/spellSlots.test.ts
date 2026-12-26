@@ -17,7 +17,7 @@ import {
 } from '../rules/fifthEdition';
 import { ASI_FEATURE, levelUp, type ClassProgression, type LibraryClass } from '../levelUp';
 import { CreatedSlotsHook, addFeaturesWithUses, takeRest } from '../featureUses';
-import { castLevels, markSlot, recoverSlots, arcaneRecovery, sheetAfterCast } from '../sheetMechanics';
+import { castLevels, castSlots, recordRiderUses, markSlot, recoverSlots, arcaneRecovery, sheetAfterCast } from '../sheetMechanics';
 import { createSlotFromPoints, slotToPoints } from '../featureBlocks';
 
 // Each row's counts from 1st level, "-" for none: SRD 5.1 and 5.2 Multiclass Spellcaster (also every full caster's own table).
@@ -114,6 +114,25 @@ describe('every class split, levels 1 to 20, up to four classes', () => {
     expect(count).toBe(170585);
     // The most pips one level would show with the pact slots merged into it: four 1st-level slots and a 2nd-level warlock's two.
     expect(mostMerged).toBe(6);
+  });
+});
+
+describe('a half caster that rounds up (`half-up`)', () => {
+  // The slots of a full caster of level ceil(level / 2), by class level 1 to 20.
+  const TABLE = Array.from({ length: 20 }, (_, i) => nine(MC[Math.ceil((i + 1) / 2) - 1]));
+
+  it.each(EDITIONS)('has two 1st-level slots at class level 1 and its own table to level 20 (%s)', (edition) => {
+    expect(standardSpellSlots([{ kind: 'half-up', level: 1 }], edition)).toEqual(nine([2]));
+    expect(Array.from({ length: 20 }, (_, i) => singleClassSpellSlots({ kind: 'half-up', level: i + 1 }, edition))).toEqual(TABLE);
+    // 1st-level spells from level 1, 2nd from 5, 3rd from 9, 4th from 13, 5th from 17.
+    expect([1, 4, 5, 9, 13, 17, 20].map((level) => highestSpellLevelFor({ kind: 'half-up', level }, edition))).toEqual([1, 1, 2, 3, 4, 5, 5]);
+  });
+
+  it.each(EDITIONS)('counts half its levels, rounded up, beside another caster (%s)', (edition) => {
+    // 3 levels and 1 wizard level: 2 + 1, a 3rd-level caster, slots 4/2. One level and one wizard level: 1 + 1, slots 3.
+    expect(multiclassCasterLevel([{ kind: 'half-up', level: 3 }, { kind: 'full', level: 1 }], edition)).toBe(3);
+    expect(standardSpellSlots([{ kind: 'half-up', level: 3 }, { kind: 'full', level: 1 }], edition)).toEqual(nine([4, 2]));
+    expect(standardSpellSlots([{ kind: 'half-up', level: 1 }, { kind: 'full', level: 1 }], edition)).toEqual(nine([3]));
   });
 });
 
@@ -284,7 +303,7 @@ describe('casting and rests', () => {
     expect(made.featuresAndTraits?.[0]).toMatchObject({ pool: { used: 3 } });
     expect(() => createSlotFromPoints(made, 0, 'Sorcery Points', 2)).toThrow('costs 3');
     // 2024: a 4th-level slot needs sorcerer level 7.
-    expect(() => createSlotFromPoints(sorcerer, 0, 'Sorcery Points', 4, '2024')).toThrow('sorcerer level 7');
+    expect(() => createSlotFromPoints(sorcerer, 0, 'Sorcery Points', 4, '2024')).toThrow('Sorcerer level 7');
     // A 1st-level slot spent for one point back.
     const back = slotToPoints(made, 0, 'Sorcery Points', 1);
     expect(back.spellcasting?.slots?.['1']).toEqual({ total: 4, expended: 1 });
@@ -346,5 +365,35 @@ describe('the slot chips and the prepared maximum', () => {
     expect(limit.max).toBe(3 + 3 + 2 + 3); // the sum, as before
     expect(limit.byClass).toEqual([{ name: 'Cleric', max: 6, prepared: 1 }, { name: 'Wizard', max: 5, prepared: 1 }]);
     expect(fifthEditionPreparedMax({ ...data, spellcasting: { spells: spells.map(({ class: _c, ...s }) => s) } }).byClass).toBeUndefined();
+  });
+});
+
+describe('castSlots', () => {
+  const slot = (total: number, expended = 0) => ({ total, expended });
+  const sheet = (slots: Record<string, { total: number; expended: number }>, pactSlots?: { level: number; total: number; expended: number }) =>
+    ({ spellcasting: { slots, ...(pactSlots && { pactSlots }) } }) as unknown as FifthEditionCharacterData;
+
+  it('leaves a sheet with one kind of slot as it was', () => {
+    expect(castSlots(sheet({ 1: slot(4), 2: slot(2, 2) }), 1, false)).toEqual([{ level: 1, left: 4 }]);
+    expect(castSlots(sheet({}, { level: 3, total: 2, expended: 1 }), 1, false)).toEqual([{ level: 3, left: 1, pactOnly: true }]);
+  });
+
+  it('gives the pact slots a row of their own, and keeps the empty kind of a level that has some left', () => {
+    const both = sheet({ 1: slot(4, 4), 2: slot(3), 3: slot(2, 2) }, { level: 3, total: 2, expended: 0 });
+    expect(castSlots(both, 1, false)).toEqual([{ level: 2, left: 3, pool: 2 }, { level: 3, left: 0, pool: 3 }, { level: 3, left: 2, pool: 'pact' }]);
+    expect(castSlots(both, 1, true).map((s) => s.pool)).toEqual([1, 2, 3, 'pact']);
+    // By hand, with no slot of the spell's level or above: its own level, as before.
+    expect(castSlots(sheet({ 1: slot(4) }, { level: 1, total: 1, expended: 0 }), 5, true)).toEqual([{ level: 5, left: 0 }]);
+  });
+
+  it('spends the kind chosen, and refuses one that is gone', () => {
+    const both = sheet({ 3: slot(2) }, { level: 3, total: 2, expended: 1 });
+    expect(sheetAfterCast(both, 3, true, 3).spellcasting).toMatchObject({ slots: { 3: slot(2, 1) }, pactSlots: { expended: 1 } });
+    const pact = sheetAfterCast(both, 3, true, 'pact');
+    expect(pact.spellcasting).toMatchObject({ slots: { 3: slot(2) }, pactSlots: { expended: 2 } });
+    expect(() => sheetAfterCast(pact, 3, true, 'pact')).toThrow('No pact spell slot left.');
+    const smite = recordRiderUses(both, [{ id: 'a', name: 'Divine Smite', spend: 3, pool: 3 }]);
+    expect(smite.spellcasting).toMatchObject({ slots: { 3: slot(2, 1) }, pactSlots: { expended: 1 } });
+    expect(smite.riderUses).toEqual([{ id: 'a', name: 'Divine Smite' }]);
   });
 });

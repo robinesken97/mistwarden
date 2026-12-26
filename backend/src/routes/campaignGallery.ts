@@ -17,10 +17,14 @@ import { campaignMember, campaignGM } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { AddGalleryPictureSchema, UpdateGalleryPictureSchema, GalleryFolderOrderSchema, RenameGalleryFolderSchema } from '../validators/gallery';
 import { inPlaceOrder } from '../utils/folders';
-import { broadcastToCampaign, broadcastToUser } from '../websocket/utils';
+import { inSerializableTransaction } from '../utils/serializable';
+import { byShownAt, shownAtAfter, shownAtFor, type Viewers } from '../utils/shownAt';
+import { broadcastToUser } from '../websocket/utils';
 import logger from '../utils/logger';
 
 const router = Router();
+
+const viewersOf = (p: Pick<GalleryPicture, 'shownToAll' | 'shownTo'>): Viewers => (p.shownToAll ? 'everyone' : p.shownTo);
 
 /** A picture as the GM sees it. */
 function forGm(p: GalleryPicture) {
@@ -37,35 +41,37 @@ function forGm(p: GalleryPicture) {
   };
 }
 
-/** A picture as a player it is shown to sees it: no folder, no other players. */
-function forPlayer(p: GalleryPicture) {
+/** A picture, read with its dates, as a player it is shown to sees it: since when they do, no folder, no other players. */
+function forPlayer(p: GalleryPicture, userId: string, joinedAt: Date) {
   return {
     id: p.id,
     assetId: p.assetId,
     name: p.name,
     url: `/api/assets/maps/${p.assetId}`,
     thumbnailUrl: `/api/assets/maps/${p.assetId}/thumbnail`,
-    updatedAt: p.updatedAt,
+    shownAt: shownAtFor(p.shownAt, userId, joinedAt),
   };
 }
 
 /**
- * Tell the campaign's pages that the gallery changed, and each player who can
- * now see `picture` and could not before that it was shown to them, so their
- * page opens it. Never throws: the change is already saved.
+ * Tell the GM that the gallery changed, and each player whose own list a
+ * change to one picture altered (nobody of the folders, so a move or a rename
+ * of one is the GM's alone to hear of); and each player who can now see the
+ * picture and could not before that it was shown to them, so their page opens
+ * it. `null` is not in the gallery. Never throws: the change is already saved.
  */
 async function announce(campaignId: string, before: GalleryPicture | null, after: GalleryPicture | null): Promise<void> {
   try {
-    broadcastToCampaign(campaignId, 'gallery.changed', { campaignId });
-    if (!after || !(after.shownToAll || after.shownTo.length > 0)) return;
-    const players = await prisma.campaignMembership.findMany({
-      where: { campaignId, role: { not: 'GM' } },
-      select: { userId: true },
+    const members = await prisma.campaignMembership.findMany({
+      where: { campaignId },
+      select: { userId: true, role: true, joinedAt: true },
     });
-    const sees = (p: GalleryPicture | null, userId: string) => !!p && (p.shownToAll || p.shownTo.includes(userId));
-    for (const { userId } of players) {
-      if (sees(after, userId) && !sees(before, userId)) {
-        broadcastToUser(userId, 'gallery.shown', { campaignId, picture: forPlayer(after) });
+    for (const { userId, role, joinedAt } of members) {
+      const isGM = role === 'GM';
+      const nameSeen = (p: GalleryPicture | null) => (p && (p.shownToAll || p.shownTo.includes(userId)) ? p.name : null);
+      if (isGM || nameSeen(before) !== nameSeen(after)) broadcastToUser(userId, 'gallery.changed', { campaignId });
+      if (!isGM && after && nameSeen(after) !== null && nameSeen(before) === null) {
+        broadcastToUser(userId, 'gallery.shown', { campaignId, picture: forPlayer(after, userId, joinedAt) });
       }
     }
   } catch (error) {
@@ -100,7 +106,8 @@ const invalid = (res: Response, message: string | undefined) =>
 /**
  * GET /api/campaigns/:campaignId/gallery
  * The GM gets every picture and the folders in order (`folders`); a player
- * only the pictures shown to them, never a folder or the order.
+ * only the pictures shown to them, never a folder or the order, by when they
+ * came to see each (utils/shownAt.ts).
  * Requires: Campaign membership (any role)
  */
 router.get('/:campaignId/gallery', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
@@ -114,9 +121,10 @@ router.get('/:campaignId/gallery', campaignMember, async (req: AuthenticatedRequ
     }
     const pictures = await prisma.galleryPicture.findMany({
       where: { campaignId, OR: [{ shownToAll: true }, { shownTo: { has: userId } }] },
-      orderBy: { updatedAt: 'desc' },
+      omit: { shownAt: false },
     });
-    return res.json({ pictures: pictures.map(forPlayer) });
+    const { joinedAt } = req.campaignMembership!;
+    return res.json({ pictures: pictures.map((p) => forPlayer(p, userId, joinedAt)).sort(byShownAt) });
   } catch (error) {
     logger.error('Error listing the gallery', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load the gallery.' });
@@ -222,20 +230,27 @@ router.patch('/:campaignId/gallery/:pictureId', campaignGM, async (req: Authenti
     const parsed = UpdateGalleryPictureSchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error.issues[0]?.message);
     const { campaignId, pictureId } = req.params;
-    const before = await prisma.galleryPicture.findFirst({ where: { id: pictureId, campaignId } });
-    if (!before) return res.status(404).json({ error: 'Not Found', message: 'Picture not found in this gallery' });
-
     const data = { ...parsed.data };
-    if (data.shownTo) {
-      data.shownTo = [...new Set(data.shownTo)];
-      const players = await prisma.campaignMembership.count({
-        where: { campaignId, userId: { in: data.shownTo }, role: { not: 'GM' } },
-      });
-      if (players !== data.shownTo.length) return invalid(res, 'A picture can only be shown to players of this campaign');
-    }
-    const after = await prisma.galleryPicture.update({ where: { id: before.id }, data });
-    await announce(campaignId, before, after);
-    return res.json({ picture: forGm(after) });
+    if (data.shownTo) data.shownTo = [...new Set(data.shownTo)];
+
+    // Who saw it, and since when, read and written as one step: two changes at once would otherwise lose a date.
+    const changed = await inSerializableTransaction(async (tx) => {
+      const before = await tx.galleryPicture.findFirst({ where: { id: pictureId, campaignId }, omit: { shownAt: false } });
+      if (!before) return 'not-here';
+      if (data.shownTo) {
+        const players = await tx.campaignMembership.count({
+          where: { campaignId, userId: { in: data.shownTo }, role: { not: 'GM' } },
+        });
+        if (players !== data.shownTo.length) return 'not-players';
+      }
+      const shownAt = shownAtAfter(before.shownAt, viewersOf(before), viewersOf({ ...before, ...data }), new Date());
+      const after = await tx.galleryPicture.update({ where: { id: before.id }, data: { ...data, shownAt }, omit: { shownAt: false } });
+      return { before, after };
+    });
+    if (changed === 'not-here') return res.status(404).json({ error: 'Not Found', message: 'Picture not found in this gallery' });
+    if (changed === 'not-players') return invalid(res, 'A picture can only be shown to players of this campaign');
+    await announce(campaignId, changed.before, changed.after);
+    return res.json({ picture: forGm(changed.after) });
   } catch (error) {
     logger.error('Error changing a gallery picture', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the picture.' });
@@ -251,9 +266,13 @@ router.patch('/:campaignId/gallery/:pictureId', campaignGM, async (req: Authenti
 router.delete('/:campaignId/gallery/:pictureId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, pictureId } = req.params;
-    const { count } = await prisma.galleryPicture.deleteMany({ where: { id: pictureId, campaignId } });
-    if (count === 0) return res.status(404).json({ error: 'Not Found', message: 'Picture not found in this gallery' });
-    await announce(campaignId, null, null);
+    const removed = await inSerializableTransaction(async (tx) => {
+      const picture = await tx.galleryPicture.findFirst({ where: { id: pictureId, campaignId } });
+      if (picture) await tx.galleryPicture.delete({ where: { id: picture.id } });
+      return picture;
+    });
+    if (!removed) return res.status(404).json({ error: 'Not Found', message: 'Picture not found in this gallery' });
+    await announce(campaignId, removed, null);
     return res.json({ message: 'Picture removed from the gallery' });
   } catch (error) {
     logger.error('Error removing a gallery picture', { err: error });

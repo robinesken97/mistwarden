@@ -12,6 +12,7 @@ import { randomUUID } from 'crypto';
 import { normalizeSkillKey } from '../utils/rules/fifthEdition';
 import { NpcStatBlockSchema } from '../validators/statBlock';
 import { toJson } from '../utils/prisma-json';
+import { sameFields } from '../utils/sameFields';
 import logger from '../utils/logger';
 import { SIZE_FEET, REFERENCE_FEET_PER_SQUARE } from '../utils/tokenSize';
 import { recordLibrarySource } from './librarySources';
@@ -71,7 +72,7 @@ export const SIZE_MAP: Record<string, { width: number; height: number }> = Objec
 
 // ─── CR to XP lookup (SRD standard) ────────────────────────────
 
-const CR_XP: Record<string, number> = {
+export const CR_XP: Record<string, number> = {
   '0': 10, '1/8': 25, '1/4': 50, '1/2': 100,
   '1': 200, '2': 450, '3': 700, '4': 1100, '5': 1800,
   '6': 2300, '7': 2900, '8': 3900, '9': 5000, '10': 5900,
@@ -291,38 +292,10 @@ const SEED_LOCK_KEY = 703_118_2026;
 const SEED_WRITE_TIMEOUT_MS = 120_000;
 
 /**
- * Fill in hit points on a stat block that predates HP tracking.
- *
- * Returns null when the stat block already has HP (or is unusable), so callers
- * can skip the write. Only the HP keys are added — every other key is copied
- * through untouched, so a re-seed never rewrites curated stat block content.
- */
-export function backfillStatBlockHp(
-  existingStatBlock: unknown,
-  hpMax: number,
-  hitDice?: string
-): Record<string, unknown> | null {
-  if (!existingStatBlock || typeof existingStatBlock !== 'object' || Array.isArray(existingStatBlock)) {
-    return null;
-  }
-
-  const statBlock = existingStatBlock as Record<string, unknown>;
-  if (typeof statBlock.hpMax === 'number') {
-    return null; // Already has HP — leave it alone
-  }
-
-  return {
-    ...statBlock,
-    hpMax,
-    ...(hitDice && !statBlock.hitDice && { hitDice }),
-  };
-}
-
-/**
  * Seed the CreatureTemplate table with 5E SRD monsters from Open5e.
- * Safe to call multiple times — existing SRD creatures are skipped, except that
- * ones stored before hit points were tracked get their HP backfilled.
- * Custom creatures are never touched. Each creature's stat block is checked as
+ * Safe to run again: a stored SRD creature, which no one can edit, is brought
+ * up to date from Open5e, and one already so is left untouched. Its picture,
+ * placement defaults and favourites stay. Custom creatures are never touched. Each creature's stat block is checked as
  * the Creature Library checks one it is given, and one that fails is left out.
  * Throws SeedSourceError, having written nothing, when Open5e cannot be read.
  */
@@ -331,7 +304,7 @@ export async function seedSrdCreatures(prisma: PrismaClient, options: SeedOption
 
   // Made ready, and checked, before the lock is taken.
   let rejected = 0;
-  const ready = new Map<string, { monster: Open5eMonster; data: ReturnType<typeof transformMonster> }>();
+  const ready = new Map<string, ReturnType<typeof transformMonster>>();
   for (const monster of monsters) {
     try {
       const data = transformMonster(monster);
@@ -341,7 +314,7 @@ export async function seedSrdCreatures(prisma: PrismaClient, options: SeedOption
         logger.warn(`Left out SRD creature "${monster.name}": ${checked.error.issues[0]?.message ?? 'invalid stat block'}`);
         continue;
       }
-      if (!ready.has(data.name)) ready.set(data.name, { monster, data: { ...data, statBlock: checked.data } });
+      if (!ready.has(data.name)) ready.set(data.name, { ...data, statBlock: checked.data });
     } catch (err) {
       rejected++;
       logger.warn(`Left out SRD creature "${String(monster?.name)}": it could not be read`, { err });
@@ -351,30 +324,27 @@ export async function seedSrdCreatures(prisma: PrismaClient, options: SeedOption
   return prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<SeedResult> => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SEED_LOCK_KEY})`;
 
-    // Which SRD creatures already exist (and whether they carry HP)
-    const existing = await tx.creatureTemplate.findMany({
-      where: { source: 'srd' },
-      select: { id: true, name: true, statBlock: true },
-    });
+    const existing = await tx.creatureTemplate.findMany({ where: { source: 'srd' } });
     const existingByName = new Map(existing.map((e) => [e.name, e]));
 
     let updated = 0;
     let skipped = 0;
     const toCreate: Prisma.CreatureTemplateCreateManyInput[] = [];
 
-    for (const { monster, data } of ready.values()) {
+    for (const data of ready.values()) {
       const existingRow = existingByName.get(data.name);
       if (existingRow) {
-        // Pre-HP row: add the missing hit points, leaving the rest as it was
-        const patched = backfillStatBlockHp(existingRow.statBlock, monster.hit_points, monster.hit_dice);
-        if (patched) {
-          await tx.creatureTemplate.update({
-            where: { id: existingRow.id },
-            data: { statBlock: toJson(patched) },
-          });
-          updated++;
-        } else {
+        // Kept: the proficiency levels an older upgrade's backfill gave the row (creatureProficiencyBackfill.ts).
+        const held = (existingRow.statBlock as { proficiencies?: unknown } | null)?.proficiencies;
+        const row = {
+          gameSystem: data.gameSystem, challengeRating: data.challengeRating, creatureType: data.creatureType, alignment: data.alignment,
+          statBlock: toJson(held ? { ...data.statBlock, proficiencies: held } : data.statBlock), size: toJson(data.size),
+        };
+        if (sameFields(existingRow, row)) {
           skipped++;
+        } else {
+          await tx.creatureTemplate.update({ where: { id: existingRow.id }, data: row });
+          updated++;
         }
         continue;
       }

@@ -1,5 +1,6 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
 /**
  * npcRolls.ts
@@ -50,6 +51,9 @@ export function extractAttackBonus(description: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** A dice term, or the fixed number a hit deals ("Hit: 1 piercing damage", the Poisonous Snake's Bite). */
+export const DAMAGE_TERM = String.raw`\b\d+d\d+(?:\s*[+-]\s*\d+)?\b|(?<=\bHit:\s*)\d+(?=\s+[a-z]+ damage)`;
+
 /**
  * Extract every dice expression of the form `XdY` or `XdY+Z` / `XdY-Z`
  * from a description, in source order. Skips bare numbers like "+10" that
@@ -57,7 +61,7 @@ export function extractAttackBonus(description: string): number | null {
  */
 export function extractDiceExpressions(description: string): string[] {
   if (!description) return [];
-  const matches = description.match(/\b\d+d\d+(?:\s*[+-]\s*\d+)?\b/gi);
+  const matches = description.match(new RegExp(DAMAGE_TERM, 'gi'));
   if (!matches) return [];
   return matches.map((m) => m.replace(/\s+/g, ''));
 }
@@ -81,6 +85,7 @@ export function actionRolls(entry: ActionEntry, kind = 'Action'): { attack: Roll
   const atkBonus = extractAttackBonus(description);
   const attack = atkBonus === null ? null : {
     label:             `${name} (Attack ${formatModifier(atkBonus)})`,
+    attack:            name,
     expression:        `1d20${formatModifier(atkBonus)}`,
     purpose:           `${name} Attack`,
     supportsAdvantage: true,
@@ -92,6 +97,7 @@ export function actionRolls(entry: ActionEntry, kind = 'Action'): { attack: Roll
     const suffix = dice.length > 1 ? ` ${idx + 1}` : '';
     damage.push({
       label:             `${name} (${kind === 'Action' ? 'Damage' : `${kind} Damage`}${suffix} ${expr})`,
+      attack:            name,
       expression:        expr,
       purpose:           `${name} Damage${suffix}`,
       supportsAdvantage: false,
@@ -275,7 +281,7 @@ export function systemSupportsNpcRolls(gameSystem: string | null | undefined): b
  *
  * Horror d100 returns no options: it uses d100 skills, with no ability-modifier
  * or proficiency concept, so there is nothing correct to offer from this data.
- * Callers fall back to the custom roll input. A system CozyVTT no longer
+ * Callers fall back to the custom roll input. A system the app no longer
  * supports is read as one with none.
  */
 export function buildNpcRolls(

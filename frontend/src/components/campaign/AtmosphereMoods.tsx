@@ -4,20 +4,23 @@
 // the map's tint, the weather and a playlist: the tap goes to the server as
 // atmosphere.control { action: 'mood' }, and every page takes the result
 // from the now-playing state (stores/atmosphereStore) and the weather event.
-// The weather pills set the weather on its own (atmosphere.effect.set).
+// The weather row sets the weather on its own (atmosphere.effect.set).
 // ============================================
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Ban, CloudFog, CloudRain, Leaf, Music, Palette, Plus, Snowflake, Sparkles, Wind, type LucideIcon } from 'lucide-react';
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { useCallback, useEffect, useState } from 'react';
+import { Ban, Cloud, CloudFog, CloudRain, Leaf, Music, Pencil, Plus, Snowflake, Sparkles, Trash2, Wind, type LucideIcon } from 'lucide-react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
-import { Button, Field, Input, Modal, Select, DIALOG_ACTIONS } from '@/components/ui';
+import { Button, Field, Input, Modal, Select } from '@/components/ui';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { AtmosphereEffect, AtmosphereMood, AtmospherePlaylist } from '@/types';
-import { Block, BlockHeader } from '@/components/ui/Block';
-import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { RingSymbol } from '@/components/common/ChangeList';
+import { useRowMenu } from './panelList';
+import ScenesMenu from './ScenesMenu';
 
 // ============================================
 // Weather
@@ -35,48 +38,24 @@ export const WEATHER: ReadonlyArray<{ id: AtmosphereEffect | null; label: string
 
 const weatherOf = (id: string | null) => WEATHER.find((w) => w.id === id) ?? null;
 
-/**
- * The weather as a row of pills, one chosen: a radio group, the arrows
- * moving the choice. Each pill is drawn as the house's chips are (CheckChip):
- * 32 px with a mouse, 44 px on a touch screen, semibold so a choice never
- * changes a width; an icon where a chip has its dot. The pills wrap.
- */
-export function WeatherPills({ label, value, onChange }: { label: string; value: string | null; onChange: (id: AtmosphereEffect | null) => void }) {
-  const group = useRef<HTMLDivElement>(null);
-  const chosen = WEATHER.findIndex((w) => w.id === value);
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = (Math.max(chosen, 0) + step + WEATHER.length) % WEATHER.length;
-    onChange(WEATHER[next].id);
-    (group.current?.children[next] as HTMLElement | undefined)?.focus();
-  };
+const WEATHER_OPTIONS = [
+  <option key="none" value="">None</option>,
+  ...WEATHER.filter((w) => w.id).map((w) => <option key={w.id} value={w.id!}>{w.label}</option>),
+];
+
+/** The weather on its own, as a row with its choice at the end. */
+export function WeatherRow({ value, onChange }: { value: string | null; onChange: (id: AtmosphereEffect | null) => void }) {
+  const Icon = weatherOf(value)?.icon ?? Ban;
   return (
-    <div ref={group} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="flex flex-wrap gap-1.5">
-      {WEATHER.map(({ id, label: text, icon: Icon, description }, i) => {
-        const on = i === chosen;
-        return (
-          <button
-            key={text}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            title={description}
-            tabIndex={on || (chosen < 0 && i === 0) ? 0 : -1}
-            onClick={() => onChange(id)}
-            className={cn(
-              'inline-flex min-h-8 pointer-coarse:min-h-11 shrink-0 select-none items-center gap-1.5 rounded-full border px-3 text-sm font-semibold transition-colors',
-              'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
-              on ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5',
-            )}
-          >
-            <Icon className="size-3.5 shrink-0" aria-hidden="true" />
-            {text}
-          </button>
-        );
-      })}
-    </div>
+    <Row
+      lead={<RingSymbol><Icon /></RingSymbol>}
+      title="Over the map"
+      trailing={(
+        <Select aria-label="Weather" value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AtmosphereEffect | null)}>
+          {WEATHER_OPTIONS}
+        </Select>
+      )}
+    />
   );
 }
 
@@ -99,7 +78,7 @@ export function useMoods(campaignId: string | undefined) {
 }
 
 /** A tile's face: the mood's tint, darkening down and to the right; dark in every theme, so its text is a fixed light colour. */
-const tileBackground = (hue: string) => `linear-gradient(150deg, ${hue}, color-mix(in srgb, ${hue} 35%, #0d0d10))`;
+const tileBackground = (hue: string) => `linear-gradient(160deg, ${hue}, #131312 130%)`;
 
 export function MoodGrid({ campaignId, moods, error, reload }: {
   campaignId: string;
@@ -109,34 +88,31 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
 }) {
   const { socket } = useWebSocket();
   const activeId = useAtmosphereStore((s) => s.nowPlaying?.mood?.id ?? null);
-  const [editing, setEditing] = useState(false);
   const [dialog, setDialog] = useState<AtmosphereMood | 'new' | null>(null);
+  const [deleting, setDeleting] = useState<AtmosphereMood | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const { menu, setMenu, handlers } = useRowMenu(true);
+  const opened = moods?.find((m) => m.id === menu?.key);
 
   // A tap puts the mood in force; on the one in force it ends its tint (the weather and music stay).
-  const tap = (mood: AtmosphereMood) => {
-    if (editing) setDialog(mood);
-    else socket?.emitAtmosphereControl({ action: 'mood', moodId: mood.id === activeId ? null : mood.id });
+  const tap = (mood: AtmosphereMood) => socket?.emitAtmosphereControl({ action: 'mood', moodId: mood.id === activeId ? null : mood.id });
+
+  const remove = async () => {
+    if (!deleting) return;
+    setRemoveError(null);
+    try {
+      await api.deleteMood(campaignId, deleting.id);
+      reload();
+    } catch (e) {
+      setRemoveError((e as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Could not delete the mood.');
+    }
+    setDeleting(null);
   };
 
   return (
-    <section>
-      <div className="mb-3 flex items-center justify-between gap-u8">
-        <BlockHeader tone="sub">Moods</BlockHeader>
-        {moods && moods.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setEditing((on) => !on)}
-            className="touch-hit -mr-1 rounded-lg px-1 text-[13px] font-medium text-brand-ink hover:underline"
-          >
-            {editing ? 'Done' : 'Edit'}
-          </button>
-        )}
-      </div>
-
-      {moods === null && !error && <p className="text-sm text-ink-secondary">Loading moods…</p>}
+    <RowGroup title="Moods" className="[&_.group-note]:text-center" note={moods === null && !error ? 'Loading moods.' : 'A mood sets tint, weather and music in one tap.'}>
       {moods && (
-        // Two to a row on a phone, where a touch screen's 16 px names fit no third.
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-3 gap-u8" {...handlers}>
           {moods.map((mood) => {
             const on = mood.id === activeId;
             const Weather = mood.effect ? weatherOf(mood.effect)?.icon : undefined;
@@ -144,45 +120,47 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
               <button
                 key={mood.id}
                 type="button"
-                aria-pressed={editing ? undefined : on}
-                aria-label={editing ? `Edit ${mood.name}` : mood.name}
-                title={editing ? 'Edit this mood' : on ? 'Tap again to end its tint.' : 'Tint, weather and music in one tap'}
+                data-menu={mood.id}
+                aria-pressed={on}
+                aria-label={mood.name}
+                title="Right-click for more."
                 onClick={() => tap(mood)}
                 className={cn(
-                  'relative flex h-21 min-w-0 flex-col justify-end rounded-[14px] border p-2.5 text-left text-[#f3efe8] transition-shadow',
-                  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-                  on ? 'border-brand ring-2 ring-brand' : 'border-[#ffffff1f] hover:ring-1 hover:ring-[#ffffff4d]',
+                  'relative h-21 min-w-0 select-none rounded-xl border text-left text-[#f3efe8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+                  on ? 'border-brand' : 'border-transparent',
                 )}
                 style={{ backgroundImage: tileBackground(mood.hue) }}
               >
-                {on && !editing && <span className="absolute left-2 top-2 rounded-full bg-brand px-1.5 py-0.5 text-[11px] font-bold leading-4 text-brand-text">Active</span>}
-                <span className="absolute right-2.5 top-2.5 flex gap-1 opacity-85" aria-hidden="true">
-                  {editing ? <Palette className="size-3.5" /> : (
-                    <>
-                      {Weather && <Weather className="size-3.5" />}
-                      {mood.playlistId && <Music className="size-3.5" />}
-                    </>
-                  )}
+                {on && <span className="absolute left-1.5 top-1.5 flex h-[18px] items-center rounded-full bg-brand px-1.5 text-xs font-bold text-brand-text"><span className="[text-box:trim-both_cap_alphabetic]">Active</span></span>}
+                <span className="absolute right-1.5 top-u8 flex gap-u4" aria-hidden="true">
+                  {Weather && <Weather className="size-3.5" />}
+                  {mood.playlistId && <Music className="size-3.5" />}
                 </span>
-                <span className="truncate text-[13px] font-semibold [text-shadow:0_1px_2px_rgb(0_0_0/0.55)]">{mood.name}</span>
+                <span className="absolute inset-x-u8 bottom-u12 break-words text-sm font-semibold leading-4 [text-box:trim-both_cap_alphabetic] [text-shadow:0_1px_2px_rgb(0_0_0/0.55)]">{mood.name}</span>
               </button>
             );
           })}
           <button
             type="button"
             onClick={() => setDialog('new')}
-            className="flex h-21 min-w-0 flex-col items-center justify-center gap-1 rounded-[14px] border-[1.5px] border-dashed border-ink/15 text-[13px] text-ink-secondary hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            className="flex h-21 min-w-0 flex-col items-center justify-center gap-u12 rounded-xl border-[1.5px] border-dashed border-ink/22 text-sm text-ink-secondary hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
           >
             <Plus className="size-[18px]" aria-hidden="true" />
-            New mood
+            <span className="[text-box:trim-both_cap_alphabetic]">New mood</span>
           </button>
         </div>
       )}
-      <p className="mt-2 text-xs text-ink-secondary">
-        {editing ? 'Tap a mood to change or delete it.' : "A mood sets the map's tint, the weather and the music in one tap."}
-      </p>
-      {error && <p className="mt-2 text-sm text-danger-ink">{error}</p>}
+      {(error || removeError) && <p role="alert" className="mt-u8 text-sm text-danger-ink">{error ?? removeError}</p>}
 
+      {menu && opened && (
+        <ScenesMenu
+          key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${opened.name}`} sheetTitle={opened.name} asPanel opened={menu} align={menu.align} onClose={() => setMenu(null)}
+          items={[
+            { kind: 'command', id: 'edit', label: 'Edit mood', icon: Pencil, run: () => setDialog(opened) },
+            { kind: 'command', id: 'delete', label: 'Delete mood', icon: Trash2, tone: 'danger', run: () => setDeleting(opened) },
+          ]}
+        />
+      )}
       {dialog && (
         <MoodDialog
           campaignId={campaignId}
@@ -191,7 +169,17 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
           onSaved={() => { setDialog(null); reload(); }}
         />
       )}
-    </section>
+      <ConfirmDialog
+        isOpen={deleting !== null}
+        title="Delete mood"
+        icon={Trash2}
+        message={`Delete "${deleting?.name ?? ''}"? Its playlist stays. If it is in force, its tint ends.`}
+        confirmLabel="Delete"
+        variant="danger"
+        onConfirm={remove}
+        onCancel={() => setDeleting(null)}
+      />
+    </RowGroup>
   );
 }
 
@@ -211,7 +199,6 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
   const [own, setOwn] = useState<AtmospherePlaylist[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
     // The campaign's, and the GM's own, which play in every campaign they run (Mistwarden).
@@ -242,37 +229,21 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
     }
   };
 
-  const remove = async () => {
-    if (!mood) return;
-    setSaving(true);
-    try {
-      await api.deleteMood(campaignId, mood.id);
-      onSaved();
-    } catch (e) {
-      setDeleting(false);
-      failed(e, 'Could not delete the mood.');
-    }
-  };
-
   return (
-    <>
-      <Modal
+      <Modal mid
         open
         onClose={onClose}
         title={mood ? 'Edit mood' : 'New mood'}
-        icon={Palette}
+        icon={Cloud}
         closeDisabled={saving}
-        footer={
-          <div className={DIALOG_ACTIONS}>
-            {mood && <Button variant="danger" onClick={() => setDeleting(true)} disabled={saving}>Delete</Button>}
-            <Button variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-            <Button onClick={save} loading={saving}>{mood ? 'Save' : 'Create'}</Button>
-          </div>
-        }
+        footer={<>
+          <Button variant="soft" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant="soft-accent" onClick={save} loading={saving} disabled={!mood && !name.trim()}>{mood ? 'Save' : 'Create'}</Button>
+        </>}
       >
         <div className="flex flex-col gap-u24">
           <Field label="Name" required>
-            {(props) => <Input {...props} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Sewer" />}
+            {(props) => <Input {...props} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Name of the mood" />}
           </Field>
           <Field label="Tint" hint="Laid over the map for everyone while the mood is in force.">
             {(props) => (
@@ -288,13 +259,16 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
               </div>
             )}
           </Field>
-          <Block>
-            <FieldLabel as="div">Weather</FieldLabel>
-            <WeatherPills label="Weather" value={effect} onChange={setEffect} />
-          </Block>
-          <Field label="Playlist" hint={playlists?.length === 0 && own.length === 0 ? 'Make a playlist under Music first.' : 'Starts from its first track; one already playing goes on.'}>
+          <Field label="Weather">
             {(props) => (
-              <Select {...props} value={playlistId} onChange={(e) => setPlaylistId(e.target.value)} disabled={!playlists}>
+              <Select {...props} className={SELECT_BOX} value={effect ?? ''} onChange={(e) => setEffect((e.target.value || null) as AtmosphereEffect | null)}>
+                {WEATHER_OPTIONS}
+              </Select>
+            )}
+          </Field>
+          <Field label="Playlist" hint={playlists?.length === 0 && own.length === 0 ? 'Make a playlist under Music first.' : 'Starts from its first track. One already playing goes on.'}>
+            {(props) => (
+              <Select {...props} className={SELECT_BOX} value={playlistId} onChange={(e) => setPlaylistId(e.target.value)} disabled={!playlists}>
                 <option value="">None: the music stays as it is</option>
                 {othersPlaylist && <option value={mood!.playlistId!}>Another DM&apos;s own (plays only for them)</option>}
                 {own.length === 0
@@ -311,15 +285,5 @@ function MoodDialog({ campaignId, mood, onClose, onSaved }: {
           {error && <p className="text-sm text-danger-ink" role="alert">{error}</p>}
         </div>
       </Modal>
-      <ConfirmDialog
-        isOpen={deleting}
-        title="Delete mood"
-        message={`Delete "${mood?.name ?? ''}"? Its playlist stays. If it is in force, its tint ends.`}
-        confirmLabel="Delete"
-        variant="danger"
-        onConfirm={remove}
-        onCancel={() => setDeleting(false)}
-      />
-    </>
   );
 }

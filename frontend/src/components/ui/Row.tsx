@@ -19,17 +19,18 @@
 
 import { cloneElement, isValidElement, useId, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
+import type { LucideIcon } from 'lucide-react';
 import { BlockHeader } from './Block';
 
 export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
-  /** The leading slot: a 40 px ring or symbol. With it the title is bold (a list row). */
+  /** The leading slot: a 40 px ring or symbol. With it the row is a list row (a one-line block is as tall as a two-line one). */
   lead?: ReactNode;
   title: ReactNode;
   /** The second line: 14/20 muted, 12 px of ink under the title. */
   line?: ReactNode;
   /** The second line's id, for a control it describes. */
   lineId?: string;
-  /** A status word ("Coming") at the start of the second line, a short hairline before the rest: no box over the capitals. */
+  /** A status word ("Always on") at the start of the second line, a short hairline before the rest: no box over the capitals. */
   tag?: ReactNode;
   /** Pilot (rules "Small status tags", the open pill): a muted pill beside the title, overhanging its capitals as a BlockHeader's icon does. */
   pill?: ReactNode;
@@ -47,8 +48,10 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   flush?: boolean;
   /** The muted look of a row that is off (a ring at half strength, the title muted). */
   off?: boolean;
-  as?: 'div' | 'li' | 'label';
+  as?: 'div' | 'li' | 'label' | 'button';
   htmlFor?: string;
+  /** With `as="button"`. */
+  disabled?: boolean;
 }
 
 /** The title's and the second line's sizes, as classes (the touch rules read classes, never a stylesheet's sizes). */
@@ -84,6 +87,8 @@ export function RowText({ title, line, lineId, tag, pill }: { title: ReactNode; 
 export function Row({ lead, title, line, lineId, tag, pill, trailing, grip, actions, fill, stack, flush, off, as: Tag = 'div', htmlFor, className, children, ...rest }: RowProps) {
   return (
     <Tag
+      // A row in a form is no submit button.
+      {...(Tag === 'button' ? { type: 'button' } : {})}
       {...rest}
       {...(Tag === 'label' ? { htmlFor } : {})}
       className={cn('row', lead !== undefined && 'row-lead', grip && 'row-grip', fill !== undefined && `row-fill ${fill}`, stack === 'always' && 'row-stack', stack === 'phone' && 'row-stack-phone', flush && 'row-flush', off && 'row-off', className)}
@@ -98,20 +103,20 @@ export function Row({ lead, title, line, lineId, tag, pill, trailing, grip, acti
 }
 
 /**
- * A group of rows under a sub-header (accent 16/600, its count beside it). A group after a group starts with a hairline,
- * 16 px of ink on both sides of it (`row-group-ruled`: also under other content); the first row or control comes 16 px of
- * ink under the sub-header (index.css --sub-gap), a note 12. No hairline over that row.
+ * A group of rows under a group head (ui/Block BlockHeader tone="sub": line, word and count, line). 28 px of ink above
+ * the head (index.css --grp-head), no other hairline between groups; the first row or control comes 16 px of ink under
+ * it (--sub-gap), a note 12. `row-group-ruled`: a group without a head that a row's own hairline sets apart.
  */
-export function RowGroup({ title, count, note, as = 'section', headAs = 'h3', className, children, ...rest }: {
-  title?: ReactNode; count?: ReactNode; as?: 'section' | 'div'; headAs?: 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
+export function RowGroup({ title, icon, count, end, note, as = 'section', headAs = 'h3', className, children, ...rest }: {
+  title?: ReactNode; /** A lucide icon or a symbol node, as BlockHeader takes it. */ icon?: LucideIcon | ReactNode; count?: ReactNode; /** Beside the count, in the head's middle: a sort select. */ end?: ReactNode; as?: 'section' | 'div'; headAs?: 'h2' | 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
   /** A line on the whole group, under its sub-header: 14/20 muted. */
   note?: ReactNode;
-} & HTMLAttributes<HTMLElement>) {
+} & Omit<HTMLAttributes<HTMLElement>, 'title'>) {
   const titleId = useId();
   const Tag = as;
   return (
     <Tag {...rest} aria-labelledby={title && as === 'section' ? titleId : undefined} className={cn('row-group', className)}>
-      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" count={count} size={16}>{title}</BlockHeader>}
+      {title !== undefined && <BlockHeader as={headAs} id={titleId} tone="sub" icon={icon} count={count} end={end} size={16}>{title}</BlockHeader>}
       {note && <p className="group-note text-sm text-ink-muted">{note}</p>}
       {children}
     </Tag>

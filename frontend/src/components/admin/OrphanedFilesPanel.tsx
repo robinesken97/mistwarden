@@ -3,20 +3,23 @@
  * Files in the uploads folder that no asset names, for an admin to find and
  * delete. Such a file is left when an asset's file could not be removed with
  * it, or when a restored backup brings back files its database does not know.
- * Nothing in CozyVTT can show or reach one, so without this it stays on disk
+ * Nothing in Mistwarden can show or reach one, so without this it stays on disk
  * until someone looks through the folder by hand.
  *
  * Checking lists them and changes nothing. Deleting asks first and sends the
  * files listed; the server deletes each one only if no asset names it then.
  */
 import { useState } from 'react';
-import { FileX, Loader2, Search } from 'lucide-react';
+import { Search, Trash2 } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
-import { formatDateTime, formatFileSize } from '@/utils/format';
+import { cn } from '@/utils/cn';
+import { formatFileSize } from '@/utils/format';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { OrphanedFilesDeletion, OrphanedFilesReport } from '@/types';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { facts, shortDay } from './adminShared';
 
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
@@ -29,7 +32,7 @@ function deletionSummary(result: OrphanedFilesDeletion): string {
   }
   if (result.failed.length > 0) {
     parts.push(
-      `${plural(result.failed.length, 'file', 'files')} could not be deleted; the server log says why.`
+      `${plural(result.failed.length, 'file', 'files')} could not be deleted. The server log says why.`
     );
   }
   return parts.join(' ');
@@ -83,90 +86,59 @@ export default function OrphanedFilesPanel() {
   const listed = report?.files.length ?? 0;
 
   return (
-    <section className="mt-6" aria-labelledby="orphaned-files-heading">
-      <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
-        <div className="max-w-2xl">
-          <h3 id="orphaned-files-heading" className="text-base font-semibold text-brand-ink flex items-center gap-2">
-            <FileX className="w-4 h-4" aria-hidden="true" />
-            Leftover Files
-          </h3>
-          <p className="text-xs text-warm-gray mt-1">
-            Files in the uploads folder that no asset names, such as a file that could not be removed when its asset
-            was deleted, or one a restored backup brought back. Nothing in Mistwarden uses them. Checking only lists
-            them; nothing is deleted until you confirm.
-          </p>
+    <RowGroup
+      title="Leftover files"
+      icon={Trash2}
+      headAs="h2"
+      count={report?.total || undefined}
+      note="Files in the uploads folder that no asset names, such as a file that could not be removed when its asset was deleted, or one a restored backup brought back. Nothing in Mistwarden uses them. Checking only lists them. Nothing is deleted until you confirm."
+    >
+      {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
+      {result && <p role="status" className="mb-3 text-sm text-success-ink">{result}</p>}
+      {report?.total === 0 && <p className="mb-3 text-sm text-ink-muted">No leftover files. Every file in the uploads folder belongs to an asset.</p>}
+      {listed > 0 && (
+        <div className="max-h-96 overflow-auto">
+          {report!.files.map((f) => (
+            <Row
+              key={f.path}
+              title={<span className="break-all">{f.path}</span>}
+              line={facts(formatFileSize(f.size), `Last changed ${shortDay(f.modifiedAt)}`)}
+            />
+          ))}
         </div>
-        <Button onClick={check} disabled={checking || deleting} variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3">
-          {checking ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Search className="w-3.5 h-3.5" aria-hidden="true" />}
-          Check for Leftover Files
+      )}
+      {report && report.total > 0 && (
+        <p className="mt-3 text-sm text-ink-muted">
+          {plural(report.total, 'leftover file', 'leftover files')}, {formatFileSize(report.totalBytes)} in all.
+          {report.total > listed && ` The first ${listed.toLocaleString()} are listed. Delete them, then check again for the rest.`}
+        </p>
+      )}
+      <Button onClick={() => void check()} disabled={checking || deleting} loading={checking} variant="soft" icon={Search} className={cn('h-11 w-full', listed > 0 ? 'mt-3' : 'mt-1')}>
+        {report ? 'Check again' : 'Check for leftover files'}
+      </Button>
+      {listed > 0 && (
+        <Button onClick={() => setConfirming(true)} disabled={checking || deleting} variant="soft" icon={Trash2} className="mt-2 h-11 w-full text-danger-ink!">
+          {`Delete ${plural(listed, 'file', 'files')}`}
         </Button>
-      </div>
-
-      {error && (
-        <p role="alert" className="text-sm text-danger-ink bg-danger/10 border border-danger/30 rounded-lg p-3 mt-3">{error}</p>
       )}
-      {result && (
-        <p role="status" className="text-sm text-brand-ink bg-moss-green/10 border border-moss-green/30 rounded-lg p-3 mt-3">{result}</p>
-      )}
-
-      {report && (
-        <div className="mt-3 space-y-3 text-sm">
-          {report.total === 0 ? (
-            <p className="text-warm-gray">No leftover files. Every file in the uploads folder belongs to an asset.</p>
-          ) : (
-            <>
-              <p className="text-stone-gray">
-                {plural(report.total, 'leftover file', 'leftover files')}, {formatFileSize(report.totalBytes)} in all.
-                {report.total > listed && ` The first ${listed.toLocaleString()} are listed; delete them, then check again for the rest.`}
-              </p>
-              {listed > 0 && (
-                <div className="max-h-72 overflow-auto rounded-lg border border-warm-gray/20">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="border-b border-warm-gray/20 bg-moss-green/5 text-left text-warm-gray uppercase tracking-wide">
-                        <th className="px-3 py-2 font-semibold">File</th>
-                        <th className="px-3 py-2 font-semibold whitespace-nowrap">Size</th>
-                        <th className="px-3 py-2 font-semibold whitespace-nowrap">Last changed</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {report.files.map((f) => (
-                        <tr key={f.path} className="border-b border-warm-gray/10 last:border-0">
-                          <td className="px-3 py-1.5 font-mono break-all text-stone-gray">{f.path}</td>
-                          <td className="px-3 py-1.5 whitespace-nowrap text-warm-gray">{formatFileSize(f.size)}</td>
-                          <td className="px-3 py-1.5 whitespace-nowrap text-warm-gray">{formatDateTime(f.modifiedAt)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-              {listed > 0 && (
-                <Button onClick={() => setConfirming(true)} disabled={deleting} variant="danger" className="text-sm py-1.5 px-3">
-                  {`Delete ${plural(listed, 'File', 'Files')}`}
-                </Button>
-              )}
-            </>
-          )}
-          {report.recent > 0 && (
-            <p className="text-xs text-warm-gray">
-              {report.recent.toLocaleString()} more changed in the last {report.minimumAgeMinutes} minutes and{' '}
-              {report.recent === 1 ? 'is' : 'are'} not listed, since an upload may still be finishing. Check again later.
-            </p>
-          )}
-        </div>
+      {!!report?.recent && (
+        <p className="mt-3 text-sm text-ink-muted">
+          {report.recent.toLocaleString()} more changed in the last {report.minimumAgeMinutes} minutes and{' '}
+          {report.recent === 1 ? 'is' : 'are'} not listed, since an upload may still be finishing. Check again later.
+        </p>
       )}
 
       <ConfirmDialog
         isOpen={confirming}
-        title="Delete Leftover Files"
+        title="Delete leftover files"
+        icon={Trash2}
         message={`Delete the ${plural(listed, 'listed file', 'listed files')} from the server? No asset names them, so nothing in Mistwarden uses them, but a deleted file cannot be brought back without a backup of the uploads folder. Each file is checked again first, and kept if an asset names it by then.`}
-        confirmLabel="Delete Files"
+        confirmLabel="Delete files"
         variant="danger"
         isLoading={deleting}
         onConfirm={remove}
         onCancel={() => setConfirming(false)}
       />
-    </section>
+    </RowGroup>
   );
 }

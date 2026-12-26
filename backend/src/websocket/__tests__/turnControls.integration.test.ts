@@ -7,6 +7,7 @@
  * - The last turn of a round starts the next one, from Next and End turn alike, and `initiative.nextRound` starts it
  *   from any turn.
  * - Next round passes each skipped turn as Next does (clocks, turn hooks), without its turn prompts.
+ * - `initiative.previous` moves the marker one combatant back and undoes nothing; Next after it starts and ends no turn twice.
  * - Surprise at the start (SRD 5.1, Surprise): `initiative.start` `surprised`; no move, no action and no reaction on
  *   the first turn, the mark gone when that turn ends, a hidden creature's never sent to a player; under the 2024
  *   rule every mark is taken off.
@@ -117,6 +118,7 @@ beforeAll(async () => {
     { userId: spectatorId, campaignId, role: 'SPECTATOR', characterIds: [] },
   ] });
   mapId = (await prisma.map.create({ data: {
+    fogEnabled: false,
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [],
     tokens: toJson([tok('brann', 1, { controlledBy: playerId, characterId: charId, type: 'player', disposition: null }), tok('gob', 2), tok('ogre', 6)]),
   } })).id;
@@ -285,6 +287,125 @@ describe('the round', () => {
     // An older client sends nothing: the turn passes as before.
     gm.emit('initiative.next');
     expect(await until(() => now().currentTokenId, 'ogre')).toBe('ogre');
+  });
+});
+
+describe('Previous turn', () => {
+  const back = (payload: unknown = {}) => call(gm, 'initiative.previous', payload);
+  const at = () => [now().round, now().currentTokenId];
+
+  it('goes one combatant back, over the start of a round, and never before the first turn', async () => {
+    expect(await back()).toEqual({ ok: false, error: 'Combat is not active' });
+    await call(gm, 'initiative.start', {});
+    const first = turn();
+    expect(await back()).toEqual({ ok: false, error: 'This is the first turn of the fight' });
+    expect([...at(), turn()]).toEqual([1, 'brann', first]);
+    expect(await call(player, 'initiative.previous', {})).toEqual({ ok: false, error: 'Only the DM can go back a turn' });
+    for (let i = 0; i < 3; i++) await call(gm, 'initiative.next', {});
+    expect(at()).toEqual([2, 'brann']);
+    const toPlayer = waitForEvent<CombatState>(player, 'initiative.state');
+    expect(await back()).toEqual({ ok: true, advanced: true });
+    expect(at()).toEqual([1, 'ogre']);
+    expect(await toPlayer).toMatchObject({ round: 1, currentTokenId: 'ogre', turnId: turn() });
+    await back();
+    await back();
+    // The turn he had, under its own id.
+    expect([...at(), turn()]).toEqual([1, 'brann', first]);
+  });
+
+  it('goes back once for a request sent twice, and not for a stale one', async () => {
+    await call(gm, 'initiative.start', {});
+    await call(gm, 'initiative.next', {});
+    await call(gm, 'initiative.next', {});
+    const last = turn();
+    const answers = await Promise.all([back({ turnId: last }), back({ turnId: last })]);
+    expect(answers.map((a) => a.advanced).sort()).toEqual([false, true]);
+    expect(at()).toEqual([1, 'gob']);
+    expect(await back({ turnId: last })).toEqual({ ok: true, advanced: false });
+    expect(await call(gm, 'initiative.next', { turnId: last })).toEqual({ ok: true, advanced: false });
+    expect(at()).toEqual([1, 'gob']);
+    expect((await back({ nonsense: 1 })).ok).toBe(false);
+  });
+
+  it('keeps what each turn has spent, on the way back and forward again; the next new turn starts fresh', async () => {
+    await call(gm, 'initiative.start', {});
+    await call(gm, 'economy.set', { tokenId: 'brann', patch: { action: true } });
+    await call(gm, 'initiative.next', {});
+    const second = turn();
+    await call(gm, 'economy.set', { tokenId: 'gob', patch: { bonus: true, reaction: true } });
+    await back();
+    expect(entry('brann')?.economy).toMatchObject({ action: true });
+    await call(gm, 'initiative.next', {});
+    expect([...at(), turn()]).toEqual([1, 'gob', second]);
+    expect(entry('gob')?.economy).toMatchObject({ bonus: true, reaction: true });
+    for (let i = 0; i < 3; i++) await call(gm, 'initiative.next', {});
+    expect(at()).toEqual([2, 'gob']);
+    expect(entry('gob')?.economy).toMatchObject({ bonus: false, reaction: false });
+  });
+
+  it('fires no start or end of a turn, nor on the way forward again; the turn left open ends once', async () => {
+    const hook = (name: string, tokenId: string, when: 'turnStart' | 'turnEnd') => call(gm, 'effect.apply', {
+      targets: [{ tokenId }], effect: { name, source: { kind: 'spell', name }, modifiers: [], hooks: [{ at: when, of: 'target', action: { prompt: `${name} asks` } }] },
+    });
+    for (const applied of [await hook('Hold Person', 'brann', 'turnEnd'), await hook('Heroism', 'gob', 'turnStart'), await hook('Slow', 'gob', 'turnEnd')]) expect(applied.ok).toBe(true);
+    const names = (heard: Hook[]) => heard.map((h) => h.effect).filter((e) => ['Hold Person', 'Heroism', 'Slow'].includes(e));
+    await call(gm, 'initiative.start', {});
+    expect(names(await hooksDuring(gm, () => call(gm, 'initiative.next', {})))).toEqual(['Hold Person', 'Heroism']);
+    expect(names(await hooksDuring(gm, () => back()))).toEqual([]);
+    expect(names(await hooksDuring(gm, () => call(gm, 'initiative.next', {})))).toEqual([]);
+    // The goblin's turn had not ended yet: now it does, once.
+    expect(names(await hooksDuring(gm, () => call(gm, 'initiative.next', {})))).toEqual(['Slow']);
+  });
+
+  it('counts no round twice, and an effect that ended stays ended', async () => {
+    const put = async (name: string, rounds: number) => ((await call(gm, 'effect.apply', {
+      targets: [{ tokenId: 'gob' }], sourceCharacterId: charId, effect: { name, source: { kind: 'spell', name }, modifiers: [], duration: { rounds } },
+    })) as Answer & { applied: string[] }).applied[0];
+    const [bane, brief] = [await put('Bane', 5), await put('Guidance', 2)];
+    await call(gm, 'initiative.start', {});
+    for (let i = 0; i < 3; i++) await call(gm, 'initiative.next', {});
+    // Brann's second turn: his clock has counted twice, and the short one ran out.
+    expect(at()).toEqual([2, 'brann']);
+    expect(await until(() => rounds(bane), 3)).toBe(3);
+    expect(await rounds(brief)).toBeUndefined();
+    await back();
+    await sleep(200);
+    expect([await rounds(bane), await rounds(brief)]).toEqual([3, undefined]);
+    await call(gm, 'initiative.next', {});
+    await sleep(200);
+    expect(at()).toEqual([2, 'brann']);
+    expect([await rounds(bane), await rounds(brief)]).toEqual([3, undefined]);
+  });
+
+  it('gives one who joined in between a turn of its own on the way forward', async () => {
+    await call(gm, 'initiative.start', {});
+    await call(gm, 'initiative.next', {});
+    const goblins = turn();
+    await call(gm, 'economy.set', { tokenId: 'gob', patch: { action: true } });
+    await back();
+    const state = now();
+    state.combatants.splice(1, 0, combatant('late'));
+    setState(campaignId, state);
+    await call(gm, 'initiative.next', {});
+    expect(at()).toEqual([1, 'late']);
+    await call(gm, 'initiative.next', {});
+    expect([...at(), turn()]).toEqual([1, 'gob', goblins]);
+    expect(entry('gob')?.economy).toMatchObject({ action: true });
+  });
+
+  it('shows a player a hidden creature\'s turn as Next does: nobody\'s', async () => {
+    await hide('gob');
+    await call(gm, 'initiative.start', {});
+    const forward = waitForEvent<CombatState>(player, 'initiative.state');
+    await call(gm, 'initiative.next', {});
+    const byNext = await forward;
+    await call(gm, 'initiative.next', {});
+    const backward = waitForEvent<CombatState>(player, 'initiative.state');
+    await back();
+    expect(now().currentTokenId).toBe('gob');
+    expect(await backward).toEqual(byNext);
+    expect(byNext.currentTokenId).toBeNull();
+    expect(JSON.stringify(byNext)).not.toMatch(/gob|"turns"/);
   });
 });
 

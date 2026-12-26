@@ -29,9 +29,9 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({
   };
 
   return (
-    <div className="bg-paper border border-ink/10 rounded-ui shadow-lg overflow-hidden group">
+    <div className="bg-paper border border-hairline rounded-ui shadow-lg overflow-hidden group">
       {/* Header with drag handle and delete */}
-      <div className="flex items-center gap-3 p-3 border-b border-moss-green/20 bg-moss-green/5">
+      <div className="flex items-center gap-3 p-3 border-b border-hairline bg-moss-green/5">
         <div
           data-drag-grip
           onPointerDown={grip.onPointerDown}

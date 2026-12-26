@@ -8,9 +8,34 @@ import { prisma } from '../../config/database';
 import { DiceParserError } from '../../utils/dice-parser';
 import logger from '../../utils/logger';
 import { withinCeiling } from '../shared';
+import { bestEffort } from '../utils';
 import { rollForMember } from '../../services/dice';
+import { controlsCharacter, fireShot, offerShot, type ItemActor } from '../../services/itemUse';
+import { DiceRollSchema } from '../../validators/dice';
+import { spendRefusal } from '../../utils/featureSpend';
 import { canRollDice } from '../../services/permissions';
 import { ackFrom, refuseRequest } from '../ack';
+
+/** What the ack of an attack roll says of its ammunition (services/itemUse.ts fireShot). The roll stands whatever becomes of it. */
+async function firedBy(io: Server, data: unknown, roller: ItemActor) {
+  const roll = DiceRollSchema.safeParse(data).data;
+  if (roll?.kind !== 'attack' || !roll.shot || roll.extraD20 || roll.dieAction) return {};
+  try {
+    // Whoever controls the character fires its ammunition too, and is told nothing of it: a piece only suggested is offered to its player and the DM.
+    const barred = await spendRefusal(roller, roll.shot.characterId, 'ammunition');
+    if (barred && (barred.status === 404 || !(await controlsCharacter(roller, roll.shot.characterId)))) return {};
+    const fired = await fireShot(roller, roll.shot.characterId, roll.shot.attack);
+    if (barred) {
+      const offer = fired?.ok && fired.offer;
+      if (offer) void bestEffort('ammo.offer', () => offerShot(io, roller.campaignId, offer));
+      return {};
+    }
+    return fired?.ok ? { ...(fired.warning && { warning: fired.warning }), ...(fired.offer && { ammo: fired.offer }) } : {};
+  } catch (error) {
+    logger.error('dice.roll ammunition failed', { err: error });
+    return {};
+  }
+}
 
 export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
@@ -48,7 +73,7 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
         return;
       }
       const { expression, result, secret } = outcome.roll;
-      ack?.({ ok: true, id: outcome.roll.id });
+      ack?.({ ok: true, id: outcome.roll.id, ...await firedBy(io, data, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }) });
 
       logger.debug('dice.roll', { expression, result, userId: socket.userId, secret, campaignId: socket.campaignId });
     } catch (error) {

@@ -392,6 +392,27 @@
     },
     {
       "method": "GET",
+      "path": "/api/admin/encounter-table",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/encounter-table",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/admin/encounter-table",
+      "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/admin/activity",
       "handlers": [
         "<anonymous>"
@@ -459,6 +480,15 @@
       "method": "DELETE",
       "path": "/api/admin/orphaned-files",
       "handlers": [
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/admin/library-tables",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
         "<anonymous>"
       ]
     },
@@ -871,6 +901,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/campaigns/:campaignId/log",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/campaigns/:campaignId/dice-rolls",
       "handlers": [
         "requireAuth",
@@ -1086,6 +1126,147 @@
       ]
     },
     {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/xp/preview",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/xp/award",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/loot/give",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/library-tables",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/library-tables/:source/:key",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/library-tables/:source/:key/roll",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/library-tables/:source/:key/copy",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/encounter/rate",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/travel/preview",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/travel/apply",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/travel/confirm",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/downtime/preview",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/downtime/apply",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/campaigns/:campaignId/documents",
       "handlers": [
@@ -1295,6 +1476,81 @@
     {
       "method": "DELETE",
       "path": "/api/campaigns/:campaignId/moods/:moodId",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/tables",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/tables",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/campaigns/:campaignId/tables/:tableId",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/campaigns/:campaignId/tables/:tableId",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/tables/:tableId/roll",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/event-prompts",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/campaigns/:campaignId/event-prompts",
       "handlers": [
         "requireAuth",
         "loadCampaignMembership",
@@ -1890,6 +2146,17 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/maps/:id/summons",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -2492,6 +2759,24 @@
       ]
     },
     {
+      "method": "PATCH",
+      "path": "/api/character-options/species/:id/icon",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/character-options/feats/:id/icon",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
       "method": "GET",
       "path": "/api/character-options",
       "handlers": [
@@ -2547,6 +2832,23 @@
     {
       "method": "DELETE",
       "path": "/api/character-options/feats/imported/:sourceTag",
+      "handlers": [
+        "requireAuth",
+        "requireAdmin",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/items/seed/status",
+      "handlers": [
+        "requireAuth",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/items/seed",
       "handlers": [
         "requireAuth",
         "requireAdmin",
@@ -2681,6 +2983,82 @@
         "requireAuth",
         "loadCampaignMembership",
         "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-secrets",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-secrets/:secretId/identify",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-secrets/:secretId",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "PUT",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-curses",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-curses/remove",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-curses/reveal",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-curses/lift",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireGM",
+        "<anonymous>",
         "<anonymous>"
       ]
     },
@@ -2862,6 +3240,51 @@
     },
     {
       "name": "router",
+      "path": "/api/admin/library-tables",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/xp",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/loot",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/library-tables",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/encounter",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/travel",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/downtime",
+      "route": false
+    },
+    {
+      "name": "router",
       "path": "/api/campaigns",
       "route": false
     },
@@ -2983,6 +3406,16 @@
     {
       "name": "router",
       "path": "/api/campaigns/:campaignId/characters/:characterId/inventory",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-secrets",
+      "route": false
+    },
+    {
+      "name": "router",
+      "path": "/api/campaigns/:campaignId/characters/:characterId/item-curses",
       "route": false
     },
     {

@@ -51,6 +51,7 @@ function tokens(controller: string) {
       conditions: ['prone'], hp: { current: 7, max: 11, temp: 2 }, showHpBar: true, statBlock: { hpMax: 11, ac: 16 },
       light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, nameHidden: true, obscured: true, icon: 'humanoid',
       type: 'npc', disposition: 'hostile', notes: 'Bribable', creatureTemplateId: null, initiative: 17,
+      creatureState: { spent: ['Fire Breath'], legendaryUsed: 2 }, xpPaid: true,
     },
   ];
 }
@@ -164,7 +165,11 @@ describe('a copy with everything', () => {
     expect(mount.initiative).toBeNull();
     expect(guard.initiative).toBeNull();
     // Everything else as it was, the carried light, hit points and what players are kept from included.
-    const { id: _a, initiative: _b, ...guardBefore } = before[3];
+    // A copy's creatures are fresh: nothing of theirs is spent.
+    expect(guard).not.toHaveProperty('creatureState');
+    // XP was awarded for the source's creature, not for this one.
+    expect(guard).not.toHaveProperty('xpPaid');
+    const { id: _a, initiative: _b, creatureState: _e, xpPaid: _f, ...guardBefore } = before[3];
     const { id: _c, initiative: _d, ...guardAfter } = guard;
     expect(guardAfter).toEqual(guardBefore);
     expect(rider).toMatchObject({ name: 'Knight', controlledBy: playerId, sightRadius: 12 });
@@ -261,7 +266,8 @@ describe('who is told', () => {
     const source = await makeSource();
     const client = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
     const heard: string[] = [];
-    client.onAny((event: string) => heard.push(event));
+    // Who is online follows every join, on a busy machine only now.
+    client.onAny((event: string) => { if (event !== 'presence.state') heard.push(event); });
     expect((await duplicate(gm, source.id)).status).toBe(201);
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(heard).toEqual([]);

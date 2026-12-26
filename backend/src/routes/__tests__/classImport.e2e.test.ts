@@ -97,6 +97,24 @@ describe('POST /api/classes/import', () => {
     expect(await count()).toEqual([0, 0]);
   });
 
+  it("stores a feature's own short line apart from its text, for a class and a subclass", async () => {
+    const ownTag = `s${run}`;
+    const where = { where: { source: `custom:${ownTag}` } };
+    const cls = { ...invented, name: `Shortkeeper ${run}`, featureTexts: { Kindle: '**In short:** Light a lamp as an action.\n\nYou light a lamp.' } };
+    const sub = { ...inventedSub, className: cls.name, featureTexts: { 'Warm Hands': `**In short:** ${'Warm '.repeat(40)}hands.\n\nYour hands are warm.` } };
+    try {
+      const res = await admin.agent.post('/api/classes/import').send({ sourceTag: ownTag, edition: '2014', classes: [cls], subclasses: [sub] });
+      expect(res.body.counts).toMatchObject({ imported: 2, errors: 0 });
+      expect(res.body.rows.map((r: { warnings: string[] }) => r.warnings)).toEqual([[], ['"Warm Hands": "In short" has 206 characters, at most 180 fit: not taken as the short line, the text is kept as it is']]);
+      expect(await prisma.classTemplate.findFirst(where)).toMatchObject({ featureTexts: { Kindle: 'You light a lamp.' }, shorts: { Kindle: 'Light a lamp as an action.' } });
+      expect(await prisma.subclassTemplate.findFirst(where)).toMatchObject({ featureTexts: { 'Warm Hands': sub.featureTexts['Warm Hands'] }, shorts: {} });
+    } finally {
+      await prisma.subclassTemplate.deleteMany(where);
+      await prisma.classTemplate.deleteMany(where);
+      await prisma.librarySource.deleteMany({ where: { tag: `custom:${ownTag}` } });
+    }
+  });
+
   it('refuses a request with no valid source tag', async () => {
     expect((await admin.agent.post('/api/classes/import').send({ sourceTag: 'Not A Tag!', edition: '2014', classes: [invented] })).status).toBe(400);
   });
@@ -113,6 +131,26 @@ describe('POST /api/classes/import', () => {
     expect(res.body.rows[2]).toMatchObject({ kind: 'subclass', status: 'imported', warnings: [] });
     expect(res.body.rows[3].warnings[0]).toMatch(/No class/);
     expect(await count()).toEqual([0, 0]);
+  });
+
+  it('checks and stores a class that casts by its own row, and serves its fields to a player', async () => {
+    const own = { casterKind: 'half-up', spellcastingAbility: 'intelligence', preparedSpells: { level: 'half' }, multiclass: { minimums: { all: ['intelligence'] }, proficiencies: [{ what: 'armor', give: ['Light armor'] }] } };
+    const tinker = { ...invented, name: `Test Tinker ${run}`, progression: { ...invented.progression, ...own } };
+    const wrong = { ...tinker, name: `Test Wrong ${run}`, progression: { ...tinker.progression, preparedSpells: { level: 'third' } } };
+    const ownTag = `u${run}`;
+    const send = (dryRun: boolean) => admin.agent.post('/api/classes/import').send({ sourceTag: ownTag, edition: '2014', dryRun, classes: [tinker, wrong] });
+    try {
+      const dry = await send(true);
+      expect(dry.body.counts).toMatchObject({ imported: 1, errors: 1 });
+      expect(dry.body.rows[1].errors.join(' ')).toMatch(/preparedSpells\.level/);
+      expect(await prisma.classTemplate.count({ where: { source: `custom:${ownTag}` } })).toBe(0);
+      expect((await send(false)).body.counts).toMatchObject({ imported: 1, errors: 1 });
+      expect((await send(false)).body.counts).toMatchObject({ unchanged: 1, errors: 1 });
+      const listed = (await player.agent.get(`/api/campaigns/${campaignId}/classes`)).body.classes.find((c: { name: string }) => c.name === tinker.name);
+      expect(listed.progression).toMatchObject(own);
+    } finally {
+      await admin.agent.delete(`/api/classes/imported/${ownTag}`);
+    }
   });
 
   it('stores the entries that fit, then finds them unchanged, keeps a changed one unless asked to replace it, then updates in place', async () => {

@@ -1,30 +1,32 @@
 /**
  * PaintControls
- * Paint's panel, while the GM paints a drawn map: the tool, the colour and
- * the second colour, the width, Undo and Redo, Save,
- * Download picture, and Done.
- * It sets no place of its own: it heads the GM's tool stack while Paint is
- * on. On the compact layout PaintStrip offers the same, from the tools,
- * hints and colours written here.
+ * Mapmaker's card, while the GM paints a drawn map: the tool grid with Undo
+ * and Redo, what the chosen tool offers, and at the foot Done, Save and "..."
+ * (Download picture, and Reset position once the card was dragged). It sets no
+ * place of its own: MapCanvas puts it in GmToolPanelContainer, or on a phone
+ * in a strip across the map's foot.
  */
 
-import { useState } from 'react';
-import { BrickWall, Circle, Pentagon, Spline, SquareDashed, Stamp, Download, Eraser, Loader2, Minus, PaintBucket, Paintbrush, Pipette, Redo2, Square, Type, Undo2, X } from 'lucide-react';
-import { PAINT_COLOURS, pickedColour } from './map/paint/paintColours';
+import { useLayoutEffect, useRef } from 'react';
+import { BrickWall, Circle, Pentagon, Spline, SquareDashed, Stamp, Eraser, Loader2, Minus, PaintBucket, Paintbrush, Pipette, Redo2, Square, Type, Undo2 } from 'lucide-react';
+import { PAINT_COLOURS } from './map/paint/paintColours';
 import type { PaintSelectionActions, PaintSettings, PaintTool } from './map/paint/usePaintSurface';
 import { PAINT_TOOL_KEYS } from './map/paint/paintToolKeys';
 import type { ShapeStyle } from './map/paint/paintShapes';
-import { PAINT_STAMPS, STAMP_SIZE, type StampTurn } from './map/paint/paintStamps';
-import { PAINT_TEXTURES, type TextureKind } from './map/paint/paintTextures';
+import { drawStamp, PAINT_STAMPS, stampReach, STAMP_SIZE, type StampKind, type StampTurn } from './map/paint/paintStamps';
+import { PAINT_TEXTURES } from './map/paint/paintTextures';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import { labelFontSize } from './map/drawingGeometry';
 import SignedOutNotice from '@/components/common/SignedOutNotice';
-import { PanelHeader } from '@/components/ui/PanelHeader';
-import { StackHandle } from './GmToolPanelContainer';
-import { Select } from '@/components/ui/Input';
+import { useCardDrag } from './GmToolPanelContainer';
+import { ButtonRow, CardButton, CardMore, CardSelect, ColourGrid, GroupHeading, RailCard, Seg, Slider, type SegOption } from './map/cardParts';
+import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import { cn } from '@/utils/cn';
 
-/** Each tool's name, as its button is called, its key and its icon. */
-export const TOOLS: Record<PaintTool, { label: string; key: string; icon: typeof Paintbrush }> = {
+/** Each tool's name, as its button is called, its key and its icon; in the grid's order. */
+const TOOLS: Record<PaintTool, { label: string; key: string; icon: typeof Paintbrush }> = {
   select: { label: 'Select', key: PAINT_TOOL_KEYS.select, icon: SquareDashed },
   brush: { label: 'Brush', key: PAINT_TOOL_KEYS.brush, icon: Paintbrush },
   eraser: { label: 'Eraser', key: PAINT_TOOL_KEYS.eraser, icon: Eraser },
@@ -40,37 +42,23 @@ export const TOOLS: Record<PaintTool, { label: string; key: string; icon: typeof
   eyedropper: { label: 'Eyedropper', key: PAINT_TOOL_KEYS.eyedropper, icon: Pipette },
 };
 
-export const HINTS: Record<PaintTool, string> = {
-  select: 'Drag a box around part of the picture. Drag inside it to move it, or a corner to resize it; where it was is left in the map\'s own colour. Click outside it, or press Enter, to put it down.',
-  brush: 'Drag to paint, or tap for a dot. Two fingers, or the right mouse button, move the map.',
+const HINTS: Record<PaintTool, string> = {
+  select: 'Drag a box. Drag inside it to move it, a corner to resize it. Click outside it, or press Enter, to put it down.',
+  brush: 'Drag to paint, or tap for a dot. Two fingers move the map.',
   eraser: 'Drag to erase back to the map\'s own colour, the one it was made in.',
   line: 'Drag from one end to the other. Shift, or 15 degree steps, keeps it to 15 degree steps.',
   rect: 'Drag from one corner to the other.',
   ellipse: 'Drag across the box it fills.',
-  polygon: 'Click or tap each corner; click the first again, or press Enter, to close it. Backspace takes a corner back, Esc drops it.',
-  curve: 'Drag from one end to the other, then drag again to bend it; Enter paints it as it is, Esc drops it.',
-  stamp: 'Click or tap a square to paint the stamp chosen into it, outlined in the colour and filled with the second. Turn turns the next one. On a touch screen, slide a finger to move the stamp and lift it to paint; two fingers move the map.',
+  polygon: 'Click or tap each corner. Click the first again, or press Enter, to close it. Backspace takes a corner back, Esc drops it.',
+  curve: 'Drag from one end to the other, then drag again to bend it. Enter paints it as it is, Esc drops it.',
+  stamp: 'Tap a square to paint the stamp. On touch, slide, then lift.',
   room: 'Drag from one corner of the grid to another: a floor in the second colour, outlined in the colour, and its four walls, which are added to the map when you save.',
   fill: 'Click or tap an area to fill it with the colour. A finger\'s drag moves the map.',
   text: 'Click or tap where the line of text goes, type it, then press Enter. Its size follows the width.',
-  eyedropper: 'Click or tap the picture to take its colour there; the tool before comes back.',
+  eyedropper: 'Click or tap the picture to take its colour there. The tool before comes back.',
 };
 
-export const STYLES: ReadonlyArray<{ style: ShapeStyle; label: string }> = [
-  { style: 'outline', label: 'Outline' },
-  { style: 'fill', label: 'Filled' },
-  { style: 'both', label: 'Outline and fill' },
-];
-
-/** A colour's name as the palette gives it, or its #rrggbb. */
-export const nameOf = (value: string) => PAINT_COLOURS.find((c) => c.value === value)?.name ?? value;
-
-/** Which of the two colours the palette sets. */
-export type Slot = 'colour' | 'second';
-export const SLOTS: ReadonlyArray<{ slot: Slot; label: string }> = [
-  { slot: 'colour', label: 'Colour' },
-  { slot: 'second', label: 'Second colour' },
-];
+const STYLES: SegOption<ShapeStyle>[] = [{ value: 'outline', label: 'Outline' }, { value: 'fill', label: 'Filled' }, { value: 'both', label: 'Both' }];
 
 export interface PaintControlsProps {
   settings: PaintSettings;
@@ -91,327 +79,181 @@ export interface PaintControlsProps {
   onClose: () => void;
   /** Select's buttons, shown while Select is chosen: a phone has no Ctrl+C. */
   selection?: PaintSelectionActions;
+  /** A phone's strip across the map's foot. */
+  strip?: boolean;
 }
 
 /** The tools a width means nothing to: they paint no line. A stamp has a Size instead. */
-export const WIDTHLESS_TOOLS: ReadonlySet<PaintTool> = new Set<PaintTool>(['select', 'fill', 'eyedropper', 'stamp']);
+const WIDTHLESS_TOOLS: ReadonlySet<PaintTool> = new Set<PaintTool>(['select', 'fill', 'eyedropper', 'stamp']);
+/** The tools that paint in a texture: the brush, a shape's fill, a room's floor and the fill bucket. */
+const TEXTURED_TOOLS: ReadonlySet<PaintTool> = new Set<PaintTool>(['brush', 'rect', 'ellipse', 'polygon', 'room', 'fill']);
+/** The tools that paint with the second colour too. */
+const TWO_COLOUR_TOOLS: ReadonlySet<PaintTool> = new Set<PaintTool>(['rect', 'ellipse', 'polygon', 'room', 'stamp']);
+/** The tools Outline, Filled or Both is asked of. */
+const STYLED_TOOLS: ReadonlySet<PaintTool> = new Set<PaintTool>(['rect', 'ellipse', 'polygon']);
+/** The tools Snap to grid applies to (a stamp has its own). */
+const SNAPPING_TOOLS: ReadonlySet<PaintTool> = new Set<PaintTool>(['line', 'rect', 'ellipse', 'polygon', 'curve']);
 
 /** A stamp's size, as its slider says it. */
-export const squaresLabel = (squares: number) => (squares === 1 ? '1 square' : `${squares} squares`);
-
-/** The tools that paint in a texture: the brush, a shape's fill, a room's floor and the fill bucket. */
-export const TEXTURED_TOOLS: ReadonlySet<PaintTool> = new Set<PaintTool>(['brush', 'rect', 'ellipse', 'polygon', 'room', 'fill']);
-
-/** The texture a picker's value names, or none. */
-export const textureOf = (value: string): TextureKind | null => PAINT_TEXTURES.find((t) => t.kind === value)?.kind ?? null;
-
-/** The next quarter turn, and the angle it shows as. */
-export const nextTurn = (turn: StampTurn): StampTurn => ((turn + 1) % 4) as StampTurn;
-export const turnLabel = (turn: StampTurn) => `Turn: ${turn * 90}°`;
+const squaresLabel = (squares: number) => (squares === 1 ? '1 square' : `${squares} squares`);
 
 /** Select's buttons, each with what it needs: a selection, or something to paste. */
-export const SELECTION_BUTTONS: ReadonlyArray<{ label: string; act: keyof Omit<PaintSelectionActions, 'has' | 'canPaste'>; needs: 'has' | 'canPaste' | null }> = [
+const SELECTION_BUTTONS: ReadonlyArray<{ label: string; act: 'copy' | 'cut' | 'paste' | 'remove'; needs: 'has' | 'canPaste' }> = [
   { label: 'Copy', act: 'copy', needs: 'has' },
   { label: 'Cut', act: 'cut', needs: 'has' },
   { label: 'Paste', act: 'paste', needs: 'canPaste' },
   { label: 'Delete', act: 'remove', needs: 'has' },
-  { label: 'Select all', act: 'selectAll', needs: null },
 ];
 
-/** A choice pressed: its own colours win over a button's plain ones (Tailwind's aria-pressed variant). */
-const CHOSEN = 'aria-pressed:bg-amber-400/30 aria-pressed:text-amber-100 aria-pressed:border-amber-400/70';
+const TILE = 'flex min-w-0 items-center justify-center rounded-lg transition-colors select-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-40 disabled:cursor-not-allowed';
 
-// touch-hit, not touch-target: five 44-px boxes are wider than the panel's
-// row; the drawn button fills its column (44 px tall on a touch screen, so
-// rows do not overlap) and a finger's 44 px overlap only across the gaps.
-const toolButton = (on: boolean) =>
-  `touch-hit inline-flex items-center justify-center h-8 pointer-coarse:h-11 rounded border transition-colors ${
-    on ? 'bg-amber-400/30 text-amber-200 border-amber-400/60' : 'bg-stone-700/60 text-stone-300 border-stone-600/50 hover:bg-stone-700'
-  }`;
+/** A stamp's picture on its button, drawn by the stamp's own painter in the button's text colour. */
+function StampGlyph({ kind }: { kind: StampKind }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const el = canvas.current;
+    const ctx = el?.getContext('2d');
+    if (!el || !ctx) return;
+    const ratio = window.devicePixelRatio || 1;
+    el.width = el.height = 24 * ratio;
+    ctx.clearRect(0, 0, el.width, el.height);
+    drawStamp(ctx, {
+      kind, cx: el.width / 2, cy: el.height / 2, size: el.width / (2 * stampReach(kind, 1)), turn: 0 as StampTurn,
+      colour: getComputedStyle(el).color, second: 'transparent', lineWidth: 1.5 * ratio,
+    });
+  });
+  return <canvas ref={canvas} aria-hidden="true" className="size-6" />;
+}
 
-const DISABLED = 'disabled:opacity-40 disabled:cursor-not-allowed';
+export default function PaintControls({ settings, onSettingsChange, canUndo, canRedo, onUndo, onRedo, unsaved, onSave, saving, onDownload, signedOut = false, onClose, selection, strip = false }: PaintControlsProps) {
+  const drag = useCardDrag();
+  const { tool } = settings;
+  const swatches = (label: string, slot: 'colour' | 'second') => (
+    <ColourGrid label={label} swatches={PAINT_COLOURS} value={settings[slot]} onChange={(value) => onSettingsChange({ [slot]: value })} />
+  );
 
-/** A yes/no or one-of choice as a pill in the panel's colours: a label round a hidden box, the dot filled while on (as ui/CheckChip.tsx). */
-const CHECK_PILL = 'touch-target group inline-flex items-center gap-2 h-8 px-3 rounded-full border text-xs cursor-pointer select-none bg-stone-700/60 text-stone-300 border-stone-600/50 hover:bg-stone-700 has-[:checked]:bg-amber-400/30 has-[:checked]:text-amber-100 has-[:checked]:border-amber-400/70 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-1 has-[:focus-visible]:outline-amber-400';
-const PILL_DOT = <span aria-hidden="true" className="size-2 shrink-0 rounded-full border border-current group-has-[:checked]:bg-current" />;
+  const toolHint = <Hint className={strip ? 'mb-u16' : undefined}>{HINTS[tool]}</Hint>;
 
-const actionButton = 'touch-target inline-flex items-center justify-center gap-1 px-2 h-8 rounded border text-xs bg-stone-700/60 text-stone-300 border-stone-600/50 hover:bg-stone-700 disabled:opacity-40 disabled:cursor-not-allowed';
-
-export default function PaintControls({ settings, onSettingsChange, canUndo, canRedo, onUndo, onRedo, unsaved, onSave, saving, onDownload, signedOut = false, onClose, selection }: PaintControlsProps) {
-  const [slot, setSlot] = useState<Slot>('colour');
-  const chosen = settings[slot];
-  const custom = !PAINT_COLOURS.some((c) => c.value === chosen);
   return (
-    <section aria-label="Mapmaker" className="flex flex-col gap-2 w-full text-stone-300">
-      {/* Save and Done head the panel, as the phone's strip has them: at the
-          foot, under every tool's settings, Save scrolled out of sight. The
-          header is the stack's one header and its drag handle; its buttons
-          stop the press that would start a move. */}
-      <StackHandle>
-        <PanelHeader
-          title="Mapmaker"
-          size="card"
-          actions={<>
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-              onClick={onSave}
-              disabled={!unsaved || saving}
-              // While saving, the spinner alone: "Saving…" would not fit beside the title.
-              aria-label={saving ? 'Saving…' : undefined}
-              title={saving ? 'Saving…' : 'Save the picture as the map\'s'}
-              className="touch-target inline-flex shrink-0 items-center justify-center gap-1.5 h-8 px-2 rounded border text-xs font-semibold bg-amber-400 text-stone-900 border-amber-300 hover:brightness-110 disabled:bg-transparent disabled:text-stone-400 disabled:border-stone-600/60 disabled:cursor-not-allowed"
-            >
-              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : 'Save'}
-            </button>
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onDoubleClick={(e) => e.stopPropagation()}
-              onClick={onClose}
-              aria-label="Done painting"
-              title="Put Mapmaker away; what is not saved stays on the map."
-              className="touch-target inline-flex shrink-0 items-center justify-center gap-0.5 h-8 px-1.5 rounded border border-stone-600/60 text-xs text-stone-300 hover:text-stone-100 hover:bg-stone-700"
-            >
-              <X className="w-3.5 h-3.5" aria-hidden="true" />
-              Done
-            </button>
-          </>}
-        />
-      </StackHandle>
-      {unsaved && !saving && (
-        <p className="text-xs leading-snug text-amber-200">Not saved yet: on your screen only. Done keeps it on the map until you save.</p>
-      )}
+    <RailCard
+      title="Mapmaker"
+      icon={Paintbrush}
+      onClose={onClose}
+      closeLabel="Close Mapmaker"
+      strip={strip}
+      // The sketch's phone sheet holds the whole card; a strip leaves the map room to paint on.
+      // shortcut: a phone on its side leaves about 100 px of body (no head there, Done closes); a side card when Robin asks.
+      className={strip ? 'max-h-[75cqh]!' : undefined}
+      headProps={strip ? { className: 'short:hidden' } : drag?.head}
+      foot={(<>
+        {/* A strip has no room for the whole body: the hint stands over the buttons, never cut. */}
+        {strip && toolHint}
+        <ButtonRow more={<CardMore actions={[
+          { id: 'download', label: 'Download picture', run: onDownload },
+          ...(drag?.reset ? [{ id: 'reset', label: 'Reset position', run: drag.reset }] : []),
+        ]} />}>
+          <CardButton onClick={onClose} label="Done painting" title="Put Mapmaker away. What is not saved stays on the map.">Done</CardButton>
+          <CardButton onClick={onSave} disabled={!unsaved || saving} primary label={saving ? 'Saving' : undefined} title={saving ? 'Saving' : 'Save the picture as the map\'s'}>
+            {saving ? <Loader2 className="mx-auto size-5 animate-spin" aria-hidden="true" /> : 'Save'}
+          </CardButton>
+        </ButtonRow>
+      </>)}
+    >
+      <Hint>{unsaved && !saving ? 'Not saved yet. After Done it stays on your screen until you save.' : 'Until you save, your painting stays on your screen only.'}</Hint>
       {signedOut && unsaved && <SignedOutNotice />}
-
-      {/* Thirteen tools, Undo and Redo: three rows of five. */}
-      <div className="grid grid-cols-5 gap-1">
-        {(Object.keys(TOOLS) as PaintTool[]).map((tool) => {
-          const { label, key, icon: Icon } = TOOLS[tool];
+      <GroupHeading>Tool</GroupHeading>
+      {/* Rows of five, five and three wide ones, then Undo and Redo apart; the chosen one says its name. */}
+      <div role="group" aria-label="Tools" className={cn('grid shrink-0 grid-cols-15', SEGMENT_TRACK)}>
+        {(Object.keys(TOOLS) as PaintTool[]).map((value, i) => {
+          const { label, key, icon: Icon } = TOOLS[value];
+          const on = tool === value;
           return (
-            <button
-              key={tool}
-              type="button"
-              aria-label={label}
-              aria-pressed={settings.tool === tool}
-              title={`${label} (${key})`}
-              onClick={() => onSettingsChange({ tool })}
-              className={toolButton(settings.tool === tool)}
-            >
-              <Icon className="w-4 h-4" />
+            <button key={value} type="button" aria-label={label} aria-pressed={on} title={`${label} (${key})`} onClick={() => onSettingsChange({ tool: value })}
+              className={cn(TILE, 'h-13 flex-col gap-2 text-xs', i < 10 ? 'col-span-3' : 'col-span-5', on ? SEGMENT_ON : SEGMENT_OFF)}>
+              <Icon className="size-5 shrink-0" aria-hidden="true" />
+              {on && <span className={SEGMENT_LABEL}>{label}</span>}
             </button>
           );
         })}
-        <button type="button" onClick={onUndo} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)" className={`${toolButton(false)} ${DISABLED}`}>
-          <Undo2 className="w-3.5 h-3.5" />
+        <hr aria-hidden="true" className="col-span-full mx-2 h-px self-center border-0 bg-hairline" />
+        <button type="button" onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)" className={cn(TILE, SEGMENT_OFF, 'col-span-6 h-11 gap-1.5 text-sm font-semibold')}>
+          <Undo2 className="size-5 shrink-0" aria-hidden="true" />
+          <span className={SEGMENT_LABEL}>Undo</span>
         </button>
-        <button type="button" onClick={onRedo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Y)" className={`${toolButton(false)} ${DISABLED}`}>
-          <Redo2 className="w-3.5 h-3.5" />
+        <button type="button" onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Y)" className={cn(TILE, SEGMENT_OFF, 'col-span-6 col-start-10 h-11 gap-1.5 text-sm font-semibold')}>
+          <Redo2 className="size-5 shrink-0" aria-hidden="true" />
+          <span className={SEGMENT_LABEL}>Redo</span>
         </button>
       </div>
-      <p className="text-xs leading-snug text-stone-400">{HINTS[settings.tool]}</p>
-      {TEXTURED_TOOLS.has(settings.tool) && (
-        <label className="flex items-center justify-between gap-2 text-xs">
-          <span className="text-stone-400">Texture</span>
-          <Select
-            value={settings.texture ?? ''}
-            onChange={(e) => onSettingsChange({ texture: textureOf(e.target.value) })}
-            className="touch-target flex-1"
-          >
-            <option value="">None</option>
-            {PAINT_TEXTURES.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
-          </Select>
-        </label>
-      )}
-      {settings.tool === 'stamp' && (
-        <div role="group" aria-label="Stamp" className="flex flex-wrap gap-1">
-          {PAINT_STAMPS.map(({ kind, label }) => (
-            <button key={kind} type="button" aria-pressed={settings.stamp === kind} onClick={() => onSettingsChange({ stamp: kind })} className={`${actionButton} ${CHOSEN}`}>
-              {label}
-            </button>
-          ))}
-          <button type="button" onClick={() => onSettingsChange({ turn: nextTurn(settings.turn) })} className={actionButton}>
-            {turnLabel(settings.turn)}
-          </button>
-          <label className={CHECK_PILL}>
-            <input type="checkbox" checked={settings.stampSnap} onChange={(e) => onSettingsChange({ stampSnap: e.target.checked })} className="sr-only" />
-            {PILL_DOT}
-            Snap to grid
-          </label>
-        </div>
-      )}
-      {settings.tool === 'select' && selection && (
-        <div role="group" aria-label="Selection" className="flex flex-wrap gap-1">
+      {!strip && toolHint}
+
+      {tool === 'select' && selection && (
+        <div role="group" aria-label="Selection" className="mt-u12 grid shrink-0 grid-cols-4 gap-u8">
           {SELECTION_BUTTONS.map(({ label, act, needs }) => (
-            <button key={act} type="button" onClick={() => selection[act]()} disabled={needs !== null && !selection[needs]} className={actionButton}>
-              {label}
-            </button>
+            <CardButton key={act} onClick={() => selection[act]()} disabled={!selection[needs]} danger={act === 'remove'}>{label}</CardButton>
           ))}
+          <div className="col-span-full mt-u8 grid"><CardButton onClick={() => selection.selectAll()}>Select all</CardButton></div>
         </div>
       )}
-
-      {/* The two colours; the palette sets the one chosen here. The eraser has none: it paints the map's own colour. */}
-      {settings.tool !== 'eraser' && <div>
-        <div className="flex items-center gap-1 mb-1 *:grow">
-          {SLOTS.map(({ slot: which, label }) => (
-            <button
-              key={which}
-              type="button"
-              aria-label={`${label}: ${nameOf(settings[which])}`}
-              aria-pressed={slot === which}
-              title={`${label}: the palette sets it while it is chosen`}
-              onClick={() => setSlot(which)}
-              className={`touch-target inline-flex items-center gap-1.5 px-1.5 h-10 rounded border text-xs ${
-                slot === which ? 'border-amber-400/60 bg-amber-400/15 text-amber-100' : 'border-stone-600/50 text-stone-400'
-              }`}
-            >
-              <span className="block w-4 h-4 rounded-sm border border-stone-500" style={{ backgroundColor: settings[which] }} />
-              {label}
-            </button>
-          ))}
-        </div>
-        {/* Seventeen colours and Another colour: three rows of six. */}
-        <div className="grid grid-cols-6 gap-1">
-          {PAINT_COLOURS.map((colour) => (
-            <button
-              key={colour.value}
-              type="button"
-              aria-label={colour.name}
-              aria-pressed={chosen === colour.value}
-              title={colour.name}
-              onClick={() => onSettingsChange({ [slot]: colour.value })}
-              className="touch-hit inline-flex items-center justify-center h-6 pointer-coarse:h-11"
-            >
-              <span
-                className={`block w-5 h-5 rounded-full border-2 ${chosen === colour.value ? 'border-amber-300 scale-110' : 'border-stone-500'}`}
-                style={{ backgroundColor: colour.value }}
-              />
-            </button>
-          ))}
-          <label className="inline-flex items-center justify-center h-6 pointer-coarse:h-11" title="Another colour">
-            <input
-              type="color"
-              aria-label="Another colour"
-              value={chosen}
-              onChange={(e) => {
-                const colour = pickedColour(e.target.value);
-                if (colour) onSettingsChange({ [slot]: colour });
-              }}
-              // Drawn as round as the other swatches (its swatch is a pseudo-element);
-              // on a touch screen the input is the finger's 44 px, its swatch still 20.
-              className={`size-5 pointer-coarse:size-11 pointer-coarse:-m-3 shrink-0 cursor-pointer appearance-none rounded-full border-0 bg-transparent p-0 [&::-webkit-color-swatch-wrapper]:p-0 pointer-coarse:[&::-webkit-color-swatch-wrapper]:p-3 [&::-webkit-color-swatch]:rounded-full [&::-webkit-color-swatch]:border-2 [&::-moz-color-swatch]:rounded-full [&::-moz-color-swatch]:border-2 ${
-                custom ? 'scale-110 [&::-webkit-color-swatch]:border-amber-300 [&::-moz-color-swatch]:border-amber-300' : '[&::-webkit-color-swatch]:border-stone-500 [&::-moz-color-swatch]:border-stone-500'
-              }`}
-            />
-          </label>
-        </div>
-      </div>}
-
-      {settings.tool === 'stamp' ? (
-        <label className="flex flex-col gap-0.5">
-          <span className="flex justify-between text-xs text-stone-400">
-            <span>Size</span>
-            <span>{squaresLabel(settings.stampSize)}</span>
-          </span>
-          <input
-            type="range"
-            aria-label="Size"
-            min={STAMP_SIZE.min}
-            max={STAMP_SIZE.max}
-            step={STAMP_SIZE.step}
-            value={settings.stampSize}
-            onChange={(e) => onSettingsChange({ stampSize: Number(e.target.value) })}
-            className="w-full accent-amber-400 touch-target"
-          />
-        </label>
-      ) : !WIDTHLESS_TOOLS.has(settings.tool) && (
-        <label className="flex flex-col gap-0.5">
-          <span className="flex justify-between text-xs text-stone-400">
-            <span>Width</span>
-            <span>{settings.width} px{settings.tool === 'text' ? ` (letters ${labelFontSize(settings.width)} px tall)` : ''}</span>
-          </span>
-          <input
-            type="range"
-            aria-label="Width"
-            min={DRAWING_LIMITS.minWidth}
-            max={DRAWING_LIMITS.maxWidth}
-            step={1}
-            value={settings.width}
-            onChange={(e) => onSettingsChange({ width: Number(e.target.value) })}
-            className="w-full accent-amber-400 touch-target"
-          />
-        </label>
-      )}
-
-      {(settings.tool === 'rect' || settings.tool === 'ellipse' || settings.tool === 'polygon') && (
-        <fieldset className="flex flex-col gap-0.5">
-          <legend className="text-xs text-stone-400 mb-0.5">Shape</legend>
-          <div className="flex flex-wrap gap-1">
-            {STYLES.map(({ style, label }) => (
-              <label key={style} className={CHECK_PILL}>
-                <input
-                  type="radio"
-                  name="paint-shape-style"
-                  checked={settings.style === style}
-                  onChange={() => onSettingsChange({ style })}
-                  className="sr-only"
-                />
-                {PILL_DOT}
-                {label}
-              </label>
+      {tool === 'stamp' && (
+        <>
+          <div role="group" aria-label="Stamp" className={cn('grid shrink-0 grid-cols-4', SEGMENT_TRACK)}>
+            {PAINT_STAMPS.map(({ kind, label }) => (
+              <button key={kind} type="button" aria-label={label} title={label} aria-pressed={settings.stamp === kind} onClick={() => onSettingsChange({ stamp: kind })}
+                className={cn(TILE, 'h-11', settings.stamp === kind ? SEGMENT_ON : SEGMENT_OFF)}>
+                <StampGlyph kind={kind} />
+              </button>
             ))}
           </div>
-          <p className="text-xs text-stone-400">An outline is in the colour; Outline and fill fills with the second colour.</p>
-        </fieldset>
+          <BlockRows>
+            <CardSelect label="Turn" value={String(settings.turn)} onChange={(v) => onSettingsChange({ turn: Number(v) as StampTurn })}>
+              {[0, 1, 2, 3].map((turn) => <option key={turn} value={turn}>{turn * 90}°</option>)}
+            </CardSelect>
+          </BlockRows>
+          <Slider label="Size" valueText={squaresLabel(settings.stampSize)} min={STAMP_SIZE.min} max={STAMP_SIZE.max} step={STAMP_SIZE.step}
+            value={settings.stampSize} onChange={(stampSize) => onSettingsChange({ stampSize })} />
+          <BlockRows>
+            <BlockRow label="Snap to grid" hint="Stamps sit in a square.">
+              <OnOff label="Snap to grid" checked={settings.stampSnap} onChange={(stampSnap) => onSettingsChange({ stampSnap })} />
+            </BlockRow>
+          </BlockRows>
+        </>
       )}
 
-      {(settings.tool === 'line' || settings.tool === 'rect' || settings.tool === 'ellipse' || settings.tool === 'polygon' || settings.tool === 'curve') && (
-        <div className="flex flex-wrap gap-1">
-          {settings.tool === 'line' && (
-            <label className={CHECK_PILL}>
-              <input type="checkbox" checked={settings.straight} onChange={(e) => onSettingsChange({ straight: e.target.checked })} className="sr-only" />
-              {PILL_DOT}
-              15 degree steps
-            </label>
+      {/* The eraser paints the map's own colour, and Select paints nothing. */}
+      {tool !== 'eraser' && tool !== 'select' && swatches('Color', 'colour')}
+      {TWO_COLOUR_TOOLS.has(tool) && swatches('Second color', 'second')}
+      {!WIDTHLESS_TOOLS.has(tool) && (
+        <Slider label="Width" valueText={`${settings.width} px${tool === 'text' ? ` (letters ${labelFontSize(settings.width)} px)` : ''}`}
+          min={DRAWING_LIMITS.minWidth} max={DRAWING_LIMITS.maxWidth} step={1} value={settings.width} onChange={(width) => onSettingsChange({ width })} />
+      )}
+      {tool === 'fill' && (
+        <>
+          <Slider label="Tolerance" valueText={`${settings.tolerance}%`} min={0} max={100} step={1} value={settings.tolerance} onChange={(tolerance) => onSettingsChange({ tolerance })} />
+          <Hint>Higher takes in colours further from the one clicked, such as a stroke&apos;s soft edge.</Hint>
+        </>
+      )}
+      {STYLED_TOOLS.has(tool) && <Seg label="Shape" options={STYLES} value={settings.style} onChange={(style) => style && onSettingsChange({ style })} />}
+      {TEXTURED_TOOLS.has(tool) && (
+        <BlockRows>
+          <CardSelect label="Texture" value={settings.texture ?? ''} onChange={(v) => onSettingsChange({ texture: PAINT_TEXTURES.find((t) => t.kind === v)?.kind ?? null })}>
+            <option value="">None</option>
+            {PAINT_TEXTURES.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
+          </CardSelect>
+        </BlockRows>
+      )}
+      {SNAPPING_TOOLS.has(tool) && (
+        <BlockRows>
+          {tool === 'line' && (
+            <BlockRow label="15 degree steps" hint="Shift does the same.">
+              <OnOff label="15 degree steps" checked={settings.straight} onChange={(straight) => onSettingsChange({ straight })} />
+            </BlockRow>
           )}
-          <label className={CHECK_PILL}>
-            <input type="checkbox" checked={settings.snap} onChange={(e) => onSettingsChange({ snap: e.target.checked })} className="sr-only" />
-            {PILL_DOT}
-            Snap to grid
-          </label>
-        </div>
+          <BlockRow label="Snap to grid" hint="Corners stop on the grid.">
+            <OnOff label="Snap to grid" checked={settings.snap} onChange={(snap) => onSettingsChange({ snap })} />
+          </BlockRow>
+        </BlockRows>
       )}
-
-      {settings.tool === 'fill' && (
-        <label className="flex flex-col gap-0.5">
-          <span className="flex justify-between text-xs text-stone-400">
-            <span>Tolerance</span>
-            <span>{settings.tolerance}%</span>
-          </span>
-          <input
-            type="range"
-            aria-label="Tolerance"
-            min={0}
-            max={100}
-            step={1}
-            value={settings.tolerance}
-            onChange={(e) => onSettingsChange({ tolerance: Number(e.target.value) })}
-            className="w-full accent-amber-400 touch-target"
-          />
-          <span className="text-xs text-stone-400">Higher takes in colours further from the one clicked, such as a stroke's soft edge.</span>
-        </label>
-      )}
-
-      <button
-        type="button"
-        onClick={onDownload}
-        title="Save the picture as it is now on this device, as a PNG: a way to keep paint that cannot be saved to the map."
-        className={`${actionButton} justify-center`}
-      >
-        <Download className="w-3.5 h-3.5" aria-hidden="true" />
-        Download picture
-      </button>
-    </section>
+    </RailCard>
   );
 }

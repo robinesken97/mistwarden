@@ -5,23 +5,31 @@
 // modals). Public API unchanged from the original hand-rolled version.
 // ============================================
 
-import { useCallback } from 'react';
-import { AlertTriangle, AlertCircle, HelpCircle, type LucideIcon } from 'lucide-react';
+import { useCallback, type ComponentProps } from 'react';
+import { AlertTriangle, AlertCircle, HelpCircle, Trash2, type LucideIcon } from 'lucide-react';
 import { Button, Modal, type ButtonVariant } from '@/components/ui';
+import { ListBody } from '@/components/common/ChangeList';
+import SheetRow from '@/components/sheet/SheetRow';
+import { cn } from '@/utils/cn';
 
-export type ConfirmVariant = 'danger' | 'warning' | 'info';
+export type ConfirmVariant = 'danger' | 'warning' | 'info' | 'quiet';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
   title: string;
   /** The icon in the title's tile; the variant's own by default (danger: a warning triangle). */
   icon?: LucideIcon;
+  /** The head's second line: what the question is about. */
+  subtitle?: string;
   message: string;
   /** Label for the confirm action button (default: "Confirm") */
   confirmLabel?: string;
   /** Label for the cancel button (default: "Cancel") */
   cancelLabel?: string;
-  /** Visual style of the confirm button (default: "danger") */
+  /**
+   * Visual style of the confirm button (default: "danger"). "quiet" is the log sketch's question (leiste-neu 5e): a lilac
+   * trash tile, two soft buttons, the word red, and a two-line title centred on the tile.
+   */
   variant?: ConfirmVariant;
   /** Show spinner and disable buttons while action is in progress */
   isLoading?: boolean;
@@ -30,6 +38,12 @@ interface ConfirmDialogProps {
    * confirm should carry. Sits under the message, inside the dialog body.
    */
   children?: React.ReactNode;
+  /** The dialog lists what happens: `message` is its lead line, `children` the groups (common/ChangeList), which scroll above the buttons. */
+  list?: boolean;
+  /** Why the confirm was refused, over the buttons. */
+  problem?: string | null;
+  /** The ONE thing a delete question is about: its row is the only place that names it, under the lead sentence, with no group head and no second title line. */
+  thing?: ComponentProps<typeof SheetRow>;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -54,6 +68,12 @@ const VARIANT_CONFIG: Record<ConfirmVariant, {
     ink: 'text-warning-ink',
     button: 'primary',
   },
+  quiet: {
+    icon: Trash2,
+    ink: 'text-brand-ink',
+    button: 'soft',
+    confirmClass: 'text-danger-ink!',
+  },
   info: {
     icon: HelpCircle,
     ink: 'text-brand-ink',
@@ -66,18 +86,24 @@ export default function ConfirmDialog({
   isOpen,
   title,
   icon,
+  subtitle,
   message,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   variant = 'danger',
   isLoading = false,
   children,
+  list: grouped,
+  thing,
+  problem,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   const handleCancel = useCallback(() => {
     if (!isLoading) onCancel();
   }, [isLoading, onCancel]);
+
+  const list = grouped || !!thing;
 
   const { icon: variantIcon, ink, button, confirmClass } = VARIANT_CONFIG[variant];
 
@@ -87,16 +113,20 @@ export default function ConfirmDialog({
       onClose={handleCancel}
       title={title}
       icon={icon ?? variantIcon}
+      subtitle={subtitle}
       iconInk={ink}
+      titleCentred={variant === 'quiet'}
       size="sm"
       layer="overlay"
       closeDisabled={isLoading}
+      fitContent={list}
+      phoneSheet={list}
       // Laid out by the footer's rule (DIALOG_ACTIONS): Cancel, then the confirm at the right.
       footer={
         <>
           <Button
             type="button"
-            variant="secondary"
+            variant={variant === 'quiet' ? 'soft' : 'secondary'}
             onClick={handleCancel}
             disabled={isLoading}
           >
@@ -114,11 +144,17 @@ export default function ConfirmDialog({
         </>
       }
     >
+      {list ? <ListBody lead={message} problem={problem}>{thing && <ul className="mt-3"><li data-row-item=""><SheetRow {...thing} /></li></ul>}{children}</ListBody> : (
       <div className="space-y-u12">
-        {/* First line trimmed to its capitals, so the head's 24 px are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
-        <p className="text-sm text-ink-secondary [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{message}</p>
+        {/* First line trimmed to its capitals, so the 16 px under the head's line are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
+        {/* The quiet question's is muted and trimmed at both ends, as its sketch has it. */}
+        <p className={cn('text-sm', variant === 'quiet'
+          ? 'text-ink-muted [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]'
+          : 'text-ink-secondary [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]')}>{message}</p>
         {children}
+        {problem && <p role="alert" className="text-sm text-danger-ink">{problem}</p>}
       </div>
+      )}
     </Modal>
   );
 }

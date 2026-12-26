@@ -17,7 +17,7 @@ export default function CharacterSheetSkeleton() {
       </div>
 
       {/* Tab row */}
-      <div className="flex gap-2 border-b border-moss-green/10 pb-0">
+      <div className="flex gap-2 border-b border-hairline pb-0">
         {['Stats', 'Skills', 'Equipment', 'Notes'].map((_, i) => (
           <div
             key={i}

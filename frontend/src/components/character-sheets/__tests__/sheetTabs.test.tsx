@@ -2,7 +2,7 @@
  * The tab bars of the tabbed sheets.
  *
  * The 5E sheet and editor, the Fantasy d20 editor and the Horror d100
- * sheet and editor each wrote the same bar, a row of six or five tabs
+ * sheet and editor each once wrote the same bar, a row of six or five tabs
  * that never wrapped inside a sheet that clips what overflows it. The 5E and
  * Fantasy d20 bars need about 810 and 850 px, so on a phone, and on an iPad held
  * upright, the last tabs were cut off and a finger could not reach them. All
@@ -21,12 +21,9 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Swords, Target } from 'lucide-react';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
-import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
-import { FifthEditionCharacterEditor } from '../fifth-edition/FifthEditionCharacterEditor';
 import { FantasyD20CharacterEditor } from '../fantasy-d20/FantasyD20CharacterEditor';
 import { HorrorD100CharacterView } from '../horror-d100/HorrorD100CharacterView';
 import { HorrorD100CharacterEditor } from '../horror-d100/HorrorD100CharacterEditor';
-import { fifthEditionCharacter } from '../fifth-edition/__tests__/fifthEditionFixture';
 import { fantasyD20Character } from '../fantasy-d20/__tests__/fantasyD20Fixture';
 import { horrorD100Character } from '../horror-d100/__tests__/sheetFixture';
 
@@ -35,17 +32,10 @@ vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefin
 const noop = () => Promise.resolve();
 const classes = (element: Element | null) => (element?.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
 
-// The underlined bar wraps; the 5E editor's boxed one is two or three to a row
-// and one row of equal tabs where its own width has room (a container query,
-// on the wrapper around it), whatever the screen's width. The 5E sheet's is a
-// row of two text tabs, Overview and Spells, over a thin rule.
+// The underlined bar wraps. The 5E editor has segments instead (EditorSections), the 5E sheet its own (HeadTabs).
 const WRAPS = ['flex', 'flex-wrap', 'gap-1'];
-const BOXED = ['grid', 'grid-cols-2'];
-const SHEET = ['flex', 'flex-wrap', 'border-b'];
 
 describe.each([
-  ['the 5E sheet', () => render(<FifthEditionCharacterView character={fifthEditionCharacter()} />), 2, SHEET],
-  ['the 5E editor', () => render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />), 6, BOXED],
   ['the Fantasy d20 editor', () => render(<FantasyD20CharacterEditor character={fantasyD20Character()} onSave={noop} onCancel={vi.fn()} />), 6, WRAPS],
   ['the Horror d100 sheet', () => render(<HorrorD100CharacterView character={horrorD100Character()} />), 5, WRAPS],
   ['the Horror d100 editor', () => render(<HorrorD100CharacterEditor character={horrorD100Character()} onSave={noop} onCancel={vi.fn()} />), 5, WRAPS],
@@ -56,16 +46,6 @@ describe.each([
     expect(bars).toHaveLength(1);
     expect(classes(bars[0])).toEqual(expect.arrayContaining(layout));
     expect(classes(bars[0])).not.toContain('space-x-1');
-    if (layout === BOXED) {
-      expect(classes(bars[0].parentElement)).toContain('@container');
-      expect(classes(bars[0]).filter((c) => c.endsWith(':grid-flow-col'))).toHaveLength(1);
-      expect(classes(bars[0]).find((c) => c.endsWith(':grid-flow-col'))).toMatch(/^@min-\[\d+rem\]:/);
-      for (const tab of bars[0].querySelectorAll('[role=tab]')) {
-        expect(classes(tab)).toContain('min-h-11');
-        // A label wider than its tab overflows rather than wrapping to two lines.
-        expect(classes(tab.querySelector('span'))).toContain('whitespace-nowrap');
-      }
-    }
     expect(bars[0]).toHaveAttribute('role', 'tablist');
     expect(bars[0].querySelectorAll('[role=tab]')).toHaveLength(count);
   });
@@ -163,78 +143,5 @@ describe('the sheets', () => {
       .filter(([file, source]) => !file.endsWith('/SheetTabs.tsx') && /border-b-2 border-ink\/10 bg-ink\/5/.test(source))
       .map(([file]) => file);
     expect(copies).toEqual([]);
-  });
-});
-
-describe("the 5E sheet's two tabs", () => {
-  const caster = () => fifthEditionCharacter({
-    spellcasting: {
-      ability: 'Intelligence',
-      cantrips: ['Light'],
-      slots: { '1': { total: 4, expended: 1 }, '2': { total: 2, expended: 2 } },
-      spells: [{ name: 'Sleep', level: 1, prepared: true, ritual: false, concentration: false }],
-    },
-  });
-
-  it('are Overview and Spells, the old Combat, Inventory, Features and Biography gone', () => {
-    render(<FifthEditionCharacterView character={caster()} />);
-    expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('id')?.replace(/^.*-tab-/, ''))).toEqual(['overview', 'spells']);
-    for (const old of [/Combat/, /Inventory/, /Features/, /Biography/]) expect(screen.queryByRole('tab', { name: old })).toBeNull();
-  });
-
-  it('count the spells on the Spells tab, and show the slots left in a strip of their own on either tab', () => {
-    render(<FifthEditionCharacterView character={caster()} />);
-    expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveTextContent(/^Spells2$/);
-    const first = screen.getByRole('img', { name: 'Level 1 slots: 3 of 4 left' });
-    // A chip: the gem with the level, then a pip per slot, filled while the slot is left and a ring once spent.
-    expect(first).toHaveTextContent('1');
-    const pips = [...first.querySelectorAll('span[aria-hidden]')];
-    expect(pips.map((p) => p.className.includes('bg-(--sheet-accent)'))).toEqual([true, true, true, false]);
-    // The gem is filled while a slot of its level is left, an outline once none is.
-    const gem = (name: string) => screen.getByRole('img', { name }).querySelector('path')!.getAttribute('class');
-    expect(gem('Level 1 slots: 3 of 4 left')).toContain('fill-(--sheet-accent)');
-    expect(gem('Level 2 slots: 0 of 2 left')).toContain('fill-none');
-    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    expect(document.querySelector('[data-slot-strip]')).not.toBeNull();
-  });
-
-  it('lays the chips out as left-aligned, wrapping chips of natural width at every width', () => {
-    const nine = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => [String(l), { total: 4, expended: l % 2 }]));
-    render(<FifthEditionCharacterView character={fifthEditionCharacter({ spellcasting: { ability: 'intelligence', slots: nine, spells: [] } })} />);
-    const strip = document.querySelector('[data-slot-strip]')!;
-    // Under the tabs, a row of its own, the same structure at every width.
-    expect(strip.parentElement!.className).not.toContain('grid-cols-[minmax(0,1fr)_auto]');
-    const chips = strip.querySelector('[role=group]')!;
-    expect(chips.className.split(' ')).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'gap-2']));
-    expect(chips.className).not.toContain('justify-between');
-    expect(chips.className).not.toContain('grid');
-    expect(strip.querySelectorAll('[data-slot-chip]')).toHaveLength(9);
-    for (const chip of strip.querySelectorAll('[data-slot-chip]')) {
-      expect(chip.className.split(' ')).toEqual(expect.arrayContaining(['h-11', 'rounded-full', 'border', 'justify-start']));
-      expect(chip.querySelectorAll('span[aria-hidden]')).toHaveLength(4);
-    }
-  });
-
-  it('leave the count off for a character who casts nothing', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
-    expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveTextContent(/^Spells$/);
-    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    expect(screen.getByText('This character is not a spellcaster.')).toBeInTheDocument();
-  });
-
-  it('put the skills, inventory, actions, features and senses on the Overview', () => {
-    render(<FifthEditionCharacterView character={caster()} />);
-    for (const heading of ['All skills', 'Inventory', 'Actions', 'Features & traits', 'Proficiencies & senses']) {
-      expect(screen.getByRole('heading', { name: new RegExp(`^${heading}`) })).toBeInTheDocument();
-    }
-  });
-
-  it('keep the death saves above them, shown on either tab', () => {
-    render(<FifthEditionCharacterView character={caster()} />);
-    const saves = screen.getByRole('heading', { name: 'Death Saves' });
-    expect(saves.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    expect(screen.getByRole('heading', { name: 'Death Saves' })).toBeInTheDocument();
-    expect(screen.getAllByRole('img', { name: /of 3$/ })).toHaveLength(2);
   });
 });

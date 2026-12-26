@@ -1,8 +1,8 @@
 {
   "name": "cozyvtt-frontend",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "CozyVTT Frontend - Self-hosted Virtual Tabletop",
+  "description": "Mistwarden Frontend - Self-hosted Virtual Tabletop",
   "private": true,
   "license": "AGPL-3.0-only",
   "scripts": {

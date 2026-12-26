@@ -9,7 +9,7 @@
  */
 
 import { useRef, useState } from 'react';
-import { FileText } from 'lucide-react';
+import { FileText, AlertTriangle } from 'lucide-react';
 import api from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import { apiErrorMessage, apiValidationIssues } from '@/utils/errors';
@@ -19,7 +19,7 @@ import { TEMPLATE_PICTURE_NOT_USED } from '@/utils/templatePicture';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
-import { BlockStack } from '@/components/ui/Block';
+import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
 import { Input, Textarea } from '@/components/ui/Input';
 import { CharacterSheetRouter } from '@/components/character-sheets/CharacterSheetRouter';
@@ -202,6 +202,8 @@ export default function CharacterTemplateEditorModal({
       closeDisabled={savingDetails}
     >
       <div className="space-y-6">
+        {/* The template's own two fields stand in the middle; the sheet under them keeps its own look (Modal mid would reach it). */}
+        <div className="fields-mid">
         <BlockStack>
           <Field label="Template name" required error={error}>
             {(props) => (
@@ -232,9 +234,10 @@ export default function CharacterTemplateEditorModal({
             </Button>
           </div>
         </BlockStack>
+        </div>
 
-        <div className="border-t border-ink/10 pt-4">
-          <h3 className="text-sm font-semibold text-brand-ink mb-3">Sheet</h3>
+        <div>
+          <BlockHeader as="h3" tone="sub" size={16}>Sheet</BlockHeader>
           <CharacterSheetRouter
             character={asCharacter}
             mode="edit"
@@ -249,7 +252,8 @@ export default function CharacterTemplateEditorModal({
     </Modal>
     <ConfirmDialog
       isOpen={confirmClose}
-      title="Discard Changes?"
+      title="Discard changes?"
+      icon={AlertTriangle}
       message="The sheet has changes you haven't saved. Close it and lose them?"
       confirmLabel="Discard"
       cancelLabel="Keep Editing"

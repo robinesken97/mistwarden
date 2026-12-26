@@ -15,6 +15,8 @@ type Handler = (payload: unknown) => void;
 const handlers = new Map<string, Handler>();
 const getCharacter = vi.fn();
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }),
@@ -36,8 +38,8 @@ vi.mock('@/services/api', () => ({
     getCharacter: (id: string) => getCharacter(id),
   },
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ character }: { character: Character }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ character }: { character: Character }) => (
     <p>HP {(character.data as { hp: { current: number } }).hp.current}</p>
   ),
 }));

@@ -4,40 +4,31 @@
 // The order is the one that comes up most: the ability, proficiency (or "Not proficient" in its place), the weapon's own bonus, every
 // other bonus, then the dice an effect adds, which are rolled apart from the sum. For damage the line starts with the damage type, then the die.
 // The fixed parts add up to the number on the row (attackParts.test.tsx). The parts are the row's own: what the options and riders the player
-// has switched on add is in them, what is off stands in the weapon's "Can be added" block (AttacksList).
+// has switched on add is in them, what is off is a switch under the weapon (fight/AttackBlock.tsx).
 // ============================================
 
 import type { ReactNode } from 'react';
-import { DIE_GLYPHS, DieIcon } from '@/components/ui/DieButton';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import DiceTerm from '@/components/ui/DiceTerm';
 import TermParts, { TermName } from '@/components/ui/TermParts';
 import { NOT_PROFICIENT } from '@/utils/breakdownText';
-import { damageRiderOptions } from '@/utils/featureBlocks';
-import { featureSourceOf, type ItemKindSymbol } from '@/utils/termElement';
+import { namedTerm } from '@/utils/sheetRollTerms';
+import type { ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
-import { cn } from '@/utils/cn';
-import { attackFits, canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
-import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
-import { fifthEditionPreparedMax, isPrepared, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { srdWeaponByName, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
+import { spellKey, srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { awaitsPreparing, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 
 /** Dice an effect or a rider adds to a roll: no number, so no term ("Bless +1d4"). */
-export interface ExtraDice { label: string; dice: string }
+export interface ExtraDice { label: string; dice: string; type?: string | null }
 
 /** One value of the attack: what it starts with, the terms that add up to it, and the dice an effect adds on top. */
 export interface WorkGroup { terms: BreakdownTerm[]; dice: ExtraDice[]; /** Tooltips by part label: where a part comes from. */ tips?: Record<string, string> }
 
 const diceOf = (roll: string) => /^\d*d\d+/i.exec(roll)?.[0];
-const faceOf = (dice: string) => Number(/d(\d+)/i.exec(dice)?.[1]);
 const signed = (dice: string) => (dice.startsWith('-') || dice.startsWith('+') ? dice : `+${dice}`);
 
-/** A feature or a spell as a term: a class feature stands with its class's symbol, a running spell with its own. */
-const elementTerm = (label: string, amount = 0): BreakdownTerm => {
-  const key = featureSourceOf(label);
-  return key ? { label, amount, kind: 'feature', key } : { label, amount, kind: 'spell' };
-};
-
 /** What an option the player switched on adds to the number (Great Weapon Master: -5 to hit, +10 damage), as a part of it. */
-export const optionTerm = (name: string, amount: number): BreakdownTerm => elementTerm(name, amount);
+export const optionTerm = (name: string, amount: number): BreakdownTerm => namedTerm(name, amount);
 
 /**
  * The to-hit terms in the order they come up. A weapon the character is not proficient with has "Not proficient" in the place of the
@@ -49,18 +40,19 @@ export function toHitTerms(a: Pick<DerivedAttack, 'toHit' | 'proficient'>, optio
   return [...terms, ...options];
 }
 
-/** The die of a damage roll ("1d8" of "1d8+3") as its first term, with its symbol. Empty where the roll has no die (an unarmed strike's flat 4). */
-function dieTerm(roll: string): BreakdownTerm[] {
+/** The die of a damage roll ("1d8" of "1d8+3") as its first term. Empty where the roll has no die (an unarmed strike's flat 4). */
+function dieTerm(roll: string, type?: string): BreakdownTerm[] {
   const dice = diceOf(roll);
-  return dice && faceOf(dice) in DIE_GLYPHS ? [{ label: dice, amount: 0, kind: 'die', key: String(faceOf(dice)) }] : [];
+  return dice ? [{ label: dice, amount: 0, kind: 'die', key: type }] : [];
 }
 
 /**
  * A damage line's terms: the roll's die, then what the flat part is made of, then what the switched-on options add. A weapon with no die
  * (an unarmed strike) starts with its flat number, written without a plus; `symbol` is that weapon's (a blowgun's bow).
+ * `type`: the damage type whose symbol stands behind the die.
  */
-export function damageTerms(roll: string, flat: readonly BreakdownTerm[], options: readonly BreakdownTerm[] = [], symbol: ItemKindSymbol = 'weapon'): BreakdownTerm[] {
-  const die = dieTerm(roll);
+export function damageTerms(roll: string, flat: readonly BreakdownTerm[], options: readonly BreakdownTerm[] = [], symbol: ItemKindSymbol = 'weapon', type?: string): BreakdownTerm[] {
+  const die = dieTerm(roll, type);
   const base = die.length === 0 && flat[0] ? [{ kind: 'item' as const, key: symbol, ...flat[0], base: true as const }, ...flat.slice(1)] : flat;
   return [...die, ...base, ...options];
 }
@@ -70,43 +62,41 @@ export const termsTotal = (terms: readonly BreakdownTerm[]) => terms.reduce((sum
 
 /** The dice a rider that is switched on adds ("Hunter's Mark +1d6"), as the damage line writes them: after a critical hit every die twice. */
 export const riderDiceOf = (riders: ReadonlyArray<{ name: string; damage: unknown }>, critical = false): ExtraDice[] => riders.flatMap((r) => {
-  const expression = (r.damage as { expression?: string } | undefined)?.expression;
-  return expression ? [{ label: r.name, dice: critical ? `+${critExpression(expression.slice(1))}` : signed(expression) }] : [];
+  const { expression, type } = (r.damage as { expression?: string; type?: string } | undefined) ?? {};
+  return expression ? [{ label: r.name, dice: critical ? `+${critExpression(expression.slice(1))}` : signed(expression), type }] : [];
 });
 
 /** Where the weapon's die comes from where it is not the SRD table's, said in the die part's tooltip. */
 export function dieTips(a: Pick<DerivedAttack, 'dieFrom' | 'source' | 'derivedFrom'>, roll: string): Record<string, string> | undefined {
   const dice = diceOf(roll);
   const from = a.dieFrom ?? (a.source === 'library' ? 'the Item Library' : a.source === 'feature' ? a.derivedFrom.feature : undefined);
-  return dice && from && faceOf(dice) in DIE_GLYPHS ? { [dice]: `Die from ${from}.` } : undefined;
+  return dice && from ? { [dice]: `Die from ${from}.` } : undefined;
 }
 
-/** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. */
-export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damageRiderOptions(sheet as never).filter((o) => 'expression' in o.damage) : []);
+// Worked out in utils/featureBlocks.ts, where the DM's roll picker reads them too.
+export { addableRiders, menuRiders } from '@/utils/featureBlocks';
 
-/**
- * The class features the roll menu adds that this weapon allows: one row each in the weapon's "Can be added" block. SRD 5.1: Sneak Attack needs a
- * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon attack (a thrown melee weapon's row is its melee attack).
- */
-export const addableRiders = (a: Pick<DerivedAttack, 'properties' | 'range' | 'riders'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o) =>
-  (o.name !== 'Sneak Attack' || canSneakAttack(a)) && (!o.name.endsWith('Divine Smite') || attackFits(a, 'melee')));
+/** A typed or stored attack named as an SRD weapon offers riders as that weapon does, by its properties and never by the typed range; any other name offers none. */
+export const typedWeaponAttack = (name: string) => {
+  const weapon = srdWeaponByName(name);
+  return weapon && { name, properties: weapon.properties, range: weapon.ranged ? weapon.range!.normal : 5, ability: 'str' as const, riders: [] };
+};
 
 /** A spell of the sheet that adds dice to weapon damage while it runs (Divine Favor, Hunter's Mark) and is not running: the "Cast" row of the weapon's block. */
 export interface CastableExtra { name: string; /** The sheet's own row of it. */ spell: FifthEditionSpell; /** The dice it adds, without the sign. */ dice: string; type: DamageType | null }
 
 /**
- * The spells the character can cast (a cantrip, a prepared spell, any known spell for a caster that does not prepare) whose effect carries a damage rider,
+ * The spells the character can cast (a cantrip, a prepared spell, any known spell of a class that does not prepare) whose effect carries a damage rider,
  * left out where one is `running` (by name). The dice are the rider's as it would be worked out now, against `target`. `edition` as the Spells tab's
  * prepared maximum reads it.
  */
 export function castableExtras(sheet: FifthEditionCharacterData | undefined, running: readonly string[], edition?: string, target?: AttackTarget): CastableExtra[] {
   if (!sheet) return [];
-  const prepares = fifthEditionPreparedMax(sheet, edition).prepares;
-  const names = new Set(running.map((n) => n.trim().toLowerCase()));
+  const names = new Set(running.map(spellKey));
   const seen = new Set<string>();
   return (sheet.spellcasting?.spells ?? []).flatMap((spell) => {
-    const key = spell.name?.trim().toLowerCase();
-    if (!key || seen.has(key) || names.has(key) || !((spell.level ?? 0) === 0 || !prepares || isPrepared(spell))) return [];
+    const key = spell.name && spellKey(spell.name);
+    if (!key || seen.has(key) || names.has(key) || awaitsPreparing(sheet, spell, undefined, edition)) return [];
     seen.add(key);
     const effect = srdSpellEffect(spell.name);
     const rider = effect && ridersOf(collectModifiers({ sheet, applied: [effect] }), sheet, target).find((r) => r.effectName === effect.name && 'expression' in r.damage);
@@ -114,22 +104,17 @@ export function castableExtras(sheet: FifthEditionCharacterData | undefined, run
   });
 }
 
-/** Dice as a figure: the die's symbol, then the dice in bold ("3d6"). `sign` is written before the symbol ('+' or the minus sign). */
-export function DiceFigure({ dice, sign }: { dice: string; sign?: string }) {
-  const face = faceOf(dice);
-  return (
-    <span className="font-semibold text-ink lining-nums tabular-nums">
-      {sign}{face in DIE_GLYPHS && <DieIcon face={face as keyof typeof DIE_GLYPHS} size={14} className={cn(sign ? 'mx-1' : 'mr-1', 'inline-block', ICON_ON_CAPS_14)} />}{dice}
-    </span>
-  );
+/** Dice as a figure ("3d6"), `sign` ('+' or the minus sign) before them, a damage `type` behind them. */
+export function DiceFigure({ dice, sign, type, size }: { dice: string; sign?: string; type?: string | null; size?: number }) {
+  return <DiceTerm groups={[{ expression: `${sign ?? ''}${dice}`, type }]} size={size} />;
 }
 
-/** Dice an effect adds, as one part: its name with its symbol, then the dice with theirs. */
+/** Dice an effect adds, as one part: its name with its symbol, then the dice. */
 function DicePart({ extra }: { extra: ExtraDice }) {
   return (
     <span className="whitespace-nowrap">
-      <TermName term={elementTerm(extra.label)} />{' '}
-      <DiceFigure dice={extra.dice.replace(/^[+-]/, '')} sign={extra.dice.startsWith('-') ? '\u2212' : '+'} />
+      <TermName term={namedTerm(extra.label, 0)} />{' '}
+      <DiceFigure dice={extra.dice.replace(/^[+-]/, '')} sign={extra.dice.startsWith('-') ? '\u2212' : '+'} type={extra.type} />
     </span>
   );
 }
@@ -140,13 +125,4 @@ function DicePart({ extra }: { extra: ExtraDice }) {
  */
 export function Parts({ group, lead, center }: { group: WorkGroup; lead?: ReactNode; center?: boolean }) {
   return <TermParts terms={group.terms} before={lead} after={group.dice.map((d) => <DicePart key={d.label} extra={d} />)} center={center} tips={group.tips} />;
-}
-
-/** What the attack is as one line of parts (kind, reach or range, properties), the row's second line under its name. */
-export function FactsLine({ parts, className }: { parts: ReactNode[]; className?: string }) {
-  return (
-    <p className={cn('parts-line text-sm', className)}>
-      <span className="library-row-parts" aria-hidden="true">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
-    </p>
-  );
 }

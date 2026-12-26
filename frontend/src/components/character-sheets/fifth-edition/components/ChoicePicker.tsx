@@ -25,6 +25,7 @@
  */
 
 import { useId, useState } from 'react';
+import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Hint } from '@/components/ui/Block';
@@ -33,6 +34,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import { ChoiceGlyph, choiceDisc } from '@/components/campaign/OptionIcon';
 import type { ChoiceOptionView, ChoicePrereq, ChoiceView } from '@/utils/rules/effects';
 import type { ChoiceChange } from '@/services/api';
+import type { SpellSummary } from '@/types/spells';
 import { PickerDialog, SpellPicker } from './LibraryPicker';
 
 /** From this many options the search field is drawn (rules §4: a search from about 8). */
@@ -85,7 +87,7 @@ const plus = <T,>(set: ReadonlySet<T>, id: T) => new Set([...set, id]);
 // ── The spells an option lets the character pick ──
 
 /** A spell draft over the spells learned through the option: names (lower case) going out, and coming in with their library id. */
-interface SpellDraft { out: ReadonlySet<string>; in: ReadonlyMap<string, string> }
+export interface SpellDraft { out: ReadonlySet<string>; in: ReadonlyMap<string, string> }
 const NO_SPELLS: SpellDraft = { out: new Set(), in: new Map() };
 const low = (s: string) => s.trim().toLowerCase();
 const spellChanges = (draft: SpellDraft, saved: readonly string[], of: { feature: string; option: string }): ChoiceChange[] => [
@@ -94,13 +96,15 @@ const spellChanges = (draft: SpellDraft, saved: readonly string[], of: { feature
 ];
 
 /** The shared spell picker over the campaign's library, up to the level the server gives (0: cantrips only) and on the list it names (any where none), over a draft. */
-function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaignId, busy, problem, onClose, onDone }: {
-  choice: ChoiceView; option: string; name: string;
+/** The library picker a lesson's spells are chosen in: a choice option's on the sheet, a species' or a feat's in the builder (`onSpell` hands it the spell picked). */
+export function SpellStep({ choice, option, name, subtitle, learn, saved, draft, onDraft, campaignId, busy, problem, onClose, onDone, onSpell }: {
+  subtitle?: string | readonly string[];
+  choice: Pick<ChoiceView, 'className' | 'feature'>; option: string; name: string;
   learn: NonNullable<ChoiceOptionView['learn']>;
   /** The spells the sheet has from this option. */
   saved: readonly string[];
   draft: SpellDraft; onDraft: (draft: SpellDraft) => void;
-  campaignId: string | null; busy: boolean; problem?: string; onClose: () => void; onDone: () => void;
+  campaignId: string | null; busy?: boolean; problem?: string; onClose: () => void; onDone: () => void; onSpell?: (spell: SpellSummary) => void;
 }) {
   const countId = useId();
   const chosen = new Set([...saved.map(low).filter((n) => !draft.out.has(n)), ...draft.in.keys()]);
@@ -109,15 +113,17 @@ function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaig
     <SpellPicker
       campaignId={campaignId}
       title={name}
+      subtitle={subtitle}
       action="Choose"
       maxLevel={learn.level}
-      classLists={learn.list ? [learn.list] : undefined}
+      classLists={learn.list ? [learn.list] : learn.lists}
       // Any class's list (no list asked): the cantrips stand under their classes; one list: by level as ever.
       byClass={!learn.list}
       // The dialog is about one option: its own symbol.
       icon={<ChoiceGlyph className={choice.className} feature={choice.feature} option={option} />}
       onPick={(spell) => {
         const id = low(spell.name);
+        onSpell?.(spell);
         onDraft(draft.out.has(id) ? { ...draft, out: without(draft.out, id) } : { ...draft, in: new Map(draft.in).set(id, spell.id) });
         return '';
       }}
@@ -147,7 +153,8 @@ function SpellStep({ choice, option, name, learn, saved, draft, onDraft, campaig
 }
 
 /** The spells of an option picked before (its row on the sheet). */
-export function LearnPicker({ choice, option, campaignId, change, onClose }: {
+export function LearnPicker({ choice, option, campaignId, change, onClose, subtitle }: {
+  subtitle?: string | readonly string[];
   choice: ChoiceView;
   /** The picked option (its id) whose spells these are. */
   option: string;
@@ -161,7 +168,7 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
   const learn = pick?.learn;
   if (!pick || !learn) return null;
   return (
-    <SpellStep choice={choice} option={option} name={pick.name} learn={learn} saved={learn.spells} draft={draft} onDraft={(d) => { clear(); setDraft(d); }}
+    <SpellStep subtitle={subtitle} choice={choice} option={option} name={pick.name} learn={learn} saved={learn.spells} draft={draft} onDraft={(d) => { clear(); setDraft(d); }}
       campaignId={campaignId} busy={busy} problem={problem} onClose={onClose}
       onDone={() => void save(spellChanges(draft, learn.spells, { feature: choice.feature, option: pick.name }))} />
   );
@@ -172,7 +179,8 @@ export function LearnPicker({ choice, option, campaignId, change, onClose }: {
 /** Options going out and coming in (ids), and the swap being made (null: none; `out` first, then `in`). An option both out and in is a picked one whose text is written anew. */
 interface Draft { out: ReadonlySet<string>; in: ReadonlySet<string>; swap: { out?: string; in?: string } | null }
 
-export function ChoicePicker({ choice, change, campaignId, onClose, replacing = false }: {
+export function ChoicePicker({ choice, change, campaignId, onClose, subtitle, replacing = false, onSpell }: {
+  subtitle?: string | readonly string[];
   choice: ChoiceView;
   change: Change;
   /** Whose library the spells of an option come from (null: the instance's). */
@@ -180,6 +188,8 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
   onClose: () => void;
   /** Opens with Replace one on, where the choice offers a swap (the dev page's picture of it). */
   replacing?: boolean;
+  /** Hands on a spell picked for an option (a level-up keeps its facts until the save). */
+  onSpell?: (spell: SpellSummary) => void;
 }) {
   const countId = useId();
   const textId = useId();
@@ -232,8 +242,8 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
   };
   if (lesson) {
     return (
-      <SpellStep key={lesson.id} choice={choice} option={lesson.id} name={nameOf(lesson.id)} learn={lesson.learn} saved={[]} draft={spells[lesson.id] ?? NO_SPELLS}
-        onDraft={(d) => { clear(); setSpells((all) => ({ ...all, [lesson.id]: d })); }} campaignId={campaignId} busy={busy} problem={problem} onClose={onClose} onDone={done} />
+      <SpellStep key={lesson.id} subtitle={subtitle} choice={choice} option={lesson.id} name={nameOf(lesson.id)} learn={lesson.learn} saved={[]} draft={spells[lesson.id] ?? NO_SPELLS}
+        onDraft={(d) => { clear(); setSpells((all) => ({ ...all, [lesson.id]: d })); }} campaignId={campaignId} busy={busy} problem={problem} onClose={onClose} onDone={done} onSpell={onSpell} />
     );
   }
 
@@ -248,7 +258,8 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
     else edit({ in: without(draft.in, id), out: picked.has(id) ? plus(draft.out, id) : draft.out });
   };
 
-  const known = swap ? choice.picked.filter((p) => !draft.out.has(p.option)).map((p) => p.option) : [];
+  // Where a pick can be replaced, the saved picks stand first under "Chosen" (with "Replace one" in its head), the rest under the choice's name.
+  const known = swap || choice.swapOpen ? choice.picked.map((p) => p.option).filter((id) => !draft.out.has(id)) : [];
   const rows = [...new Set([...picked.keys(), ...offered.keys()])].map((id) => {
     const o = offered.get(id);
     const detail = picked.get(id)?.detail;
@@ -260,7 +271,7 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
     const unmet = !!o?.unmet.length;
     const wait = swap && !swap.out;
     const off = wait || (full && !(swap && !swap.in));
-    return { ...row, ...(swap && { group: 'Others' }), chosen: chosen.has(id), disabled: busy || (!chosen.has(id) && (unmet || off)), ...(!chosen.has(id) && off && !unmet && { describedBy: countId }) };
+    return { ...row, ...(swap ? { group: 'Others' } : known.length > 0 && { group: known.includes(id) ? 'Chosen' : choice.name }), chosen: chosen.has(id), disabled: busy || (!chosen.has(id) && (unmet || off)), ...(!chosen.has(id) && off && !unmet && { describedBy: countId }) };
   }).sort((a, b) => Number(known.includes(b.id)) - Number(known.includes(a.id)) || a.name.localeCompare(b.name));
 
   // A replace's notes belong to the group they explain: the one to replace under "Chosen", the replacement under "Others" (the known options stand first),
@@ -276,6 +287,7 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
   return (
     <PickerDialog
       title={choice.name}
+      subtitle={subtitle}
       // The class's symbol, as its feature rows on the sheet carry it; a species' choice has the species' icon.
       icon={<ChoiceGlyph className={choice.className} feature={choice.feature} />}
       what="options"
@@ -304,13 +316,13 @@ export function ChoicePicker({ choice, change, campaignId, onClose, replacing = 
         count: swap ? undefined : { picked: chosen.size, of: choice.count },
         noSearch: rows.length < SEARCH_FROM,
         // Pressed again it leaves the swap; the rest of the draft stays.
-        beside: (choice.swapOpen || swap) && <Button type="button" variant="soft" aria-pressed={!!swap} className={swap ? 'bg-fill-on!' : undefined} disabled={busy} onClick={() => edit({ swap: swap ? null : {} })}>Replace one</Button>,
+        beside: (choice.swapOpen || swap) && <Button type="button" variant="ghost" aria-pressed={!!swap} className={cn('touch-hit inline-flex h-auto! min-h-0! items-center px-0! py-0! text-base', swap && 'text-brand-ink!')} disabled={busy} onClick={() => edit({ swap: swap ? null : {} })}><span className="[text-box:trim-both_cap_alphabetic]">Replace one</span></Button>,
         groupNote: groupNote && { ...groupNote, id: countId },
         summary: (
           <>
             {note && <Hint id={countId} className="lining-nums">{note}</Hint>}
             {asking.length > 0 && (
-              <div id={textId} className="mt-3 flex flex-col gap-6">
+              <div id={textId} className="fields-mid mt-3 flex flex-col gap-6">
                 {asking.map((id) => (
                   <Field key={id} label={`Which ${nameOf(id).toLowerCase()}?`}>
                     {(props) => <Input {...props} value={textOf(id)} onChange={(e) => { clear(); setTexts((all) => ({ ...all, [id]: e.target.value })); }} disabled={busy} maxLength={100} autoFocus />}

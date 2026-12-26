@@ -52,12 +52,12 @@ beforeEach(() => {
 
 /** Opens Goblin's ⋯ and picks an action, as a mouse does. */
 async function choose(label: string) {
-  await userEvent.click(screen.getByRole('button', { name: 'Actions for Goblin' }));
+  await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: label }));
 }
 
 describe("the roster's groups", () => {
-  it('follow the ring colours: Players, Allies, NPCs, Enemies, Objects, leaving out empty ones', () => {
+  it('follow the ring colours: Party, Friendly, Neutral, Hostile, Objects, leaving out empty ones', () => {
     const t = (id: string, type: TokenType, disposition: Token['disposition']): Token => ({ ...goblin, id, name: id, type, disposition });
     useGameStore.getState().setTokens([
       t('Hero', TokenType.PLAYER, TokenDisposition.FRIENDLY), t('Guard', TokenType.NPC, TokenDisposition.FRIENDLY), t('Trader', TokenType.NPC, TokenDisposition.NEUTRAL),
@@ -66,7 +66,7 @@ describe("the roster's groups", () => {
     render(<TokenRoster />);
     // A group's sub-header is the folding button and its count beside it.
     const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Players1', 'Allies1', 'NPCs2', 'Enemies1', 'Objects1']);
+    expect(headings).toEqual(['Token roster6', 'Party1', 'Friendly1', 'Neutral2', 'Hostile1', 'Objects1']);
   });
 });
 
@@ -75,9 +75,20 @@ describe('The hit points in a row', () => {
   it('stand beside a dot in the bar\'s colour, not an emoji taller than the digits', () => {
     useGameStore.getState().setTokens([{ ...goblin, hp: { current: 3, max: 30, temp: 0 } }], 'map-1');
     render(<TokenRoster />);
-    const dot = screen.getByText('3/30').previousElementSibling as HTMLElement;
+    const dot = screen.getByText('3 / 30').previousElementSibling as HTMLElement;
     expect(dot).toHaveClass('size-2.5', 'rounded-full');
     expect(dot).toHaveStyle({ backgroundColor: hueColour(HP_HUES.critical) });
+  });
+});
+
+describe('a dead character in a row', () => {
+  it('is said as "Dead" instead of "Down"', () => {
+    useGameStore.getState().setTokens([{ ...goblin, characterId: 'c-g', hp: { current: 0, max: 7, temp: 0 } }], 'map-1');
+    useGameStore.getState().setCharacterHp('c-g', { current: 0, max: 7, temp: 0, dead: true });
+    render(<TokenRoster />);
+    expect(screen.getByText('Dead')).toBeInTheDocument();
+    expect(screen.queryByText('Down')).toBeNull();
+    useGameStore.getState().setCharacterHp('c-g', null);
   });
 });
 
@@ -136,15 +147,15 @@ describe('removing a token from the roster', () => {
 });
 
 describe('the roster row actions', () => {
-  it('are one framed ⋯ with a mouse, opening every action as a menu', async () => {
+  it('are one ⋯ with a mouse, opening every action as a menu', async () => {
     render(<TokenRoster onEditToken={() => undefined} />);
     expect(screen.queryByRole('button', { name: 'Remove Goblin from map' })).toBeNull();
-    const more = screen.getByRole('button', { name: 'Actions for Goblin' });
-    expect(more.className.split(/\s+/)).toEqual(expect.arrayContaining(['border', 'size-11']));
+    const more = screen.getByRole('button', { name: 'More for Goblin' });
+    expect(more.className.split(/\s+/)).toEqual(expect.arrayContaining(['size-11']));
     await userEvent.click(more);
-    const menu = await screen.findByRole('menu', { name: 'Actions for Goblin' });
+    const menu = await screen.findByRole('menu', { name: 'More for Goblin' });
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(
-      ['Edit token', 'Hide from players', 'Obscure identity', 'Duplicate', 'Remove from map']);
+      ['Edit token', 'Hide from players', 'Obscure identity', 'Send to Spirit Realm', 'Duplicate', 'Remove from map']);
   });
 
   // Five 44-pixel actions do not fit beside the name in a 260-pixel panel,
@@ -158,11 +169,11 @@ describe('the roster row actions', () => {
     try {
       render(<TokenRoster onEditToken={() => undefined} />);
       expect(screen.queryByRole('button', { name: 'Remove Goblin from map' })).toBeNull();
-      const more = screen.getByRole('button', { name: 'Actions for Goblin' });
+      const more = screen.getByRole('button', { name: 'More for Goblin' });
       expect(more.className.split(/\s+/)).toContain('size-11');
       await userEvent.click(more);
       const sheet = await screen.findByRole('dialog', { name: 'Goblin' });
-      for (const name of ['Edit token', 'Hide from players', 'Obscure identity', 'Duplicate', 'Remove from map']) {
+      for (const name of ['Edit token', 'Hide from players', 'Obscure identity', 'Send to Spirit Realm', 'Duplicate', 'Remove from map']) {
         expect(within(sheet).getByRole('button', { name })).toBeInTheDocument();
       }
       await userEvent.click(within(sheet).getByRole('button', { name: 'Hide from players' }));
@@ -195,6 +206,24 @@ describe('a token bound to a sheet whose hit points are not sent', () => {
     useGameStore.getState().setTokens([{ ...goblin, id: 'warden', name: 'Warden', characterId: 'npc-sheet', hp: null }], 'map-1');
     const { container } = render(<TokenRoster />);
     expect(screen.getByText('Warden')).toBeInTheDocument();
-    expect(container.textContent).not.toMatch(/NaN|\d+\/\d+/);
+    expect(container.textContent).not.toMatch(/NaN|\d+ ?\/ ?\d+/);
+  });
+});
+
+describe('the Scenes panel\'s Tokens tab', () => {
+  it('lists without the roster head, filtered by the search, and says when nothing is named so', () => {
+    const { rerender } = render(<TokenRoster bare query="gob" />);
+    expect(screen.queryByText('Token roster')).toBeNull();
+    expect(screen.getByText('Goblin')).toBeInTheDocument();
+    rerender(<TokenRoster bare query="nobody here" />);
+    expect(screen.queryByText('Goblin')).toBeNull();
+    expect(screen.getByText('No token is named like that.')).toBeInTheDocument();
+  });
+
+  it('sends a token to the Spirit Realm from its menu', async () => {
+    api.updateToken.mockResolvedValue({});
+    render(<TokenRoster bare />);
+    await choose('Send to Spirit Realm');
+    await waitFor(() => expect(api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin', { layer: 'spirit' }));
   });
 });

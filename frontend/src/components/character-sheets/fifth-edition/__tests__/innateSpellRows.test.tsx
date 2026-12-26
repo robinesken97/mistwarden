@@ -1,11 +1,11 @@
 // Added for Mistwarden on 2026-12-13.
 /**
  * Spells a feature gives without a slot (utils/innateSpells.ts) on the Spells tab: a row in the spell's level group with
- * the feature and its uses in the meta line, a Cast that spends the feature's use and no slot, and the feature's own ability.
+ * the feature and its uses in the second line, a Cast that spends the feature's use and no slot, and the feature's own ability.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from './spellsSheet';
 import type { SheetLive } from '../sheetLive';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
@@ -16,18 +16,22 @@ const tiefling = (level: number, innate?: Array<{ key: string; used: number }>, 
   spellcasting: { ability: 'Intelligence', slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } }, spells, ...(innate && { innate }) },
 });
 
-// The row of a spell, found by its Cast button: its meta line holds the feature and what is left, as parts of their own.
-const row = (name: string) => within(screen.getByRole('button', { name: `Cast ${name}` }).closest('li')!);
+// The row of a spell, found by its Cast button: its second line holds the feature and what is left, as parts of their own.
+const row = (name: string) => within(screen.getByRole('button', { name: `Cast ${name}` }).closest<HTMLElement>('[data-row-item]')!);
 
-const show = (data: ReturnType<typeof tiefling>, live?: Partial<SheetLive>) => render(
-  <SpellcastingBlock spellcasting={data.spellcasting as never} character={data} live={{ slotsOnCast: 'auto', concentrationMode: 'auto', ...live } as SheetLive} />,
-);
+const show = (data: ReturnType<typeof tiefling>, live?: Partial<SheetLive>) => {
+  const shown = render(
+  <SpellsSheet spellcasting={data.spellcasting as never} character={data} live={{ slotsOnCast: 'auto', concentrationMode: 'auto', ...live } as SheetLive} />,
+  );
+  openSpells();
+  return shown;
+};
 
 describe('an innate spell row', () => {
   it('shows the feature and its uses in the level group of the spell, from the level the feature gives it', () => {
     const { unmount } = show(tiefling(2));
     expect(row('Thaumaturgy').getByText('Infernal Legacy')).toBeInTheDocument();
-    expect(row('Thaumaturgy').getByText('at will')).toBeInTheDocument();
+    expect(row('Thaumaturgy').getByText('At will')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Cast Hellish Rebuke' })).toBeNull();
     unmount();
     show(tiefling(5));
@@ -51,8 +55,11 @@ describe('an innate spell row', () => {
   it('cannot cast once its use is spent, and says so', () => {
     show(tiefling(5, [{ key: 'infernal legacy|hellish rebuke', used: 1 }]));
     const button = screen.getByRole('button', { name: 'Cast Hellish Rebuke' });
-    expect(button).toBeDisabled();
+    // Off, and still in the tab order, so casting the last use does not drop the keyboard to the page.
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAttribute('title', 'No use left');
+    fireEvent.click(button);
+    expect(document.querySelector('[data-cast-picker]')).toBeNull();
     expect(row('Hellish Rebuke').getByText('0 of 1 left')).toBeInTheDocument();
   });
   it('asks before spending the use where the campaign suggests slots, and logs without spending on Just log it', () => {
@@ -80,7 +87,7 @@ describe('an innate spell row', () => {
   it('opens to the feature\'s own pips, which set the uses by hand', () => {
     const setInnateUsed = vi.fn();
     show(tiefling(5), { setInnateUsed });
-    fireEvent.click(screen.getByRole('button', { name: 'Details of Hellish Rebuke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hellish Rebuke' }));
     const pips = within(screen.getByRole('group', { name: 'Hellish Rebuke uses' })).getAllByRole('button');
     expect(pips).toHaveLength(1);
     fireEvent.click(pips[0]);

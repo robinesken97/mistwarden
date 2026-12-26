@@ -4,13 +4,14 @@
 // mock, card 6): who carries what, at a glance. One library row per token on
 // the map with any state (utils/tokenStates.ts: its conditions, the effects
 // in force on it, Concentrating): its symbol, its name (Hidden for one the
-// players do not see), a line of its states' symbols in their kind's colour,
+// players do not see), a line of its states' symbols in their ring's colour,
 // each named in a tooltip, and at the right the badge the map draws on it
 // first (harmful first; two or more of a kind show the kind's mark and the
 // count). Every row is one height, however many states. A tap selects the
 // token, which opens its details card.
 // ============================================
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { useMemo } from 'react';
 import type { Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
@@ -63,7 +64,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
               <span className="flex flex-nowrap items-center gap-1">
                 {states.slice(0, ICONS_SHOWN).map((state) => (
                   <Tooltip key={`${state.kind}:${state.name}`} content={state.name}>
-                    <span className={cn('grid size-4.5 place-items-center rounded-full text-white ring-1', STATE_KIND_TONE[state.kind].badge)}>
+                    <span className={cn('grid size-4.5 place-items-center rounded-full text-white ring-1', STATE_KIND_TONE[state.ring])}>
                       <StateIcon name={state.icon} size={12} />
                     </span>
                   </Tooltip>
@@ -72,7 +73,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
                   // A grey pill as tall as the symbols: the rest, counted.
                   <span className="grid h-4.5 place-items-center rounded-full bg-ink/10 px-2 text-xs font-semibold text-ink-muted tabular-nums"><span className={CAP}>+{states.length - ICONS_SHOWN}</span></span>
                 )}
-                {token.visible === false && <span className={cn('ml-1.5 text-xs font-semibold text-brand-ink', CAP)}>Hidden</span>}
+                {token.visible === false && <span className="ml-1.5 flex"><HiddenMark /></span>}
               </span>
             )}
             slots={[{
@@ -80,7 +81,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
               node: badge && (
                 // The disc and its count side by side in one box: the count is not text inside the disc, it hangs at its lower right.
                 <span className="relative size-6.5">
-                  <span className={cn('grid size-full place-items-center rounded-full text-white ring-[1.5px]', STATE_KIND_TONE[badge.kind].badge)}>
+                  <span className={cn('grid size-full place-items-center rounded-full text-white ring-[1.5px]', STATE_KIND_TONE[badge.ring])}>
                     <StateIcon name={badge.icon} size={20} />
                   </span>
                   {badge.count > 1 && (

@@ -774,6 +774,17 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     if (prepared && prepared.id === mapId) setPrepared(next(prepared));
   }, [setPrepared, putTableMap]);
 
+  // A scene's conditions changed: the GM is sent the list alone (a player gets the map anew), and what reads them off
+  // the map on screen (an attack's preview) must see it.
+  useEffect(() => {
+    const handleScene = ({ mapId, sceneConditions }: { mapId: string; sceneConditions: CampaignMap['sceneConditions'] | null }) =>
+      updateMap(mapId, (map) => ({ ...map, sceneConditions: sceneConditions ?? [] }));
+    socketClient.on('map:scene:updated', handleScene);
+    return () => {
+      socketClient.off('map:scene:updated', handleScene);
+    };
+  }, [updateMap]);
+
   // The page shows the table's map, now `map`, with its tokens. Preparing
   // ends: the table has come to the prepared map, or the page went with it.
   const followTable = useCallback((map: CampaignMap) => {
@@ -926,7 +937,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   }, []);
 
   // Every roll at the table, in order, for the damage controls' Crit pre-set (utils/critDamage.ts):
-  // heard here, where it is always mounted, not in the Dice panel, which may be closed.
+  // heard here, where it is always mounted, not in the Log, which may be closed.
   useEffect(() => {
     socketClient.onDiceRolled(noteRoll);
     // A token's hit points changed or the turn moved on: the crit's pre-set ends.

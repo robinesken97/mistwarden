@@ -7,7 +7,8 @@
 // ============================================
 
 import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
-import { armorOf, itemRowData } from '@/utils/rules/fifthEdition';
+import { armorOf, itemRowData, sheetClassLevels } from '@/utils/rules/fifthEdition';
+import { listedClass } from '@/utils/rules/spellAbility';
 import { chargedItemFields } from '@/utils/rules/effects/chargedItems';
 import { magicNameBonus } from '@/utils/rules/effects/attacks';
 import { itemMeta, libraryItemFacts, type ItemFacts, type MetaPart } from '@/utils/libraryRowContent';
@@ -104,9 +105,9 @@ export function itemSummary(item: ItemSummary): string {
   ].filter(Boolean).join('; ');
 }
 
-/** The library item's own data a row keeps (rules/fifthEdition.ts itemRowData); its kind is one the server's validators/items.ts allows. */
+/** The library item's own data a row keeps (rules/fifthEdition.ts itemRowData, its effects); its kind is one the server's validators/items.ts allows. */
 // An SRD wand or staff also takes its charges and per-charge roll by name (effects/chargedItems.ts), as a row the GM gives does (backend services/itemGive.ts).
-export const libraryRowData = (item: ItemSummary) => ({ ...itemRowData(item), ...chargedItemFields({ name: item.name }) }) as Pick<FifthEditionInventoryItem, 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'charges' | 'useRoll' | 'useRollPerCharge' | 'useRollType'>;
+export const libraryRowData = (item: ItemSummary) => ({ ...itemRowData(item), ...chargedItemFields({ name: item.name }), ...(item.effects?.length && { effects: item.effects, libraryEffects: true }) }) as Pick<FifthEditionInventoryItem, 'effects' | 'kind' | 'subtype' | 'damage' | 'properties' | 'bonus' | 'charges' | 'useRoll' | 'useRollPerCharge' | 'useRollType'>;
 
 /** The library's fields as the row holds them, and the link to the row they came from. */
 function itemFields(item: ItemSummary) {
@@ -125,24 +126,33 @@ function itemFields(item: ItemSummary) {
   };
 }
 
-/** The inventory with one of the item added: one more on the row already linked to it, or a new row. */
+/**
+ * Whether a row linked to the item goes by a name of its own: the player renamed it, or the DM named it for a player who does
+ * not know what it is (backend services/itemSecrets.ts); the sheet cannot tell which. A row without the library's `kind` was
+ * linked before rows kept it (2026-12-14), so it is no such item, and is treated as it always was.
+ */
+const ownNamed = (row: FifthEditionInventoryItem, item: ItemSummary): boolean => row.kind !== undefined && row.name !== item.name;
+
+/** The inventory with one of the item added: one more on the row already linked to it under its name, or a new row. More of an item is not cursed: a row that shows a curse takes none. */
 export function withLibraryItem(inventory: readonly FifthEditionInventoryItem[], item: ItemSummary): FifthEditionInventoryItem[] {
   const root = item.baseItemId ?? item.id;
   // A magic variant the GM gave ("+2 Chain Mail", Adamantine Armor on a base) is another item than the plain one it links to.
-  const at = inventory.findIndex((row) => row.libraryItemId === root && !row.libraryBonus && !row.libraryBaseItemId);
+  const at = inventory.findIndex((row) => row.libraryItemId === root && !row.libraryBonus && !row.libraryBaseItemId && !row.curse && !ownNamed(row, item));
   if (at >= 0) return inventory.map((row, i) => (i === at ? { ...row, quantity: (row.quantity ?? 1) + 1 } : row));
   return [...inventory, { ...itemFields(item), quantity: 1, notes: itemSummary(item), equipped: false, attuned: false }];
 }
 
-/** The row with the library's fields copied again; quantity, equipped, attuned and notes stay the player's. */
+/** The row with the library's fields copied again; quantity, equipped, attuned, notes and a name of its own stay. */
 export const appliedItem = (row: FifthEditionInventoryItem, item: ItemSummary): FifthEditionInventoryItem => {
   const fields = itemFields(item);
   // A magic variant (libraryBonus, libraryBaseItemId) keeps what makes it one: its name, price, weight and attunement are not the linked row's.
   const variant = row.libraryBonus || row.libraryBaseItemId
-    ? { name: row.name, value: row.value, weight: row.weight, requiresAttunement: row.requiresAttunement, equippable: row.equippable, ...(row.armor && !fields.armor ? { armor: row.armor } : {}) }
+    ? { name: row.name, value: row.value, weight: row.weight, requiresAttunement: row.requiresAttunement, equippable: row.equippable, effects: row.effects, ...(row.armor && !fields.armor ? { armor: row.armor } : {}) }
     : {};
+  // Effects that came with the item and that it no longer has are taken off: left out, the server would keep the row's (backend services/itemEffects.ts). Those set by hand stay.
+  if (!fields.effects && row.libraryEffects && row.effects?.length && !('name' in variant)) fields.effects = [];
   // A magic bonus the player set stays theirs; else the library item's own (armorOf).
-  return { ...row, ...fields, ...(fields.armor && row.armor?.bonus ? { armor: { ...fields.armor, bonus: row.armor.bonus } } : {}), ...variant };
+  return { ...row, ...fields, ...(fields.armor && row.armor?.bonus ? { armor: { ...fields.armor, bonus: row.armor.bonus } } : {}), ...(ownNamed(row, item) && { name: row.name }), ...variant };
 };
 
 /**
@@ -170,10 +180,15 @@ function spellFields(spell: SpellSummary) {
   };
 }
 
-/** The spells with the library spell added, unprepared; a spell already linked is not added twice. */
-export function withLibrarySpell(spells: readonly FifthEditionSpell[], spell: SpellSummary): FifthEditionSpell[] {
+/**
+ * The spells with the library spell added, unprepared; a spell already linked is not added twice. It is the spell of
+ * the character's one class (`sheet`) that has it on its list, or else on what a feature adds to it; several, or none, name no class.
+ * `forClass`, where the picker asked for which class, stands.
+ */
+export function withLibrarySpell(spells: readonly FifthEditionSpell[], spell: SpellSummary & { forClass?: string }, sheet?: unknown): FifthEditionSpell[] {
   if (spells.some((row) => row.librarySpellId === spell.id)) return [...spells];
-  return [...spells, { ...spellFields(spell), prepared: false }];
+  const own = spell.forClass ?? listedClass(sheet, sheetClassLevels(sheet).map((c) => c.name), spell);
+  return [...spells, { ...spellFields(spell), prepared: false, ...(own && { class: own }) }];
 }
 
 /** The row with the library's fields copied again; prepared stays the player's. */

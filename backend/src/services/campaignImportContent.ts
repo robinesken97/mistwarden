@@ -14,6 +14,7 @@
  * carries, so the person importing learns what changed on the way in.
  */
 
+import { withoutGrowthOwner } from '../utils/companionGrowth';
 import { withItemFields } from '../utils/rules/effects/itemFields';
 import { randomUUID } from 'crypto';
 import type { z } from 'zod';
@@ -31,14 +32,19 @@ import {
   CHARACTER_OPTION_IMPORT_SCHEMAS,
   SubclassTemplateImportSchema,
   type ImportToken,
+  ImportTableSchema,
 } from '../validators/campaignImport';
+import { mapTableIds, prepareRows } from './randomTables';
 import { MAP_LIMITS, GEOMETRY_MARGIN_SQUARES, wallWithinMap, lightWithinMap } from '../validators/maps';
 import { WallSegmentSchema, LightSourceSchema, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES } from '../validators/walls';
 import { NewAreaSchema, areaOutsideMap, AREA_LIMITS, type NewArea } from '../validators/areas';
 import { NewDrawingSchema, drawingOutsideMap, markupLimitReached, archiveShare, DRAWING_LIMITS, MARKUP_SHARES, type MarkupShare } from '../validators/drawings';
 import { clampTokenPosition, roundTokenPosition } from '../utils/mapTokens';
+import { readCreatureState } from '../utils/creatureState';
 import { isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { cutText } from '../utils/cutText';
+import { toJson, withEffectsColumn } from '../utils/prisma-json';
+import { fromZero } from '../utils/sceneConditions';
 import { RETIRED_GAME_SYSTEM } from '../legacy/retiredGameSystem';
 import { spellAreaJson } from './spellSeed';
 import { withSpellMechanics } from './spellMechanics';
@@ -296,6 +302,7 @@ export function prepareMap(raw: unknown, ctx: MapContext): PreparedMap | null {
       ...(map.explorationEnabled !== undefined ? { explorationEnabled: map.explorationEnabled } : {}),
       // Absent in archives from before C-p08: none.
       ...(map.difficultCells !== undefined ? { difficultCells: map.difficultCells as unknown as Prisma.InputJsonValue } : {}),
+      ...(map.sceneConditions !== undefined ? { sceneConditions: fromZero(map.sceneConditions) as unknown as Prisma.InputJsonValue } : {}),
       lights: lights as unknown as Prisma.InputJsonValue,
     },
   };
@@ -347,7 +354,10 @@ function prepareTokens(
     if (cutFields.has('notes')) tally.notes++;
     if (cutFields.has('statBlock')) tally.statBlocks++;
 
-    const token = fitted.value;
+    // What a creature spent is not carried over, nor its form (utils/creatureState.ts): it arrives at its true size.
+    const { characterId, creatureState } = entry as { characterId?: unknown; creatureState?: unknown };
+    const trueSize = characterId ? undefined : readCreatureState(creatureState).form?.size;
+    const token = trueSize ? { ...fitted.value, size: trueSize } : fitted.value;
     // Whole squares where the map's tokens snap, hundredths where they do
     // not, as the token routes store them, with the whole footprint on the map.
     const square = snap ? { x: Math.round(token.position.x), y: Math.round(token.position.y) } : roundTokenPosition(token.position);
@@ -365,9 +375,13 @@ function prepareTokens(
 
     tokens.push({
       ...token,
+      // A substance is an object's alone, as the token routes hold it.
+      object: token.type === 'object' ? token.object : undefined,
       id: randomUUID(),
       imageUrl,
       position,
+      // Whom a companion grows with is a character of the campaign it came from, as its sheet is.
+      ...(token.statBlock && { statBlock: withoutGrowthOwner(token.statBlock) }),
       characterId: null,
       controlledBy: null,
     });
@@ -652,7 +666,7 @@ export function prepareCreature(raw: unknown, ctx: LibraryContext): CreatureRow 
     creatureType: c.creatureType || null,
     alignment: c.alignment || null,
     imageUrl: libraryPicture(c.imageAssetRef, ctx, whose),
-    statBlock: c.statBlock as Prisma.InputJsonValue,
+    statBlock: withoutGrowthOwner(c.statBlock) as Prisma.InputJsonValue,
     size: (c.size || { width: 1, height: 1 }) as Prisma.InputJsonValue,
     disposition: c.disposition || 'hostile',
     displayMode: c.displayMode || 'pog',
@@ -693,7 +707,7 @@ export function prepareTokenTemplate(raw: unknown, ctx: LibraryContext): TokenTe
     notes: t.notes || null,
     hp: t.hp ? (t.hp as Prisma.InputJsonValue) : Prisma.JsonNull,
     showHpBar: t.showHpBar ?? false,
-    statBlock: t.statBlock ? (t.statBlock as Prisma.InputJsonValue) : Prisma.JsonNull,
+    statBlock: t.statBlock ? (withoutGrowthOwner(t.statBlock) as Prisma.InputJsonValue) : Prisma.JsonNull,
     sightRadius: t.sightRadius ?? null,
   };
 }
@@ -802,9 +816,40 @@ export function prepareItem(raw: unknown, report: ImportReport): { row: ItemRow;
   sayCut(fitted.cut, (what) => report.warn(`${whose}: ${what}`));
   return {
     row: {
-      ...item,
+      ...withEffectsColumn(item),
       gameSystem: importedGameSystem(gameSystem, `${whose}: its`, `${whose}: its game system is no longer supported, so it was imported with none.`, report),
     },
     base: base ?? null,
   };
+}
+
+/**
+ * The archive's random tables as rows to create, each under a new id, its
+ * rows naming the import's own copies. A table that cannot be read, or whose
+ * rows do not cover its die, is left out; a row that named it, or a table the
+ * archive does not hold, keeps its text and rolls on nothing. A library table
+ * a row names stays named: this instance may have it, or get it later.
+ */
+export function prepareTables(raws: readonly unknown[], report: ImportReport, campaignId: string, /** Filled with archive id → new id. */ newIds = new Map<string, string>()): Prisma.CampaignTableCreateManyInput[] {
+  const importedAt = Date.now();
+  const tables = raws.flatMap((raw, i) => {
+    const parsed = ImportTableSchema.safeParse(raw);
+    const prepared = parsed.success ? prepareRows(parsed.data.die, parsed.data.rows) : null;
+    if (!parsed.success || !prepared?.ok) {
+      report.warn(`Random table ${i + 1} of the archive could not be read, so it was left out.`);
+      return [];
+    }
+    const id = randomUUID();
+    if (parsed.data.id) newIds.set(parsed.data.id, id);
+    // A creation time of its own each, so they are listed in the archive's order.
+    return [{ id, name: parsed.data.name, die: parsed.data.die, rows: prepared.rows, createdAt: new Date(importedAt + i) }];
+  });
+  return tables.map((table) => ({
+    ...table,
+    campaignId,
+    rows: toJson(mapTableIds(table.rows, (tableId) => {
+      const named = newIds.get(tableId);
+      return named !== table.id ? named : undefined;
+    })),
+  }));
 }

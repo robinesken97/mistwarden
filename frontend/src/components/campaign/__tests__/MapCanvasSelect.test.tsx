@@ -115,12 +115,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -399,5 +398,48 @@ describe('a selection of several tokens', () => {
     expect(within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Hide from Players', 'Remove from Map']);
     fireEvent.click(within(bar).getByRole('button', { name: 'Remove from Map' }));
     expect(screen.getByRole('dialog')).toHaveTextContent('Remove 2 tokens from this map?');
+    expect(within(screen.getByRole('dialog')).getAllByRole('listitem')).toHaveLength(2);
   });
+});
+
+describe('a grappler that moves', () => {
+  const grapple = { id: 'grip', sourceTokenId: 'a', targetTokenId: 'b', remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false, effect: { name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [] } };
+  const hold = () => act(() => { useGameStore.setState({ effects: [grapple] } as never); });
+  const takeAlong = () => screen.getByRole('button', { name: 'Take along' });
+
+  it('takes the grappled creature along, until its menu says not to', () => {
+    render(<MapCanvas />);
+    show(token('a', 0, 19), token('b', 1, 18));
+    hold();
+    select('a');
+    press('ArrowRight');
+    expect(sentOf('token.move.end')).toEqual([{ tokenId: 'a', mapId: 'map-a', x: 1, y: 19, drag: ['b'] }]);
+
+    fireEvent.contextMenu(surface(), at(1, 19));
+    expect(takeAlong()).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(takeAlong());
+    expect(takeAlong()).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(document.body);
+    press('ArrowRight');
+    expect(sentOf('token.move.end').slice(-1)[0]).toEqual({ tokenId: 'a', mapId: 'map-a', x: 2, y: 19 });
+  });
+
+  it('sends one that is moved with it only once, and nothing for the creature held', () => {
+    render(<MapCanvas />);
+    show(token('a', 0, 19), token('b', 1, 18));
+    hold();
+    select('a', 'b');
+    press('ArrowRight');
+    expect(sentOf('token.move.end')).toEqual([{ tokenId: 'a', mapId: 'map-a', x: 1, y: 19, with: [{ tokenId: 'b', x: 2, y: 18 }] }]);
+    select('b');
+    press('ArrowLeft');
+    expect(sentOf('token.move.end').slice(-1)[0]).not.toHaveProperty('drag');
+  });
+});
+
+it("takes a scene's conditions over into the map as another DM saves them", () => {
+  render(<MapCanvas />);
+  const conditions = [{ id: 'rain', label: 'Rain', shown: true, effects: ['rangedDisadvantage'] }];
+  act(() => { for (const heard of h.handlers.get('map:scene:updated') ?? []) heard({ mapId: 'map-a', sceneConditions: conditions } as never); });
+  expect((h.state.currentMap as CampaignMap).sceneConditions).toEqual(conditions);
 });

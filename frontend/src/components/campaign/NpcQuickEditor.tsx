@@ -1,85 +1,51 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // ============================================
 // NpcQuickEditor
-// GM-only slide-over for live NPC/Object token editing
-// - HP tracking with ±buttons
-// - Disposition selector
-// - Conditions management
-// - GM notes (never sent to players)
-// - Visibility + remove quick actions
+// The DM's editor for a token on the map, in the table's card at the right (Mistwarden, 2026-12-25; sketch
+// nacht/skizzen/tisch-panels/zeigen-npc-2): in the fight, conditions, what players see, the folded rest, notes.
+// Its parts are in ./npcEditor; the saves are here.
 // ============================================
 
+import { creatureParts } from '@/components/campaign/identityParts';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Zap } from 'lucide-react';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import HpStepper, { HpBar } from '@/components/ui/HpField';
-import { DISPOSITION_PICKED, DISPOSITION_WORDS, HP_HUES, hpTier, hueColour } from '@/utils/tokenColours';
-import { applyHitPointChange } from '@/utils/rules/hitPoints';
-import { useState, useEffect, useCallback, useRef, useId } from 'react';
-import {
-  X,
-  Eye,
-  EyeOff,
-  HelpCircle,
-  Trash2,
-  Upload,
-  Loader2,
-  Image as ImageIcon,
-  Save,
-  Plus,
-} from 'lucide-react';
+import { BlockHeader, Hint } from '@/components/ui/Block';
+import Button from '@/components/ui/Button';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { playedGameSystem } from '@/constants/game-systems';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
-import { apiErrorMessage, errorSummary } from '@/utils/errors';
-import { conditionKey, conditionsOffered, effectsOffered } from '@/utils/conditions';
-import { TOKEN_LIMITS } from '@/constants/tokenLimits';
-import { playedGameSystem } from '@/constants/game-systems';
-import { tokenControllerStanding } from '@/utils/tokenCopy';
 import api from '@/services/api';
 import { useGameStore, useCharacterIcons } from '@/stores/gameStore';
-import type { Token, UpdateTokenRequest, TokenHp, NpcStatBlock, Asset } from '@/types';
-import { TOKEN_ICONS, isTokenIcon, type TokenIcon } from '@/utils/tokenIcons';
-import { tokenIcon } from './map/tokenSymbols';
-import { TokenType, TokenDisposition, AssetType, AssetScope } from '@/types';
-import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
-import Button from '@/components/ui/Button';
-import CheckChip from '@/components/ui/CheckChip';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
-import AssetGrid from '@/components/assets/AssetGrid';
-import TokenVisionField, { useLinkedSheet } from './TokenVisionField';
-import { HitPointsControl } from './tokenCard/HitPointsForm';
-import { sheetSenseFeet, type TokenSense } from '@/utils/senses';
-import { BlockHeader, BlockStack } from '@/components/ui/Block';
-import TokenLightField from './TokenLightField';
-import TokenRotationField from './TokenRotationField';
-import RemoveTokenDialog from './RemoveTokenDialog';
-import { assetNameFrom } from '@/utils/assetName';
-import { extractAssetId } from '@/utils/assetUrl';
+import { TokenType, TokenDisposition } from '@/types';
+import type { Token, UpdateTokenRequest, TokenHp, NpcStatBlock } from '@/types';
+import { printedStatBlock } from '@/utils/companionPrinted';
+import { conditionKey, conditionsOffered, effectsOffered } from '@/utils/conditions';
+import { apiErrorMessage, errorSummary } from '@/utils/errors';
+import { applyHitPointChange } from '@/utils/rules/hitPoints';
+import { tokenControllerStanding } from '@/utils/tokenCopy';
+import { DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
-import FramedPicture from '@/components/assets/FramedPicture';
-import FramingDialog from '@/components/assets/FramingDialog';
-import { framingAssetId } from '@/hooks/useAssetFraming';
-import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { Select } from '@/components/ui/Input';
-
-/** A symbol's name as the editor lists it. */
-const iconLabel = (icon: TokenIcon) => icon.charAt(0).toUpperCase() + icon.slice(1);
-
-/** The senses the editor sets, each with its token field (squares, 0 = none). */
-const SENSES: ReadonlyArray<{ sense: TokenSense; field: 'sightRadius' | 'blindsightRadius' | 'truesightRadius' }> = [
-  { sense: 'darkvision', field: 'sightRadius' },
-  { sense: 'blindsight', field: 'blindsightRadius' },
-  { sense: 'truesight', field: 'truesightRadius' },
-];
+import { tokenIcon } from './map/tokenSymbols';
+import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
+import type { StatSection } from './npc-stat-blocks/StatBlockEditor';
+import RemoveTokenDialog from './RemoveTokenDialog';
+import ConditionsGroup, { applyConditionChoices } from './npcEditor/Conditions';
+import EditorHead from './npcEditor/EditorHead';
+import EditorShell from './npcEditor/EditorShell';
+import HitPointsBlock from './npcEditor/HitPointsBlock';
+import LightFold from './npcEditor/LightFold';
+import ObjectFold from './npcEditor/ObjectFold';
+import PictureWindow from './npcEditor/PictureWindow';
+import PlayersGroup from './npcEditor/PlayersGroup';
+import SensesFold from './npcEditor/SensesFold';
+import StatBlockRow, { type StatBlockOpen } from './npcEditor/StatBlockRow';
+import Tile, { FlyingTile } from './npcEditor/Tile';
+import TokenFold from './npcEditor/TokenFold';
 
 /** How long typing in the stat block pauses before it is saved. */
 const STAT_BLOCK_SAVE_DELAY_MS = 750;
-
-// ============================================
-// Constants
-// ============================================
-
-// The listed conditions come from utils/conditions, for the campaign's game
-// system. This file used to keep its own hand-picked twelve, which left a GM
-// unable to mark an NPC Deafened, Grappled or Petrified while a player
-// character could be.
 
 /**
  * One field of the token as a quick control shows it: the table's value, or
@@ -103,10 +69,6 @@ function useOwnChange<T>(live: T): [T, (value: T) => number, (change?: number) =
   return [own ? own.value : live, show, drop];
 }
 
-// ============================================
-// Props
-// ============================================
-
 interface NpcQuickEditorProps {
   token: Token;
   campaignId: string;
@@ -115,52 +77,10 @@ interface NpcQuickEditorProps {
   onTokenUpdate: (updated: Token) => void;
 }
 
-// ============================================
-// Helpers
-// ============================================
-
-/** What the editor says while a token carries as many conditions as it may. */
-const CONDITIONS_FULL_NOTE = `A token carries at most ${TOKEN_LIMITS.maxConditions} conditions and effects. Take one off to add another.`;
-
-/** A condition or an effect the game system lists, lit while the token has it. */
-function OfferedCondition({ name, active, onToggle, full }: {
-  name: string;
-  active: boolean;
-  onToggle: (name: string) => void;
-  /** The id of the note saying the token carries all it may, while it does; one it carries can still come off. */
-  full?: string;
-}) {
-  const off = !active && full !== undefined;
-  return (
-    <button
-      aria-pressed={active}
-      disabled={off}
-      aria-describedby={off ? full : undefined}
-      onClick={() => onToggle(name)}
-      className={`touch-target px-3 py-1 text-xs rounded-full border transition-all disabled:opacity-50 disabled:cursor-not-allowed ${
-        active
-          ? 'border-warning bg-warning/15 text-warning-ink'
-          : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
-      }`}
-    >
-      {name}
-    </button>
-  );
-}
-
-/** The colour of the map's HP bar at this fraction left. */
-function getHpColor(pct: number): string {
-  return hueColour(HP_HUES[hpTier(pct)]);
-}
-
 function getEffectiveType(token: Token): TokenType {
   if (token.type) return token.type;
   return token.characterId ? TokenType.PLAYER : TokenType.NPC;
 }
-
-// ============================================
-// Component
-// ============================================
 
 export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTokenUpdate }: NpcQuickEditorProps) {
   const { campaign, viewedMap } = useCampaign();
@@ -173,8 +93,21 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   // for the moment it is not in the store.
   const liveToken = useGameStore((s) => s.tokens[token.id]);
   const current = liveToken ?? token;
-  // A linked character's sheet, for its senses beside the token's.
-  const linkedSheet = useLinkedSheet(current.characterId);
+
+  // The editor is for one token of the map on screen: another map, or the
+  // token deleted, closes it. A field still being typed in (left first) and
+  // what waits in the stat block are written to the map it was opened on.
+  const stored = liveToken !== undefined;
+  const wasStored = useRef(stored);
+  const elsewhere = viewedMap?.id !== mapId;
+  useEffect(() => {
+    if (elsewhere || (wasStored.current && !stored)) {
+      const field = document.activeElement;
+      if (elsewhere && field instanceof HTMLElement && field.closest('[data-token-editor]')) field.blur();
+      onClose();
+    }
+    wasStored.current ||= stored;
+  }, [elsewhere, stored, onClose]);
 
   // Each quick control shows the GM's change at once, in place of the
   // table's value, until its save is answered: then the table's value again,
@@ -193,55 +126,52 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const name = nameDraft ?? current.name;
   const liveInitiative = current.initiative !== null && current.initiative !== undefined ? String(current.initiative) : '';
   const [initiativeDraft, setInitiativeDraft] = useState<string | null>(null);
-  const initiative = initiativeDraft ?? liveInitiative;
   const [notesDraft, setNotesDraft] = useState<string | null>(null);
   const notes = notesDraft ?? (current.notes ?? '');
 
-  // A condition of the GM's own, as typed.
-  const [customCondition, setCustomCondition] = useState('');
-  // A campaign of a system CozyVTT no longer supports is played as one with none.
+  // A campaign of a system the app no longer supports is played as one with none.
   const campaignSystem = playedGameSystem(campaign?.gameSystem);
   const offeredConditions = conditionsOffered(campaignSystem);
   const offeredEffects = effectsOffered(campaignSystem);
-  const effectsHeadingId = useId();
-  const conditionsFullId = useId();
   // Hidden and obscured are shown from the table alone, never ahead of it: a
   // button saying "hidden" while every player still saw the token was worse
   // than one that waits for the save.
   const visible = current.visible;
   const obscured = current.obscured ?? false;
   const classIcons = useCharacterIcons();
+  const autoIcon = tokenIcon({ ...current, icon: null }, classIcons);
   const [savingVisibility, setSavingVisibility] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
   // Set while the Remove confirmation is open.
   const [confirmingRemove, setConfirmingRemove] = useState(false);
-  const [enableHpPrompt, setEnableHpPrompt] = useState(false);
-  const [newHpMax, setNewHpMax] = useState('');
   // The stat block as typed, while it is the GM's (see the stat block saves
   // below); otherwise the table's.
   const [statBlockDraft, setStatBlockDraft] = useState<{ value: NpcStatBlock | null } | null>(null);
   const statBlock = statBlockDraft ? statBlockDraft.value : ((current.statBlock as NpcStatBlock | null | undefined) ?? null);
-  const [editingStatBlock, setEditingStatBlock] = useState(false);
-  const [showCreateStatBlock, setShowCreateStatBlock] = useState(false);
-
-  // ── Token image editing state ──
+  const [statOpen, setStatOpen] = useState<StatBlockOpen>(null);
+  const statSection = useState<StatSection>('stats');
+  const editingStatBlock = statOpen === 'edit';
+  // The library creature the token was placed from: its name stands in the stat block's row, and a token placed before
+  // the library had a description shows its description, until it has its own.
+  const [linked, setLinked] = useState<{ id: string; name?: string; description?: string } | null>(null);
+  const linkedId = statBlock ? current.creatureTemplateId : null;
+  useEffect(() => {
+    if (!linkedId) return;
+    let stale = false;
+    api.getCreature(campaignId, linkedId).then(
+      (creature) => { if (!stale) setLinked({ id: linkedId, name: creature.name, description: creature.statBlock?.description }); },
+      // A creature that cannot be read leaves the name and the field empty; the library keeps its text.
+      () => {},
+    );
+    return () => { stale = true; };
+  }, [campaignId, linkedId]);
+  const creature = linked && linked.id === current.creatureTemplateId ? linked : null;
+  // The token's picture window.
   const [showImagePicker, setShowImagePicker] = useState(false);
-  // Mistwarden, 2026-12-05: Adjust framing, for the picture the token shows.
-  const [framingOpen, setFramingOpen] = useState(false);
-  const framedAssetId = framingAssetId(current.imageUrl);
-  // The picker grid fetches and searches the pictures itself; these are what
-  // was typed into its search box, and pictures uploaded here, shown first.
-  const [pictureSearch, setPictureSearch] = useState('');
-  const [uploadedPictures, setUploadedPictures] = useState<Asset[]>([]);
-  const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const [isSavingToCreature, setIsSavingToCreature] = useState(false);
-  const [duplicateWarning, setDuplicateWarning] = useState<string | null>(null);
-  const [showDuplicateNamePrompt, setShowDuplicateNamePrompt] = useState(false);
-  const [duplicateName, setDuplicateName] = useState('');
-  const imageFileRef = useRef<HTMLInputElement>(null);
 
   const tokenType = getEffectiveType(current);
   const isNpc = tokenType === TokenType.NPC;
+  const isObject = tokenType === TokenType.OBJECT;
 
   // ── Generic update helper ──
   // Answers whether the change was stored, so a control that showed it at
@@ -299,19 +229,15 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnHpBar(shown);
   }, [showHpBar, saveUpdate, showOwnHpBar, dropOwnHpBar]);
 
-  const enableHpTracking = useCallback(async () => {
-    const max = parseInt(newHpMax, 10);
-    if (!max || max <= 0) return;
+  const enableHpTracking = useCallback(async (max: number) => {
     const newHp: TokenHp = { current: max, max, temp: 0 };
     const shownHp = showOwnHp(newHp);
     const bar = showHpBarByDefault(disposition);
     const shownBar = showOwnHpBar(bar);
-    setEnableHpPrompt(false);
-    setNewHpMax('');
     await saveUpdate({ hp: newHp, showHpBar: bar });
     dropOwnHp(shownHp);
     dropOwnHpBar(shownBar);
-  }, [newHpMax, disposition, saveUpdate, showOwnHp, dropOwnHp, showOwnHpBar, dropOwnHpBar]);
+  }, [disposition, saveUpdate, showOwnHp, dropOwnHp, showOwnHpBar, dropOwnHpBar]);
 
   // ── Stat block ──
   // Typed into a field at a time, so it is saved once typing pauses, or at
@@ -349,6 +275,19 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     pendingStatBlock.current = null;
   }, []);
 
+  // A spell's form begun or ended while an edit waited: the edit was of the other creature, and its save would write that one over this.
+  const form = current.turned ? current.creatureTemplateId ?? 'form' : null;
+  const editedForm = useRef({ token: token.id, form });
+  useEffect(() => {
+    const before = editedForm.current;
+    editedForm.current = { token: token.id, form };
+    if (before.token !== token.id || before.form === form) return;
+    if (pendingStatBlock.current) showToast('The creature changed its form, so the last edit was not saved.', 'warning');
+    dropPendingStatBlock();
+    statBlockEdits.current += 1;
+    setStatBlockDraft(null);
+  }, [token.id, form, dropPendingStatBlock, showToast]);
+
   const handleStatBlockChange = useCallback((updated: NpcStatBlock) => {
     setStatBlockDraft({ value: updated });
     statBlockEdits.current += 1;
@@ -369,13 +308,12 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     statBlockEdits.current += 1;
     const edit = statBlockEdits.current;
     setStatBlockDraft({ value: newBlock });
-    setEditingStatBlock(true);
-    setShowCreateStatBlock(false);
+    setStatOpen('edit');
     const created = await saveUpdate({ statBlock: newBlock });
     // Typing into the new block while it was being created is a later edit,
     // which stays the GM's until its own save.
     if (statBlockEdits.current !== edit) return;
-    if (!created) setEditingStatBlock(false);
+    if (!created) setStatOpen(null);
     setStatBlockDraft(null);
   }, [saveUpdate]);
 
@@ -383,128 +321,12 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropPendingStatBlock();
     statBlockEdits.current += 1;
     setStatBlockDraft({ value: null });
-    setEditingStatBlock(false);
+    setStatOpen(null);
     // After any stat block save still under way, so that one cannot land last.
     statBlockSaves.current = statBlockSaves.current.then(async () => { await saveUpdate({ statBlock: null }); });
     await statBlockSaves.current;
     setStatBlockDraft(null);
   }, [saveUpdate, dropPendingStatBlock]);
-
-  // ── Token image ──
-  const handleOpenImagePicker = useCallback(() => {
-    setShowImagePicker(true);
-  }, []);
-
-  const handlePictureLoadError = useCallback((err: unknown) => {
-    showToast(apiErrorMessage(err) || 'Could not load your token pictures.', 'error');
-  }, [showToast]);
-
-  const handleSelectImage = useCallback(async (assetId: string) => {
-    await saveUpdate({ imageUrl: assetId });
-    setShowImagePicker(false);
-  }, [saveUpdate]);
-
-  const handleClearImage = useCallback(async () => {
-    await saveUpdate({ imageUrl: '' });
-    setShowImagePicker(false);
-  }, [saveUpdate]);
-
-  const handleImageUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !campaign) return;
-    e.target.value = '';
-
-    setIsUploadingImage(true);
-    const baseName = file.name.replace(/\.[^.]+$/, '');
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('type', AssetType.TOKEN);
-    formData.append('scope', AssetScope.CAMPAIGN);
-    formData.append('campaignId', campaign.id);
-    formData.append('name', assetNameFrom(baseName));
-
-    try {
-      const { asset } = await api.uploadAsset(formData);
-      setUploadedPictures((prev) => [asset, ...prev]);
-      await saveUpdate({ imageUrl: asset.id });
-      setShowImagePicker(false);
-    } catch (err) {
-      showToast(apiErrorMessage(err) || 'Could not upload that picture.', 'error');
-    } finally {
-      setIsUploadingImage(false);
-    }
-  }, [campaign, saveUpdate, showToast]);
-
-  // Step 1: GM clicks save — try direct update, or prompt for name if SRD
-  const handleSaveImageToCreature = useCallback(async () => {
-    if (!campaign || !current.creatureTemplateId || !current.imageUrl) return;
-    setIsSavingToCreature(true);
-    setDuplicateWarning(null);
-
-    try {
-      // Direct update works for custom creatures
-      await api.updateCreature(campaign.id, current.creatureTemplateId, { imageUrl: current.imageUrl });
-      setShowImagePicker(false);
-    } catch (err: unknown) {
-      const status = (err as { response?: { status?: number } })?.response?.status;
-      if (status !== 403) {
-        showToast(apiErrorMessage(err) || 'Could not save the picture to the creature.', 'error');
-        setIsSavingToCreature(false);
-        return;
-      }
-
-      // SRD creature — fetch its name and show the name prompt
-      try {
-        const original = await api.getCreature(campaign.id, current.creatureTemplateId);
-        setDuplicateName(original.name);
-
-        // Check for existing duplicates to warn
-        const { creatures } = await api.listCreatures(campaign.id, {
-          search: original.name,
-          source: 'custom',
-          limit: 50,
-        });
-        const existingDupe = creatures.find(
-          (c) => c.name.startsWith(original.name) && c.source === 'custom'
-        );
-        if (existingDupe) {
-          setDuplicateWarning(
-            `A custom copy of "${original.name}" already exists in this campaign.`
-          );
-        }
-      } catch {
-        setDuplicateName(current.name);
-      }
-      setShowDuplicateNamePrompt(true);
-    } finally {
-      setIsSavingToCreature(false);
-    }
-  }, [campaign, current.creatureTemplateId, current.imageUrl, current.name, showToast]);
-
-  // Step 2: GM confirms name — duplicate, rename, set image, relink token
-  const handleConfirmDuplicate = useCallback(async () => {
-    if (!campaign || !current.creatureTemplateId || !current.imageUrl || !duplicateName.trim()) return;
-    setIsSavingToCreature(true);
-
-    try {
-      const duplicate = await api.duplicateCreature(campaign.id, current.creatureTemplateId);
-      const finalName = duplicateName.trim();
-      // Update the duplicate with the chosen name and the image
-      await api.updateCreature(campaign.id, duplicate.id, {
-        name: finalName,
-        imageUrl: current.imageUrl,
-      });
-      // Relink this token to the new custom creature
-      await saveUpdate({ creatureTemplateId: duplicate.id });
-      setShowDuplicateNamePrompt(false);
-      setDuplicateWarning(null);
-      setShowImagePicker(false);
-    } catch (err) {
-      showToast(apiErrorMessage(err) || 'Could not make a custom copy of the creature.', 'error');
-    } finally {
-      setIsSavingToCreature(false);
-    }
-  }, [campaign, current.creatureTemplateId, current.imageUrl, duplicateName, saveUpdate, showToast]);
 
   // ── Disposition ──
   const setTokenDisposition = useCallback(async (d: TokenDisposition) => {
@@ -538,36 +360,6 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     void saveUpdate({ hiddenConditions: next });
   // eslint-disable-next-line react-hooks/exhaustive-deps -- isDmOnly reads hiddenConditions
   }, [hiddenConditions, saveUpdate]);
-
-  const toggleCondition = useCallback((condition: string) => saveConditions(
-    conditions.includes(condition) ? conditions.filter((c) => c !== condition) : [...conditions, condition]
-  ), [conditions, saveConditions]);
-
-  // A listed condition or effect is on while the token carries it in any
-  // spelling (conditionKey): one typed in other capitals before it was
-  // listed, or with a curly apostrophe. Pressing it takes every such
-  // spelling off, so no copy is left behind.
-  const carries = useCallback((name: string) => conditions.some((c) => conditionKey(c) === conditionKey(name)), [conditions]);
-  const toggleListed = useCallback((name: string) => saveConditions(
-    carries(name) ? conditions.filter((c) => conditionKey(c) !== conditionKey(name)) : [...conditions, name]
-  ), [conditions, carries, saveConditions]);
-
-  // At the most a token may carry, the server refuses one more: nothing adds
-  // one, and a note says why.
-  const conditionsFull = conditions.length >= TOKEN_LIMITS.maxConditions;
-
-  // A typed condition is added once: one the lists offer, a condition or an
-  // effect, takes the list's spelling, and one the token already has (in any
-  // spelling) adds nothing.
-  const typedCondition = customCondition.trim();
-  const canAddCondition = typedCondition !== '' && !conditionsFull;
-  const addCustomCondition = useCallback(() => {
-    if (!canAddCondition) return;
-    const same = (c: string) => conditionKey(c) === conditionKey(typedCondition);
-    setCustomCondition('');
-    if (conditions.some(same)) return;
-    void toggleCondition(offeredConditions.find(same) ?? offeredEffects.find(same) ?? typedCondition);
-  }, [canAddCondition, typedCondition, conditions, offeredConditions, offeredEffects, toggleCondition]);
 
   // ── Name save on blur ──
   const handleNameBlur = useCallback(async () => {
@@ -629,9 +421,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     }
   }, [campaignId, mapId, token.id, onClose, isRemoving, showToast]);
 
-  // HP bar rendering values
-  const hpPct = hp && hp.max > 0 ? Math.max(0, Math.min(1, hp.current / hp.max)) : 0;
-  const hpColor = getHpColor(hpPct);
+  const closeImagePicker = useCallback(() => setShowImagePicker(false), []);
 
   // Opening the editor on another token starts it clean.
   useEffect(() => {
@@ -645,747 +435,183 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     dropOwnController();
     dropOwnRevealedTo();
     setStatBlockDraft(null);
-    setEditingStatBlock(false);
-    setShowCreateStatBlock(false);
+    setStatOpen(null);
     setShowImagePicker(false);
-    setDuplicateWarning(null);
-    setShowDuplicateNamePrompt(false);
-    setDuplicateName('');
   }, [token.id, dropOwnHp, dropOwnHpBar, dropOwnDisposition, dropOwnConditions, dropOwnController, dropOwnRevealedTo]);
+
+  // Done in the condition window: only what was added or taken off there, on the list as it is now.
+  const applyConditions = (added: string[], removed: string[]) => {
+    const next = applyConditionChoices(conditions, added, removed);
+    if (next.length !== conditions.length || next.some((c, i) => c !== conditions[i])) void saveConditions(next);
+  };
+  const players = (campaign?.memberships ?? []).filter((m) => m.role === 'PLAYER').map((m) => ({ id: m.userId, name: m.user?.displayName ?? m.userId }));
+  // A token bound to a sheet shows the sheet's hit points as its bar; an NPC without one, its own.
+  const hasBar = Boolean(current.characterId) || (isNpc && (hp?.max ?? 0) > 0);
+  const icon = tokenIcon(current, classIcons);
+  const type = tokenType;
 
   return (
     <>
-    <SlideOver
-      open
-      onClose={onClose}
-      backdropClassName="bg-black/40"
-      className="max-w-sm bg-paper-white shadow-2xl overflow-y-auto flex flex-col"
-    >
-      {/* ── Header ── */}
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
-        {/* Hidden file input for image upload */}
-        <input
-          ref={imageFileRef}
-          type="file"
-          accept="image/*"
-          className="hidden"
-          onChange={handleImageUpload}
-        />
-
-        {/* Token image — clickable to change */}
-        <button
-          onClick={handleOpenImagePicker}
-          className="relative group shrink-0"
-          title={current.imageUrl ? 'Change token image' : 'Add a token image'}
-        >
-          {current.imageUrl ? (
-            <FramedPicture
-              src={current.imageUrl}
-              alt={current.name}
-              className="w-14 h-14 rounded-full object-cover border-2 border-moss-green/30"
+      <EditorShell
+        name={current.name}
+        onClose={onClose}
+        head={
+          <EditorHead
+            token={current}
+            type={type}
+            icon={icon}
+            disposition={disposition}
+            name={name}
+            onName={setNameDraft}
+            onNameDone={() => void handleNameBlur()}
+            onPicture={() => setShowImagePicker(true)}
+            onClose={onClose}
+          />
+        }
+      >
+        <BlockHeader tone="sub">In the fight</BlockHeader>
+        <div>
+          {isNpc && !current.characterId && (
+            <HitPointsBlock
+              key={token.id}
+              token={current}
+              mapId={mapId}
+              hp={hp}
+              onHeal={(amount) => void adjustHp(amount)}
+              onTemp={(amount) => void setTempHp(amount)}
+              onSet={(value) => void setHp(value)}
+              onTrack={(max) => void enableHpTracking(max)}
             />
-          ) : (
-            // Dashed outline and an upload icon, matching the empty image
-            // slot in TokenTemplateLibrary. This used to be a heart, which
-            // read as "favourite" and gave no hint that the avatar is a
-            // button that opens the image picker.
-            <div className="w-14 h-14 rounded-full bg-stone-gray/10 border border-dashed border-stone-gray/30 flex items-center justify-center">
-              <Upload className="w-5 h-5 text-stone-gray" />
+          )}
+          <div className="mt-2 grid grid-cols-2 gap-2 first:mt-0">
+            <Tile
+              key={`initiative-${token.id}`}
+              label="Initiative"
+              icon={Zap}
+              value={liveInitiative}
+              draft={initiativeDraft}
+              signed
+              title="Press to type the rolled initiative."
+              onType={setInitiativeDraft}
+              onDone={() => void handleInitiativeBlur()}
+            />
+            <FlyingTile key={`flying-${token.id}`} elevation={current.elevation ?? 0} onSave={(elevation) => void saveUpdate({ elevation })} />
+          </div>
+          {isNpc && (
+            <div className="mt-6 flex flex-col gap-3">
+              <FieldLabel as="div">Disposition</FieldLabel>
+              <ChoiceSegments
+                label="Disposition"
+                hideLabel
+                value={disposition}
+                options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, DISPOSITION_WORDS.neutral], [TokenDisposition.HOSTILE, 'Hostile']]}
+                onChange={setTokenDisposition}
+                // The sketch's one lilac for the chosen disposition, 40 px segments with a mouse.
+                chosenClass={Object.fromEntries(Object.values(TokenDisposition).map((d) => [d, 'bg-brand/22 font-semibold text-ink']))}
+                className="[&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10!"
+              />
             </div>
           )}
-          <div className="absolute inset-0 rounded-full bg-forest-shadow/0 group-hover:bg-forest-shadow/40 transition-colors flex items-center justify-center">
-            <ImageIcon className="w-5 h-5 text-paper-white opacity-0 group-hover:opacity-100 transition-opacity" />
-          </div>
-        </button>
-
-        {/* The panel's name for a screen reader; the field below edits it */}
-        <SlideOverTitle className="sr-only">{current.name}</SlideOverTitle>
-
-        {/* Editable name */}
-        <input
-          type="text"
-          value={name}
-          aria-label="Token name"
-          title={name}
-          onChange={(e) => setNameDraft(e.target.value)}
-          onBlur={handleNameBlur}
-          // min-w-0 is load-bearing: a flex child defaults to min-width:auto,
-          // and an <input>'s intrinsic minimum is wide enough that a long
-          // token name pushed the badge and close button off the panel edge.
-          className="flex-1 min-w-0 pointer-coarse:min-h-11 text-ellipsis text-base font-bold text-brand-ink bg-transparent border-b border-transparent hover:border-moss-green/30 focus:border-moss-green focus:outline-hidden px-0"
-        />
-
-        {/* Badge */}
-        <span className={`text-xs font-semibold px-2 py-0.5 rounded-full shrink-0 ${
-          tokenType === TokenType.OBJECT
-            ? 'bg-stone-gray/10 text-stone-gray'
-            : 'bg-moss-green/10 text-brand-ink'
-        }`}>
-          {tokenType === TokenType.OBJECT ? 'Object' : tokenType === TokenType.PLAYER ? 'Player' : 'NPC'}
-        </span>
-
-        {/* Close */}
-        <SlideOverClose title="Close" />
-      </div>
-
-      {/* ── Body ── */}
-      {/* Sections 24 px apart: the gap before a new group (three-tier rhythm). */}
-      <div className="flex-1 overflow-y-auto px-5 pt-4 pb-5 space-y-6">
-
-        {/* ── Token Image Picker ── */}
-        {showImagePicker && (
-          <section className="glass-panel p-3">
-            <div className="flex items-center justify-between mb-3">
-              <BlockHeader tone="sub">Token image</BlockHeader>
-              <div className="flex gap-1">
-                <button
-                  onClick={() => imageFileRef.current?.click()}
-                  disabled={isUploadingImage}
-                  className="flex items-center gap-1 text-xs text-brand-ink hover:underline disabled:opacity-40 transition-colors"
-                >
-                  {isUploadingImage ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    <Upload className="w-3 h-3" />
-                  )}
-                  {isUploadingImage ? 'Uploading' : 'Upload'}
-                </button>
-                <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
-                {framedAssetId && (<>
-                  <button
-                    type="button"
-                    onClick={() => setFramingOpen(true)}
-                    className="touch-hit text-xs text-brand-ink hover:underline rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
-                  >
-                    Adjust framing
-                  </button>
-                  <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
-                </>)}
-                <button
-                  onClick={() => setShowImagePicker(false)}
-                  className="text-xs text-stone-gray hover:text-ink transition-colors"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-
-            <input
-              type="search"
-              value={pictureSearch}
-              onChange={(e) => setPictureSearch(e.target.value)}
-              aria-label="Search token pictures"
-              placeholder="Search by name or tag"
-              className="input-field w-full text-xs mb-2"
-            />
-            <AssetGrid
-              type={AssetType.TOKEN}
-              search={pictureSearch}
-              prepend={uploadedPictures}
-              onLoadError={handlePictureLoadError}
-              // imageUrl may hold a bare id or a full /api/assets path.
-              selectedId={extractAssetId(current.imageUrl)}
-              onSelect={(asset) => (asset ? handleSelectImage(asset.id) : handleClearImage())}
-              columns={5}
-              gapClass="gap-1.5"
-              maxHeightClass="max-h-40"
-              leadingItem={
-                <button
-                  type="button"
-                  onClick={handleClearImage}
-                  title="Use colored-letter placeholder"
-                  className={`relative rounded-ui overflow-hidden border-2 aspect-square transition-all flex items-center justify-center ${
-                    !current.imageUrl
-                      ? 'border-moss-green ring-1 ring-moss-green/30 bg-ink-muted/25'
-                      : 'border-transparent hover:border-moss-green/40 bg-ink-muted/20'
-                  }`}
-                >
-                  <span className="text-sm font-bold text-ink-secondary">?</span>
-                  <span className="absolute bottom-0 text-[7px] text-ink-muted">None</span>
-                </button>
-              }
-            />
-
-            {/* Save to creature template option */}
-            {current.creatureTemplateId && current.imageUrl && (
-              <div className="mt-2 space-y-1.5">
-                {showDuplicateNamePrompt ? (
-                  <div className="rounded-ui border border-moss-green/30 bg-parchment/40 p-2.5 space-y-2">
-                    <p className="text-xs text-stone-gray">
-                      This is an SRD creature. A custom copy will be created in your campaign library.
-                    </p>
-                    {duplicateWarning && (
-                      <p className="text-xs text-warning-ink bg-warning/10 rounded-sm px-2 py-1">
-                        {duplicateWarning}
-                      </p>
-                    )}
-                    <div>
-                      <label className="text-xs text-stone-gray block mb-0.5">
-                        Name for the custom creature:
-                      </label>
-                      <input
-                        type="text"
-                        value={duplicateName}
-                        onChange={(e) => setDuplicateName(e.target.value)}
-                        placeholder="e.g. Goblin (Forest Variant)"
-                        className="input-field w-full text-xs"
-                        autoFocus
-                      />
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        onClick={handleConfirmDuplicate}
-                        disabled={isSavingToCreature || !duplicateName.trim()}
-                        className="flex-1 py-1.5 text-xs rounded-ui bg-moss-green/10 border border-moss-green/30 hover:bg-moss-green/15 text-brand-ink transition-colors font-medium disabled:opacity-40"
-                      >
-                        {isSavingToCreature ? (
-                          <span className="flex items-center justify-center gap-1">
-                            <Loader2 className="w-3 h-3 animate-spin" /> Saving...
-                          </span>
-                        ) : (
-                          'Create & Save Image'
-                        )}
-                      </button>
-                      <button
-                        onClick={() => { setShowDuplicateNamePrompt(false); setDuplicateWarning(null); }}
-                        className="px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 hover:bg-moss-green/5 text-stone-gray transition-colors"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    onClick={handleSaveImageToCreature}
-                    disabled={isSavingToCreature}
-                    className="w-full flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-ui border border-moss-green/30 hover:bg-moss-green/10 text-brand-ink transition-colors"
-                  >
-                    {isSavingToCreature ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : (
-                      <Save className="w-3 h-3" />
-                    )}
-                    {isSavingToCreature ? 'Saving' : 'Save image to creature template'}
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* A token bound to a sheet keeps no hit points of its own: the sheet's are shown as its bar, which the GM turns on here. */}
-        {current.characterId && (
-          <section>
-            <BlockHeader tone="sub" className="mb-(--sub-gap)">Hit points</BlockHeader>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm text-ink-secondary">HP bar for players</span>
-              <OnOff label="Show HP bar to players" checked={showHpBar} onChange={() => void toggleShowHpBar()} />
-            </div>
-          </section>
-        )}
-
-        {/* ── HP Section (NPC only, a token's own hit points) ── */}
-        {isNpc && !current.characterId && (
-          <section>
-            <BlockHeader tone="sub" className="mb-(--sub-gap)">Hit points</BlockHeader>
-            {hp && hp.max > 0 ? (
-              <>
-                <HpBar hp={hp} fill={hpColor} className="mb-2 h-3" />
-
-                {/* −1, the hit points typed over, +1, in one frame; bigger steps are typed */}
-                <HpStepper
-                  current={hp.current}
-                  max={hp.max}
-                  temp={hp.temp}
-                  label={current.name}
-                  onSet={(value) => void setHp(value)}
-                  onStep={(delta) => void adjustHp(delta)}
-                  className="mb-2"
-                />
-
-                {/* Damage with its type and weapon, so the creature's resistances act; Heal and Temp HP by an amount (the token card's block). */}
-                <div className="mb-3">
-                  <HitPointsControl token={current} mapId={mapId} />
-                </div>
-
-                {/* Temp HP and the players' bar: label left, control flush with the stepper's right edge */}
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <label htmlFor={`temp-hp-${current.id}`} className="text-sm text-ink-secondary">Temporary HP</label>
-                  <input
-                    id={`temp-hp-${current.id}`}
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={hp.temp}
-                    onChange={(e) => setTempHp(parseInt(e.target.value, 10) || 0)}
-                    aria-label="Temp HP"
-                    className="input-field-number h-9 pointer-coarse:h-11 w-20 rounded-[10px] border border-ink/15 bg-ink/5 text-center text-sm tabular-nums text-ink outline-none focus:border-brand pointer-coarse:text-base"
-                  />
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-sm text-ink-secondary">HP bar for players</span>
-                  <OnOff label="Show HP bar to players" checked={showHpBar} onChange={() => void toggleShowHpBar()} />
-                </div>
-              </>
-            ) : (
-              <div>
-                <p className="text-sm text-ink-muted mb-2">No HP tracking</p>
-                {enableHpPrompt ? (
-                  <div className="flex gap-2 items-center">
-                    <input
-                      type="number"
-                      min={1}
-                      value={newHpMax}
-                      onChange={(e) => setNewHpMax(e.target.value)}
-                      placeholder="Max HP"
-                      className="input-field input-field-number text-sm w-24"
-                    />
-                    <Button
-                      onClick={enableHpTracking}
-                      className="text-xs py-1 px-3"
-                    >
-                      Enable
-                    </Button>
-                    <Button
-                      onClick={() => { setEnableHpPrompt(false); setNewHpMax(''); }}
-                      variant="secondary" className="text-xs py-1 px-2"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
-                  <Button
-                    onClick={() => setEnableHpPrompt(true)}
-                    variant="secondary" className="text-xs"
-                  >
-                    Enable HP tracking
-                  </Button>
-                )}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* ── Stat Block (NPC only) ── */}
-        {isNpc && (
-          <section>
-            <div className="flex items-center justify-between mb-3">
-              <BlockHeader tone="sub">Stat block</BlockHeader>
-              {statBlock && (
-                <div className="flex gap-1">
-                  <button
-                    onClick={() => {
-                      flushStatBlock();
-                      setEditingStatBlock(!editingStatBlock);
-                    }}
-                    className="touch-target inline-flex items-center justify-center text-xs text-brand-ink hover:underline transition-colors"
-                  >
-                    {editingStatBlock ? 'View' : 'Edit'}
-                  </button>
-                  <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
-                  <button
-                    onClick={handleRemoveStatBlock}
-                    className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink transition-colors"
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {statBlock ? (
-              editingStatBlock ? (
-                <div
-                  className="glass-panel p-3 max-h-96 overflow-y-auto"
-                  onBlur={(e) => {
-                    // Focus moving between the stat block's own fields is still typing.
-                    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) flushStatBlock();
-                  }}
-                >
-                  <StatBlockEditor
-                    statBlock={statBlock}
-                    onChange={handleStatBlockChange}
-                    gameSystem={campaignSystem}
-                  />
-                </div>
-              ) : (
-                <div className="glass-panel p-3 max-h-96 overflow-y-auto">
-                  <StatBlockViewer
-                    statBlock={statBlock}
-                    tokenName={current.name}
-                    gameSystem={campaignSystem}
-                  />
-                </div>
-              )
-            ) : (
-              <div>
-                {showCreateStatBlock ? (
-                  <div className="flex gap-2 items-center">
-                    <Button
-                      onClick={handleCreateStatBlock}
-                      className="text-xs py-1 px-3"
-                    >
-                      Create Blank
-                    </Button>
-                    <Button
-                      onClick={() => setShowCreateStatBlock(false)}
-                      variant="secondary" className="text-xs py-1 px-2"
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
+          {isNpc && (
+            <div className="mt-3">
+              <StatBlockRow
+                key={token.id}
+                has={Boolean(statBlock)}
+                parts={creatureParts([creature?.name, statBlock?.challengeRating && `CR ${statBlock.challengeRating}`].filter((p): p is string => Boolean(p)))}
+                open={statOpen}
+                onOpen={(next) => { flushStatBlock(); setStatOpen(next); }}
+                onAdd={() => void handleCreateStatBlock()}
+                onRemove={() => void handleRemoveStatBlock()}
+                // Focus moving between the stat block's own fields is still typing.
+                onLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) flushStatBlock(); }}
+              >
+                {/* A companion is edited as printed; the server grows it again (utils/companionPrinted.ts). */}
+                {statBlock && (editingStatBlock ? (
                   <>
-                    <p className="text-sm text-ink-muted mb-2">No stat block</p>
-                    <Button
-                      onClick={() => setShowCreateStatBlock(true)}
-                      variant="secondary" className="text-xs"
-                    >
-                      Add Stat Block
-                    </Button>
+                    {printedStatBlock(current.statBlock) !== current.statBlock && <Hint className="my-3 text-center">These are the printed numbers. The table shows them grown with the owner.</Hint>}
+                    <StatBlockEditor statBlock={printedStatBlock(statBlock)} onChange={handleStatBlockChange} gameSystem={campaignSystem} inheritedDescription={creature?.description} sectionState={statSection} />
                   </>
-                )}
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* ── Disposition (NPC only) ── */}
-        {isNpc && (
-          <section>
-            <BlockHeader tone="sub" className="mb-(--sub-gap)">Disposition</BlockHeader>
-            <ChoiceSegments
-              label="Disposition"
-              hideLabel
-              value={disposition}
-              options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, DISPOSITION_WORDS.neutral], [TokenDisposition.HOSTILE, 'Hostile']]}
-              onChange={setTokenDisposition}
-              chosenClass={DISPOSITION_PICKED}
-            />
-          </section>
-        )}
-
-        {/* ── Initiative ── */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)" count="(optional)">Initiative</BlockHeader>
-          <input
-            type="number"
-            value={initiative}
-            onChange={(e) => setInitiativeDraft(e.target.value)}
-            onBlur={handleInitiativeBlur}
-            placeholder="e.g. 14"
-            className="input-field input-field-number w-full text-sm"
-          />
-        </section>
-
-        {/* ── Sight and senses (objects do not see) ── */}
-        {tokenType !== TokenType.OBJECT && (
-          <section>
-            <BlockStack>
-              {/* 16 px to the first field, as under every sub-header; the fields 12 px apart (BlockStack). */}
-              <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Sight and senses</BlockHeader>
-              {SENSES.map(({ sense, field }) => (
-                <TokenVisionField
-                  key={sense}
-                  sense={sense}
-                  value={current[field] ?? 0}
-                  onCommit={(squares) => { void saveUpdate({ [field]: squares }); }}
-                  feetPerSquare={viewedMap?.feetPerSquare ?? 5}
-                  sheetFeet={linkedSheet === undefined ? undefined : sheetSenseFeet(linkedSheet, sense)}
-                />
-              ))}
-              {/* -mt-1: the first row's 4 px of padding, so the switches start 16 px under the last note, ink to ink. */}
-              <div className="-mt-1">
-                <SettingsRow label="Vision" hint="Off: its controller sees nothing through it (a familiar, a mount, an unconscious character). The token is still shown." hintId={`${token.id}-vision-help`}>
-                  <OnOff label="Vision" checked={current.visionEnabled !== false} onChange={(v) => { if (v !== (current.visionEnabled !== false)) void saveUpdate({ visionEnabled: v }); }} describedBy={`${token.id}-vision-help`} />
-                </SettingsRow>
-                <SettingsRow label="Sees invisible" hint="Invisible creatures and objects show up." hintId={`${token.id}-invisible-help`}>
-                  <OnOff label="Sees invisible" checked={current.seesInvisible === true} onChange={(v) => { if (v !== (current.seesInvisible === true)) void saveUpdate({ seesInvisible: v }); }} describedBy={`${token.id}-invisible-help`} />
-                </SettingsRow>
-                <SettingsRow label="Ignores magical darkness" hint="Darkvision works in Darkness spells." hintId={`${token.id}-darkness-help`}>
-                  <OnOff label="Ignores magical darkness" checked={current.ignoresMagicalDarkness === true} onChange={(v) => { if (v !== (current.ignoresMagicalDarkness === true)) void saveUpdate({ ignoresMagicalDarkness: v }); }} describedBy={`${token.id}-darkness-help`} />
-                </SettingsRow>
-              </div>
-            </BlockStack>
-          </section>
-        )}
-
-        {/* ── Carried light (a torch or lantern; objects too) ── */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Light</BlockHeader>
-          <TokenLightField value={current.light} onChange={(light) => { void saveUpdate({ light }); }} />
-        </section>
-
-        {/* ── Flying: how high, in feet; shown in the name plate with wings ── */}
-        <section>
-          <div className="flex items-center justify-between gap-2">
-            <FieldLabel htmlFor={`elevation-${current.id}`}>Flying height (ft)</FieldLabel>
-            <input
-              id={`elevation-${current.id}`}
-              key={`elevation-${current.elevation ?? 0}`}
-              type="number"
-              min={0}
-              step={5}
-              inputMode="numeric"
-              defaultValue={current.elevation ?? 0}
-              onBlur={(e) => {
-                const feet = Math.max(0, Math.round(Number(e.target.value) || 0));
-                if (feet !== (current.elevation ?? 0)) void saveUpdate({ elevation: feet });
-              }}
-              className="input-field-number h-9 pointer-coarse:h-11 w-20 rounded-[10px] border border-ink/15 bg-ink/5 text-center text-sm tabular-nums text-ink outline-none focus:border-brand pointer-coarse:text-base"
-            />
-          </div>
-        </section>
-
-        {/* ── Facing ── */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Facing</BlockHeader>
-          <TokenRotationField
-            value={current.rotation}
-            onCommit={(degrees) => { void saveUpdate({ rotation: degrees }); }}
-          />
-        </section>
-
-        {/* ── Conditions ── */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Conditions</BlockHeader>
-
-          {/* Active conditions */}
-          {conditions.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {conditions.map((c) => (
-                <span key={c} className="inline-flex items-center gap-1">
-                  <button
-                    onClick={() => toggleCondition(c)}
-                    className="flex items-center gap-1 px-2 py-1 text-xs rounded-full bg-warning/15 border border-warning/30 text-warning-ink hover:bg-danger/10 hover:border-danger/30 hover:text-danger-ink transition-colors"
-                  >
-                    {c} <X className="w-3 h-3" />
-                  </button>
-                  {!current.characterId && (
-                    <button
-                      type="button"
-                      aria-pressed={isDmOnly(c)}
-                      aria-label={`DM only: ${c}`}
-                      title={isDmOnly(c) ? 'DM only. Show it to the players.' : 'Hide it from the players.'}
-                      onClick={() => toggleDmOnly(c)}
-                      className={`touch-target inline-flex items-center justify-center rounded-full border px-1.5 py-1 transition-colors ${isDmOnly(c) ? 'border-brand/60 bg-brand/10 text-brand-ink' : 'border-ink-muted/30 text-ink-muted hover:bg-ink/5'}`}
-                    >
-                      <EyeOff className="w-3 h-3" aria-hidden="true" />
-                    </button>
-                  )}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Always there, empty until the token is full, so a screen reader
-              reads the note out when it appears. */}
-          <p id={conditionsFullId} role="status" className={`text-xs text-stone-gray italic ${conditionsFull ? 'mb-2' : ''}`}>
-            {conditionsFull ? CONDITIONS_FULL_NOTE : null}
-          </p>
-
-          {/* The game system's conditions, then its effects under them */}
-          {offeredConditions.length > 0 && (
-            <div role="group" aria-label="Conditions" className="flex flex-wrap gap-1 mb-2">
-              {offeredConditions.map((c) => (
-                <OfferedCondition key={c} name={c} active={carries(c)} onToggle={toggleListed} full={conditionsFull ? conditionsFullId : undefined} />
-              ))}
-            </div>
-          )}
-          {offeredEffects.length > 0 && (
-            <div role="group" aria-labelledby={effectsHeadingId} className="mb-2">
-              <h4 id={effectsHeadingId} className="text-xs font-semibold text-stone-gray mb-1">Effects</h4>
-              <div className="flex flex-wrap gap-1">
-                {offeredEffects.map((c) => (
-                  <OfferedCondition key={c} name={c} active={carries(c)} onToggle={toggleListed} full={conditionsFull ? conditionsFullId : undefined} />
+                ) : (
+                  <StatBlockViewer statBlock={statBlock} tokenName={current.name} gameSystem={campaignSystem} />
                 ))}
-              </div>
+              </StatBlockRow>
             </div>
           )}
+        </div>
 
-          {/* A condition of the GM's own, in any game system */}
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              addCustomCondition();
-            }}
-          >
-            <input
-              type="text"
-              value={customCondition}
-              onChange={(e) => setCustomCondition(e.target.value)}
-              maxLength={TOKEN_LIMITS.maxConditionLength}
-              placeholder={offeredConditions.length > 0 ? 'Another condition' : 'A condition, such as Frightened 2'}
-              aria-label="Add a condition"
-              className="input-field flex-1 min-w-0 text-xs"
-            />
-            <button
-              type="submit"
-              disabled={!canAddCondition}
-              aria-label="Add condition"
-              aria-describedby={conditionsFull ? conditionsFullId : undefined}
-              className="touch-target px-2 py-1 text-xs rounded-ui border border-moss-green/30 text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-          </form>
-        </section>
+        <ConditionsGroup
+          key={`conditions-${token.id}`}
+          conditions={conditions}
+          offeredConditions={offeredConditions}
+          offeredEffects={offeredEffects}
+          isDmOnly={current.characterId ? null : isDmOnly}
+          onDmOnly={toggleDmOnly}
+          onRemove={(condition) => void saveConditions(conditions.filter((c) => c !== condition))}
+          onApply={applyConditions}
+        />
 
-        {/* ── GM Notes ── */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)" count="(not shown to players)">DM notes</BlockHeader>
+        <PlayersGroup
+          token={current}
+          saving={savingVisibility}
+          onVisible={() => void toggleVisible()}
+          onNameHidden={(nameHidden) => void saveUpdate({ nameHidden })}
+          onObscured={() => void toggleObscured()}
+          hpBar={hasBar ? { on: showHpBar, onToggle: () => void toggleShowHpBar() } : null}
+          players={players}
+          revealedTo={revealedTo}
+          onReveal={(ids) => void saveRevealedTo(ids)}
+        />
+
+        {!isObject && <SensesFold key={`senses-${token.id}`} token={current} feetPerSquare={viewedMap?.feetPerSquare ?? 5} save={(changes) => void saveUpdate(changes)} />}
+        {isObject && !token.characterId && <ObjectFold key={`object-${token.id}`} token={current} feetPerSquare={viewedMap?.feetPerSquare ?? 5} save={(changes) => void saveUpdate(changes)} />}
+        <LightFold key={`light-${token.id}`} token={current} save={(changes) => void saveUpdate(changes)} />
+        <TokenFold
+          key={`token-${token.id}`}
+          icon={current.icon}
+          autoIcon={autoIcon}
+          onIcon={(next) => void saveUpdate({ icon: next })}
+          controlledBy={controlledBy}
+          controller={controller}
+          players={players}
+          onController={(userId) => void handleControllerChange(userId)}
+        />
+
+        <BlockHeader tone="sub">DM notes</BlockHeader>
+        <div>
+          <Hint className="-mt-1 text-center">Not shown to players.</Hint>
           <textarea
             value={notes}
             onChange={(e) => setNotesDraft(e.target.value)}
-            onBlur={handleNotesBlur}
+            onBlur={() => void handleNotesBlur()}
+            aria-label="DM notes (not shown to players)"
             placeholder="Guard post, special abilities, loot"
             rows={3}
-            className="input-field w-full text-sm resize-none"
+            className="mt-6 block h-20 w-full resize-none rounded-[10px] border border-ink/20 bg-surface-dark px-3 py-[11px] text-sm leading-5 text-ink outline-none placeholder:text-ink-muted focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand pointer-coarse:text-base"
           />
-        </section>
+        </div>
 
-        {/* ── Symbol and name (Mistwarden, 2026-11-27) ── */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Symbol and name</BlockHeader>
-          <label htmlFor={`${token.id}-symbol`} className="block text-xs text-stone-gray mb-1">
-            Symbol, drawn while the token has no picture
-          </label>
-          <Select
-            id={`${token.id}-symbol`}
-            value={isTokenIcon(current.icon) ? current.icon : 'auto'}
-            onChange={(e) => { void saveUpdate({ icon: e.target.value === 'auto' ? null : e.target.value as TokenIcon }); }}
-            className="w-full text-sm pointer-coarse:h-11"
-          >
-            <option value="auto">Automatic ({iconLabel(tokenIcon({ ...current, icon: null }, classIcons))})</option>
-            {TOKEN_ICONS.map((icon) => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}
-          </Select>
-          <SettingsRow bare className="mt-3" label="Hide name from players" hint="Players see no name plate and the order calls it an unknown creature." hintId={`${token.id}-name-hidden-help`}>
-            <OnOff label="Hide name from players" checked={current.nameHidden ?? false} onChange={(v) => { if (v !== (current.nameHidden ?? false)) void saveUpdate({ nameHidden: v }); }} describedBy={`${token.id}-name-hidden-help`} />
-          </SettingsRow>
-        </section>
-
-        {/* ── Controlled By ── */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Controlled by</BlockHeader>
-          <Select
-            aria-label="Controlled By"
-            value={controlledBy ?? 'none'}
-            onChange={(e) => handleControllerChange(e.target.value === 'none' ? null : e.target.value)}
-            className="w-full text-sm"
-          >
-            <option value="none">Nobody (DM controls)</option>
-            {/* A controller who is no longer a player is shown, so the
-                box says who the token names, and cannot be picked again. */}
-            {controller.kind === 'not a player' && controlledBy && (
-              <option value={controlledBy} disabled>
-                {controller.name ?? 'A former member'} (no longer a player)
-              </option>
-            )}
-            {(campaign?.memberships ?? [])
-              .filter((m) => m.role === 'PLAYER')
-              .map((m) => (
-                <option key={m.userId} value={m.userId}>
-                  {m.user?.displayName ?? m.userId}
-                </option>
-              ))}
-          </Select>
-          {controller.kind === 'player' && (
-            <p className="text-xs text-stone-gray mt-1">
-              This player can move the token on the map.
-            </p>
-          )}
-          {controller.kind === 'not a player' && (
-            <p className="text-xs text-warning-ink mt-1">
-              {controller.name ?? 'They'} {controller.name ? 'is' : 'are'} no longer a player here, so they cannot move the token. Choose a player, or Nobody.
-            </p>
-          )}
-        </section>
-
-        {/* ── Quick Actions ── */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Quick actions</BlockHeader>
-
-          <div className="flex gap-2">
-            <button
-              onClick={toggleVisible}
-              disabled={savingVisibility}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-xs rounded-ui border transition-all ${
-                visible
-                  ? 'border-stone-gray/30 hover:border-stone-gray/50 text-stone-gray'
-                  : 'border-moss-green/40 bg-moss-green/10 text-brand-ink font-semibold'
-              }`}
-            >
-              {visible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-              {visible ? 'Hide from Players' : 'Show to Players'}
-            </button>
-
-            <button
-              onClick={toggleObscured}
-              disabled={savingVisibility}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-xs rounded-ui border transition-all ${
-                obscured
-                  ? 'border-moss-green/40 bg-moss-green/10 text-brand-ink font-semibold'
-                  : 'border-stone-gray/30 hover:border-stone-gray/50 text-stone-gray'
-              }`}
-            >
-              <HelpCircle className="w-3.5 h-3.5" />
-              {obscured ? 'Reveal Identity' : 'Obscure Identity'}
-            </button>
-
-            <button
-              onClick={() => setConfirmingRemove(true)}
-              disabled={isRemoving}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 text-xs rounded-ui border border-danger/30 hover:bg-danger/10 text-danger-ink transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              {isRemoving ? 'Removing' : 'Remove'}
-            </button>
-          </div>
-
-          {/* Shown to some players as it is; everyone else still sees a shape. */}
-          {obscured && (
-            <div role="group" aria-labelledby={`${token.id}-revealed-label`} className="mt-3">
-              <p id={`${token.id}-revealed-label`} className="text-xs text-stone-gray mb-1">
-                Show its identity to
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {(campaign?.memberships ?? []).filter((m) => m.role === 'PLAYER').map((m) => (
-                  <CheckChip
-                    key={m.userId}
-                    checked={revealedTo.includes(m.userId)}
-                    onChange={(e) => {
-                      void saveRevealedTo(e.target.checked ? [...revealedTo, m.userId] : revealedTo.filter((id) => id !== m.userId));
-                    }}
-                  >
-                    {m.user?.displayName ?? m.userId}
-                  </CheckChip>
-                ))}
-              </div>
-              <p className="text-xs text-stone-gray mt-1">
-                These players see what it is. Everyone else still sees an unknown shape.
-              </p>
-            </div>
-          )}
-        </section>
-
-      </div>
-    </SlideOver>
-    <RemoveTokenDialog
-      token={confirmingRemove ? token : null}
-      isLoading={isRemoving}
-      onConfirm={handleRemove}
-      onCancel={() => setConfirmingRemove(false)}
-    />
-    {framedAssetId && current.imageUrl && (
-      <FramingDialog
-        open={framingOpen}
-        onClose={() => setFramingOpen(false)}
-        assetId={framedAssetId}
-        src={current.imageUrl}
-        name={current.name}
+        <div className="mt-4 grid">
+          <Button variant="soft" className="text-danger-ink!" disabled={isRemoving} onClick={() => setConfirmingRemove(true)}>{isRemoving ? 'Removing' : 'Remove from map'}</Button>
+        </div>
+      </EditorShell>
+      {showImagePicker && (
+        <PictureWindow
+          key={token.id}
+          token={current}
+          campaign={campaign}
+          type={type}
+          icon={icon}
+          disposition={disposition}
+          save={saveUpdate}
+          onClose={closeImagePicker}
+        />
+      )}
+      <RemoveTokenDialog
+        token={confirmingRemove ? token : null}
+        isLoading={isRemoving}
+        onConfirm={handleRemove}
+        onCancel={() => setConfirmingRemove(false)}
       />
-    )}
     </>
   );
 }

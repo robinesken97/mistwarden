@@ -8,7 +8,7 @@
  */
 
 /** The verbs a sheet line starts with after the name. */
-const VERBS = ['casts', 'uses', 'drinks', 'ends concentration on', 'rolls', 'replaces the d20 with', 'regains'] as const;
+const VERBS = ['casts', 'uses', 'drinks', 'ends concentration on', 'rolls', 'replaces the d20 with', 'regains', 'is now', 'is revived with'] as const;
 
 export type LogPart = { kind: 'who' | 'filler' | 'what'; text: string };
 
@@ -24,6 +24,9 @@ const LINE = new RegExp(`^(${VERBS.join('|')})\\s+(.+?)(\\s+\\([^()]*\\))?(?:\\s
 /** What a roll's text starts with ("1d4 = 2", "heals 3d8+12 = 25"): a " · " before it ends the thing's name; one before anything else is part of the name. */
 const HEAD = new RegExp(`^(${VERBS.join('|')})\\s+(.+?)(\\s+\\([^()]*\\))?$`);
 const ROLL_START = /^(?:heals\s+)?\d*d\d/;
+
+/** The mark a stored line has before a roll and between two rolls; the log draws a hairline for it. */
+export const ROLL_MARK = ' · ';
 
 /**
  * A line in parts, or null for one that is not a sheet line (older or
@@ -47,6 +50,6 @@ export function logParts(text: string, who?: string): LogPart[] | null {
     { kind: 'filler', text: ` ${verb} ` },
     { kind: 'what', text: what },
     ...(filler ? [{ kind: 'filler' as const, text: filler }] : []),
-    ...(roll ? [{ kind: 'filler' as const, text: ' · ' }, { kind: 'what' as const, text: roll }] : []),
+    ...(roll ? [{ kind: 'filler' as const, text: ROLL_MARK }, { kind: 'what' as const, text: roll }] : []),
   ];
 }

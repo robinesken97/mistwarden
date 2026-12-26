@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * An Admin Panel restore of a backup made by 1.5.0 comes out with every
  * Horror d100 sheet converted, before the restore answers and with no
@@ -102,7 +103,7 @@ async function load150Backup(): Promise<void> {
 }
 
 /**
- * A dump the restore takes as a whole pg_dump of a CozyVTT database, of the
+ * A dump the restore takes as a whole pg_dump of a Mistwarden database, of the
  * schema this instance keeps its data in.
  */
 const BACKUP_DUMP = [

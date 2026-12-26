@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The size of a map, checked the same way on every path that stores one:
  * creating and editing a map, importing a Universal VTT file, and importing
@@ -12,6 +13,7 @@
 
 import { z } from 'zod';
 import { MAP_LIMITS, MAX_COORDINATE, MAX_FOG_CELLS } from './mapLimits';
+import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
 import { GRID_TYPES } from '../utils/tokenCentre';
 import { FolderPlaceSchema } from './folders';
 
@@ -74,7 +76,7 @@ export const FeetPerSquareSchema = z
   .min(MAP_LIMITS.minFeetPerSquare, FEET_MESSAGE)
   .max(MAP_LIMITS.maxFeetPerSquare, FEET_MESSAGE);
 
-/** The colour a map drawn in CozyVTT was made in, as #rrggbb. */
+/** The colour a map drawn in the app was made in, as #rrggbb. */
 export const DrawnBackgroundSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 // ── How the grid is drawn, the same for everyone at the table ──────────────
@@ -255,3 +257,35 @@ export function tooManyTokensMessage(count: number): string {
   return `A map can hold ${MAP_LIMITS.maxTokens.toLocaleString('en-US')} tokens, and this would make ${count.toLocaleString('en-US')}. ` +
     'Remove some from the map first, or put them on another map.';
 }
+
+// ── The scene's conditions (Mistwarden, 2026-12-26) ──
+
+/** What a condition of the scene does: disadvantage on ranged attacks, on Perception checks by sight or by hearing, and heat that doubles the water a day of travel asks (services/travelDay.ts). */
+export const SCENE_EFFECTS = ['rangedDisadvantage', 'sightPerceptionDisadvantage', 'hearingPerceptionDisadvantage', 'hotWeather'] as const;
+export type SceneEffect = (typeof SCENE_EFFECTS)[number];
+export const MAX_SCENE_CONDITIONS = 5;
+const SCENE_LABEL_MAX = 60;
+
+/** A save a condition asks for every so many minutes (services/sceneSaves.ts): the numbers are the DM's own. */
+const SceneSaveSchema = z.object({
+  ability: z.enum(ABILITY_KEYS, { error: 'the ability of a save is str, dex, con, int, wis or cha' }),
+  dc: z.int('the DC of a save is a whole number from 1 to 30').min(1, 'the DC of a save is a whole number from 1 to 30').max(30, 'the DC of a save is a whole number from 1 to 30'),
+  everyMinutes: z.int('a save comes every 1 to 1440 minutes').min(1, 'a save comes every 1 to 1440 minutes').max(1440, 'a save comes every 1 to 1440 minutes'),
+}, { error: 'a save is { ability, dc, everyMinutes }' }).strict();
+
+const SceneConditionSchema = z.object({
+  id: z.string({ error: 'each needs an id' }).min(1, 'each needs an id').max(64, 'an id is at most 64 characters'),
+  label: z.string({ error: 'each needs a label' }).trim().min(1, 'each needs a label').max(SCENE_LABEL_MAX, `a label is at most ${SCENE_LABEL_MAX} characters`),
+  /** False: the DM's alone. */
+  shown: z.boolean({ error: 'shown must be true or false' }),
+  effects: z.array(z.enum(SCENE_EFFECTS, { error: `an effect is one of ${SCENE_EFFECTS.join(', ')}` }), { error: 'effects must be a list' })
+    .refine((list) => new Set(list).size === list.length, 'an effect is named once'),
+  save: SceneSaveSchema.optional(),
+  /** Minutes since its last save, the server's own count: one sent is ignored (utils/sceneConditions.ts keptMinutes), whatever it is. */
+  passedMinutes: z.int().min(0).optional().catch(undefined),
+}, { error: 'each is { id, label, shown, effects, save? }' }).strict();
+export type SceneCondition = z.infer<typeof SceneConditionSchema>;
+
+/** `Map.sceneConditions`, the whole list as the DM sets it. */
+export const SceneConditionsSchema = z.array(SceneConditionSchema, { error: 'must be a list' }).max(MAX_SCENE_CONDITIONS, `at most ${MAX_SCENE_CONDITIONS} on one map`)
+  .refine((list) => new Set(list.map((c) => c.id)).size === list.length, 'each id is used once');

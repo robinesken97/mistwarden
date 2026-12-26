@@ -1,0 +1,41 @@
+// Added for Mistwarden on 2026-12-22.
+/** A spell's symbol and ring are read from its sheet row the same way everywhere; under a weapon: canBeAdded.test. */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { render, cleanup } from '@testing-library/react';
+import { sheetSpellSymbol } from '@/utils/sheetAttacks';
+import { spellSymbol } from '@/utils/libraryRowContent';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
+import type { SpellSummary } from '@/types/spells';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+
+const sheet = {
+  attacks: [], level: 5, classes: [{ name: 'Paladin', level: 5 }], proficiencyBonus: 3, stats: { dexterity: { score: 18 }, strength: { score: 16 } },
+  inventory: [{ name: 'Longsword', equipped: true }],
+  spellcasting: { ability: 'Charisma', spells: [{ name: 'Divine Favor', level: 1, school: 'evocation' }, { name: 'Hunter\u2019s Mark', level: 1, school: 'divination' }, { name: 'Branding Smite', level: 2, school: 'evocation' }] },
+} as unknown as FifthEditionCharacterData;
+const symbolOf = (name: string) => sheetSpellSymbol(sheet, name);
+
+beforeEach(() => cleanup());
+
+describe('sheetSpellSymbol', () => {
+  it('reads the school from the sheet row, or from the linked library spell', () => {
+    expect(symbolOf('Divine Favor')!).toEqual(spellSymbol({ name: 'Divine Favor', level: 1, school: 'evocation' } as never));
+    const linked = [{ name: 'Divine Favor', school: 'necromancy' } as SpellSummary, null, null];
+    expect(sheetSpellSymbol(sheet, 'Divine Favor', linked)!.ring).toBe(spellSymbol({ name: 'Divine Favor', school: 'necromancy' }).ring);
+    expect(symbolOf('Bless')!.ring).toBe(spellSymbol({ name: 'Bless' }).ring);
+    // A row typed with a curly apostrophe is the same spell.
+    expect(spellSymbol({ name: 'Hunter\u2019s Mark' })).toEqual(spellSymbol({ name: "Hunter's Mark" }));
+    // No row of the sheet and nothing said by the name: the block keeps the glyph it had.
+    expect(symbolOf('Sneak Attack')).toBeUndefined();
+  });
+});
+
+describe('the same symbol everywhere', () => {
+  it("shows Divine Favor's winged sword, the log's cast line too, though only the name is known there", () => {
+    const { src } = spellSymbol({ name: 'Divine Favor', school: 'evocation' });
+    const file = import.meta.glob<string>('../../../../assets/library-icons/glyph-winged-sword.svg', { eager: true, import: 'default' });
+    expect(src).toBe(Object.values(file)[0]);
+    expect((render(<CastSymbol name="Divine Favor" className="size-4" />).container.firstElementChild as HTMLElement).style.maskImage).toBe(`url("${src}")`);
+  });
+
+});

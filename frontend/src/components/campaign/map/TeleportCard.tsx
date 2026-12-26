@@ -2,8 +2,8 @@
 // ============================================
 // The Teleport card beside the map's rail (approved move-tele mock cards 11
 // to 16), in the style of the Spell area card: the spell as a ghost library
-// field that opens the shared spell picker, chips for its range, the
-// destination and the line of sight, the creatures within 5 feet that may
+// field that opens the shared spell picker, the destination's
+// distance and line of sight as a line of facts, the creatures within 5 feet that may
 // come along (a switch each, as many as the spell takes, Q5 a), Vanishes for
 // 1 round (in a fight), the Automation line, then Cancel and Teleport.
 //
@@ -13,12 +13,11 @@
 // ============================================
 
 import { useId, useMemo, useState } from 'react';
-import { WandSparkles, Sparkles } from 'lucide-react';
+import { Eye, EyeOff, Ruler, WandSparkles, Sparkles } from 'lucide-react';
 import type { Token } from '@/types';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
 import { FilterSelect } from '@/components/campaign/LibraryRow';
 import Button from '@/components/ui/Button';
-import StatusPill from '@/components/ui/StatusPill';
 import AutomationHint from '@/components/ui/AutomationHint';
 import LibraryField from '@/components/ui/LibraryField';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
@@ -27,21 +26,17 @@ import { PickerDialog } from '@/components/character-sheets/fifth-edition/compon
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { spellSymbol } from '@/utils/libraryRowContent';
-import { levelInWords } from '@/utils/spells';
+import { levelInWords, rangeInFeet } from '@/utils/spells';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import type { Teleport, TeleportSpell } from './useTeleport';
+
+/** A fact's symbol, 6 px before its word, on the capitals' middle. */
+const FACT = { 'aria-hidden': true, className: `mr-1.5 inline-block size-4 ${ICON_ON_CAPS_16}` } as const;
 
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 /** The spells the picker offers first: the SRD's teleports. Any spell can still be picked ("Any spell"). */
 const TELEPORTS = /^(misty step|dimension door)$|teleport/i;
-
-/** A spell's range in feet from the library's words ("500 feet", "1 mile"); undefined for "Self" and the like, which the server knows for its own spells. */
-export function rangeInFeet(range: string | null | undefined): number | undefined {
-  const feet = /(\d[\d,]*)\s*(?:feet|foot|ft)/i.exec(range ?? '');
-  if (feet) return Number(feet[1].replace(/,/g, ''));
-  const miles = /(\d+)\s*miles?/i.exec(range ?? '');
-  return miles ? Number(miles[1]) * 5280 : undefined;
-}
 
 /** "1 bonus action" as "Bonus action". */
 const castingInBrief = (casting: string | null | undefined): string | null => {
@@ -97,15 +92,23 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
           parts={parts}
           onClick={() => setPicking(true)}
           // The ghost field shows its 40 px ring 10 px below its top: the header's ink to the ring is the block's 12 (mock `.lab+.fsel.gsx`).
-          className="-mt-2.5"
+          // Below, 8 px stay between the field's fill on hover and the facts or the hint.
+          className="-mt-2.5 -mb-0.5"
         />
-        <div className="flex flex-wrap gap-1.5">
-          {range !== undefined && <StatusPill size="md" tone="brand">{`Range ${range} ft`}</StatusPill>}
-          {dest && <StatusPill size="md" tone={!check || check.inRange ? 'ok' : 'danger'}>{check && !check.inRange ? `Out of range ${check.distanceFt} ft` : `Destination ${squareName(dest)}`}</StatusPill>}
-          {dest && check && <StatusPill size="md" tone={check.lineOfSight ? 'ok' : 'danger'}>{check.lineOfSight ? 'Line of sight' : 'No line of sight'}</StatusPill>}
-          {!dest && max > 0 && <StatusPill size="md">{`Take along ${max} willing ${max === 1 ? 'creature' : 'creatures'}`}</StatusPill>}
-        </div>
-        <Hint id={hintId}>Opens the spell picker. The destination is the green ghost on the map. Without line of sight the DM can still confirm.</Hint>
+        {dest && (
+          <div className="parts-line text-sm"><span className="library-row-parts">
+            <span className={check && !check.inRange ? 'text-danger-ink' : undefined}>
+              <Ruler {...FACT} />{!check ? 'Destination set' : check.inRange ? `Destination ${check.distanceFt} ft` : `Out of range ${check.distanceFt} ft`}
+            </span>
+            {check && (
+              <span className={check.lineOfSight ? undefined : 'text-danger-ink'}>
+                {check.lineOfSight ? <Eye {...FACT} /> : <EyeOff {...FACT} />}{check.lineOfSight ? 'Line of sight' : 'No line of sight'}
+              </span>
+            )}
+          </span></div>
+        )}
+        {/* A paragraph of its own: 12 px of ink under the facts' symbols. */}
+        <Hint id={hintId} className={dest ? 'mt-1' : undefined}>Opens the spell picker. The destination is the green ghost on the map. Without line of sight the DM can still confirm.</Hint>
       </Block>
       <Block>
         <BlockHeader tone="sub" as="div">Take along</BlockHeader>
@@ -127,7 +130,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
         )}
         <Hint>
           {near.length === 0 ? 'Nobody stands within 5 ft. ' : ''}
-          {max === 0 ? `${spell.name} carries only you` : `${spell.name} takes along ${max} willing ${max === 1 ? 'creature' : 'creatures'} within 5 ft`}
+          {max === 0 ? `${spell.name} carries only you.` : `${spell.name} takes along ${max} willing ${max === 1 ? 'creature' : 'creatures'} within 5 ft.`}
         </Hint>
       </Block>
       {inFight && (
@@ -138,7 +141,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
       <Block>
         <AutomationHint ruleKey="slotsOnCast">The slot is spent when the spell is cast from the sheet.</AutomationHint>
         {words && <Hint className={teleport.problem && dest ? 'text-danger-ink' : undefined}>{words}</Hint>}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="mt-1 grid grid-cols-2 gap-3">
           <Button variant="soft" onClick={teleport.close}>Cancel</Button>
           <Button
             variant="soft-accent"

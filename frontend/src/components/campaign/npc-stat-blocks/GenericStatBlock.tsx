@@ -1,13 +1,16 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * GenericStatBlock
  * System-agnostic stat block renderer used for a campaign with no game system,
- * or one CozyVTT no longer supports.
+ * or one the app no longer supports.
  * Shows all available data in a clean, neutral layout.
  */
 
 import type { NpcStatBlock } from '@/types';
 import { abilityModifier, formatModifier } from '@/utils/rules/fifthEdition';
 import { formatSaveList, formatSkillList } from './statBlockProficiency';
+import { runInName } from './buildStatBlock';
+import { xpText } from '@/utils/sheetMechanics';
 
 interface Props {
   statBlock: NpcStatBlock;
@@ -20,7 +23,7 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
   return (
     <div className="space-y-2 text-xs text-ink">
       {/* Header */}
-      <div className="border-b-2 border-moss-green/40 pb-1.5">
+      <div className="border-b-2 border-hairline pb-1.5">
         <h3 className="text-sm font-bold text-brand-ink">{tokenName}</h3>
         <div className="italic text-ink-muted">
           {statBlock.creatureType || 'Creature'}
@@ -30,7 +33,7 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
 
       {/* Core stats */}
       <div className="flex gap-4 flex-wrap">
-        <div><span className="font-semibold text-brand-ink">AC</span> {statBlock.ac}</div>
+        {statBlock.ac != null && <div><span className="font-semibold text-brand-ink">AC</span> {statBlock.ac}</div>}
         {statBlock.hpMax != null && (
           <div>
             <span className="font-semibold text-brand-ink">HP</span> {statBlock.hpMax}
@@ -41,7 +44,7 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
         {statBlock.challengeRating && (
           <div>
             <span className="font-semibold text-brand-ink">CR</span> {statBlock.challengeRating}
-            {statBlock.xp != null && ` (${statBlock.xp.toLocaleString()} XP)`}
+            {statBlock.xp != null && ` (${xpText(statBlock.xp)} XP)`}
           </div>
         )}
       </div>
@@ -68,7 +71,7 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
       {statBlock.legendaryActions?.length ? <ActionList title="Legendary Actions" items={statBlock.legendaryActions} /> : null}
 
       {statBlock.notes && (
-        <div className="text-ink-muted italic border-t border-moss-green/20 pt-1.5">
+        <div className="text-ink-muted italic border-t border-hairline pt-1.5">
           {statBlock.notes}
         </div>
       )}
@@ -95,7 +98,7 @@ function DetailLines({ statBlock }: { statBlock: NpcStatBlock }) {
   if (entries.length === 0) return null;
 
   return (
-    <div className="space-y-0.5 border-y border-moss-green/20 py-1.5">
+    <div className="space-y-0.5 border-y border-hairline py-1.5">
       {entries.map(([label, value]) => (
         <div key={label}>
           <span className="font-semibold text-brand-ink">{label}</span> {value}
@@ -108,13 +111,13 @@ function DetailLines({ statBlock }: { statBlock: NpcStatBlock }) {
 function ActionList({ title, items }: { title: string; items: Array<{ name: string; description: string }> }) {
   return (
     <div>
-      <div className="font-bold text-brand-ink uppercase tracking-wide border-b border-moss-green/20 pb-0.5 mb-1">
+      <div className="font-bold text-brand-ink uppercase tracking-wide border-b border-hairline pb-0.5 mb-1">
         {title}
       </div>
       <div className="space-y-1.5">
         {items.map((item, i) => (
           <div key={i} className="leading-snug">
-            <span className="font-semibold italic text-ink">{item.name}.</span>{' '}
+            <span className="font-semibold italic text-ink">{runInName(item.name)}</span>{' '}
             <span className="text-ink-secondary">{item.description}</span>
           </div>
         ))}

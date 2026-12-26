@@ -11,38 +11,28 @@
  */
 
 import { Download, Paintbrush } from 'lucide-react';
+import SceneThumb from '@/components/campaign/SceneThumb';
+import { PictureGroup } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Button, Modal } from '@/components/ui';
+import type { CampaignMap } from '@/types';
 import { leavingQuestion, type PaintLeaveAnswer, type PaintLeaving } from './map/paint/usePaintGuards';
 import type { PaintLeftover } from './map/paint/usePaintSurface';
 
-const DISCARD_LINK = 'touch-target text-sm text-danger-ink underline underline-offset-2 hover:no-underline disabled:opacity-50';
-
-/** Names as a sentence lists them: "A", "A and B", "A, B and C". */
-function listed(names: readonly string[]): string {
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-}
 
 /** What Save asks before it writes over the picture of `mapName`. */
 export function saveQuestion(mapName: string): string {
   return `Saving will overwrite the current picture of ${mapName}, and no earlier version is kept. Are you sure you want to continue?`;
 }
 
-/** What the question adds of the other maps using the picture, by name, or null for none. */
-export function sharingWords(sharing: readonly string[]): string | null {
-  if (sharing.length === 0) return null;
-  return `${listed(sharing)} ${sharing.length === 1 ? 'uses' : 'use'} the same picture and will change too.`;
-}
-
 export function PaintSaveQuestion({ open, mapName, sharing, onSave, onCancel }: {
   open: boolean;
   mapName: string;
-  /** The names of the other maps of the campaign using the picture. */
-  sharing: readonly string[];
+  /** The other maps of the campaign using the picture. */
+  sharing: readonly CampaignMap[];
   onSave: () => void;
   onCancel: () => void;
 }) {
-  const alsoChanging = sharingWords(sharing);
   return (
     <ConfirmDialog
       isOpen={open}
@@ -53,8 +43,14 @@ export function PaintSaveQuestion({ open, mapName, sharing, onSave, onCancel }: 
       variant="warning"
       onConfirm={onSave}
       onCancel={onCancel}
+      list={sharing.length > 0}
     >
-      {alsoChanging && <p className="text-sm text-ink-secondary">{alsoChanging}</p>}
+      <PictureGroup
+        name="Also changes"
+        count={sharing.length}
+        note={sharing.length > 1 ? 'These scenes use the same picture.' : 'It uses the same picture.'}
+        rows={sharing.map((map) => ({ id: map.id, lead: <SceneThumb map={map} className="size-10 rounded-lg" />, title: map.name }))}
+      />
     </ConfirmDialog>
   );
 }
@@ -93,9 +89,9 @@ export function PaintLeaveQuestion({ leaving, mapName, overwrites, answering, on
       onConfirm={() => onAnswer('save')}
       onCancel={() => onAnswer('later')}
     >
-      <button type="button" onClick={() => onAnswer('discard')} disabled={answering} className={DISCARD_LINK}>
+      <Button variant="soft" className="w-full text-danger-ink!" onClick={() => onAnswer('discard')} disabled={answering}>
         Discard my painting
-      </button>
+      </Button>
     </ConfirmDialog>
   );
 }
@@ -103,7 +99,7 @@ export function PaintLeaveQuestion({ leaving, mapName, overwrites, answering, on
 /** Why the painting was left behind, as the GM is told. */
 export function leftoverWords(leftover: PaintLeftover): string {
   return leftover.reason === 'not-gm'
-    ? `You are no longer the DM, so your painting of ${leftover.mapName} cannot be saved. Download it to keep it as a picture; a draft also stays in this browser until you sign out, offered back if you are the DM again.`
+    ? `You are no longer the DM, so your painting of ${leftover.mapName} cannot be saved. Download it to keep it as a picture. A draft also stays in this browser until you sign out, offered back if you are the DM again.`
     : `${leftover.mapName} is no longer on your screen, so your painting of it was not saved. Download it to keep it as a picture.`;
 }
 
@@ -123,11 +119,12 @@ export function PaintLeftoverQuestion({ leftover, onDownload, onDiscard }: {
       layer="overlay"
       footer={
         <>
-          <button type="button" onClick={onDiscard} className={DISCARD_LINK}>
-            Discard my painting
-          </button>
-          <Button type="button" icon={Download} onClick={onDownload} data-autofocus="">
-            Download my painting
+          {/* Short words so both fit one line on a phone; the full ones name the buttons. */}
+          <Button variant="danger" onClick={onDiscard} aria-label="Discard my painting">
+            Discard
+          </Button>
+          <Button type="button" icon={Download} onClick={onDownload} data-autofocus="" aria-label="Download my painting">
+            Download
           </Button>
         </>
       }

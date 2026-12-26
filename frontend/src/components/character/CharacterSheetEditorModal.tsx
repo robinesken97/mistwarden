@@ -1,10 +1,14 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Character Sheet Editor Modal
  */
 
+import { CLOSE_BUTTON_FLUSH } from '@/components/ui/Modal';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { X, AlertTriangle, ScrollText } from 'lucide-react';
+import { DialogHeading } from '@/components/ui/Modal';
+import { cn } from '@/utils/cn';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
 import { useToast } from '@/contexts/ToastContext';
@@ -16,7 +20,7 @@ import { CharacterSheetErrorBoundary } from '../character-sheets/ErrorBoundary';
 import { SHEET_SHELL_DIALOG, SHEET_SHELL_OVERLAY } from './sheetShell';
 
 // Import editor components
-import FifthEditionCharacterEditor from '../character-sheets/fifth-edition/FifthEditionCharacterEditor';
+import FifthEditionCharacterEditor, { type TabId } from '../character-sheets/fifth-edition/FifthEditionCharacterEditor';
 import FantasyD20CharacterEditor from '../character-sheets/fantasy-d20/FantasyD20CharacterEditor';
 import HorrorD100CharacterEditor from '../character-sheets/horror-d100/HorrorD100CharacterEditor';
 import { FlexibleCharacterSheetEdit } from '../character-sheets/flexible/FlexibleCharacterSheetEdit';
@@ -34,12 +38,14 @@ interface CharacterSheetEditorModalProps {
   character: Character;
   onClose: () => void;
   onSaved?: () => void; // Optional callback after save
+  sectionState?: [TabId, (section: TabId) => void];
 }
 
 export default function CharacterSheetEditorModal({
   character,
   onClose,
   onSaved,
+  sectionState,
 }: CharacterSheetEditorModalProps) {
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -150,7 +156,7 @@ export default function CharacterSheetEditorModal({
 
   // Render appropriate character sheet editor based on game system
   const renderCharacterEditor = () => {
-    // A system CozyVTT no longer supports has no editor: its data, read-only.
+    // A system the app no longer supports has no editor: its data, read-only.
     if (!isSupportedOrNoSystem(character.gameSystem)) {
       return <UnsupportedSystemSheet character={character} />;
     }
@@ -163,6 +169,7 @@ export default function CharacterSheetEditorModal({
             onCancel={handleCancel}
             onDirtyChange={setHasUnsavedChanges}
             onDone={onClose}
+            sectionState={sectionState}
           />
         );
       case 'FANTASY_D20':
@@ -199,6 +206,9 @@ export default function CharacterSheetEditorModal({
     }
   };
 
+  // The 5E editor is as narrow as the app's other editors (EditorWindow); its fields stand in the middle.
+  const fifth = character.gameSystem === 'FIFTH_EDITION';
+
   // Portaled to the body, as the sheet it is opened over is (sheetShell.ts).
   return (
     <>
@@ -209,7 +219,7 @@ export default function CharacterSheetEditorModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="character-sheet-editor-title"
-        className={SHEET_SHELL_DIALOG}
+        className={cn(SHEET_SHELL_DIALOG, fifth && 'bg-surface sm:max-w-[24rem]')}
       >
         {/* Close button, in flow rather than absolute. It used to be
             `absolute top-4 right-4`, but the dialog is not a positioned
@@ -218,14 +228,15 @@ export default function CharacterSheetEditorModal({
             would fix that but drop it straight onto the sheet's own palette
             button, which sits at the same offset inside the sheet header. A
             flow row keeps it clear of the sheet's controls at every width. */}
-        <div className="flex justify-end px-3 py-2 border-b border-moss-green/20 shrink-0">
-          <button
-            onClick={handleCancel}
-            aria-label="Close dialog"
-            className="touch-target inline-flex items-center justify-center p-2 rounded-lg hover:bg-stone-gray/10 transition-colors"
-            disabled={saving}
-          >
-            <X className="w-5 h-5 text-stone-gray" />
+        <div className="flex items-center justify-end gap-u8 px-3 py-2 border-b border-hairline shrink-0">
+          {/* The other editors' head, drawn here; the dialog's name is the hidden title below. */}
+          {fifth && (
+            <div aria-hidden="true" className="mr-auto min-w-0 pl-1">
+              <DialogHeading icon={ScrollText} title="Edit character" subtitle={character.name} />
+            </div>
+          )}
+          <button type="button" onClick={handleCancel} aria-label="Close dialog" className={CLOSE_BUTTON_FLUSH} disabled={saving}>
+            <X />
           </button>
         </div>
 
@@ -243,7 +254,8 @@ export default function CharacterSheetEditorModal({
         {/* Editor Content. A sheet the editor cannot draw fails here, inside
             the dialog, and not across the whole page. Not reset when the
             character is refreshed: that would throw away the edits. */}
-        <div className="flex-1 overflow-y-auto">
+        {/* The 5E editor scrolls inside itself, its buttons under the scroll area; the others scroll here. */}
+        <div className={fifth ? 'flex min-h-0 flex-1 flex-col' : 'flex-1 overflow-y-auto'}>
           <CharacterSheetErrorBoundary>{renderCharacterEditor()}</CharacterSheetErrorBoundary>
         </div>
       </div>
@@ -254,7 +266,8 @@ export default function CharacterSheetEditorModal({
         body after this dialog, so it is drawn over it. */}
     <ConfirmDialog
       isOpen={confirmClose}
-      title="Discard Changes?"
+      title="Discard changes?"
+      icon={AlertTriangle}
       message="Are you sure you want to cancel? Any unsaved changes will be lost."
       confirmLabel="Discard"
       cancelLabel="Keep Editing"

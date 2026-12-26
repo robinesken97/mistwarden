@@ -109,7 +109,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({
     data: {
-      campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [],
+      campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
       tokens: toJson(tokens()),
     },
   })).id;
@@ -292,6 +292,41 @@ describe('numbers a player kept from a bar that was on', () => {
   });
 });
 
+describe('a name the GM hides while the bar is on, and shows again', () => {
+  type Sent = { mapData: { tokens: Array<{ id: string; name: string; characterId: string | null; hp?: { current: number } | null }> } };
+  const onMap = (who: (typeof PLAYERS)[number]) => heard[who].filter(([event]) => event === 'map.changed').map(([, p]) => (p as Sent).mapData.tokens.find((t) => t.id === 'npc'));
+  const put = async (nameHidden: boolean) => {
+    clear();
+    expect((await gmAgent.put(tokenUrl('npc')).send({ nameHidden })).status).toBe(200);
+    await quiet();
+  };
+
+  it('takes the numbers from the sheet\'s id to the token, a hit after it too, and back', async () => {
+    await setBar(true);
+    await quiet();
+    await put(true);
+    for (const who of PLAYERS) {
+      expect(hpEvents(who, npcId).map((e) => e.hp)).toEqual([null]);
+      expect(onMap(who).at(-1)).toMatchObject({ name: '', characterId: null, hp: { max: 9887 } });
+    }
+    clear();
+    sockets.gm.emit('character.hp.update', { characterId: npcId, delta: -1 });
+    await waitForEvent(sockets.gm, 'character.hp.updated');
+    await quiet();
+    for (const who of PLAYERS) {
+      expect(heardText(who)).not.toContain(npcId);
+      expect(onMap(who)).toHaveLength(1);
+      expect(onMap(who)[0]).toMatchObject({ hp: { max: 9887 } });
+    }
+    expect((await bobAgent.get(`/api/campaigns/${campaignId}/characters`)).body.tokenSheets).toEqual([]);
+    await put(false);
+    for (const who of PLAYERS) {
+      expect(hpEvents(who, npcId)).toMatchObject([{ hp: { max: 9887 } }]);
+      expect(onMap(who).at(-1)).toMatchObject({ name: 'Warden', characterId: npcId });
+    }
+  });
+});
+
 describe('what the table hears of an NPC sheet besides the sheet', () => {
   const down = async () => {
     await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...npcSheet(0, 9887), concentration: null }) } });
@@ -317,8 +352,8 @@ describe('what the table hears of an NPC sheet besides the sheet', () => {
     for (const who of PLAYERS) {
       expect(heard[who].some(([event]) => event === 'dice.rolled')).toBe(false);
       const states = heard[who].filter(([event]) => event === 'initiative.state').map(([, state]) => state as { deathSaveRolled?: boolean });
-      expect(states.length).toBeGreaterThan(0);
-      expect(states.some((state) => state.deathSaveRolled)).toBe(false);
+      // Their copy says nothing of it, so none is sent.
+      expect(states).toEqual([]);
       expect(heardText(who)).not.toMatch(NPC_SHEET);
     }
     // Nor does the stored log tell them.

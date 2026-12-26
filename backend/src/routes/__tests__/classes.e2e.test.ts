@@ -183,11 +183,11 @@ describe('GET /api/campaigns/:campaignId/classes', () => {
 
   beforeAll(async () => {
     const imported = await prisma.classTemplate.create({
-      data: { name: `Imported ${run}`, source: 'custom:book', progression: minimalProgression, description: 'Book intro', featureTexts: { Thing: 'Book text' } },
+      data: { name: `Imported ${run}`, source: 'custom:book', progression: minimalProgression, description: 'Book intro', featureTexts: { Thing: 'Book text' }, shorts: { Thing: 'Book line.' } },
     });
     importedId = imported.id;
     await prisma.subclassTemplate.create({
-      data: { name: 'Imported Path', className: imported.name, source: 'custom:book', progression: { features: [{ level: 3, name: 'Thing' }] }, description: 'Path intro', featureTexts: { Thing: 'Path text' } },
+      data: { name: 'Imported Path', className: imported.name, source: 'custom:book', progression: { features: [{ level: 3, name: 'Thing' }] }, description: 'Path intro', featureTexts: { Thing: 'Path text' }, shorts: { Thing: 'Path line.' } },
     });
     otherCampaignClassId = (await prisma.classTemplate.create({
       data: { name: `Other ${run}`, campaignId: otherCampaignId, progression: minimalProgression },
@@ -220,16 +220,17 @@ describe('GET /api/campaigns/:campaignId/classes', () => {
   it("keeps an imported class's texts from a player until the DM lets players read them; its numbers always", async () => {
     const asPlayer = await player.agent.get(`/api/campaigns/${campaignId}/classes/${importedId}`);
     expect(asPlayer.status).toBe(200);
-    expect(asPlayer.body).toMatchObject({ description: null, featureTexts: null, progression: { hitDie: 8 } });
-    expect(asPlayer.body.subclasses).toEqual([expect.objectContaining({ description: null, featureTexts: null, progression: { features: [{ level: 3, name: 'Thing' }] } })]);
+    expect(asPlayer.body).toMatchObject({ description: null, featureTexts: null, shorts: null, progression: { hitDie: 8 } });
+    expect(JSON.stringify(asPlayer.body)).not.toMatch(/Book line|Path line/);
+    expect(asPlayer.body.subclasses).toEqual([expect.objectContaining({ description: null, featureTexts: null, shorts: null, progression: { features: [{ level: 3, name: 'Thing' }] } })]);
 
     const asGm = await gm.agent.get(`/api/campaigns/${campaignId}/classes/${importedId}`);
-    expect(asGm.body).toMatchObject({ description: 'Book intro', featureTexts: { Thing: 'Book text' } });
+    expect(asGm.body).toMatchObject({ description: 'Book intro', featureTexts: { Thing: 'Book text' }, shorts: { Thing: 'Book line.' } });
     expect(asGm.body.subclasses[0].featureTexts).toEqual({ Thing: 'Path text' });
 
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedTexts: true } });
     const allowed = await player.agent.get(`/api/campaigns/${campaignId}/classes/${importedId}`);
-    expect(allowed.body).toMatchObject({ description: 'Book intro', featureTexts: { Thing: 'Book text' } });
+    expect(allowed.body).toMatchObject({ description: 'Book intro', featureTexts: { Thing: 'Book text' }, shorts: { Thing: 'Book line.' } });
     expect(allowed.body.subclasses[0].description).toBe('Path intro');
   });
 });
@@ -237,7 +238,7 @@ describe('GET /api/campaigns/:campaignId/classes', () => {
 describe('GET /api/campaigns/:campaignId/character-options', () => {
   beforeAll(async () => {
     const data = { skills: [], languages: [], proficiencies: [], traits: ['Gift'], abilityBonuses: [], subspecies: [] };
-    await prisma.speciesTemplate.create({ data: { name: `Imported Kin ${run}`, source: 'custom:book', data, description: 'Book kin', featureTexts: { Gift: 'Book gift' } } });
+    await prisma.speciesTemplate.create({ data: { name: `Imported Kin ${run}`, source: 'custom:book', data, description: 'Book kin', featureTexts: { Gift: 'Book gift' }, shorts: { Gift: 'Gift line.' } } });
     await prisma.speciesTemplate.create({ data: { name: `Other Kin ${run}`, campaignId: otherCampaignId, data } });
     await prisma.backgroundTemplate.create({ data: { name: `Own Past ${run}`, campaignId, data: { skills: ['Arcana'] } } });
   });
@@ -259,9 +260,9 @@ describe('GET /api/campaigns/:campaignId/character-options', () => {
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedTexts: false } });
     const kin = async (agent: request.Agent) => (await agent.get(`/api/campaigns/${campaignId}/character-options`)).body.species
       .find((s: { name: string }) => s.name === `Imported Kin ${run}`);
-    expect(await kin(player.agent)).toMatchObject({ description: null, featureTexts: null, data: { traits: ['Gift'] } });
-    expect(await kin(gm.agent)).toMatchObject({ description: 'Book kin', featureTexts: { Gift: 'Book gift' } });
+    expect(await kin(player.agent)).toMatchObject({ description: null, featureTexts: null, shorts: null, data: { traits: ['Gift'] } });
+    expect(await kin(gm.agent)).toMatchObject({ description: 'Book kin', featureTexts: { Gift: 'Book gift' }, shorts: { Gift: 'Gift line.' } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { playersReadImportedTexts: true } });
-    expect(await kin(player.agent)).toMatchObject({ featureTexts: { Gift: 'Book gift' } });
+    expect(await kin(player.agent)).toMatchObject({ featureTexts: { Gift: 'Book gift' }, shorts: { Gift: 'Gift line.' } });
   });
 });

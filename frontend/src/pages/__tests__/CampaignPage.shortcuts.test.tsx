@@ -14,6 +14,7 @@ vi.mock('react-router', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'p1', displayName: 'Mara' } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: unknown }) => <>{children as never}</>,
+  useOptionalCampaign: () => null,
   useCampaign: () => ({
     campaign: { id: 'campaign-1', name: 'Test', status: 'ACTIVE', ownerId: 'dm', memberships: [], characters: [] },
     currentMap: { id: 'map-1', name: 'Map', tokens: [] },
@@ -46,11 +47,11 @@ const nothing = vi.hoisted(() => () => ({ default: () => null }));
 // The banner over a map being prepared: none here, no map is.
 vi.mock('@/components/campaign/PreparingBanner', nothing);
 vi.mock('@/components/campaign/CampaignInfo', () => ({ default: () => null, InvitePlayerButton: () => null }));
+vi.mock('@/components/sheet/SheetHost', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignRoster', nothing);
 vi.mock('@/components/campaign/AtmospherePlayer', nothing);
 vi.mock('@/components/campaign/TableRefusals', nothing);
 vi.mock('@/components/campaign/CampaignSettingsLayer', nothing);
-vi.mock('@/components/documents/CampaignDocumentsPanel', nothing);
 vi.mock('@/components/campaign/SessionPanels', nothing);
 vi.mock('@/components/campaign/LeaveCampaign', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);
@@ -74,8 +75,8 @@ describe('the keyboard shortcuts window on the campaign page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
 
     expect(shortcutsWindow()).not.toBeNull();
-    expect(screen.getByText('Move the selected token one square')).toBeInTheDocument();
-    expect(screen.queryByText('Undo the last wall change')).not.toBeInTheDocument();
+    expect(screen.getByText('Move the selected token one square.')).toBeInTheDocument();
+    expect(screen.queryByText('Undo the last wall change.')).not.toBeInTheDocument();
   });
 
   it("opens when the map hears ?, and closes again", async () => {

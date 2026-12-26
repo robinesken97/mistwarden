@@ -4,10 +4,15 @@
 // Add to notes. The server reads only what the player could see (routes/campaignAi.ts).
 
 import { useId, useState } from 'react';
-import { FileText, MessagesSquare } from 'lucide-react';
+import { FileText, MessagesSquare, Sparkles } from 'lucide-react';
 import api from '@/services/api';
-import { OnOff, ROW, RowLabel } from '@/components/ui/SettingsBlocks';
-import { AiHelpPanel, AiOffNotice, AiTrigger, useAiHelpStatus } from './AiHelp';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
+import Button from '@/components/ui/Button';
+import Modal from '@/components/ui/Modal';
+import { Row } from '@/components/ui/Row';
+import { RingSymbol } from '@/components/common/ChangeList';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { AiHelpPanel, AiOffNotice, unavailableReason, useAiHelpStatus } from './AiHelp';
 
 interface Props {
   campaignId: string;
@@ -23,41 +28,55 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
   const [open, setOpen] = useState(false);
   const [useNotes, setUseNotes] = useState(true);
   const [useLog, setUseLog] = useState(true);
+  // A draft stands in the window: Escape, the X or the backdrop asks before it is lost.
+  const [drafted, setDrafted] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const close = () => { setOpen(false); setDrafted(false); setAsking(false); };
+  const askClose = () => (drafted ? setAsking(true) : close());
   const offId = useId();
   if (failed) return null;
+  const off = unavailableReason(status);
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-h-11 items-center">
-        <AiTrigger label="Summarize session" status={status} open={open} onToggle={() => setOpen((o) => !o)} describedBy={offId} />
-      </div>
+      <Button variant="soft" icon={Sparkles} className="mt-4 w-full [&>svg]:size-[1.125rem]" disabled={!status || off !== null} aria-haspopup="dialog" aria-describedby={off ? offId : undefined} onClick={() => setOpen(true)}>
+        Summarize session
+      </Button>
       <AiOffNotice status={status} id={offId} />
-      {open && status && status.serverEnabled && status.allowed && (
-        <AiHelpPanel
-          title="Summarize session"
-          status={status}
-          writeLabel="Write summary"
-          canWrite={useNotes || useLog}
-          write={async () => { await beforeWrite(); return api.summarizeSession(campaignId, { noteId, useNotes, useLog }); }}
-          onDrafted={afterDraft}
-          useLabel="Add to notes"
-          useHint="Add to notes puts the summary at the end of this note. Nothing is saved until you press it."
-          onUse={(text) => { onAdd(text); setOpen(false); }}
-          onClose={() => setOpen(false)}
-          privacy="the text of your notes for this session and the chat and dice log lines you could see, as switched on above. Nothing else."
-        >
-          <p className="text-sm text-ink-muted">What goes in</p>
-          <div className="-mt-3">
-            <div className={ROW}>
-              <RowLabel label={<span className="flex items-center gap-2"><FileText className="size-4 text-ink-muted" aria-hidden="true" />Your notes for this session</span>} hint="What you wrote in this note" />
-              <OnOff label="Your notes for this session" checked={useNotes} onChange={setUseNotes} />
-            </div>
-            <div className={ROW}>
-              <RowLabel label={<span className="flex items-center gap-2"><MessagesSquare className="size-4 text-ink-muted" aria-hidden="true" />Chat and dice log you could see</span>} hint="Only what was visible to you, no DM secrets" />
-              <OnOff label="The session's chat and dice log you could see" checked={useLog} onChange={setUseLog} />
-            </div>
-          </div>
-        </AiHelpPanel>
+      {status && status.serverEnabled && status.allowed && (
+        <Modal open={open} onClose={askClose} title="Summarize session" icon={Sparkles} size="sm">
+          <AiHelpPanel
+            inline
+            title="Summarize session"
+            status={status}
+            writeLabel="Write summary"
+            canWrite={useNotes || useLog}
+            write={async () => { setDrafted(false); await beforeWrite(); return api.summarizeSession(campaignId, { noteId, useNotes, useLog }); }}
+            onDrafted={(left, limit) => { setDrafted(true); afterDraft(left, limit); }}
+            useLabel="Add to notes"
+            useHint="Add to notes puts the summary at the end of this note. Nothing is saved until you press it."
+            onUse={(text) => { onAdd(text); close(); }}
+            onClose={askClose}
+            privacy="the text of your notes for this session and the chat and dice log lines you could see, as switched on above. Nothing else."
+          >
+            <Row lead={<RingSymbol><FileText aria-hidden="true" /></RingSymbol>} title="Your notes for this session" line="What you wrote in this note."
+              trailing={<OnOff label="Your notes for this session" checked={useNotes} onChange={setUseNotes} />} />
+            <Row lead={<RingSymbol><MessagesSquare aria-hidden="true" /></RingSymbol>} title="Chat and dice log you could see" line="Only what was visible to you, no DM secrets."
+              trailing={<OnOff label="The session's chat and dice log you could see" checked={useLog} onChange={setUseLog} />} />
+          </AiHelpPanel>
+        </Modal>
+      )}
+      {asking && (
+        <ConfirmDialog
+          isOpen
+          title="Discard the draft?"
+          message="It has not been added to your notes. If you close now, it is lost."
+          confirmLabel="Discard draft"
+          cancelLabel="Keep editing"
+          variant="quiet"
+          onConfirm={close}
+          onCancel={() => setAsking(false)}
+        />
       )}
     </div>
   );

@@ -181,6 +181,51 @@ function fillCells(ctx: CanvasRenderingContext2D, cells: readonly number[], fog:
   ctx.fill();
 }
 
+/** A box in map pixels. */
+type Near = { minX: number; minY: number; maxX: number; maxY: number };
+
+/** Adds what a player's fog hides to the current path: the hidden cells and the rounded corners that reach into clear ones. */
+function hiddenPath(ctx: CanvasRenderingContext2D, revealed: ReadonlySet<number>, exempt: ReadonlySet<number> | undefined, viewport: Viewport, near?: Near): void {
+  const origin = fogOrigin(viewportFrame(viewport));
+  const cells: FogCells = { fogCols: viewport.mapWidth, fogRows: viewport.mapHeight, cellPx: viewport.gridSize, ...origin };
+  const { fogCols: cols, fogRows: rows } = cells;
+  // With `near`, only the cells in that box and one round it, for the fillets.
+  const at = (i: number, from: number, to: number, start = 0) => start + (i + 2) * cells.cellPx > from && start + (i - 1) * cells.cellPx < to;
+  const hidden = (c: number, r: number) => c >= 0 && r >= 0 && c < cols && r < rows && !revealed.has(r * cols + c) && !exempt?.has(r * cols + c)
+    && (!near || (at(c, near.minX, near.maxX, origin.originX) && at(r, near.minY, near.maxY, origin.originY)));
+  for (let idx = 0; idx < cols * rows; idx++) {
+    if (hidden(idx % cols, Math.floor(idx / cols))) cellRect(ctx, idx, cells);
+  }
+  addFogFillets(ctx, hidden, cols, rows, cells.cellPx, exempt, origin);
+}
+
+/**
+ * Takes what a player's fog hides out of what already lies on `ctx`, in one fill. For much drawing this is used in place of
+ * clipOutFog: WebKit pays such a clip with every draw under it.
+ */
+export function punchOutFog(ctx: CanvasRenderingContext2D, revealed: ReadonlySet<number>, exempt: ReadonlySet<number> | undefined, viewport: Viewport): void {
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = '#000';
+  ctx.beginPath();
+  hiddenPath(ctx, revealed, exempt, viewport);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Clip to what a player's fog leaves clear, so that what is drawn after the
+ * fog never lies on it. No fog, no clip. `near`: the box all of it lies in, which keeps the clip small and cheap.
+ */
+export function clipOutFog(ctx: CanvasRenderingContext2D, revealed: ReadonlySet<number> | null, exempt: ReadonlySet<number> | undefined, viewport: Viewport, near?: Near): void {
+  if (!revealed) return;
+  ctx.beginPath();
+  ctx.rect(-1e6, -1e6, 2e6, 2e6);
+  hiddenPath(ctx, revealed, exempt, viewport, near);
+  // Even-odd: a hidden cell lies in two rectangles, so it is cut out.
+  ctx.clip('evenodd');
+}
+
 export function drawFog(
   ctx: CanvasRenderingContext2D,
   state: FogDrawState,

@@ -8,15 +8,15 @@
 //
 //   <FeedLine when="Round 4"><Who>Brann</Who> set off <What>Glyph of Warding</What></FeedLine>
 //
-// Who and What also make PromptCard's lead line.
+// Who and What also make PromptCard's lead line, both in ink there.
 // ============================================
 
 import type { ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 
-/** Who did it: the accent, semibold (its readable ink, so a light theme keeps the contrast). */
-export function Who({ children }: { children: ReactNode }) {
-  return <span className="font-semibold text-brand-ink">{children}</span>;
+/** Who did it: ink and bold in a card; in a log (`log`) the accent, semibold (its readable ink, so a light theme keeps the contrast). */
+export function Who({ children, log }: { children: ReactNode; log?: boolean }) {
+  return <span className={log ? 'font-semibold text-brand-ink' : 'font-bold text-ink'}>{children}</span>;
 }
 
 /** What it was: full ink, bold. */
@@ -34,7 +34,7 @@ export interface FeedLineProps {
 /** One feed line: the words between Who and What are muted. A list of them is a `<ul>`; each line brings its hairline. */
 export function FeedLine({ children, when, className }: FeedLineProps) {
   return (
-    <li className={cn('list-none border-t border-ink/12 py-2.5 text-sm leading-5 text-ink-muted first:border-t-0', className)}>
+    <li className={cn('list-none border-t border-hairline py-2.5 text-sm leading-5 text-ink-muted first:border-t-0', className)}>
       <span className="block">{children}</span>
       {when && <span className="mt-1.5 block text-xs leading-4">{when}</span>}
     </li>

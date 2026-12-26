@@ -20,11 +20,13 @@ export interface QuantitySelectProps {
   /** "Quantity of Arrows": what a screen reader hears. */
   'aria-label'?: string;
   disabled?: boolean;
+  /** The menu opens, before a number is picked or typed. */
+  onOpen?: () => void;
 }
 
 const MORE = 'more';
 
-export default function QuantitySelect({ value, onChange, max = 10, 'aria-label': label = 'Quantity', disabled }: QuantitySelectProps) {
+export default function QuantitySelect({ value, onChange, max = 10, 'aria-label': label = 'Quantity', disabled, onOpen }: QuantitySelectProps) {
   const [typing, setTyping] = useState(false);
   const boxRef = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -38,13 +40,15 @@ export default function QuantitySelect({ value, onChange, max = 10, 'aria-label'
       </span>
     );
   }
-  const numbers = Array.from({ length: Math.max(max, value) }, (_, i) => i + 1).filter((n) => n <= max || n === value);
+  // A row can stand at none (spent ammunition): 0 is listed only while it is the value.
+  const numbers = [...(value < 1 ? [value] : []), ...Array.from({ length: Math.max(max, value) }, (_, i) => i + 1).filter((n) => n <= max || n === value)];
   return (
     <Select
       value={String(value)}
       onChange={(e) => (e.target.value === MORE ? setTyping(true) : onChange(Number(e.target.value)))}
       aria-label={label}
       disabled={disabled}
+      onOpen={onOpen}
       className="min-h-11! w-auto min-w-16 gap-x-1! pl-2! text-right! whitespace-nowrap text-base [font-variant-numeric:lining-nums_tabular-nums]"
     >
       {numbers.map((n) => <option key={n} value={n}>{n}</option>)}

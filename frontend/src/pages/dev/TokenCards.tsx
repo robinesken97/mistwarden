@@ -16,6 +16,8 @@ import { RailCard } from '@/components/campaign/map/cardParts';
 import ActiveEffectsCard from '@/components/campaign/map/ActiveEffectsCard';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import SensesSample from './SensesSample';
+import NpcEditorSample from './NpcEditorSample';
+import CreatureActionsSample from './CreatureActionsSample';
 
 const token = (id: string, name: string, type: TokenType, disposition: TokenDisposition, conditions: string[] = [], extra: Partial<Token> = {}): Token => ({
   id, name, imageUrl: '', position: { x: 3, y: 4 }, size: { width: 1, height: 1 }, layer: TokenLayer.TOKEN, visible: true,
@@ -25,7 +27,7 @@ const token = (id: string, name: string, type: TokenType, disposition: TokenDisp
 const TOKENS: Token[] = [
   token('aria', 'Aria', TokenType.PLAYER, TokenDisposition.FRIENDLY),
   token('borin', 'Borin', TokenType.PLAYER, TokenDisposition.FRIENDLY),
-  token('ogre', 'Ogre', TokenType.NPC, TokenDisposition.HOSTILE, ['Poisoned', 'Prone', 'Frightened', 'Blinded', 'Stunned'], { hiddenConditions: ['Blinded'] }),
+  token('ogre', 'Ogre', TokenType.NPC, TokenDisposition.HOSTILE, ['Poisoned', 'Prone', 'Frightened', 'Blinded', 'Stunned'], { hiddenConditions: ['Blinded'], hp: { current: 28, max: 59, temp: 0 } }),
   token('goblin', 'Goblin', TokenType.NPC, TokenDisposition.HOSTILE, ['Frightened']),
   token('orc', 'Orc', TokenType.NPC, TokenDisposition.HOSTILE, ['Unconscious']),
   token('rogue', 'Rogue', TokenType.NPC, TokenDisposition.HOSTILE, ['Invisible'], { visible: false }),
@@ -62,9 +64,17 @@ const noop = () => {};
 const asPlayer = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('player');
 
 /** /dev/tokens?senses (the token card), ?senses=editor or ?senses=npc (the DM's token editor): the sense page's sample (p09). */
-const senses = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('senses') : null;
+const query = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+const senses = query.get('senses');
+/** ?senses=npc&sketch[=state]: the token editor sketch's data and states (NpcEditorSample.tsx). */
+const sketch = senses === 'npc' ? query.get('sketch') : null;
+
+/** ?creature[=menu|height|player|dialog|done]: what the DM does to a creature (CreatureActionsSample.tsx). */
+const creature = query.get('creature');
 
 export default function TokenCardsPage() {
+  if (creature !== null) return <CreatureActionsSample state={creature} query={query} />;
+  if (sketch !== null) return <NpcEditorSample state={sketch} press={query.get('press')} />;
   return senses !== null ? <SensesSample variant={senses === 'editor' || senses === 'npc' || senses === 'place' ? senses : 'card'} /> : <TokenCards />;
 }
 
@@ -81,7 +91,7 @@ function TokenCards() {
       <main className="min-h-page bg-canvas p-4 text-ink">
         <h1 className="mb-4 text-xl font-semibold">Token cards (dev): detail card, player</h1>
         <div className="relative h-[48rem] max-w-[36rem] rounded-xl bg-[#14161b]">
-          <TokenDetailsCard token={playerOgre} square={{ x: 3, y: 4 }} hp={null} mayMove={false} onClose={noop} onEndEffect={noop} />
+          <TokenDetailsCard token={playerOgre} hp={null} mayMove={false} onClose={noop} onEndEffect={noop} />
         </div>
       </main>
     );
@@ -100,8 +110,8 @@ function TokenCards() {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">Detail card, GM</h2>
           <div className="relative h-[56rem] rounded-xl bg-[#14161b]">
-            <TokenDetailsCard token={TOKENS[2]} square={{ x: 3, y: 4 }} hp={{ current: 28, max: 59, temp: 0 }} mayMove gmView
-              onClose={noop} onEndEffect={noop} onAcceptEffect={noop} onHideEffect={noop} onStatBlock={noop} statBlockIconOnly={window.innerWidth < 820} />
+            <TokenDetailsCard token={TOKENS[2]} hp={{ current: 28, max: 59, temp: 0 }} mayMove gmView
+              onClose={noop} onEndEffect={noop} onAcceptEffect={noop} onHideEffect={noop} />
           </div>
         </section>
       </div>

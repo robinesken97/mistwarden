@@ -104,8 +104,12 @@ describe('Sculpt Spells and Overchannel', () => {
   it('Overchannel needs the feature and a damaging wizard spell of 1st to 5th level', () => {
     expect(overchannelProblem(wizard('Overchannel'), { level: 3, damage: true, classes: ['Sorcerer', 'Wizard'] })).toBeNull();
     expect(overchannelProblem(wizard('Overchannel'), { level: 6, damage: true })).toMatch(/1st to 5th/);
-    expect(overchannelProblem(wizard('Overchannel'), { level: 3, damage: true, classes: ['Cleric'] })).toMatch(/wizard spell/);
+    expect(overchannelProblem(wizard('Overchannel'), { level: 3, damage: true, classes: ['Cleric'] })).toMatch(/Wizard spell/);
     expect(overchannelProblem(wizard('Overchannel'), { level: 3 })).toMatch(/damage/);
+    // A spell a feature adds to the wizard's list is a wizard spell; one of another name is not.
+    const lore = { classes: [{ name: 'Wizard', level: 14 }], featuresAndTraits: [{ name: 'Overchannel' }, { name: 'Test Lore', listSpells: ['Flame Strike'], origin: { kind: 'class', owner: 'Wizard' } }] };
+    expect(overchannelProblem(lore, { name: 'Flame Strike', level: 5, damage: true, classes: ['Cleric'] })).toBeNull();
+    expect(overchannelProblem(lore, { name: 'Sacred Flame', level: 1, damage: true, classes: ['Cleric'] })).toMatch(/Wizard spell/);
   });
 
   it('maximizes each die of an expression', () => {
@@ -149,6 +153,17 @@ describe('rituals', () => {
     expect(ritualCastable(multi, { ...spell, class: 'Wizard' })).toBe(true);
     expect(ritualCastable({ classes: [{ name: 'Fighter', level: 4 }] }, spell)).toBe(false);
     expect(ritualCastable({ classes: [{ name: 'Fighter', level: 4 }], featuresAndTraits: [{ name: 'Ritual Casting', description: '' }] }, spell)).toBe(true);
+  });
+
+  it('a replaced Ritual Casting does not come back by the entry another class gave', () => {
+    const cleric = { name: 'Ritual Casting', description: '', origin: { kind: 'class', owner: 'Cleric', level: 1 } };
+    const book = { name: 'Test Book', description: '', origin: { kind: 'class', owner: 'Wizard', level: 1 }, replaces: 'Ritual Casting' };
+    const sheet = { classes: [{ name: 'Wizard', level: 1 }, { name: 'Cleric', level: 3 }], featuresAndTraits: [book, cleric] };
+    expect(ritualCastable(sheet, { ...spell, class: 'Wizard' })).toBe(false);
+    expect(ritualCastable(sheet, { ...spell, class: 'Cleric', prepared: true })).toBe(true);
+    // Its own entry, one typed by hand and a feat named for rituals still give it.
+    expect(ritualCastable({ ...sheet, featuresAndTraits: [book, { name: 'Ritual Casting', description: '' }] }, { ...spell, class: 'Wizard' })).toBe(true);
+    expect(ritualCastable({ ...sheet, featuresAndTraits: [book, cleric, { name: 'Test Ritual Feat', description: '' }] }, { ...spell, class: 'Wizard' })).toBe(true);
   });
 
   it('a feature that gives rituals adds to the class rule: a feat named for rituals, Book of Ancient Secrets; a cleric\'s own Ritual Casting does not', () => {

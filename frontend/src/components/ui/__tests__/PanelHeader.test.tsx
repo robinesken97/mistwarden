@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-04.
 import { it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { PanelHeader, SectionHeader } from '../PanelHeader';
+import { PanelHeader } from '../PanelHeader';
 
 const classesOf = (el: Element) => el.className.split(/\s+/);
 
@@ -31,7 +31,7 @@ it('shows a count of 0 and leaves it out when there is none', () => {
 
 it('is the side column’s 52-px row', () => {
   const { container } = render(<PanelHeader title="Dice" />);
-  expect(classesOf(container.firstElementChild!)).toContain('h-13');
+  expect(classesOf(container.firstElementChild!)).toContain('min-h-13');
 });
 
 it('is the tall header with an icon: the icon hidden from screen readers, the title the heading, the line under it', () => {
@@ -47,24 +47,10 @@ it('uses only the panel spacing scale for its gaps and insets', () => {
   expect(classesOf(container.firstElementChild!)).toEqual(expect.arrayContaining(['gap-u8', 'px-u16']));
 });
 
-it('labels a group inside a panel with a smaller heading, its count in a pill and its actions', () => {
-  render(<SectionHeader title="Act One" count={3} actions={<button type="button">Add</button>} />);
-  expect(screen.getByRole('heading', { level: 3, name: 'Act One' })).toBeInTheDocument();
-  expect(classesOf(screen.getByText('3'))).toContain('rounded-full');
-  expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument();
-});
-
-it('can be the summary that opens and closes a group, a finger’s height on touch', () => {
-  const { container } = render(<details open><SectionHeader as="summary" title="Act One" /></details>);
-  const summary = container.querySelector('summary')!;
-  expect(summary).toContainElement(screen.getByRole('heading', { name: 'Act One' }));
-  expect(classesOf(summary)).toEqual(expect.arrayContaining(['touch-target', 'cursor-pointer']));
-});
-
 it('closes the tall header with a line under it, unless a tab strip under it carries the line', () => {
   const Icon = (props: React.SVGProps<SVGSVGElement>) => <svg {...props} />;
   const { container, rerender } = render(<PanelHeader title="Dice" icon={Icon as never} subtitle="Roll log" />);
-  expect(classesOf(container.firstElementChild!)).toEqual(expect.arrayContaining(['border-b', 'border-ink/10']));
+  expect(classesOf(container.firstElementChild!)).toEqual(expect.arrayContaining(['border-b', 'border-hairline']));
   rerender(<PanelHeader title="Scenes" icon={Icon as never} subtitle="Maps" rule={false} />);
   expect(classesOf(container.firstElementChild!)).not.toContain('border-b');
 });

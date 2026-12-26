@@ -17,14 +17,17 @@
 // A fall (Damage with Fall on): the amount is the feet fallen; Apply rolls
 // 1d6 per 10 feet at the table (at most 20d6, utils/movementCost.ts
 // fallingDamage), deals the total as bludgeoning damage through the same
-// path, and puts Prone on the creature (handDamage.ts FALL_PRONE_EFFECT).
+// path, and puts Prone on the creature (dealFall.ts).
 //
 // Used on the token card (HpDamageSlot), in the token editor (NpcQuickEditor)
 // and under a combatant's hit points in the initiative list.
 // ============================================
 
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { EyeOff } from 'lucide-react';
+import { EyeOff, Heart } from 'lucide-react';
+import DiceTerm from '@/components/ui/DiceTerm';
+import RuleText from '@/components/ui/RuleText';
+import { InlineGlyph } from '@/components/campaign/OptionIcon';
 import socket from '@/services/socket';
 import api from '@/services/api';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -38,7 +41,9 @@ import { itemSymbol } from '@/utils/libraryRowContent';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import type { CharacterHpUpdatedBroadcast, Token } from '@/types';
+import type { CharacterHpUpdatedBroadcast, Token, TokenHpChange } from '@/types';
+import type { MenuItem } from '@/components/ui/menu';
+import HitPointRow from '@/components/campaign/HitPointRow';
 import type { TokenDamagedEvent } from '@/types/effects';
 import { Block, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
@@ -53,10 +58,9 @@ import { Row } from '@/components/ui/Row';
 import { ActionDisc } from './stateTone';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
-import { rollForTotal, tokenRollFields } from '@/hooks/useTableRoll';
-import type { DiceRollEvent } from '@/types';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
-import { characterDamageRequest, fallRoll, FALL_PRONE_EFFECT, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
+import { dealFall } from './dealFall';
+import { characterDamageRequest, fallRoll, turnAttacker, hitResult, previewLines, hitTraits, lastDamageType, rememberDamageType, tokenDamageRequest, TRAITS, type HandWeapon, type HitLines, type HitResult, type HpMode, type Piece, type Trait } from './handDamage';
 
 /** The most one change may be: a token's hit points and a character's temporary ones stop at 99999. */
 const AMOUNT_MAX = 99_999;
@@ -64,7 +68,7 @@ const MODES = [['damage', 'Damage'], ['heal', 'Heal'], ['temp', 'Temp HP']] as c
 const TRAIT_NAME: Record<Trait, string> = { magical: 'Magical', silvered: 'Silvered', adamantine: 'Adamantine' };
 const NO_TRAITS: Record<Trait, boolean> = { magical: false, silvered: false, adamantine: false };
 /** A damage type's symbol inside running text, on the cap band of the line (as the log's, mock `.itx`). */
-const INLINE_ICON = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
+const INLINE_ICON = 'ink-gap mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
 /** The hit points the GM changes here: a creature's on its token, a character's from the roster (a form's beside its own). Null: none to change. */
 export function useTokenHp(token: Token): CharacterHpInfo | null {
@@ -83,7 +87,7 @@ function Pieces({ pieces }: { pieces: Piece[] }) {
         ? <Fragment key={i}>{p}</Fragment>
         : 'what' in p
           ? <What key={i}>{p.what}</What>
-          : <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={p.type} size={14} className={INLINE_ICON} />{p.type}</span>)}
+          : <span key={i} className="whitespace-nowrap"><DamageTypeIcon type={p.type} size={14} className={INLINE_ICON} />{damageTypeName(p.type)}</span>)}
     </>
   );
 }
@@ -198,33 +202,6 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
   const attacker = mode === 'damage' && !falling ? turnAttacker(combat, token) : null;
   const fallDice = falling ? fallRoll(name, typed) : null;
 
-  /** A fall: roll its dice at the table, deal the total as bludgeoning damage, then put Prone on the creature. */
-  const applyFall = async () => {
-    if (!fallDice || 'error' in fallDice) throw new Error(fallDice?.error ?? 'Type how far the creature fell');
-    // The roll goes to the table as any roll; a refusal is said in the form's own line.
-    let rollRefused: string | null = null;
-    const tableRoll = async (roll: DiceRollEvent, onMade?: (id: string) => void) => {
-      const answer = await socket.rollDice(roll);
-      if (answer.ok) onMade?.(answer.id);
-      else rollRefused = answer.error;
-      return answer.ok;
-    };
-    const total = await rollForTotal(socket, tableRoll, { ...fallDice, kind: 'damage', ...tokenRollFields(token.id, mapId) });
-    if (total === null) throw new Error(`The fall was not rolled${rollRefused ? `: ${rollRefused}` : ''}. Deal the damage by hand`);
-    if (total > 0) {
-      if (creature) {
-        if (!mapId) throw new Error('The token\'s map is not loaded');
-        const ack = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, total, 'bludgeoning', null, NO_TRAITS));
-        if (!ack.ok) throw new Error(ack.error);
-      } else {
-        socket.emitCharacterHpUpdate(characterDamageRequest(token.characterId!, total, 'bludgeoning', null, NO_TRAITS));
-        onResult?.([' falls and takes ', { what: String(total) }, ' bludgeoning damage']);
-      }
-    }
-    const prone = await socket.emitEffectApply({ targets: [token.characterId ? { characterId: token.characterId } : { tokenId: token.id }], effect: FALL_PRONE_EFFECT });
-    if (!prone.ok) throw new Error(`The damage is dealt, but Prone was not set: ${prone.error}`);
-  };
-
   const pickType = (next: DamageType) => { setType(next); rememberDamageType(next); };
 
   const apply = async () => {
@@ -233,7 +210,8 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
     setRefused(null);
     try {
       if (falling) {
-        await applyFall();
+        const fell = await dealFall(socket, token, mapId, typed);
+        if (!creature && fell > 0) onResult?.([' falls and takes ', { what: String(fell) }, ' bludgeoning damage']);
       } else if (mode === 'damage' && creature) {
         if (!mapId) throw new Error('The token\'s map is not loaded');
         const ack = await socket.emitTokenDamage(tokenDamageRequest(mapId, token.id, typed, type, weapon, byHand, attacker));
@@ -302,16 +280,18 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             className="input-field input-field-number h-11 w-full rounded-xl border-transparent px-4! text-base tabular-nums"
           />
           {falling
-            ? <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{fallDice && 'expression' in fallDice ? `${fallDice.expression} bludgeoning` : 'Under 10 ft: no damage'}</span>
+            ? <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{fallDice && 'expression' in fallDice
+              ? <DiceTerm size={18} groups={[{ expression: fallDice.expression, type: 'bludgeoning' }]} />
+              : <RuleText text={'Under 10\u00a0ft: no damage.'} />}</span>
             : mode === 'damage'
             ? <DamageTypeSelect aria-label="Damage type" value={type} onChange={pickType} className="text-base" />
             // What the amount does, beside it, so the box does not stand alone in an empty row.
-            : hp && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{mode === 'heal' ? `HP after: ${Math.min(hpInPlay(hp).max, hpInPlay(hp).current + typed)} / ${hpInPlay(hp).max}` : hp.temp > 0 ? `Replaces the ${hp.temp} it has` : 'Temporary HP do not add up'}</span>}
+            : hp && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{mode === 'heal' ? <InlineGlyph icon={Heart}>{`HP after: ${Math.min(hpInPlay(hp).max, hpInPlay(hp).current + typed)} / ${hpInPlay(hp).max}`}</InlineGlyph> : hp.temp > 0 ? `Replaces the ${hp.temp} it has.` : 'Temporary HP do not add up.'}</span>}
         </div>
         {mode === 'damage' && !falling && <Hint>Starts with the last type you used.</Hint>}
         {mode === 'damage' && (
           <BlockRows>
-            <Row lead={<ActionDisc name="fall" />} title="Fall" line="1d6 per 10 ft, at most 20d6. Lands prone"
+            <Row lead={<ActionDisc name="fall" />} title="Fall" line={<RuleText text={'1d6 per 10\u00a0ft, at most\u00a020d6. Lands Prone.'} />}
               trailing={<OnOff label="Fall" checked={fall} onChange={setFall} />} />
           </BlockRows>
         )}
@@ -326,8 +306,8 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             aria-label={weapon ? `Weapon: ${weapon.name}. Choose another` : 'Choose a weapon'}
             placeholder="None"
             name={weapon?.name}
-            symbol={weapon && <SymbolDisc {...(weapon.symbol ?? itemSymbol('weapon', null))} className="size-10" />}
-            parts={weapon?.type ? [<span key="type" className="whitespace-nowrap"><DamageTypeIcon type={weapon.type} size={14} className={INLINE_ICON} />{weapon.type}</span>] : []}
+            symbol={weapon && <SymbolDisc {...(weapon.symbol ?? itemSymbol('weapon'))} className="size-10" />}
+            parts={weapon?.type ? [<span key="type" className="whitespace-nowrap"><DamageTypeIcon type={weapon.type} size={14} className={INLINE_ICON} />{damageTypeName(weapon.type)}</span>] : []}
             onClick={() => setPicking(true)}
           />
           <Hint>The weapon sets the type and the switches below. None sets them by hand.</Hint>
@@ -374,7 +354,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
           onClose={() => setPicking(false)}
           onPick={(item) => {
             const hit = itemHit(item);
-            setWeapon({ id: item.id, name: item.name, type: hit.type, traits: hit.traits, symbol: itemSymbol('weapon', null, item) });
+            setWeapon({ id: item.id, name: item.name, type: hit.type, traits: hit.traits, symbol: itemSymbol('weapon', item) });
             // The weapon's type, where it names one; the user may still change it.
             if (hit.type) pickType(hit.type);
             setPicking(false);
@@ -387,35 +367,76 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
 }
 
 /**
- * The hit points block of a token for the GM: three soft buttons, Damage,
- * Heal and Temp HP, each opening the form on its choice; Cancel or Apply
- * closes it again. Under it the last result line.
+ * A token's hit points for the GM, on its card and in an opened initiative row: the one hit point row,
+ * number | Damage | Heal | "...". Damage opens the form that asks for the type and weapon, so defenses act;
+ * Heal, temporary hit points and a set value apply at once. Under it the last result line.
  */
-export function HitPointsControl({ token, mapId, startMode = null, docked = false }: {
+export function HitPointsControl({ token, mapId: givenMapId, startMode = null, docked = false, more = [] }: {
   token: Token;
   mapId?: string | null;
   /** Open on this choice (the initiative list opens it from the HP). */
   startMode?: HpMode | null;
   /** In the compact layout's dock, which does not bound the card: the open form scrolls within half the map's height (the dock is a size container). */
   docked?: boolean;
+  /** Further rows of the "..." menu (the initiative row's). */
+  more?: MenuItem[];
 }) {
-  const [mode, setMode] = useState<HpMode | null>(startMode);
+  const campaign = useOptionalCampaign()?.campaign ?? null;
+  const storeMapId = useGameStore((s) => s.tokensMapId);
+  const mapId = givenMapId ?? storeMapId;
+  const hp = useTokenHp(token);
+  const [form, setForm] = useState<{ amount?: number } | null>(startMode ? {} : null);
+  const [mode, setMode] = useState<HpMode>(startMode ?? 'damage');
   const [result, setResult] = useHitResult(token);
+  const [refused, setRefused] = useState<string | null>(null);
   const name = tokenDisplayName(token);
+  const open = (next: HpMode, amount: number | null) => { setMode(next); setForm({ amount: amount || undefined }); };
+
+  /** Healing, temporary hit points and a set value apply at once: a character's through the socket, a creature's on its token. */
+  const change = async (what: TokenHpChange) => {
+    setRefused(null);
+    if (token.characterId) {
+      if ('temp' in what) socket.emitCharacterTemporaryHp({ characterId: token.characterId, temporary: what.temp });
+      else socket.emitCharacterHpUpdate({ characterId: token.characterId, ...what });
+    } else {
+      try {
+        if (!campaign || !mapId) throw new Error('The token\'s map is not loaded');
+        const saved = await api.updateToken(campaign.id, mapId, token.id, { hpChange: what });
+        if (saved.token) useGameStore.getState().replaceToken(saved.token, mapId);
+      } catch (err) {
+        setRefused(apiErrorMessage(err) || 'The change was not saved.');
+        return;
+      }
+    }
+    if ('delta' in what && hp) setResult([' heals ', { what: String(Math.min(what.delta, hpInPlay(hp).max - hpInPlay(hp).current)) }]);
+    if ('temp' in what) setResult([' gains ', { what: String(what.temp) }, ' temporary hit points']);
+  };
+
   return (
-    <BlockStack>
-      {mode ? (
+    <div className="flex flex-col gap-3" data-combatant-hp="">
+      {form ? (
         <div className={docked ? '-mx-1 max-h-[55cqh] overflow-y-auto overscroll-contain px-1' : undefined}>
-          <HitPointsForm token={token} mapId={mapId} mode={mode} onMode={setMode} onClose={() => setMode(null)} onResult={setResult} />
+          <HitPointsForm token={token} mapId={mapId} mode={mode} onMode={setMode} onClose={() => setForm(null)} onResult={setResult} start={form} />
         </div>
       ) : (
-        <div className="grid grid-cols-3 gap-3">
-          {MODES.map(([value, label]) => (
-            <Button key={value} variant="soft" className="px-2" onClick={() => setMode(value)} aria-label={`${label} for ${name}`}>{label}</Button>
-          ))}
-        </div>
+        <HitPointRow
+          label={`Hit points of ${name}`}
+          onDamage={(amount) => open('damage', amount)}
+          onHeal={(amount) => void change({ delta: amount })}
+          items={(value, clear) => {
+            const half = Math.floor((value ?? 0) / 2);
+            return [
+              { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => open('damage', half) },
+              // Temporary hit points do not add up: where it has some, the form says so before they are replaced.
+              { kind: 'command', id: 'temp', label: 'Temporary hit points', disabled: value === null, run: () => { if (hp && hpInPlay(hp).temp > 0) open('temp', value); else { void change({ temp: value ?? 0 }); clear(); } } },
+              { kind: 'command', id: 'set', label: 'Set hit points', disabled: value === null || !hp, run: () => { if (hp) void change({ current: Math.min(value ?? 0, hpInPlay(hp).max) }); clear(); } },
+              ...(more.length ? [{ kind: 'separator' as const, id: 'hp-sep' }, ...more] : []),
+            ];
+          }}
+        />
       )}
+      {refused && <Hint className="text-danger-ink">{refused}</Hint>}
       {result && <HitResultLine name={name} result={result} />}
-    </BlockStack>
+    </div>
   );
 }

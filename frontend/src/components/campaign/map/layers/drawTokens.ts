@@ -7,22 +7,24 @@
 // predicate; animation progress uses the caller-provided `now`.
 // ============================================
 
-import { TOKEN_HUES, dispositionCue, hueColour, tokenKind } from '@/utils/tokenColours';
+import { TOKEN_RING_HUES, dispositionCue, hueColour, tokenKind } from '@/utils/tokenColours';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType, TokenDisposition } from '@/types';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { viewportFrame, type TokenAnimation, type Viewport } from './types';
-import { tokenCentre } from '@/utils/tokenCentre';
+import { tokenCentre, type GridFrame } from '@/utils/tokenCentre';
 import type { EffectView } from '@/types/effects';
 import { effectOnToken, stateBadges, tokenStates, type StateBadge } from '@/utils/tokenStates';
-import { badgeLayout, badgeReach, drawStateBadge, drawTokenMarks, markReach, STATE_TONES, type TokenMark } from '../stateBadges';
+import { badgeLayout, badgeReach, drawStateBadge, drawTokenMarks, markReach, stateTone, type TokenMark } from '../stateBadges';
 import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest';
 import { facing } from '@/utils/tokenRotation';
 import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
-import { tokenIcon } from '../tokenSymbols';
-import { themeRgb } from '../themeRgb';
-import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
+import { fillSymbolDisc, SYMBOL_INK, tokenIcon, tokenLetter } from '../tokenSymbols';
+import { mapRgb } from '../themeRgb';
+import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
+import { drawTargetBadge, drawTargetShade, TARGET_DIM_ALPHA, type TargetLook } from './drawTargets';
+import { AIM_RING_REACH, drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, PLATE_INK, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
 
 /** How much of its opacity a token at zero hit points keeps. */
@@ -98,8 +100,12 @@ export interface TokenDrawState {
   selectedTokenId: string | null;
   /** Every selected token (the Select tool, Shift-click), each ringed as the selected one is. */
   selectedTokenIds?: ReadonlySet<string> | null;
+  /** Tokens the aimed template rings (drawAoEOverlay): their bar and name plate stand clear of that ring. */
+  aimed?: ReadonlySet<string> | null;
   /** Tokens this page carries along with the held one, drawn faded where they would land (`heldAt`). */
   heldFaded?: ReadonlySet<string> | null;
+  /** Targets are being chosen: who can be taken, is marked or out of reach. The selection is not ringed meanwhile. */
+  targets?: TargetLook | null;
   // Mistwarden, 2026-11-27: the look of a token with no picture, and the name plates.
   /** The symbols' sprites made so far (map/tokenSymbols.ts). */
   symbolSprites: ReadonlyMap<TokenIcon, HTMLCanvasElement>;
@@ -187,11 +193,13 @@ export function linkPath(S: { x: number; y: number }, T: { x: number; y: number 
 // All ring widths are screen pixels measured outward from `base`: the token's
 // outer ink, or what the selection ring takes. State badges hang over the rings (drawn last), they do not push them out.
 /** Ring thickness in screen px (Robin 19.12., thicker): dark `turnGap` between the token (or the ring inside) and the gold, `turn` gold, then `TURN_RING_EDGE`; the selection ring's `selectGap` and `select`. */
-const RING = { turnGap: 3, turn: 5, selectGap: 2, select: 4 } as const;
+const RING = { turnGap: 3, turn: 5, selectGap: 2, select: 4, targetGap: 3, target: 3 } as const;
 /** Dark edge outside the gold. */
 const TURN_RING_EDGE = 1;
 /** Dark edge outside the lilac selection ring, where nothing else lies outside it. */
 const SELECTION_RING_EDGE = 1;
+/** What a target's ring takes, its dark edge aside. */
+const TARGET_REACH = RING.targetGap + RING.target;
 const TURN_REACH = RING.turnGap + RING.turn + TURN_RING_EDGE;
 
 // ── Pointed-at highlight ────────────────────────────────────────────────────
@@ -201,11 +209,11 @@ const TURN_REACH = RING.turnGap + RING.turn + TURN_RING_EDGE;
 const PEEK_WASH = 'rgba(255, 255, 255, 0.18)';
 
 /** The map's dark colour, behind every ring so it reads on a light map image. */
-const ringDark = (): string => themeRgb('bg-base', '3 3 2');
+const ringDark = (): string => mapRgb('bg-base', '9 9 8');
 /** Screen px between the outermost ring's dark edge and the name plate under it. */
 const PLATE_BELOW_RING = 2;
 /** The turn ring's gold: the acting token's name plate is filled with it too. */
-export const turnGold = (): string => themeRgb('warning-ink', '232 156 24');
+export const turnGold = (): string => mapRgb('warning-ink', '232 156 24');
 
 /**
  * A ring round a token's outline: a dark `band` and over it a `core` in `colour`, both given as screen px
@@ -293,8 +301,8 @@ function drawDownMarker(ctx: CanvasRenderingContext2D, zoom: number, geom: Token
 }
 
 /** Map units the disposition ring adds round a token's outline (drawn further down): pog 3, top-down 1.5, full-art none (a stripe inside). */
-function dispositionRingWidth(token: Token, hasSprite: boolean, displayMode: string, zoom: number): number {
-  if (hasSprite || effectiveTypeOf(token) !== TokenType.NPC || !token.disposition || displayMode === 'full-art') return 0;
+function dispositionRingWidth(token: Token, pictureless: boolean, displayMode: string, zoom: number): number {
+  if (pictureless || effectiveTypeOf(token) !== TokenType.NPC || !token.disposition || displayMode === 'full-art') return 0;
   return displayMode === 'pog' ? Math.max(3, 3 / zoom) : Math.max(1.5, 1.5 / zoom);
 }
 
@@ -309,11 +317,11 @@ function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, z
   const { selectGap: SELECT_RING_GAP_PX, select: SELECT_RING_WIDTH_PX } = RING;
   ctx.save();
   ctx.setLineDash([]);
-  ctx.strokeStyle = themeRgb('bg-base', '3 3 2');
+  ctx.strokeStyle = mapRgb('bg-base', '9 9 8');
   ctx.lineWidth = SELECT_RING_GAP_PX / zoom;
   traceTokenOutline(ctx, displayMode, outer + SELECT_RING_GAP_PX / 2 / zoom, zoom, geom);
   ctx.stroke();
-  ctx.strokeStyle = themeRgb('brand', '186 175 230');
+  ctx.strokeStyle = mapRgb('brand', '186 175 230');
   ctx.lineWidth = SELECT_RING_WIDTH_PX / zoom;
   traceTokenOutline(ctx, displayMode, outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX / 2) / zoom, zoom, geom);
   ctx.stroke();
@@ -322,7 +330,7 @@ function drawSelectionRing(ctx: CanvasRenderingContext2D, displayMode: string, z
     ctx.stroke();
   }
   if (edge) {
-    ctx.strokeStyle = themeRgb('bg-base', '3 3 2');
+    ctx.strokeStyle = mapRgb('bg-base', '9 9 8');
     ctx.lineWidth = SELECTION_RING_EDGE / zoom;
     traceTokenOutline(ctx, displayMode, outer + (SELECT_RING_GAP_PX + SELECT_RING_WIDTH_PX + SELECTION_RING_EDGE / 2) / zoom, zoom, geom);
     ctx.stroke();
@@ -383,13 +391,13 @@ export function placeholderColor(token: Token): string {
   // lands on the neutral stone below by itself; the GM, who holds the real
   // fields, keeps seeing its own colour.
   const effectiveTypeForColor = token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
-  return hueColour(TOKEN_HUES[tokenKind(effectiveTypeForColor, token.disposition)]);
+  return hueColour(TOKEN_RING_HUES[tokenKind(effectiveTypeForColor, token.disposition)]);
 }
 
 /**
  * A token with no picture (Mistwarden, 2026-11-27): its symbol's sprite,
- * ringed in the colour its kind or disposition gives; until the sprite is
- * made, or for a token whose identity is masked, its letter on that colour.
+ * or without one (no symbol, not made yet, identity masked) its letter on the
+ * same dark disc; ringed in the colour its kind or disposition gives.
  */
 function drawPictureless(
   ctx: CanvasRenderingContext2D,
@@ -401,31 +409,28 @@ function drawPictureless(
 ): void {
   if (sprite) {
     ctx.drawImage(sprite, centerX - radius, centerY - radius, radius * 2, radius * 2);
-    const ring = radius * 0.09;
-    ctx.lineWidth = ring;
-    ctx.strokeStyle = placeholderColor(token);
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius - ring / 2, 0, Math.PI * 2);
-    ctx.stroke();
-    // A dark edge outside the ring, so a red ring holds on a red map.
-    ctx.lineWidth = radius * 0.025;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius - ctx.lineWidth / 2, 0, Math.PI * 2);
-    ctx.stroke();
-    return;
+  } else {
+    fillSymbolDisc(ctx, centerX, centerY, radius);
+    // The sketch (app-rahmen): a 16 px letter and a 3 px ring on a 36 px disc.
+    const fontSize = Math.max(12, radius * (16 / 18));
+    ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = SYMBOL_INK;
+    ctx.fillText(tokenLetter(token.name), centerX, centerY + fontSize * 0.04);
   }
+  const ring = radius / 6;
+  ctx.lineWidth = ring;
+  ctx.strokeStyle = placeholderColor(token);
   ctx.beginPath();
-  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-  ctx.fillStyle = placeholderColor(token);
-  ctx.fill();
-  const initial = (token.name || '?').charAt(0).toUpperCase();
-  const fontSize = Math.max(12, radius * 1.0);
-  ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(initial, centerX, centerY + fontSize * 0.04);
+  ctx.arc(centerX, centerY, radius - ring / 2, 0, Math.PI * 2);
+  ctx.stroke();
+  // A dark edge outside the ring, so a red ring holds on a red map. Outside, as the sketch draws it: inside, it takes the ring's outer half pixel.
+  ctx.lineWidth = radius * 0.025;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius + ctx.lineWidth / 2, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 /**
@@ -465,6 +470,15 @@ function drawLinks(ctx: CanvasRenderingContext2D, selectedId: string | null, pla
 
 const effectiveTypeOf = (token: Token) => token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
 
+/** Where a gliding token is drawn at `now` (the clock its animation started by). */
+export function glideCentre(animation: TokenAnimation, size: Token['size'], now: number, frame: GridFrame): { x: number; y: number } {
+  const progress = Math.min((now - animation.startTime) / animation.duration, 1);
+  const eased = 1 - Math.pow(1 - progress, 3);
+  const from = tokenCentre({ position: { x: animation.fromX, y: animation.fromY }, size }, frame);
+  const to = tokenCentre({ position: { x: animation.toX, y: animation.toY }, size }, frame);
+  return { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
+}
+
 /**
  * A Tiny token's compact display (mock card 9): its hit points as a thin ring
  * round the disc, the fill clockwise from the top and temporary hit points in
@@ -495,7 +509,7 @@ function drawCompact(
     }
   }
   if (badges.length > 0) {
-    const tone = STATE_TONES[badges[0].kind];
+    const tone = stateTone(badges[0].ring);
     const total = badges.reduce((n, b) => n + b.count, 0);
     const dot = 7 * scale;
     const at = r - 2 * scale;
@@ -552,11 +566,16 @@ export function drawTokens(
    * whose identity this viewer is sent masked: an obscured token they do not
    * control, which is drawn with a question mark.
    */
-  const spriteFor = (token: Token, hasPicture: boolean): HTMLCanvasElement | undefined =>
-    hasPicture || (token.obscured === true && !isGM && !state.isOwnToken(token))
-      ? undefined
-      : state.symbolSprites.get(tokenIcon(token, state.classIcons));
-  const isSelected = (id: string) => state.selectedTokenId === id || state.selectedTokenIds?.has(id) === true;
+  const spriteFor = (token: Token, hasPicture: boolean): HTMLCanvasElement | undefined => {
+    if (hasPicture || (token.obscured === true && !isGM && !state.isOwnToken(token))) return undefined;
+    const icon = tokenIcon(token, state.classIcons);
+    return icon ? state.symbolSprites.get(icon) : undefined;
+  };
+  const targets = state.targets ?? null;
+  if (targets?.shade) drawTargetShade(ctx, viewport);
+  const targetBadges: Array<{ x: number; y: number; r: number; rays: number | null }> = [];
+  const selectedTokenId = targets ? null : state.selectedTokenId;
+  const isSelected = (id: string) => !targets && (state.selectedTokenId === id || state.selectedTokenIds?.has(id) === true);
   const pointedAt = (id: string) => state.hoverTokenId === id || isSelected(id);
   // A Tiny token pointed at or selected shows its whole display over every other token: drawn in a pass of its own, last.
   const hot = (t: Token) => isCompactSize(t) && pointedAt(t.id);
@@ -582,16 +601,7 @@ export function drawTokens(
     // Grid coordinates → world coordinates: the centre of its box, or of its
     // hex (utils/tokenCentre.ts). A tween runs between the two centres, so on
     // a hex map it slides rather than passing between rows.
-    let centre = tokenCentre({ position: at, size: token.size }, frame);
-
-    if (animation) {
-      const elapsed = state.now - animation.startTime;
-      const progress = Math.min(elapsed / animation.duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const from = tokenCentre({ position: { x: animation.fromX, y: animation.fromY }, size: token.size }, frame);
-      const to = tokenCentre({ position: { x: animation.toX, y: animation.toY }, size: token.size }, frame);
-      centre = { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
-    }
+    const centre = animation ? glideCentre(animation, token.size, state.now, frame) : tokenCentre({ position: at, size: token.size }, frame);
 
     const tokenWidth = token.size.width * gridSize;
     const tokenHeight = token.size.height * gridSize;
@@ -604,7 +614,8 @@ export function drawTokens(
     const radius = Math.min(tokenWidth, tokenHeight) / 2;
     const sprite = spriteFor(token, !!tokenImg);
     placed.set(token.id, { x: centerX, y: centerY, r: radius, characterId: token.characterId ?? null });
-    const compact = isCompactSize(token) && !pointedAt(token.id);
+    const target = targets?.marks.get(token.id);
+    const compact = isCompactSize(token) && !pointedAt(token.id) && !target;
     const flying = (token.elevation ?? 0) > 0;
 
     // Hidden tokens shown to the GM faded, and ringed with a dash below
@@ -630,6 +641,8 @@ export function drawTokens(
     if (heldHere || state.heldFaded?.has(token.id)) ctx.globalAlpha *= HELD_TOKEN_ALPHA;
     // An invisible creature a player is sent (an ally, or one a sense perceives) is drawn faded, as the GM sees a hidden one.
     if (!isGM && isInvisibleToken(token)) ctx.globalAlpha *= HIDDEN_TOKEN_ALPHA;
+    // Out of reach: never fainter than that for a token already faded.
+    if (target === 'dim') ctx.globalAlpha = Math.min(ctx.globalAlpha, TARGET_DIM_ALPHA);
     // A flying token is lifted: a shadow under its disc, outside it only (the
     // mock's drop-shadow 0 7px 3px), as two offset discs: shadowBlur costs a
     // slow iPad on every frame.
@@ -706,8 +719,9 @@ export function drawTokens(
     const selected = isSelected(token.id);
     const active = state.currentTurnTokenId === token.id;
     // Only the token's own border (its disposition ring) lies inside the rings; the GM's marks and the badges hang over them.
-    const rimWidth = dispositionRingWidth(token, !!sprite, displayMode, zoom);
-    const turnBase = selected ? selectionReach(rimWidth, zoom) : rimWidth;
+    const rimWidth = dispositionRingWidth(token, !tokenImg, displayMode, zoom);
+    const targeted = target === 'can' || target === 'picked';
+    const turnBase = selected ? selectionReach(rimWidth, zoom) : targeted ? rimWidth + TARGET_REACH / zoom : rimWidth;
     const reach = TURN_REACH / zoom;
     if (active) {
       drawRingBand(ctx, displayMode, zoom, geom, turnBase, [0, TURN_REACH], [RING.turnGap, RING.turnGap + RING.turn], ringDark(), turnGold());
@@ -719,15 +733,22 @@ export function drawTokens(
       drawSelectionRing(ctx, displayMode, zoom, geom, rimWidth, !active, state.hoverOnSelected === 'lighter' && state.hoverTokenId === token.id);
     }
 
+    // A target that can be taken in the map's light ink, a marked one in the accent (sketch bogen-final, "ablauf").
+    if (targeted) {
+      drawRingBand(ctx, displayMode, zoom, geom, rimWidth, [0, TARGET_REACH + (active ? 0 : SELECTION_RING_EDGE)], [RING.targetGap, TARGET_REACH], ringDark(), target === 'picked' ? mapRgb('brand', '186 175 230') : PLATE_INK);
+    }
+
     // Disposition ring (NPC tokens) — pog: solid ring; top-down: subtle ring;
     // full-art: bottom border stripe
-    // A symbol token carries its ring already.
+    // A token with no picture carries its ring already (drawPictureless).
     const effectiveType = token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
-    if (!sprite && effectiveType === TokenType.NPC && token.disposition) {
+    if (tokenImg && effectiveType === TokenType.NPC && token.disposition) {
+      ctx.save();
+      if (target === 'dim') ctx.globalAlpha = TARGET_DIM_ALPHA;
       const ringColor = hueColour(
-        token.disposition === TokenDisposition.HOSTILE  ? TOKEN_HUES.hostile :
-        token.disposition === TokenDisposition.FRIENDLY ? TOKEN_HUES.friendly :
-                                                          TOKEN_HUES.neutral
+        token.disposition === TokenDisposition.HOSTILE  ? TOKEN_RING_HUES.hostile :
+        token.disposition === TokenDisposition.FRIENDLY ? TOKEN_RING_HUES.friendly :
+                                                          TOKEN_RING_HUES.neutral
       );
       if (displayMode === 'full-art') {
         const stripeH = Math.max(3, 3 / zoom);
@@ -744,12 +765,12 @@ export function drawTokens(
         const ringWidth = Math.max(1.5, 1.5 / zoom);
         ctx.strokeStyle = ringColor;
         ctx.lineWidth = ringWidth;
-        ctx.globalAlpha = 0.6;
+        ctx.globalAlpha *= 0.6;
         ctx.beginPath();
         ctx.arc(centerX, centerY, radius + ringWidth / 2, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.globalAlpha = 1.0;
       }
+      ctx.restore();
     }
 
     // What the GM's screen and the tracker add to a token, small discs at its upper left and not rings: hidden from the
@@ -782,7 +803,9 @@ export function drawTokens(
     /** Where a name plate starts: under the token. */
     // Every plate hangs under its outermost ring (disposition, selection or turn, with the dark edge the outermost one has), 2 px clear of it.
     // The gold and lilac rings carry a 1 px dark edge that counts as air; the disposition rim has none, so it is counted with one: every plate reads 3 px of visible gap.
-    const outerRing = active ? turnBase + reach : selected ? selectionReach(rimWidth, zoom) + SELECTION_RING_EDGE / zoom : rimWidth > 0 ? rimWidth + SELECTION_RING_EDGE / zoom : 0;
+    const aimed = state.aimed?.has(token.id) ?? false;
+    const ownRing = active ? turnBase + reach : selected ? selectionReach(rimWidth, zoom) + SELECTION_RING_EDGE / zoom : targeted ? turnBase + SELECTION_RING_EDGE / zoom : rimWidth > 0 ? rimWidth + SELECTION_RING_EDGE / zoom : 0;
+    const outerRing = aimed ? Math.max(ownRing, AIM_RING_REACH / zoom) : ownRing;
     const underneath = tokenBottom + Math.max(
       ((flying ? UNDER_FLYING_TOKEN_GAP : UNDER_TOKEN_GAP) * scale) / zoom,
       hang.below > 0 ? (hang.below + 2) / zoom : 0,
@@ -794,13 +817,13 @@ export function drawTokens(
       // As the plate stands under the token: 2 px clear of a badge or mark, and above the outermost ring a selected or acting token carries (the lilac edge or the gold).
       const barRoom = Math.max(
         Math.max(OVER_TOKEN_GAP * scale, hang.above + 2, markAbove + 2, barSlot > 0 ? barSlot + 2 : 0) / zoom,
-        active || selected ? outerRing + PLATE_BELOW_RING / zoom : 0,
+        active || selected || targeted || aimed ? outerRing + PLATE_BELOW_RING / zoom : 0,
       );
       const barTop = tokenTop - barRoom - (hpBarHeight(state.hpNumbers) * scale) / zoom;
       // The mock fades a fallen creature's bar with it.
       // The GM is shown whether the players see a creature's hit points (Robin, 2026-12-13: real HP or nothing).
       const playersSee = isGM && effectiveTypeOf(token) !== TokenType.PLAYER ? visibleTokenHp(token, state.characterHpCache, false) !== null : undefined;
-      bars.push({ x: centerX, y: barTop, discPx, hp: hpSource, fill: hpFill, alpha: ctx.globalAlpha * (downed ? 0.6 : 1), playersSee });
+      bars.push({ x: centerX, y: barTop, discPx, hp: hpSource, fill: hpFill, alpha: ctx.globalAlpha * (target === 'dim' ? TARGET_DIM_ALPHA : downed ? 0.6 : 1), playersSee });
     }
     // A Tiny token's compact display keeps its own dot for the states (drawCompact) and still shows its marks.
     if (compact) drawCompact(ctx, centerX, centerY, radius, zoom, scale, hpSource, hpFill, badges);
@@ -808,18 +831,20 @@ export function drawTokens(
 
     // Hover border: the mouse is over the token (a wash alone did not show on a pale picture, so the outline stays).
     if (state.hoverTokenId === token.id && !(selected && state.hoverOnSelected)) {
+      // Outside a target's ring, which it would cover.
+      const out = (targeted ? outerRing * zoom + 1.5 : 2) / zoom;
       ctx.strokeStyle = '#4a90e2';
       ctx.lineWidth = 3 / zoom;
       ctx.beginPath();
       if (displayMode === 'full-art') {
         const cornerRadius = Math.max(3, 3 / zoom);
         if (ctx.roundRect) {
-          ctx.roundRect(tokenX - 2 / zoom, tokenY - 2 / zoom, tokenWidth + 4 / zoom, tokenHeight + 4 / zoom, cornerRadius);
+          ctx.roundRect(tokenX - out, tokenY - out, tokenWidth + 2 * out, tokenHeight + 2 * out, cornerRadius);
         } else {
-          ctx.rect(tokenX - 2 / zoom, tokenY - 2 / zoom, tokenWidth + 4 / zoom, tokenHeight + 4 / zoom);
+          ctx.rect(tokenX - out, tokenY - out, tokenWidth + 2 * out, tokenHeight + 2 * out);
         }
       } else {
-        ctx.arc(centerX, centerY, radius + 2 / zoom, 0, Math.PI * 2);
+        ctx.arc(centerX, centerY, radius + out, 0, Math.PI * 2);
       }
       ctx.stroke();
     }
@@ -828,18 +853,20 @@ export function drawTokens(
     // mark. A name the GM hides arrives blank too, and gets none; the GM sees
     // it marked.
     const masked = token.obscured === true && !isGM && !state.isOwnToken(token);
-    const plateName = masked ? '?' : token.name.trim();
+    // While targets are chosen a nameless one is said in words, as in the bar.
+    const plateName = targets ? (masked ? UNKNOWN_CREATURE : token.name.trim() || UNKNOWN_CREATURE) : masked ? '?' : token.name.trim();
     // The primary selected token only: names under a whole selection would crowd each other.
-    const named = state.hoverTokenId === token.id || state.selectedTokenId === token.id;
+    const named = state.hoverTokenId === token.id || selectedTokenId === token.id;
     const nameShown = !!plateName && (state.nameMode === 'always' || (state.nameMode === 'hover' && named));
     // The disposition cue rides on the plate; where the name is not shown the plate is the disc alone.
     const cue = state.dispositionCue ? dispositionCue(effectiveType, token.disposition) : null;
-    if (!compact && (nameShown || cue)) {
+    if (target === 'picked') targetBadges.push({ x: centerX, y: centerY, r: radius * zoom, rays: targets?.rays?.get(token.id) ?? null });
+    if (!compact && (nameShown || cue || target === 'dim')) {
       plates.push({
         x: centerX, y: underneath, name: nameShown ? plateName : '',
         marks: {
           nameHidden: nameShown && isGM && token.nameHidden === true, tokenHidden: isGM && isHiddenFromPlayers,
-          elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined,
+          elevation: nameShown && !masked ? token.elevation : undefined, active, disposition: cue ?? undefined, outOfReach: target === 'dim',
         },
       });
     }
@@ -847,7 +874,7 @@ export function drawTokens(
 
   // A selected caster's links to the targets of its effects, drawn under the
   // bars, plates and badges, once every token's place is known.
-  if (pass === passes.length - 1) drawLinks(ctx, state.selectedTokenId, placed, effects, zoom);
+  if (pass === passes.length - 1) drawLinks(ctx, selectedTokenId, placed, effects, zoom);
   for (const bar of bars) {
     ctx.save();
     // A hidden, downed or held token's bar stays as faded as the token.
@@ -865,6 +892,14 @@ export function drawTokens(
     drawTokenMarks(ctx, row.marks, row.box, row.radius, scale, state.spiritAccentColor, row.square);
     ctx.restore();
   }
+  for (const badge of targetBadges) {
+    ctx.save();
+    ctx.translate(badge.x, badge.y);
+    ctx.scale(1 / zoom, 1 / zoom);
+    drawTargetBadge(ctx, badge.r, scale, badge.rays);
+    ctx.restore();
+  }
+  targetBadges.length = 0;
   bars.length = 0;
   plates.length = 0;
   badgeRows.length = 0;

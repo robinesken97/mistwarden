@@ -7,7 +7,8 @@
  * "Dropping to 0 Hit Points", "Knocking a Creature Out", "Monsters and Death").
  */
 
-import type { CombatOutcome } from './effects/combatEvent';
+import type { CombatOutcome, CombatReaction } from './effects/combatEvent';
+import type { D20Pick } from './effects/reactions';
 import type { DefenseLevel, HitPart, PartDefense } from './effects/res';
 import { applyHitPointChange, type HitPoints } from './hitPoints';
 
@@ -17,8 +18,8 @@ export interface AttackRoll { total: number; face: number | null }
 /**
  * Hit or miss against `ac`. A natural 1 misses; a natural 20, or a d20 within the attacker's lower crit range
  * (`critMin`, rules/effects/attacks.ts critRangeOf), hits and is a critical hit, whatever the AC. Otherwise the total
- * against the AC; a hit is critical where the client found the target's state makes it so (`autoCrit`: paralyzed or
- * unconscious within 5 feet). Without an AC the outcome is null: the GM's call.
+ * against the AC; a hit is critical where the target's state makes it so (`autoCrit`: paralyzed or unconscious within
+ * 5 feet). Without an AC the outcome is null: the GM's call.
  */
 export function attackResult(roll: AttackRoll, ac: number | null, critMin = 20, autoCrit = false): { outcome: CombatOutcome | null; critical: boolean } {
   if (roll.face === 1) return { outcome: 'miss', critical: false };
@@ -52,14 +53,67 @@ export function halveParts(parts: readonly HitPart[]): HitPart[] {
   return halved;
 }
 
+/** A hit's damage less `by` points (Deflect Missiles), taken from its typed parts in their order, never below 0: before the defenses, as every other change. */
+export function reduceParts(parts: readonly HitPart[], by: number): HitPart[] {
+  let left = Math.max(0, by);
+  return parts.map((p) => {
+    const taken = Math.min(p.amount, left);
+    left -= taken;
+    return { ...p, amount: p.amount - taken };
+  });
+}
+
+/** A hit's damage after the reactions taken to it (rules/effects/combatEvent.ts CombatReaction `damage`). */
+export const partsAfterReactions = (parts: readonly HitPart[], reactions: readonly CombatReaction[] | undefined): HitPart[] =>
+  (reactions ?? []).reduce<HitPart[]>((left, r) => (r.damage === 'half' ? halveParts(left) : r.damage === 'less' ? reduceParts(left, r.reduced ?? 0) : r.damage === 'none' ? left.map((p) => ({ ...p, amount: 0 })) : left), [...parts]);
+
+/** An attack roll with one more d20, the higher or the lower of which counts in place of its own; the roll as it was where it had no d20. */
+export function withExtraD20(roll: AttackRoll, extra: number, pick: D20Pick): AttackRoll {
+  if (roll.face === null) return { total: roll.total, face: null };
+  const face = pick === 'higher' ? Math.max(roll.face, extra) : Math.min(roll.face, extra);
+  return { total: roll.total - roll.face + face, face };
+}
+
+/**
+ * An attack's d20 with the advantage and the disadvantage the server found besides, counted once each with what stands in it:
+ * both cancel, and the d20 is `settled`, as nothing more changes it (SRD 5.1). One already settled, or with no d20, stands.
+ */
+export function withModes<R extends { expression: string; settled?: true }>(roll: R, { adv, dis }: { adv: boolean; dis: boolean }): R {
+  const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(roll.expression) ?? [];
+  if (!d20 || roll.settled || !(adv || dis)) return roll;
+  const [high, low] = [adv || /kh/i.test(d20), dis || /kl/i.test(d20)];
+  return { ...roll, expression: `${high && low ? '1d20' : high ? '2d20kh1' : '2d20kl1'}${rest}`, ...(high && low && { settled: true as const }) };
+}
+
+/** An attack's d20 with disadvantage put on it after everything else (Protection): advantage and disadvantage cancel (SRD 5.1), and a `cancelled` d20, one that had both, stays plain. */
+export function withDisadvantage(expression: string, cancelled: boolean): string {
+  const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(expression) ?? [];
+  if (!d20 || /kl/i.test(d20) || (cancelled && !/kh/i.test(d20))) return expression;
+  return `${/kh/i.test(d20) ? '1d20' : '2d20kl1'}${rest}`;
+}
+
+/**
+ * An attack's expression with the dice effects on the attacker add ("1d4", "-1d4": evaluate.ts rollDiceTerms) after it. A die
+ * the asker's client put in itself is taken out first, so that each counts once.
+ */
+export function withEffectDice(expression: string, dice: readonly string[]): string {
+  const own = dice.reduce((rest, die) => {
+    const [, minus, count, sides] = /^(-?)(\d+)d(\d+)$/.exec(die) ?? [];
+    return sides ? rest.replace(new RegExp(`\\s*${minus ? '-' : '\\+'}\\s*${count === '1' ? '1?' : count}d${sides}(?=\\s*(?:[+-]|$))`, 'i'), '') : rest;
+  }, expression);
+  return own + dice.map((die) => (die.startsWith('-') ? die : `+${die}`)).join('');
+}
+
 /**
  * The damage a target takes before its defenses, by its outcome: all of it on a hit or a failed save, none on a miss,
- * half or none on a passed save (`onSuccess`), all where the outcome is the GM's call (null: proposed, never applied
+ * half, none or all on a passed save (`onSuccess`), all where the outcome is the GM's call (null: proposed, never applied
  * alone). Half comes first; the defenses act on what is left (SRD: resistance after every other modifier).
+ * `evasion` (SRD 5.1, rogue and monk 7): where a success would halve, it takes nothing on one and half on a failure.
  */
-export function damageForOutcome(parts: readonly HitPart[], outcome: CombatOutcome | null, onSuccess: 'half' | 'none'): { parts: HitPart[]; half: boolean } | null {
+export function damageForOutcome(parts: readonly HitPart[], outcome: CombatOutcome | null, onSuccess: 'half' | 'none' | 'full', evasion = false): { parts: HitPart[]; half: boolean } | null {
   if (outcome === 'miss') return null;
-  if (outcome === 'success') return onSuccess === 'half' ? { parts: halveParts(parts), half: true } : null;
+  if (evasion && onSuccess === 'half' && outcome !== null) return outcome === 'fail' ? { parts: halveParts(parts), half: true } : null;
+  if (outcome === 'success' && onSuccess !== 'full') return onSuccess === 'half' ? { parts: halveParts(parts), half: true } : null;
   return { parts: parts.map((p) => ({ ...p })), half: false };
 }
 
@@ -74,7 +128,7 @@ export type ZeroRule = 'character' | 'monster';
 /**
  * What 0 hit points means for a target that was above it: `down` (unconscious, death saves) for a player's character, a
  * creature the GM marked to make death saves, or one a melee hit knocked out; `killed` for any other creature. Null where
- * it did not drop to 0. No instant death from massive damage (left to the GM).
+ * it did not drop to 0. Instant death (the table's `instantDeath` rule) is known once the damage lands (handlers/characters.ts).
  */
 export function zeroConsequence(before: HitPoints | null, amount: number, rule: ZeroRule, knockOut = false): 'down' | 'killed' | null {
   if (!before || before.current <= 0 || amount <= 0) return null;

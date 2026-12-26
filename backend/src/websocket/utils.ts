@@ -7,7 +7,7 @@ import { jsonOrNull } from '../utils/prisma-json';
 import { canReadMap } from '../services/permissions';
 import { characterForReader } from '../utils/gmNotes';
 import { hiddenLinkFilter } from '../services/itemLinks';
-import { sheetReadRule } from '../services/sheetHp';
+import { cappedForPlayers, sheetReadRule, withCurrentHp } from '../services/sheetHp';
 import type { AuthenticatedFields } from './auth';
 import { emitNewestState } from './outgoingQueue';
 import { NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
@@ -106,6 +106,7 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
 ): Promise<void> {
   const io = getSocketInstance();
   const hiding = await hiddenLinkFilter(campaignId, character.data);
+  const capped = await cappedForPlayers(campaignId, character);
   const sockets = await campaignSockets(io, campaignId);
   // The sheet only to whom may read it whole (services/sheetHp.ts). Anyone
   // else hears nothing of an NPC sheet (a change right after a hit would say
@@ -117,11 +118,11 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
     const { role, userId } = s as unknown as AuthenticatedFields;
     const reader = { userId, role };
     if (!rule.whole(reader, character)) {
-      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', rule.hp(reader, character) ? { characterId: character.id, tokensChanged: true } : { tokensChanged: true });
+      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', rule.named(reader, character) ? { characterId: character.id, tokensChanged: true } : { tokensChanged: true });
       continue;
     }
     const isGm = role === 'GM';
-    const sent = hiding && !isGm ? { ...character, data: (await hiding(userId ?? '')) as Prisma.JsonValue } : character;
+    const sent = isGm ? character : { ...character, data: withCurrentHp(hiding ? (await hiding(userId ?? '')) as Prisma.JsonValue : character.data, capped) };
     s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm, userId ?? '') });
   }
   const characterId = (character as { id?: unknown }).id;
@@ -602,10 +603,16 @@ export async function clearDeletedCampaignFromLiveSockets(campaignId: string): P
  * A stored message as one reader is sent it: a system line with a GM's
  * version (sendSystemMessage's `gmContent`) reads that version to a GM and
  * its plain one to everyone else, and `gmContent` itself is sent to nobody.
+ * A sheet's line not for everyone (services/chat.ts) reads to a member as
+ * they were told it then (`told`).
  */
-export function gmLineFor<M extends { content: string; metadata: unknown }>(message: M, isGm: boolean): M {
+export function gmLineFor<M extends { content: string; metadata: unknown }>(message: M, isGm: boolean, viewerId: string): M {
   const meta = message.metadata;
   if (!meta || typeof meta !== 'object' || Array.isArray(meta) || !('gmContent' in meta)) return message;
-  const { gmContent, ...rest } = meta as Record<string, unknown>;
-  return { ...message, content: isGm && typeof gmContent === 'string' ? gmContent : message.content, metadata: rest };
+  const { gmContent, told, sentTo, gmName, toldNames, ...rest } = meta as Record<string, unknown>;
+  const toViewer = (all: unknown) => (all && Object.hasOwn(all, viewerId) ? (all as Record<string, unknown>)[viewerId] : undefined);
+  const own = isGm ? gmContent : toViewer(told);
+  // The name the line this reader gets starts with; `sheetName` as stored is that of the line for anyone else.
+  const sheetName = (isGm ? gmName : toViewer(toldNames)) ?? rest.sheetName;
+  return { ...message, content: typeof own === 'string' ? own : message.content, metadata: !sentTo ? rest : typeof sheetName === 'string' ? { sheetName, ...(rest.secret === true && { secret: true }) } : null };
 }

@@ -13,13 +13,14 @@ import { useState, useEffect } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 import ServerUnreachablePanel from '@/components/ServerUnreachablePanel';
-import { Shield, Copy, CheckCircle, AlertTriangle, Loader2, ChevronRight } from 'lucide-react';
+import { Check, Copy, Loader2, ShieldCheck } from 'lucide-react';
 import Button from '@/components/ui/Button';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { DIALOG_ACTIONS, DIALOG_CARD, DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
+import { RowGroup } from '@/components/ui/Row';
 import { apiErrorMessage } from '@/utils/errors';
 import { copyText } from '@/utils/clipboard';
-import { Block, BlockHeader } from '@/components/ui/Block';
-import { CAP, FieldLabel } from '@/components/ui/SettingsBlocks';
+import { Block } from '@/components/ui/Block';
+import { CAP, FIELD, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { cn } from '@/utils/cn';
 
 type Step = 'password' | 'scan' | 'backup-codes';
@@ -150,36 +151,27 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
   }
 
   return (
-    <div className="min-h-page flex items-center justify-center px-4 py-8">
-      <div className="glass-panel max-w-lg w-full p-8 space-y-6">
-        {/* Header */}
-        <div className="text-center">
-          <div className="flex justify-center mb-4">
-            <div className="bg-moss-green/10 rounded-full p-3">
-              <Shield className="w-8 h-8 text-brand-ink" />
-            </div>
-          </div>
-          <h1 className="text-2xl font-bold text-brand-ink font-heading">
-            Set Up Two-Factor Authentication
-          </h1>
-          <p className="mt-1 text-sm text-warm-gray">
-            {step === 'backup-codes'
-              ? 'MFA enabled! Save your backup codes.'
-              : 'Add an extra layer of security to your account.'}
-          </p>
+    <div className="min-h-page flex items-center justify-center px-4 py-6">
+      {/* The dialogs' own card and head (approved sketch anmelden-sicherheit 4 to 6). */}
+      <div data-narrow="" className={cn(DIALOG_CARD, 'w-full max-w-md border-float-edge bg-surface p-u16')}>
+        <div data-modal-head-box="" className={DIALOG_HEAD_LINE}>
+          <DialogHeading
+            icon={ShieldCheck}
+            title="Set up two-factor authentication"
+            subtitle={step === 'backup-codes' ? 'Two-factor authentication is on.' : 'Add an extra layer of security to your account.'}
+          />
         </div>
 
         {/* ── Step 1: Confirm the password ── */}
         {step === 'password' && (
-          <form onSubmit={handleStart} className="space-y-4">
-            <p className="text-sm text-warm-gray">
+          <form onSubmit={handleStart} className="space-y-4 pt-4">
+            <p className={cn('text-sm text-ink-muted', CAP)}>
               Enter your current password to begin. This stops anyone else who has your
               account open from setting up an authenticator of their own.
             </p>
-            <Block>
-              <FieldLabel htmlFor="mfa-setup-password">
-                Current password
-              </FieldLabel>
+            {/* 24 above a field's label, 16 everywhere else (the sketch). */}
+            <Block className="pt-2">
+              <FieldLabel htmlFor="mfa-setup-password">Current password</FieldLabel>
               <input
                 id="mfa-setup-password"
                 type="password"
@@ -189,40 +181,21 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
                   setPasswordError('');
                 }}
                 disabled={starting}
-                className={`input-field w-full ${passwordError ? 'border-danger/60 focus:ring-danger' : ''}`}
+                className={cn('input-field', FIELD, passwordError && 'border-danger/60 focus:ring-danger')}
                 autoFocus
                 autoComplete="current-password"
               />
               {passwordError && (
-                <p className={cn('text-xs text-danger-ink', CAP)}>{passwordError}</p>
+                <p className={cn('text-sm text-danger-ink', CAP)}>{passwordError}</p>
               )}
             </Block>
 
-            <div className="flex gap-3">
-              <Button
-                type="button"
-                onClick={() => navigate('/profile')}
-                disabled={starting}
-                variant="secondary" className="flex-1"
-              >
+            <div className={DIALOG_ACTIONS}>
+              <Button type="button" variant="soft" onClick={() => navigate('/profile')} disabled={starting}>
                 Cancel
               </Button>
-              <Button
-                type="submit"
-                disabled={starting || !password}
-                className="flex-1 flex items-center justify-center gap-2"
-              >
-                {starting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Checking...
-                  </>
-                ) : (
-                  <>
-                    Continue
-                    <ChevronRight className="w-4 h-4" />
-                  </>
-                )}
+              <Button type="submit" variant={password ? 'soft-accent' : 'soft'} disabled={!password} loading={starting}>
+                Continue
               </Button>
             </div>
           </form>
@@ -230,52 +203,48 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
 
         {/* ── Step 2: Scan QR code ── */}
         {step === 'scan' && (
-          <div className="space-y-6">
-            {/* Instructions */}
-            <ol className="text-sm text-warm-gray space-y-2 list-decimal list-inside">
+          <div className="space-y-4 pt-4">
+            <ol className={cn('list-decimal space-y-1 pl-5 text-sm text-ink-muted', CAP)}>
               <li>Install an authenticator app (Google Authenticator, Authy, etc.).</li>
               <li>Scan the QR code below, or enter the secret key manually.</li>
               <li>Enter the 6-digit code from your app to verify.</li>
             </ol>
 
-            {/* QR Code */}
             <div className="flex justify-center">
-              <div className="p-3 bg-white rounded-xl border border-moss-green/20 inline-block">
-                <img src={qrCodeUrl} alt="MFA QR Code" className="w-48 h-48" />
+              <div className="inline-block rounded-md bg-white p-2">
+                <img src={qrCodeUrl} alt="MFA QR Code" className="h-48 w-48" />
               </div>
             </div>
 
-            {/* Manual Secret Key */}
             <Block>
               <FieldLabel as="div">Manual entry key</FieldLabel>
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-parchment/60 border border-moss-green/15">
-                <code className="flex-1 text-sm font-mono text-brand-ink break-all">{secret}</code>
-                <button
+              <div className={cn('input-field flex items-center gap-2 py-0! pr-1!', FIELD)}>
+                <code className={cn('flex min-w-0 flex-1 flex-wrap gap-x-2 py-2 font-mono text-base text-ink', CAP)}>
+                  {/* Groups of four that wrap whole, to be typed by hand. The copy button takes the key without the gaps. */}
+                  {secret.match(/.{1,4}/g)?.map((group, i) => <span key={i} className="whitespace-nowrap">{group}</span>)}
+                </code>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  iconOnly
+                  icon={secretCopy === 'copied' ? Check : Copy}
                   onClick={copySecret}
-                  className="shrink-0 p-1.5 rounded-sm hover:bg-moss-green/10 transition-colors"
+                  aria-label="Copy secret"
                   title="Copy secret"
-                >
-                  {secretCopy === 'copied' ? (
-                    <CheckCircle className="w-4 h-4 text-brand-ink" />
-                  ) : (
-                    <Copy className="w-4 h-4 text-stone-gray" />
-                  )}
-                </button>
+                />
               </div>
               {secretCopy === 'failed' && (
-                <p role="status" className={cn('text-xs text-danger-ink', CAP)}>
+                <p role="status" className={cn('text-sm text-danger-ink', CAP)}>
                   Copy failed. Select the key and copy it by hand.
                 </p>
               )}
             </Block>
 
-            {/* Verification Form */}
-            <form onSubmit={handleVerify} className="space-y-4">
+            <form onSubmit={handleVerify} className="space-y-4 pt-2">
               <Block>
-                <FieldLabel>
-                  Verification Code
-                </FieldLabel>
+                <FieldLabel htmlFor="mfa-setup-code">Authentication code</FieldLabel>
                 <input
+                  id="mfa-setup-code"
                   type="text"
                   inputMode="numeric"
                   pattern="[0-9]*"
@@ -286,42 +255,21 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
                     setTokenError('');
                   }}
                   placeholder="000000"
-                  className={`input-field w-full text-center text-2xl tracking-widest font-mono ${
-                    tokenError ? 'border-danger/60 focus:ring-danger' : ''
-                  }`}
+                  className={cn('input-field', FIELD, tokenError && 'border-danger/60 focus:ring-danger')}
                   autoFocus
                   autoComplete="one-time-code"
                 />
                 {tokenError && (
-                  <p className={cn('text-xs text-danger-ink', CAP)}>{tokenError}</p>
+                  <p className={cn('text-sm text-danger-ink', CAP)}>{tokenError}</p>
                 )}
               </Block>
 
-              <div className="flex gap-3">
-                <Button
-                  type="button"
-                  onClick={() => navigate('/profile')}
-                  disabled={verifying}
-                  variant="secondary" className="flex-1"
-                >
+              <div className={DIALOG_ACTIONS}>
+                <Button type="button" variant="soft" onClick={() => navigate('/profile')} disabled={verifying}>
                   Cancel
                 </Button>
-                <Button
-                  type="submit"
-                  disabled={verifying || token.length !== 6}
-                  className="flex-1 flex items-center justify-center gap-2"
-                >
-                  {verifying ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Verifying...
-                    </>
-                  ) : (
-                    <>
-                      Verify & Enable
-                      <ChevronRight className="w-4 h-4" />
-                    </>
-                  )}
+                <Button type="submit" variant={token.length === 6 ? 'soft-accent' : 'soft'} disabled={token.length !== 6} loading={verifying}>
+                  Verify and enable
                 </Button>
               </div>
             </form>
@@ -330,80 +278,36 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
 
         {/* ── Step 3: Backup codes ── */}
         {step === 'backup-codes' && (
-          <div className="space-y-5">
-            {/* Success banner */}
-            <div className="flex items-center gap-3 p-4 rounded-lg bg-success/10 border border-success/30">
-              <CheckCircle className="w-5 h-5 text-success-ink shrink-0" />
-              <div>
-                <p className="text-sm font-semibold text-success-ink">MFA Enabled Successfully</p>
-                <p className="text-xs text-success-ink mt-0.5">
-                  Your account is now protected with two-factor authentication.
-                </p>
-              </div>
-            </div>
+          <div className="space-y-4 pt-4">
+            <p className={cn('text-sm text-ink-muted', CAP)}>
+              <span className="font-semibold text-ink">Save these backup codes now.</span> They will not
+              be shown again. Each code can only be used once to access your account if you lose
+              your authenticator device.
+            </p>
 
-            {/* Warning */}
-            <div className="flex items-start gap-3 p-4 rounded-lg bg-warm-amber/10 border border-warm-amber/30">
-              <AlertTriangle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
-              <p className="text-sm text-stone-gray">
-                <span className="font-semibold">Save these backup codes now.</span> They will not
-                be shown again. Each code can only be used once to access your account if you lose
-                your authenticator device.
-              </p>
-            </div>
-
-            {/* Backup code grid */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <BlockHeader as="div" tone="sub">Backup codes (10 single-use)</BlockHeader>
-                <button
-                  onClick={copyBackupCodes}
-                  className="flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors"
-                >
-                  {codesCopy === 'copied' ? (
-                    <>
-                      <CheckCircle className="w-3.5 h-3.5" />
-                      Copied!
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3.5 h-3.5" />
-                      Copy all
-                    </>
-                  )}
-                </button>
-              </div>
-              {codesCopy === 'failed' && (
-                <p role="status" className="mb-2 text-xs text-danger-ink">
-                  Copy failed. Select the codes and copy them by hand.
-                </p>
-              )}
-              <div className="grid grid-cols-2 gap-2 p-4 rounded-lg bg-parchment/60 border border-moss-green/15">
+            <RowGroup title="Backup codes" count="10 single-use">
+              <div className="grid grid-cols-2 gap-y-3 text-center">
                 {backupCodes.map((code, i) => (
-                  <code
-                    key={i}
-                    className="text-sm font-mono text-brand-ink text-center py-1.5 px-2 rounded-sm bg-paper/60 border border-moss-green/10"
-                  >
-                    {code}
-                  </code>
+                  <code key={i} className={cn('font-mono text-sm text-ink', CAP)}>{code}</code>
                 ))}
               </div>
-            </div>
+            </RowGroup>
 
-            {/* Acknowledge + Done */}
-            <ChoiceSegments
-              label="I have saved my backup codes in a secure location"
-              value={codesAcknowledged ? 'on' : 'off'}
-              onChange={(v) => setCodesAcknowledged(v === 'on')}
-              options={[['off', 'No'], ['on', 'Yes']]}
-            />
+            <Button variant="soft" className="w-full" icon={codesCopy === 'copied' ? Check : Copy} onClick={copyBackupCodes}>
+              {codesCopy === 'copied' ? 'Copied!' : 'Copy all'}
+            </Button>
+            {codesCopy === 'failed' && (
+              <p role="status" className="text-sm text-danger-ink">
+                Copy failed. Select the codes and copy them by hand.
+              </p>
+            )}
 
-            <Button
-              onClick={handleDone}
-              disabled={!codesAcknowledged}
-              className="w-full"
-            >
-              Done — Return to Profile
+            <SettingsRow bare label="I have saved my backup codes in a secure location">
+              <OnOff label="I have saved my backup codes in a secure location" checked={codesAcknowledged} onChange={setCodesAcknowledged} />
+            </SettingsRow>
+
+            <Button variant={codesAcknowledged ? 'soft-accent' : 'soft'} onClick={handleDone} disabled={!codesAcknowledged} className="w-full">
+              Done, return to profile
             </Button>
           </div>
         )}

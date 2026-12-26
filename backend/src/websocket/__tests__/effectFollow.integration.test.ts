@@ -19,6 +19,9 @@ import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { passTime } from '../../services/effectClock';
+import { endStatesOfUnconscious } from '../../services/unconsciousStates';
+import { castSpellEffect } from '../../utils/rules/effects/upcast';
 
 jest.setTimeout(20000);
 
@@ -88,6 +91,40 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [gmId, p1Id] } } });
 });
 
+describe('healing under a stronger casting of Aid the GM hides', () => {
+  type HpAnswer = Answer & { regained?: number };
+  const heal = (socket: ClientSocket, delta: number) => call(socket, 'character.hp.update', { characterId: charA, delta }) as Promise<HpAnswer>;
+  const aid = (level: number, hidden: boolean) => call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: castSpellEffect(srdSpellEffect('Aid')!, level), ...(hidden && { sourceTokenId: 'tokA', hidden: true }) });
+
+  it('goes to the true maximum, none lost and none past it, and answers what was regained up to the maximum the player reads', async () => {
+    expect(await aid(2, false)).toMatchObject({ ok: true });
+    expect(await aid(4, true)).toMatchObject({ ok: true });
+    // The player reads 25 (Aid at 2nd level), the true maximum is 35.
+    expect(await heal(p1, 18)).toEqual({ ok: true, regained: 15 });
+    expect((await storedHp())).toMatchObject({ current: 28, maximum: 20 });
+    expect(await heal(p1, 18)).toEqual({ ok: true, regained: 0 });
+    expect((await storedHp())).toMatchObject({ current: 35, maximum: 20 });
+    expect(await heal(p1, 18)).toEqual({ ok: true, regained: 0 });
+    // Damage regains nothing, and counts from where the hit points stand.
+    expect(await heal(p1, -3)).toEqual({ ok: true });
+    expect((await storedHp()).current).toBe(32);
+    expect(await heal(gm, 18)).toEqual({ ok: true, regained: 3 });
+  });
+
+  it('answers the form\'s hit points for a character in one, and heals from 0', async () => {
+    const formed = { creatureId: 'wolf', name: 'Wolf', current: 5, maximum: 11, source: { kind: 'feature' }, mind: 'own', looks: {} };
+    await prisma.character.update({ where: { id: charA }, data: { data: toJson({ characterName: 'Aria', hp: { current: 10, maximum: 20, temporary: 4, form: formed } }) } });
+    expect(await heal(p1, 9)).toEqual({ ok: true, regained: 6 });
+    expect(await storedHp()).toMatchObject({ current: 10, temporary: 4, form: { current: 11 } });
+    await prisma.character.update({ where: { id: charA }, data: { data: toJson({ characterName: 'Aria', hp: { current: 0, maximum: 20, temporary: 4 }, deathSaves: { successes: 1, failures: 2 } }) } });
+    expect(await heal(p1, 9)).toEqual({ ok: true, regained: 9 });
+    const data = (await prisma.character.findUniqueOrThrow({ where: { id: charA } })).data;
+    expect(data).toMatchObject({ hp: { current: 9, temporary: 4 }, deathSaves: { successes: 0, failures: 0 } });
+    await prisma.character.update({ where: { id: charA }, data: { data: toJson({ characterName: 'Aria', hp: { maximum: 20 } }) } });
+    expect(await heal(p1, 9)).toEqual({ ok: true });
+  });
+});
+
 describe('Aid: the hit point maximum read through effects', () => {
   it('heals up to stored + 5, keeps the stored maximum, and caps again when it ends', async () => {
     const id = await apply('Aid');
@@ -124,5 +161,22 @@ describe('Darkvision: sight from effects', () => {
     expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
     expect('effectSightRadius' in (await tokA())).toBe(false);
     expect((await resent).mapData.tokens.find((t) => t.id === 'tokA')!.sightRadius).toBe(0);
+  });
+
+  it('one that waits for a state is on the token only while the state is: switched on, run out, its bearer unconscious', async () => {
+    const put = (effect: object) => call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect });
+    const glow = { name: 'Test Glow', source: { kind: 'manual', name: 'Test Glow' }, modifiers: [], duration: { rounds: 10 }, inState: { key: 'test-eyes', ends: ['unconscious'] } };
+    expect(await put({ name: 'Test Eyes', source: { kind: 'spell', name: 'Test Eyes' }, modifiers: [{ kind: 'sense', sense: 'darkvision', feet: 60, when: ['state:test-eyes'] }] })).toMatchObject({ ok: true });
+    expect('effectSightRadius' in (await tokA())).toBe(false);
+    expect(await put(glow)).toMatchObject({ ok: true });
+    expect((await tokA()).effectSightRadius).toBe(12);
+    await passTime(server.io, campaignId, { minutes: 1 });
+    expect('effectSightRadius' in (await tokA())).toBe(false);
+
+    expect(await put(glow)).toMatchObject({ ok: true });
+    expect((await tokA()).effectSightRadius).toBe(12);
+    await prisma.character.update({ where: { id: charA }, data: { data: sheet(0) } });
+    await endStatesOfUnconscious(server.io, campaignId, { characterId: charA });
+    expect('effectSightRadius' in (await tokA())).toBe(false);
   });
 });

@@ -120,7 +120,7 @@ beforeAll(async () => {
     { userId: ids.gm, campaignId, role: 'GM' }, { userId: ids.alice, campaignId, role: 'PLAYER' }, { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [bobPc] },
     { userId: ids.carl, campaignId, role: 'SPECTATOR' }, { userId: ids.dina, campaignId, role: 'PLAYER' },
   ] });
-  mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: toJson(tokens()) } })).id;
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   for (const who of WHO) {
@@ -239,6 +239,26 @@ describe('a zone\'s dice on a lit map, per member', () => {
     expect(JSON.stringify(heard.alice)).not.toMatch(/DC 14/);
   });
 
+  it('a halfling\'s save rolls a natural 1 again (Lucky), and names the rule to no one where a member is sent the character as a shape only', async () => {
+    const lucky = { ...sheet('Brannoc'), featuresAndTraits: [{ name: 'Lucky', description: '', reroll: { type: 'reroll', on: ['save'], atMost: 1 } }] };
+    await prisma.character.update({ where: { id: bobPc }, data: { data: toJson(lucky) } });
+    const ones = jest.spyOn(Math, 'random').mockReturnValue(0);
+    const save = (who: Who) => of<Roll>(who, 'dice.rolled').find((r) => r.kind === 'save');
+    try {
+      await walksIn('bran', 17, 8);
+      expect(save('alice')?.purpose).toContain('(Lucky: 1 → 1)');
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      for (const who of WHO) heard[who] = [];
+      await setMap({ bran: (t) => ({ ...t, obscured: true }) });
+      await walksIn('bran', 17, 8);
+      expect(save('alice')).toMatchObject({ characterName: 'Unknown creature', purpose: expect.stringContaining('(Reroll: 1 → 1)') });
+      expect(JSON.stringify([save('alice'), (await history('alice')).filter((r) => r.characterName === 'Unknown creature')])).not.toContain('Lucky');
+    } finally {
+      ones.mockRestore();
+      await prisma.character.update({ where: { id: bobPc }, data: { data: toJson(sheet('Brannoc')) } });
+    }
+  });
+
   it('a player character only its player is sent keeps its dice and its save to that player', async () => {
     await setMap({}, true, 600);
     await walksIn('bran', 17, 8);
@@ -297,6 +317,34 @@ describe('a zone\'s dice on a lit map, per member', () => {
     for (const who of ['bob', 'carl', 'dina'] as const) expect(await summary(who)).not.toContain('Grishnak');
     // The GM's own summary holds it too.
     expect(await summary('gm')).toContain('Grishnak rolled 2d6');
+  });
+
+  it('under the map\'s manual fog: the dice are the GM\'s, and the player whose zone it is hears no outcome; with the fog lifted both do', async () => {
+    const fogAt = (cells: Array<[number, number]>) => {
+      const revealed = new Array(400).fill(true);
+      for (const [x, y] of cells) revealed[(19 - y) * 20 + x] = false;
+      return prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 20, fogRows: 20, cellPx: 50, revealed }) } });
+    };
+    try {
+      for (const [cells, drawn] of [[[[4, 8]], false], [[], true]] as Array<[Array<[number, number]>, boolean]>) {
+        await setMap({}, false);
+        await fogAt(cells);
+        await prisma.mapArea.deleteMany({ where: { mapId } });
+        for (const who of WHO) heard[who] = [];
+        await prisma.mapArea.create({ data: { mapId, ...zone(4, 8), authorId: ids.alice } });
+        const moved = new Promise<void>((resolve) => { sockets.gm.once('token.moved', () => resolve()); });
+        sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+        sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 4, y: 8 });
+        await moved;
+        await until(() => of('gm', 'area.damage').length === 1, 'area.damage');
+        await barrier();
+        const rolls = (who: Who) => of<Roll>(who, 'dice.rolled').filter((r) => r.purpose?.includes(ZONE) && r.kind === 'damage');
+        for (const who of ['alice', 'bob', 'carl'] as const) expect(rolls(who)).toHaveLength(drawn ? 1 : 0);
+        expect(of('alice', 'effect.hook')).toHaveLength(drawn ? 1 : 0);
+      }
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
   });
 
   it('costs the sight pass once for the creature', async () => {

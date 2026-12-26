@@ -16,6 +16,7 @@ import type { CreatureTemplate } from '@/types';
 
 const campaign = vi.hoisted(() => ({ gameSystem: 'FIFTH_EDITION' as string | null }));
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: campaign.gameSystem }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/components/assets/AssetPicker', () => ({ default: () => null }));
@@ -25,10 +26,12 @@ const api = vi.hoisted(() => ({
   getSeedStatus: vi.fn(),
   listCreatureFavorites: vi.fn(),
   updateCreature: vi.fn(),
+  getCampaignCharacters: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
-import { chooseOption } from '@/test/select';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { chooseOption, optionValues } from '@/test/select';
 import CreatureLibrary from '../CreatureLibrary';
 
 const goblin = {
@@ -46,18 +49,20 @@ beforeEach(() => {
   vi.clearAllMocks();
   api.getSeedStatus.mockResolvedValue({ srdCount: 0 });
   api.listCreatureFavorites.mockResolvedValue({ favoriteIds: [], creatures: [] });
+  api.getCampaignCharacters.mockResolvedValue({ roster: [{ userName: 'Kim', characters: [{ id: 'hero', name: 'Mira', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' }] }] });
   api.updateCreature.mockImplementation((_c: string, id: string, payload: object) => Promise.resolve({ ...goblin, id, ...payload }));
 });
 
 async function edit(creature: CreatureTemplate) {
   api.listCreatures.mockResolvedValue({ creatures: [creature], total: 1 });
-  render(<CreatureLibrary isOpen onClose={() => {}} />);
+  render(<QueryClientProvider client={new QueryClient()}><CreatureLibrary isOpen onClose={() => {}} /></QueryClientProvider>);
   await userEvent.click(await screen.findByText(creature.name));
-  await userEvent.click(screen.getByRole('button', { name: /Edit/ }));
+  await userEvent.click(screen.getByRole('button', { name: /^More for / }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
 }
 
-/** The number box under one of the six column labels. */
-const box = (label: string) => screen.getByText(label, { selector: 'label' }).parentElement!.querySelector('input')!;
+/** One of the six number boxes under the column labels. */
+const box = (label: string) => screen.getByLabelText(label) as HTMLInputElement;
 
 const saved = () => api.updateCreature.mock.calls[0][2].statBlock;
 
@@ -65,7 +70,7 @@ it('saves the Stealth a higher Dexterity gives', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   await edit(goblin);
   fireEvent.change(box('DEX'), { target: { value: '16' } });
-  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   expect(saved().skills.stealth).toBe(7);
@@ -75,7 +80,7 @@ it('saves the Stealth a higher challenge rating gives', async () => {
   campaign.gameSystem = 'FIFTH_EDITION';
   await edit(goblin);
   chooseOption(screen.getByLabelText('CR'), '5');
-  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   expect(saved().skills.stealth).toBe(8);
@@ -84,12 +89,60 @@ it('saves the Stealth a higher challenge rating gives', async () => {
 it('edits a Fantasy d20 creature\'s attribute modifiers', async () => {
   campaign.gameSystem = 'FANTASY_D20';
   await edit(ogre);
-  expect(screen.getByText('Attribute Modifiers')).toBeTruthy();
+  expect(screen.getByText('Attribute modifiers')).toBeTruthy();
   expect(box('Str').value).toBe('4');
 
   fireEvent.change(box('Str'), { target: { value: '5' } });
-  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   expect(saved().attributeModifiers).toEqual({ str: 5, dex: -1, con: 3, int: -2, wis: 0, cha: -2 });
+});
+
+it('saves what grows with the owner, and who the owner is', async () => {
+  campaign.gameSystem = 'FIFTH_EDITION';
+  await edit(goblin);
+  await userEvent.click(screen.getByRole('button', { name: /Grows with its owner/ }));
+  fireEvent.change(screen.getByLabelText('Armor class'), { target: { value: '11 + PB' } });
+  await waitFor(() => expect(optionValues(screen.getByLabelText('Owner'))).toContain('hero'));
+  chooseOption(screen.getByLabelText('Owner'), 'hero');
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
+  expect(saved().growth).toEqual({ ac: { sum: [11, { proficiency: true }] }, owner: 'hero' });
+});
+
+it('saves a creature opened and left alone with its growth as it was stored', async () => {
+  campaign.gameSystem = 'FIFTH_EDITION';
+  const growth = { hpMax: { class: 'ranger', times: 5 }, saveDc: { ability: 'wis', min: 1 } };
+  await edit({ ...goblin, statBlock: { ...goblin.statBlock, growth } } as unknown as CreatureTemplate);
+  await userEvent.click(screen.getByRole('button', { name: /Grows with its owner/ }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+  await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
+  expect(saved().growth).toEqual(growth);
+});
+
+it('counts a number set by an import, says so in its field and lets it be removed, and teaches "+" and "at least"', async () => {
+  campaign.gameSystem = 'FIFTH_EDITION';
+  const growth = { ac: { add: { proficiency: true } }, hpMax: { class: 'ranger', steps: [{ level: 1, value: 4 }] } };
+  await edit({ ...goblin, statBlock: { ...goblin.statBlock, growth } } as unknown as CreatureTemplate);
+  const fold = screen.getByRole('button', { name: /Grows with its owner/ });
+  expect(fold.textContent).toContain('2 numbers');
+  await userEvent.click(fold);
+
+  expect(screen.getByLabelText('Armor class')).toHaveValue('+ PB');
+  expect(screen.getByLabelText('Hit points')).toHaveValue('Set by an import.');
+  expect(screen.getByLabelText('Hit points')).toHaveAttribute('readonly');
+  expect(screen.getByLabelText('Attack bonus')).toHaveAttribute('placeholder', 'None');
+  expect(screen.getByLabelText('Hit points')).toHaveAttribute('placeholder', 'None');
+  expect(screen.getByText(/Write a number such as 11 \+ PB to replace the printed one, or \+ PB to add to it\. At least 20 takes the higher one\./)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Remove Armor class' })).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Remove Hit points' }));
+  expect(screen.getByLabelText('Hit points')).toHaveValue('');
+  expect(screen.getByLabelText('Hit points')).toHaveFocus();
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
+  expect(saved().growth).toEqual({ ac: growth.ac });
 });

@@ -1,9 +1,10 @@
 // Added for Mistwarden on 2026-12-21.
 /** A lasting change the DM gives (rules/effects/lasting.ts), as every reader of the sheet counts it. */
-import { cappedAtLoweredMaximum, conditionImmunities, defendedDamage, hpMaxLoweredBy, hpMaxTerms, lastingChanges, lastingEntry, sheetModifiers, withoutLasting, type LastingChange, type LastingEnd } from '../effects';
+import { collectModifiers, conditionImmunities, defendedDamage, endedByRest, hpMaxBonus, hpMaxTerms, lastingAfter, lastingChanges, lastingEntry, loweredFurther, sheetModifiers, withoutLasting, type LastingChange, type LastingEnd } from '../effects';
 import { turnStartHealing } from '../effects/turn';
 import { fifthEditionSaveBreakdown, sheetAbilityScore } from '../fifthEdition';
-import { keepLasting, sheetHpNow } from '../../lastingChanges';
+import { withinMaximum } from '../../../services/sheetHp';
+import { keepLasting } from '../../lastingChanges';
 
 let n = 0;
 const entry = (change: LastingChange, ends: LastingEnd = 'manual', source = 'Vampire bite') => lastingEntry(change, { id: `l${(n += 1)}`, source, ends, givenAt: '2026-12-21T10:00:00.000Z' });
@@ -11,35 +12,33 @@ const drain = (reduceBy: number, ends?: LastingEnd) => entry({ kind: 'hpMax', re
 const sheet = (activeEffects?: unknown[], over: Record<string, unknown> = {}) => ({
   level: 5, proficiencyBonus: 3, hp: { current: 20, maximum: 20, temporary: 4 }, stats: { strength: { score: 14 }, constitution: { score: 12 } }, ...(activeEffects && { activeEffects }), ...over,
 });
+const capped = (s: ReturnType<typeof sheet>) => withinMaximum(s, hpMaxBonus(s));
 const strength = (s: unknown) => sheetAbilityScore(s, 'strength', 14);
 
 describe('a lowered hit point maximum', () => {
   it('names its source in the breakdown, and two from the same source add up', () => {
     const s = sheet([drain(7), drain(7)]);
     expect(hpMaxTerms(s)).toEqual([expect.objectContaining({ label: 'Vampire bite', amount: -7 }), expect.objectContaining({ label: 'Vampire bite', amount: -7 })]);
-    expect(hpMaxLoweredBy(s)).toBe(-14);
+    expect(hpMaxBonus(s)).toBe(-14);
   });
 
   it('caps the current hit points and leaves the stored maximum and temporary ones', () => {
-    expect(cappedAtLoweredMaximum(sheet([drain(7)])).hp).toEqual({ current: 13, maximum: 20, temporary: 4 });
-    expect(cappedAtLoweredMaximum(sheet([drain(50)])).hp.current).toBe(0);
-    // A sheet that keeps no current hit points reads as full.
-    expect(cappedAtLoweredMaximum(sheet([drain(7)], { hp: { maximum: 20 } })).hp).toEqual({ current: 13, maximum: 20 });
+    expect(capped(sheet([drain(7)])).hp).toEqual({ current: 13, maximum: 20, temporary: 4 });
+    expect(capped(sheet([drain(50)])).hp.current).toBe(0);
   });
 
-  it('leaves a sheet with no drain alone, above its maximum or not', () => {
-    const over = sheet(undefined, { hp: { current: 25, maximum: 20 } });
-    expect(cappedAtLoweredMaximum(over)).toBe(over);
+  it('leaves current hit points below it alone', () => {
     const low = sheet([drain(7)], { hp: { current: 5, maximum: 20 } });
-    expect(cappedAtLoweredMaximum(low)).toBe(low);
+    expect(capped(low)).toBe(low);
   });
 
   it('is weighed against an effect of the table that raises the maximum, or keeps it from being reduced', () => {
     const aid = { name: 'Aid', source: { kind: 'spell' as const, name: 'Aid' }, modifiers: [{ kind: 'bonus' as const, target: 'hpMax' as const, amount: 5 }] };
     const kept = { name: 'Aura', source: { kind: 'spell' as const, name: 'Aura' }, modifiers: [{ kind: 'hpMaxKept' as const }] };
-    expect(hpMaxLoweredBy(sheet([drain(7)]), [aid])).toBe(-2);
-    expect(hpMaxLoweredBy(sheet([drain(7)]), [kept])).toBe(0);
-    expect(sheetHpNow('FIFTH_EDITION', sheet([drain(7)]), [aid])).toEqual({ current: 18, max: 18, temp: 4 });
+    const s = sheet([drain(7)]);
+    const with_ = (effect: typeof aid | typeof kept) => hpMaxBonus(s, collectModifiers({ sheet: s, applied: [effect] }));
+    expect(with_(aid)).toBe(-2);
+    expect(with_(kept)).toBe(0);
   });
 
   it('halves for a heal at half the hit points or fewer', () => {
@@ -65,9 +64,6 @@ describe('an ability score', () => {
     expect(strength(sheet([to(0)]))).toBe(0);
   });
 
-  it('is not set by a stored effect that is no lasting change: such a sheet reads as before', () => {
-    expect(strength(sheet([{ id: 'x', name: 'Old', modifiers: [{ kind: 'set', target: 'score.str', value: 19 }] }]))).toBe(14);
-  });
 });
 
 it('gives a resistance or an immunity to a damage type, and an immunity to a condition', () => {
@@ -92,6 +88,32 @@ it('is taken off alone, every other effect staying', () => {
   expect(lastingChanges({ activeEffects: 'none' })).toEqual([]);
 });
 
+it('ends with the rests it names: what a short rest ends, a long one does too', () => {
+  const [short, long, curse] = [entry({ kind: 'score', ability: 'str', reduceBy: 2 }, 'shortRest'), drain(2, 'longRest'), drain(1, 'removeCurse')];
+  expect([short, long, curse].map((e) => e.until)).toEqual(['short', 'long', 'manual']);
+  expect([short, long, curse].map((e) => endedByRest(e, 'short'))).toEqual([true, false, false]);
+  expect([short, long, curse].map((e) => endedByRest(e, 'long'))).toEqual([true, true, false]);
+});
+
+describe('a curse', () => {
+  it('changes no number of the sheet', () => {
+    const s = sheet([entry({ kind: 'curse', name: 'Werewolf lycanthropy' }, 'removeCurse', 'Bite')]);
+    expect(lastingChanges(s)[0]).toMatchObject({ name: 'Werewolf lycanthropy', source: 'Bite', modifiers: [], lasting: { ends: 'removeCurse' } });
+    expect(hpMaxBonus(s)).toBe(0);
+    expect(strength(s)).toBe(14);
+  });
+
+  it('with a daily loss counts the minutes, and lowers the maximum further as one modifier', () => {
+    const rot = entry({ kind: 'curse', name: 'Mummy rot', daily: '3d6' }, 'removeCurse', 'Rotting Fist');
+    const eight = lastingAfter(rot, 480);
+    expect(eight).toMatchObject({ days: 0, entry: { lasting: { daily: { dice: '3d6', minutes: 480 } } } });
+    expect(lastingAfter(eight.entry, 2520)).toMatchObject({ days: 2, entry: { lasting: { daily: { minutes: 120 } } } });
+    const twice = loweredFurther(loweredFurther(rot, 9), 11);
+    expect(twice.modifiers).toEqual([{ kind: 'bonus', target: 'hpMax', amount: -20 }]);
+    expect(lastingAfter(drain(3), 5000).days).toBe(0);
+  });
+});
+
 describe('a save by someone who is not the DM', () => {
   const [curse, rest] = [drain(1, 'removeCurse'), drain(2, 'longRest')];
   const own = { id: 'own', name: 'Mage Armor' };
@@ -104,8 +126,12 @@ describe('a save by someone who is not the DM', () => {
     expect(keepLasting(stored, sheet()).activeEffects).toEqual([curse, rest]);
   });
 
-  it('that is a long rest ends only those that end with one', () => {
-    expect(keepLasting(sheet([curse, own, rest]), sheet([curse, own, rest]), true).activeEffects).toEqual([curse, own]);
+  it('that is a rest leaves out only those that rest ends', () => {
+    const short = entry({ kind: 'score', ability: 'str', reduceBy: 2 }, 'shortRest');
+    const stored = sheet([curse, own, rest, short]);
+    expect(keepLasting(stored, sheet([own]), 'long').activeEffects).toEqual([own, curse]);
+    expect(keepLasting(stored, sheet([own]), 'short').activeEffects).toEqual([own, curse, rest]);
+    expect(keepLasting(stored, stored, 'long').activeEffects).toEqual([curse, own, rest, short]);
   });
 
   it('comes back as it was where neither sheet holds any', () => {

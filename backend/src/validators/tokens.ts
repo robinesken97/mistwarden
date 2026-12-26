@@ -18,6 +18,7 @@ import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
 import { MAX_TEMPORARY_HIT_POINTS } from '../utils/rules/hitPoints';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
+import { OBJECT_ARMOR_CLASS, OBJECT_STURDINESS, type ObjectSubstance, type TokenObject } from '../utils/rules/worldRules';
 
 /**
  * The kinds, dispositions and display modes a token may have. The token
@@ -127,6 +128,74 @@ export const WHOLE_SQUARES_MESSAGE = 'Invalid token position: must be a whole nu
 /** Which way a token faces, in degrees. */
 export const TokenRotationSchema = z.number().min(0).max(360);
 
+/**
+ * Mistwarden, 2026-12-25: the spell a token was summoned with (services/summons.ts).
+ * What the GM sends: who cast it, with which spell and slot (null for none, a
+ * ritual), whether it needs concentration, and in how many rounds it ends
+ * (null for no clock: the GM ends it).
+ *
+ * `effectId`, `castAt` and `released` are the server's own. They are read, not
+ * refused, because a copy of a token is sent with every field it holds; what
+ * they say is never taken over (services/summons.ts planSummon).
+ */
+export const SummonSchema = z.strictObject({
+  casterCharacterId: z.uuid(),
+  casterTokenId: z.string().min(1).max(100).nullable().optional(),
+  spell: z.string().trim().min(1).max(100),
+  slotLevel: z.number().int().min(1).max(9).nullable().optional(),
+  concentration: z.boolean(),
+  rounds: z.number().int().min(1).max(14400).nullable().optional(),
+  effectId: z.uuid().nullable().optional(),
+  castAt: z.string().max(40).nullable().optional(),
+  released: z.boolean().optional(),
+});
+export type SummonInput = z.infer<typeof SummonSchema>;
+
+/** The most creatures one cast brings: eight of the lowest challenge rating, four times as many with the highest slot (SRD 5.1, Conjure Animals). */
+const SUMMONS_MAX = 32;
+
+/**
+ * A summoning or raising spell cast, and the tokens of its creatures (POST .../maps/:id/summons). `option` is the place of the
+ * choice in the spell's list for the slot (utils/rules/effects/summons.ts), 0 the first; a token is a body as POST .../tokens takes it.
+ */
+export const SummonCastSchema = z.strictObject({
+  casterCharacterId: z.uuid({ error: 'casterCharacterId must name a character' }),
+  casterTokenId: z.string().min(1).max(100).nullable().optional(),
+  spell: z.string({ error: 'spell is required' }).trim().min(1, 'spell is required').max(100),
+  slotLevel: z.number({ error: 'slotLevel must be 1 to 9' }).int('slotLevel must be 1 to 9').min(1, 'slotLevel must be 1 to 9').max(9, 'slotLevel must be 1 to 9'),
+  option: z.number({ error: 'option must be the place of a choice in the list' }).int('option must be the place of a choice in the list').min(0, 'option must be the place of a choice in the list').max(9).default(0),
+  tokens: z.array(z.record(z.string(), z.unknown()), { error: 'tokens must be a list' }).min(1, 'Name at least one creature to place').max(SUMMONS_MAX, `A cast brings at most ${SUMMONS_MAX} creatures`),
+});
+export type SummonCast = z.infer<typeof SummonCastSchema>;
+
+/** `summon` as a token stores it. */
+export interface TokenSummon {
+  casterCharacterId: string;
+  casterTokenId: string | null;
+  spell: string;
+  slotLevel: number | null;
+  concentration: boolean;
+  /** The effect row that counts its rounds, on this token; null for no clock. */
+  effectId: string | null;
+  /** When the concentration that holds it began, as the caster's sheet says; null where it says nothing or none is needed. */
+  castAt: string | null;
+  /** The caster has lost it: no concentration holds it and nobody's end of one ends it. */
+  released?: true;
+}
+
+/** Mistwarden, 2026-12-25: what an object token is made of (utils/rules/worldRules.ts TokenObject). Only on a token of type `object`, which the routes check. */
+export const TokenObjectSchema: z.ZodType<TokenObject> = z.strictObject({
+  substance: z.enum(Object.keys(OBJECT_ARMOR_CLASS) as [ObjectSubstance, ...ObjectSubstance[]]),
+  sturdiness: z.enum(OBJECT_STURDINESS),
+  ac: z.number().int().min(1).max(50).optional(),
+  damageThreshold: z.number().int().min(0).max(100).optional(),
+  breakDc: z.number().int().min(1).max(30).optional(),
+  takesAreas: z.boolean().optional(),
+});
+
+/** What the token routes answer for `object` on a token of another type. */
+export const OBJECT_ON_A_CREATURE_MESSAGE = 'Only a token of type "object" can have a substance';
+
 // The same caps the token templates apply to the same fields.
 const TokenNameSchema = z.string().max(200);
 const TokenNotesSchema = z.string().max(5000);
@@ -139,7 +208,7 @@ const IdSchema = z.uuid();
  * Each field is optional, so a partial update is checked only on what it
  * actually carries. `null` is accepted where a token records having none:
  * `hp`, `statBlock`, `sightRadius`, `light`, `notes`, `imageUrl`, `initiative`,
- * `mountedOn`, `icon`, and the three ids.
+ * `mountedOn`, `icon`, `summon`, `object`, and the three ids.
  *
  * Returns the parsed values rather than the raw ones, so callers store what the
  * schema produced — a trimmed condition list, a position that is only its
@@ -184,6 +253,9 @@ export type TokenShapes = {
   truesightRadius?: number | null;
   seesInvisible?: boolean;
   ignoresMagicalDarkness?: boolean;
+  // Mistwarden, 2026-12-25: the spell that summoned it.
+  summon?: SummonInput | null;
+  object?: TokenObject | null;
 };
 
 export function validateTokenShapes(
@@ -322,13 +394,22 @@ export function validateTokenShapes(
     if (flag.parsed !== undefined) value[field] = flag.parsed ?? undefined;
   }
 
+  const summon = check('summon', SummonSchema, true);
+  if ('failed' in summon) return { ok: false, message: summon.failed };
+  if (summon.parsed !== undefined) value.summon = summon.parsed;
+
+  const object = check('object', TokenObjectSchema, true);
+  if ('failed' in object) return { ok: false, message: object.failed };
+  if (object.parsed !== undefined) value.object = object.parsed;
+
   return { ok: true, value };
 }
 
 /**
  * The DM-only conditions a token keeps: those of `hidden` it carries in
  * `conditions` (matched trimmed, in any case), none on a token bound to a
- * character, whose conditions reach its owner through the sheet.
+ * character: which of its conditions only the DM sees is its sheet's to say
+ * (utils/sheetConditions.ts hiddenSheetConditions).
  */
 export function keptHiddenConditions(hidden: readonly string[] | undefined, conditions: readonly string[], characterId: string | null | undefined): string[] {
   if (characterId || !hidden?.length) return [];

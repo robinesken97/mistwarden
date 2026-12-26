@@ -309,6 +309,23 @@ describe('dice.roll', () => {
   });
 });
 
+describe('check.roll and stealth.roll', () => {
+  it.each(['check.roll', 'stealth.roll'])('%s is taken 200 times a minute, on a budget of its own', async (event) => {
+    const player = await newPlayer();
+    const client = await server.connectAndAuth(player.cookie, campaignId);
+    // Malformed: counted before it is read, and nothing is rolled.
+    const refused: boolean[] = [];
+    for (let burst = 0; burst < 5; burst += 1) {
+      const answers = await Promise.all(Array.from({ length: 45 }, () => client.timeout(5000).emitWithAck(event, {}) as Promise<{ error?: string }>));
+      refused.push(...answers.map((a) => CEILING_REFUSAL.test(a.error ?? '')));
+      await sleep(1050);
+    }
+    expect(refused.filter((r) => !r)).toHaveLength(200);
+    expect(refused.slice(0, 200)).not.toContain(true);
+    client.disconnect();
+  });
+});
+
 describe('character.hp.update', () => {
   it('applies 50 a second, and writes nothing for the rest', async () => {
     const player = await newPlayer();
@@ -482,6 +499,7 @@ describe("the DM's events", () => {
     ['initiative.reorder', {}],
     ['initiative.start', undefined],
     ['initiative.next', undefined],
+    ['initiative.previous', undefined],
     ['initiative.roll', {}],
     ['exploration:reset', {}],
   ])('%s takes 50 a second', async (event, payload) => {

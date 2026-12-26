@@ -8,17 +8,18 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from './spellsSheet';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 
-vi.mock('@/hooks/queries', () => ({
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(),
   useServerConfigQuery: () => ({ data: undefined }),
 }));
 
-type Block = Parameters<typeof SpellcastingBlock>[0]['spellcasting'];
-const block = (value: Record<string, unknown>) => value as unknown as Block;
+type Block = object;
+const block = (value: Block) => value;
 
 function slots(level1: { total: number; expended: number }) {
   const all = Object.fromEntries(
@@ -29,53 +30,42 @@ function slots(level1: { total: number; expended: number }) {
 
 describe('the Spells tab', () => {
   it('draws a spellcasting block with an ability and nothing else', () => {
-    render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', cantrips: [] })} />);
-    expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toHaveTextContent('WIS 0 prepared');
-    expect(screen.getByText('No spells recorded')).toBeInTheDocument();
+    render(<SpellsSheet spellcasting={block({ ability: 'Wisdom', cantrips: [] })} character={{}} />);
+    openSpells();
+    expect(screen.getByText('No spells recorded.')).toBeInTheDocument();
   });
 
   it('writes a slot total too large to draw as a count', () => {
     const { container } = render(
-      <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 1000, expended: 1 }), spells: [] })} />
+      <SpellsSheet spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 1000, expended: 1 }), spells: [] })} character={{}} />
     );
-    expect(screen.getByText('999 of 1000 left')).toBeInTheDocument();
-    expect(container.querySelectorAll('[data-slot]').length).toBe(0);
+    openSpells();
+    expect(screen.getByText('999 of 1000', { exact: false })).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-slots] .size-2\\.5').length).toBe(0);
   });
 
   it('draws one mark per slot for a real total', () => {
     const { container } = render(
-      <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 1 }), spells: [] })} />
+      <SpellsSheet spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 1 }), spells: [] })} character={{}} />
     );
-    expect(screen.getByText('3 of 4 left')).toBeInTheDocument();
-    expect(container.querySelectorAll('[data-slot]').length).toBe(4);
+    openSpells();
+    expect(screen.getByText('3 of 4', { exact: false })).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-slots] .size-2\\.5').length).toBe(4);
   });
 
-  it('r14h: the close-gem look draws the same gems without words and names what is left in its group', () => {
-    const { container } = render(
-      <SpellcastingBlock levelHead={{ slots: 'group' }} spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 4 }), spells: [] })} />
+  it('keeps a level without a spell in reach: its head with the slots, then a sentence', () => {
+    render(
+      <SpellsSheet spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 0 }), spells: [] })} character={{}} />
     );
-    expect(screen.queryByText(/left$/)).toBeNull();
-    expect(container.querySelectorAll('[data-slot]').length).toBe(4);
-    // Read-only gems are bare marks: the 7 px gap gives the buttons' 23 px pitch (8 px of ink between).
-    expect(screen.getByRole('img', { name: 'Level 1 slots: 0 of 4 slots left.' })).toHaveClass('gap-1.75');
-  });
-
-  it('r14h-2: the wide-gem look spaces read-only gems 32 px apart (17.5 px of ink) and the used gem keeps the 65 % outline', () => {
-    const { container } = render(
-      <SpellcastingBlock levelHead={{ slots: 'group', gems: 'wide' }} spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 4 }), spells: [] })} />
-    );
-    expect(screen.getByRole('img', { name: 'Level 1 slots: 0 of 4 slots left.' })).toHaveClass('gap-[17.5px]');
-    expect(container.querySelector('[data-slot=used] path')).toHaveClass('stroke-(--sheet-accent)/65');
-  });
-
-  it('r14h: a total too large to draw keeps its count as words in the close-gem look', () => {
-    render(<SpellcastingBlock levelHead={{ slots: 'after' }} spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 1000, expended: 1 }), spells: [] })} />);
-    expect(screen.getByText('999 of 1000 left')).toBeInTheDocument();
+    openSpells();
+    expect(screen.getByRole('heading', { name: '1st level' })).toBeInTheDocument();
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
   });
 
   it('never shows fewer than none left', () => {
-    render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 3 }), spells: [] })} />);
-    expect(screen.getByText('0 of 2 left')).toBeInTheDocument();
+    render(<SpellsSheet spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 3 }), spells: [] })} character={{}} />);
+    openSpells();
+    expect(screen.getByText('0 of 2', { exact: false })).toBeInTheDocument();
   });
 });
 
@@ -88,13 +78,13 @@ describe('spell slots in the editor', () => {
         onCancel={vi.fn()}
       />
     );
-    fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
   }
 
   it(`stops each total at ${SPELL_SLOTS_MAX} and each used box at its total`, () => {
     openSpells({ ability: 'Wisdom', slots: slots({ total: 3, expended: 1 }), spells: [] });
-    const totals = screen.getAllByLabelText('Total');
-    const used = screen.getAllByLabelText('Used');
+    const totals = screen.getAllByLabelText(/^Level \d slots total$/);
+    const used = screen.getAllByLabelText(/^Level \d slots used$/);
     expect(totals).toHaveLength(9);
     expect(totals[0]).toHaveAttribute('max', String(SPELL_SLOTS_MAX));
     expect(used[0]).toHaveAttribute('max', '3');
@@ -102,8 +92,8 @@ describe('spell slots in the editor', () => {
 
   it('brings a stored total over the limit, and more used than the total, within it', () => {
     openSpells({ ability: 'Wisdom', slots: slots({ total: 5_000_000, expended: 6_000_000 }), spells: [] });
-    expect(screen.getAllByLabelText('Total')[0]).toHaveValue(SPELL_SLOTS_MAX);
-    expect(screen.getAllByLabelText('Used')[0]).toHaveValue(SPELL_SLOTS_MAX);
+    expect(screen.getAllByLabelText(/^Level \d slots total$/)[0]).toHaveValue(SPELL_SLOTS_MAX);
+    expect(screen.getAllByLabelText(/^Level \d slots used$/)[0]).toHaveValue(SPELL_SLOTS_MAX);
   });
 
   it('saves no more slots used than the total', async () => {
@@ -115,8 +105,8 @@ describe('spell slots in the editor', () => {
         onCancel={vi.fn()}
       />
     );
-    fireEvent.click(screen.getByRole('tab', { name: /Spells/ }));
-    const total = screen.getAllByLabelText('Total')[0];
+    fireEvent.click(screen.getByRole('radio', { name: /Spells/ }));
+    const total = screen.getAllByLabelText(/^Level \d slots total$/)[0];
     fireEvent.change(total, { target: { value: '2' } });
     fireEvent.blur(total);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -128,9 +118,9 @@ describe('spell slots in the editor', () => {
 
   it('lowers the used count when the total drops below it', () => {
     openSpells({ ability: 'Wisdom', slots: slots({ total: 4, expended: 3 }), spells: [] });
-    const total = screen.getAllByLabelText('Total')[0];
+    const total = screen.getAllByLabelText(/^Level \d slots total$/)[0];
     fireEvent.change(total, { target: { value: '2' } });
     fireEvent.blur(total);
-    expect(screen.getAllByLabelText('Used')[0]).toHaveValue(2);
+    expect(screen.getAllByLabelText(/^Level \d slots used$/)[0]).toHaveValue(2);
   });
 });

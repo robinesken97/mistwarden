@@ -1,31 +1,28 @@
 // Added for Mistwarden on 2026-12-06.
 /**
- * The builder's items and spells drawn as the Library draws them (LibraryRow):
- * symbol, name, type pill, line 2, the details below on a tap. An entry is
- * matched to the campaign's library by name (a spell by its id first); one
- * without a match gets the generic symbol and no details. The left edge
- * carries the entry's origin colour.
+ * The builder's items and spells on the shared Row: symbol, name, one line of facts, the control at the row's end;
+ * a press opens the entry's text on the lighter surface. An entry is matched to the campaign's library by name
+ * (a spell by its id first); one without a match gets the generic symbol and no details.
  */
 
-import { useState } from 'react';
-import { Minus, Plus, Trash2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Check } from 'lucide-react';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
-import LibraryRow, { RarityRing, useLibraryColumns } from '@/components/campaign/LibraryRow';
+import { RarityRing } from '@/components/campaign/LibraryRow';
+import { Row } from '@/components/ui/Row';
+import QuantitySelect from '@/components/ui/QuantitySelect';
+import RuleText from '@/components/ui/RuleText';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { ItemDescription } from '@/components/campaign/ItemLibrary';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
-import { KIND_WORDS, LEVEL_WORDS, SCHOOL_WORDS, itemDisplayName, itemLine, itemSymbol, itemType, spellLine, spellSymbol, spellType, type RowLine } from '@/utils/libraryRowContent';
+import { itemDisplayName, itemSymbol, itemType, rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { levelInWords } from '@/utils/spells';
+import { srdArmorByName } from '@/utils/rules/fifthEdition';
+import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { cn } from '@/utils/cn';
 import type { ItemSummary } from '@/types/items';
-import type { BuilderItem, BuilderSpell, Origin } from '@/utils/characterBuilder';
-
-const ACCENT: Record<Origin, string> = {
-  background: 'border-l-damage-ink', class: 'border-l-info-ink', species: 'border-l-success-ink', extra: 'border-l-warning-ink',
-};
-const NO_LINE: RowLine = { value: '', facts: [] };
-// The builder has no room for the source pill on a phone; the book shows in the details.
-const NO_SOURCE = { label: '', own: true };
+import type { BuilderItem, BuilderSpell } from '@/utils/characterBuilder';
+import { OPENED, BUTTON_ROW } from './lists';
 
 /** "A pouch of 10 darts (spare)" → "pouch of 10 darts": no article, count or note. */
 const plainName = (name: string) => name.toLowerCase().replace(/\(.*?\)/g, '').replace(/^(?:an?|the|\d+|one|two|three|four|five|ten|twenty)\s+/, '').trim();
@@ -36,91 +33,92 @@ export function libraryItem(items: ItemSummary[], name: string): ItemSummary | u
   return items.find((i) => i.name.toLowerCase() === want) ?? items.find((i) => i.name.toLowerCase() === want.replace(/s$/, ''));
 }
 
-/** A Library list: rounded card, its columns measured over the whole library as the Library tab measures them. */
-export function EntryList({ campaignId, kind, children }: { campaignId: string | null; kind: 'items' | 'spells'; children: React.ReactNode }) {
-  const items = useCampaignItemsQuery(campaignId, kind === 'items').data ?? [];
-  const ref = useLibraryColumns<HTMLDivElement>(kind === 'items'
-    ? { line2: [KIND_WORDS, [...new Set(items.map((i) => itemLine(i).facts[0]))]], sources: [] }
-    : { line2: [LEVEL_WORDS], types: [...SCHOOL_WORDS], sources: [] });
-  return <div ref={ref} className="library-rows-typed overflow-hidden rounded-[10px] border border-ink/12"><ul>{children}</ul></div>;
-}
+/** A row's second line, its parts set apart. */
+export const rowParts = (parts: Array<string | null | undefined | false>) => {
+  const kept = parts.filter((p): p is string => !!p);
+  return kept.length ? <span className="library-row-parts">{kept.map((p) => <span key={p}>{p}</span>)}</span> : undefined;
+};
 
-/** A row; tapped, its details and `action` (Remove) below it, as the Library shows edit and delete. */
-function Entry({ origin, children, action, ...row }: Omit<React.ComponentProps<typeof LibraryRow>, 'expanded' | 'onToggle' | 'children' | 'source'> & {
-  origin: Origin; children: React.ReactNode; action?: React.ReactNode;
+/** One ruled row: a press opens `children` below it; `control` stands at its end, beside the press, `below` stays under it. */
+export function Entry({ lead, title, line, control, children, below, peek }: {
+  lead: ReactNode; title: ReactNode; line?: ReactNode; control?: ReactNode; children?: ReactNode; below?: ReactNode;
+  /** The line is the start of what opens: gone while open. */
+  peek?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const shown = open && !!children;
   return (
-    <LibraryRow {...row} source={NO_SOURCE} expanded={open} onToggle={() => setOpen(!open)} className={cn('border-l-[3px]', ACCENT[origin])}>
-      {open && <div className="space-y-2 px-4 pb-3 text-[13px] text-ink-muted empty:hidden">{children}{action}</div>}
-    </LibraryRow>
+    <div data-row-item="" data-open={shown ? '' : undefined} className={cn(shown && OPENED)}>
+      <div className="flex items-center gap-2">
+        {/* Nothing to open (a row that only holds a choice below it): no button. */}
+        <Row {...(children ? { ...BUTTON_ROW, 'aria-expanded': open, onClick: () => setOpen(!open) } : {})} lead={lead} title={title} line={peek && shown ? undefined : line}
+          className="min-w-0 flex-1 text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
+        {control}
+      </div>
+      {/* A choice under the opened details keeps the closed row's air: the last line ends on its baseline, 12 px under it. */}
+      {shown && <div className={cn('ml-13 flex flex-col items-start gap-2 text-sm leading-5 text-ink-secondary empty:hidden', !!below && 'pb-3 [&>:last-child]:[text-box:trim-end_cap_alphabetic]')}>{children}</div>}
+      {below && <div className="ml-13 pb-3">{below}</div>}
+    </div>
   );
 }
 
-/** `showWeight` off: the campaign does not track encumbrance, so the details name no weight (p12). */
-export function ItemEntry({ campaignId, name, origin, showWeight = true }: { campaignId: string | null; name: string; origin: Origin; showWeight?: boolean }) {
+const REMOVE = 'touch-target inline-flex items-center text-sm font-semibold text-danger-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand';
+
+/** `showWeight` off: the campaign does not track encumbrance, so neither line nor details name a weight (p12). */
+function itemFacts(item: ItemSummary | undefined, showWeight: boolean) {
+  if (!item) return undefined;
+  const rarity = item.rarity ? itemType(item.rarity).label : null;
+  return rowParts([rarity, showWeight && item.weightLb != null && `${item.weightLb} lb`]);
+}
+/** The symbol of an item the library does not hold, by what its name says it is: as the inventory draws it, the sack for any other. */
+function namedSymbol(name: string) {
+  const plain = plainName(name);
+  const kind = srdWeaponByName(plain) || /\bweapons?\b/.test(plain) ? 'weapon' : srdArmorByName(plain) ? 'armor' : /\bpotion\b/.test(plain) ? 'potion' : '';
+  return itemSymbol(kind, { name: plain });
+}
+export const itemLead = (item: ItemSummary | undefined, name: string) => (item ? <RarityRing item={item} /> : <SymbolDisc {...namedSymbol(name)} className="size-10" />);
+
+export function ItemEntry({ campaignId, name, showWeight = true }: { campaignId: string | null; name: string; showWeight?: boolean }) {
   const item = libraryItem(useCampaignItemsQuery(campaignId, true).data ?? [], name);
   return (
-    <Entry origin={origin} name={itemDisplayName(name)}
-      symbol={item ? <RarityRing item={item} /> : <SymbolDisc {...itemSymbol('', null)} className="size-10" />}
-      typeLabel={item ? itemType(item.rarity).label : undefined} line={item ? itemLine(item) : NO_LINE}>
-      {item ? <ItemDescription campaignId={campaignId} item={item} showWeight={showWeight} /> : 'Not in the Item Library.'}
+    <Entry title={itemDisplayName(name)} lead={itemLead(item, name)} line={itemFacts(item, showWeight)}>
+      {item ? <ItemDescription campaignId={campaignId} item={item} showWeight={showWeight} /> : <p>Not in the Item Library.</p>}
     </Entry>
   );
 }
 
-/** An added item, for the narrow aside: symbol and name (the details on a tap), then its quantity and Remove across the row. */
+/** An added item: its quantity at the row's end, Remove in the opened row. */
 export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight = true }: {
   campaignId: string | null; item: BuilderItem; onQuantity: (n: number) => void; onRemove: () => void; showWeight?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   const items = useCampaignItemsQuery(campaignId, true).data ?? [];
   const row = items.find((i) => i.id === item.libraryItemId) ?? libraryItem(items, item.name);
-  const line = row && itemLine(row);
-  const quantity = (n: number) => onQuantity(Math.min(999, Math.max(1, Math.floor(n) || 1)));
-  const step = 'grid w-11 shrink-0 place-items-center text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
   return (
-    <li className={cn('border-l-[3px] border-t border-t-ink/12 first:border-t-0', ACCENT.extra)}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-3 p-3 pb-2 text-left hover:bg-brand/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-        {row ? <RarityRing item={row} className="size-10 shrink-0" /> : <SymbolDisc {...itemSymbol('', null)} className="size-10 shrink-0" />}
-        <span className="min-w-0 flex-1">
-          <span className="block text-[1rem] leading-5 font-semibold wrap-anywhere text-ink">{itemDisplayName(item.name)}</span>
-          {row && <span className="sr-only">{itemType(row.rarity).label}</span>}
-          {line && (
-            <span className="mt-0.5 flex items-center gap-2 text-[13px] leading-[18px] text-ink-muted">
-              <span className="min-w-0 flex-1"><b className="text-ink">{line.value}</b>{line.facts.filter(Boolean).map((f, i) => <span key={i}> · {f}</span>)}</span>
-            </span>
-          )}
-        </span>
-      </button>
-      <div className="flex gap-2 px-3 pb-3">
-        <div className="flex h-11 min-w-0 flex-1 overflow-hidden rounded-[10px] border border-ink-muted/30 bg-surface-light focus-within:ring-2 focus-within:ring-brand">
-          <button type="button" aria-label={`Fewer ${item.name}`} disabled={item.quantity <= 1} onClick={() => quantity(item.quantity - 1)} className={step}><Minus className="size-[18px]" aria-hidden="true" /></button>
-          <input type="number" min={1} max={999} aria-label={`Quantity of ${item.name}`} value={item.quantity}
-            onFocus={(e) => e.target.select()} onChange={(e) => quantity(Number(e.target.value))}
-            className="input-field-number min-w-0 flex-1 border-0 bg-transparent p-0 text-center text-xl font-bold text-ink outline-none" />
-          <button type="button" aria-label={`More ${item.name}`} disabled={item.quantity >= 999} onClick={() => quantity(item.quantity + 1)} className={step}><Plus className="size-[18px]" aria-hidden="true" /></button>
-        </div>
-        <button type="button" aria-label={`Remove ${item.name}`} onClick={onRemove}
-          className="grid size-11 shrink-0 place-items-center rounded-[10px] border border-ink-muted/30 bg-surface-light text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand">
-          <Trash2 className="size-[18px]" aria-hidden="true" />
-        </button>
-      </div>
-      {open && <div className="px-3 pb-3 text-[13px] text-ink-muted empty:hidden">{row ? <ItemDescription campaignId={campaignId} item={row} showWeight={showWeight} /> : 'Not in the Item Library.'}</div>}
-    </li>
+    <Entry title={itemDisplayName(item.name)} lead={itemLead(row, item.name)} line={itemFacts(row, showWeight)}
+      control={<QuantitySelect value={item.quantity} onChange={(n) => onQuantity(Math.min(999, Math.max(1, Math.floor(n) || 1)))} aria-label={`Quantity of ${item.name}`} />}>
+      {row ? <ItemDescription campaignId={campaignId} item={row} showWeight={showWeight} /> : <p>Not in the Item Library.</p>}
+      <button type="button" onClick={onRemove} aria-label={`Remove ${item.name}`} className={REMOVE}>Remove</button>
+    </Entry>
   );
 }
 
-export function SpellEntry({ campaignId, spell, origin, onRemove }: { campaignId: string | null; spell: BuilderSpell; origin: Origin; onRemove: () => void }) {
+/** A chosen spell: the row as the spell picker draws it; its check takes the pick back. */
+export function SpellEntry({ campaignId, spell, onRemove, removeLabel = `Remove ${spell.name}`, withLevel }: { campaignId: string | null; spell: BuilderSpell; onRemove: () => void; removeLabel?: string; /** Its level first on the line: a list not grouped by level. */ withLevel?: boolean }) {
   const list = useCampaignSpellsQuery(campaignId, true).data ?? [];
   const row = list.find((s) => s.id === spell.librarySpellId) ?? list.find((s) => s.name.toLowerCase() === spell.name.toLowerCase());
+  // A normal action goes without saying; a longer casting time stays in words.
+  const facts = row
+    ? [row.ritual ? 'Ritual' : row.school, row.castingTime && !/^1 action$/i.test(row.castingTime) && row.castingTime, row.range && rangeInBrief(row.range)]
+    : [levelInWords(spell.level)];
   return (
-    <Entry origin={origin} name={spell.name}
-      action={<button type="button" onClick={onRemove} aria-label={`Remove ${spell.name}`} className="touch-target inline-flex items-center text-xs text-brand-ink hover:underline">Remove</button>}
-      symbol={<SymbolDisc {...spellSymbol(row ?? { name: spell.name })} className="size-10" />}
-      type={spellType(row?.school)} line={row ? spellLine(row) : { value: levelInWords(spell.level), facts: [] }}>
-      {spell.description ? <p className="whitespace-pre-wrap">{spell.description}</p> : row ? <SpellDetails campaignId={campaignId} spell={row} /> : 'Not in the Spell Library.'}
+    <Entry title={spell.name} lead={<SymbolDisc {...spellSymbol(row ?? { name: spell.name })} className="size-10" />} line={rowParts(withLevel && row ? [levelInWords(spell.level), ...facts] : facts)}
+      control={(
+        <button type="button" onClick={onRemove} aria-label={removeLabel}
+          className="-mr-3 grid size-11 shrink-0 place-items-center rounded-full text-brand-ink hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
+          <Check className="size-5" aria-hidden="true" />
+        </button>
+      )}>
+      {spell.description ? <p className="whitespace-pre-wrap"><RuleText text={spell.description} /></p> : row ? <SpellDetails campaignId={campaignId} spell={row} bare /> : <p>Not in the Spell Library.</p>}
     </Entry>
   );
 }

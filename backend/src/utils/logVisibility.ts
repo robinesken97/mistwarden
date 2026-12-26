@@ -4,16 +4,18 @@
 // can never hold a line the history would not show its asker.
 
 import type { Prisma } from '@prisma/client';
+import type { RollTerm } from './rules/effects/rollTerms';
 import { UNKNOWN_CREATURE } from './tokenDisplayName';
 
 /**
  * A whisper only to its sender and its recipient (the type marks it private and the recipient says who it is for;
  * one whose recipient's account was deleted stays its sender's alone), a system line for the GM alone (stored empty, its
- * words in `gmContent`: websocket/utils.ts sendSystemMessage) only to a GM, every other message to all.
+ * words in `gmContent`: websocket/utils.ts sendSystemMessage) only to a GM, a line said for a sheet not every member reads
+ * (stored empty too, services/chat.ts) to the GMs and the members `sentTo` in its metadata lists, every other message to all.
  */
 export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageWhereInput => ({
   OR: [{ type: { not: 'WHISPER' } }, { userId }, { recipientId: userId }],
-  ...(!isGM && { NOT: { type: 'SYSTEM', content: '' } }),
+  ...(!isGM && { AND: [{ OR: [{ content: { not: '' } }, { metadata: { path: ['sentTo'], array_contains: [userId] } }] }] }),
 });
 
 /**
@@ -22,7 +24,7 @@ export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageW
  * so its name reads "Unknown creature"). No migration; the ids never leave the server (`withoutAudience`).
  */
 export interface RollAudience { sentTo: string[]; shapeOnly: string[] }
-const AUDIENCE_KEYS = ['sentTo', 'shapeOnly', 'namedTo', 'alsoNames'] as const;
+const AUDIENCE_KEYS = ['ofCast', 'sheet', 'sentTo', 'shapeOnly', 'namedTo', 'alsoNames', 'attackRollId', 'critical', 'critMin', 'fight', 'terms'] as const;
 
 export function rollAudience(breakdown: unknown): RollAudience {
   const b = (breakdown && typeof breakdown === 'object' ? breakdown : {}) as Record<string, unknown>;
@@ -56,6 +58,56 @@ export function unnamedTo(roll: { userId: string | null; breakdown: unknown }, v
   return !!named && !isGM && (!viewerId || (viewerId !== roll.userId && !named.includes(viewerId)));
 }
 
+/** The fight a roll was made in, as stored (services/rollFight.ts): `toldTurn` is each member's name for whose turn it is, `toldToken` who is told the token that rolled. */
+export interface StoredFight {
+  round: number;
+  /** As in front of the table; `realName` where that hides the token's own. Null for no turn, or a token gone. */
+  turn: { tokenId: string; name: string; realName?: string } | null;
+  toldTurn: Record<string, string>;
+  tokenId?: string;
+  toldToken?: string[];
+}
+
+/** What a roll keeps in its `breakdown` beside the dice (services/dice.ts). Absent on a roll from before 2026-12-22. */
+export interface StoredRollFacts {
+  /** A damage roll's: the attack roll it is the damage of. */
+  attackRollId?: string;
+  /** An attack roll that is a critical hit, and the lowest d20 that is one where a feature says less than 20. */
+  critical?: true;
+  critMin?: number;
+  fight?: StoredFight;
+  /** What its flat bonus is made of (rules/effects/rollTerms.ts). */
+  terms?: RollTerm[];
+}
+
+/** The same as one member is sent it, live (`dice.rolled`) and from the history, beside the breakdown and never in it. */
+export interface RollFacts {
+  attackRollId?: string;
+  critical?: true;
+  /** GMs and the roller only: it tells a feature of the creature. */
+  critMin?: number;
+  /** GMs and the roller only: they name the creature's items, features and effects. */
+  terms?: RollTerm[];
+  /** `turn` is null where the turn order names nobody to this member; `realName` goes to GMs only. */
+  fight?: { round: number; turn: { tokenId: string; name: string; realName?: string } | null; tokenId?: string };
+}
+
+export function rollFactsSentTo(roll: { userId: string | null; breakdown: unknown }, viewerId: string | undefined, isGM: boolean): RollFacts {
+  const { attackRollId, critical, critMin, fight, terms } = (roll.breakdown && typeof roll.breakdown === 'object' ? roll.breakdown : {}) as StoredRollFacts;
+  const own = isGM || (!!viewerId && viewerId === roll.userId);
+  const facts: RollFacts = {
+    ...(attackRollId && { attackRollId }),
+    ...(critical && { critical }),
+    ...(critMin && own && { critMin }),
+    ...(terms && own && { terms }),
+  };
+  if (!fight) return facts;
+  const told = viewerId !== undefined && Object.hasOwn(fight.toldTurn, viewerId) ? fight.toldTurn[viewerId] : undefined;
+  const turn = isGM ? fight.turn : fight.turn && told !== undefined ? { tokenId: fight.turn.tokenId, name: told } : null;
+  const token = fight.tokenId && (isGM || (!!viewerId && !!fight.toldToken?.includes(viewerId))) ? { tokenId: fight.tokenId } : {};
+  return { ...facts, fight: { round: fight.round, turn, ...token } };
+}
+
 /** A letter, digit or underscore in any script: what a name must not touch on either side to count as a whole word. */
 const WORD_CHAR = '[\\p{L}\\p{N}\\p{M}_]';
 const asPattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -63,12 +115,13 @@ const asPattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /**
  * A roll's words with these names taken out: the creature as "Unknown creature", and each name out of purpose and label
  * as a whole word, in any case, the longest first. A name under three letters is left in: it would take out ordinary words.
+ * `as` is what the creature is called instead; a name that is part of it is no secret and is left in too.
  */
-export function withoutNames<T extends { characterName: string | null; purpose: string | null; label: string | null }>(roll: T, names: ReadonlyArray<string | null | undefined>): T {
-  const kept = [...new Set(names.flatMap((n) => (n && [...n.trim()].length >= 3 && n !== UNKNOWN_CREATURE ? [n.trim()] : [])))].sort((a, b) => b.length - a.length);
+export function withoutNames<T extends { characterName: string | null; purpose: string | null; label: string | null }>(roll: T, names: ReadonlyArray<string | null | undefined>, as: string = UNKNOWN_CREATURE): T {
+  const kept = [...new Set(names.flatMap((n) => (n && [...n.trim()].length >= 3 && !as.includes(n.trim()) ? [n.trim()] : [])))].sort((a, b) => b.length - a.length);
   const patterns = kept.map((n) => new RegExp(`(?<!${WORD_CHAR})${asPattern(n)}(?!${WORD_CHAR})`, 'giu'));
-  const out = (text: string | null) => (text ? patterns.reduce((t, p) => t.replace(p, UNKNOWN_CREATURE), text) : text);
-  return { ...roll, characterName: UNKNOWN_CREATURE, purpose: out(roll.purpose), label: out(roll.label) };
+  const out = (text: string | null) => (text ? patterns.reduce((t, p) => t.replace(p, () => as), text) : text);
+  return { ...roll, characterName: as, purpose: out(roll.purpose), label: out(roll.label) };
 }
 
 /** Words that tell who a roll's creature is (a combat roll's weapon, services/dice.ts `alsoNames`): taken out where its name is. */
@@ -77,23 +130,36 @@ const rollAlsoNames = (breakdown: unknown): string[] => {
   return Array.isArray(words) ? words.filter((w): w is string => typeof w === 'string') : [];
 };
 
-/** The sheet's name a roll from a sheet some member may not read whole keeps in its breakdown (services/dice.ts). */
-export const rollSheet = (breakdown: unknown) => (breakdown as { sheet?: { characterId: string; name: string | null } } | null)?.sheet;
+/**
+ * What a roll from a sheet some member may not read whole keeps in its breakdown (services/dice.ts): the sheet's name, and
+ * the purpose and label as such a member reads them, without that name and without its features', and what each member was
+ * told the creature is called then, under their user id (`names`; a member who joined later reads the roll's own name).
+ * The last three are absent before 2026-12-22.
+ */
+export const rollSheet = (breakdown: unknown) =>
+  (breakdown as { sheet?: { characterId: string; name: string | null; purpose?: string | null; label?: string | null; names?: Record<string, string> } } | null)?.sheet;
 
 /**
  * What a stored roll reads as to this viewer: a roll sent to members by sight is a public one to them, the roller included
  * (not their GM's audit view), and one they are sent as a shape names no creature and no roller (`anonymous`). A roll
  * whose creature they are not sent by name (rollNamedTo) names it "Unknown creature", in its purpose and label too
- * (`unnamed`).
+ * (`unnamed`). `readsSheet`: whether they may read the sheet it was made from whole (rollSheet), where it has one.
  */
 export function rollAsSentTo(
   roll: { userId: string | null; secret: boolean; characterName: string | null; breakdown: unknown; purpose?: string | null; label?: string | null },
   viewerId: string,
   isGM: boolean,
+  readsSheet = false,
 ): { secret: boolean; characterName: string | null; anonymous: boolean; unnamed: boolean; purpose: string | null; label: string | null } {
-  const words = { characterName: roll.characterName, purpose: roll.purpose ?? null, label: roll.label ?? null };
+  const sheet = rollSheet(roll.breakdown);
+  const own = { characterName: roll.characterName, purpose: roll.purpose ?? null, label: roll.label ?? null };
+  // The words hold the roll's own name for the creature: each member reads there what they were told it is called.
+  const called = sheet?.names && Object.hasOwn(sheet.names, viewerId) ? sheet.names[viewerId] : roll.characterName;
+  const words = !sheet ? own
+    : isGM || readsSheet ? { ...own, characterName: sheet.name }
+    : { ...withoutNames({ ...own, purpose: sheet.purpose ?? own.purpose, label: sheet.label ?? own.label }, [sheet.name, roll.characterName], called ?? undefined), characterName: called };
   const unnamed = unnamedTo(roll, viewerId, isGM);
-  const told = unnamed ? withoutNames(words, [roll.characterName, rollSheet(roll.breakdown)?.name, ...rollAlsoNames(roll.breakdown)]) : words;
+  const told = unnamed ? withoutNames(words, [roll.characterName, sheet?.name, ...rollAlsoNames(roll.breakdown)]) : words;
   const as = { secret: roll.secret, ...told, anonymous: false, unnamed };
   const { sentTo, shapeOnly } = rollAudience(roll.breakdown);
   if (isGM || !roll.secret || sentTo.length === 0) return as;

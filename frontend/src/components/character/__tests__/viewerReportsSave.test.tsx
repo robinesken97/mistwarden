@@ -14,6 +14,8 @@ const character = {
 } as unknown as Character;
 const stored = { ...character, data: { background: 'Scholar' }, updatedAt: '2026-01-01T00:00:09.000Z' } as unknown as Character;
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }),
@@ -24,8 +26,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 vi.mock('@/services/api', () => ({
   api: { getUser: vi.fn(), getCharacter: () => Promise.resolve({ character: stored }) },
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onEdit }: { onEdit?: () => void }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onEdit }: { onEdit?: () => void }) => (
     <button type="button" onClick={onEdit}>Edit</button>
   ),
 }));

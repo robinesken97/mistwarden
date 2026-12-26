@@ -8,6 +8,7 @@
 import { z } from 'zod';
 import { GameSystemSchema } from './gameSystem';
 import { DAMAGE_TYPES } from '../utils/rules/effects/model';
+import { featureEffectFields } from './effects';
 import { ARMOR_CATEGORIES, DAMAGE_DICE, ITEM_MATERIALS, WEAPON_CATEGORIES, WEAPON_HANDS, WEAPON_RANGES } from '../utils/rules/effects/itemFields';
 
 export const ITEM_KINDS = [
@@ -75,6 +76,8 @@ const itemFields = {
     error: `An item's description is at most ${ITEM_LIMITS.maxDescriptionLength.toLocaleString('en-US')} characters`,
   }).optional(),
   hidden: z.boolean().optional(),
+  // What it does while in use, checked as a feature entry's and an inventory row's effects are; an empty list is none.
+  effects: featureEffectFields.effects.nullable(),
   // The editor's structured fields (utils/rules/effects/itemFields.ts); the server writes the text fields above from them.
   material: z.enum(ITEM_MATERIALS, { error: `An item's material is one of ${ITEM_MATERIALS.join(', ')}` }).optional(),
   weaponCategory: z.enum(WEAPON_CATEGORIES, { error: "A weapon's category is simple or martial" }).nullable().optional(),

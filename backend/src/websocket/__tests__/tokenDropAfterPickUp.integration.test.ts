@@ -104,6 +104,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'Drop after pick-up', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',
       width: 20, height: 20, annotations: [], lightingEnabled: false, tokens: [],
     },

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * backend/scripts/restore.sh, run against a stand-in psql.
  *
@@ -126,7 +127,7 @@ describeOnPosix('restore.sh', () => {
   });
 
   // The script replaces the public schema. On an install whose DATABASE_URL
-  // names another, that is not CozyVTT's data: it would drop whatever else
+  // names another, that is not the app's data: it would drop whatever else
   // the database holds there and load the backup beside the instance's own.
   it('refuses an address that names another schema, and loads nothing', async () => {
     const result = spawnSync('bash', [SCRIPT, backup], {

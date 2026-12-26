@@ -11,6 +11,10 @@
  *   broken, its holder at 0 hit points.
  * - `zeroHpRegain` heals a creature at 0 hit points as its turn starts, and
  *   none above it; `healPrompt` is said to the holder.
+ * - Damage, temporary hit points and speed at a creature's turn, on a sheet and on a token, and initiative; its owner is told
+ *   nothing of them while the holder is hidden.
+ * - An aura that waits for a state begins and ends with it, however the
+ *   state begins and ends.
  * - Aura of Devotion (SRD 5.1, Oath of Devotion) on a 7th-level paladin's
  *   sheet: its allies within 10 feet can't be charmed.
  *
@@ -22,9 +26,13 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { aurasAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
+import { zonesAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
 import { clearEffectConditions, endConcentration, type EndedRow } from '../../services/effects';
-import { runHook } from '../../services/effectClock';
+import { onTurnChange, passTime, runHook } from '../../services/effectClock';
+import { rollInitiative } from '../../services/initiative';
+import { clearState, setState } from '../initiativeState';
+import { endStatesOfUnconscious } from '../../services/unconsciousStates';
+import { stateEffect } from '../../utils/rules/effects/states';
 import { readEffects, type AuraGrants, type Effect } from '../../utils/rules/effects/model';
 import { getSocketInstance } from '../utils';
 
@@ -101,7 +109,7 @@ beforeAll(async () => {
     { userId: playerId, campaignId, role: 'PLAYER', characterIds: [clericChar, allyChar, paladinChar] },
   ] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Chapel', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 30, gridSize: 50, annotations: [], tokens: [],
+    campaignId, name: 'Chapel', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 30, gridSize: 50, fogEnabled: false, annotations: [], tokens: [],
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId, automation: { effects: 'auto' } } });
   server = await createWsTestServer();
@@ -207,11 +215,113 @@ describe('it ends with its source', () => {
     await cast({ resist: ['fire'] });
     await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 1);
     await prisma.character.update({ where: { id: clericChar }, data: { data: toJson(clericSheet(0)) } });
-    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, clericSheet(0));
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
     expect(await areaRows()).toEqual([]);
     await prisma.character.update({ where: { id: clericChar }, data: { data: toJson(clericSheet(5)) } });
-    await aurasAfterCharacter(getSocketInstance(), campaignId, clericChar, clericSheet(5));
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
     expect(await rowsOn({ characterId: allyChar })).toHaveLength(1);
+  });
+});
+
+describe('an aura that waits for a state', () => {
+  const VOW: Effect = {
+    name: 'Test Vow', source: { kind: 'feature', name: 'Test Vow' },
+    state: { key: 'test-vow', duration: { rounds: 10 }, ends: ['unconscious'] },
+    modifiers: [{ kind: 'aura', feet: 10, grants: { resist: ['fire'] }, when: ['state:test-vow'] }],
+  };
+  const sworn = (extra: Record<string, unknown> = {}) => ({ ...clericSheet(), featuresAndTraits: [{ name: 'Test Vow', description: '', effects: [VOW] }], ...extra });
+  const save = (sheet: Record<string, unknown>) => prisma.character.update({ where: { id: clericChar }, data: { data: toJson(sheet) } });
+  const onAlly = (n: number) => eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === n);
+  const swear = async (effect: unknown = stateEffect(VOW), extra: Record<string, unknown> = {}): Promise<string> => {
+    const answer = await call(gm, 'effect.apply', { targets: [{ characterId: clericChar }], effect, sourceCharacterId: clericChar, ...extra });
+    expect(answer).toMatchObject({ ok: true });
+    return answer.applied![0];
+  };
+
+  beforeEach(async () => { await save(sworn()); });
+
+  it('is not there while the state is off, starts for everyone in reach with it, and ends with it by hand', async () => {
+    await syncZones(server.io, campaignId, mapId);
+    expect(await areaRows()).toEqual([]);
+    const id = await swear();
+    await onAlly(1);
+    expect(await rowsOn({ tokenId: near })).toHaveLength(1);
+    expect(await rowsOn({ tokenId: far })).toEqual([]);
+    expect(await rowsOn({ tokenId: foe })).toEqual([]);
+    expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
+    await onAlly(0);
+    expect(await areaRows()).toEqual([]);
+  });
+
+  it('meets a creature that walks in while the state is on', async () => {
+    await swear();
+    await onAlly(1);
+    await move(far, 3, 3);
+    await eventually(() => rowsOn({ tokenId: far }), (r) => r.length === 1);
+  });
+
+  it('ends as the state runs out', async () => {
+    await swear();
+    await onAlly(1);
+    await passTime(server.io, campaignId, { minutes: 1 });
+    await onAlly(0);
+  });
+
+  it('ends as the spell that gave the state is dispelled', async () => {
+    const id = await swear({ name: 'Test Glow', source: { kind: 'spell', name: 'Test Glow' }, modifiers: [], duration: { rounds: 100 }, spellLevel: 1, inState: { key: 'test-vow' } });
+    await onAlly(1);
+    expect(await call(gm, 'effect.dispel', { id, slotLevel: 3 })).toMatchObject({ ok: true, ended: true });
+    await onAlly(0);
+  });
+
+  it('ends as its bearer falls unconscious, and does not come back with the hit points', async () => {
+    await swear();
+    await onAlly(1);
+    await save(sworn({ hp: { current: 0, maximum: 30, temporary: 0 } }));
+    await endStatesOfUnconscious(server.io, campaignId, { characterId: clericChar });
+    await onAlly(0);
+    await save(sworn());
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
+    expect(await areaRows()).toEqual([]);
+  });
+
+  it('starts as a proposed state is accepted, not before', async () => {
+    const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: clericChar, appliedById: playerId, pending: true, effect: toJson(stateEffect(VOW)) } });
+    await syncZones(server.io, campaignId, mapId);
+    expect(await areaRows()).toEqual([]);
+    expect(await call(gm, 'effect.accept', { id: row.id })).toMatchObject({ ok: true });
+    await onAlly(1);
+  });
+
+  it('follows a state kept by name on the sheet', async () => {
+    const on = sworn({ activeEffects: [{ id: 'h', name: 'Test Vow', until: 'manual' }] });
+    await save(on);
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
+    expect(await rowsOn({ characterId: allyChar })).toHaveLength(1);
+    await save(sworn());
+    await zonesAfterCharacter(getSocketInstance(), campaignId, clericChar);
+    expect(await areaRows()).toEqual([]);
+  });
+
+  it('a token without a sheet: an effect on it that waits, and another that carries the state', async () => {
+    const waiting = await call(gm, 'effect.apply', { targets: [{ tokenId: near }], effect: { ...ring({ resist: ['cold'] }), modifiers: [{ kind: 'aura', feet: 10, grants: { resist: ['cold'] }, when: ['state:test-vow'] }] } });
+    expect(waiting).toMatchObject({ ok: true });
+    expect(await areaRows()).toEqual([]);
+    const on = await call(gm, 'effect.apply', { targets: [{ tokenId: near }], effect: { name: 'Test Glow', source: { kind: 'manual', name: 'Test Glow' }, modifiers: [], inState: { key: 'test-vow' } } });
+    await onAlly(1);
+    expect(await call(gm, 'effect.end', { id: on.applied![0] })).toMatchObject({ ok: true });
+    await onAlly(0);
+  });
+
+  it('leaves Aura of Protection as it is while a state comes and goes', async () => {
+    const both = { ...sworn(), classes: [{ name: 'Paladin', level: 6 }], features: [{ name: 'Aura of Protection' }] };
+    await save(both);
+    await syncZones(server.io, campaignId, mapId);
+    const before = await onAlly(1);
+    const id = await swear();
+    await onAlly(2);
+    await call(gm, 'effect.end', { id });
+    expect((await onAlly(1))[0].id).toBe(before[0].id);
   });
 });
 
@@ -238,6 +348,144 @@ describe('the hooks', () => {
     const said = waitForEvent<{ text: string }>(gm, 'effect.hook');
     await runHook(getSocketInstance(), campaignId, { row: own, effect, hook: effect.hooks![0] });
     expect((await said).text).toBe('Warding Ring: As a bonus action, one creature in the aura can regain 2d6 hit points.');
+  });
+});
+
+describe('at a creature\'s turn, and as it rolls initiative', () => {
+  const sheetOf = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as { hp: { current: number; temporary: number } };
+  const tokensNow = async () => (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<Record<string, unknown> & { id: string; hp?: { current: number } }>;
+  const edit = async (id: string, change: Record<string, unknown>) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((await tokensNow()).map((t) => (t.id === id ? { ...t, ...change } : t))) } });
+  const turn = (prev: string | null, next: string | null) => onTurnChange(server.io, campaignId, { prev, next, roundWrapped: false });
+  /** A hostile creature 5 feet from the ally character gives the aura: a foe of the party. */
+  const dread = async (grants: AuraGrants) => {
+    expect(await call(gm, 'effect.apply', { targets: [{ tokenId: foe }], effect: { ...ring(grants, 'enemies'), name: 'Test Dread' } })).toMatchObject({ ok: true });
+    await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 1);
+  };
+  const fight = () => setState(campaignId, { active: true, round: 1, currentTokenId: foe, turnId: 't1', combatants: [[foe, null], [allyTok, allyChar], [near, null]].map(([tokenId, characterId]) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc', disposition: null, characterId })) } as never);
+  let player: ClientSocket;
+  const heard: string[] = [];
+  beforeAll(async () => {
+    player = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
+    player.onAny((event: string, payload: unknown) => { heard.push(JSON.stringify([event, payload])); });
+    open.push(player);
+  });
+  beforeEach(async () => {
+    fight();
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    await edit(near, { hp: { current: 9, max: 9, temp: 0 } });
+    heard.length = 0;
+  });
+  afterAll(() => clearState(campaignId));
+  const DAMAGE: AuraGrants = { turns: [{ at: 'turnStart', damage: { count: 1, sides: 4 }, type: 'fire' }] };
+
+  it('deals its damage to a sheet and to a token as their turns start, and to nobody else', async () => {
+    await dread(DAMAGE);
+    await turn(foe, allyTok);
+    const { current } = (await sheetOf(allyChar)).hp;
+    expect(current).toBeLessThan(20);
+    expect((await tokensNow()).find((t) => t.id === near)!.hp!.current).toBe(9);
+    await turn(allyTok, near);
+    expect((await tokensNow()).find((t) => t.id === near)!.hp!.current).toBeLessThan(9);
+    expect((await sheetOf(allyChar)).hp.current).toBe(current);
+    expect((await tokensNow()).find((t) => t.id === foe)!.hp!.current).toBe(7);
+    // Its holder in sight, the character's player reads what it was.
+    expect(heard.join()).toMatch(/Test Dread: takes \d+ fire damage/);
+  });
+
+  it('tells the player nothing of it while the holder is hidden: neither name, reason nor line, only the hit points', async () => {
+    await edit(foe, { visible: false });
+    await dread({ ...DAMAGE, saveDisadvantage: 'all', attackedAdvantage: true });
+    await turn(foe, allyTok);
+    expect((await sheetOf(allyChar)).hp.current).toBeLessThan(20);
+    player.emit('effects.request_state');
+    await eventually(async () => heard.some((h) => h.startsWith('["effects.state"')), Boolean);
+    expect(heard.join()).not.toMatch(/Test Dread|test-dread|"effect\.hook"|"name":"Aura"|fromAuraSide/);
+    expect(heard.join()).not.toContain(foe);
+  });
+
+  /** The painted fog over the foe, which stands at (2, 3). */
+  const underFog = async (run: () => Promise<void>) => {
+    const revealed = new Array(900).fill(true);
+    revealed[(29 - 3) * 30 + 2] = false;
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 30, fogRows: 30, cellPx: 50, revealed }) } });
+    try {
+      await run();
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  };
+
+  it('tells the player as little while the holder lies under the map\'s manual fog', async () => {
+    await underFog(async () => {
+      await dread(DAMAGE);
+      heard.length = 0;
+      await turn(foe, allyTok);
+      expect((await sheetOf(allyChar)).hp.current).toBeLessThan(20);
+      await sleep(300);
+      expect(heard.filter((h) => h.startsWith('["effect.hook"'))).toEqual([]);
+      expect(heard.filter((h) => h.startsWith('["effects.state"')).join()).not.toMatch(/Test Dread/);
+    });
+  });
+
+  it('asks a save of who starts its turn there, the DM\'s alone to know of while the holder lies under the fog', async () => {
+    await underFog(async () => {
+      await dread({ save: { ability: 'wis', dc: 30, gives: 'frightened' } });
+      heard.length = 0;
+      await turn(foe, allyTok);
+      const put = (await prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: allyChar } })).filter((r) => effectOf(r).source.kind === 'feature');
+      expect(put.map((r) => [effectOf(r).name, r.hidden])).toEqual([['Test Dread', true]]);
+      await sleep(300);
+      expect(heard.join()).not.toMatch(/Test Dread/);
+    });
+  });
+
+  it('names a row\'s source as its holder is hidden and shown', async () => {
+    await dread({ resist: ['cold'], speed: 0 });
+    const named = async () => effectOf((await rowsOn({ characterId: allyChar }))[0]).source.name;
+    expect(await named()).toBe('Test Dread');
+    await edit(foe, { visible: false });
+    await syncZones(server.io, campaignId, mapId);
+    expect(await named()).toBe('Aura');
+    await edit(foe, { visible: true });
+    await syncZones(server.io, campaignId, mapId);
+    expect(await named()).toBe('Test Dread');
+  });
+
+  it('gives temporary hit points as a turn ends', async () => {
+    await cast({ turns: [{ at: 'turnEnd', tempHp: { proficiency: true } }] });
+    await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 1);
+    await turn(foe, allyTok);
+    expect((await sheetOf(allyChar)).hp.temporary).toBe(0);
+    await turn(allyTok, near);
+    expect((await sheetOf(allyChar)).hp.temporary).toBe(3);
+  });
+
+  it('gives speed to who starts its turn there, to the end of that turn, also once it has left', async () => {
+    await cast({ speed: { turnStart: 10 } });
+    await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 1);
+    const bonus = () => prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: allyChar, effect: { path: ['name'], equals: 'Speed bonus' } } });
+    expect(await bonus()).toEqual([]);
+    await turn(foe, allyTok);
+    expect((await bonus()).map((r) => effectOf(r).modifiers)).toEqual([[{ kind: 'bonus', target: 'speed.walk', amount: 10 }]]);
+    await move(allyTok, 12, 12);
+    await eventually(() => rowsOn({ characterId: allyChar }), (r) => r.length === 0);
+    expect(await bonus()).toHaveLength(1);
+    await turn(allyTok, near);
+    expect(await bonus()).toEqual([]);
+  });
+
+  it('counts on initiative; the roll is a secret one while some player is not sent the holder', async () => {
+    const rolled = async () => {
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      expect(await rollInitiative(server.io, { campaignId, userId: gmId, role: 'GM' }, { tokenId: allyTok, mapId }, null)).toMatchObject({ ok: true });
+      const [row] = await prisma.diceRoll.findMany({ where: { campaignId } });
+      return [row.expression, row.secret];
+    };
+    const [plain] = await rolled();
+    await dread({ initiative: -2 });
+    expect(await rolled()).toEqual([`${plain}-2`, false]);
+    await edit(foe, { visible: false });
+    expect(await rolled()).toEqual([`${plain}-2`, true]);
   });
 });
 

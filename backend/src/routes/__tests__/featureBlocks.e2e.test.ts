@@ -100,8 +100,7 @@ const extraD20 = (socket: ClientSocket, extra: Record<string, unknown> = {}) =>
   roll(socket, { extraD20: { characterId: fighterId, featureIndex: 2, featureName: 'Second Chance' }, ...extra });
 
 /**
- * Math.random giving these values first, then as always; the dice parser rolls by it. The server checks an expression
- * by rolling it once (parseDiceExpression), so the first die or dice of each call are that check's.
+ * Math.random giving these values first, then as always; the dice parser rolls by it (its trial of an expression does not).
  */
 function diceShow(...values: number[]) {
   const real = Math.random;
@@ -162,14 +161,47 @@ describe('granting a die', () => {
     expect(updates.find((u) => u.characterId === fighterId)?.character?.data.grantedDice).toEqual([INSPIRATION]);
   });
 
-  it('gives a second die from the same feature and giver with a warning, and refuses once the uses are spent', async () => {
+  it('refuses a second Bardic Inspiration die, whoever gave the first, and spends no use', async () => {
     const socket = await connect(bardOwner);
     expect((await grant(socket)).ok).toBe(true);
-    expect(await grant(socket)).toEqual({ ok: true, die: INSPIRATION, warning: 'Already holds a Bardic Inspiration die from Lia' });
+    const refusal = { ok: false, error: 'This character already holds a Bardic Inspiration die, and may hold only one at a time.' };
+    expect(await grant(socket)).toEqual(refusal);
+    expect(await featureUsed(bardId, 1)).toBe(1);
+    const another = { ...INSPIRATION, die: 6, from: 'Somebody Else' };
+    await setSheets(fighterSheet([another]));
+    expect(await grant(socket)).toEqual(refusal);
+    expect(await featureUsed(bardId, 1)).toBe(0);
+    expect(await heldDice()).toEqual([another]);
+  });
+
+  it('the roster names the inspiration die held to every reader of the sheet, and a GM creature\'s to no player', async () => {
+    const dice = [{ ...INSPIRATION, featureName: 'Guidance' }, INSPIRATION];
+    await setSheets(fighterSheet(dice));
+    const npc = await prisma.character.create({ data: { userId: gm.id, campaignId, name: 'Ogre', gameSystem: 'FIFTH_EDITION', data: toJson(fighterSheet(dice)) } });
+    const gmsSheets = (characterIds: string[]) => prisma.campaignMembership.updateMany({ where: { userId: gm.id, campaignId }, data: { characterIds } });
+    await gmsSheets([npc.id]);
+    try {
+      const seen = async (who: Who) => {
+        const { body } = await who.agent.get(`/api/campaigns/${campaignId}/characters`).expect(200);
+        return Object.fromEntries((body.roster as Array<{ characters: Array<{ id: string; inspirationDie?: unknown }> }>).flatMap((m) => m.characters).map((c) => [c.id, c.inspirationDie]));
+      };
+      const held = { die: INSPIRATION.die, from: INSPIRATION.from };
+      expect(await seen(gm)).toEqual({ [npc.id]: held, [bardId]: undefined, [fighterId]: held });
+      expect(await seen(bardOwner)).toEqual({ [bardId]: undefined, [fighterId]: held });
+    } finally {
+      await gmsSheets([]);
+      await prisma.character.delete({ where: { id: npc.id } });
+    }
+  });
+
+  it('gives beside another feature\'s die, and refuses once the uses are spent', async () => {
+    const guidance = { die: 4, from: 'Cleo', featureName: 'Guidance' };
+    await setSheets(fighterSheet([guidance]), bardSheet(2));
+    const socket = await connect(bardOwner);
     expect((await grant(socket)).ok).toBe(true);
+    expect(await heldDice()).toEqual([guidance, INSPIRATION]);
+    await setSheets(fighterSheet(), bardSheet(3));
     expect(await grant(socket)).toEqual({ ok: false, error: 'No uses of Bardic Inspiration left' });
-    expect(await featureUsed(bardId, 1)).toBe(3);
-    expect(await heldDice()).toEqual([INSPIRATION, INSPIRATION, INSPIRATION]);
   });
 
   it('is the giver\'s owner\'s or the DM\'s to send: not the recipient\'s owner, not a spectator', async () => {
@@ -275,6 +307,30 @@ describe('spending a granted die in a roll', () => {
     expect(answers.map((a) => a.status).sort()).toEqual([200, 400]);
     expect(await heldDice()).toBeUndefined();
   });
+
+  it('drops one of two like dice where the same view drops one twice', async () => {
+    const guidance = { die: 4, from: 'Cleo', featureName: 'Guidance' };
+    await setSheets(fighterSheet([guidance, guidance]));
+    const drop = () => fighterOwner.agent.post(`/api/characters/${fighterId}/granted-dice/spend`).set('X-Requested-With', 'XMLHttpRequest').send({ index: 0, ...guidance, copies: 2, drop: true });
+    expect((await drop()).status).toBe(200);
+    expect((await drop()).status).toBe(400);
+    expect(await heldDice()).toEqual([guidance]);
+  });
+
+  it('is dropped unrolled by the owner or the GM, a Guidance die too, and by nobody else', async () => {
+    const guidance = { die: 4, from: 'Cleo', featureName: 'Guidance' };
+    await setSheets(fighterSheet([INSPIRATION, guidance]));
+    const drop = (who: Who, body: Record<string, unknown>) =>
+      who.agent.post(`/api/characters/${fighterId}/granted-dice/spend`).set('X-Requested-With', 'XMLHttpRequest').send({ ...body, drop: true });
+    for (const who of [bardOwner, spectator]) expect((await drop(who, { index: 0, ...INSPIRATION })).status).toBe(404);
+    expect((await drop(fighterOwner, { index: 1, ...INSPIRATION })).status).toBe(400);
+    const before = await rollCount();
+    expect((await drop(fighterOwner, { index: 1, ...guidance })).status).toBe(200);
+    expect(await heldDice()).toEqual([INSPIRATION]);
+    expect((await drop(gm, { index: 0, ...INSPIRATION })).status).toBe(200);
+    expect(await heldDice()).toBeUndefined();
+    expect(await rollCount()).toBe(before);
+  });
 });
 
 describe('spending a use for an extra d20', () => {
@@ -313,7 +369,7 @@ describe('spending a use for an extra d20', () => {
 describe('reroll rules in a roll', () => {
   it('roll a natural 1 on the d20 again once, and name it in the purpose and the breakdown', async () => {
     const socket = await connect(fighterOwner);
-    diceShow(0.3, 0, 0.5);
+    diceShow(0, 0.5);
     const heard = waitForEvent<{ result: number; purpose: string; breakdown: { rolls: Array<{ results?: number[]; rerolls?: unknown[] }> } }>(socket, 'dice.rolled');
     expect((await roll(socket, { characterId: fighterId })).ok).toBe(true);
     const rolled = await heard;
@@ -326,13 +382,13 @@ describe('reroll rules in a roll', () => {
   it('roll 1s and 2s on a weapon\'s damage dice again, and not on damage that is no weapon\'s', async () => {
     const socket = await connect(fighterOwner);
     type Rolled = { purpose: string; breakdown: { rolls: Array<{ results?: number[]; rerolls?: unknown[] }> } };
-    diceShow(0.3, 0.3, 0, 0.95, 0.5);
+    diceShow(0, 0.95, 0.5);
     let heard = waitForEvent<Rolled>(socket, 'dice.rolled');
     expect((await roll(socket, { characterId: fighterId, kind: 'damage', weapon: true, expression: '2d6+3', purpose: 'Greatsword Damage' })).ok).toBe(true);
     let rolled = await heard;
     expect(rolled.breakdown.rolls[0].results).toEqual([6, 4]);
     expect(rolled.purpose).toBe('Greatsword Damage (Great Weapon Fighting: 1 → 6)');
-    diceShow(0.3, 0, 0.95);
+    diceShow(0, 0.95);
     heard = waitForEvent<Rolled>(socket, 'dice.rolled');
     expect((await roll(socket, { characterId: fighterId, kind: 'damage', expression: '1d6', purpose: 'Fire Damage' })).ok).toBe(true);
     rolled = await heard;
@@ -340,7 +396,62 @@ describe('reroll rules in a roll', () => {
     expect(rolled.breakdown.rolls[0]).not.toHaveProperty('rerolls');
   });
 
+  it('keep to the weapon\'s own dice, never a rider\'s', async () => {
+    const socket = await connect(fighterOwner);
+    // The sword's 4 and 5 and the rider's 1.
+    diceShow(0.6, 0.7, 0);
+    const heard = waitForEvent<{ breakdown: { rolls: Array<{ results?: number[]; rerolls?: unknown[] }> } }>(socket, 'dice.rolled');
+    const damageParts = [{ expression: '2d6', type: 'slashing' }, { expression: '1d8', type: 'radiant' }];
+    expect((await roll(socket, { characterId: fighterId, kind: 'damage', weapon: true, expression: '2d6+1d8', damageParts, purpose: 'Greatsword Damage' })).ok).toBe(true);
+    const dice = (await heard).breakdown.rolls.filter((r) => r.results);
+    expect(dice.map((r) => r.results)).toEqual([[4, 5], [1]]);
+    expect(dice.some((r) => r.rerolls)).toBe(false);
+  });
+
+  it('apply to a roll for the character\'s token, for those who may spend for it, and tell no rule of one the table may not name', async () => {
+    type Rolled = { purpose: string; breakdown: { rolls: Array<{ results?: number[]; rerolls?: Array<{ reason: string }> }> } };
+    const token = { id: 'brann', name: 'Brann', x: 0, y: 0, size: 1, imageUrl: '', visible: true, disposition: 'friendly', characterId: fighterId };
+    const map = await prisma.map.create({ data: { campaignId, name: 'Field', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, fogEnabled: false, annotations: [], tokens: toJson([token]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
+    const socket = await connect(gm);
+    const rolled = async (from: ClientSocket, more: Record<string, unknown> = {}) => {
+      diceShow(0, 0.5);
+      const heard = waitForEvent<Rolled>(from, 'dice.rolled');
+      expect((await roll(from, { kind: 'save', purpose: 'Dexterity Save', tokenId: token.id, mapId: map.id, ...more })).ok).toBe(true);
+      const answer = await heard;
+      jest.restoreAllMocks();
+      return answer;
+    };
+    expect((await rolled(socket)).purpose).toBe('Dexterity Save (Lucky: 1 → 11)');
+    // Another player's click on the token is no roll of its owner: rolled plainly, not refused.
+    expect((await rolled(await connect(bardOwner))).breakdown.rolls[0].results).toEqual([1]);
+    await prisma.map.update({ where: { id: map.id }, data: { tokens: toJson([{ ...token, nameHidden: true }]) } });
+    const kept = await rolled(socket);
+    expect(kept.breakdown.rolls[0].results).toEqual([11]);
+    expect(JSON.stringify(kept)).not.toContain('Lucky');
+    // An NPC sheet's token by its public name: the players do not read the sheet, so not its rule either, a creature named in the roll or not.
+    const npc = await prisma.character.create({ data: { userId: gm.id, campaignId, name: 'Orvane', gameSystem: 'FIFTH_EDITION', data: toJson(fighterSheet()) } });
+    await prisma.map.update({ where: { id: map.id }, data: { tokens: toJson([{ ...token, name: 'Guard', characterId: npc.id }]) } });
+    for (const named of [{ characterName: undefined }, { characterName: 'Orvane' }]) {
+      const guard = await rolled(socket, named);
+      expect(guard.breakdown.rolls[0].results).toEqual([11]);
+      expect(guard.purpose).toBe('Dexterity Save (Reroll: 1 → 11)');
+    }
+    await prisma.character.delete({ where: { id: npc.id } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+    await prisma.map.delete({ where: { id: map.id } });
+  });
+
   it('are the rolling character\'s own: another player\'s character\'s rules are refused', async () => {
     expect((await roll(await connect(bardOwner), { characterId: fighterId })).ok).toBe(false);
+  });
+
+  it('do not stop the GM\'s roll from a sheet whose owner left the table', async () => {
+    const gone = await prisma.character.create({ data: { userId: (await createTestUser({ displayName: 'Gone' }).then((u) => (userIds.push(u.id), u))).id, campaignId, name: 'Wren', gameSystem: 'FIFTH_EDITION', data: toJson(fighterSheet()) } });
+    const socket = await connect(gm);
+    diceShow(0, 0.5);
+    const heard = waitForEvent<{ breakdown: { rolls: Array<{ results?: number[] }> } }>(socket, 'dice.rolled');
+    expect((await roll(socket, { characterId: gone.id })).ok).toBe(true);
+    expect((await heard).breakdown.rolls[0].results).toEqual([1]);
   });
 });

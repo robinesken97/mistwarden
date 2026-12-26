@@ -100,7 +100,7 @@ export function getGameSystemLabel(
 
 /**
  * Whether `code` names a game system this build knows. A character or
- * campaign stored with the value of a system CozyVTT no longer supports
+ * campaign stored with the value of a system the app no longer supports
  * names one it does not, as can a file made on another instance.
  */
 export function isGameSystem(code: unknown): code is GameSystem {
@@ -110,7 +110,7 @@ export function isGameSystem(code: unknown): code is GameSystem {
 /**
  * Whether a character, template or campaign has a game system this build
  * knows, or none: what can be edited, used or published as a template. The
- * value of a system CozyVTT no longer supports is neither, and its sheet is
+ * value of a system the app no longer supports is neither, and its sheet is
  * shown read-only.
  */
 export function isSupportedOrNoSystem(code: unknown): boolean {
@@ -125,11 +125,11 @@ export const UNSUPPORTED_SYSTEM_LABEL = 'Unsupported system';
 
 /** The line over the sheet of a character whose game system this build does not know. */
 export const UNSUPPORTED_SYSTEM_NOTICE =
-  'This character was made for a game system Mistwarden no longer supports. Its data is kept; you can export or delete it.';
+  'This character was made for a game system Mistwarden no longer supports. Its data is kept. You can export or delete it.';
 
 /** The same line over a template's sheet: a template has no Export. */
 export const UNSUPPORTED_SYSTEM_TEMPLATE_NOTICE =
-  'This template was made for a game system Mistwarden no longer supports. Its data is kept; you can delete it.';
+  'This template was made for a game system Mistwarden no longer supports. Its data is kept. You can delete it.';
 
 /**
  * The name to show for a character's or campaign's game system: its label,

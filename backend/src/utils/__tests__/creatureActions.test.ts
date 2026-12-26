@@ -7,7 +7,7 @@
  */
 
 import {
-  baseEntryName, legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, rechargeOf, turnStartHeals, turnStartHealOutcome,
+  baseEntryName, dailyEntries, legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, rechargeOf, turnStartHeals, turnStartHealOutcome,
 } from '../creatureActions';
 import {
   applyCreatureUpdate, creatureView, legendaryRefusal, readCreatureState, rechargeDue, restState, startTurnState, storedCreatureState, withDamageTaken,
@@ -66,6 +66,36 @@ describe('legendary actions', () => {
     expect(legendaryResistanceOf(ADULT_RED_DRAGON)).toBe(3);
     expect(legendaryResistanceOf(VAMPIRE)).toBe(3);
     expect(legendaryResistanceOf(TROLL)).toBeNull();
+  });
+});
+
+describe('uses a day', () => {
+  // The Unicorn's two, and the Vampire's, word for word by name (SRD 5.1, Monsters: "X/Day").
+  const unicorn = {
+    traits: [{ name: 'Legendary Resistance (3/Day)', description: '' }],
+    actions: [{ name: 'Healing Touch (3/Day)', description: '' }, { name: 'Teleport (1/Day)', description: '' }, { name: 'Hooves', description: '' }],
+  };
+
+  it('reads every "(X/Day)" entry, but not Legendary Resistance, which has its own count', () => {
+    expect(dailyEntries(unicorn)).toEqual([
+      { list: 'actions', name: 'Healing Touch (3/Day)', key: 'Healing Touch', max: 3 },
+      { list: 'actions', name: 'Teleport (1/Day)', key: 'Teleport', max: 1 },
+    ]);
+    expect(dailyEntries({ actions: [{ name: 'Fire Breath (Recharge 5-6)' }, { name: 'Odd (0/Day)' }, { name: 'Text with 3/Day in it' }] })).toEqual([]);
+    expect(dailyEntries({ traits: [{ name: 'Charm (3/Day Each)' }] })).toMatchObject([{ key: 'Charm', max: 3 }]);
+  });
+
+  it('counts the uses spent, refuses more than there are, and a long rest alone gives them back', () => {
+    const update = (state: object, used: number) => applyCreatureUpdate(unicorn, state, { daily: { key: 'Healing Touch', used } });
+    expect(update({}, 2)).toEqual({ state: { dailyUsed: { 'Healing Touch': 2 } } });
+    expect(update({}, 4)).toEqual({ error: 'Healing Touch is used up (3/Day)' });
+    expect(applyCreatureUpdate(unicorn, {}, { daily: { key: 'Hooves', used: 1 } })).toEqual({ error: 'The stat block has no entry "Hooves" with uses a day' });
+    const state = readCreatureState({ dailyUsed: { 'Healing Touch': 2, Teleport: 0, Bad: 'x' } });
+    expect(state).toEqual({ dailyUsed: { 'Healing Touch': 2 } });
+    expect(creatureView(unicorn, state).daily).toMatchObject([{ key: 'Healing Touch', used: 2, left: 1 }, { key: 'Teleport', used: 0, left: 1 }]);
+    expect(storedCreatureState({ dailyUsed: { Teleport: 0 } })).toBeNull();
+    expect(restState(unicorn, state, 'short')).toEqual({ state, restored: [] });
+    expect(restState(unicorn, state, 'long')).toEqual({ state: {}, restored: ['Healing Touch'] });
   });
 });
 
@@ -223,5 +253,44 @@ describe('a creature\'s state in combat', () => {
 
   it('remembers the damage types taken, once each', () => {
     expect(withDamageTaken({ damagedBy: ['fire'] }, ['fire', 'acid'])).toEqual({ damagedBy: ['fire', 'acid'] });
+  });
+});
+
+describe('what two windows, two names and a failed roll do', () => {
+  const block = { traits: [{ name: 'LEGENDARY RESISTANCE (3/Day)', description: '' }], actions: [
+    { name: 'Smite (Fire) (1/Day)', description: '' }, { name: 'Smite (Cold) (1/Day)', description: '' },
+  ] };
+
+  it('keeps one count for each name, and one only for a Legendary Resistance in capitals', () => {
+    expect(dailyEntries(block).map((e) => e.key)).toEqual(['Smite (Fire)', 'Smite (Cold)']);
+    expect(legendaryResistanceOf(block)).toBe(3);
+  });
+
+  it('counts a step from what it holds, and stays between none and all', () => {
+    const one = applyCreatureUpdate(ADULT_RED_DRAGON, { resistanceUsed: 1 }, { resistance: { step: 1 } });
+    expect(one).toEqual({ state: { resistanceUsed: 2 } });
+    expect(applyCreatureUpdate(ADULT_RED_DRAGON, { resistanceUsed: 3 }, { resistance: { step: 1 } })).toEqual({ state: { resistanceUsed: 3 } });
+    expect(applyCreatureUpdate(ADULT_RED_DRAGON, null, { resistance: { step: -1 } })).toEqual({ state: {} });
+    expect(applyCreatureUpdate(ADULT_RED_DRAGON, { legendaryUsed: 2 }, { legendary: { step: -1 } })).toEqual({ state: { legendaryUsed: 1 } });
+    expect(applyCreatureUpdate(block, { dailyUsed: { 'Smite (Fire)': 1 } }, { daily: { key: 'Smite (Fire)', step: 1 } })).toEqual({ state: { dailyUsed: { 'Smite (Fire)': 1 } } });
+    expect(applyCreatureUpdate(block, { dailyUsed: { 'Smite (Fire)': 1 } }, { daily: { key: 'Smite (Fire)', step: -1 } })).toEqual({ state: {} });
+  });
+
+  it('keeps the roll that left an entry spent, until the entry is used, made ready or rolled again', () => {
+    const turn = startTurnState({ spent: ['Fire Breath'], rechargeRolled: { 'Fire Breath': 1 } }, [], { 'Fire Breath': 3 });
+    expect(turn).toEqual({ spent: ['Fire Breath'], rechargeRolled: { 'Fire Breath': 3 } });
+    expect(creatureView(ADULT_RED_DRAGON, turn).recharge[0]).toMatchObject({ ready: false, rolled: 3 });
+    expect(startTurnState(turn, [])).toEqual({ spent: ['Fire Breath'] });
+    expect(applyCreatureUpdate(ADULT_RED_DRAGON, turn, { recharge: { key: 'Fire Breath', ready: true } })).toEqual({ state: {} });
+    expect(applyCreatureUpdate(ADULT_RED_DRAGON, turn, { recharge: { key: 'Fire Breath', ready: false } })).toEqual({ state: { spent: ['Fire Breath'] } });
+    expect(applyCreatureUpdate(ADULT_RED_DRAGON, turn, { recharge: { key: 'Fire Breath', ready: false, rolled: 2 } })).toEqual({ state: { spent: ['Fire Breath'], rechargeRolled: { 'Fire Breath': 2 } } });
+    // A failed roll arriving after another window made it ready does not spend it again.
+    expect(applyCreatureUpdate(ADULT_RED_DRAGON, null, { recharge: { key: 'Fire Breath', ready: false, rolled: 2 } })).toEqual({ state: {} });
+    expect(restState(ADULT_RED_DRAGON, turn, 'short')).toEqual({ state: {}, restored: ['Fire Breath'] });
+  });
+
+  it('gives every legendary action back at a long rest, not at a short one', () => {
+    expect(restState(ADULT_RED_DRAGON, { legendaryUsed: 2 }, 'short')).toEqual({ state: { legendaryUsed: 2 }, restored: [] });
+    expect(restState(ADULT_RED_DRAGON, { legendaryUsed: 2 }, 'long')).toEqual({ state: {}, restored: ['Legendary actions'] });
   });
 });

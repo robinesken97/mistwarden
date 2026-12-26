@@ -1,4 +1,5 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
+import { AT_ZERO } from '../services/bindingConditions';
 import { Router, Request, Response, NextFunction } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -10,10 +11,15 @@ import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spiri
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { resendEffects } from '../services/effects';
-import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated, gmLineFor } from '../websocket/utils';
+import { bestEffort, sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
-import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
+import { takeMemberOut, tellTableMemberLeft, type LeftBehind, type TakeOutRefusal } from '../services/campaignMembers';
 import { broadcastMapData } from '../websocket/shared';
+import { clearStealth } from '../services/stealth';
+import { clearRollRequests } from '../services/rollRequests';
+import { clearEventPrompts } from '../services/eventPrompts';
+import { closeRollProposals } from '../services/deathSaveProposals';
+import { deathSavesMode } from '../utils/rules/hitPoints';
 import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
 import { DEFAULT_VIBE_SETTINGS } from '../utils/vibe-presets';
@@ -34,7 +40,7 @@ import { prepareCampaignExport, ExportTooLargeError, type PreparedExport } from 
 import { CAMPAIGN_ARCHIVE_MAX_BYTES, megabytes } from '../utils/campaignArchiveSize';
 import { previewCampaignImport, importCampaign, importTempDirectory, IMPORT_FAILED_MESSAGE } from '../services/campaignImporter';
 import { ArchiveRefusedError } from '../utils/archive';
-import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, defaultContentPolicy, type InspirationEffect } from '../validators/campaigns';
+import { CreateCampaignSchema, UpdateCampaignSchema, TransferGMSchema, CampaignInviteSchema, VibeSettingsSchema, defaultContentPolicy, defaultInspirationEffect, type InspirationEffect } from '../validators/campaigns';
 import { CreatePersonalNoteSchema, UpdatePersonalNoteSchema, MAX_NOTES_PER_CAMPAIGN } from '../validators/personalNotes';
 import { FolderOrderSchema } from '../validators/folders';
 import { inFolderOrder, noteSiblings, orderedFolders, placement } from '../utils/folders';
@@ -46,11 +52,15 @@ import { normaliseRole } from '../legacy/gameSystemAliases';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
+import { byShownAt, seenSince } from '../utils/shownAt';
+import { takeOffDocumentLists } from '../utils/documentViewers';
 import { toJson, readJsonObject } from '../utils/prisma-json';
-import { sheetHpNow } from '../utils/lastingChanges';
-import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
+import { characterSheets } from '../services/sides';
+import { hitPointsSent, membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
+import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
-import { messagesVisibleTo, rollAsSentTo, rollSheet, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
+import { classesOf } from '../utils/sheetClasses';
+import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
@@ -78,8 +88,9 @@ import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
-import { zonesAfterAreaRule } from '../services/areaZones';
+import { zonesAfterAreaRule, zonesAfterMembers } from '../services/areaZones';
 import { combatRollsKeptFrom } from '../services/combatEvents';
+import { campaignLogPage, createdBefore, messageAsSent, rollsAsSent, MESSAGE_INCLUDE, ROLL_INCLUDE } from '../services/campaignLog';
 import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
 const router = Router();
 
@@ -90,9 +101,6 @@ const router = Router();
  * collect the addresses of the people at their table.
  */
 export const MEMBER_USER_SELECT = { id: true, displayName: true, avatarUrl: true } as const satisfies Prisma.UserSelect;
-
-/** The account fields a chat message carries for its author. */
-export const MESSAGE_USER_SELECT = { id: true, displayName: true } as const satisfies Prisma.UserSelect;
 
 // ── Import file upload ──────────────────────────────────────────────────────
 // A campaign archive is written to disk and read from there, never held in
@@ -268,6 +276,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         gameSystem: gameSystem || null,
         edition: edition ?? '2014',
         contentPolicy: contentPolicy ?? defaultContentPolicy(edition ?? '2014'),
+        // SRD 5.1: inspiration gives advantage, chosen before the roll; the 2024 rules reroll (frontend utils/inspiration.ts RULES_PRESETS).
+        inspirationEffect: defaultInspirationEffect(edition),
         ...(rules ? { rules } : {}),
       },
     });
@@ -432,6 +442,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
             campaignId: true,
             gameSystem: true,
             name: true,
+            npc: true,
             tokenImageUrl: true,
             createdAt: true,
             updatedAt: true,
@@ -475,7 +486,9 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     const reader = { userId: req.session.userId!, role };
     const owned = campaignRest.characters.filter((c) => memberIds.has(c.userId));
     const readable = (await sheetReadRule(campaignId, owned, [reader])).whole;
-    const characters = owned.filter((c) => readable(reader, c));
+    // Whether each is an NPC's, as the server judges it (services/sides.ts), goes to the GM alone.
+    const played = role === 'GM' ? await characterSheets(campaignId, owned) : null;
+    const characters = owned.filter((c) => readable(reader, c)).map(({ npc: _npc, ...c }) => ({ ...c, ...(played && { npc: !played.has(c.id) }) }));
     const readableIds = new Set(characters.map((c) => c.id));
 
     return res.status(200).json({
@@ -544,14 +557,18 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
     // and only where this reader may have it (services/sheetHp.ts).
     const reader = { userId: req.session.userId!, role: req.campaignMembership?.role };
     const rule = await sheetReadRule(campaignId, characters, [reader]);
+    const hpFor = await hitPointsSent(campaignId, characters);
+    const isGm = reader.role === 'GM';
     const roster = memberships.map((membership) => {
       const memberCharacters = characters
         .filter((c) => membership.characterIds.includes(c.id) && rule.whole(reader, c))
         .map(({ data, ...char }) => {
           const sheet = readJsonObject(sheetAsRead(char.gameSystem, data));
+          // The die it holds, as anyone reading the sheet whole sees it: who gives one is told before the server refuses.
+          const held = char.gameSystem === 'FIFTH_EDITION' && sheet ? readGrantedDice(sheet).find(isInspirationDie) : undefined;
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
           // picture (utils/tokenIcons.ts), never the sheet's own text.
-          return { ...char, hp: sheetHpNow(char.gameSystem, sheet), icon: classIcon(sheet?.class) };
+          return { ...char, hp: hpFor(char.id, isGm), icon: classIcon(sheet?.class), ...classesOf(char.gameSystem, data), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
         });
 
       return {
@@ -566,9 +583,10 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
 
     // An NPC sheet this reader may not read whole, but whose hit points a
     // token sent to them carries: its id and those alone, for the map's bar.
+    // One whose name is hidden carries them itself.
     const tokenSheets = characters
-      .filter((c) => !rule.whole(reader, c) && rule.hp(reader, c))
-      .map((c) => ({ id: c.id, hp: sheetHpNow(c.gameSystem, readJsonObject(sheetAsRead(c.gameSystem, c.data))) }));
+      .filter((c) => !rule.whole(reader, c) && rule.named(reader, c))
+      .map((c) => ({ id: c.id, hp: hpFor(c.id, isGm) }));
 
     return res.status(200).json({ roster, tokenSheets });
   } catch (error) {
@@ -870,10 +888,12 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
       }
     }
 
+    // Death saves rolled under "propose" wait for no answer under another rule; the order sent below has their turns' marks given back.
+    if (automation !== undefined && deathSavesMode(automation) !== 'suggest') await closeRollProposals(campaignId, { again: true });
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
     // Who is in an area changed: the zones' rows follow at once, not at the next move (no dice, no trigger).
-    if (rules?.areaHit !== undefined || rules?.lineHit !== undefined) {
+    if (rules?.areaHit !== undefined || rules?.lineHit !== undefined || rules?.wallsStopAreas !== undefined) {
       try {
         await zonesAfterAreaRule(campaignId);
       } catch (error) {
@@ -1257,6 +1277,27 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
         where: { campaignId, scope: 'CAMPAIGN' },
         data: { scope: 'USER', campaignId: null },
       }),
+      // A form ends with its table: left on the sheet it would lock it, with no table to revert at. Its row, tokens
+      // and order go with the campaign, so only the sheet is written (services/transform.ts endFormsLeaving elsewhere).
+      prisma.$executeRaw`
+        UPDATE "Character" SET data = (data::jsonb #- '{hp,form}'), "updatedAt" = NOW()
+        WHERE "campaignId" = ${campaignId} AND data::jsonb #> '{hp,form}' IS NOT NULL`,
+      // The Unconscious that 0 hit points set goes with the row that would have taken it off (services/bindingConditions.ts sheetOffAtZero elsewhere).
+      prisma.$executeRaw`
+        UPDATE "Character" c SET data = jsonb_set(c.data::jsonb, '{conditions}', (c.data::jsonb -> 'conditions') - 'unconscious'), "updatedAt" = NOW()
+        WHERE c."campaignId" = ${campaignId} AND jsonb_typeof(c.data::jsonb -> 'conditions') = 'array' AND EXISTS (
+          SELECT 1 FROM "ActiveEffect" e WHERE e."campaignId" = ${campaignId} AND e."targetCharacterId" = c.id AND NOT e.pending
+            AND e.effect::jsonb #>> '{source,kind}' = ${AT_ZERO.source.kind} AND e.effect::jsonb #>> '{source,name}' = ${AT_ZERO.source.name} AND 'unconscious' = ANY(e."setConditions"))`,
+      // Its hidden concentration saves were its GM's (utils/concentrationSaves.ts sheetWithoutHiddenSaves elsewhere).
+      prisma.$executeRaw`
+        UPDATE "Character"
+        SET data = jsonb_set(data::jsonb, '{concentration,pendingSaves}', jsonb_path_query_array(data::jsonb, '$.concentration.pendingSaves[*] ? (!(@.hidden == true))')), "updatedAt" = NOW()
+        WHERE "campaignId" = ${campaignId} AND jsonb_path_exists(data::jsonb, '$.concentration.pendingSaves[*] ? (@.hidden == true)')`,
+      // So were the conditions its hidden effects gave (utils/sheetConditions.ts sheetWithoutHiddenConditions elsewhere).
+      prisma.$executeRaw`
+        UPDATE "Character"
+        SET data = jsonb_set(data::jsonb - 'hiddenConditions', '{conditions}', (SELECT COALESCE(jsonb_agg(c), '[]') FROM jsonb_array_elements(data::jsonb -> 'conditions') c WHERE NOT (data::jsonb -> 'hiddenConditions') @> to_jsonb(lower(btrim(c #>> '{}'))))), "updatedAt" = NOW()
+        WHERE "campaignId" = ${campaignId} AND jsonb_typeof(data::jsonb -> 'conditions') = 'array' AND jsonb_typeof(data::jsonb -> 'hiddenConditions') = 'array'`,
       prisma.campaign.delete({
         where: { id: campaignId },
       }),
@@ -1271,6 +1312,9 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
       logger.warn('Campaign deleted but its live sockets could not be cleared', { campaignId, err });
     }
     clearCombatState(campaignId);
+    clearStealth(campaignId);
+    clearRollRequests(campaignId);
+    clearEventPrompts(campaignId);
 
     return res.status(200).json({
       message: 'Campaign deleted successfully',
@@ -1625,12 +1669,13 @@ router.delete('/:campaignId/members/:userId', campaignGM, async (req: Authentica
   try {
     const { campaignId, userId } = req.params;
 
-    const refusal = await takeMemberOut(campaignId, userId, 'removed');
+    const behind: LeftBehind = { forms: [], effects: [] };
+    const refusal = await takeMemberOut(campaignId, userId, 'removed', behind);
     if (refusal) {
       const refused = REMOVAL_REFUSED[refusal];
       return res.status(refused.status).json({ error: refused.error, message: refused.message });
     }
-    await tellTableMemberLeft(userId, campaignId, 'removed');
+    await tellTableMemberLeft(userId, campaignId, 'removed', behind);
 
     return res.status(200).json({
       message: 'Member removed successfully',
@@ -1677,12 +1722,13 @@ router.post('/:campaignId/leave', campaignMember, async (req: AuthenticatedReque
     const { campaignId } = req.params;
     const userId = req.session.userId!;
 
-    const refusal = await takeMemberOut(campaignId, userId, 'left');
+    const behind: LeftBehind = { forms: [], effects: [] };
+    const refusal = await takeMemberOut(campaignId, userId, 'left', behind);
     if (refusal) {
       const refused = LEAVE_REFUSED[refusal];
       return res.status(refused.status).json({ error: refused.error, message: refused.message });
     }
-    await tellTableMemberLeft(userId, campaignId, 'left');
+    await tellTableMemberLeft(userId, campaignId, 'left', behind);
 
     return res.status(200).json({ message: LEFT_MESSAGE });
   } catch (error) {
@@ -1703,6 +1749,7 @@ router.post('/:campaignId/leave', campaignMember, async (req: AuthenticatedReque
  * what they see, a GM every hidden creature and its notes.
  */
 async function followNewRoles(campaignId: string, userIds: string[]): Promise<void> {
+  await bestEffort('zones after a new role', () => zonesAfterMembers(getSocketInstance(), campaignId));
   for (const userId of userIds) announceRosterChange(userId, [campaignId], 'member.role');
   await resendInitiative(campaignId);
   // Whom a token names an NPC sheet to goes by the roles and the seat (services/sheetHp.ts sheetIdsSentTo).
@@ -1775,6 +1822,10 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
           user: { select: MEMBER_USER_SELECT },
         },
       });
+      if (role === 'GM') {
+        await takeOffDocumentLists(tx, userId, [campaignId]);
+        await dateSharedLore(tx, userId, campaignId);
+      }
       return { ok: true, updated } as const;
     });
     if (!outcome.ok) {
@@ -1901,6 +1952,9 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         where: { userId_campaignId: { userId: incomingId, campaignId } },
         data: { role: 'GM' },
       });
+      // The GM sees every document, and the lists name players alone.
+      await takeOffDocumentLists(tx, incomingId, [campaignId]);
+      await dateSharedLore(tx, incomingId, campaignId);
       // The NPC sheets go with the seat (Character.npc, services/sheetHp.ts): marked, and the new GM's, so the old GM,
       // a player now, reads none of them as their owner and no player reads them as his. A sheet of his not marked yet
       // is one he kept as GM: an NPC. His marked player characters stay his.
@@ -2030,6 +2084,19 @@ router.get('/admin/all', adminOnly, async (_req: AuthenticatedRequest, res: Resp
   }
 });
 
+/** The page of a history asked for by `limit` (50 without one) and `cursor`, or why there is none. */
+function pageAsked(query: Request['query']): { limit: number; cursor: { createdAt: Date; id: string } | null } | { refusal: string } {
+  const { limit: rawLimit = '50', cursor: rawCursor } = query;
+  const limit = parseInt(rawLimit as string, 10);
+  if (isNaN(limit) || limit < 1 || limit > MAX_CHAT_HISTORY_PAGE) return { refusal: `Limit must be between 1 and ${MAX_CHAT_HISTORY_PAGE}` };
+  if (rawCursor === undefined) return { limit, cursor: null };
+  // A cursor names where the last page stopped. Anything this server did not
+  // mint is refused rather than quietly restarting from the newest message,
+  // which would read as history that loops.
+  const cursor = decodeMessageCursor(rawCursor);
+  return cursor ? { limit, cursor } : { refusal: 'Invalid cursor' };
+}
+
 /**
  * GET /api/campaigns/:campaignId/messages
  * Get chat messages for a campaign
@@ -2046,30 +2113,9 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     // `before` was once sent by the client and never read here. It is still
     // ignored rather than rejected, so an older client keeps working — it simply
     // gets the newest page, which is what it got before.
-    const { limit = '50', cursor: rawCursor } = req.query;
-
-    const limitNum = parseInt(limit as string, 10);
-
-    if (isNaN(limitNum) || limitNum < 1 || limitNum > MAX_CHAT_HISTORY_PAGE) {
-      return res.status(400).json({
-        error: 'Validation Error',
-        message: `Limit must be between 1 and ${MAX_CHAT_HISTORY_PAGE}`,
-      });
-    }
-
-    // A cursor names where the last page stopped. Anything this server did not
-    // mint is refused rather than quietly restarting from the newest message,
-    // which would read as history that loops.
-    let cursor: { createdAt: Date; id: string } | null = null;
-    if (rawCursor !== undefined) {
-      cursor = decodeMessageCursor(rawCursor);
-      if (!cursor) {
-        return res.status(400).json({
-          error: 'Validation Error',
-          message: 'Invalid cursor',
-        });
-      }
-    }
+    const asked = pageAsked(req.query);
+    if ('refusal' in asked) return res.status(400).json({ error: 'Validation Error', message: asked.refusal });
+    const { limit: limitNum, cursor } = asked;
 
     const isGm = req.campaignMembership?.role === 'GM';
     // One row beyond the page: its presence is what says there is more, exactly,
@@ -2094,21 +2140,10 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
           messagesVisibleTo(userId, isGm),
-          ...(cursor
-            ? [
-                {
-                  // (createdAt, id) < (cursor.createdAt, cursor.id), spelled out
-                  // because Prisma cannot express a row-value comparison.
-                  OR: [
-                    { createdAt: { lt: cursor.createdAt } },
-                    { createdAt: cursor.createdAt, id: { lt: cursor.id } },
-                  ],
-                },
-              ]
-            : []),
+          ...(cursor ? [createdBefore(cursor)] : []),
         ],
       },
-      include: { user: { select: MESSAGE_USER_SELECT }, recipient: { select: MESSAGE_USER_SELECT } },
+      include: MESSAGE_INCLUDE,
       // createdAt alone is not unique — a burst of system messages lands in one
       // millisecond — and paging needs a total order or rows on the boundary are
       // skipped or repeated. The existing [campaignId, createdAt] index carries
@@ -2121,28 +2156,8 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const page = hasMore ? rows.slice(0, limitNum) : rows;
     const last = page[page.length - 1];
 
-    const formattedMessages = page.map((row) => gmLineFor(row, isGm)).map((msg) => ({
-        id: msg.id,
-        userId: msg.userId,
-        userName: msg.user?.displayName || null,
-        user: msg.user ? {
-          id: msg.user.id,
-          displayName: msg.user.displayName,
-        } : null,
-        recipientId: msg.recipientId,
-        recipientName: msg.recipient?.displayName || null,
-        recipient: msg.recipient ? {
-          id: msg.recipient.id,
-          displayName: msg.recipient.displayName,
-        } : null,
-        content: msg.content,
-        type: msg.type,
-        metadata: msg.metadata || null,
-        createdAt: msg.createdAt.toISOString(),
-      }));
-
     return res.status(200).json({
-      messages: formattedMessages,
+      messages: page.map((row) => messageAsSent(row, userId, isGm)),
       pagination: {
         limit: limitNum,
         hasMore,
@@ -2202,6 +2217,28 @@ router.delete('/:campaignId/messages/join-leave', campaignGM, async (req: Authen
     return res.status(500).json({
       error: 'Internal Server Error',
       message: 'Failed to clear join and leave messages.',
+    });
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/log
+ * One page of the campaign's log, newest first: free rolls, combat events with
+ * their rolls and chat messages in one stream, each as this member may see it
+ * (services/campaignLog.ts).
+ * Requires: Campaign member
+ */
+router.get('/:campaignId/log', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const asked = pageAsked(req.query);
+    if ('refusal' in asked) return res.status(400).json({ error: 'Validation Error', message: asked.refusal });
+    const reader = { userId: req.session.userId!, role: req.campaignMembership?.role };
+    return res.status(200).json(await campaignLogPage(req.params.campaignId, reader, asked.limit, asked.cursor));
+  } catch (error) {
+    logger.error('Error fetching the campaign log', { err: error });
+    return res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Failed to fetch the log.',
     });
   }
 });
@@ -2277,7 +2314,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       prisma.diceRoll.count({ where }),
       prisma.diceRoll.findMany({
         where,
-        include: { user: { select: { id: true, displayName: true } } },
+        include: ROLL_INCLUDE,
         // rolledAt has millisecond precision, so a table rolling at once can
         // produce ties; the id keeps their order the same on every request
         // and across pages.
@@ -2289,43 +2326,8 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
 
     // A combat event's rolls only for who is sent the event, a target's save only for who is sent the target (services/combatEvents.ts).
     // shortcut: rolls kept back here still count in `total` and the page size; count them in the query if a page ever looks short.
-    const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
-    // A roll from a sheet some member may not read whole is stored under the token's name, the sheet's in
-    // `breakdown.sheet` (services/dice.ts): the sheet's name goes back only to who reads that sheet whole, and the key to no one.
-    // A roll whose creature the reader is not sent by name (utils/logVisibility.ts rollNamedTo) names neither.
-    const sheetIds = [...new Set(rolls.flatMap((r) => rollSheet(r.breakdown)?.characterId ?? []))];
-    const sheets = isGM || sheetIds.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: sheetIds }, campaignId }, select: { id: true, userId: true } });
-    const reader = { userId, role: req.campaignMembership?.role };
-    const mayRead = (await sheetReadRule(campaignId, sheets, [reader])).whole;
-    const shown = (breakdown: unknown, characterName: string | null, unnamed: boolean) => {
-      const sheet = rollSheet(breakdown);
-      if (!sheet) return { breakdown: withoutAudience(breakdown), characterName };
-      const { sheet: _kept, ...rest } = withoutAudience(breakdown as Record<string, unknown>);
-      const whole = !unnamed && (isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c)));
-      return { breakdown: rest, characterName: whole ? sheet.name : characterName };
-    };
-
-    // Shaped to match the `dice.rolled` socket payload so the panel can hold
-    // replayed and live rolls in one list without special-casing either.
-    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => {
-      const sent = rollAsSentTo(roll, userId, isGM);
-      return {
-        id: roll.id,
-        userId: sent.anonymous ? null : roll.userId,
-        userName: sent.anonymous ? null : roll.user?.displayName ?? null,
-        ...shown(roll.breakdown, sent.characterName, sent.unnamed),
-        expression: roll.expression,
-        result: roll.result,
-        purpose: sent.purpose,
-        kind: roll.kind,
-        label: sent.label,
-        secret: sent.secret,
-        timestamp: roll.rolledAt.toISOString(),
-        // The token's own name behind a placeholder is the GM's alone.
-        ...(isGM ? { realName: roll.realName } : {}),
-        ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
-      };
-    });
+    const { kept, free } = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
+    const formattedRolls = await rollsAsSent(campaignId, rolls.filter((roll) => !kept.has(roll.id)).map((roll) => (free.has(roll.id) ? { ...roll, combatEventId: null } : roll)), { userId, role: req.campaignMembership?.role });
 
     return res.status(200).json({
       rolls: formattedRolls,
@@ -2368,6 +2370,29 @@ const sharedGmLore = (campaignId: string) => ({
   user: { campaignMemberships: { some: { campaignId, role: 'GM' as const } } },
 });
 
+/**
+ * A member who takes the GM's seat brings lore they shared as GM before: the
+ * players see it from now on. Raw, as an update through Prisma would also date
+ * the text (updatedAt).
+ */
+async function dateSharedLore(tx: Prisma.TransactionClient, userId: string, campaignId: string): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE "PersonalNote" SET "sharedAt" = ${new Date()}
+    WHERE "userId" = ${userId} AND "campaignId" = ${campaignId} AND kind = 'lore' AND shared`;
+}
+
+/**
+ * The GM's shared lore as another member reads it: without its author's id,
+ * the folder it is filed in and its place there, and with one time, since
+ * when they see it (utils/shownAt.ts).
+ * shortcut: sent as `updatedAt` too, which a page from before `shownAt` shows; drop it once a release has carried both.
+ */
+function loreForMember<T extends { userId: string; createdAt: Date; sharedAt: Date | null; folder: string | null; sortIndex: number | null }>(note: T, joinedAt: Date) {
+  const { userId: _author, createdAt: _createdAt, sharedAt, folder: _folder, sortIndex: _sortIndex, ...rest } = note;
+  const shownAt = seenSince(sharedAt, joinedAt);
+  return { ...rest, shownAt, updatedAt: shownAt, fromGm: true };
+}
+
 /** What opening a note says about `shared`: refused unless the writer is the GM and the note is lore. */
 function sharedRefusal(res: Response, role: string | undefined, kind: string): Response | null {
   if (role !== 'GM') return res.status(403).json({ error: 'Forbidden', message: 'Only the DM can share a note with the players' });
@@ -2390,14 +2415,15 @@ router.get('/:campaignId/notes', campaignMember, async (req: AuthenticatedReques
     const notes = await prisma.personalNote.findMany({
       where: { campaignId: req.params.campaignId, OR: [{ userId }, sharedGmLore(req.params.campaignId)] },
       orderBy: { updatedAt: 'desc' },
-      select: { id: true, userId: true, title: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true },
+      select: { id: true, userId: true, title: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true, sharedAt: true },
     });
+    // The GM's shared lore comes marked fromGm, after the caller's own notes and newest shown first, so its order says nothing of the GM's folders.
+    const own = notes.filter((n) => n.userId === userId).map(({ userId: _author, sharedAt: _sharedAt, ...n }) => ({ ...n, fromGm: false }));
+    const lore = notes.filter((n) => n.userId !== userId).map((n) => loreForMember(n, req.campaignMembership!.joinedAt)).sort(byShownAt);
     // Mistwarden, 2026-12-05: in the Notes panel's order, by folder and
-    // place (utils/folders.ts), with the caller's folders in order.
-    const folders = orderedFolders(notes.map((n) => n.folder), await noteFolderOrder(req.params.campaignId, userId));
-    // Mistwarden, 2026-12-11: the GM's shared lore comes marked fromGm, without its author's id.
-    const shown = inFolderOrder(notes, folders, (n) => n.title).map(({ userId: author, ...n }) => ({ ...n, fromGm: author !== userId }));
-    return res.status(200).json({ notes: shown, folders });
+    // place (utils/folders.ts), with the caller's own folders in order.
+    const folders = orderedFolders(own.map((n) => n.folder), await noteFolderOrder(req.params.campaignId, userId));
+    return res.status(200).json({ notes: [...inFolderOrder(own, folders, (n) => n.title), ...lore], folders });
   } catch (error) {
     logger.error('Error fetching personal notes', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch notes.' });
@@ -2442,7 +2468,7 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
           title: parsed.data.title,
           content: parsed.data.content ?? '',
           ...(parsed.data.kind ? { kind: parsed.data.kind } : {}),
-          ...(parsed.data.shared ? { shared: true } : {}),
+          ...(parsed.data.shared ? { shared: true, sharedAt: new Date() } : {}),
         },
       });
       const at = await placement(created, parsed.data, (folder) => noteSiblings(tx, created, folder));
@@ -2476,8 +2502,7 @@ router.get('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
       return res.status(404).json({ error: 'Not Found', message: 'Note not found' });
     }
 
-    const { userId: author, ...note } = found;
-    return res.status(200).json({ note: author === userId ? { ...found, fromGm: false } : { ...note, fromGm: true } });
+    return res.status(200).json({ note: found.userId === userId ? { ...found, fromGm: false } : loreForMember(found, req.campaignMembership!.joinedAt) });
   } catch (error) {
     logger.error('Error fetching personal note', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch note.' });
@@ -2561,16 +2586,24 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
       const refused = sharedRefusal(res, req.campaignMembership?.role, kind);
       if (refused) return refused;
     }
-    const note = await prisma.$transaction(async (tx) => tx.personalNote.update({
-      where: { id: owned.id },
-      data: {
-        ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
-        ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
-        ...(kind !== owned.kind ? { kind, sortIndex: null, shared: false } : {}),
-        ...(parsed.data.shared !== undefined ? { shared: parsed.data.shared } : {}),
-        ...(await placement(owned, parsed.data, (folder) => noteSiblings(tx, { ...owned, kind }, folder))),
-      },
-    }));
+    const note = await prisma.$transaction(async (tx) => {
+      const at = await placement(owned, parsed.data, (folder) => noteSiblings(tx, { ...owned, kind }, folder));
+      // Dated only where the players do not see it yet, by the row as it is now: another request may have shared or hidden it since.
+      const [stored] = parsed.data.shared
+        ? await tx.$queryRaw<Array<{ shared: boolean }>>`SELECT shared AND kind = 'lore' AS shared FROM "PersonalNote" WHERE id = ${owned.id} FOR UPDATE`
+        : [];
+      return tx.personalNote.update({
+        where: { id: owned.id },
+        data: {
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
+          ...(kind !== owned.kind ? { kind, sortIndex: null, shared: false } : {}),
+          ...(parsed.data.shared !== undefined ? { shared: parsed.data.shared } : {}),
+          ...(stored && !stored.shared ? { sharedAt: new Date() } : {}),
+          ...at,
+        },
+      });
+    });
 
     return res.status(200).json({ note });
   } catch (error) {

@@ -30,6 +30,8 @@ import { IMPORT_LIMITS } from '../validators/campaignImport';
 import { MAX_EXTENSION_LENGTH, MAX_ORIGINAL_NAME_LENGTH, shortenFileName } from '../validators/assets';
 import { DRAWING_ORDER, campaignGmId, drawingForArchive } from './mapDrawings';
 import { areaForArchive } from './mapAreas';
+import { MAX_TABLES } from '../validators/randomTables';
+import { backFromCreature } from './creatureCombat';
 
 // ── Exported types ──────────────────────────────────────────────────────────
 
@@ -149,8 +151,8 @@ export async function prepareCampaignExport(
   // 1. Fetch campaign with all related data
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
-    // Every read leaves the folder orders out (config/prismaClient.ts); the archive carries them.
-    omit: { sceneFolderOrder: false, galleryFolderOrder: false },
+    // Every read leaves the folder orders and the event prompts out (config/prismaClient.ts); the archive carries them.
+    omit: { sceneFolderOrder: false, galleryFolderOrder: false, eventPrompts: false },
     include: {
       // Oldest first, so an import makes them in the order they were made
       // and its Map Library lists them as this one does.
@@ -174,6 +176,7 @@ export async function prepareCampaignExport(
         include: { tracks: { orderBy: [{ position: 'asc' }, { id: 'asc' }], include: { asset: { select: { name: true } } } } },
       },
       moods: { orderBy: [{ position: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }] },
+      tables: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
     },
   });
 
@@ -224,7 +227,7 @@ export async function prepareCampaignExport(
     const nightPictureRef = map.nightImageUrl ? await registerAsset(map.nightImageUrl) : null;
 
     // Register token image assets
-    const tokens = includeTokens ? readTokens(map.tokens) : [];
+    const tokens = includeTokens ? readTokens(map.tokens).reduce((list, t) => backFromCreature(list, t.id, map), readTokens(map.tokens)) : [];
     for (const token of tokens) {
       if (token.imageUrl) {
         const tokenAssetRef = await registerAsset(token.imageUrl);
@@ -283,6 +286,7 @@ export async function prepareCampaignExport(
       globalIllumination: map.globalIllumination,
       explorationEnabled: map.explorationEnabled,
       difficultCells: map.difficultCells || [],
+      sceneConditions: map.sceneConditions || [],
       lights: map.lights || [],
     });
   }
@@ -349,6 +353,9 @@ export async function prepareCampaignExport(
     delayedDamage: spell.delayedDamage,
     missEffect: spell.missEffect,
     hpPool: spell.hpPool,
+    noCastDamage: spell.noCastDamage,
+    damageAddsUp: spell.damageAddsUp,
+    scaledDamage: spell.scaledDamage,
     saveEffect: spell.saveEffect,
     classes: spell.classes,
   }));
@@ -356,20 +363,24 @@ export async function prepareCampaignExport(
   // 5b'. The campaign's own classes and subclasses, as the class library takes
   // them, each with its source, so an imported book's texts stay the GM's.
   const classesData = campaign.classTemplates.map((c) => ({
-    name: c.name, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts,
+    name: c.name, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts, shorts: c.shorts,
   }));
   const subclassesData = campaign.subclassTemplates.map((c) => ({
-    name: c.name, className: c.className, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts,
+    name: c.name, className: c.className, source: c.source, gameSystem: c.gameSystem, description: c.description, progression: c.progression, featureTexts: c.featureTexts, shorts: c.shorts,
   }));
 
   // 5b''. Its own species, backgrounds and feats, likewise with their sources.
-  const optionRows = (rows: Array<{ name: string; source: string; gameSystem: unknown; description: string; data: unknown; featureTexts: unknown }>) =>
-    rows.map((o) => ({ name: o.name, source: o.source, gameSystem: o.gameSystem, description: o.description, data: o.data, featureTexts: o.featureTexts }));
+  const optionRows = (rows: Array<{ name: string; source: string; gameSystem: unknown; description: string; data: unknown; featureTexts: unknown; shorts: unknown }>) =>
+    rows.map((o) => ({ name: o.name, source: o.source, gameSystem: o.gameSystem, description: o.description, data: o.data, featureTexts: o.featureTexts, shorts: o.shorts }));
   const optionFiles = [
     ['character-options/species.json', optionRows(campaign.speciesTemplates), 'species'],
     ['character-options/backgrounds.json', optionRows(campaign.backgroundTemplates), 'backgrounds'],
     ['character-options/feats.json', optionRows(campaign.featTemplates), 'feats'],
   ] as const;
+
+  // The DM's random tables (Mistwarden, 2026-12-25). The id is only for rows
+  // to name each other by; an import makes new ones.
+  const tablesData = campaign.tables.map((t) => ({ id: t.id, name: t.name, die: t.die, rows: t.rows }));
 
   // 5c. The campaign's own items, as the Item Library takes them. An override
   // names its instance item by source and name, which an import on another
@@ -391,6 +402,7 @@ export async function prepareCampaignExport(
     strengthReq: item.strengthReq,
     bonus: item.bonus,
     stealthDisadvantage: item.stealthDisadvantage,
+    ...(item.effects !== null && { effects: item.effects }),
     material: item.material,
     weaponCategory: item.weaponCategory,
     weaponRange: item.weaponRange,
@@ -433,7 +445,7 @@ export async function prepareCampaignExport(
   const manifest = {
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
-    exportedFrom: `Mistwarden v${process.env.npm_package_version || '1.2.0'}`,
+    exportedFrom: `Mistwarden v${process.env.npm_package_version || '2.0.0'}`,
     campaignName: campaign.name,
     gameSystem: campaign.gameSystem || 'NONE',
     mapCount: mapDataArray.length,
@@ -471,6 +483,8 @@ export async function prepareCampaignExport(
     optionalRules: campaign.optionalRules,
     sceneFolderOrder: campaign.sceneFolderOrder,
     galleryFolderOrder: campaign.galleryFolderOrder,
+    // A table is named by its id in tables/tables.json.
+    eventPrompts: campaign.eventPrompts,
     // Tracks name their asset by id, as the periods do; the importer points them at its copies.
     // The id is only for the moods to name their playlist; an import makes new ones.
     playlists: campaign.playlists.map((p) => ({
@@ -510,6 +524,10 @@ export async function prepareCampaignExport(
   if (spellsData.length > 0) {
     dataFiles.push({ name: 'spells/spells.json', content: JSON.stringify(spellsData, null, 2) });
   }
+  // Without indentation, as the maps: the most tables a campaign holds fit the data file limit.
+  if (tablesData.length > 0) {
+    dataFiles.push({ name: 'tables/tables.json', content: JSON.stringify(tablesData) });
+  }
   if (classesData.length > 0) {
     dataFiles.push({ name: 'classes/classes.json', content: JSON.stringify(classesData, null, 2) });
   }
@@ -532,6 +550,7 @@ export async function prepareCampaignExport(
     [creaturesData.length, IMPORT_LIMITS.MAX_CREATURES, 'custom creatures'],
     [tokenTemplatesData.length, IMPORT_LIMITS.MAX_TOKEN_TEMPLATES, 'token templates'],
     [spellsData.length, IMPORT_LIMITS.MAX_SPELLS, 'spells'],
+    [tablesData.length, MAX_TABLES, 'random tables'],
     [itemsData.length, IMPORT_LIMITS.MAX_ITEMS, 'items'],
     [classesData.length, IMPORT_LIMITS.MAX_CLASSES, 'classes'],
     [subclassesData.length, IMPORT_LIMITS.MAX_CLASSES, 'subclasses'],

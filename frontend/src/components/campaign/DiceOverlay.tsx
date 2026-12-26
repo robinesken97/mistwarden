@@ -27,7 +27,7 @@ export const diceMode = (): DiceMode => parseDiceMode(optionalStorage.getItem(DI
 
 /** The roller's own dice are amber, everyone else's lavender: the lantern's two colours. */
 const OWN = '#e0a458';
-const OTHERS = '#a99be0';
+const OTHERS = '#baafe6';
 
 export default function DiceOverlay() {
   const host = useRef<HTMLDivElement>(null);
@@ -57,7 +57,7 @@ export default function DiceOverlay() {
     };
   }, [socket, user?.id, userRole]);
 
-  return <div ref={host} className="fixed inset-0 z-40 pointer-events-none" aria-hidden="true" />;
+  return <div ref={host} className="fixed inset-0 z-[45] pointer-events-none" aria-hidden="true" />;
 }
 
 /** Mistwarden, 2026-11-27: how this device draws fog: drifting mist, still mist, or flat as before. */

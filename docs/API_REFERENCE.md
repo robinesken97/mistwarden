@@ -365,7 +365,7 @@ Create a new campaign. The authenticated user becomes the GM.
 
 ### `GET /api/campaigns/:id`
 
-Get a single campaign's details. The embedded `maps` and `characters` arrays contain **metadata only** (id, name, and summary fields) — not full map token/wall/fog/light blobs or full character sheets. Fetch those on demand via `GET /api/campaigns/:campaignId/maps/:id` and `GET /api/characters/:id`. As with the map list, a player or spectator is given only the map the campaign is currently showing.
+Get a single campaign's details. The embedded `maps` and `characters` arrays contain **metadata only** (id, name, and summary fields) — not full map token/wall/fog/light blobs or full character sheets. Fetch those on demand via `GET /api/campaigns/:campaignId/maps/:id` and `GET /api/characters/:id`. As with the map list, a player or spectator is given only the map the campaign is currently showing. To the GM alone each entry of `characters` says with `npc` whether its sheet counts as an NPC's.
 
 ---
 
@@ -382,7 +382,8 @@ Update campaign properties (GM only). Every field is optional and is validated w
 The campaign's roster: one entry for every member, with the characters that
 member brings to the campaign. A member with no character has an empty
 `characters` list. `hp` is `null` for a character whose sheet has no hit
-points to read.
+points to read. `classes` and `level` (their sum) are a 5E sheet's; both are
+absent where it names no class, and in other systems.
 
 **Response:**
 ```json
@@ -401,7 +402,9 @@ points to read.
           "tokenImageUrl": null,
           "gameSystem": "FIFTH_EDITION",
           "userId": "2b7e9c41-6d8a-4f3e-a5c1-9f0d2e4b6a87",
-          "hp": { "current": 24, "max": 31, "temp": 0 }
+          "hp": { "current": 24, "max": 31, "temp": 0 },
+          "classes": [{ "name": "Wizard", "level": 5 }],
+          "level": 5
         }
       ]
     }
@@ -466,6 +469,126 @@ expression is checked exactly as it was on creation, so an edit cannot leave a
 macro unrollable. `characterName` or `purpose` sent empty or `null` clears it.
 
 
+### `POST /api/campaigns/:campaignId/xp/preview` and `POST /api/campaigns/:campaignId/xp/award`
+
+Experience points for several characters at once. **DM only**, in a 5E campaign
+whose `advancement` is `xp`; otherwise `400` with the reason.
+
+`preview` takes `{ tokenIds, characterIds? }`, the tokens from any of the
+campaign's maps. It answers `creatures` (`tokenId`, `name`, `points`), `sum`,
+`unknown` (how many creatures have no points and are left out of the sum),
+`unknownTokenIds`, `share` (`each`, `rest`, `characterIds`; `null` without
+characters) and `skipped`. A creature is worth its stat block's `xp`, else what
+its challenge rating is worth, and `awarded: true` marks one XP was awarded for.
+Nothing is written.
+
+`award` takes `{ requestId, characterIds, tokenIds? }` and either `pointsEach` or
+`total`. The creature tokens of `tokenIds` are marked as awarded, and an award
+that names one of them again is refused with `409`.
+A `total` is split equally, rounded down, among the characters that take points,
+and `rest` says what is left over. It answers `each`, `rest`, `awarded`
+(`characterId`, `name`, `experiencePoints`, and `reachesLevel`: the next level
+where the points are there, else `null`) and `skipped` (`characterId`, `name`,
+`reason`): NPC sheets, characters of other campaigns (by id alone) and sheets
+that cannot take points. All sheets are written in one transaction. Nobody is
+levelled up. The same `requestId` sent again within an hour answers as the first
+time with `repeated: true` and awards nothing more; with other contents it is `409`. The server keeps
+this in memory, so a restart forgets it.
+
+### `POST /api/campaigns/:campaignId/travel/preview`, `POST /api/campaigns/:campaignId/travel/apply` and `POST /api/campaigns/:campaignId/travel/confirm`
+
+A day of travel for up to 20 characters by SRD 5.1: distance, forced march, food
+and water. **DM only**, in a 5E campaign; otherwise `400`.
+
+`preview` takes `{ characterIds, pace, hours, perCharacter }` and optionally
+`difficultTerrain`, `hotWeather`, `slowedByExhaustion` and `check`. `pace` is `fast`, `normal` or
+`slow`, `hours` 0 to 24, and `perCharacter` is `{ pounds, gallons }` for everyone
+or an object of these by character id. Without `hotWeather` the scene conditions
+of the map the table is on decide, those hidden from players too; the answer
+says in `hotWeather` what counted. It answers `miles`, `pace` (its side
+rules, with `reasons`) and `characters`: for each the `saves` (`for`, `hour`,
+`dc`), `food`, `water`, `waterIfMarchFails`, the numbers `before`, `best` (every
+save succeeds) and `worst` (every save fails), `reasons`, and `rations`, the
+inventory rows that name rations. Nothing is written or rolled. Where a traveller's
+exhaustion halves the speed (level 2) or ends it (level 5), `pace.reasons` says
+so; `miles` follow the slowest traveller only with `slowedByExhaustion: true`.
+
+`apply` takes the same with a `dayId` of up to 64 characters, and optionally
+`passTime` and `announce`. It rolls the saves and follows the campaign's `effects`
+automation: `auto` writes the numbers, `suggest` answers them, `manual` rolls
+nothing. Each character has a `status`: `applied`, `waiting` (send its `after` to
+`confirm`), `already-applied` (its sheet holds this `dayId`), `by-hand`, `dead` or
+`not-found`. What was rolled and not written is kept in memory for an hour: the same
+`dayId` answers the same dice while the sheet's numbers stand, and `409` with other
+hours, weather or food. A sheet that changed during the rolls waits, with its numbers
+now as `present`; sent again, the day is rolled from those. The miles stay those of
+the first `apply`, for the chat line of a `confirm` too. Exhaustion 6 is death and waits in every mode. A save is a secret
+roll of the DM and the character's player.
+
+`confirm` takes `{ dayId, characters }`, each character with `characterId`,
+`exhaustionLevel`, `needsExhaustion` and `daysWithoutFood`, and writes them. Each may
+carry `before`, the three numbers the day was worked out from (`present` where the
+answer has it): if the sheet holds others by now, nothing is written for that
+character and its `status` is `changed`, with the `present` numbers.
+
+`passTime` lets the hours pass as `time.pass` does, and `announce` says the miles
+and the pace in the chat; in `confirm` they need `hours`, and `announce` also
+`pace`. Both happen in the request that is the first to store the `dayId` on a
+sheet of the campaign; `timePassed` says whether the time did.
+
+`check` is `{ purpose, dc }`, `navigate` or `forage`: SRD 5.1 names the Wisdom
+(Survival) check and gives no DC, so it is the DM's. The answer's `check.request`
+is a ready body for the `check.request` event.
+
+The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only its
+owner and the DM are sent them, and a save that leaves one out keeps it. A level
+lowered by hand takes `needsExhaustion` down with it.
+
+### `POST /api/campaigns/:campaignId/downtime/preview` and `POST /api/campaigns/:campaignId/downtime/apply`
+
+The days between adventures by SRD 5.1: lifestyle, downtime activities,
+hirelings and spellcasting services. **DM only**, in a 5E campaign; otherwise `400`.
+
+Both take `days` (1 to 365) and up to 20 `characters`, each with `characterId`,
+`lifestyle` (`wretched` to `aristocratic`) and an `activity`: `{ kind: "none" }`,
+`{ kind: "crafting", name, valueCp, crafters? }`, `{ kind: "profession",
+organization?, performance? }`, `{ kind: "recuperating" }`, `{ kind:
+"researching" }` or `{ kind: "training", name }`. Optional are `hirelings`
+(`skilled`, `untrained`: how many, for all the days) and `spellService` (`level`,
+`costCp`: the DM's price). Money is in copper pieces.
+
+`preview` writes nothing. Each character is answered with its `costs` (`what`,
+`cp`, `atLeast` where the SRD gives a minimum), `totalCp`, `purseCp`, the `purse`
+after paying, `shortCp` where it holds too little, the `project` the days go into
+(`days` done `of` those it takes, `done`), a `save` after recuperating, `notes`
+and a `status`: `ready`, `short`, `by-hand`, `dead` or `not-found`.
+
+`apply` also takes a `downtimeId` of up to 64 characters and `passTime`. It takes
+the coins and keeps the project on the sheet (`downtime`, sent to the owner and
+the DM alone, with the last ten `downtimeId`s). A purse that is `short` pays nothing and gets nothing. The same
+`downtimeId` takes nothing twice (`already-applied`). After recuperating the save
+is rolled for the character's player and the DM, and `saved` says the result; what
+a success ends is the DM's to do. With `passTime` the days pass for the campaign
+as `time.pass` does, ending with a long rest, in the request that is the first to
+store the `downtimeId`; `timePassed` says whether they did.
+
+### `POST /api/campaigns/:campaignId/encounter/rate`
+
+How hard a planned encounter is for the party. **DM only**, in a 5E campaign,
+by a table the admin stored (`PUT /api/admin/encounter-table`); without one
+it answers `204` with no body. It awards and writes nothing.
+
+It takes `tokens` (`tokenId`, `leftOut?`), `creatures` of the library
+(`creatureId`, `count?`, `leftOut?`), at least one of either, and
+`characterIds?` (the campaign's characters where absent). `leftOut` keeps a
+creature out of the number the factor is read by; its XP counts.
+
+It answers `rawXp`, `counted`, `factor`, `rung` (`before`, `after` the party's
+size moved it), `adjustedXp`, the party's four `thresholds`, the `step` reached
+(`null` below the first), `perCharacter`, `day` (`null` where the table has no
+budget), and who and what was read: `creatures`, `party`, `skipped`,
+`withoutXp`, `partyTokenIds`, `unknownTokenIds` and `unknownCreatureIds`.
+
 ### `GET /api/campaigns/left`, `GET /api/campaigns/left/:campaignId`, `GET /api/campaigns/left/:campaignId/notes` and `GET /api/campaigns/left/:campaignId/notes/:noteId`
 
 Removing a member, or their leaving, keeps their personal notes and dice
@@ -494,7 +617,8 @@ campaign membership; `POST` requires the GM role.**
 `GET` returns every document the campaign can see: those uploaded or written
 with `CAMPAIGN` scope inside it, and those a GM has shared from elsewhere. Each
 item carries the asset fields plus `linkedAt`, `linkedBy` and a `shared`
-boolean, which is what tells the two apart, so the client knows whether
+boolean (a player's has `shownAt` in place of `linkedAt` and `createdAt`: since
+when they see it, newest first, `null` for what was shown before this was kept), which is what tells the two apart, so the client knows whether
 "unshare" is a thing it can offer. A `canEdit` boolean says whether the
 caller passes the rule for deleting the document, which is the rule
 `PUT /api/assets/documents/:id/content` applies, so the client offers Edit only
@@ -510,8 +634,9 @@ saying so; that stops a document shared into one campaign from being passed on
 by a member of it who runs another. An admin may share anything. Sharing the
 same document twice is a no-op, not an error.
 
-The list also gives each document its `folder` (a path, `Handouts` until the
-GM moves it; `POST` files a global document under `Rules`) and `hidden`. A
+The GM's list also gives each document its `folder` (a path, `Handouts` until
+the GM moves it; `POST` files a global document under `Rules`); a player's has
+none. Every list gives `hidden`. A
 hidden document is in the GM's list only. A player's list, its file, the asset
 list and the pictures it names leave it out, so nothing, not even a count,
 tells a player it exists.
@@ -618,6 +743,25 @@ These messages are no longer written: they fired on every socket authentication 
 
 Matching is on `metadata.action` (`user.joined` / `user.left`), **not** on the message text: the wording is display copy that could change or be translated, while the action tag is what the writer meant. Other system messages and the conversation itself are untouched.
 
+### `GET /api/campaigns/:campaignId/log`
+
+The campaign's log in one stream, newest first: dice rolls, combat events with their rolls, and chat messages. **Requires campaign membership**, a spectator's included.
+
+**Query params:**
+- `limit` — entries to return (default: 50, 1 to 100)
+- `cursor` — from the previous response's `pagination.nextCursor`. Omit for the newest page. It is opaque; one this server did not make is a `400`.
+
+**Response `200`:** `{ items, pagination }`, where `pagination` is `{ limit, hasMore, nextCursor }` as for `messages`. Each item is one of:
+- `{ kind: "roll", roll }`: a roll that belongs to no combat event, as `dice-rolls` returns it
+- `{ kind: "event", event, rolls }`: a combat event as the socket's `combat.event` sends it, whatever its stage, with its rolls as `dice-rolls` returns them, oldest first. It stands at the time it was made. Its rolls never appear as a `roll` of their own.
+- `{ kind: "message", message }`: as `messages` returns it
+
+Entries are ordered by time, then id. An event kept from the caller leaves no trace: it takes no place on the page, and neither `hasMore` nor `nextCursor` tells of it. Only where more than about 900 events in a row are kept from the caller can `items` be shorter than `limit`, or empty, while `hasMore` is true. Follow `nextCursor` until `hasMore` is false.
+
+**Visibility is enforced here, not in the client.** Rolls and messages follow the rules of their own routes. An event is sent as the caller was last sent it live, whether they were connected or not: a scene change, a deleted, renamed, hidden or handed on token, a changed role or switch takes nothing away and adds nothing, and an event they were not sent stays out. A roll their copy does not name is kept from them. Who joined later, or was a GM then, reads what a player with no creature was sent. An event from before these copies were kept is judged as the caller stands now, and never says more than it did when it was made: a creature its rolls name to others only stays masked, a creature's new owner reads what it did before as any other member and no total of a save they did not roll (a character every member reads aside), a secret event reaches nobody but GMs and who rolled for its actor, and a creature whose token is gone, or on a map the table is not showing, is masked or left out for everyone but GMs. An event that cannot be read is left out with its rolls.
+
+Rolls and events from before the GM last cleared the history are excluded; an event made before and changed after stays, without the rolls from before. Messages stay.
+
 ### `GET /api/campaigns/:campaignId/dice-rolls`
 
 Roll history for a campaign, newest first; rolls with the same timestamp are ordered by id, so the order is the same on every request. Paging is by offset: a roll made while someone pages back moves the older rolls down by one, so the next page repeats one. **Requires campaign membership.**
@@ -626,7 +770,7 @@ Roll history for a campaign, newest first; rolls with the same timestamp are ord
 - `limit` — rolls to return (default: 50, max: 100)
 - `offset` — rolls to skip (default: 0)
 
-**Response `200`:** `{ rolls, pagination }`, each roll `{ id, userId, userName, characterName, expression, result, breakdown, purpose, secret, timestamp }`, and for a GM `realName`: the token's own name where the roll was made for a token whose name is kept from the table and `characterName` is "Unknown creature", else null (as for every roll from before it was kept). A player's rolls have no `realName` key.
+**Response `200`:** `{ rolls, pagination }`, each roll `{ id, userId, userName, characterName, expression, result, breakdown, purpose, secret, timestamp }`, and for a GM `realName`: the token's own name where the roll was made for a token whose name is kept from the table and `characterName` is "Unknown creature", else null (as for every roll from before it was kept). A player's rolls have no `realName` key. Five more keys are there only where they apply, the same as in the live `dice.rolled`, and are stored as the roll is made (no older roll has them): `attackRollId`, on a damage roll, the attack roll it belongs to; `critical: true`, on an attack roll that is a critical hit; `critMin`, for a GM and the roller, the lowest d20 that is one where a feature says less than 20; `terms`, for a GM and the roller, what the roll's flat bonus (and an effect's dice) is made of, `[{ label, amount, kind?, key?, dice? }]`; and `fight`, on a roll made in a running fight, `{ round, turn, tokenId? }`. `turn` is `{ tokenId, name }` as the turn order named it to the reader then (with `realName` for a GM), or null where it named nobody. `tokenId` is the token that rolled, for a GM and whoever the map sent it by name.
 
 **Visibility is enforced here, not in the client.** A GM receives every roll in the campaign. Anyone else receives public rolls plus their *own* secret rolls, and never another user's — matching what the live `dice.rolled` socket event delivers. Filtering client-side would still have put the rolls on the wire, so the rule lives in the query.
 
@@ -648,7 +792,7 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as members are sent it (no file ids) |
 | `POST /api/campaigns/:campaignId/atmosphere/queue` | `{ assetId }` or `{ videoId, title? }`, and `at`: `next` or `end` (default) | `atmosphere.queue` `add` | `201 { state }`; a track the GM may not read, a bad video id, YouTube off or a full queue (50) is a `400` |
 | `POST /api/campaigns/:campaignId/youtube/lookup` | `{ url }` | | `200 { videoId, title }`; the GM, or a player while **Players may add** is on (else `403`); a link that is not one video is a `400`, a video YouTube refuses a `422`, YouTube off a `404` |
-| `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area }` as `area:add` carries it | `area:add` | `201 { id }`; an area for the GM alone reaches no player |
+| `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area, anyway? }` as `area:add` carries it | `area:add` | `201 { id }`; refused with `anyway: true` where the creature it names concentrates on another spell: sent again with `anyway: true` it ends that one; an area for the GM alone reaches no player |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas/:areaId` | | `area:remove` | `200` |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas` | | `area:clear` | `200` |
 | `POST /api/campaigns/:campaignId/maps/:id/exploration/reset` | | `exploration:reset` | `200`; every player's explored memory of the map is forgotten |
@@ -661,6 +805,83 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `PUT /api/campaigns/:campaignId/initiative/combatants/:tokenId` | `{ value }`, a number or `null` | `initiative.set` | `200 { state }`; only a token in the order (`404` otherwise), on the map it joined from |
 | `POST /api/campaigns/:campaignId/initiative/roll` | `{ tokenId, mapId, expression? }` | the GM's `initiative.roll` | `200 { value, rolled, state }`; the server rolls from the sheet or stat block, `expression` only when neither applies; a token not in the order joins it |
 | `PUT /api/campaigns/:campaignId/initiative/order` | `{ tokenIds }` | `initiative.reorder` | `200 { state }`; combatants left out keep their places after those named |
+
+### Unidentified items (5E)
+
+The DM gives an item whose true nature the player does not have: the sheet holds only the DM's words, and what the item is stays in the DM's list. All of it is the DM's alone (`403` for players and spectators), under `/api/campaigns/:campaignId/characters/:characterId`.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `POST …/inventory` | a gift (`itemId`, `quantity?`, `bonus?`, `baseItemId?`) with `unidentified: { name, notes?, looksLike? }`; `looksLike` is the id of a non-magic library item whose fields and link the sheet's row takes | `200 { message, added, quantity, secret, character }`; always a new row |
+| `POST …/inventory` | `{ inventoryIndex, expectedName, quantity?, unidentified }` makes a row the sheet has unidentified; a stack needs its whole `quantity` | `200 { message, playerHadSeen, secret, typedAttacks, character }`; `409` when the row at that place has another name |
+| `GET …/item-secrets` | | `200 { secrets }`, each `{ id, kind, visibleName, trueName, trueRow, givenQuantity, notCounted, rows, note?, createdAt }`; `rows` are the inventory rows of that name now, and `note` is `row not found` when there is none |
+| `POST …/item-secrets/:secretId/identify` | `{ how, inventoryIndex, expectedName }`, or `{ how, asNewRow: true }` where the row is gone; `how` is `dm`, `spell`, `rest` or `attuned` and words the chat line | `200 { message, how, visibleName, inventoryIndex, item, typedAttacks, chatError?, character }`; `409` when the row has another name, or the item is identified already |
+| `DELETE …/item-secrets/:secretId` | | `204`; the sheet's row stays as the player knows it |
+
+An unidentified item's bonus, effects and charges do not count until it is identified. Identify keeps the row's place, quantity, equipped state and notes, and leaves it unattuned.
+
+### Cursed items and attunement (5E)
+
+A curse is `{ text, bindsAttunement?, bindsWearing?, revealOn? }`; `revealOn` is `attune` (default), `equip` or `dm`. The routes are the DM's alone, under `/api/campaigns/:campaignId/characters/:characterId`. A curse its player does not know of is in `GET …/item-secrets` as `{ id, kind: "curse", visibleName, curse, rows }`, or as `trueRow.curse` of an unidentified item.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `POST …/inventory` | a gift with `curse`, also with `unidentified` | as a gift; always a new row. Any gift that adds a row also answers `matchingEntries: [{ id, kind, visibleName }]` where entries of the DM's list would be taken for it |
+| `PUT …/item-curses` | `{ curse }` with `{ inventoryIndex, expectedName }` or `{ secretId }` | `200 { message, revealed, id?, curse }`; `409` where the row has another name, or several rows or entries have this one |
+| `POST …/item-curses/remove` | `{ inventoryIndex, expectedName }` or `{ secretId }` | `200 { message, revealed }` |
+| `POST …/item-curses/reveal` | `{ secretId, inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, curse, character }` |
+| `POST …/item-curses/lift` | `{ inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, character }`; the curse stays with `lifted: true`, the attunement ends |
+
+The cursed items of SRD 5.1 (Armor of Vulnerability, Berserker Axe, Demon Armor, Shield of Missile Attraction) are given with `unidentified` only: without it the answer is `400`, as the player would read the curse in the library text their sheet links to. Their curse is filled in: `unidentified.curse` may be left out, name some of its fields, or be `false` for none. For any other item it needs a `text`. A `curse` beside `unidentified` means the same. A campaign's version of one of the four counts as it, whatever its name. A row the sheet has, made unidentified, takes its curse the same way; a hidden one it has already comes first.
+
+Identify takes `curseToo`: whether a curse is shown with the item, or stays the DM's. The answer has `curse` with `revealed` either way.
+
+`PUT /api/characters/:id` in a campaign, by anyone but the DM: `403` with `code: "ATTUNEMENT_FULL"` for one attuned item more than the sheet may hold, and `403` with `code: "ITEM_CURSED"` for a save that gives up an item whose shown curse binds. The DM's save is refused neither.
+
+### Event prompts
+
+The DM's alone (`403` for players and spectators): up to 10 moments of the table's own rules. As one happens the DMs get a card (`event.prompt`, WebSocket guide); nothing is rolled or applied.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `GET /api/campaigns/:campaignId/event-prompts` | | `200 { prompts }` |
+| `PUT /api/campaigns/:campaignId/event-prompts` | `{ prompts }`, the whole list | `200 { prompts }` as stored; `400` with a message |
+
+An entry is `{ id, label, when, amount?, who, save?, tableId?, note?, on }`: `label` has up to 80 characters and `note` 500; `when` is `half`, `zero`, `critical`, `bigHit` (with `amount`, the least damage) or `turnEnd`; `who` is `characters`, `creatures` or `both`; `save` is `{ ability, dc? }`; `tableId` names a random table of the campaign, and is gone once the table is. An entry sent without an `id` is given one. No campaign payload carries the list.
+
+### Random tables
+
+The DM's alone (`403` for players and spectators). Writes and rolls share the table-action limit.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `GET /api/campaigns/:campaignId/tables` | | `200 { tables }`, each `{ id, name, die, min, max, rows }` |
+| `POST /api/campaigns/:campaignId/tables` | `{ name, die, rows }`; a row is `{ from, to, text, tableId? }` or `{ weight, text, tableId? }` | `201 { table }`; `400` with a message where the rows do not cover the die |
+| `PATCH /api/campaigns/:campaignId/tables/:tableId` | any of `name`, `die`, `rows` | `200 { table }` |
+| `DELETE /api/campaigns/:campaignId/tables/:tableId` | | `204` |
+| `POST /api/campaigns/:campaignId/tables/:tableId/roll` | `{ share? }` | `200 { steps, truncated, shared, shareError? }`; `share: true` sends the rolled texts to the chat |
+
+A row may also name `libraryTable: { source, key }`, a table of the instance's library, in place of `tableId`, and may have `gives`, with 1 to 10 things in all:
+
+- `coins`: `{ dice, times?, coin }`, such as `{ dice: '2d10', times: 10, coin: 'gp' }`
+- `rolls`: `{ count, tableId }` or `{ count, libraryTable }`, further rolls on a table
+- `items`: `{ name, count? }`, looked up in the campaign's Item Library when rolled, or `{ name, count?, value }`, an item of its own worth `value` gp
+- `creatures`: `{ name, count? }`, looked up in the creature library
+
+An amount is dice or a whole number, never less than 0. The roll then answers `coins`, `items` (with `itemId` where the name is found), `creatures` (with `creatureId` and `challengeRating`) and `missing`, the library tables that are not stored; each only where there is any. A chain of `tableId`s stops after five tables (`truncated`). A result deeper than that by any other way, over 100 rolls or over 100 different items or creatures is refused with `400`.
+
+A campaign export carries the tables with all of this, and leaves the library's own tables out: a row that names one keeps the name.
+
+**The library's tables.** An administrator stores them; the app ships none. All but the first route are the DM's alone, and the rolls, copies and gifts share the table-action limit.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `PUT /api/admin/library-tables` | `{ sourceTag, edition, name?, dryRun?, tables }`, at most 100 tables, each `{ key, name, die, rows }` | `200 { source, counts, missing, warnings, … }`, a warning where the import changes the source's edition; the list replaces the source's tables, and `400` stores nothing. Administrators only |
+| `GET /api/campaigns/:campaignId/library-tables` | | `200 { tables }`, without rows, of the sources the campaign lists |
+| `GET /api/campaigns/:campaignId/library-tables/:source/:key` | | `200 { table }` with its rows |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/roll` | `{ share? }` | as a campaign table's roll |
+| `POST /api/campaigns/:campaignId/library-tables/:source/:key/copy` | | `201 { table }`, a table of the campaign |
+| `POST /api/campaigns/:campaignId/loot/give` | `{ requestId, gives: [{ characterId, coins?, items? }] }`; an item is `{ itemId, quantity?, bonus?, baseItemId? }` or `{ name, quantity?, value? }` | `200 { characterIds, matchingEntries? }`, the latter by character id as a single gift's, for the rows that are new; every sheet or none, and nothing more for a `requestId` sent again within an hour (`409` with another gift). A refusal over a sheet has its `characterId` and names the character |
 
 ### Your own playlists
 
@@ -778,7 +999,7 @@ Upload a `.mistwarden` (or older `.cozyvtt`) archive and return its manifest pre
   "preview": {
     "formatVersion": 1,
     "exportedAt": "2026-04-18T12:00:00.000Z",
-    "exportedFrom": "Mistwarden v1.2.0",
+    "exportedFrom": "Mistwarden v2.0.0",
     "campaignName": "The Hollow Crown",
     "gameSystem": "FIFTH_EDITION",
     "mapCount": 5,
@@ -828,7 +1049,9 @@ The counts are of what was created. Everything is held to what the app's own rou
 
 List all characters owned by the authenticated user, newest first, each with
 its `campaign` (`{ id, name }` or null) and without its sheet: `data` is left
-out. `GET /api/characters/:id` returns one character with its sheet.
+out. `GET /api/characters/:id` returns one character with its sheet. A 5E
+character also has `classes` (`[{ name, level }]`) and `level`, their sum; both
+are absent where the sheet names no class, and in other systems.
 
 ---
 
@@ -860,6 +1083,8 @@ the most one account can. Delete one you no longer need to make room."
 }
 ```
 
+A 5E character may also send `choiceChanges`, the picks of the choices its features bring, each as the body of the sheet's choices route (`action`, `feature`, `option`): they are applied to the sheet with that route's rules, and one the rules refuse answers `400` with its reason.
+
 For a character with a game system, `name` is written into the sheet's `characterName`, and your display name into `playerName`, before the sheet is checked; a Flexible sheet (no game system) gets neither. A 5E sheet needs at least the fields above; a sheet that does not pass answers `400` with `validationErrors`, as on `PUT`.
 
 A `tokenImageUrl` naming an existing asset must name one uploaded as a token picture (type `TOKEN`), whatever folder the address gives, or the request answers `400` with `The token image must be a token picture from the asset library.` `PUT` checks a new one the same way, and accepts the address already stored, sent back unchanged.
@@ -878,9 +1103,11 @@ Save a character. Every field is optional, but `data` is the **whole sheet**: it
 
 A character that had the value of an unreleased game system before 1.7.0 now has no game system, so it saves as a Flexible sheet like any other with none.
 
+A level-up's save may send `choiceChanges` as `POST` does: they are applied to the sheet of this save, and what they write is added to the level-up's entry, so that **Undo last level-up** takes it back. `choiceChanges` without a level-up answers `400`.
+
 Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is refused with **409 Conflict** if the character has changed since (another save, or hit points changed at the table). Nothing is written; load the character again and make the change on the new version. Leave `updatedAt` out and the save is made whatever changed in between, for clients from before the check; the server logs the first such save per route while it runs, and the web client always sends it. A successful save returns the character with its new `updatedAt`.
 
-A 5E sheet's lasting changes (the entries of `activeEffects` with `lasting`, given by the GM over the socket: `character.lasting.give`) are the GM's: a save by anyone else keeps those stored, whatever it sends for them, also on a character in no campaign. Send `"rest": "long"` when the save is a long rest, and those that end with one (`lasting.ends` is `longRest`) end. Current hit points are stored no higher than a maximum such a change lowers.
+A 5E sheet's lasting changes (the entries of `activeEffects` with `lasting`, given by the GM over the socket: `character.lasting.give`) are the GM's: a save by anyone else keeps those stored, whatever it sends for them, also on a character in no campaign. Send `"rest": "short"` or `"rest": "long"` when the save is that rest, and those it ends (`lasting.ends` is `shortRest`, with a long one `longRest` too) are gone where the sheet sent leaves them out. Current hit points are stored no higher than a maximum such a change lowers.
 
 **Request:**
 ```json
@@ -947,9 +1174,13 @@ The grid's look is the map's, the same for everyone: `PUT /api/campaigns/:id/map
 
 A picture is stretched across the frame (`width × gridSize` by `height × gridSize`) unless the map holds its own size for it: `pictureWidth` and `pictureHeight`, in map pixels from the frame's top-left corner, both numbers (1 to 250,000) or both `null` (stretched, the default); one alone answers `400`. Create Map and Edit Map set them with **Align on map**, which lays the printed grid of a picture on the drawn one (a printed pitch such as 117.35 pixels on a picture 3200 pixels wide is 27.27 cells, which no whole `width` stretches onto). `PUT` carries everything the scene holds along with the picture: walls, lights, drawings and area templates scale by what the picture's size changed by, each token goes to the cell nearest where it stood on the picture, and revealed fog and each player's explored ground follow it square by square (new ground is hidden). `gridSize` alone rescales a size the map holds with it; `width` or `height` alone leave the picture where it is. A new `imageUrl` without a size sends the picture back to stretched. Both fields, and `gridLinesHidden`, travel in a campaign export, in a copy of the map and to every member with the map.
 
-Creating, changing (`PUT …/maps/:mapId`), duplicating or copying a map from or to a template, and the UVTT import also take `folder` (a path of names joined by `/`, at most 4 deep and 200 characters; null or `""` is the top level) and `position` (its place in the folder, 0 first). A folder alone puts the map where its name falls there. Personal notes take the same two fields, and `PUT /api/campaigns/:id/notes/folders` stores the order of your note folders.
+Creating, changing (`PUT …/maps/:mapId`), duplicating or copying a map from or to a template, and the UVTT import also take `folder` (a path of names joined by `/`, at most 4 deep and 200 characters; null or `""` is the top level) and `position` (its place in the folder, 0 first). A folder alone puts the map where its name falls there. Personal notes take the same two fields, and `PUT /api/campaigns/:id/notes/folders` stores the order of your note folders. The note list gives your own notes in that order and `folders` with your own folders alone; lore the GM shares comes after them, newest shown first (`shownAt`), without `folder` and `sortIndex`.
 
 `PUT …/maps/:mapId` also takes `pinned` (a boolean; anything else answers `400`), GM only. `true` pins the scene to the top of the GM's Scenes panel, keeping the time it was first pinned (`pinnedAt`, which orders the pins); `false` clears it. At most 6 scenes of a campaign are pinned: a seventh, or a pin on a template, answers `409`. `GET …/maps` gives the GM each map's `pinnedAt` (players are never sent it), and a change is sent to the campaign's GM pages as `map:pinned` (`{ mapId, pinnedAt }`). Duplicates and templates start unpinned; a campaign archive keeps the pins.
+
+`PUT …/maps/:mapId` takes `sceneConditions` too, GM only: up to five `{ id, label, shown, effects }`, always the whole list, which replaces the stored one. An entry may also have `save` `{ ability, dc, everyMinutes }` (`str` to `cha`, 1 to 30, 1 to 1440); the server then keeps its `passedMinutes`, ignores one that is sent, and starts it at 0 for a new or changed save, a copy and an import. As time passes (`time.pass`, a day of travel with `passTime`) on the campaign's current map, the DM gets an `effect.hook` line with the saves due. A changed list is sent to the campaign's GM pages as `map:scene:updated` (`{ mapId, sceneConditions }`). Players are sent the shown entries with the map, without `shown`, and nothing when only hidden ones changed.
+
+`POST …/maps/:mapId/summons`, GM only in a 5E campaign, places the creatures of a conjuring spell, Animate Dead or Create Undead in one step: `{ casterCharacterId, casterTokenId?, spell, slotLevel, option?, tokens }`, each token a body as `POST …/tokens` takes it with its `creatureTemplateId`. The tokens take their caster's side, whatever `disposition` a body gives; where that makes them hostile, their hit point bar is off. `option` is the place of the choice in the spell's list for the slot, 0 the first. It answers `201 { tokenIds }`, or `400` with the reason and nothing placed. Number, challenge rating and type or form are checked against the library rows.
 
 `imageUrl` and the optional `spiritLayerUrl` may not name an asset of another kind: one that is not a map picture (type `MAP`), whatever folder an address gives, answers `400` with `The map image must be a map picture from the asset library.` or `The spirit layer image must be a map picture from the asset library.` An address naming no existing asset is stored as sent. An asset the caller may not read answers `403` first. `PUT /api/campaigns/:id/maps/:mapId` checks a new picture or spirit layer the same way, and accepts the address already stored, sent back unchanged. A map picture's address may carry a version, `/api/assets/maps/:id?v=<digits>` (up to 16 digits), as a drawn map's picture does after **Save** in Mapmaker; it is stored as sent and names the same asset. Any other query answers `403`.
 
@@ -1164,8 +1395,9 @@ every write — see [Stat block validation](#stat-block-validation).
 
 | Field | Type | Notes |
 |---|---|---|
-| `ac` | number | Required. 0–99 |
+| `ac` | number | Optional. 0–99. None where an imported creature's Armor Class is a sentence, which stands among its traits |
 | `armorDescription` | string | Optional, at most 500 characters. What the Armor Class is from, as printed: `"natural armor"` |
+| `growth` | object | Optional. A companion's numbers that follow its owner's sheet: `ac`, `hpMax`, `attack`, `saveDc` and `damage`, each a formula (replaces the printed number), `{"add": formula}` (added to it) or `{"atLeast": formula}` (the higher of both), and `owner`, a character id, which a campaign import leaves out. A class the rules and the library do not have is refused (`400`, "There is no class called X."), an import keeps it with a warning. The server keeps what was printed beside the grown numbers: `growth.printed` with `ac` and `hpMax` (`null`: the stat block had none), and `printed` with the text of a grown trait or action. Where it stands, the numbers grow from it, so change `printed` itself, or send the block without any `printed` and with the printed numbers. Without an `owner` in the campaign it is the character that summoned the token, else the only character of the player who controls it. The server writes the numbers into the token's stat block |
 | `speed` | string | Required |
 | `abilities` | object | Required. `str`/`dex`/`con`/`int`/`wis`/`cha`, each 0–30, or 0–999 when `gameSystem` is `HORROR_D100`. Ability **scores** (5E's model; a Horror d100 creature keeps its characteristics here) |
 | `hpMax`, `hitDice` | number, string | Optional |
@@ -1294,7 +1526,7 @@ Check whether SRD creatures have been seeded, and whether you may run the import
 
 Seed SRD creatures from Open5e. Administrators only: anyone else, a campaign's GM included, gets `403` with "Only an administrator can import the SRD creatures, because every campaign on this server shares them. Ask an administrator to import them." The campaign in the address plays no part, and the creatures appear in every campaign's library. Safe to call multiple times; existing SRD creatures are not duplicated. Returns `409` if seeding is already in progress, and `502`, having written nothing, when Open5e cannot be read, does not answer a page within 15 seconds, or answers something the import will not follow; the `message` says which. A creature whose stat block the Creature Library would refuse is left out and counted in `rejected`.
 
-SRD creatures stored before hit points were tracked are updated in place with `hpMax` and `hitDice`; only those missing keys are added, and custom creatures are never modified.
+Run again, it rewrites each stored SRD creature that differs from Open5e (challenge rating, type, alignment, stat block and size) and counts it in `updated`; one already up to date is left untouched and counts in `skipped`. Its id, picture, placement defaults and favourites stay, and custom creatures are never modified.
 
 **Response:**
 ```json
@@ -1302,14 +1534,18 @@ SRD creatures stored before hit points were tracked are updated in place with `h
   "message": "SRD creature seeding complete",
   "fetched": 322,
   "created": 0,
-  "updated": 322,
-  "skipped": 0,
+  "updated": 12,
+  "skipped": 310,
   "alreadyExisted": 322,
   "rejected": 0
 }
 ```
 
 ---
+
+### `GET /api/items/seed/status`, `POST /api/items/seed`
+
+The SRD 5.1 weapons, armor and magic items. The status (any signed-in user) is `{ srdCount, seedInProgress, canSeed }`. The import (administrators only) fetches them from Open5e and answers `{ message, fetched, created, updated, unchanged, rejected, skipped }`; running it again adds nothing twice and leaves campaigns' items and other sources alone. `409` while one runs, `502`, having written nothing, when Open5e cannot be read.
 
 ## Asset Endpoints
 
@@ -1320,13 +1556,13 @@ List assets accessible to the authenticated user (Global + their own User scope 
 **Query params:**
 - `type` — filter by `MAP`, `TOKEN`, `AUDIO`, `AVATAR`, `DOCUMENT`. With no `type`, documents are left out: they have their own page in the app, and a rulebook does not belong among map thumbnails
 - `scope` — filter by `GLOBAL`, `USER`, `CAMPAIGN`
-- `search` — part of the asset's name, in any capitals. Tags are not searched
+- `search` — part of the asset's name, or a whole tag, in any capitals. A tag counts only on an asset whose `tags` you are sent (below)
+- `sort` — `date` (newest first, the default), `name` or `size` (largest first); any other value answers `400`
 - `campaignId` — list one campaign's library. You must be a member or a platform admin (`403` otherwise)
 - `page` — pagination page (default: 1)
 - `limit` — items per page (default: 50, at most 100)
 
-The newest upload comes first. There is no sort order to ask for. An
-administrator can also send `uploadedBy`, a user id to list one person's
+An administrator can also send `uploadedBy`, a user id to list one person's
 uploads or `none` to list the uploads of deleted accounts, and `usable=true`
 to see only what they could put on a map. Anyone else's `uploadedBy` is
 ignored.
@@ -1335,6 +1571,11 @@ Each asset carries a `canChange` boolean: whether the caller may delete it,
 move it out of its scope, or rewrite it if it is a text or Markdown
 document, by the rule those routes apply, so the client offers those
 controls only then.
+
+An asset's `tags` are sent to an administrator, to its uploader and to the DM
+of the campaign it is in, and to everyone for a `GLOBAL` asset. For anyone
+else `tags` is an empty list, and `search` does not find the asset by them.
+`GET /api/assets/:id` and `PATCH /api/assets/:id/scope` answer by the same rule.
 
 **Response:** the assets, shortened here, and the page they are on.
 
@@ -1378,6 +1619,7 @@ Upload a new asset. Uses `multipart/form-data`.
 - `description` — at most 1,000 characters (optional)
 - `campaignId` — required when `scope` is `CAMPAIGN`
 - `tags` — comma-separated list of tags, at most 50 of at most 50 characters each (optional)
+- `hidden` — `true` to keep a document of a campaign from everyone but its DM until they show it (optional; refused with `400` for any other upload)
 
 A `name`, `description` or `tags` over its limit, or sent more than once, is refused with `400` and a message naming the field, and the file is not kept.
 
@@ -1387,7 +1629,7 @@ A request may carry at most 100 text fields. A field name is at most 100 bytes, 
 
 ### `GET /api/assets/:id`
 
-Get a single asset's metadata.
+Get a single asset's metadata, in the shape the list gives it, without `canChange`. `tags` is an empty list unless they are yours to read, as in the list.
 
 ---
 

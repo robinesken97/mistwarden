@@ -32,6 +32,12 @@ describe('transformSpecies', () => {
     expect(elf.featureTexts['High Elf']).toMatch(/^As a high elf/);
   });
 
+  it("stores a subrace's own darkvision", () => {
+    const elf = race('Elf');
+    const deep = { ...elf.subraces![0], name: 'Deep Elf', traits: '**_Superior Darkvision._** Your darkvision has a radius of 120 feet.' };
+    expect(transformSpecies({ ...elf, subraces: [deep] }).data.subspecies[0].darkvision).toBe(120);
+  });
+
   it("places Open5e's \"Other\" bonuses as choices, and reads skill and language choices", () => {
     const halfElf = transformSpecies(race('Half-Elf')).data;
     expect(halfElf.abilityBonuses).toEqual([{ ability: 'charisma', value: 2 }]);

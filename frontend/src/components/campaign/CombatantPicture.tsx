@@ -3,7 +3,10 @@
 // dialog and every list that names a token (a row's leading slot).
 // ============================================
 
+import { Skull } from 'lucide-react';
 import type { CombatantEntry, Token } from '@/types';
+import { useCharacterDead } from '@/stores/gameStore';
+import Tooltip from '@/components/ui/Tooltip';
 import { cn } from '@/utils/cn';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -17,17 +20,28 @@ export function tokenPictureEntry(token: Token): CombatantPictureEntry {
   return { name: tokenDisplayName(token), imageUrl: token.imageUrl, type: token.type ?? 'npc', disposition: token.disposition ?? null, characterId: token.characterId ?? null };
 }
 
-/** Whose turn it is: the picture's own 2 px border turns the map's turn gold (Robin 19.12., lilac is selected), one ring the size of every row's, drawn over the picture so a downed fighter's dimmed picture leaves it at full strength. */
-const TURN_RING = 'relative after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:border-2 after:border-warning-ink';
+/**
+ * Whose turn it is: the map's turn gold as a ring round the picture (sketch tisch-panels 4), 2 px of the surface behind it
+ * (`--turn-gap`) between them, so a downed fighter's dimmed picture leaves the ring at full strength.
+ */
+const TURN_RING = 'rounded-full shadow-[0_0_0_2px_var(--turn-gap,var(--color-fill-on)),0_0_0_4px_var(--color-token-neutral)]';
 
 /** From the hit points this viewer sees, else from what the server says in their place. */
 export function combatantDown(entry: CombatantEntry): boolean {
   return entry.hp ? entry.hp.current <= 0 : entry.down === true;
 }
 
+/** Behind a name in the order: "Down" at 0 hit points, the sheet's skull once dead. */
+export function DownMark({ entry, className }: { entry: CombatantEntry; className?: string }) {
+  if (useCharacterDead(entry.characterId)) {
+    return <Tooltip content="Dead" tap><Skull role="img" aria-label="Dead" viewBox="0 .5 24 24" className="-my-[calc((1rem-1cap)/2)] block size-4 text-ink-muted" /></Tooltip>;
+  }
+  return combatantDown(entry) ? <span className={cn('text-sm font-semibold text-danger-ink', className)}>Down</span> : null;
+}
+
 /**
  * A combatant's picture, one block for the combat list and the Start Combat dialog: the token's picture in a round frame, else its symbol,
- * its own ring being the disposition. A downed fighter is dimmed; the turn's ring (TURN_RING) is drawn over the picture's border.
+ * its own ring being the disposition. A downed fighter is dimmed; the turn's ring (TURN_RING) is drawn round it.
  */
 export default function CombatantPicture({ entry, token, active = false, down, coarsePointer = false, slot = false, decorative = false }: {
   entry: CombatantPictureEntry; token?: Token; active?: boolean; down: boolean; coarsePointer?: boolean;
@@ -49,10 +63,10 @@ export default function CombatantPicture({ entry, token, active = false, down, c
       />
     </span>
   ) : (
-    // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring is the box's border.
+    // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring is drawn round the box.
     <div className={cn('rounded-full', !slot && 'border-2 border-transparent', active && TURN_RING)}>
       <span className="block rounded-full">
-        <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={cn(slot ? 'w-10 h-10' : 'w-7 h-7', down && 'opacity-50')} />
+        <TokenSymbolAvatar token={token} name={entry.name} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={cn(slot ? 'w-10 h-10' : 'w-7 h-7', down && 'opacity-50')} />
       </span>
     </div>
   );

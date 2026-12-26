@@ -131,7 +131,7 @@ function Section({ id }: { id: string }) {
   const [server] = useState(() => choiceServer(sample(id)));
   const [sheet, setSheet] = useState(server.sheet());
   const [list, setList] = useState(server.list());
-  const choices: SheetChoices = { list, change: async (c) => { const r = server.change(c); setSheet(r.sheet); setList(server.list()); return r.choice; } };
+  const choices: SheetChoices = { list, change: async (c) => { const r = server.change(c); setSheet(r.sheet); setList(server.list()); return r.choice; }, imbue: async () => { throw new Error('nothing goes into an item here'); } };
   const data = sheet as unknown as FifthEditionCharacterData;
   return withClient(<FeaturesSection groups={groupFeatures(data, collectSheetFeatures(data), undefined)} campaignId={null} foretoldValues={[]} choices={choices} />);
 }
@@ -177,18 +177,18 @@ describe('Replace one (a swap on a class level)', () => {
     expect(screen.getByRole('button', { name: 'Replace one' })).toHaveAttribute('aria-pressed', 'true');
     // The note stands directly under the sub-header of the group it explains; the off button is "Done" (a count on it would read as done).
     const chosen = screen.getByRole('region', { name: 'Chosen' });
-    expect(within(chosen).getByText('Choose one to replace.').previousElementSibling).toBe(within(chosen).getByRole('heading', { name: /Chosen/ }));
+    expect(within(chosen).getByText('Choose one to replace.').previousElementSibling).toBe(within(chosen).getByRole('heading', { name: /Chosen/ }).closest('.group-head'));
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     expect(screen.queryByText(/of 3 chosen/)).toBeNull();
     // One Cancel, the footer's: none beside the hint.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
     // The known ones first, each to replace; the others wait for that, with the line as their reason.
-    expect(within(screen.getByRole('region', { name: 'Chosen' })).getAllByRole('button').map((x) => x.getAttribute('aria-label'))).toEqual(['Replace Agonizing Blast', 'Replace Armor of Shadows', 'Replace Beast Speech']);
+    expect(within(screen.getByRole('region', { name: 'Chosen' })).getAllByRole('button', { name: /^Replace (?!one)/ }).map((x) => x.getAttribute('aria-label'))).toEqual(['Replace Agonizing Blast', 'Replace Armor of Shadows', 'Replace Beast Speech']);
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toHaveAccessibleDescription('Choose one to replace.');
     fireEvent.click(screen.getByRole('button', { name: 'Replace Beast Speech' }));
     expect(within(screen.getByRole('region', { name: 'Others' })).getByText('Choose its replacement.')).toBeInTheDocument();
-    expect(screen.getByText('Beast Speech')).toHaveClass('line-through');
+    expect(screen.getByText('Beast Speech').closest('li')).toHaveClass('[&_.row-title]:line-through');
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     // The count is full, yet a replacement can be chosen; an unmet prerequisite still keeps one off.
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeEnabled();
@@ -220,6 +220,15 @@ describe('Replace one (a swap on a class level)', () => {
     done();
     expect(await screen.findByText('Eldritch Invocations: one replaced already at level 5.')).toBeInTheDocument();
     expect(screen.getByText('Replacing Armor of Shadows with Eldritch Sight.')).toBeInTheDocument();
+  });
+
+  it('a saved pick taken back without a swap leaves "Chosen" and its count', () => {
+    render(<Harness feature={INVOCATIONS} />);
+    const chosen = () => screen.getByRole('region', { name: 'Chosen' });
+    const before = within(chosen()).getAllByRole('button', { name: /^Take back/ }).length;
+    fireEvent.click(screen.getByRole('button', { name: 'Take back Beast Speech' }));
+    expect(within(chosen()).queryByRole('button', { name: /Beast Speech/ })).toBeNull();
+    expect(within(chosen()).getByRole('heading', { name: /Chosen/ }).closest('.group-head')).toHaveTextContent(String(before - 1));
   });
 
   it('Replace one pressed again leaves the swap, and only the swap', () => {

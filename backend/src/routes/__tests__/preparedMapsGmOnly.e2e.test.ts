@@ -63,9 +63,9 @@ describe('a prepared map', () => {
         { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] },
       ],
     });
-    shownId = (await prisma.map.create({ data: { ...mapData('The Ravine'), tokens: [] } })).id;
+    shownId = (await prisma.map.create({ data: { fogEnabled: false, ...mapData('The Ravine'), tokens: [] } })).id;
     preparedId = (await prisma.map.create({
-      data: { ...mapData('The Crypt'), tokens: [aboleth], wallSegments: [wall], lights: [lamp] },
+      data: { fogEnabled: false, ...mapData('The Crypt'), tokens: [aboleth], wallSegments: [wall], lights: [lamp] },
     })).id;
     await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: shownId } });
 

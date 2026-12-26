@@ -43,6 +43,15 @@ function rollHandaxe(t: Token): string | undefined {
   return (onRoll.mock.calls[0] as [string, string, string | undefined])[2];
 }
 
+describe('the sections of the picker', () => {
+  it('draws no line of its own around a section: each group head brings its own two', () => {
+    render(<NpcRollPicker token={token({})} gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    const heads = document.querySelectorAll('.group-head');
+    expect(heads.length).toBeGreaterThan(1);
+    heads.forEach((head) => expect(head.closest('.divide-y, .border-t, [class*="-ruled"]')).toBeNull());
+  });
+});
+
 describe('the name a stat-block roll is filed under', () => {
   it("is the token's for an ordinary creature", () => {
     expect(rollHandaxe(token({}))).toBe('Goblin');
@@ -97,12 +106,11 @@ describe('the close button', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  // It was 20 pixels square. The size is set on a touch screen only, which
-  // jsdom cannot show, so the classes are what is checked.
+  // It was 20 pixels square. jsdom cannot show the size, so the classes are what is checked.
   it('is big enough for a finger, with its cross in the middle', () => {
     render(<NpcRollPicker token={token({})} gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={vi.fn()} anchorX={0} anchorY={0} />);
     expect(screen.getByRole('button', { name: 'Close' }).className.split(/\s+/))
-      .toEqual(expect.arrayContaining(['touch-target', 'inline-flex', 'items-center', 'justify-center']));
+      .toEqual(expect.arrayContaining(['size-11', 'grid', 'items-center']));
   });
 });
 
@@ -110,8 +118,8 @@ describe('the roll mode', () => {
   function rollWithDisadvantage(option: RegExp) {
     const onRoll = vi.fn();
     render(<NpcRollPicker token={token({})} gameSystem="FIFTH_EDITION" onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Disadvantage' }));
+    fireEvent.click(screen.getByRole('combobox'));
+    fireEvent.click(screen.getByRole('option', { name: 'Disadvantage' }));
     fireEvent.click(screen.getByRole('button', { name: option }));
     return onRoll.mock.calls[0] as [string, string, string | undefined];
   }
@@ -190,5 +198,12 @@ describe('beside another menu', () => {
     act(() => { menuOpened(); });
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the roll mode select', () => {
+  it('has a name for a screen reader', () => {
+    render(<NpcRollPicker token={token({})} gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    expect(screen.getByRole('combobox', { name: 'Roll mode' })).toBeInTheDocument();
   });
 });

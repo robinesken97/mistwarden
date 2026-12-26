@@ -15,6 +15,7 @@ import type { SpellSummary } from '@/types/spells';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { SpellPicker } from '../components/LibraryPicker';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
+import { openNth } from './editorNav';
 
 const api = vi.hoisted(() => ({
   listCampaignItems: vi.fn(),
@@ -63,7 +64,7 @@ function open(overrides: Record<string, unknown> = {}, client = new QueryClient(
   };
 }
 
-const tab = (name: RegExp) => fireEvent.click(screen.getByRole('tab', { name }));
+const tab = (name: RegExp) => fireEvent.click(screen.getByRole('radio', { name }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -123,7 +124,7 @@ describe('the item picker', () => {
     );
     tab(/Inventory/);
     expect(screen.queryByRole('button', { name: 'Add from library' })).toBeNull();
-    expect(screen.getByRole('button', { name: '+ Add Item' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Add an item' })).toBeEnabled();
   });
 });
 
@@ -167,6 +168,7 @@ describe('a linked row whose library row changed', () => {
       }],
     });
     tab(/Inventory/);
+    openNth(1);
     fireEvent.click(await screen.findByRole('button', { name: 'From the library' }));
     expect(await screen.findByText('It hums in the dark.')).toBeInTheDocument();
     expect(screen.getByText('Library changed — apply?')).toBeInTheDocument();
@@ -184,6 +186,7 @@ describe('a linked row whose library row changed', () => {
       spellcasting: { ability: 'Intelligence', spells: [{ name: 'Sleet', level: 1, prepared: true, ritual: true, concentration: false, librarySpellId: 'sleet', libraryAppliedId: 'sleet', librarySyncedAt: old }] },
     });
     tab(/Spells/);
+    openNth(1);
     fireEvent.click(await screen.findByRole('button', { name: "Apply the library's changes to Sleet" }));
     expect((await save()).spellcasting.spells[0]).toEqual({
       name: 'Sleet Lance', level: 2, prepared: true, ritual: false, concentration: true,
@@ -196,6 +199,9 @@ describe('a linked row whose library row changed', () => {
     client.setQueryData(['campaign-items', 'c1'], [item({ updatedAt: old })]);
     open({ inventory: [{ name: 'Staff', quantity: 1, libraryItemId: 'staff', libraryAppliedId: 'staff', librarySyncedAt: old }] }, client);
     tab(/Inventory/);
+    // The closed row says so, the offer is inside it.
+    expect(await screen.findByText('Library changed')).toBeInTheDocument();
+    openNth(1);
     expect(await screen.findByText('Library changed — apply?')).toBeInTheDocument();
     expect(api.listCampaignItems).toHaveBeenCalled();
   });
@@ -203,6 +209,7 @@ describe('a linked row whose library row changed', () => {
   it('shows no notice while the row is up to date', async () => {
     open({ spellcasting: { ability: 'Intelligence', spells: [{ name: 'Sleet Lance', level: 2, prepared: true, ritual: false, concentration: true, librarySpellId: 'sleet', libraryAppliedId: 'sleet', librarySyncedAt: '2026-12-01T10:00:00.000Z' }] } });
     tab(/Spells/);
+    openNth(1);
     await screen.findByRole('button', { name: 'From the library' });
     expect(screen.queryByText('Library changed — apply?')).toBeNull();
   });
@@ -245,13 +252,13 @@ describe('the spell picker description toggle', () => {
         <SpellPicker campaignId="c1" onClose={vi.fn()} onPick={onPick} />
       </QueryClientProvider>
     );
-    const toggle = await screen.findByRole('button', { name: 'Show description of Sleet Lance' });
+    const toggle = await screen.findByRole('button', { name: 'Sleet Lance' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('A lance of sleet.')).toBeNull();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByText('A lance of sleet.')).toBeInTheDocument();
-    expect(screen.getAllByText('Casting time').length).toBe(1);
+    expect(screen.getAllByText('Casting Time').length).toBe(1);
     expect(onPick).not.toHaveBeenCalled();
     expect(screen.queryByText('A lance of sleet.')).toBeInTheDocument();
     expect(screen.getByRole('status')).toBeEmptyDOMElement();

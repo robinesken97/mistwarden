@@ -9,12 +9,15 @@
  * press anywhere else and its own Escape, are off there.
  */
 
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { MENU_ROW_CLASSES, commandLook, flipOntoScreen, type FlatMenuItem, type MenuAction } from '@/components/ui/menu';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
+import { MenuNote } from '@/components/campaign/compact/SheetMenuRows';
+import { BlockHeader } from '@/components/ui/Block';
+import { cn } from '@/utils/cn';
 
 interface CharacterContextMenuProps {
   x: number;
@@ -26,6 +29,12 @@ interface CharacterContextMenuProps {
   autoFocus?: boolean;
   /** What the menu is on, the character or the combatant, which names it as an action sheet. */
   title?: string;
+  /** The app's open menu box (bogen-final's turn menu: 200 wide, rows of 32 px, 44 on a touch screen) in place of the older popover. */
+  look?: 'panel';
+  /** More classes for the popover (a wider menu). */
+  className?: string;
+  /** Drawn before the title on the sheet: the disc of whoever the menu is on. */
+  leading?: ReactNode;
 }
 
 export default function CharacterContextMenu({
@@ -33,8 +42,11 @@ export default function CharacterContextMenu({
   y,
   items,
   onClose,
+  leading,
   autoFocus = false,
   title = 'Character',
+  look,
+  className,
 }: CharacterContextMenuProps) {
   const compact = useCompactLayout();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -73,7 +85,7 @@ export default function CharacterContextMenu({
   // Once placed, and so visible: a hidden button cannot take the cursor.
   const placed = pos !== null;
   useEffect(() => {
-    if (autoFocus && placed) menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    if (autoFocus && placed) menuRef.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
   }, [autoFocus, placed]);
 
   // Close on click outside
@@ -112,7 +124,7 @@ export default function CharacterContextMenu({
     return null;
   }
 
-  if (compact) return <ActionSheet open title={title} items={items} onClose={onClose} />;
+  if (compact) return <ActionSheet open title={title} leading={leading} items={items} onClose={onClose} />;
 
   /** A command's colour: its look, less the hover its own classes already hold for the plain tone. */
   const toneClass = (item: MenuAction): string => {
@@ -129,7 +141,9 @@ export default function CharacterContextMenu({
         // 44-pixel items a long menu scrolls inside, where it would run off the
         // bottom. A mouse's menu fits, and keeps the sides of a keyboard's
         // focus ring, which a scrolling box would cut off.
-        className="fixed z-50 bg-soft-cream border-2 border-moss-green/30 rounded-lg shadow-2xl py-2 min-w-[200px] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+        className={cn(look === 'panel'
+          ? 'fixed z-50 flex w-[12.5rem] flex-col rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain'
+          : 'fixed z-50 bg-soft-cream border-2 border-float-edge rounded-lg shadow-2xl py-2 min-w-[200px] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain', className)}
         style={{
           left: pos ? pos.x : x,
           top: pos ? pos.y : y,
@@ -141,9 +155,15 @@ export default function CharacterContextMenu({
             case 'separator':
               return <div key={item.id} className={MENU_ROW_CLASSES.separator} />;
             case 'heading':
-              return <p key={item.id} className={MENU_ROW_CLASSES.heading}>{item.label}</p>;
+              // 28 px of ink over a group head, 16 under it, the rows' own air (10, on touch 16) counted.
+              if (item.group) return <BlockHeader key={item.id} as="p" tone="sub" className="flex-none select-none [--grp-head:1.125rem] [--sub-gap:.25rem] pointer-coarse:[--grp-head:.75rem] pointer-coarse:[--sub-gap:0rem]">{item.label}</BlockHeader>;
+              // Only the menu's title is ruled; a group inside it is its word alone.
+              return <p key={item.id} className={cn(MENU_ROW_CLASSES.heading, item !== items[0] && 'border-b-0 pt-3')}>{item.label}</p>;
             case 'text':
-              return <p key={item.id} className={MENU_ROW_CLASSES.text}>{item.label}</p>;
+              // Said, not pressed: quieter than the commands, and no hover.
+              return item.note
+                ? <div key={item.id} className="flex flex-none items-center gap-3 px-3 py-3 pointer-coarse:py-4 text-base text-ink-muted select-none">{item.icon && <item.icon className="w-4 h-4 shrink-0" />}<MenuNote label={item.label} note={item.note} value={item.value} /></div>
+                : <p key={item.id} className={MENU_ROW_CLASSES.text}>{item.label}</p>;
             case 'command': {
               const Icon = item.icon;
               return (
@@ -155,7 +175,9 @@ export default function CharacterContextMenu({
                     item.run();
                     if (!item.keepsOpen) onClose();
                   }}
-                  className={`w-full flex items-center gap-3 px-4 py-2 pointer-coarse:min-h-11 text-sm hover:bg-moss-green/10 transition-colors ${toneClass(item)}`}
+                  className={look === 'panel'
+                    ? `flex h-8 flex-none items-center gap-3 rounded-lg px-3 text-left text-base disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent pointer-coarse:h-11 ${(item.tone ?? 'plain') === 'plain' ? 'text-ink hover:bg-fill' : toneClass(item)}`
+                    : `w-full flex items-center gap-3 px-4 py-2 pointer-coarse:min-h-11 text-sm hover:bg-moss-green/10 transition-colors ${toneClass(item)}`}
                 >
                   {Icon && <Icon className="w-4 h-4" />}
                   <span>{item.busy?.active ? item.busy.label : item.label}</span>

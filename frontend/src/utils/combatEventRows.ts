@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
 // The combat events (stores/combatEventsStore.ts) as the rows a log draws: the
-// Dice tab, the sheet's wide log, the target pick's log (all drawn by
+// Log tab, the sheet's wide log, the target pick's log (all drawn by
 // components/campaign/combat/EventLog.tsx). Pure: no component,
 // no store, no token lookup. A screen passes in the events it read from the
 // store and the rolls of its own dice log; nothing here knows the viewer
@@ -22,9 +22,6 @@
 import type { DiceRolledEvent } from '@/types';
 import type { CombatRoll } from '@/utils/rules/effects/combatEvent';
 import type { MarkKind } from '@/components/ui/ConsequenceMark';
-import { FOLD_AT } from '@/components/ui/DiceFold';
-import { dieForExpression, type DieFace } from '@/utils/rollFormula';
-import { damageTermTypes, displayExpression } from '@/utils/rollKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { COMBAT_CONSEQUENCE_KINDS } from '@/utils/rules/effects/combatEvent';
 import type {
@@ -37,7 +34,7 @@ import type {
   CombatOutcome,
   CombatTargetSent,
 } from '@/utils/rules/effects/combatEvent';
-import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
+import type { AbilityKey } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects/res';
 
 // ── Creatures ──
@@ -69,6 +66,10 @@ const LEVEL_WORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', 
 export const levelLabel = (slotLevel: number | null): string =>
   slotLevel === null || slotLevel < 1 ? 'Cantrip' : `${LEVEL_WORD[slotLevel] ?? `${slotLevel}th`} level`;
 
+/** What an event is called where it names no spell or weapon (a potion, a masked actor's). */
+export const eventWord = ({ kind, against }: { kind: CombatEventKind; against: { kind: 'ac' | 'dc' } | null }): string =>
+  against?.kind === 'ac' ? 'Attack' : against || (kind !== 'heal' && kind !== 'effect') ? 'Saving throw' : kind === 'heal' ? 'Healing' : 'Effect';
+
 export interface CombatEventHead {
   eventId: string;
   kind: CombatEventKind;
@@ -87,6 +88,8 @@ export interface CombatEventHead {
   roll: { rollId: string | null; total: number; face: number | null; mode?: 'advantage' | 'disadvantage' } | null;
   /** The damage rolled: public, the dice are on the table. `rollId`: its `dice.rolled` entry. */
   damage: { rollId: string | null; total: number; parts: HitPart[] } | null;
+  /** The healing rolled, once for every target. */
+  heal: { rollId: string | null; total: number } | null;
   options: string[];
   /** Resolved and not applied yet: the log says so once, on the head. */
   notApplied: boolean;
@@ -110,13 +113,14 @@ export function eventHead(event: CombatEventSent): CombatEventHead {
     kind: event.kind,
     stage: event.stage,
     actor: event.actor ? rowCreature(event.actor) : null,
-    spell: event.spell ? { name: event.spell.name, slotLevel: event.spell.slotLevel, level: levelLabel(event.spell.slotLevel) } : null,
+    spell: event.spell ? { name: event.spell.name, slotLevel: event.spell.slotLevel ?? null, level: event.spell.slotLevel === undefined ? '' : levelLabel(event.spell.slotLevel) } : null,
     weapon: event.weapon ? { name: event.weapon.name } : null,
     against: a === null ? null
       : a.kind === 'ac' ? { kind: 'ac' }
         : { kind: 'dc', dc: a.dc ?? null, ability: a.ability, abilities: a.abilities ?? [a.ability] },
     roll: event.roll ? { rollId: event.roll.rollId, total: event.roll.total, face: event.roll.face, ...(event.roll.mode && { mode: event.roll.mode }) } : null,
     damage: event.damage ? { rollId: event.damage.rollId, total: event.damage.total, parts: event.damage.parts } : null,
+    heal: event.heal ? { rollId: event.heal.rollId, total: event.heal.total } : null,
     options: event.options ?? [],
     notApplied: event.stage === 'resolved',
     cancelledBy: cancel ? { name: cancel.name, by: rowCreature(cancel.by) } : null,
@@ -180,7 +184,8 @@ export interface CombatTargetRow {
   ac: number | null;
   cover: { label: string; amount: number } | null;
   damage: RowDamage | null;
-  heal: { amount: number | null; applied: boolean } | null;
+  /** `withheld`: the server gives such a creature no healing by itself (GMs only are sent it). `failed`, for a GM: the event is applied and the healing did not go on (no hit points kept, the sheet gone). */
+  heal: { amount: number | null; applied: boolean; withheld?: 'undead' | 'construct'; failed?: true } | null;
   /** What followed, the kinds this client knows only (a later one shows nothing). */
   consequences: CombatConsequence[];
   /**
@@ -217,10 +222,10 @@ function saveAbility(event: CombatEventSent, t: CombatTargetSent): AbilityKey | 
  * A spell's effect or condition the server did not put on though the event is applied (refused, the caster no longer concentrates, cast again
  * since): it stays `proposed` there. Only a GM is sent one.
  */
-export const notSetOn = (stage: CombatEventStage, c: CombatConsequence): boolean => stage === 'applied' && c.status === 'proposed' && (c.kind === 'condition' || c.kind === 'effect');
+export const notSetOn = ({ stage, awaitsForm }: Pick<CombatEventSent, 'stage' | 'awaitsForm'>, c: CombatConsequence): boolean => stage === 'applied' && !awaitsForm && c.status === 'proposed' && (c.kind === 'condition' || c.kind === 'effect');
 
 export interface RowOptions {
-  /** The viewer is a GM: a settled target nothing happened to says "No effect" (a player is never sent hidden consequences, so never there). */
+  /** The viewer is a GM: a settled target nothing happened to says "No effect" (a player is never sent hidden consequences, so never there), and healing that did not go on is said. */
   viewerIsGm?: boolean;
 }
 
@@ -252,7 +257,7 @@ export function targetRow(event: CombatEventSent, t: CombatTargetSent, index: nu
     ac: typeof t.ac === 'number' ? t.ac : null,
     cover: t.cover ?? null,
     damage,
-    heal: t.heal ? { amount: t.heal.amount ?? null, applied: t.heal.applied } : null,
+    heal: t.heal ? { amount: t.heal.amount ?? null, applied: t.heal.applied, ...(t.heal.withheld ? { withheld: t.heal.withheld } : opts.viewerIsGm && event.stage === 'applied' && !t.heal.applied && { failed: true as const }) } : null,
     consequences,
     noEffect: opts.viewerIsGm === true && !creature.masked && settled && wentItsWay && nothing,
     passedBy: t.passedBy ?? null,
@@ -274,9 +279,9 @@ export function combatEventRows(event: CombatEventSent, opts: RowOptions = {}): 
 // ── Column sizing (rule 3) ──
 
 export interface CombatColumns {
-  /** The totals a list shows, as text: pass them as `extra` to DiceResult's rollColumns so the dice log keeps one total column. */
+  /** The totals a list shows, as text. */
   totals: string[];
-  /** The total column's width in digits, two at least (rollColumns' rule). */
+  /** The total column's width in digits, two at least. */
   digits: number;
   /** The damage column: none sent, an amount alone, or an amount with what changed it (marks) under it. */
   damage: 'none' | 'amount' | 'changed';
@@ -319,87 +324,17 @@ export function combatColumns(events: readonly CombatEventSent[], others: readon
   return { totals, digits: Math.max(2, ...totals.map((s) => s.length)), damage, amountDigits, maxMarks, conditions };
 }
 
-// ── The head's dice (DieRow, DiceFold, the sums beside their groups) ──
-
-/** One damage type's dice in the head: a DieRow of `faces`; `sum` is the type's sum (with its flat terms) for the raster variant's sum beside the group. */
-export interface DamageDiceLine {
-  type: DamageType | null;
-  /** The type's dice terms as rolled ("8d6", "2d6+1d8"). */
-  expression: string;
-  faces: number[];
-  sum: number | null;
-}
-
-export interface DamageDice {
-  lines: DamageDiceLine[];
-  /** Every die rolled. */
-  count: number;
-  /** More than FOLD_AT dice: the boxes fold to "[die] 40 dice" (DiceFold). */
-  folded: boolean;
-  /** The fold's die symbol: the one die size rolled, null for mixed sizes. */
-  foldFace: DieFace | null;
-  /** A folded roll of several types: its sums per type over the total in the right column. */
-  sums: HitPart[];
-  /** The roll's formula as the log prints it (displayExpression) and the type of each of its dice terms (DiceResult Formula). */
-  formula: string;
-  types: Array<DamageType | null> | null;
-  /** The formula has a flat part ("1d8 + 3"), which `lines` leaves out. */
-  flat: boolean;
-}
-
-/**
- * The head's rolled dice, from the event's damage roll as the dice log has it: the event names its sums only, the faces are in that
- * `dice.rolled` (by `damage.rollId`, else the event's damage roll by `combatEventId`). Null where that roll is not in the list (the history
- * not read that far): the head shows its total and sums alone. Types per dice term as DiceResult reads them (damageTermTypes).
- */
-export function eventDamageDice(event: CombatEventSent, rolls: readonly DiceRolledEvent[]): DamageDice | null {
-  const damage = event.damage;
-  if (!damage) return null;
-  const roll = (damage.rollId !== null ? rolls.find((r) => r.id === damage.rollId) : undefined)
-    ?? rolls.find((r) => r.combatEventId === event.id && r.kind === 'damage');
-  if (!roll) return null;
-  const groups = (Array.isArray(roll.breakdown?.rolls) ? roll.breakdown.rolls : []).filter((g) => g.type === 'dice');
-  const termTypes = damageTermTypes(roll);
-  // Unread types: one type rolled is every term's; several, none (the sums stay the head's).
-  const fallback = damage.parts.length === 1 ? damage.parts[0].type ?? null : null;
-  const lines: DamageDiceLine[] = [];
-  groups.forEach((g, i) => {
-    const type = termTypes?.length === groups.length ? termTypes[i] : fallback;
-    const term = g.notation ?? `${g.count ?? g.results?.length ?? 0}d${g.sides ?? 0}`;
-    const line = lines.find((l) => l.type === type);
-    if (line) {
-      line.expression += `+${term}`;
-      line.faces.push(...(g.results ?? []));
-    } else {
-      lines.push({ type, expression: term, faces: [...(g.results ?? [])], sum: damage.parts.find((p) => (p.type ?? null) === type)?.amount ?? null });
-    }
-  });
-  const count = lines.reduce((n, l) => n + l.faces.length, 0);
-  const sides = new Set(groups.flatMap((g) => (g.sides !== undefined ? [g.sides] : [])));
-  const folded = count > FOLD_AT;
-  const formula = displayExpression(roll.expression, roll.breakdown);
-  return {
-    lines,
-    formula,
-    types: termTypes,
-    flat: /(?:^|\s)\d+$/.test(formula),
-    count,
-    folded,
-    foldFace: sides.size === 1 ? dieForExpression(`1d${[...sides][0]}`) : null,
-    sums: folded && lines.length > 1 ? damage.parts : [],
-  };
-}
-
 // ── The dice log's double rolls (rule 4) ──
 
 /** What a dice log entry must carry to be matched with its event: DiceRolledEvent's id and combatEventId. */
-export type EventRoll = Pick<DiceRolledEvent, 'id' | 'combatEventId' | 'timestamp'>;
+export type EventRoll = Pick<DiceRolledEvent, 'id' | 'clientKey' | 'combatEventId' | 'timestamp'>;
 
-/** Every stored roll id an event names: its d20, its damage, each target's save, each reaction's. */
+/** Every stored roll id an event names: its d20, its damage, its healing, each target's save, each reaction's. */
 export function eventRollIds(event: CombatEventSent): string[] {
   const ids = [
     event.roll?.rollId,
     event.damage?.rollId,
+    event.heal?.rollId,
     ...event.targets.map((t) => t.roll?.rollId),
     ...(event.reactions ?? []).map((r) => r.rollId),
     ...event.targets.flatMap((t) => (t.reactions ?? []).map((r) => r.rollId)),
@@ -416,16 +351,17 @@ function ownerOf(events: CombatEventSent[]): (roll: EventRoll) => CombatEventSen
 }
 
 /** The kinds a log draws as an entry: the ones a `combat.request` makes. Another kind's rolls stay ordinary rolls. */
-const LOGGED_KINDS: ReadonlySet<CombatEventKind> = new Set(['attack', 'save', 'cast']);
+export const LOGGED_KINDS: ReadonlySet<CombatEventKind> = new Set(['attack', 'save', 'heal', 'effect', 'cast']);
 
 /**
  * The events a log renders as entries (mergeEventRolls `rendered`), of those it may show (the caller leaves out what its viewer has hidden,
  * such as secret ones). One none of whose rolls is in the log is left out where it has none there because the log dropped them:
  * - `full`: the log keeps its newest rolls only and is full, so an event from before its oldest roll has scrolled out with them;
- * - `cleared`: the events kept when the dice history was cleared.
+ * - `cleared`: the events kept when the dice history was cleared;
+ * - `since`: how far back the log is read (ISO time): an event from before stands in a page not read yet.
  */
-export function loggedEvents(events: Readonly<Record<string, CombatEventSent>>, rolls: readonly EventRoll[], { full = false, cleared }: { full?: boolean; cleared?: ReadonlySet<string> } = {}): string[] {
-  const oldest = full ? rolls.reduce((min, r) => (r.timestamp < min ? r.timestamp : min), rolls[0]?.timestamp ?? '') : '';
+export function loggedEvents(events: Readonly<Record<string, CombatEventSent>>, rolls: readonly EventRoll[], { full = false, cleared, since = '' }: { full?: boolean; cleared?: ReadonlySet<string>; since?: string } = {}): string[] {
+  const oldest = full ? rolls.reduce((min, r) => (r.timestamp < min ? r.timestamp : min), rolls[0]?.timestamp ?? '') : since;
   const owned = new Set(rolls.map((r) => r.combatEventId));
   const ids = new Set(rolls.map((r) => r.id));
   return Object.values(events)
@@ -440,7 +376,7 @@ export type MergedLogItem<R> =
 export interface MergeInput<R> {
   /** The dice log's rolls, in the order the log keeps them. */
   rolls: readonly R[];
-  /** Which way `rolls` runs: the Dice tab (DiceRoller state, the REST history) is newest first, the sheet's play log oldest first. The result runs the same way. */
+  /** Which way `rolls` runs: the Log's held rolls are newest first, the sheet's play log oldest first. The result runs the same way. */
   order: 'newestFirst' | 'oldestFirst';
   /** The events kept (the store's `events` record), to look the rendered ones up in. */
   events: Readonly<Record<string, CombatEventSent>>;
@@ -458,7 +394,7 @@ export function mergeEventRolls<R extends EventRoll>({ rolls, order, events, ren
   const list = [...new Set(rendered)].flatMap((id) => (events[id] ? [events[id]] : [])).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const owner = ownerOf(list);
   // Worked oldest first; a roll keeps its key from its place in the list as given.
-  const indexed = rolls.map((roll, i) => ({ roll, key: roll.id ?? `roll:${i}:${roll.timestamp}` }));
+  const indexed = rolls.map((roll, i) => ({ roll, key: roll.id ?? roll.clientKey ?? `roll:${i}:${roll.timestamp}` }));
   if (order === 'newestFirst') indexed.reverse();
   const items: Array<MergedLogItem<R>> = [];
   const entryOf = new Map<string, Extract<MergedLogItem<R>, { kind: 'event' }>>();

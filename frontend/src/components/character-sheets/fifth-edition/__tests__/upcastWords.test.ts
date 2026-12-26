@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-18.
 import { describe, expect, it } from 'vitest';
-import { upcastWords } from '../components/SpellcastingBlock';
+import { upcastWords } from '../components/useSpellCast';
 
 const spell = (fields: Record<string, unknown>) => ({ higherLevel: null, projectilesPerSlot: null, damage: null, healing: null, ...fields });
 

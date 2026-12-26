@@ -1,0 +1,158 @@
+/**
+ * The builder's lists (sketch nacht/skizzen/bauen): ruled rows to choose from on the shared Row, the row that adds
+ * one of the player's own, and the head of what is chosen.
+ */
+import Markdown from '@/components/common/Markdown';
+import '@/styles/note-markdown.css';
+import { useState, type ReactNode } from 'react';
+import { Check, Languages, Plus, type LucideIcon } from 'lucide-react';
+import { PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
+import Button from '@/components/ui/Button';
+import ItemKindIcon, { type ItemKindSymbol } from '@/components/ui/ItemKindIcon';
+import { BlockRows } from '@/components/ui/Block';
+import { Input, Select } from '@/components/ui/Input';
+import { moveFocus } from '@/components/ui/menu';
+import { Row } from '@/components/ui/Row';
+import { FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { cn } from '@/utils/cn';
+import type { GrantWhat } from '@/utils/rules/effects';
+import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
+
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+
+/** A running line of a step: 14/20 in the second ink, 16 px of ink under what stands above it. */
+export const PROSE = 'text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
+
+/** No hairline on an opened row, nor under it. */
+export const AROUND_OPEN = '[&>[data-open]>:first-child]:border-t-0 [&>[data-open]+*>:first-child]:border-t-0';
+
+/** The opened row and what stands under it: the lighter surface with the lilac edge, past the text line. */
+// A list takes its rows' outer air back; a surface at an end needs it again (16 under a head, 28 over the next).
+export const OPENED = '-mx-2 first:mt-3 last:mb-3 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]';
+
+/** A row that is pressed. Spread, as Row's props name no `type`. */
+export const BUTTON_ROW = { as: 'button', type: 'button' } as const;
+
+/** Ruled rows of choices: the arrow keys, Home and End move between them. */
+export function ChoiceList({ children }: { children: ReactNode }) {
+  return <div onKeyDown={moveFocus}><BlockRows className={AROUND_OPEN}>{children}</BlockRows></div>;
+}
+
+/** A list in two columns from 1024 px (the first one longer by the odd row), one below that. */
+export function TwoUp<T>({ items, render }: { items: T[]; render: (item: T) => ReactNode }) {
+  const half = Math.ceil(items.length / 2);
+  return (
+    <div onKeyDown={moveFocus} className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 @max-[30rem]:block!">
+      {/* Stacked (a small screen, or a narrow @container), the two read as one list: neither gives its outer row air back where they meet. */}
+      <BlockRows className={cn(AROUND_OPEN, items.length > half && 'max-lg:mb-0! @max-[30rem]:mb-0!')}>{items.slice(0, half).map(render)}</BlockRows>
+      {items.length > half && <BlockRows className={cn(AROUND_OPEN, 'max-lg:mt-0! max-lg:[&>:first-child>:first-child]:border-t max-lg:[&>:first-child>:first-child]:border-hairline @max-[30rem]:mt-0! @max-[30rem]:[&>:first-child>:first-child]:border-t @max-[30rem]:[&>:first-child>:first-child]:border-hairline')}>{items.slice(half).map(render)}</BlockRows>}
+    </div>
+  );
+}
+
+/** One choice. `open`: what stands under the chosen row on a phone, on the lighter surface with the lilac edge. */
+/** A row of the skill list: the bare 20 px symbol, a 44 px row, its name in normal weight. Skills, tools, weapons, armor and languages offered look like this; spells, features and feats keep a ring. */
+export const BARE_ROW = '[--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! [&_.row-title]:font-normal!';
+export const bareSymbol = (Icon: LucideIcon) => <Icon className="size-5 text-ink-secondary" aria-hidden="true" />;
+
+export function ChoiceRow({ lead, bare, title, line, selected, onClick, onDoubleClick, open, radio }: {
+  lead?: ReactNode; /** A bare symbol instead of a lead. */ bare?: LucideIcon; title: string; line?: ReactNode; selected: boolean; onClick: () => void; onDoubleClick?: () => void; open?: ReactNode; /** One of a group that holds exactly one. */ radio?: boolean;
+}) {
+  return (
+    <div data-row-item data-open={open ? '' : undefined}
+      className={open ? OPENED : undefined}>
+      <Row {...BUTTON_ROW} {...(radio ? { role: 'radio', 'aria-checked': selected } : { 'aria-pressed': selected })} onClick={onClick} onDoubleClick={onDoubleClick} lead={bare ? bareSymbol(bare) : lead} title={title} line={line}
+        className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', bare && BARE_ROW)}
+        trailing={<span className="grid w-5 place-items-center text-brand-ink">{selected && <Check className="size-5" aria-hidden="true" />}</span>} />
+      {open && <div className="ml-13 flex flex-col gap-4">{open}</div>}
+    </div>
+  );
+}
+
+/** The symbol of one thing a grant offers: a skill its own, the others their kind's. An item kind's picture takes its size as `size` (20 by default), not from a class. */
+export function grantIcon(what: GrantWhat, name: string): LucideIcon {
+  if (what === 'skill') return SKILL_ICONS[FIFTH_EDITION_SKILLS.find((d) => d.label === name)?.key ?? ''] ?? PROFICIENCY_ICON;
+  if (what === 'language') return Languages;
+  if (what === 'save') return SAVE_ICON;
+  const kind: ItemKindSymbol = what === 'weapon' ? (/bow/i.test(name) ? 'bow' : 'weapon') : what === 'armor' ? (/shield/i.test(name) ? 'shield' : 'armor') : 'tool';
+  // An item kind is a shipped picture, drawn where a line icon goes.
+  const KindIcon = ({ className, size = 20 }: { className?: string; size?: number }) => <ItemKindIcon kind={kind} size={size} className={className} />;
+  return KindIcon as unknown as LucideIcon;
+}
+
+/** A dashed ring with a plus, and what it adds. */
+export function AddRow({ label, onClick, expanded }: { label: string; onClick: () => void; expanded?: boolean }) {
+  return (
+    // Directly under a group head its 12 px of row air are not added to the head's 16.
+    <button type="button" onClick={onClick} aria-expanded={expanded}
+      className="flex min-h-16 w-full items-center gap-3 text-left text-sm font-semibold text-ink-secondary hover:text-ink focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand [.group-head+&]:-mt-3 [.group-head+*>&:first-child]:-mt-3">
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-ink/22"><Plus className="size-5" /></span>
+      <span className={CAP}>{label}</span>
+    </button>
+  );
+}
+
+/** A row of a list that is not a `Row` (an add row, an open field), so that the list's hairline runs over it. */
+export const Ruled = ({ children }: { children: ReactNode }) => <div data-row-item=""><div>{children}</div></div>;
+
+/**
+ * One of the player's own: the add row, which opens a name field (a hit die for a class, further fields as
+ * `children`). `keepOpen`: several in a row, the field stays. `onOwn` returning false keeps what was typed.
+ */
+export function OwnEntry({ label, field = label, placeholder = field, submit = 'Use', keepOpen, hitDie: asksDie, onOwn, children }: {
+  label: string; field?: string; placeholder?: string; submit?: string; keepOpen?: boolean; hitDie?: boolean;
+  onOwn: (name: string, hitDie: number) => boolean | void; children?: ReactNode;
+}) {
+  const [name, setName] = useState<string | null>(null);
+  const [hitDie, setHitDie] = useState(8);
+  const button = <Button type="submit" variant="soft" disabled={!name?.trim()} className={cn(children ? 'w-full justify-center' : 'shrink-0')}>{submit}</Button>;
+  return (
+    <div>
+      <AddRow label={label} expanded={name !== null} onClick={() => setName(name === null ? '' : null)} />
+      {name !== null && (
+        <form className="flex flex-col gap-2 pt-2 [[data-row-item]_&]:pb-3" onSubmit={(e) => { e.preventDefault(); if (name.trim() && onOwn(name.trim(), hitDie) !== false) setName(keepOpen ? '' : null); }}>
+          <div className="flex items-center gap-2">
+            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={120} aria-label={field}
+              placeholder={placeholder} className={cn(FIELD_BOX, 'flex-1')} />
+            {asksDie && (
+              <Select aria-label="Hit die" value={hitDie} onChange={(e) => setHitDie(Number(e.target.value))} className={cn(SELECT_BOX, 'w-20! shrink-0')}>
+                {[6, 8, 10, 12].map((d) => <option key={d} value={d}>d{d}</option>)}
+              </Select>
+            )}
+            {!children && button}
+          </div>
+          {children}
+          {children && button}
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** The head of what is chosen: its ring, its name and one line on it. */
+/** A library row's description, its Markdown shown as the library shows it, tables included. */
+export function LibraryText({ text, className }: { text: string; className?: string }) {
+  return <div className={cn('prose-notes min-w-0 overflow-x-auto text-sm leading-5', className)} style={{ color: 'inherit' }}><Markdown terms>{text}</Markdown></div>;
+}
+
+export function DetailHead({ ring, title, intro }: { ring: ReactNode; title: string; intro?: string | null }) {
+  return (
+    // On a phone it follows its list in one column: space parts the two.
+    <div className={cn('flex gap-3 max-sm:mt-5', intro ? 'items-start' : 'items-center')}>
+      {ring}
+      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', intro && 'pt-1.5')}>
+        <h3 className={cn(CAP, 'font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>
+        {intro && <LibraryText text={intro} className="text-ink-muted" />}
+      </div>
+    </div>
+  );
+}
+
+/** Parts of one line set apart by short hairlines, 14 px. */
+export function Marks({ children, className }: { children: ReactNode[]; className?: string }) {
+  return (
+    <div className={cn('parts-line text-sm', className)}>
+      <span className="library-row-parts">{children.filter(Boolean).map((c, i) => <span key={i}>{c}</span>)}</span>
+    </div>
+  );
+}

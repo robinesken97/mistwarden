@@ -7,7 +7,7 @@
  *
  * An option's mapping is keyed `class:*:<option>`: had by being listed (a pick
  * writes its entry), never by having the class. Options with nothing the
- * engine reads (Protection, most invocations' texts, Metamagic) have no key:
+ * engine reads (most invocations' texts, Metamagic) have no key:
  * the pick is stored and the entry written. Metamagic's effect on a cast is
  * castingOptions.ts's, read off the picks.
  */
@@ -19,7 +19,7 @@ import type { FeatureMapping } from './srdFeatures';
 const named = (...names: string[]): ChoiceOption[] => names.map((name) => ({ name }));
 const effect = (name: string, ...modifiers: Modifier[]): Effect[] => [{ name, source: { kind: 'feature', name }, modifiers }];
 /** "You can cast <spell> ... at will, without expending a spell slot." Declared (model.ts `spell`); not evaluated yet. */
-const atWill = (name: string, spell: string): FeatureMapping => ({ effects: effect(name, { kind: 'spell', spell, noSlot: true }) });
+const atWill = (name: string, spell: string): FeatureMapping => ({ effects: effect(name, { kind: 'spell', spell, noSlot: true, class: 'Warlock' }) });
 /** "You can cast <spell> once using a warlock spell slot. You can't do so again until you finish a long rest." */
 const oncePerLongRest: FeatureMapping = { uses: { max: 1, recharge: 'long' } };
 
@@ -73,6 +73,17 @@ const INVOCATIONS_KNOWN = { class: 'warlock', steps: [{ level: 2, value: 2 }, { 
 // The damage type each gives is read from the name (res.ts ancestryDamageType).
 const DRAGONS = named('Black', 'Blue', 'Brass', 'Bronze', 'Copper', 'Gold', 'Green', 'Red', 'Silver', 'White');
 
+/** The Circle Spells tables (SRD 5.1, Circle of the Land), each land's at druid levels 3, 5, 7 and 9. */
+const LAND_SPELLS: Readonly<Record<string, ReadonlyArray<readonly [string, string]>>> = {
+  Arctic: [['Hold Person', 'Spike Growth'], ['Sleet Storm', 'Slow'], ['Freedom of Movement', 'Ice Storm'], ['Commune with Nature', 'Cone of Cold']],
+  Coast: [['Mirror Image', 'Misty Step'], ['Water Breathing', 'Water Walk'], ['Control Water', 'Freedom of Movement'], ['Conjure Elemental', 'Scrying']],
+  Desert: [['Blur', 'Silence'], ['Create Food and Water', 'Protection from Energy'], ['Blight', 'Hallucinatory Terrain'], ['Insect Plague', 'Wall of Stone']],
+  Forest: [['Barkskin', 'Spider Climb'], ['Call Lightning', 'Plant Growth'], ['Divination', 'Freedom of Movement'], ['Commune with Nature', 'Tree Stride']],
+  Grassland: [['Invisibility', 'Pass without Trace'], ['Daylight', 'Haste'], ['Divination', 'Freedom of Movement'], ['Dream', 'Insect Plague']],
+  Mountain: [['Spider Climb', 'Spike Growth'], ['Lightning Bolt', 'Meld into Stone'], ['Stone Shape', 'Stoneskin'], ['Passwall', 'Wall of Stone']],
+  Swamp: [['Acid Arrow', 'Darkness'], ['Water Walk', 'Stinking Cloud'], ['Freedom of Movement', 'Locate Creature'], ['Insect Plague', 'Scrying']],
+};
+
 export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   // ── The choices ──
   'class:fighter:fighting style': { choice: style(FIGHTER_STYLES) },
@@ -111,10 +122,29 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
       options: named('Arctic', 'Coast', 'Desert', 'Forest', 'Grassland', 'Mountain', 'Swamp'),
     },
   },
+  // Circle Spells (Circle of the Land), from 3rd level: "Choose that land": its spells are always prepared, by druid level.
+  'subclass:circle of the land:circle spells': {
+    level: 3,
+    choice: { name: 'Circle Spells', count: 1, options: named(...Object.keys(LAND_SPELLS)), write: 'suffix' },
+    alwaysSpells: Object.entries(LAND_SPELLS).flatMap(([option, groups]) => groups.map((spells, i) => ({ level: 3 + 2 * i, spells: [...spells], option, spellLevel: 2 + i }))),
+  },
   // Draconic Ancestry (Dragonborn): one dragon; the breath weapon and the resistance follow it (res.ts dragonbornResistance).
   'species:dragonborn:draconic ancestry': { choice: { name: 'Draconic Ancestry', count: 1, options: DRAGONS, write: 'suffix' } },
   // Dragon Ancestor (Draconic Bloodline, 1st level): one dragon, whose damage type Elemental Affinity reads (spellMods.ts draconicAncestryType).
   'subclass:draconic bloodline:dragon ancestor': { level: 1, choice: { name: 'Dragon Ancestor', count: 1, options: DRAGONS, write: 'suffix' } },
+
+  // Hunter (Ranger Archetype): one of each list at 3rd, 7th, 11th and 15th level. Listed as "Hunter's Prey: Colossus Slayer"; the options
+  // the engine reads are srdFeatures.subclass.ts's, keyed `subclass:hunter:<option>`, the rest are their name on the sheet.
+  ...Object.fromEntries(([
+    [3, "Hunter's Prey", ['Colossus Slayer', 'Giant Killer', 'Horde Breaker']],
+    [7, 'Defensive Tactics', ['Escape the Horde', 'Multiattack Defense', 'Steel Will']],
+    [11, 'Multiattack', ['Volley', 'Whirlwind Attack']],
+    [15, "Superior Hunter's Defense", ['Evasion', 'Stand Against the Tide', 'Uncanny Dodge']],
+  ] as const).map(([level, name, options]) => [`subclass:hunter:${name.toLowerCase()}`, { level, choice: { name, count: 1, options: named(...options), group: name.toLowerCase(), prefix: `${name}: ` } }])),
+  // Uncanny Dodge (Superior Hunter's Defense): as the rogue's.
+  'subclass:hunter:uncanny dodge': {
+    effects: [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve', sees: true } }] }],
+  },
 
   // ── Options with something the engine reads ──
   // Agonizing Blast: "When you cast eldritch blast, add your Charisma modifier to the damage it deals on a hit."
@@ -129,14 +159,13 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   'class:*:bewitching whispers': oncePerLongRest,
   'class:*:chains of carceri': atWill('Chains of Carceri', 'Hold Monster'),
   // Devil's Sight: "You can see normally in darkness, both magical and nonmagical, to a distance of 120 feet."
-  // shortcut: as darkvision 120 feet for the map's sight; darkness counts as no worse than dim light there. Its own sense once the map tells magical darkness apart.
-  "class:*:devil's sight": { effects: effect("Devil's Sight", { kind: 'sense', sense: 'darkvision', feet: 120 }) },
+  // shortcut: as darkvision 120 feet for the map's sight; darkness counts as no worse than dim light there. A check reads `normalInDark`.
+  "class:*:devil's sight": { effects: effect("Devil's Sight", { kind: 'sense', sense: 'darkvision', feet: 120, normalInDark: true }) },
   'class:*:dreadful word': oncePerLongRest,
   'class:*:eldritch sight': atWill('Eldritch Sight', 'Detect Magic'),
   'class:*:fiendish vigor': atWill('Fiendish Vigor', 'False Life'),
-  // Lifedrinker: "extra necrotic damage equal to your Charisma modifier (minimum 1)" with the pact weapon: offered on a damage roll.
-  // shortcut: the minimum of 1 is not held (a modifier of 0 or less adds nothing), and the roll menu cannot tell the pact weapon apart.
-  'class:*:lifedrinker': { rider: { bonus: { ability: 'cha' }, type: 'necrotic' } },
+  // Lifedrinker: "extra necrotic damage equal to your Charisma modifier (minimum 1)" with the pact weapon: offered on its damage roll, on every weapon's while none is marked.
+  'class:*:lifedrinker': { rider: { bonus: { ability: 'cha', min: 1 }, type: 'necrotic', onWeapon: 'pactWeapon' } },
   'class:*:mask of many faces': atWill('Mask of Many Faces', 'Disguise Self'),
   'class:*:master of myriad forms': atWill('Master of Myriad Forms', 'Alter Self'),
   'class:*:minions of chaos': oncePerLongRest,
@@ -147,12 +176,14 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   'class:*:sign of ill omen': oncePerLongRest,
   'class:*:thief of five fates': oncePerLongRest,
   // Thirsting Blade: "You can attack with your pact weapon twice, instead of once, whenever you take the Attack action on your turn."
-  // shortcut: two attacks with any weapon, as the attack count cannot name the pact weapon.
-  'class:*:thirsting blade': { effects: effect('Thirsting Blade', { kind: 'attackCount', count: 2 }) },
+  // With any weapon while none is marked as the pact weapon.
+  'class:*:thirsting blade': { effects: effect('Thirsting Blade', { kind: 'attackCount', count: 2, onWeapon: 'pactWeapon' }) },
   'class:*:visions of distant realms': atWill('Visions of Distant Realms', 'Arcane Eye'),
   'class:*:whispers of the grave': atWill('Whispers of the Grave', 'Speak with Dead'),
+  // Pact of the Blade: the marked weapon "counts as magical for the purpose of overcoming resistance and immunity to nonmagical attacks and damage", and its warlock is proficient with it (attacks.ts).
+  'class:*:pact of the blade': { effects: effect('Pact of the Blade', { kind: 'magicStrikes', onWeapon: 'pactWeapon' }) },
   // Pact of the Chain: "You learn the find familiar spell and can cast it as a ritual" (a ritual takes no slot). Declared, as atWill's.
-  'class:*:pact of the chain': { effects: effect('Pact of the Chain', { kind: 'spell', spell: 'Find Familiar', noSlot: true }) },
+  'class:*:pact of the chain': { effects: effect('Pact of the Chain', { kind: 'spell', spell: 'Find Familiar', noSlot: true, class: 'Warlock' }) },
   // Pact of the Tome: "choose three cantrips from any class's spell list": the level-up's spell step reads `learn`.
   'class:*:pact of the tome': { learn: { pick: { count: 3, level: 0 } } },
 };

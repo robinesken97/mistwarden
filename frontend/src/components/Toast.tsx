@@ -5,19 +5,43 @@
 // ============================================
 
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
+import { useToastHost } from '@/components/common/toastHost';
+import { TABLE_CARD } from '@/constants/layout';
+import { cn } from '@/utils/cn';
+import Button from '@/components/ui/Button';
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
-/** Each kind of message's solid colours (index.css), for this toast and ToastContainer's. */
-export const TOAST_TONE: Record<ToastType, string> = {
-  success: 'toast-success',
-  error: 'toast-danger',
-  warning: 'toast-warning',
-  info: 'toast-info',
+const TOAST_KIND: Record<ToastType, [typeof Info, string]> = {
+  success: [CheckCircle, 'text-success-ink'],
+  error: [AlertCircle, 'text-danger-ink'],
+  warning: [AlertTriangle, 'text-warning-ink'],
+  info: [Info, 'text-info-ink'],
 };
+
+/** A notice as a card of the table's family: only its symbol carries the kind's colour. One look for this toast and ToastContainer's. */
+export function ToastFace({ type, message, action, onClose, closeLabel }: { type: ToastType; message: string; /** One button beside the words; the press also closes the notice. */ action?: { label: string; onClick: () => void }; onClose: () => void; closeLabel: string }) {
+  const [Icon, tone] = TOAST_KIND[type] ?? TOAST_KIND.info;
+  return (
+    <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-1 pr-1 pl-4 text-ink')}>
+      <Icon data-tone={type} className={cn('size-5 shrink-0', tone)} aria-hidden="true" />
+      {action ? (
+        // Beside the words where they keep 12 rem, else under them (a phone).
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 py-1">
+          <p className="min-w-48 flex-1 text-sm wrap-break-word">{message}</p>
+          <Button variant="soft" className="shrink-0" onClick={() => { onClose(); action.onClick(); }}>{action.label}</Button>
+        </div>
+      ) : <p className="min-w-0 flex-1 text-sm wrap-break-word">{message}</p>}
+      <button type="button" onClick={onClose} aria-label={closeLabel} className="touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
+        <X className="size-5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 export interface ToastProps {
   message: string;
@@ -25,6 +49,8 @@ export interface ToastProps {
   duration?: number;
   onClose: () => void;
   show: boolean;
+  /** One button beside the words. */
+  action?: { label: string; onClick: () => void };
 }
 
 export default function Toast({
@@ -33,11 +59,13 @@ export default function Toast({
   duration = 5000,
   onClose,
   show,
+  action,
 }: ToastProps) {
   // The latest close function, so the timer runs from when the toast shows
   // and not from the last time its page drew: a page that hands over a new
   // function each draw kept restarting it.
   const closeLatest = useRef(onClose);
+  const host = useToastHost();
   const toastExit = useMotionExit({ opacity: 0, scale: 0.95 });
   useEffect(() => {
     closeLatest.current = onClose;
@@ -54,21 +82,7 @@ export default function Toast({
     return undefined;
   }, [show, duration]);
 
-  const getIcon = () => {
-    switch (type) {
-      case 'success':
-        return <CheckCircle className="w-5 h-5" />;
-      case 'error':
-        return <AlertCircle className="w-5 h-5" />;
-      case 'warning':
-        return <AlertTriangle className="w-5 h-5" />;
-      case 'info':
-      default:
-        return <Info className="w-5 h-5" />;
-    }
-  };
-
-  return (
+  const toast = (
     <AnimatePresence>
       {show && (
         <motion.div
@@ -76,34 +90,17 @@ export default function Toast({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={toastExit}
           transition={{ duration: 0.2 }}
-          // Above dialogs and side panels, which render at the end of <body>,
-          // as ToastContainer's notifications are. At most 448 px wide, and
-          // 16 px inside both edges of a screen too narrow for that, such as
-          // a phone's.
-          className="fixed top-4 right-4 z-9998 max-w-[min(28rem,calc(100vw-2rem))]"
+          // In the app's one stack of notifications; without it (a page on its
+          // own) above dialogs and side panels at the same spot. At most 448 px
+          // wide, and 16 px inside both edges of a narrow screen.
+          className={host ? 'pointer-events-auto max-w-[min(28rem,calc(100vw-2rem))]' : 'fixed top-4 left-1/2 z-9998 w-max max-w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2'}
         >
-          <div
-            role="alert"
-            aria-live="assertive"
-            aria-atomic="true"
-            className={`border-2 ${TOAST_TONE[type]} shadow-lg rounded-lg p-4 flex items-start gap-3`}
-          >
-            <div className="shrink-0 mt-0.5">{getIcon()}</div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium wrap-break-word">{message}</p>
-            </div>
-            <button
-              onClick={onClose}
-              className="shrink-0 ml-2 touch-target inline-flex items-center justify-center hover:opacity-70 transition-opacity"
-              aria-label="Close notification"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <ToastFace type={type} message={message} action={action} onClose={onClose} closeLabel="Close notification" />
         </motion.div>
       )}
     </AnimatePresence>
   );
+  return host ? createPortal(toast, host) : toast;
 }
 
 // ============================================
@@ -116,6 +113,8 @@ export interface ToastState {
   show: boolean;
   message: string;
   type: ToastType;
+  /** A question's answer: the notice stays until it is answered or closed. */
+  action?: ToastProps['action'];
 }
 
 export function useToast() {
@@ -125,8 +124,8 @@ export function useToast() {
     type: 'info',
   });
 
-  const showToast = useCallback((message: string, type: ToastType = 'info') => {
-    setToast({ show: true, message, type });
+  const showToast = useCallback((message: string, type: ToastType = 'info', action?: ToastState['action']) => {
+    setToast({ show: true, message, type, action });
   }, []);
 
   const hideToast = useCallback(() => {

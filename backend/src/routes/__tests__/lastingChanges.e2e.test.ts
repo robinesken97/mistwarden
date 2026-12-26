@@ -211,9 +211,9 @@ describe('the hit points under a lowered maximum', () => {
 
   it('at a maximum of 0 the DM is told it dies, no one else, and nothing is carried out', async () => {
     const listening = (['player', 'other', 'spectator'] as const).map((who) => heard(who, ['effect.hook'], () => new Promise((resolve) => { setTimeout(resolve, 400); })));
-    const hook = waitForEvent<{ text: string; characterId: string }>(sockets.gm, 'effect.hook');
+    const hook = waitForEvent(sockets.gm, 'effect.hook');
     expect(await drain(20)).toMatchObject({ ok: true, dies: true, hp: { current: 0, max: 0 } });
-    expect(await hook).toMatchObject({ characterId: aria, effect: 'Vampire bite', text: 'Vampire bite: the hit point maximum of Aria is 0. Aria dies.' });
+    expect(await hook).toEqual({ effect: 'Vampire bite', text: 'The hit point maximum of Aria is 0: Aria dies. That is yours to carry out.' });
     expect(await Promise.all(listening)).toEqual([[], [], []]);
     const sheet = await stored();
     expect(sheet.hp).toMatchObject({ current: 0, maximum: 20 });
@@ -223,9 +223,9 @@ describe('the hit points under a lowered maximum', () => {
   it('and is told as well where an effect that held the maximum up ends', async () => {
     const aid = await call('gm', 'effect.apply', { targets: [{ characterId: aria }], effect: srdSpellEffect('aid') }) as Answer & { applied: string[] };
     expect(await drain(20)).toMatchObject({ dies: false, hp: { current: 5, max: 5 } });
-    const hook = waitForEvent<{ characterId: string }>(sockets.gm, 'effect.hook');
+    const hook = waitForEvent(sockets.gm, 'effect.hook');
     await call('gm', 'effect.end', { id: aid.applied[0] });
-    expect(await hook).toMatchObject({ characterId: aria });
+    expect(await hook).toMatchObject({ text: expect.stringContaining('maximum of Aria is 0') });
   });
 });
 
@@ -242,7 +242,7 @@ it('an ability score is lowered, set, and never below 0', async () => {
 describe('what ends them', () => {
   const four = async () => {
     const ids: Record<string, string> = {};
-    for (const ends of ['longRest', 'greaterRestoration', 'removeCurse', 'manual']) ids[ends] = (await drain(1, ends)).id!;
+    for (const ends of ['shortRest', 'longRest', 'greaterRestoration', 'removeCurse', 'manual']) ids[ends] = (await drain(1, ends)).id!;
     return ids;
   };
 
@@ -250,12 +250,12 @@ describe('what ends them', () => {
     const ids = await four();
     const second = (await drain(1, 'greaterRestoration')).id!;
     expect(await end({ by: 'removeCurse' })).toMatchObject({ ok: true, ended: [ids.removeCurse] });
-    expect(await held()).toEqual([ids.longRest, ids.greaterRestoration, ids.manual, second]);
+    expect(await held()).toEqual([ids.shortRest, ids.longRest, ids.greaterRestoration, ids.manual, second]);
     expect(await end({ by: 'greaterRestoration', id: ids.manual })).toEqual({ ok: false, error: 'That spell does not end that change' });
     expect(await end({ by: 'greaterRestoration', id: second })).toMatchObject({ ok: true, ended: [second] });
     expect(await end({ by: 'greaterRestoration' })).toMatchObject({ ok: true, ended: [ids.greaterRestoration] });
     expect(await end({ by: 'greaterRestoration' })).toMatchObject({ ok: true, ended: [] });
-    expect(await held()).toEqual([ids.longRest, ids.manual]);
+    expect(await held()).toEqual([ids.shortRest, ids.longRest, ids.manual]);
     expect(await end({ id: 'gone' })).toEqual({ ok: false, error: 'Lasting change not found' });
     expect(await end({})).toMatchObject({ ok: false });
   });
@@ -263,25 +263,64 @@ describe('what ends them', () => {
   it('a long rest on the player\'s own sheet ends exactly those, whatever the save sent, and a plain save none', async () => {
     const ids = await four();
     const others = [ids.greaterRestoration, ids.removeCurse, ids.manual];
+    const all = [ids.shortRest, ids.longRest, ...others];
     const rested = { ...(await stored()), hp: { current: 20, maximum: 20, temporary: 0 }, activeEffects: [] };
     expect((await put(player, rested)).status).toBe(200);
+    expect(await held()).toEqual(all);
+    expect((await put(player, rested, { rest: 'dawn' })).status).toBe(400);
+    // A save during the rest that still holds them ends none.
+    expect((await put(player, await stored(), { rest: 'long' })).status).toBe(200);
+    expect(await held()).toEqual(all);
+    expect((await put(player, rested, { rest: 'short' })).status).toBe(200);
     expect(await held()).toEqual([ids.longRest, ...others]);
-    expect((await put(player, rested, { rest: 'short' })).status).toBe(400);
     expect((await put(player, rested, { rest: 'long' })).status).toBe(200);
     expect(await held()).toEqual(others);
     expect((await stored()).hp).toMatchObject({ current: 17, maximum: 20 });
   });
 
-  it('a long rest the DM lets pass ends them on every character; a short one and an hour do not', async () => {
+  it('a rest the DM lets pass ends them on every character, a short one those that end with one, an hour none', async () => {
     const ids = await four();
     const brams = (await give({ kind: 'score', ability: 'wis', setTo: 3 }, 'longRest', 'Curse', bram)).id!;
-    await call('gm', 'time.pass', { rest: 'short' });
-    await call('gm', 'time.pass', { minutes: 60 });
-    expect(await held()).toContain(ids.longRest);
+    expect(await call('gm', 'time.pass', { minutes: 60 })).toMatchObject({ ended: 0 });
+    expect(await call('gm', 'time.pass', { rest: 'short' })).toMatchObject({ ended: 1 });
+    expect(await held()).toEqual([ids.longRest, ids.greaterRestoration, ids.removeCurse, ids.manual]);
     expect(await held(bram)).toEqual([brams]);
     expect(await call('gm', 'time.pass', { rest: 'long' })).toMatchObject({ ok: true, ended: 2 });
     expect(await held()).toEqual([ids.greaterRestoration, ids.removeCurse, ids.manual]);
     expect(await held(bram)).toEqual([]);
+  });
+
+  it('with the clock by hand a rest ends none: the DM is told, no one else', async () => {
+    const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { ...(automation as object), effectClock: 'manual' } } });
+    try {
+      const { id } = await drain(2, 'longRest');
+      const hook = waitForEvent(sockets.gm, 'effect.hook');
+      expect(await heard('player', ['effect.hook'], async () => { expect(await call('gm', 'time.pass', { rest: 'long' })).toMatchObject({ ok: true, ended: 0 }); })).toEqual([]);
+      expect(await hook).toEqual({ effect: 'Vampire bite', text: 'Aria, Hit point maximum reduced by 2: a long rest ends it. End it by hand.' });
+      expect(await held()).toEqual([id]);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: automation ?? undefined } });
+    }
+  });
+
+  it('a curse with a daily loss lowers the maximum for each 24 hours, in one entry, until it is 0', async () => {
+    const { id } = await give({ kind: 'curse', name: 'Mummy rot', daily: '1d4' }, 'removeCurse', 'Rotting Fist');
+    expect(await give({ kind: 'curse', name: 'Mummy rot', daily: '1d4' }, 'removeCurse', 'Rotting Fist')).toMatchObject({ ok: true, id });
+    const lost = async () => 20 - (await stored()).hp.current;
+    await call('gm', 'time.pass', { rest: 'long' });
+    await call('gm', 'time.pass', { minutes: 900 });
+    expect(await lost()).toBe(0);
+    const told = waitForEvent<{ text: string }>(sockets.gm, 'effect.hook');
+    await call('gm', 'time.pass', { minutes: 60 });
+    expect((await told).text).toMatch(/^24 hours of Mummy rot on Aria: its hit point maximum falls by [1-4] \(1d4\)\.$/);
+    expect(await lost()).toBeGreaterThanOrEqual(1);
+    expect(await held()).toEqual([id]);
+    const hooks = await heard('gm', ['effect.hook'], async () => { for (let i = 0; i < 20; i++) await call('gm', 'time.pass', { minutes: 1440 }); });
+    // The death is said once, not each day after.
+    expect(hooks.filter(([, p]) => (p as { text: string }).text.includes('is 0'))).toHaveLength(1);
+    expect((await stored()).hp).toMatchObject({ current: 0, maximum: 20 });
+    expect(await end({ by: 'removeCurse' })).toMatchObject({ ended: [id], hp: { max: 20 } });
   });
 });
 
@@ -306,7 +345,7 @@ describe('they go with the sheet', () => {
 
 it('a character stored before them loads and saves unchanged', async () => {
   const old = blank({
-    hp: { current: 25, maximum: 20, temporary: 3 },
+    hp: { current: 15, maximum: 20, temporary: 3 },
     activeEffects: [{ id: 'a', name: 'Bless', until: 'long' }, { id: 'b', name: 'Old set', modifiers: [{ kind: 'set', target: 'score.str', value: 19 }] }],
   });
   for (const data of [old, blank()]) {
@@ -316,6 +355,6 @@ it('a character stored before them loads and saves unchanged', async () => {
     expect(read).toEqual(before);
     expect((await put(player, read)).status).toBe(200);
     expect(await stored()).toEqual(before);
-    expect(sheetAbilityScore(before, 'strength', 10)).toBe(10);
+    expect(sheetAbilityScore(before, 'strength', 10)).toBe(data === old ? 19 : 10);
   }
 });

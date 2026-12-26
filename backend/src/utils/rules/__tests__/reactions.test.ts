@@ -1,10 +1,11 @@
 // Added for Mistwarden on 2026-12-18.
 /**
  * The reactions a sheet can take (effects/reactions.ts): SRD 5.1 Shield (a prepared spell with a slot left) and Uncanny
- * Dodge (rogue 5th level), a feature's own reaction, and the `reaction` modifier's schema.
+ * Dodge (rogue 5th level), a feature's own reaction, and the `reaction` modifier's schema; Counterspell, Hellish Rebuke, the
+ * Protection fighting style, Deflect Missiles (monk 3rd level) and a stat block's Parry.
  */
 
-import { reactionEffect, reactionOptions, slotLevelsLeft } from '../effects/reactions';
+import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, slotLevelsLeft, wieldedWith } from '../effects/reactions';
 import { modifierSchema } from '../../../validators/effects';
 
 const slots = (by: Record<number, [number, number]>) => Object.fromEntries(Object.entries(by).map(([level, [total, expended]]) => [level, { total, expended }]));
@@ -27,7 +28,7 @@ describe('the modifiers counted', () => {
 describe('a spell taken as a reaction', () => {
   it('offers a prepared Shield with the slot levels left, lowest first', () => {
     expect(reactionOptions(wizard({}), 'hit')).toEqual([
-      { key: 'spell:shield', name: 'Shield', source: 'spell', hook: { on: 'hit', do: 'ac', amount: 5, rounds: 1 }, slotLevels: [1, 2] },
+      { key: 'spell:shield', name: 'Shield', source: 'spell', hook: { on: 'hit', do: 'ac', amount: 5, rounds: 1 }, level: 1, slotLevels: [1, 2] },
     ]);
     expect(reactionOptions(wizard({}, { 1: [2, 2], 2: [1, 0] }), 'hit')[0].slotLevels).toEqual([2]);
   });
@@ -65,7 +66,7 @@ describe('a feature taken as a reaction', () => {
   const rogue = (level: number) => ({ classes: [{ name: 'Rogue', level }] });
 
   it('offers Uncanny Dodge from rogue level 5, by the class alone', () => {
-    expect(reactionOptions(rogue(5), 'hit')).toEqual([{ key: 'feature:uncanny dodge', name: 'Uncanny Dodge', source: 'feature', hook: { on: 'hit', do: 'halve' } }]);
+    expect(reactionOptions(rogue(5), 'hit')).toEqual([{ key: 'feature:uncanny dodge', name: 'Uncanny Dodge', source: 'feature', hook: { on: 'hit', do: 'halve', sees: true } }]);
     expect(reactionOptions(rogue(4), 'hit')).toEqual([]);
     expect(reactionEffect(reactionOptions(rogue(5), 'hit')[0])).toBeNull();
   });
@@ -89,5 +90,108 @@ describe('the reaction modifier', () => {
     expect(modifierSchema.safeParse({ kind: 'reaction', reaction: { on: 'hit', do: 'ac', amount: 50, rounds: 1 } }).success).toBe(false);
     expect(modifierSchema.safeParse({ kind: 'reaction', reaction: { on: 'damaged', do: 'halve' } }).success).toBe(false);
     expect(modifierSchema.safeParse({ kind: 'reaction', reaction: { on: 'hit', do: 'halve', extra: 1 } }).success).toBe(false);
+  });
+});
+
+describe('the other moments', () => {
+  const caster = (name: string, level: number, slotsBy: Record<number, [number, number]>) => ({
+    classes: [{ name: 'Warlock', level: 5 }], spellcasting: { slots: slots(slotsBy), spells: [{ name, level }] },
+  });
+
+  it('offers Counterspell when a spell is cast and Hellish Rebuke when damaged, at no other moment', () => {
+    const counter = caster('Counterspell', 3, { 3: [2, 1], 5: [1, 0] });
+    expect(reactionOptions(counter, 'castSpell')).toEqual([
+      { key: 'spell:counterspell', name: 'Counterspell', source: 'spell', hook: { on: 'castSpell', do: 'counter', level: 3, feet: 60, sees: true }, level: 3, slotLevels: [3, 5] },
+    ]);
+    expect(reactionOptions(caster('Hellish Rebuke', 1, { 1: [1, 0] }), 'damaged').map((o) => o.key)).toEqual(['spell:hellish rebuke']);
+    for (const on of ['hit', 'allyAttacked', 'damaged'] as const) expect(reactionOptions(counter, on)).toEqual([]);
+  });
+
+  it('deals 2d10 with a Hellish Rebuke of 1st level and 1d10 more for each slot level above: 4d10 at 3rd', () => {
+    const sheet = caster('Hellish Rebuke', 1, { 1: [1, 0], 3: [1, 0] });
+    const [option] = reactionOptions(sheet, 'damaged');
+    expect([1, 3].map((slot) => reboundDice(option, sheet, slot))).toEqual(['2d10', '4d10']);
+  });
+
+  it('lets an instance\'s mapping of the spell take its reaction away', () => {
+    const rows = [{ kind: 'spell', owner: '*', name: 'counterspell', mapping: { effects: [{ name: 'Counterspell', source: { kind: 'spell' as const, name: 'Counterspell' }, modifiers: [{ kind: 'bonus' as const, target: 'ac' as const, amount: 1 }] }] } }];
+    expect(reactionOptions(caster('Counterspell', 3, { 3: [1, 0] }), 'castSpell', rows)).toEqual([]);
+  });
+
+  it('offers Protection with a shield in use only', () => {
+    const fighter = (inventory: unknown[]) => ({ classes: [{ name: 'Fighter', level: 1 }], featuresAndTraits: [{ name: 'Fighting Style: Protection' }], inventory });
+    expect(reactionOptions(fighter([{ name: 'Shield', equipped: true, armor: { kind: 'shield', base: 2 } }]), 'allyAttacked').map((o) => o.name)).toEqual(['Protection']);
+    expect(reactionOptions(fighter([{ name: 'Shield', equipped: false, armor: { kind: 'shield', base: 2 } }]), 'allyAttacked')).toEqual([]);
+  });
+
+  it('takes 1d10 + 3 + 5 off with the Deflect Missiles of a 5th-level monk with Dexterity 16', () => {
+    const monk = (level: number) => ({ classes: [{ name: 'Monk', level }], stats: { dexterity: { score: 16, modifier: 3 } } });
+    const [option] = reactionOptions(monk(5), 'hit');
+    expect(option).toMatchObject({ key: 'feature:deflect missiles', hook: { do: 'reduce', attack: 'ranged', weapon: true } });
+    expect(option.hook.do === 'reduce' && reactionDice(option.hook, monk(5))).toBe('1d10+8');
+    expect(reactionOptions(monk(2), 'hit')).toEqual([]);
+  });
+
+  it('reads the number of a stat block\'s Parry, only beside a melee weapon', () => {
+    const block = (action: string, text = 'The knight adds 2 to its AC against one melee attack that would hit it.') => ({
+      actions: [{ name: action, description: 'Melee Weapon Attack: +5 to hit, reach 5 ft., one target.' }], reactions: [{ name: 'Parry', description: text }],
+    });
+    expect(parryOption(block('Greatsword'))).toEqual({ key: 'statblock:parry', name: 'Parry', source: 'statBlock', hook: { on: 'hit', do: 'ac', amount: 2, attack: 'melee', sees: true } });
+    expect(reactionEffect(parryOption(block('Greatsword'))!)).toBeNull();
+    expect(parryOption(block('Bite'))).toBeNull();
+    expect(parryOption(block('Greatsword', 'It turns the blow aside.'))).toBeNull();
+    expect(parryOption({ actions: block('Greatsword').actions })).toBeNull();
+  });
+
+  it('accepts each as data, with a formula for its amount, and refuses a reduction of nothing', () => {
+    const ok = (reaction: unknown) => modifierSchema.safeParse({ kind: 'reaction', reaction }).success;
+    expect(ok({ on: 'hit', do: 'ac', amount: { ability: 'dex', min: 1 }, attack: 'melee', sees: true })).toBe(true);
+    expect(ok({ on: 'hit', do: 'reduce', dice: { count: 1, sides: 10 }, amount: { sum: [{ ability: 'dex' }, { class: 'monk' }] }, attack: 'ranged', weapon: true })).toBe(true);
+    expect(ok({ on: 'castSpell', do: 'counter', level: 3, feet: 60, sees: true })).toBe(true);
+    expect(ok({ on: 'allyAttacked', do: 'disadvantage', feet: 5, shield: true })).toBe(true);
+    expect(ok({ on: 'damaged', do: 'save', ability: 'dex', dice: { count: 2, sides: 10 }, type: 'fire', perSlot: 1, half: true })).toBe(true);
+    expect(ok({ on: 'hit', do: 'reduce' })).toBe(false);
+    expect(ok({ on: 'hit', do: 'counter', level: 3 })).toBe(false);
+    expect(ok({ on: 'hit', do: 'halve', attack: 'thrown' })).toBe(false);
+  });
+});
+
+describe('what a feature written as data asks for', () => {
+  const holder = (reaction: object, more: object = {}, entry: object = {}) => ({
+    classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [{ name: 'Test Ward', effects: [{ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'reaction', reaction }] }], ...entry }], ...more,
+  });
+  const inUse = (name: string, equipped = true) => ({ inventory: [{ name, equipped }] });
+
+  it('reads the weapons in use by their property, with their reach; a ranged one has none', () => {
+    expect(wieldedWith(inUse('Glaive'), 'reach')).toEqual([{ name: 'Glaive', reachFt: 10 }]);
+    expect(wieldedWith(inUse('Rapier'), 'finesse')).toEqual([{ name: 'Rapier', reachFt: 5 }]);
+    expect(wieldedWith(inUse('Longbow'), 'heavy')).toEqual([{ name: 'Longbow', reachFt: null }]);
+    for (const sheet of [inUse('Glaive', false), inUse('Longsword'), {}]) expect(wieldedWith(sheet, 'reach')).toEqual([]);
+  });
+
+  it('offers one that needs a finesse weapon only with one in use', () => {
+    const hook = { on: 'hit', do: 'ac', amount: { proficiency: true }, wields: 'finesse' };
+    expect(reactionOptions(holder(hook, inUse('Rapier')), 'hit').map((o) => o.key)).toEqual(['feature:test ward']);
+    expect(reactionOptions(holder(hook, inUse('Greatsword')), 'hit')).toEqual([]);
+  });
+
+  it('offers one more d20 as two choices, while the feature has a use left', () => {
+    const uses = (used: number) => ({ uses: { max: 3, used, recharge: 'long' } });
+    expect(reactionOptions(holder({ on: 'attacked', do: 'd20' }, {}, uses(2)), 'attacked').map((o) => [o.key, o.pick])).toEqual([['feature:test ward:higher', 'higher'], ['feature:test ward:lower', 'lower']]);
+    expect(reactionOptions(holder({ on: 'attacked', do: 'd20' }, {}, uses(3)), 'attacked')).toEqual([]);
+    expect(reactionOptions(holder({ on: 'attacked', do: 'd20' }), 'attacked')).toEqual([]);
+  });
+
+  it('is accepted as data, and refused with a word it does not know or at a moment it is not for', () => {
+    const ok = (modifier: unknown) => modifierSchema.safeParse(modifier).success;
+    const hook = (reaction: unknown) => ok({ kind: 'reaction', reaction });
+    const rule = (r: unknown) => ok({ kind: 'opportunity', rule: r });
+    expect(hook({ on: 'allyAttacked', do: 'attack', feet: 5, unlessShared: true })).toBe(true);
+    expect(hook({ on: 'castSpell', do: 'attack', feet: 5 })).toBe(true);
+    expect(hook({ on: 'attacked', do: 'd20' })).toBe(true);
+    expect(hook({ on: 'saved', do: 'evade', shield: true })).toBe(true);
+    for (const r of [{ do: 'ignoreDisengage' }, { do: 'onEnter', wields: 'reach' }, { do: 'spell' }, { do: 'notFromAttacked' }, { do: 'hindered' }]) expect(rule(r)).toBe(true);
+    for (const bad of [{ on: 'castSpell', do: 'attack', unlessShared: true }, { on: 'hit', do: 'halve', unlessShared: true }, { on: 'attacked', do: 'd20', unlessShared: true }, { on: 'hit', do: 'attack' }, { on: 'hit', do: 'd20' }, { on: 'damaged', do: 'evade' }, { on: 'hit', do: 'halve', wields: 'sharp' }]) expect(hook(bad)).toBe(false);
+    for (const bad of [{ do: 'onEnter' }, { do: 'onEnter', wields: 'sharp' }, { do: 'spell', extra: 1 }, { do: 'always' }]) expect(rule(bad)).toBe(false);
   });
 });

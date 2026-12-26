@@ -10,11 +10,21 @@
 import { create } from 'zustand';
 import { optionalStorage } from '@/utils/optionalStorage';
 
-/** A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five and Options, or Documents. */
+/**
+ * A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five and Options.
+ * 'documents' is only read from an earlier visit's storage: DesktopTable shows the Handouts tab for it.
+ */
 export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options' | 'documents';
 
 /** The Library tab's panels; Token Templates sits under Tokens. */
 export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options'>;
+
+/** What lies over each side of the map (top cards, rail and open panel, tools, the dock, safe areas), in CSS px. */
+export interface MapCover { top: number; right: number; bottom: number; left: number }
+export const NO_COVER: MapCover = { top: 0, right: 0, bottom: 0, left: 0 };
+
+/** Said where something that would act as the DM is off while the DM looks through a player's eyes. */
+export const PREVIEW_OFF = 'Off while you look as a player.';
 
 interface TableChromeState {
   /** The top bar's place for As player ▾, between AI and ⋯. */
@@ -23,8 +33,34 @@ interface TableChromeState {
   mapmakerSlot: HTMLElement | null;
   /** The open panel's header, where its count and actions go (Chat, Dice), and which tab it shows. */
   panelHeader: { tab: string; el: HTMLElement } | null;
-  /** How much of the map's foot an open dock covers, in CSS px: the map keeps its size and view under it, and its controls stand above it. */
-  mapCover: number;
+  /** How much of the map is covered: it keeps its size and view under the cover, fits and follows in what is left, and its controls stand clear of it. */
+  mapCover: MapCover;
+  /** The height a banner floating under the top cards takes, its gap included; 0: none. Part of the map's cover on top. */
+  banner: number;
+  /** How far up from the window's foot the floating notices reach (TableNoticeHost); 0: none. */
+  notices: number;
+  /** How far down from the window's top the notices reach while they stand under the top cards, over what is held open below them; 0: at the foot. */
+  stackFoot: number;
+  /** The height a notice (ToastContainer) takes at the top of the card column, its gap included; 0: none, or it stands in the top cards' row. */
+  toastRoom: number;
+  /** An upright phone's video player, its gap included: kept free under the top cards, so it stays on screen above any number of cards. */
+  videoRoom: number;
+  /** An upright phone's panel while it is its head alone on the waiting cards: the cards' foot above the tabs, and the height the head takes over them. */
+  sheetHead: { foot: number; height: number } | null;
+  /** The free width between the two top cards, in window px, where a notice stands in their row; null: no such room. */
+  headerRoom: { top: number; left: number; right: number } | null;
+  /** How many prompt cards are up (TableNotice): while any waits, a stat block is its head alone. */
+  waiting: number;
+  /** A phone's place for that head, over the cards in the stack. */
+  noticeHeadSlot: HTMLElement | null;
+  /** A phone's or tablet's dock panel is open: its sheet lies over the map from below, the map tools too. */
+  sheetUp: boolean;
+  /** An open sheet that leaves the map tools' strip free: the cover from below in that strip (the tabs); else null. */
+  toolbarFoot: number | null;
+  /** The DM looks at the map as a player (MapCanvas): what is told to the DM alone steps aside. */
+  playerPreview: boolean;
+  /** The map rail's width while it stands (MapCanvas); 0: none. */
+  rail: number;
   /** The Library panel shown in the panel slot or the sheet, in place of the tab panels; null: none. */
   library: LibraryPanel | null;
   /** The Library tab's panel last shown, which the tab opens again; null: none yet this visit. */
@@ -33,6 +69,16 @@ interface TableChromeState {
   libraryClose: { back: string } | 'fold' | null;
   /** The Party tab is on screen. Off it, it lives on (tableHosts.tsx), but a number typed there and never applied goes. */
   partyShown: boolean;
+  /** The character sheet is on screen. Off it, it lives on too, and its death saves are the table's notice again. */
+  sheetShown: boolean;
+  /** The sheet's place for the panel's fold button, in its head; null: no sheet drawn, so the panel has a head of its own. */
+  sheetFoldSlot: HTMLElement | null;
+  /** The place for the sheet's target bar where the sheet itself does not show (TargetFoot); null: it stands in the sheet's foot. */
+  targetFootSlot: HTMLElement | null;
+  /** The same at the foot of a creature's block, set by the block whose action is under way (CreatureFoot); null: none shows. */
+  creatureFoot: HTMLElement | null;
+  /** Counts the presses on a phone's bottom tabs: the token editor, which lies over them, closes on one. */
+  tabPresses: number;
 }
 
 /**
@@ -61,11 +107,42 @@ export const useTableChrome = create<TableChromeState>(() => ({
   asPlayerSlot: null,
   mapmakerSlot: null,
   panelHeader: null,
-  mapCover: 0,
+  mapCover: NO_COVER,
+  banner: 0,
+  notices: 0,
+  stackFoot: 0,
+  toastRoom: 0,
+  videoRoom: 0,
+  sheetHead: null,
+  headerRoom: null,
+  waiting: 0,
+  noticeHeadSlot: null,
+  sheetUp: false,
+  toolbarFoot: null,
+  playerPreview: false,
+  rail: 0,
   libraryClose: null,
   partyShown: true,
+  sheetShown: false,
+  sheetFoldSlot: null,
+  targetFootSlot: null,
+  creatureFoot: null,
+  tabPresses: 0,
   ...storedLibrary(),
 }));
+
+/** The ref of a banner floating under the top cards: the map's own controls stand under it. */
+export function floatingBanner(el: HTMLElement | null) {
+  if (!el) return undefined;
+  const measure = () => useTableChrome.setState({ banner: el.offsetHeight + 8 });
+  measure();
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+  observer?.observe(el);
+  return () => {
+    observer?.disconnect();
+    useTableChrome.setState({ banner: 0 });
+  };
+}
 
 /** Set the Library panels and remember them. */
 function setLibrary(next: Partial<Pick<TableChromeState, 'library' | 'libraryTab'>>) {

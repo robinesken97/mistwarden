@@ -12,6 +12,10 @@
  * already, a name outside the list) is dropped, so the level-up can prepare on
  * every render.
  *
+ * A sentence that offers a choice ("Artisan's tools of your choice: ..."),
+ * as a species' text may stand in a box, is never a held proficiency, and
+ * goes as the thing is chosen.
+ *
  * Skills and saves are flags with a stored total: the total moves by the
  * proficiency bonus the flag adds, so "Other" does not move. The four boxes
  * (armor, weapons, tools, languages) take names; a name the box holds is
@@ -22,6 +26,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { FIFTH_EDITION_SKILLS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { resolveMapping, type FeatureOrigin, type GrantWhat, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 import { readFeatureEntries } from '@/utils/featureEntries';
+import { INSTRUMENTS } from '@/utils/rules/spellComponents';
 import { flattenProficiencyGroups, readProficiencyGroups, type ProficiencyGroups } from '@/utils/proficiencies';
 
 /** The SRD's languages, for a pick that names none. */
@@ -60,11 +65,38 @@ export function grantSources(features: readonly unknown[], rows: readonly Mappin
   return out;
 }
 
-/** What a first level in `className`, after another class, gives (the SRD's Multiclassing table, or the instance's row), with the class's skill list for a pick from it. */
-export function multiclassSource(className: string, rows: readonly MappingRow[], classSkills: readonly string[] = []): GrantSource | undefined {
+/**
+ * What a first level in `className`, after another class, gives, with the class's skill list for a pick from it: the instance's mapping,
+ * else what the class's row states (`own`, an empty list for nothing), else the SRD's Multiclassing table.
+ */
+export function multiclassSource(className: string, rows: readonly MappingRow[], classSkills: readonly string[] = [], own?: readonly ProfGrant[]): GrantSource | undefined {
   const origin: FeatureOrigin = { kind: 'class', owner: className };
-  const grants = resolveMapping(origin, 'Multiclass Proficiencies', rows)?.mapping.grants;
+  const mapped = resolveMapping(origin, 'Multiclass Proficiencies', rows);
+  const grants = own && mapped?.from !== 'instance' ? [...own] : mapped?.mapping.grants;
   return grants?.length ? { id: `class:${lower(className)}:multiclass proficiencies#0`, feature: `${className}: multiclass proficiencies`, grants, classList: [...classSkills] } : undefined;
+}
+
+/** SRD 5.1, "Tools": the artisan's tools. */
+const ARTISAN_TOOLS = ["Alchemist's supplies", "Brewer's supplies", "Calligrapher's supplies", "Carpenter's tools", "Cartographer's tools", "Cobbler's tools", "Cook's utensils", "Glassblower's tools", "Jeweler's tools", "Leatherworker's tools", "Mason's tools", "Painter's supplies", "Potter's tools", "Smith's tools", "Tinker's tools", "Weaver's tools", "Woodcarver's tools"];
+const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
+
+/**
+ * The choice a class's tool proficiencies offer at its first level, where they are a sentence that offers one ("Three
+ * musical instruments of your choice"): as a source of its own, with the sentence it stands for. A list it names no
+ * kind of is one the player types into.
+ */
+export function classToolSource(className: string, sentence: string | undefined): { source: GrantSource; sentence: string } | undefined {
+  const text = sentence?.trim();
+  if (!text || !/\bof your choice\b|^choose\b/i.test(text)) return undefined;
+  const count = NUMBERS[/\b(one|two|three|four)\b/i.exec(text)?.[1].toLowerCase() ?? 'one'];
+  const from = [
+    ...(/artisan/i.test(text) ? ARTISAN_TOOLS : []),
+    ...(/instrument/i.test(text) ? INSTRUMENTS.map((name) => name.charAt(0).toUpperCase() + name.slice(1)) : []),
+  ];
+  return {
+    sentence: text.charAt(0).toUpperCase() + text.slice(1),
+    source: { id: `class:${lower(className)}:tool choice#0`, feature: `${className}: tools`, grants: [{ what: 'tool', pick: { count, ...(from.length ? { from } : {}) } }] },
+  };
 }
 
 // ── Reading the sheet ──
@@ -89,22 +121,36 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Whether a box's text names `name` (case and a plural's s aside): "Battleaxe, handaxe and warhammer" names "Handaxe". */
 export const boxHas = (text: string, name: string): boolean => new RegExp(`(^|[^a-z])${escape(lower(name).replace(/s$/, ''))}(s|es)?($|[^a-z])`).test(lower(text));
 
+/** A sentence of a box that offers a choice, with the options it lists up to their "or". */
+const CHOICE_SENTENCE = /(?:^|, )[^,]*\bof your choice\b(?::(?:[^,]*,)*?\s*or [^,]*)?/gi;
+const tidy = (text: string) => text.replace(/^,\s*/, '');
+/** A box's text without the sentences that offer a choice. */
+const heldText = (text: string) => tidy(text.replace(CHOICE_SENTENCE, ''));
+/**
+ * A box's text without the sentence the choice from `from` has made: the one that names every option of it, so that
+ * another source's open sentence stays (a Dwarf's, when a Monk picks smith's tools for the class).
+ */
+const settled = (text: string, from: readonly string[]) => tidy(text.replace(CHOICE_SENTENCE, (sentence) => (from.every((o) => boxHas(sentence, o)) ? '' : sentence)));
+
 const heldInBox = (sheet: FifthEditionCharacterData, what: GrantWhat, name: string) => {
   const box = BOX[what];
-  return !!box && boxHas(readProficiencyGroups(sheet)[box], name);
+  return !!box && boxHas(heldText(readProficiencyGroups(sheet)[box]), name);
 };
 
 // ── Writing the sheet ──
 
 /** `sheet` with the names added to the box, as the structured boxes and the flat list the older readers use; the same sheet where nothing is new. */
-function withBoxEntries(sheet: FifthEditionCharacterData, what: GrantWhat, names: readonly string[]): FifthEditionCharacterData {
+function withBoxEntries(sheet: FifthEditionCharacterData, what: GrantWhat, names: readonly string[], chosenFrom?: readonly string[]): FifthEditionCharacterData {
   const box = BOX[what];
   if (!box) return sheet;
   const groups = readProficiencyGroups(sheet);
   const added: string[] = [];
-  for (const name of names.map((n) => n.trim()).filter(Boolean)) if (!boxHas([groups[box], ...added].join(', '), name)) added.push(name);
-  if (!added.length) return sheet;
-  const next: ProficiencyGroups = { ...groups, [box]: [groups[box], ...added].filter((p) => p.trim()).join(', ') };
+  const kept = chosenFrom?.length ? settled(groups[box], chosenFrom) : groups[box];
+  for (const name of names.map((n) => n.trim()).filter(Boolean)) {
+    if (!boxHas([heldText(kept), ...added].join(', '), name)) added.push(name);
+  }
+  if (!added.length && kept === groups[box]) return sheet;
+  const next: ProficiencyGroups = { ...groups, [box]: [kept, ...added].filter((p) => p.trim()).join(', ') };
   const own = sheet.proficiencies && !Array.isArray(sheet.proficiencies) ? sheet.proficiencies : {};
   return { ...sheet, proficiencies: { ...own, ...next }, proficienciesAndLanguages: flattenProficiencyGroups(next) };
 }
@@ -127,10 +173,10 @@ const heldAs = (sheet: FifthEditionCharacterData, what: GrantWhat, name: string)
   return heldInBox(sheet, what, name);
 };
 
-function give(sheet: FifthEditionCharacterData, what: GrantWhat, name: string, expertise: boolean): FifthEditionCharacterData {
+function give(sheet: FifthEditionCharacterData, what: GrantWhat, name: string, expertise: boolean, chosenFrom?: readonly string[]): FifthEditionCharacterData {
   if (what === 'skill') { const key = skillKeyOf(name); return key ? withRank(sheet, 'skill', key, expertise ? 2 : 1) : sheet; }
   if (what === 'save') { const key = saveKeyOf(name); return key ? withRank(sheet, 'save', key, 1) : sheet; }
-  return withBoxEntries(sheet, what, [name]);
+  return withBoxEntries(sheet, what, [name], chosenFrom);
 }
 
 /** The picks of `ids` that fit `options` (when there is a list): each once, within the count. */
@@ -167,7 +213,7 @@ function run(sheet: FifthEditionCharacterData, sources: readonly GrantSource[], 
           ? (expertise ? allSkills.filter((s) => { const k = skillKeyOf(s); return !!k && rankOf(skillRows(out)[k]) === 1; }) : (listed ?? allSkills).filter((s) => !heldAs(out, 'skill', s)))
           : grant.what === 'language' ? (listed ?? SRD_LANGUAGES).filter((s) => !heldAs(out, 'language', s)) : listed?.filter((s) => !heldAs(out, grant.what, s));
         const picked = chosen(options);
-        for (const name of picked) out = give(out, grant.what, name, expertise);
+        for (const name of picked) out = give(out, grant.what, name, expertise, picked.length >= grant.pick.count ? grant.pick.from : undefined);
         offers.push({ id, feature: source.feature, what: grant.what, expertise, count: grant.pick.count, ...(options ? { from: options } : {}), chosen: picked });
       });
     }
@@ -183,7 +229,16 @@ export const grantOffers = (sheet: FifthEditionCharacterData, sources: readonly 
 
 /** What an offer asks for, as a phrase after "Choose": "two skills to double", "one tool". */
 export function offerLabel(o: GrantOffer): string {
-  const noun = { skill: 'skill', save: 'saving throw', tool: 'tool', weapon: 'weapon', armor: 'armor', language: 'language' }[o.what];
   const words = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
-  return `${words[o.count] ?? o.count} ${noun}${o.count > 1 && o.what !== 'armor' ? 's' : ''}${o.expertise ? ' to double' : ''}`;
+  return `${words[o.count] ?? o.count} ${offerNoun(o)}`;
+}
+
+/** The group head over an offer's options, the count beside it saying how many: "Skills to double", "Tool". */
+export function offerHead(o: GrantOffer): string {
+  return offerNoun(o).replace(/^./, (c) => c.toUpperCase());
+}
+
+function offerNoun(o: GrantOffer): string {
+  const noun = { skill: 'skill', save: 'saving throw', tool: 'tool', weapon: 'weapon', armor: 'armor', language: 'language' }[o.what];
+  return `${noun}${o.count > 1 && o.what !== 'armor' ? 's' : ''}${o.expertise ? ' to double' : ''}`;
 }

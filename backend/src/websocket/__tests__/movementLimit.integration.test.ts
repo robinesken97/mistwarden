@@ -89,6 +89,7 @@ beforeAll(async () => {
     { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] },
   ] });
   mapId = (await prisma.map.create({ data: {
+    fogEnabled: false,
     campaignId, name: 'Field', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 40, height: 20, gridSize: 50, annotations: [], tokens: toJson([]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -168,10 +169,68 @@ describe('a move on the creature\'s own turn', () => {
     expect(getState(campaignId).combatants[0].economy).toMatchObject({ dashed: true, action: true });
   });
 
+  it('gets its speed once more for each Dash, the second with the bonus action', async () => {
+    const dash = (slot: 'action' | 'bonus') => call(player, 'economy.use', { tokenId: 'brann', action: 'dash', slot });
+    expect((await dash('action')).ok).toBe(true);
+    expect((await dash('bonus')).ok).toBe(true);
+    expect(getState(campaignId).combatants[0].economy).toMatchObject({ dashed: true, dashes: 2 });
+    expect(await drop(player, 'brann', { x: 20, y: 1 })).toBe('That is 95 ft, 90 ft left this turn');
+    expect(await drop(player, 'brann', { x: 19, y: 1 })).toBeNull();
+  });
+
   it('counts difficult terrain double, and says so only where it made the cost', async () => {
     await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([{ x: 3, y: 1 }, { x: 4, y: 1 }]) } });
     expect(await drop(player, 'brann', { x: 6, y: 1 })).toBe('That is 35 ft, 30 ft left this turn. Difficult terrain on the straight line costs double, shorter steps can go around it');
     expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(30);
+  });
+
+  it("costs who has Land's Stride nothing more on nonmagical ground, and double where a spell made it", async () => {
+    const strider = (level: number, more: object = {}) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', classes: [{ name: 'Ranger', level }], level, hp: { current: 10, maximum: 10, temporary: 0 }, baseSpeed: 30, speedMode: 'computed', conditions: [], ...more }) } });
+    const cells = [2, 3, 4, 5, 6, 7].map((x) => ({ x, y: 1 }));
+    await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson(cells) } });
+    const brush = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 925, sizeFt: 5, label: 'Undergrowth', movementCost: 4 } });
+    try {
+      await strider(7);
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toContain('ft left this turn');
+      await strider(8);
+      const told: Record<string, TurnEconomy[]> = { player: [], other: [] };
+      const listen = (who: string) => (s: { combatants: Array<{ tokenId: string; economy: TurnEconomy }> }) => told[who].push(s.combatants.find((c) => c.tokenId === 'brann')!.economy);
+      const [mine, theirs] = [listen('player'), listen('other')];
+      player.on('initiative.state', mine);
+      other.on('initiative.state', theirs);
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(30);
+      await sleep(200);
+      player.off('initiative.state', mine);
+      other.off('initiative.state', theirs);
+      expect(told.player.at(-1)).toMatchObject({ budgetFt: 30, strides: true });
+      // To anyone else it would say what the creature is.
+      expect(told.other.length).toBeGreaterThan(0);
+      for (const e of told.other) expect(e).not.toHaveProperty('strides');
+
+      // The druid of the land has it by its listed feature.
+      fight('brann');
+      await patchToken('brann', { position: { x: 1, y: 1 } });
+      await strider(6, { classes: [{ name: 'Druid', level: 6, subclass: 'Circle of the Land' }], featuresAndTraits: [{ name: "Land's Stride" }] });
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(30);
+
+      // The same ground made by a spell.
+      await prisma.mapArea.update({ where: { id: brush.id }, data: { label: 'Plant Growth' } });
+      fight('brann');
+      await patchToken('brann', { position: { x: 1, y: 1 } });
+      expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(30); // 5, 20 into the growth, 5
+    } finally {
+      await prisma.mapArea.delete({ where: { id: brush.id } });
+    }
+  });
+
+  it('counts each foot twice for a prone creature, which can only crawl', async () => {
+    await patchToken('brann', { conditions: ['Prone'] });
+    expect(await drop(player, 'brann', { x: 5, y: 1 })).toContain('40 ft');
+    expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
     expect(moved('brann')).toBe(30);
   });
 
@@ -249,7 +308,7 @@ describe('several tokens', () => {
 
 describe('two drops at once', () => {
   it('cannot both pass, from two connections', async () => {
-    const answers = await Promise.all([drop(player, 'brann', { x: 5, y: 1 }), drop(gm, 'brann', { x: 1, y: 5 })]);
+    const answers = await Promise.all([drop(player, 'brann', { x: 5, y: 1 }), drop(gm, 'brann', { x: 5, y: 5 })]);
     expect(moved('brann')).toBe(20);
     expect(answers.filter((a) => a === null)).toHaveLength(1);
     expect(answers.find((a) => a !== null)).toMatch(/That is 20 ft, 10 ft left this turn/);
@@ -259,7 +318,7 @@ describe('two drops at once', () => {
     const before = await tokens();
     const after = before.map((t) => (t.id === 'brann' ? { ...t, position: { x: 3, y: 1 } } : t));
     const reserve = async () => {
-      const done = await prisma.$transaction((tx) => reserveMove(tx, campaignId, mapId, before, after));
+      const done = await prisma.$transaction((tx) => reserveMove(tx, campaignId, mapId, before, after, null));
       return 'reserved' in done ? done.reserved : null;
     };
     const first = await reserve();
@@ -319,6 +378,83 @@ describe('the budget in the order', () => {
     await sleep(250);
     player.off('initiative.state', listen);
     expect(seen[seen.length - 1]).toBe(15);
+  });
+});
+
+describe('a condition or an effect only the DM knows of', () => {
+  const budgets = (socket: ClientSocket) => new Promise<Record<string, number | null | undefined>>((resolve) => {
+    socket.once('initiative.state', (s: { combatants: Array<{ tokenId: string; economy: TurnEconomy }> }) => resolve(Object.fromEntries(s.combatants.map((c) => [c.tokenId, c.economy.budgetFt]))));
+    socket.emit('initiative.request_state');
+  });
+  const both = async (conditions: string[], hiddenConditions: string[]) => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as unknown as Array<{ id: string }>).map((t) => (t.id === 'brann' || t.id === 'horse' ? { ...t, conditions, hiddenConditions } : t))) } });
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...(data as object), conditions: conditions.map((c) => c.toLowerCase()), hiddenConditions: hiddenConditions.map((c) => c.toLowerCase()) }) } });
+  };
+
+  it('stops a player\'s character and a creature of theirs without a number, beside the budget they know of', async () => {
+    await both(['Restrained'], ['Restrained']);
+    expect(await budgets(gm)).toMatchObject({ brann: 0, horse: 0 });
+    expect(await budgets(player)).toMatchObject({ brann: 30, horse: 60 });
+    expect(await drop(player, 'brann', { x: 2, y: 1 })).toBe('It cannot move there now');
+    // Past what they know of the numbers are theirs, and so is an open cause.
+    expect(await drop(player, 'brann', { x: 9, y: 1 })).toBe('That is 40 ft, 30 ft left this turn');
+    expect(await drop(gm, 'brann', { x: 2, y: 1 })).toBe('card: That is 5 ft, 0 ft left this turn');
+    fight('horse');
+    expect(await drop(player, 'horse', { x: 2, y: 8 })).toBe('It cannot move there now');
+    expect([await at('brann'), await at('horse')]).toEqual([{ x: 1, y: 1 }, { x: 1, y: 8 }]);
+    await both(['Restrained'], []);
+    expect(await budgets(player)).toMatchObject({ brann: 0, horse: 0 });
+    expect(await drop(player, 'horse', { x: 2, y: 8 })).toBe('That is 5 ft, 0 ft left this turn');
+  });
+
+  it('a hidden effect on the speed is not in the numbers either', async () => {
+    const slow = { name: 'Slow', source: { kind: 'spell', name: 'Slow' }, modifiers: [{ kind: 'speedScale', factor: 0.5 }], duration: { until: 'manual' }, tone: 'harmful' };
+    expect((await call(gm, 'effect.apply', { targets: [{ characterId: charId }], effect: slow, hidden: true })).ok).toBe(true);
+    expect([(await budgets(gm)).brann, (await budgets(player)).brann]).toEqual([15, 30]);
+    expect(await drop(player, 'brann', { x: 5, y: 1 })).toBe('It cannot move there now');
+    expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
+  });
+
+  it('an open condition counts in the numbers, though a hidden effect gives it too: opened by hand since, or ticked before', async () => {
+    const hold = { name: 'Gloom Knot', source: { kind: 'manual', name: 'Gloom Knot' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] };
+    const apply = () => call(gm, 'effect.apply', { targets: [{ characterId: charId }, { tokenId: 'horse' }], effect: hold, hidden: true });
+    const known = async () => {
+      expect(await budgets(player)).toMatchObject({ brann: 0, horse: 0 });
+      fight('brann');
+      expect(await drop(player, 'brann', { x: 2, y: 1 })).toBe('That is 5 ft, 0 ft left this turn');
+      fight('horse');
+      expect(await drop(player, 'horse', { x: 2, y: 8 })).toBe('That is 5 ft, 0 ft left this turn');
+    };
+    await both([], []);
+    expect((await apply()).ok).toBe(true);
+    expect(await budgets(player)).toMatchObject({ brann: 30, horse: 60 });
+    await both(['Restrained'], []);
+    await known();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    expect((await apply()).ok).toBe(true);
+    await known();
+  });
+
+  it('answers a Dash that cannot be taken back without the hidden speed', async () => {
+    const back = () => call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { action: 'dash', of: 1 } } });
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).ok).toBe(true);
+    expect((await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: 20 } })).ok).toBe(true);
+    await both(['Restrained'], ['Restrained']);
+    expect(await back()).toEqual({ ok: false, error: 'It cannot be taken back now' });
+    await both(['Restrained'], []);
+    expect(await back()).toEqual({ ok: false, error: 'Already moved with it' });
+    await both([], []);
+    expect((await back()).ok).toBe(true);
+  });
+
+  it('refuses a prone one to stand up without its speed of 0', async () => {
+    await both(['Prone', 'Restrained'], ['Restrained']);
+    expect(await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).toEqual({ ok: false, error: 'It cannot stand up now' });
+    expect((await call(gm, 'economy.use', { tokenId: 'brann', action: 'standUp' })).error).toMatch(/Speed 0/);
+    await both(['Prone', 'Restrained'], []);
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).error).toMatch(/Speed 0/);
   });
 });
 

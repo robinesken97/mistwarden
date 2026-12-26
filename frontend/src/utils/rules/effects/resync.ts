@@ -24,21 +24,24 @@
  *
  * SRD effects are not copied onto the sheet: the evaluation reads them from
  * the SRD table (evaluate.ts), so a corrected SRD mapping applies at once.
+ * Nor are SRD spells that join a class list (rules/spellAbility.ts joinedSpells).
  * An instance mapping's effects are copied, since the evaluation reads no
- * instance rows.
+ * instance rows. So are those of its items (kind `item`), onto the inventory
+ * rows of their names that have none of their own (`withItemEffects`).
  */
 
-import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, sheetClassLevels, type Breakdown } from '../fifthEdition';
+import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, readLevelFormula, sheetClassLevel, sheetClassLevels, type Breakdown } from '../fifthEdition';
 import { fifthEditionInitiativeBreakdown } from '../initiative';
 import { collectSheetFeatures, readFeatureEntries, FEATURE_USES_MAX, type FeatureEntry } from '../../featureEntries';
 import { formulaValue } from './formula';
-import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin } from './srdFeatures';
+import { readEffects, type Effect } from './model';
+import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, itemMappingKey, optionNameParts, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin, type MappingUses } from './srdFeatures';
 
 /** One of the instance's mappings (the FeatureMapping table): kind, owner ("*" for any) and name, lower case. */
 export interface MappingRow { kind: string; owner: string; name: string; mapping: FeatureMapping }
 
 /** A feature's name as a mapping key holds it: "Sneak Attack (2d6)", "Fighting Style: Great Weapon Fighting", "Hunter's Prey: Colossus Slayer" and "Defensive Tactics: Steel Will" read "sneak attack", "great weapon fighting", "colossus slayer", "steel will". */
-export const mappingName = (name: string): string => baseFeatureName(name.replace(/^(?:fighting style|hunter['\u2019]s prey|defensive tactics):\s*/i, ''));
+export const mappingName = (name: string): string => optionNameParts(name).base;
 
 export interface ResolvedMapping { mapping: FeatureMapping; key: string; from: 'instance' | 'srd' }
 
@@ -52,6 +55,26 @@ export function resolveMapping(origin: FeatureOrigin, name: string, rows: readon
   }
   for (const key of keys) if (SRD_FEATURES[key]) return { mapping: SRD_FEATURES[key], key, from: 'srd' };
   return undefined;
+}
+
+/** The effects the instance maps to an item of this name (kind `item`, owner "*"), or undefined for none. */
+export function mappedItemEffects(name: string, rows: readonly MappingRow[]): Effect[] | undefined {
+  const keys = [itemMappingKey(name), `item:*:${baseFeatureName(name)}`];
+  return keys.map((key) => rows.find((r) => `${r.kind}:${r.owner}:${r.name}`.toLowerCase() === key)?.mapping.effects).find((e) => e?.length);
+}
+
+/** The effects the app has for an item of this name, where the item has none of its own: the instance's mapping, else the SRD's (evaluate.ts reads them in this order too). */
+export const builtInItemEffects = (name: string, rows: readonly MappingRow[]): Effect[] => mappedItemEffects(name, rows) ?? SRD_FEATURES[itemMappingKey(name)]?.effects ?? [];
+
+/**
+ * An inventory row with the effects the instance maps to its name; the row itself where it has effects of its own or its name
+ * none. By the name on the row and nothing else: a row under another name says nothing of what it truly is.
+ */
+export function withItemEffects<T extends object>(row: T, rows: readonly MappingRow[]): T {
+  const { name, effects } = row as { name?: unknown; effects?: unknown };
+  if (typeof name !== 'string' || readEffects(effects)) return row;
+  const mapped = mappedItemEffects(name, rows);
+  return mapped ? { ...row, effects: copy(mapped) } : row;
 }
 
 // ── Where a feature came from ──
@@ -144,7 +167,23 @@ export function namedUsesCount(name: string): number | undefined {
   return m ? (Number(m[1]) || WORDS[m[1]]) : undefined;
 }
 
+/**
+ * The uses a sheet's class level alone decides, whatever the feature's name counts: a base with a class's steps on top
+ * (Channel Divinity), on a sheet with that class. Undefined for any other formula or sheet.
+ */
+export function classLevelUses(max: unknown, sheet: unknown): number | undefined {
+  const { sum } = (max ?? {}) as { sum?: unknown };
+  const steps = Array.isArray(sum) ? sum.map(readLevelFormula).find((f) => f?.steps) : undefined;
+  return steps && sheetClassLevel(sheet, steps.class) > 0 ? formulaValue(max, sheet) : undefined;
+}
+
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+/** Whether the sheet's level in the class the uses count by has made them unlimited (Rage at 20th level): nothing is counted then. */
+export function usesUnlimited(uses: Pick<MappingUses, 'max' | 'unlimitedFrom'> | undefined, sheet: unknown): boolean {
+  const owner = uses?.unlimitedFrom !== undefined ? readLevelFormula(uses.max)?.class : undefined;
+  return owner !== undefined && sheetClassLevel(sheet, owner) >= uses!.unlimitedFrom!;
+}
+
 /** Equal as JSON, keys in any order. */
 const sorted = (value: unknown): unknown => (Array.isArray(value)
   ? value.map(sorted)
@@ -169,8 +208,7 @@ export const trackerKey = (name: string, mapping: FeatureMapping): string => (ma
 function blockFor(key: FeatureBlockKey, mapping: FeatureMapping, entry: FeatureEntry, sheet: unknown, usesCount?: number): unknown {
   if (key === 'uses') {
     if (!mapping.uses) return undefined;
-    // shortcut: a count read from a class table column (Rage) is its formula here, so "Unlimited" at 20th level reads 6; read the column when the library is passed in.
-    const max = Math.min(FEATURE_USES_MAX, usesCount ?? namedUsesCount(entry.name) ?? formulaValue(mapping.uses.max, sheet));
+    const max = Math.min(FEATURE_USES_MAX, classLevelUses(mapping.uses.max, sheet) ?? usesCount ?? namedUsesCount(entry.name) ?? formulaValue(mapping.uses.max, sheet));
     return max >= 1 ? { max, used: Math.min(entry.uses?.used ?? 0, max), recharge: mapping.uses.recharge } : undefined;
   }
   if (key === 'pool') return mapping.pool ? { ...copy(mapping.pool), used: entry.pool?.used ?? 0 } : undefined;
@@ -193,7 +231,13 @@ export function applyMapping(
   const changed: Array<{ key: FeatureBlockKey; before: unknown; after: unknown }> = [];
   for (const key of FEATURE_BLOCK_KEYS) {
     if ((modes[key] ?? (entry[key] === undefined ? 'computed' : 'manual')) === 'manual') continue;
-    if (key === 'effects' && resolved.from === 'srd') continue;
+    if ((key === 'effects' || key === 'listSpells') && resolved.from === 'srd') continue;
+    if (key === 'uses' && usesUnlimited(resolved.mapping.uses, sheet)) {
+      if (entry.uses) changed.push({ key, before: entry.uses, after: undefined });
+      delete out.uses;
+      modes.uses = 'computed';
+      continue;
+    }
     const after = blockFor(key, resolved.mapping, entry, sheet, opts.usesCount);
     // A block the mapping lacks may come from elsewhere in the library (a feat row's uses): left as it is.
     if (after === undefined) continue;
@@ -224,9 +268,24 @@ export function mappedEntry(entry: FeatureEntry, origin: FeatureOrigin, rows: re
   return applyMapping(own, resolved, sheet).entry;
 }
 
+/**
+ * A feature already on the sheet after a level gained: a count of uses the instance's mapping gives (`max` the proficiency bonus)
+ * follows the sheet as it is now, spent ones kept. One set by hand stays; the SRD table's are the level-up's own (featureUses.ts).
+ */
+export function recountedUses<T>(entry: T, rows: readonly MappingRow[], sheet: unknown): T {
+  const read = entry && typeof entry === 'object' ? readFeatureEntries([entry])[0] : undefined;
+  if (!read?.uses || !read.origin || read.blocksMode?.uses !== 'computed') return entry;
+  const resolved = resolveMapping(read.origin, read.name, rows);
+  if (resolved?.from !== 'instance' || !resolved.mapping.uses) return entry;
+  if (usesUnlimited(resolved.mapping.uses, sheet)) return (({ uses: _counted, ...rest }) => rest)(entry as T & { uses?: unknown }) as T;
+  const uses = blockFor('uses', resolved.mapping, read, sheet);
+  return uses === undefined || same(uses, read.uses) ? entry : { ...entry, uses };
+}
+
 // ── The re-sync ──
 
-export interface ResyncChange { index: number; feature: string; key: FeatureBlockKey | 'origin'; before: unknown; after: unknown }
+/** `item`: of the inventory row at `index`, not of a feature. */
+export interface ResyncChange { item?: true; index: number; feature: string; key: FeatureBlockKey | 'origin'; before: unknown; after: unknown }
 /**
  * A feature left alone, without an origin: none found, several (`candidates`),
  * or its name listed more than once on the sheet (which entry is which cannot
@@ -272,7 +331,8 @@ export function otherConflicts(sheet: unknown): OtherConflict[] {
  * effect term meets a typed "Other". Pure; a second run on its result changes
  * nothing. Where something changes, the features are written as the editor
  * writes them (`featuresAndTraits`, the templates' `features` folded in); an
- * entry nothing changes in is kept as stored.
+ * entry nothing changes in is kept as stored. An inventory row without effects
+ * of its own gets its instance mapping's; one that has some keeps them.
  */
 export function resyncFeatures(data: unknown, rows: readonly MappingRow[], library: OriginLibrary): ResyncResult {
   const sheet = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
@@ -327,5 +387,14 @@ export function resyncFeatures(data: unknown, rows: readonly MappingRow[], libra
     const { features: _templates, ...rest } = sheet;
     out = { ...rest, featuresAndTraits: next };
   }
+  const inventory = Array.isArray(sheet.inventory) ? (sheet.inventory as unknown[]) : [];
+  const items = inventory.map((row) => (row && typeof row === 'object' ? withItemEffects(row, rows) : row));
+  const filled = items.flatMap((row, index): ResyncChange[] => {
+    if (row === inventory[index]) return [];
+    const { name, effects } = row as { name: string; effects: unknown };
+    return [{ item: true, index, feature: name, key: 'effects', before: undefined, after: effects }];
+  });
+  if (filled.length) out = { ...(out as object), inventory: items };
+  changes.push(...filled);
   return { sheet: out, changes, unmapped, otherConflicts: otherConflicts(out) };
 }

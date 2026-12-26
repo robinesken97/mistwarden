@@ -7,9 +7,11 @@
  * for everyone. The IFrame API is a fake here.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { NowPlaying } from '@/types';
 
 vi.stubGlobal('Audio', class {
@@ -67,7 +69,12 @@ const video: NowPlaying = {
   duration: null, volume: 0.5, loop: false, crossfadeSeconds: 4, setBy: 'gm', mood: null, queue: [], fromQueue: false, resume: null, playersMayQueue: false,
 };
 
+// Where the table is in the video is read off the clock: it stands still, however long the player takes to come.
+afterEach(() => { vi.useRealTimers(); });
+
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(video.startedAt! + 12_000);
   vi.clearAllMocks();
   players.length = 0;
   youtubeOn = true;
@@ -81,8 +88,19 @@ describe('the YouTube player card', () => {
     act(() => useAtmosphereStore.getState().setNowPlaying(video, Date.now()));
     const card = screen.getByRole('complementary', { name: 'YouTube player' });
     expect(card).toHaveTextContent('Night rain');
-    expect(card).toHaveTextContent('YouTube · from the DM');
+    expect(card).toHaveTextContent('From the DM');
     unmount();
+  });
+
+  it('keeps its height free of cards on an upright phone, and gives it back', () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(218);
+    const { unmount } = render(<LayoutProvider compact layout="phone"><AtmospherePlayer /></LayoutProvider>);
+    expect(useTableChrome.getState().videoRoom).toBe(0);
+    act(() => useAtmosphereStore.getState().setNowPlaying(video, Date.now()));
+    expect(useTableChrome.getState().videoRoom).toBe(226);
+    unmount();
+    expect(useTableChrome.getState().videoRoom).toBe(0);
+    tall.mockRestore();
   });
 
   it('holds YouTube\'s own player from youtube-nocookie.com, 200 by 200, never hidden', async () => {
@@ -143,7 +161,7 @@ describe('the Music section\'s YouTube tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(lookupYouTube).toHaveBeenCalledWith('c1', 'https://youtu.be/Ab3_-xYz012');
     expect(await screen.findByText('Night rain')).toBeInTheDocument();
-    expect(screen.getByText(/it may show ads/)).toBeInTheDocument();
+    expect(screen.getByText(/may show ads/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Play for everyone/ }));
     expect(socket.emitAtmosphereControl).toHaveBeenCalledWith({ action: 'youtube', videoId: 'Ab3_-xYz012', title: 'Night rain' });
   });

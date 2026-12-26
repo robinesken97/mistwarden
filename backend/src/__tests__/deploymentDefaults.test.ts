@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * What the shipped deployment files offer and promise, checked against what
- * CozyVTT actually supports.
+ * Mistwarden actually supports.
  *
  * One address. The page, the API and the live connection are served from the
  * same address. The example env files used to offer VITE_API_URL and
@@ -19,7 +20,7 @@
  * in development mode whatever NODE_ENV the copied .env.example sets.
  *
  * The images. nginx:alpine named whatever nginx was newest on the day of the
- * pull, so two installs of one CozyVTT version could run different nginx
+ * pull, so two installs of one Mistwarden version could run different nginx
  * releases under the same configuration. Both nginx images are pinned to one
  * stable line, the same in each. `npm ci --only=production` is a deprecated
  * spelling of `--omit=dev`.

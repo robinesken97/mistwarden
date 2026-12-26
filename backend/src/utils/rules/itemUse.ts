@@ -4,7 +4,7 @@
  * attack fires, the charges an item spends to cast a spell, and a Spell
  * Scroll read. Pure functions over inventory rows; the server spends with
  * them (services/itemUse.ts: item.ammo.spend, item.ammo.recover,
- * item.charges.cast, item.scroll.read).
+ * item.charges.cast, item.scroll.read, item.use).
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -29,12 +29,29 @@
  *   ability check with the spellcasting ability, DC 10 + the spell's level,
  *   and a failure takes the spell off the scroll; cast or failed, the scroll
  *   is gone. The spell's level gives its save DC and attack bonus.
+ * - Adventuring Gear (rules/gearRules.ts): a healer's kit's use stabilizes a
+ *   creature at 0 hit points without a check, ten uses a kit; antitoxin gives
+ *   advantage on saving throws against poison for 1 hour; basic poison coats
+ *   one slashing or piercing weapon or up to three pieces of ammunition for
+ *   1 minute.
+ * - Manuals and Tomes (six): 48 hours of study over at most 6 days raise a
+ *   score and its maximum by 2, and the book loses its magic for a century.
+ *   The study and the century are the table's; the book is used up.
+ * - Attunement: a creature can't attune to more than one copy of an item.
  *
  * shortcut: which ammunition a weapon fires is read off the names (a bow arrows, a crossbow bolts, a sling bullets, a blowgun needles); the SRD names the pairs only in its item names. A weapon of another name takes any ammunition row, the first that has some.
  * shortcut: half the expended ammunition is rounded down; the SRD sections read state no rounding for it.
  */
 
+import { srdWeaponByName } from './effects/attacks';
 import { srdChargedItem } from './effects/chargedItems';
+import { sheetTotalLevel } from './effects/formula';
+import type { Effect } from './effects/model';
+import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
+import { ANTITOXIN, gearKey, GEAR_VIALS, HEALERS_KIT_USES, isBasicPoison } from './gearRules';
+import { abilityModifier, sheetAbilityScore, type FifthEditionAbilityName } from './fifthEdition';
+import { withStoredTotals } from './storedTotals';
+import { deathSaveStatus, makesDeathSave, sheetIsDead, stabilize, type DeathSaves } from './hitPoints';
 
 /** What these rules read of an inventory row (validators/game-systems/fifthEdition.schema.ts inventoryItemSchema). */
 export interface UseRow {
@@ -99,8 +116,28 @@ export function ammoKindOf(row: Pick<UseRow, 'name' | 'subtype'>): AmmoKind | nu
   return null;
 }
 
-/** A magic row (a bonus or a rarity), fired only when picked. */
-const isMagic = (row: UseRow) => !!row.bonus || !!row.libraryBonus || (!!row.rarity && row.rarity !== 'common');
+/** A magic row (a bonus or a rarity, or a name typed by hand that says so: "+1 Arrows", "Arrow of Slaying"), fired only when picked. */
+export const isMagic = (row: UseRow) => !!row.bonus || !!row.libraryBonus || (!!row.rarity && row.rarity !== 'common') || /(^|\s|\()\+\d|\bof slaying\b/i.test(row.name ?? '');
+
+/**
+ * The weapon the sheet's attack `attack` is made with, where it fires ammunition; null for any other attack. Its row of the
+ * inventory is the attack row's (`derivedFrom`), else the one of its name ("Hand Crossbow (Off-hand)"); an attack with
+ * none is read by itself. `properties`: the attack's, as a request names them.
+ */
+export function ammoWeapon(sheet: unknown, attack: string, properties: readonly string[] = []): UseRow | null {
+  const data = (sheet ?? {}) as { inventory?: unknown; attacks?: unknown };
+  const inventory = (Array.isArray(data.inventory) ? data.inventory : []) as Array<UseRow | null>;
+  const stored = ((Array.isArray(data.attacks) ? data.attacks : []) as Array<{ name?: unknown; properties?: unknown; derivedFrom?: { inventoryIndex?: unknown } } | null>)
+    .find((a) => typeof a?.name === 'string' && lower(a.name) === lower(attack));
+  const from = stored?.derivedFrom?.inventoryIndex;
+  const row = (typeof from === 'number' ? inventory[from] : undefined)
+    ?? inventory.find((r) => typeof r?.name === 'string' && (lower(r.name) === lower(attack) || lower(attack).startsWith(`${lower(r.name)} (`)));
+  const name = row?.name ?? attack;
+  const listed = [properties, stored?.properties, row?.properties, srdWeaponByName(name.replace(/ \([^)]*\)$/, ''))?.properties]
+    .flatMap((list) => (Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : []));
+  const weapon = { name, properties: listed };
+  return usesAmmunition(weapon) ? weapon : null;
+}
 
 /** What firing a weapon once takes, and from where. */
 export interface AmmoSpend {
@@ -114,13 +151,13 @@ export interface AmmoSpend {
 }
 
 /**
- * One attack with the weapon at `weaponIndex` fires one piece of ammunition (SRD 5.1, Ammunition). The row is `chosen`
+ * One attack with `at` (a weapon's place in the inventory, or ammoWeapon's answer) fires one piece of ammunition (SRD 5.1, Ammunition). The row is `chosen`
  * where the caller names one, else the first plain row of the kind the weapon fires that has some, then the first magic
  * one. None left is no refusal: nothing is spent and the answer warns, as the table decides (the sheet's limits are soft).
  * A row at none stays in the list, so half its pieces can come back (recoverAmmunition).
  */
-export function spendAmmunition(inventory: readonly UseRow[], weaponIndex: number, chosen?: number | null): UseOutcome<AmmoSpend> {
-  const weapon = inventory[weaponIndex];
+export function spendAmmunition(inventory: readonly UseRow[], at: number | UseRow, chosen?: number | null): UseOutcome<AmmoSpend> {
+  const weapon = typeof at === 'number' ? inventory[at] : at;
   if (!weapon) return { ok: false, error: 'No item at that place in the inventory' };
   if (!usesAmmunition(weapon)) return { ok: false, error: `${weapon.name} does not fire ammunition` };
   const kind = weaponAmmoKind(weapon);
@@ -276,9 +313,10 @@ export function itemSpellCast(row: Pick<UseRow, 'name' | 'itemSpells'>, spellNam
   return { ok: true, spell: found.name, level, charges: n, from: list.from, ...numbers };
 }
 
-/** A row's charges as stored, else (none stored) the SRD's full charges for its name (effects/chargedItems.ts); undefined for an item without. */
+/** A row's charges as stored, else (none stored) the SRD's full charges for its name (effects/chargedItems.ts; a healer's kit's ten uses); undefined for an item without. */
 export function chargesOf(row: Pick<UseRow, 'name' | 'charges'>): UseRow['charges'] | undefined {
   if (row.charges && Number.isInteger(row.charges.max) && Number.isInteger(row.charges.used)) return row.charges;
+  if (usedGearOf(row) === 'healersKit') return { max: HEALERS_KIT_USES, used: 0, recharge: 'none' };
   const srd = srdChargedItem(row.name);
   return srd ? { ...srd.charges, used: 0 } : undefined;
 }
@@ -311,6 +349,9 @@ export const SPELL_SCROLL_NUMBERS: ReadonlyArray<{ saveDc: number; attackBonus: 
   { saveDc: 19, attackBonus: 11 },
 ];
 
+/** The straight apostrophe the Spell Library writes: a name typed on a tablet has the curly one. */
+const straight = (name: string) => name.replace(/\u2019/g, "'");
+
 /** A level as an item's text writes it: "Cantrip", "3rd level", "Level 3", "3"; null for none. */
 export function levelWord(text: string | undefined): number | null {
   const t = lower(text ?? '');
@@ -324,14 +365,18 @@ export function levelWord(text: string | undefined): number | null {
  * Fireball", with the level its subtype or the name's brackets give ("Level 3", "3rd Level"). Null for a row that is no
  * Spell Scroll; a null spell for a blank one ("Spell Scroll (1st Level)"), a null level where none is written.
  */
-export function scrollSpellOf(row: Pick<UseRow, 'name' | 'subtype' | 'scroll'>): { spell: string | null; level: number | null } | null {
+export function scrollSpellOf(row: Pick<UseRow, 'name' | 'subtype' | 'scroll' | 'charges'>): { spell: string | null; level: number | null } | null {
   if (row.scroll) return { spell: row.scroll.spell, level: row.scroll.level ?? null };
+  // "Scroll of Fireball" is one too where the rest names a spell; a Scroll of Protection is another magic item.
+  const of = /^\s*scroll of\s+(.+?)\s*(?:\(\s*(.+?)\s*\))?\s*$/i.exec(row.name);
+  // An item with charges is used again and again (a homebrew "Scroll of Sending"): none either.
+  if (of && !chargesOf(row) && SRD_SPELL_NAMES.has(lower(straight(of[1])))) return { spell: straight(of[1]), level: levelWord(row.subtype) ?? levelWord(of[2]) };
   const m = /^\s*spell scroll\b\s*(?:\(\s*(.+?)\s*\)|[:\u2013\u2014-]\s*(.+?))?\s*$/i.exec(row.name);
   if (!m) return null;
   const inner = m[1] ?? m[2] ?? '';
   const innerLevel = levelWord(inner);
   const spellName = innerLevel !== null && /^(cantrip|[1-9](st|nd|rd|th)?[- ]level|level\s*[1-9])$/i.test(inner) ? null : inner || null;
-  return { spell: spellName, level: levelWord(row.subtype) ?? innerLevel };
+  return { spell: spellName && straight(spellName), level: levelWord(row.subtype) ?? innerLevel };
 }
 
 /** What reading a Spell Scroll comes to. */
@@ -370,9 +415,293 @@ export function useUpOne(inventory: readonly UseRow[], index: number): UseRow[] 
   return left > 0 ? inventory.map((r, i) => (i === index ? { ...r, quantity: left } : r)) : inventory.filter((_, i) => i !== index);
 }
 
+/**
+ * A sheet's attacks once the inventory row at `index` is gone. A stored attack names its row by its place
+ * (`derivedFrom.inventoryIndex`): one of a later row moves down with it, and the gone row's own loses its link and keeps its
+ * numbers, as a row typed by hand. Any other attack is the same object. For every step that takes a row out of an inventory.
+ */
+export function attacksWithoutRow<T>(attacks: readonly T[], index: number): T[] {
+  return attacks.map((attack) => {
+    const from = (attack as { derivedFrom?: { inventoryIndex?: unknown } } | null)?.derivedFrom;
+    if (typeof from?.inventoryIndex !== 'number' || from.inventoryIndex < index) return attack;
+    if (from.inventoryIndex > index) return { ...attack, derivedFrom: { ...from, inventoryIndex: from.inventoryIndex - 1 } };
+    const { derivedFrom: _gone, ...typed } = attack as T & { derivedFrom?: unknown };
+    return typed as T;
+  });
+}
+
 /** Whether `spellClasses` (a library spell's lists, "Wizard") names one of the reader's classes; null where the spell names none, so it cannot be told. */
 export function onClassList(spellClasses: readonly string[], readerClasses: readonly string[]): boolean | null {
   if (!spellClasses.length) return null;
   const mine = new Set(readerClasses.map(lower).filter(Boolean));
   return spellClasses.some((c) => mine.has(lower(c)));
+}
+
+// ---------------------------------------------------------------------------
+// Adventuring gear used: the healer's kit, antitoxin and basic poison; what a flask leaves
+// ---------------------------------------------------------------------------
+
+/** The gear `item.use` knows. */
+export type UsedGear = 'healersKit' | 'antitoxin' | 'basicPoison';
+const USED_GEAR: ReadonlyMap<string, UsedGear> = new Map([["healer's kit", 'healersKit'], ['antitoxin', 'antitoxin']]);
+
+/** Which of them a row is, by its name ("Healer's Kit", "Antitoxin (vial)"); null for any other. */
+export const usedGearOf = (row: Pick<UseRow, 'name'>): UsedGear | null => USED_GEAR.get(gearKey(row.name)) ?? (isBasicPoison(row.name) ? 'basicPoison' : null);
+
+/** The ability each of the SRD's Manuals and Tomes raises. */
+const ABILITY_BOOKS: ReadonlyMap<string, FifthEditionAbilityName> = new Map([
+  ['manual of bodily health', 'constitution'], ['manual of gainful exercise', 'strength'], ['manual of quickness of action', 'dexterity'],
+  ['tome of clear thought', 'intelligence'], ['tome of leadership and influence', 'charisma'], ['tome of understanding', 'wisdom'],
+]);
+export const BOOK_RAISE = 2;
+/** The highest score a sheet holds (validators/game-systems/fifthEdition.schema.ts abilityScoreSchema). */
+export const SCORE_MAX = 30;
+const TOTAL_FIELDS = ['stats', 'savingThrows', 'skills', 'passivePerception', 'initiative', 'spellcasting'] as const;
+/** The ability a Manual or Tome raises, by the row's name; null for any other item. */
+export const abilityBookOf = (row: Pick<UseRow, 'name'>): FifthEditionAbilityName | null => ABILITY_BOOKS.get(gearKey(row.name)) ?? null;
+
+/**
+ * What a Manual or Tome read makes of a sheet: the stored score 2 higher, past its usual maximum of 20, and the totals stored
+ * beside it (storedTotals.ts). `sheet` in the answer holds the fields that change. Constitution takes the hit
+ * points of every level along, as a level-up does: the maximum by the stored score, on which what an item in use adds stands
+ * (evaluate.ts hpMaxTerms), the current ones by the score as it counts, and none for the dead. Refused at the sheet's limit.
+ */
+export function readAbilityBook(sheet: object, ability: FifthEditionAbilityName): UseOutcome<{ score: number; sheet: object }> {
+  const { stats, hp } = sheet as { stats?: Record<string, { score?: unknown } | undefined>; hp?: { current?: unknown; maximum?: unknown } };
+  const before = stats?.[ability]?.score;
+  if (typeof before !== 'number') return { ok: false, error: `The sheet has no ${ability} score` };
+  if (before >= SCORE_MAX) return { ok: false, error: `The ${ability} score is ${before} already, the most a sheet holds` };
+  const score = Math.min(SCORE_MAX, before + BOOK_RAISE);
+  const raised = { ...stats, [ability]: { ...stats![ability], score, modifier: abilityModifier(score) } };
+  const totals = withStoredTotals(sheet, { ...sheet, stats: raised }) as Record<string, unknown>;
+  const changed = Object.fromEntries(TOTAL_FIELDS.filter((field) => totals[field] !== undefined).map((field) => [field, totals[field]]));
+  if (ability !== 'constitution' || typeof hp?.current !== 'number' || typeof hp.maximum !== 'number') return { ok: true, score, sheet: changed };
+  const level = sheetTotalLevel(sheet);
+  const counts = (of: object, stored: number) => abilityModifier(sheetAbilityScore(of, ability, stored));
+  const gained = (counts({ ...sheet, stats: raised }, score) - counts(sheet, before)) * level;
+  const maximum = hp.maximum + (abilityModifier(score) - abilityModifier(before)) * level;
+  return { ok: true, score, sheet: { ...changed, hp: { ...hp, maximum, current: hp.current + (sheetIsDead(sheet) ? 0 : gained) } } };
+}
+
+/** What is left to use in the row: a kit's uses, those of its unopened kits too, else its pieces. */
+export const gearLeft = (row: UseRow): number => {
+  const [pieces, charges] = [quantityOf(row), usedGearOf(row) === 'healersKit' ? chargesOf(row) : undefined];
+  return charges && pieces > 0 ? Math.max(0, charges.max - charges.used) + (pieces - 1) * charges.max : pieces;
+};
+
+/** The row with its next kit opened where the open one is empty and another is there. */
+const withKitOpen = (row: UseRow): UseRow => {
+  const charges = chargesOf(row);
+  return charges && charges.used >= charges.max && quantityOf(row) > 1 ? { ...row, quantity: quantityOf(row) - 1, charges: { ...charges, used: 0 } } : row;
+};
+
+/** useUpOne by a name the browser's lint does not take for a React hook. */
+const takeOne = useUpOne;
+
+/**
+ * The inventory with one use of the gear at `index` taken: a use of a healer's kit (written as charges on a row that kept
+ * none; the next kit of the row is opened as soon as one is empty, and the last stays, empty), or one piece (useUpOne). Refused where none is left.
+ */
+export function spendGear(inventory: readonly UseRow[], index: number): UseOutcome<{ inventory: UseRow[]; left: number }> {
+  const row = inventory[index];
+  if (!row) return { ok: false, error: 'No item at that place in the inventory' };
+  if (quantityOf(row) === 0) return { ok: false, error: `No ${row.name} left` };
+  if (usedGearOf(row) !== 'healersKit') return { ok: true, inventory: takeOne(inventory, index), left: quantityOf(row) - 1 };
+  const spent = spendItemCharges(withKitOpen(row), 1);
+  if (!spent.ok) return spent;
+  const next = withKitOpen(spent.row);
+  return { ok: true, inventory: inventory.map((r, i) => (i === index ? next : r)), left: gearLeft(next) };
+}
+
+/** What a healer's kit does for a sheet: the counters of a creature made stable, or why it does nothing. */
+export type KitHelp = { helps: true; deathSaves: DeathSaves } | { helps: false; why: 'noDeathSaves' | 'dead' | 'stable' | 'hasHitPoints' };
+
+/** SRD 5.1, Healer's Kit: a creature that has 0 hit points is stabilized, no Wisdom (Medicine) check needed. */
+export function healersKitOn(stored: unknown): KitHelp {
+  const sheet = stored as { hp?: { current?: unknown; maximum?: unknown; form?: unknown }; deathSaves?: DeathSaves; exhaustionLevel?: unknown } | null;
+  if (typeof sheet?.hp?.maximum !== 'number') return { helps: false, why: 'noDeathSaves' };
+  const change = makesDeathSave(sheet.hp, sheet.deathSaves, sheet.exhaustionLevel) ? stabilize(sheet.deathSaves) : null;
+  if (change) return { helps: true, deathSaves: change.proposed };
+  // At 0 hit points and not helped: dead or stable already. Above them the counters say nothing.
+  if (!makesDeathSave(sheet.hp, undefined)) return { helps: false, why: 'hasHitPoints' };
+  return { helps: false, why: deathSaveStatus(sheet.deathSaves, sheet.exhaustionLevel).dead ? 'dead' : 'stable' };
+}
+
+/** What antitoxin puts on who drinks it: an hour of 6-second rounds. */
+export const ANTITOXIN_EFFECT = {
+  name: 'Antitoxin',
+  source: { kind: 'item', name: 'Antitoxin' },
+  modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPoison'] }],
+  duration: { rounds: ANTITOXIN.hours * 600 },
+  tone: 'beneficial',
+} satisfies Effect;
+
+const VIALS = GEAR_VIALS;
+/** What alchemist's fire leaves on who it hits: fire at the start of each of its turns, until it is put out. */
+export const BURNING_EFFECT = {
+  name: "Alchemist's Fire",
+  source: { kind: 'item', name: "Alchemist's Fire" },
+  modifiers: [],
+  duration: { until: 'manual' },
+  hooks: [
+    { at: 'turnStart', of: 'target', action: { damage: { count: 1, sides: 4 }, type: VIALS.alchemistsFire.damage.type } },
+    { at: 'turnStart', of: 'target', action: { prompt: `Alchemist's Fire: you may use your action for a DC ${VIALS.alchemistsFire.extinguish.dc} Dexterity check. On a success the flames are out` } },
+  ],
+  tone: 'harmful',
+} satisfies Effect;
+
+/** What oil leaves on who it hits, until it dries. The server adds its damage to a hit or a save of a combat event alone (services/thrownFlasks.ts). */
+export const OILED_EFFECT = {
+  name: 'Covered in Oil',
+  source: { kind: 'item', name: 'Oil' },
+  modifiers: [],
+  duration: { rounds: VIALS.oil.covered.minutes * 10 },
+  hooks: [{ at: 'turnStart', of: 'target', action: { prompt: `Covered in Oil: the next fire damage deals ${VIALS.oil.covered.amount} more. For fire from an area, a burning or by hand, the DM adds it and ends this` } }],
+  tone: 'harmful',
+} satisfies Effect;
+
+/**
+ * What basic poison puts on who coats `row` with it: a hit with that weapon, or with one that fires that ammunition, asks a
+ * save or deals the poison's damage. Why not, for an item it does not go on: only a slashing or piercing weapon, or ammunition of
+ * any kind. A weapon that shoots is none: its ammunition is coated, three pieces of it.
+ */
+export function basicPoisonEffect(row: UseRow, damageType: string | undefined): UseOutcome<{ effect: Effect }> {
+  const ammo = ammoKindOf(row);
+  if (!ammo && (weaponAmmoKind(row) || usesAmmunition(row))) return { ok: false, error: `Basic poison goes on the ammunition, not on ${row.name}` };
+  if (!ammo && damageType !== 'slashing' && damageType !== 'piercing') return { ok: false, error: `Basic poison coats a slashing or piercing weapon or ammunition, not ${row.name}` };
+  const { save, damage, minutes, ammunition } = VIALS.basicPoison;
+  const pieces = Math.min(ammunition, quantityOf(row));
+  const [count, sides] = damage.dice.split('d').map(Number);
+  return {
+    ok: true,
+    effect: {
+      name: (ammo ? `Basic Poison: ${pieces} of ${row.name} (end it once ${pieces === 1 ? 'it is' : 'they are'} shot)` : `Basic Poison: ${row.name}`).slice(0, 200),
+      source: { kind: 'item', name: 'Basic Poison' },
+      modifiers: [],
+      duration: { rounds: minutes * 10 },
+      trigger: { on: 'hit', weapon: row.name, save: { ability: save.ability, dc: save.dc }, action: { damage: { count, sides: sides as 4 }, type: damage.type } },
+      tone: 'beneficial',
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Attunement
+// ---------------------------------------------------------------------------
+
+/** What tells one item from another: its name, however it is spaced, quoted or capitalised, and its library item where it is linked. */
+const plainName = (name: string): string => straight(name).trim().replace(/\s+/g, ' ');
+export const itemKey = (name: string, libraryItemId: unknown): string => `${typeof libraryItemId === 'string' ? libraryItemId : ''}:${lower(plainName(name))}`;
+
+/** A curse on an inventory row that shows it. `lifted`: Remove Curse freed its owner, and it binds again with the next attunement (or once worn, where that binds). */
+export interface RowCurse { text: string; bindsAttunement: boolean; bindsWearing: boolean; lifted?: true }
+/** The fields of a row that attunement and curses read. */
+interface HeldRow { name?: unknown; quantity?: unknown; attuned?: unknown; equipped?: unknown; libraryItemId?: unknown; curse?: RowCurse }
+
+/** The rows with a name, each with its place, its name and what tells its item from another. */
+const heldRows = (inventory: unknown): Array<{ index: number; row: HeldRow; name: string; item: string }> => (Array.isArray(inventory) ? inventory : [])
+  .flatMap((row: HeldRow | null, index) => (typeof row?.name === 'string' ? [{ index, row, name: plainName(row.name), item: itemKey(row.name, row.libraryItemId) }] : []));
+
+/**
+ * The attuned rows, each with what tells one item from another: its name, and its library item where it is linked (one
+ * library entry can hold several items by name, "Ioun Stone (Agility)" and "Ioun Stone (Strength)").
+ */
+const attunedRows = (inventory: unknown): Array<{ name: string; item: string }> => heldRows(inventory)
+  .flatMap(({ row, name, item }) => (row.attuned === true ? [{ name, item }] : []));
+
+/**
+ * SRD 5.1, Attunement: "a creature can't attune to more than one copy of an item". The name of an item `after` attunes one
+ * copy more of than `before` did, a second or later one; null for none. Two copies `before` held already are left alone.
+ *
+ * shortcut: a row linked to the library and one typed by hand are never copies, nor is a renamed one; the table says so.
+ */
+export function secondCopyAttuned(before: unknown, after: unknown): string | null {
+  const [had, has] = [attunedRows(before), attunedRows(after)];
+  const count = (rows: typeof had, item: string) => rows.filter((r) => r.item === item).length;
+  return has.find(({ item }) => count(has, item) > Math.max(1, count(had, item)))?.name ?? null;
+}
+
+/** Why a second copy is refused. */
+export const secondCopyReason = (name: string): string => `Already attuned to ${name}: a creature can't attune to more than one copy of an item. The DM may allow it. Outside a campaign, tick Attuned in the sheet's editor.`;
+
+/** Whether `after` attunes more items than `max` and more than `before` did (SRD 5.1: "no more than three magic items at a time"). More than that stored before stay. */
+export function overAttuned(before: unknown, after: unknown, max: number): boolean {
+  const count = attunedRows(after).length;
+  return count > max && count > attunedRows(before).length;
+}
+
+/** Why one more attunement is refused. */
+export const attunementFullReason = (max: number): string => `Attuned to ${max} ${max === 1 ? 'item' : 'items'} already: end an attunement first. The DM may allow it. Outside a campaign, tick Attuned in the sheet's editor.`;
+
+// ---------------------------------------------------------------------------
+// Curses
+// ---------------------------------------------------------------------------
+
+/** Whether the row's curse holds its owner now: attuned where it binds the attunement, worn where it binds the wearing, and not lifted. */
+export const curseBinds = (row: HeldRow): boolean => !!row.curse && !row.curse.lifted
+  && ((row.curse.bindsAttunement && row.attuned === true) || (row.curse.bindsWearing && row.equipped === true));
+
+/**
+ * Each row of `before` that shows a curse, with the row of `after` it became: one of the same item (itemKey), or null. Of
+ * several the one that names the curse, else the one most like it: rows have no id. Those that bind choose first.
+ */
+function cursedRows(before: unknown, after: unknown): Array<{ was: HeldRow; name: string; item: string; now: { index: number; row: HeldRow } | null }> {
+  const [had, has] = [heldRows(before), heldRows(after)];
+  const place = (rows: typeof had, one: (typeof had)[number]) => rows.filter((r) => r.item === one.item).indexOf(one);
+  const taken = new Set<number>();
+  return had.filter(({ row }) => row.curse).sort((a, b) => Number(curseBinds(b.row)) - Number(curseBinds(a.row))).map((was) => {
+    const like = (r: (typeof has)[number]) => (r.row.curse ? 8 : 0) + ((r.row.attuned === true) === (was.row.attuned === true) ? 4 : 0)
+      + ((r.row.equipped === true) === (was.row.equipped === true) ? 2 : 0) + (place(has, r) === place(had, was) ? 1 : 0);
+    const now = has.filter((r) => r.item === was.item && !taken.has(r.index)).sort((a, b) => like(b) - like(a))[0] ?? null;
+    if (now) taken.add(now.index);
+    return { was: was.row, name: was.name, item: was.item, now };
+  });
+}
+
+/**
+ * The name of an item whose curse `after` breaks free of, null for none: one that binds is no longer attuned, taken off, at
+ * quantity 0, renamed or gone. Only a curse the row shows is judged; refusing for another would tell of it.
+ */
+export function curseBroken(before: unknown, after: unknown): string | null {
+  return cursedRows(before, after).find(({ was, now }) => curseBinds(was) && (!now
+    || (was.curse!.bindsAttunement && was.attuned === true && now.row.attuned !== true)
+    || (was.curse!.bindsWearing && was.equipped === true && now.row.equipped !== true)
+    || (was.quantity !== 0 && now.row.quantity === 0)))?.name ?? null;
+}
+
+/** Why a cursed item stays. */
+export const curseBrokenReason = (name: string): string => `${name} is cursed: it cannot be given up until the curse is lifted. The DM may do it.`;
+
+/**
+ * The rows of `after` with the curses `before` shows. A player's rows keep the stored ones, whatever they name: a row of the
+ * same item keeps its curse, one split off a cursed stack has it too, and any other names none. One attuned again (or worn,
+ * where that binds) after the curse was lifted is bound anew. The DM's rows (`dm`) keep what they name, and one that names
+ * none the stored one.
+ */
+export function withStoredCurses<T>(before: unknown, after: readonly T[], dm: boolean): T[] {
+  const curses = new Map<number, RowCurse>();
+  const pairs = cursedRows(before, after);
+  for (const { was, now } of pairs) {
+    if (!now) continue;
+    const { lifted, ...curse } = was.curse!;
+    const bound = (curse.bindsAttunement && was.attuned !== true && now.row.attuned === true) || (curse.bindsWearing && was.equipped !== true && now.row.equipped === true);
+    curses.set(now.index, lifted && !(bound && !dm) ? { ...curse, lifted } : curse);
+  }
+  if (!dm) {
+    const had = heldRows(before);
+    for (const { index, row, item } of heldRows(after)) {
+      const same = had.filter((r) => r.item === item);
+      if (curses.has(index) || same.length === 0 || !same.every((r) => r.row.curse)) continue;
+      const { lifted, ...curse } = same[0].row.curse!;
+      const bound = (curse.bindsAttunement && row.attuned === true) || (curse.bindsWearing && row.equipped === true);
+      curses.set(index, lifted && !bound ? { ...curse, lifted } : curse);
+    }
+  }
+  return after.map((row, index) => {
+    const named = (row as HeldRow | null)?.curse;
+    const curse = dm && named ? named : curses.get(index);
+    if (!named && !curse) return row;
+    const { curse: _sent, ...rest } = row as HeldRow;
+    return { ...rest, ...(curse && { curse }) } as T;
+  });
 }

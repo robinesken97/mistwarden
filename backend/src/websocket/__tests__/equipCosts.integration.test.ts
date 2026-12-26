@@ -66,6 +66,7 @@ beforeAll(async () => {
     { userId: spectatorId, campaignId, role: 'SPECTATOR', characterIds: [] },
   ] });
   mapId = (await prisma.map.create({ data: {
+    fogEnabled: false,
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson([]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -294,10 +295,12 @@ describe('what is sent', () => {
   it('keeps the count of free changes to the GM and the token\'s own player', async () => {
     await start();
     const forPlayer = waitForEvent<CombatState>(player, 'initiative.state');
-    const forSpectator = waitForEvent<CombatState>(spectator, 'initiative.state');
     await equip('weapon');
     const seen = (state: CombatState) => state.combatants.find((c) => c.tokenId === 'brann')?.economy;
     expect(seen(await forPlayer)).toMatchObject({ weaponChanges: 1 });
+    // Nothing changed in the spectator's copy: it comes only when asked for.
+    const forSpectator = waitForEvent<CombatState>(spectator, 'initiative.state');
+    spectator.emit('initiative.request_state');
     const other = seen(await forSpectator);
     expect(other).toEqual({ action: false, bonus: false, reaction: false, movementFt: 0 });
   });

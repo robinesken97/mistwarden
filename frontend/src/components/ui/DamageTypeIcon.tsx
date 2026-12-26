@@ -24,7 +24,8 @@ export const DAMAGE_GLYPHS: Record<DamageType, StateIconGlyph> = {
   poison: { x: 0, y: 0, parts: [{ d: 'M8.8 2h6.4v2H14v4.5L21.2 19.8A1.5 1.5 0 0 1 20 22H4a1.5 1.5 0 0 1-1.2-2.2L10 8.5V4H8.8ZM12 11.3a3.9 3.9 0 0 0-2.1 7.2V20h4.2v-1.5A3.9 3.9 0 0 0 12 11.3ZM9.55 15.3a0.95 0.95 0 1 0 1.9 0a0.95 0.95 0 1 0 -1.9 0ZM12.55 15.3a0.95 0.95 0 1 0 1.9 0a0.95 0.95 0 1 0 -1.9 0Z', solid: true }] },
   psychic: { x: 0, y: -0.2, parts: [{ d: 'M11.2 3.6C9.6 2 7 2.8 6.5 4.8 4.4 5 3.3 7 4 8.9 1.9 10.1 1.7 12.8 3.2 14.4 2.8 16.8 4.5 18.9 6.6 18.8 7.6 21 10 21.5 11.2 20Z', solid: true }, { d: 'M12.8 3.6C14.4 2 17 2.8 17.5 4.8 19.6 5 20.7 7 20 8.9 22.1 10.1 22.3 12.8 20.8 14.4 21.2 16.8 19.5 18.9 17.4 18.8 16.4 21 14 21.5 12.8 20Z', solid: true }] },
   radiant: { x: 0, y: 0, parts: [{ d: 'M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z', solid: true }, { d: 'M18.6 10.2L23 12L18.6 13.8ZM17.9 15.4L19.8 19.8L15.4 17.9ZM13.8 18.6L12 23L10.2 18.6ZM8.6 17.9L4.2 19.8L6.1 15.4ZM5.4 13.8L1 12L5.4 10.2ZM6.1 8.6L4.2 4.2L8.6 6.1ZM10.2 5.4L12 1L13.8 5.4ZM15.4 6.1L19.8 4.2L17.9 8.6Z', solid: true }] },
-  slashing: { x: -0.25, y: 0.25, parts: [{ d: 'M21.8 2.2 20.8 7 11.2 16.6 7.4 12.8 17 3.2ZM4.4 11.6 12.4 19.6 10.8 21.2 2.8 13.2ZM5.8 16.8 7.2 18.2 4.9 20.5 3.5 19.1Z', solid: true }, { d: 'M1.7 20.8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0Z', solid: true }] },
+  // Drawn a little larger than its neighbours' motifs: as large to the eye as the sun and an effect's symbol beside it (13.5 px at 16 against 14.5).
+  slashing: { x: -0.25, y: 0.25, parts: [{ d: 'M22.5 1.5 21.4 6.6 11.2 16.9 7.1 12.8 17.4 2.6ZM3.9 11.6 12.4 20.1 10.7 21.8 2.2 13.3ZM5.4 17.1 6.9 18.6 4.4 21.1 2.9 19.6Z', solid: true }, { d: 'M1 21.4a1.6 1.6 0 1 0 3.2 0a1.6 1.6 0 1 0 -3.2 0Z', solid: true }] },
   thunder: { x: -0.15, y: 0, parts: [{ d: 'M5.5 9a4.5 4.5 0 0 1 0 6' }, { d: 'M10 6a8.5 8.5 0 0 1 0 12' }, { d: 'M14.5 3a12.8 12.8 0 0 1 0 18' }] },
 };
 
@@ -58,5 +59,7 @@ export interface DamageTypeIconProps {
 }
 
 export default function DamageTypeIcon({ type, size = 16, named = false, className }: DamageTypeIconProps) {
+  // A sheet's damage type is free text in the data: a value that is not one of the 13 has no symbol.
+  if (!DAMAGE_GLYPHS[type]) return null;
   return <GlyphIcon glyph={DAMAGE_GLYPHS[type]} size={size} label={named ? damageTypeName(type) : undefined} className={cn(DAMAGE_COLOUR[type], className)} />;
 }

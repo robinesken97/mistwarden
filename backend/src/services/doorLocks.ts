@@ -15,6 +15,10 @@
  *   locked again (closedByPlayer). It lasts until dispelled: the GM takes it
  *   off in the Walls panel.
  * - Put on by the GM (the Walls panel), it locks a shut door at once (arcaneLockApplied).
+ * - Stuck or barred (`stuck`, on a `door-locked` door): nobody but the GM opens it, not even whom an Arcane Lock lets
+ *   through; Knock frees it. A door stored as anything but locked is stuck no longer (freed).
+ * - Secret (`secret`, `findDc` the DC to find it, services/trapDetection.ts): a wall to anyone but the GM while it is
+ *   shut, in what they are sent and in every answer; a walk across it passes as across a wall.
  * - Knock (`door.knock`, knock; the GM's, until a cast flow exists): "a target that is held shut by a mundane
  *   lock ... becomes unlocked"; one "held shut with arcane lock, that spell
  *   is suppressed for 10 minutes, during which time the target can be opened
@@ -32,6 +36,7 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { wallChangeReachesPlayers, wallChangeSentTo } from '../utils/spirit-layer';
 import { bestEffort, emitToMapReadersAs } from '../websocket/utils';
 import { resendSightAfterChange } from '../websocket/shared';
+import { zonesAfterWalls } from './areaZones';
 import { BLOCKS_BODY, segmentCrosses } from './forcedMove';
 
 /** Rounds Knock suppresses an Arcane Lock: 10 minutes. */
@@ -46,27 +51,28 @@ export const DOOR_NOT_LOCKED = 'That door is not locked';
 export const NOT_A_DOOR = 'Knock opens a door';
 export const KNOCK_GM_ONLY = 'Only the DM can cast Knock on a door; ask them to';
 
-type Door = Pick<WallSegment, 'type' | 'lockDc' | 'arcaneLock' | 'lockPasses' | 'lockSuppressedRounds'>;
+type Door = Pick<WallSegment, 'type' | 'lockDc' | 'arcaneLock' | 'lockPasses' | 'lockSuppressedRounds' | 'breakDc' | 'stuck'>;
 
 export const isDoor = (wall: Pick<WallSegment, 'type'>): boolean => wall.type === 'door-closed' || wall.type === 'door-open' || wall.type === 'door-locked';
 
 /** Whether an Arcane Lock holds the door now: on it, and not suppressed by Knock. */
 export const arcaneLockHolds = (door: Door): boolean => door.arcaneLock === true && !door.lockSuppressedRounds;
 
-/** The DC to pick or force the door: its lock's, 10 more under an Arcane Lock that holds; null where the GM set none. */
-export function lockDcOf(door: Door): number | null {
-  if (door.lockDc === undefined) return null;
-  return door.lockDc + (arcaneLockHolds(door) ? ARCANE_LOCK_DC_BONUS : 0);
+/** The DC to pick the door's lock, or to force the door (its `breakDc`, else its lock's), 10 more under an Arcane Lock that holds; null where the GM set none. */
+export function lockDcOf(door: Door, how: 'pick' | 'force' = 'pick'): number | null {
+  const dc = how === 'force' ? door.breakDc ?? door.lockDc : door.lockDc;
+  if (dc === undefined) return null;
+  return dc + (arcaneLockHolds(door) ? ARCANE_LOCK_DC_BONUS : 0);
 }
 
 /**
  * Whether a player whose creatures are `creatures` (character ids and token
  * ids) may open this locked door: only one an Arcane Lock alone holds, as
- * its caster or a creature they named.
+ * its caster or a creature they named. Not a stuck one: the spell lets them through its lock, not through a bar.
  * shortcut: a door with a mundane lock under an Arcane Lock counts as held by the spell alone (its caster's key); the GM unlocks it by hand otherwise.
  */
 export function playerMayOpen(door: Door, creatures: ReadonlySet<string>): boolean {
-  if (door.type !== 'door-locked' || !arcaneLockHolds(door)) return false;
+  if (door.type !== 'door-locked' || door.stuck || !arcaneLockHolds(door)) return false;
   return (door.lockPasses ?? []).some((id) => creatures.has(id));
 }
 
@@ -75,8 +81,15 @@ export function closedByPlayer<D extends Door>(door: D): D {
   return door.type === 'door-closed' && arcaneLockHolds(door) ? { ...door, type: 'door-locked' } : door;
 }
 
+/** A door as it is stored: one that is not locked is stuck no longer. */
+export function freed<D extends Door>(door: D): D {
+  if (!door.stuck || door.type === 'door-locked') return door;
+  const { stuck: _stuck, ...rest } = door;
+  return rest as D;
+}
+
 /**
- * Knock on a door, as it is after: a mundane lock unlocked (the door stays
+ * Knock on a door, as it is after: a mundane lock unlocked and a stuck or barred door freed (the door stays
  * shut), an Arcane Lock suppressed for 10 minutes and the door unlocked
  * meanwhile. A refusal for a wall that is no door, or a door nothing holds
  * shut.
@@ -84,19 +97,19 @@ export function closedByPlayer<D extends Door>(door: D): D {
 export function knock<D extends Door>(door: D): { door: D; suppressed: boolean } | { refused: string } {
   if (!isDoor(door)) return { refused: NOT_A_DOOR };
   if (arcaneLockHolds(door)) {
-    return { door: { ...door, type: door.type === 'door-locked' ? 'door-closed' : door.type, lockSuppressedRounds: KNOCK_ROUNDS }, suppressed: true };
+    return { door: freed({ ...door, type: door.type === 'door-locked' ? 'door-closed' : door.type, lockSuppressedRounds: KNOCK_ROUNDS }), suppressed: true };
   }
-  if (door.type === 'door-locked') return { door: { ...door, type: 'door-closed' }, suppressed: false };
+  if (door.type === 'door-locked') return { door: freed({ ...door, type: 'door-closed' }), suppressed: false };
   return { refused: DOOR_NOT_LOCKED };
 }
 
 /**
  * A wall as stored after the GM's write, `before` as it was (none: a new wall): Arcane Lock just put on a shut door
  * locks it ("a closed door ... is locked"). A door left open locks when a player next shuts it (closedByPlayer).
- * Only as the spell goes on: the GM may still unlock a door it holds, by hand.
+ * Only as the spell goes on: the GM may still unlock a door it holds, by hand. A door that ends up not locked is freed.
  */
 export function arcaneLockApplied<D extends Door>(before: Door | undefined, after: D): D {
-  if (!after.arcaneLock || before?.arcaneLock || after.lockSuppressedRounds || after.type !== 'door-closed') return after;
+  if (!after.arcaneLock || before?.arcaneLock || after.lockSuppressedRounds || after.type !== 'door-closed') return freed(after);
   return { ...after, type: 'door-locked' };
 }
 
@@ -117,9 +130,9 @@ export function afterRounds<D extends Door>(door: D, rounds: number): D {
 
 type Pt = { x: number; y: number };
 
-/** The first locked door a walk from one point to another crosses, if any. */
+/** The first locked door a walk from one point to another crosses, if any. A secret one stops nobody here, as a wall does not: a refusal would tell of it. */
 export function lockedDoorCrossed(walls: readonly WallSegment[], from: Pt, to: Pt): WallSegment | null {
-  return walls.find((w) => w.type === 'door-locked' && segmentCrosses(from, to, w)) ?? null;
+  return walls.find((w) => w.type === 'door-locked' && !w.secret && segmentCrosses(from, to, w)) ?? null;
 }
 
 /** Whether a walk along these points meets nothing that stops a body: the way round a door a drag was carried. */
@@ -155,6 +168,7 @@ export async function announceDoors(io: Server, campaignId: string, mapId: strin
   for (const { before, after } of changes) {
     await emitToMapReadersAs(io, campaignId, mapId, 'wall:updated', (role) => wallChangeSentTo(role, mapId, before, after));
   }
+  void zonesAfterWalls(io, campaignId, mapId);
   if (changes.some(({ before, after }) => wallChangeReachesPlayers(before, after))) resendSightAfterChange(io, campaignId, mapId);
 }
 

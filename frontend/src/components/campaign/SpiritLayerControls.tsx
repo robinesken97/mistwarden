@@ -11,11 +11,13 @@ import { useTokenListIgnoringMovement } from '@/stores/gameStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import campaignService from '@/services/campaign.service';
 import type { Token } from '@/types';
-import { Binary, Caption, ColourGrid, GroupHeading, Seg, Sep } from './map/cardParts';
+import { Binary, CardSelect, ColourGrid, GroupHeading, Seg } from './map/cardParts';
 import { parseSpiritStyle } from '@/utils/styleAllowlists';
 import { apiErrorMessage } from '@/utils/errors';
-import { Select } from '@/components/ui/Input';
-import { BlockHeader, Hint } from '@/components/ui/Block';
+import { BlockHeader, BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import { Row } from '@/components/ui/Row';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import CombatantPicture, { tokenPictureEntry } from './CombatantPicture';
 
 // ============================================
 // Spirit Layer Style Options
@@ -123,7 +125,6 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
   const [selectedStyle, setSelectedStyle] = useState<SpiritStyleId>(initialStyleId);
   const [customColor, setCustomColor] = useState(initialColor);
   const [customEffect, setCustomEffect] = useState<CustomEffectId>(initialEffect);
-  const [isSavingStyle, setIsSavingStyle] = useState(false);
   const [isTogglingLayer, setIsTogglingLayer] = useState(false);
   const [tokenTogglingIds, setTokenTogglingIds] = useState<Set<string>>(new Set());
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -184,7 +185,6 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
   // refused, saying why.
   const saveStyle = async (encoded: string, failure: string) => {
     if (!campaign) return;
-    setIsSavingStyle(true);
     setErrorMsg(null);
     try {
       await campaignService.updateCampaign(campaign.id, { spiritLayerStyle: encoded });
@@ -196,8 +196,6 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       setCustomColor(stored.customColor);
       setCustomEffect(stored.customEffect);
       setErrorMsg(apiErrorMessage(err) || failure);
-    } finally {
-      setIsSavingStyle(false);
     }
   };
 
@@ -250,7 +248,6 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
   // ============================================
 
   const style = SPIRIT_STYLES.find((st) => st.id === selectedStyle) ?? SPIRIT_STYLES[0];
-  const swatchOf = (id: SpiritStyleId) => (id === 'custom' ? customColor : SPIRIT_STYLES.find((st) => st.id === id)?.previewColor);
 
   return (
     <>
@@ -258,20 +255,22 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
 
       <GroupHeading>Only on your screen</GroupHeading>
       <Binary label="Planes" off="Active" on="Both" choices value={gmViewBothPlanes} onChange={setGmViewBothPlanes} />
-      <Binary label="Spirit tokens" hint="Spirit tokens on your screen" off="Hidden" on="Shown" value={spiritTokensShown} onChange={onSpiritTokensShownChange} />
+      <BlockRows>
+        <BlockRow label="Spirit tokens" hint={spiritTokensShown ? 'Shown on your screen.' : 'Hidden on your screen.'}>
+          <OnOff label="Spirit tokens" checked={spiritTokensShown} onChange={onSpiritTokensShownChange} />
+        </BlockRow>
+      </BlockRows>
 
-      <Sep />
       <GroupHeading>For everyone in this campaign</GroupHeading>
-      {/* The server opens or closes the veil; the control waits for its answer. */}
-      <Binary label="Spirit realm" hint="Open, players may cross into it." off="Closed" on="Open" value={enabled} disabled={isTogglingLayer} onChange={(open) => { if (open !== enabled) handleToggleLayer(); }} />
-      <Caption value={isSavingStyle ? 'Saving…' : undefined}>Atmosphere</Caption>
-      <div className="relative shrink-0">
-        <i aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full border border-ink/30" style={{ background: swatchOf(selectedStyle) }} />
-        <Select aria-label="Atmosphere" value={selectedStyle} onChange={(e) => handleStyleSelect(e.target.value as SpiritStyleId)} className="w-full pl-9! text-sm pointer-coarse:text-base">
+      <BlockRows>
+        <BlockRow label="Spirit realm" hint="Open, players may cross into it.">
+          {/* The server opens or closes the veil; the switch waits for its answer. */}
+          <OnOff label="Spirit realm" checked={enabled} disabled={isTogglingLayer} onChange={handleToggleLayer} />
+        </BlockRow>
+        <CardSelect label="Atmosphere" title={`${style.description}.`} value={selectedStyle} onChange={(v) => handleStyleSelect(v as SpiritStyleId)}>
           {SPIRIT_STYLES.map((st) => <option key={st.id} value={st.id}>{st.label}</option>)}
-        </Select>
-      </div>
-      <Hint>{style.description}</Hint>
+        </CardSelect>
+      </BlockRows>
       {selectedStyle === 'custom' && (<>
         <ColourGrid label="Hue" swatches={[]} value={customColor} onChange={handleCustomColorChange} />
         <Seg
@@ -283,30 +282,24 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
         />
       </>)}
 
-      <Sep />
-      <GroupHeading>For everyone on this scene</GroupHeading>
+      <BlockHeader as="div" tone="sub" count={spiritTokens.length || undefined}>Spirits in the realm</BlockHeader>
       {!viewedMap ? (
         <Hint>No scene is loaded.</Hint>
       ) : spiritTokens.length === 0 ? (
         <Hint>No tokens are in the spirit realm on this scene.</Hint>
-      ) : (<>
-        <BlockHeader as="div" tone="sub" count={spiritTokens.length}>Spirits in the realm</BlockHeader>
-        {/* Its own scroll, at most 3 rows tall, so the card stays shorter than the map. */}
-        <div role="group" aria-label="Spirits in the realm" tabIndex={0} className="flex max-h-[12.25rem] pointer-coarse:max-h-[14.5rem] shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 p-2 focus-visible:outline-2 focus-visible:outline-brand">
+      ) : (
+        <BlockRows>
           {spiritTokens.map((token) => (
-            <Binary
+            <Row
               key={token.id}
-              label={token.name}
-              hint={token.visible ? 'Players in the realm see it.' : 'Only you see it.'}
-              off="Hidden"
-              on="Shown"
-              value={token.visible}
-              disabled={tokenTogglingIds.has(token.id)}
-              onChange={(shown) => { if (shown !== token.visible) void handleTokenVisibilityToggle(token); }}
+              lead={<CombatantPicture entry={tokenPictureEntry(token)} token={token} down={false} slot decorative />}
+              title={token.name}
+              line={token.visible ? 'Players in the realm see it.' : 'Only you see it.'}
+              trailing={<OnOff label={token.name} checked={token.visible} disabled={tokenTogglingIds.has(token.id)} onChange={() => void handleTokenVisibilityToggle(token)} />}
             />
           ))}
-        </div>
-      </>)}
+        </BlockRows>
+      )}
       <Hint>Send a token here from its menu: Send to Spirit Realm.</Hint>
     </>
   );

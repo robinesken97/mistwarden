@@ -7,10 +7,19 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import {
-  ammoKindOf, chargesOf, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
+  ammoKindOf, chargesOf, isMagic, itemSpellCast, itemSpellsOf, levelWord, onClassList, quantityOf, readScroll, recoverAmmunition, scrollSpellOf,
+  abilityBookOf, ANTITOXIN_EFFECT, attacksWithoutRow, readAbilityBook, curseBroken, gearLeft, healersKitOn, overAttuned, secondCopyAttuned, withStoredCurses, spendGear, usedGearOf,
   scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
 } from '../itemUse';
 import { SRD_CHARGED_ITEMS } from '../effects/chargedItems';
+import { SRD_SPELL_NAMES } from '../effects/srdSpellNames';
+
+describe('the SRD spell names', () => {
+  it('are those of the library fixture, every one', () => {
+    const facts = JSON.parse(readFileSync(path.resolve(__dirname, '../../../../../frontend/src/utils/__tests__/fixtures/srdSpellFacts.json'), 'utf8')) as { rows: [string][] };
+    expect([...SRD_SPELL_NAMES].sort()).toEqual(facts.rows.map(([name]) => name.toLowerCase().replace(/\u2019/g, "'")).sort());
+  });
+});
 
 describe('the item-use rules file', () => {
   it('is the same file in the browser and on the server', () => {
@@ -64,6 +73,13 @@ describe('ammunition', () => {
     const inventory: UseRow[] = [longbow, { name: '+1 Arrows', quantity: 5, libraryBonus: 1 }, { name: 'Arrows', quantity: 3 }];
     expect(spendAmmunition(inventory, 0)).toMatchObject({ ok: true, index: 2 });
     expect(spendAmmunition(inventory, 0, 1)).toMatchObject({ ok: true, index: 1, left: 4 });
+  });
+
+  it('takes a row typed by hand at its name: "+1 Arrows" is magic without a bonus or a rarity', () => {
+    for (const name of ['+1 Arrows', 'Arrows +2', 'Arrows (+1)', 'Arrow of Slaying']) expect([name, isMagic({ name, quantity: 5 })]).toEqual([name, true]);
+    for (const name of ['Arrows', 'Arrows (20)', 'Crossbow bolts']) expect([name, isMagic({ name, quantity: 5 })]).toEqual([name, false]);
+    const inventory: UseRow[] = [longbow, { name: '+1 Arrows', quantity: 5 }, { name: 'Arrows', quantity: 3 }];
+    expect(spendAmmunition(inventory, 0)).toMatchObject({ ok: true, index: 2 });
   });
 
   it('refuses ammunition the weapon does not fire, and a weapon without the property', () => {
@@ -179,6 +195,16 @@ describe('the Spell Scroll', () => {
     expect(scrollSpellOf({ name: 'Spell Scroll (3rd Level)' })).toEqual({ spell: null, level: 3 });
     expect(scrollSpellOf({ name: 'Spell Scroll', scroll: { spell: 'Light', level: 0 } })).toEqual({ spell: 'Light', level: 0 });
     expect(scrollSpellOf({ name: 'Scroll case' })).toBeNull();
+    expect(scrollSpellOf({ name: 'Scroll of Fireball' })).toEqual({ spell: 'Fireball', level: null });
+    // The straight apostrophe the Spell Library writes, whichever the row's name has.
+    expect(scrollSpellOf({ name: 'scroll of Hunter\u2019s Mark', subtype: 'Level 1' })).toEqual({ spell: "Hunter's Mark", level: 1 });
+    expect(scrollSpellOf({ name: 'Spell Scroll (Hunter\u2019s Mark)' })).toEqual({ spell: "Hunter's Mark", level: null });
+    // An item with charges is used again and again: no Spell Scroll, whatever its name says.
+    expect(scrollSpellOf({ name: 'Scroll of Sending', charges: { max: 3, used: 0, recharge: 'dawn' } })).toBeNull();
+    expect(scrollSpellOf({ name: 'Scroll of Protection from Energy (3rd level)' })).toEqual({ spell: 'Protection from Energy', level: 3 });
+    for (const name of ['Scroll of Protection', 'Scroll of Protection (Fiends)', 'Scroll of Summoning', 'Scroll of the Ancients']) {
+      expect(scrollSpellOf({ name })).toBeNull();
+    }
     expect(levelWord('Cantrip')).toBe(0);
     expect(levelWord('9th-level')).toBe(9);
   });
@@ -217,5 +243,169 @@ describe('the Spell Scroll', () => {
     const inventory: UseRow[] = [{ name: 'Spell Scroll (Light)', quantity: 2 }, { name: 'Rope' }];
     expect(useUpOne(inventory, 0)).toEqual([{ name: 'Spell Scroll (Light)', quantity: 1 }, { name: 'Rope' }]);
     expect(useUpOne([{ name: 'Spell Scroll (Light)' }, { name: 'Rope' }], 0)).toEqual([{ name: 'Rope' }]);
+  });
+});
+
+describe('the attacks once a row is gone', () => {
+  const of = (inventoryIndex: number, name = 'Club') => ({ name, damageRoll: '1d4+2', mode: 'manual', derivedFrom: { inventoryIndex, libraryItemId: `lib-${inventoryIndex}` } });
+  const typed = { name: 'Bite', damageRoll: '1d6' };
+  const feature = { name: 'Claws', derivedFrom: { feature: 'Claws' } };
+
+  it('go with their rows: later ones one down, the gone row\'s own typed from now on', () => {
+    const offHand = { ...of(2), derivedFrom: { inventoryIndex: 2, feature: 'Off-hand' } };
+    expect(attacksWithoutRow([of(0), of(1, 'Dagger'), offHand, of(3)], 1)).toEqual([
+      of(0), { name: 'Dagger', damageRoll: '1d4+2', mode: 'manual' }, { ...offHand, derivedFrom: { inventoryIndex: 1, feature: 'Off-hand' } },
+      { ...of(3), derivedFrom: { inventoryIndex: 2, libraryItemId: 'lib-3' } },
+    ]);
+  });
+
+  it('tell two rows of one name apart by their place', () => {
+    expect(attacksWithoutRow([of(0), of(1)], 0)).toEqual([{ name: 'Club', damageRoll: '1d4+2', mode: 'manual' }, { ...of(1), derivedFrom: { inventoryIndex: 0, libraryItemId: 'lib-1' } }]);
+  });
+
+  it('leave one without a link, or that is no attack, as it is', () => {
+    const attacks = [typed, feature, null, 'x', { name: 'Odd', derivedFrom: null }];
+    expect(attacksWithoutRow(attacks, 0)).toEqual(attacks);
+    expect(attacksWithoutRow([typed], 0)[0]).toBe(typed);
+  });
+});
+
+describe('the healer\'s kit and antitoxin', () => {
+  it('are known by their names', () => {
+    expect(['Healer\u2019s kit', "Healer's Kit (10 uses)", 'Antitoxin (vial)', 'Potion of Healing', 'constructor'].map((name) => usedGearOf({ name }))).toEqual(['healersKit', 'healersKit', 'antitoxin', null, null]);
+  });
+
+  it('gives a kit stored without charges ten uses at its first use, and keeps the ones stored', () => {
+    const kit: UseRow = { name: "Healer's Kit", quantity: 1 };
+    expect(gearLeft(kit)).toBe(10);
+    expect(spendGear([kit], 0)).toEqual({ ok: true, inventory: [{ ...kit, charges: { max: 10, used: 1, recharge: 'none' } }], left: 9 });
+    expect(spendGear([{ ...kit, charges: { max: 10, used: 9, recharge: 'none' } }], 0)).toMatchObject({ ok: true, left: 0, inventory: [{ charges: { used: 10 } }] });
+  });
+
+  it('opens the next kit of the row, and refuses an empty last one', () => {
+    const empty: UseRow = { name: "Healer's Kit", quantity: 2, charges: { max: 10, used: 10, recharge: 'none' } };
+    expect(spendGear([empty], 0)).toEqual({ ok: true, inventory: [{ ...empty, quantity: 1, charges: { max: 10, used: 1, recharge: 'none' } }], left: 9 });
+    // The tenth use of the open one of three: the next is open at once, and both full ones count.
+    const three: UseRow = { ...empty, quantity: 3, charges: { max: 10, used: 9, recharge: 'none' } };
+    expect(gearLeft(three)).toBe(21);
+    expect(spendGear([three], 0)).toEqual({ ok: true, inventory: [{ ...empty, quantity: 2, charges: { max: 10, used: 0, recharge: 'none' } }], left: 20 });
+    expect(gearLeft({ ...empty, quantity: 3 })).toBe(20);
+    expect(spendGear([{ ...empty, quantity: 1 }], 0)).toEqual({ ok: false, error: "Healer's Kit has 0 charges left" });
+    expect(spendGear([{ ...empty, quantity: 0 }], 0)).toEqual({ ok: false, error: "No Healer's Kit left" });
+  });
+
+  it('drinks one vial, the row gone at none', () => {
+    expect(spendGear([{ name: 'Antitoxin', quantity: 2 }], 0)).toEqual({ ok: true, inventory: [{ name: 'Antitoxin', quantity: 1 }], left: 1 });
+    expect(spendGear([{ name: 'Antitoxin' }], 0)).toEqual({ ok: true, inventory: [], left: 0 });
+  });
+
+  it('makes a dying creature stable, and nobody else', () => {
+    const hp = { current: 0, maximum: 20 };
+    expect(healersKitOn({ hp, deathSaves: { successes: 1, failures: 2 } })).toEqual({ helps: true, deathSaves: { successes: 3, failures: 0 } });
+    expect(healersKitOn({ hp })).toMatchObject({ helps: true });
+    expect(healersKitOn({ hp, deathSaves: { successes: 0, failures: 3 } })).toEqual({ helps: false, why: 'dead' });
+    expect(healersKitOn({ hp, exhaustionLevel: 6 })).toEqual({ helps: false, why: 'dead' });
+    expect(healersKitOn({ hp, deathSaves: { successes: 3, failures: 0 } })).toEqual({ helps: false, why: 'stable' });
+    expect(healersKitOn({ hp: { current: 1, maximum: 20 }, deathSaves: { successes: 0, failures: 3 } })).toEqual({ helps: false, why: 'hasHitPoints' });
+    // In a form its hit points are the ones in play.
+    expect(healersKitOn({ hp: { ...hp, form: { current: 5, maximum: 11 } } })).toEqual({ helps: false, why: 'hasHitPoints' });
+    expect(healersKitOn({})).toEqual({ helps: false, why: 'noDeathSaves' });
+    expect(healersKitOn(null)).toEqual({ helps: false, why: 'noDeathSaves' });
+  });
+
+  it('gives antitoxin\'s advantage against poison for an hour', () => {
+    expect(ANTITOXIN_EFFECT).toMatchObject({ duration: { rounds: 600 }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPoison'] }] });
+  });
+});
+
+describe('attunement to a second copy', () => {
+  const ring = (attuned: boolean, name = 'Ring of Protection') => ({ name, attuned });
+  it('names the item a change attunes a second copy of', () => {
+    expect(secondCopyAttuned([ring(true), ring(false)], [ring(true), ring(true, ' ring of  protection')])).toBe('Ring of Protection');
+    expect(secondCopyAttuned([], [ring(true), ring(true)])).toBe('Ring of Protection');
+    expect(secondCopyAttuned([ring(true), ring(true)], [ring(true), ring(true), ring(true)])).toBe('Ring of Protection');
+  });
+  it('leaves alone two held already, one swapped for the other, and different items', () => {
+    expect(secondCopyAttuned([ring(true), ring(true)], [ring(true), ring(true)])).toBeNull();
+    expect(secondCopyAttuned([ring(true), ring(false)], [ring(false), ring(true)])).toBeNull();
+    expect(secondCopyAttuned([ring(true)], [ring(true), ring(true, 'Cloak of Protection'), ring(false)])).toBeNull();
+    expect(secondCopyAttuned(undefined, null)).toBeNull();
+  });
+  it('tells copies by their name, and by the library item too where the rows are linked', () => {
+    const linked = (libraryItemId: string, name = 'Ring of Protection') => ({ name, attuned: true, libraryItemId });
+    expect(secondCopyAttuned([], [linked('a'), linked('b')])).toBeNull();
+    expect(secondCopyAttuned([], [linked('a'), ring(true)])).toBeNull();
+    expect(secondCopyAttuned([linked('a')], [linked('a'), linked('a', ' ring of  PROTECTION')])).toBe('Ring of Protection');
+    // One library entry, two items by their names.
+    expect(secondCopyAttuned([], [linked('a', 'Ioun Stone (Agility)'), linked('a', 'Ioun Stone (Strength)')])).toBeNull();
+  });
+});
+
+describe('attunement past the limit', () => {
+  const rows = (attuned: number) => Array.from({ length: 5 }, (_, i) => ({ name: `Ring ${i}`, attuned: i < attuned }));
+  it('is more than the limit and more than before', () => {
+    expect([overAttuned(rows(3), rows(4), 3), overAttuned(rows(3), rows(4), 4), overAttuned(rows(4), rows(4), 3), overAttuned(rows(4), rows(5), 3), overAttuned(rows(5), rows(4), 3)])
+      .toEqual([true, false, false, true, false]);
+  });
+});
+
+describe('curses a row shows', () => {
+  const curse = { text: 'Kept close', bindsAttunement: true, bindsWearing: false };
+  const axe = (more: object = {}) => ({ name: 'Axe', attuned: true, curse, ...more });
+  const { curse: _gone, ...plain } = axe();
+
+  it('bind while attuned: the row cannot be unattuned, emptied, renamed or dropped', () => {
+    for (const after of [[axe({ attuned: false })], [axe({ quantity: 0 })], [axe({ name: 'Bessie' })], []]) expect(curseBroken([axe()], after)).toBe('Axe');
+    for (const after of [[axe()], [plain], [axe({ name: ' axe' })]]) expect(curseBroken([axe()], after)).toBeNull();
+    expect(curseBroken([axe({ attuned: false })], [])).toBeNull();
+    expect(curseBroken([axe({ curse: { ...curse, lifted: true } })], [])).toBeNull();
+  });
+
+  it('of two rows of one item hold the cursed one, wherever it moves', () => {
+    const loose = { ...plain, attuned: false };
+    expect(curseBroken([loose, axe()], [axe()])).toBeNull();
+    expect(curseBroken([loose, axe()], [loose])).toBe('Axe');
+    expect(withStoredCurses([loose, axe()], [plain, loose], false)).toEqual([axe(), loose]);
+  });
+
+  it('go with what is split off a cursed stack, and with nothing else', () => {
+    expect(withStoredCurses([axe({ quantity: 2 })], [plain, plain, { name: 'Rope', curse }], false)).toEqual([axe(), axe(), { name: 'Rope' }]);
+    expect(withStoredCurses([], [{ name: 'Rope', curse }], true)).toEqual([{ name: 'Rope', curse }]);
+  });
+
+  it('lifted bind again with the player\'s next attunement', () => {
+    const lifted = axe({ attuned: false, curse: { ...curse, lifted: true } });
+    expect(withStoredCurses([lifted], [{ ...lifted, attuned: true }], false)).toEqual([axe()]);
+    expect(withStoredCurses([lifted], [lifted], false)).toEqual([lifted]);
+    // A copy of the row is no way round it.
+    expect(withStoredCurses([lifted], [lifted, { ...lifted, attuned: true }], false)).toEqual([lifted, axe()]);
+    expect(withStoredCurses([lifted], [lifted, lifted], false)).toEqual([lifted, lifted]);
+    const kept = axe({ attuned: false, curse: { ...curse, bindsAttunement: false, bindsWearing: true, lifted: true } });
+    const worn = { ...kept, equipped: true };
+    expect(withStoredCurses([kept], [kept, worn], false)).toEqual([kept, { ...worn, curse: { ...curse, bindsAttunement: false, bindsWearing: true } }]);
+  });
+});
+
+describe('Manuals and Tomes', () => {
+  const stats = (score: number) => Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((a) => [a, { score, modifier: 0 }]));
+  const reader = (score: number, more: object = {}) => ({ level: 5, stats: stats(score), hp: { current: 20, maximum: 30 }, ...more });
+
+  it.each([
+    ['Manual of Bodily Health', 'constitution'], ['Manual of Gainful Exercise', 'strength'], ['manual of quickness of action (worn)', 'dexterity'],
+    ['Tome of Clear Thought', 'intelligence'], ['Tome of Leadership and Influence', 'charisma'], ['Tome of Understanding', 'wisdom'],
+  ] as const)('%s is of %s', (name, ability) => { expect(abilityBookOf({ name })).toBe(ability); });
+
+  it('raise the stored score by 2 past 20, up to the sheet\'s 30, and nothing at 30', () => {
+    expect(abilityBookOf({ name: 'Spellbook' })).toBeNull();
+    expect(readAbilityBook(reader(20), 'strength')).toEqual({ ok: true, score: 22, sheet: { stats: { ...stats(20), strength: { score: 22, modifier: 6 } } } });
+    expect(readAbilityBook(reader(29), 'strength')).toMatchObject({ ok: true, score: 30 });
+    expect(readAbilityBook(reader(30), 'strength')).toMatchObject({ ok: false });
+    expect(readAbilityBook({}, 'strength')).toMatchObject({ ok: false });
+  });
+
+  it('Constitution brings the hit points of every level; none for the dead, and no current ones under an item that sets the score', () => {
+    expect(readAbilityBook(reader(14), 'constitution')).toMatchObject({ sheet: { hp: { current: 25, maximum: 35 } } });
+    expect(readAbilityBook(reader(14, { hp: { current: 0, maximum: 30 }, deathSaves: { successes: 0, failures: 3 } }), 'constitution')).toMatchObject({ sheet: { hp: { current: 0, maximum: 35 } } });
+    expect(readAbilityBook(reader(14, { inventory: [{ name: 'Amulet of Health', equipped: true }] }), 'constitution')).toMatchObject({ sheet: { hp: { current: 20, maximum: 35 } } });
   });
 });

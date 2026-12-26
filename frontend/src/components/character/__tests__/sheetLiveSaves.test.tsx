@@ -35,12 +35,12 @@ function server(initial: FifthEditionCharacterData) {
   return { data: () => stored.data as FifthEditionCharacterData, bump: (data: FifthEditionCharacterData) => { stored = { ...stored, data }; version += 1; } };
 }
 
-function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaign?: Record<string, unknown>; hitDiceBySave?: boolean; rollTotal?: (expression: string, purpose: string) => Promise<number | null> } = {}) {
+function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaign?: Record<string, unknown>; hitDiceBySave?: boolean; rollTotal?: (expression: string, purpose: string) => Promise<number | null>; socket?: unknown } = {}) {
   const logLine = vi.fn().mockResolvedValue(true);
   const srv = server(opts.data ?? sheet());
   const setCharacter = vi.fn();
   const hook = renderHook(() => useSheetActions({
-    character: character(srv.data()), setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine, hitDiceBySave: opts.hitDiceBySave, rollTotal: opts.rollTotal,
+    character: character(srv.data()), setCharacter, canEdit: true, isGm: opts.isGm ?? false, logLine, hitDiceBySave: opts.hitDiceBySave, rollTotal: opts.rollTotal, socket: opts.socket as never,
     campaign: { id: 'camp', ...opts.campaign } as never,
   }));
   return { hook, srv, logLine };
@@ -48,6 +48,80 @@ function setup(opts: { data?: FifthEditionCharacterData; isGm?: boolean; campaig
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
 beforeEach(() => { mocks.getCharacter.mockReset(); mocks.updateCharacter.mockReset(); });
+
+/** The server alone knows the true maximum (an effect the DM hides may raise it), so at a table it is sent the change, never a value worked out here. */
+describe('hit points at a table', () => {
+  const table = (answer: unknown = { ok: true, regained: 7 }, at: string | null = 'camp') => {
+    const calls: Record<string, ReturnType<typeof vi.fn>> = { isAtTable: vi.fn((campaign?: string) => at !== null && (campaign === undefined || campaign === at)), changeCharacterHp: vi.fn().mockResolvedValue(answer) };
+    return { calls, socket: new Proxy(calls, { get: (t, k: string) => (t[k] ??= vi.fn()) }) };
+  };
+  const hurt = () => sheet({
+    hp: { maximum: 20, current: 18, temporary: 0 },
+    inventory: [{ name: 'Potion of Healing', quantity: 2, heals: true, useRoll: '2d4+2' }, { name: 'Potion of Vigor', quantity: 1, useRoll: '1d4' }] as never,
+  });
+  const CURE = { name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal: { expression: '2d8', purpose: 'Cure Wounds Healing', terms: [], selfTerms: [{ label: 'Blessed Healer', amount: 9 }], healsOther: true } };
+
+  it('sends every healing as a change, and says what the server says was regained', async () => {
+    const { calls, socket } = table();
+    const { hook, srv, logLine } = setup({ data: hurt(), rollTotal: async () => 9, socket });
+    const live = () => hook.result.current.sheetProps.live!;
+    act(() => { live().hitPoints('heal', 9); });
+    await flush();
+    act(() => { live().drinkItem!(0, 'Potion of Healing'); });
+    await flush();
+    expect(logLine).toHaveBeenLastCalledWith('drinks Potion of Healing (healed 7) · 2d4+2 = 9');
+    act(() => { live().drinkItem!(1, 'Potion of Vigor'); });
+    await flush();
+    act(() => { live().applyHeal!(); });
+    await flush();
+    await act(async () => { await live().cast!(CURE); });
+    expect(logLine).toHaveBeenLastCalledWith('regains 7 HP (Blessed Healer)');
+    expect(calls.changeCharacterHp.mock.calls).toEqual(Array(4).fill([{ characterId: 'c1', delta: 9 }]));
+    expect(srv.data().hp).toEqual({ maximum: 20, current: 18, temporary: 0 });
+  });
+
+  it('sends damage as a change too, so hit points above the maximum known here are not cut to it; temporary ones stay a save', async () => {
+    const { calls, socket } = table({ ok: true });
+    const { hook, srv } = setup({ data: sheet({ hp: { maximum: 20, current: 27, temporary: 0 } }), socket });
+    act(() => { hook.result.current.sheetProps.live!.hitPoints('damage', 3, true, { type: 'fire', magical: true }); });
+    await flush();
+    expect(calls.changeCharacterHp.mock.calls).toEqual([[{ characterId: 'c1', delta: -3, critical: true, damageType: 'fire', magical: true }]]);
+    act(() => { hook.result.current.sheetProps.live!.hitPoints('temp', 5); });
+    await flush();
+    expect(srv.data().hp).toEqual({ maximum: 20, current: 27, temporary: 5 });
+  });
+
+  it('says the amount as known here where an older server answers none, and offers a refused potion again', async () => {
+    const { calls, socket } = table({ ok: true });
+    const { hook, logLine } = setup({ data: hurt(), rollTotal: async () => 9, socket });
+    act(() => { hook.result.current.sheetProps.live!.drinkItem!(0, 'Potion of Healing'); });
+    await flush();
+    expect(logLine).toHaveBeenLastCalledWith('drinks Potion of Healing (healed 2) · 2d4+2 = 9');
+    calls.changeCharacterHp.mockResolvedValue({ ok: false, error: 'Refused.' });
+    act(() => { hook.result.current.sheetProps.live!.drinkItem!(0, 'Potion of Healing'); });
+    await flush();
+    expect(hook.result.current.sheetProps.live!.pendingHeal).toEqual({ item: 'Potion of Healing', amount: 9 });
+    expect(hook.result.current.sheetProblem).toBe('Refused.');
+  });
+
+  it('sends the caster\'s own Overchannel damage as a change, the save carrying the use alone', async () => {
+    const { calls, socket } = table({ ok: true });
+    const { hook, srv, logLine } = setup({ data: sheet({ hp: { maximum: 60, current: 65, temporary: 0 }, overchannelUsed: 1 }), rollTotal: async () => 20, socket });
+    await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, overchannel: true, damage: { expression: '8d6', purpose: 'Fireball damage' } }); });
+    expect(calls.changeCharacterHp.mock.calls).toEqual([[{ characterId: 'c1', delta: -20 }]]);
+    expect(srv.data()).toMatchObject({ overchannelUsed: 2, hp: { maximum: 60, current: 65, temporary: 0 } });
+    expect(logLine).toHaveBeenLastCalledWith('uses Overchannel (takes 20 necrotic damage) · 6d12 = 20');
+  });
+
+  it.each([['away from the table', null], ['at the table of another campaign, which would refuse it', 'elsewhere']])('stays a saved change %s', async (_where, at) => {
+    const { calls, socket } = table(undefined, at);
+    const { hook, srv } = setup({ data: hurt(), socket });
+    act(() => { hook.result.current.sheetProps.live!.hitPoints('heal', 9); });
+    await flush();
+    expect(calls.changeCharacterHp).not.toHaveBeenCalled();
+    expect(srv.data().hp?.current).toBe(20);
+  });
+});
 
 describe('casting through the sheet actions', () => {
   it('spends the slot, then logs the cast', async () => {
@@ -86,6 +160,17 @@ describe('casting through the sheet actions', () => {
     await flush();
     expect(srv.data().hp?.current).toBe(14);
     expect(logLine).toHaveBeenLastCalledWith('regains 4 HP (Blessed Healer)');
+  });
+
+  it('neither rolls nor logs a heal the server rolled, and still gives the caster Blessed Healer\'s own', async () => {
+    const heal = { expression: '2d8+7', purpose: 'Cure Wounds Healing', terms: [], selfTerms: [{ label: 'Blessed Healer', amount: 4 }], healsOther: true, onServer: true };
+    const rollTotal = vi.fn(async () => 18);
+    const { hook, srv, logLine } = setup({ data: sheet({ hp: { maximum: 20, current: 10, temporary: 0 } }), rollTotal });
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal }); });
+    await flush();
+    expect(rollTotal).not.toHaveBeenCalled();
+    expect(srv.data().hp?.current).toBe(14);
+    expect(logLine.mock.calls).toEqual([['casts Cure Wounds (2nd level)'], ['regains 4 HP (Blessed Healer)']]);
   });
 
   it('logs a cantrip and a ritual without touching the sheet', async () => {
@@ -231,7 +316,7 @@ describe('leveling by XP', () => {
     return { disabled: hook.result.current.sheetProps.levelUpDisabled, hint: hook.result.current.sheetProps.levelUpHint, onLevelUp: hook.result.current.sheetProps.onLevelUp };
   };
   it('waits for the XP of the next level for the owner', () => {
-    expect(levelUp(false, 2699, 'xp')).toMatchObject({ disabled: true, hint: 'Needs 2,700 XP' });
+    expect(levelUp(false, 2699, 'xp')).toMatchObject({ disabled: true, hint: 'Needs 2700 XP' });
     expect(levelUp(false, 2700, 'xp')).toMatchObject({ disabled: false, hint: undefined });
   });
   it('is open to the DM at any XP, and to the owner in a milestone campaign', () => {

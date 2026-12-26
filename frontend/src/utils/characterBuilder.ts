@@ -11,25 +11,30 @@
 // Rules: SRD 5.1 ("Ability Scores", "Beyond 1st Level").
 // ============================================
 
+import type { FeaturePicks } from '@/utils/featureChoices';
 import type { FifthEditionAppearance, FifthEditionCharacterData, FifthEditionInventoryItem, FifthEditionPersonality } from '@/types/game-systems/fifthEdition';
 import type { BackgroundRow, FeatRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import {
   ABILITY_LABELS,
   FIFTH_EDITION_SKILLS,
   abilityModifier,
+  classPreparedMax,
   derivedBonus,
   fifthEditionArmorClassBreakdown,
   fifthEditionLooksLikeArmor,
+  rowWeapon,
   srdArmorByName,
   proficiencyBonusForLevel,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
+import { gearRows, type GearRow, type WeaponKind } from '@/utils/startingGear';
+import { listEntry } from '@/utils/proficiencies';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
-import { applyGrants, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { ASI_FEATURE, addSpells, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
+import { applyGrants, classToolSource, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
+import { ASI_FEATURE, addSpells, learnOffers, offerFromList, offersOf, rowSpellAbility, type AlwaysSpellSource, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 export const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8] as const;
@@ -91,10 +96,18 @@ export interface BuilderState {
   extras: BuilderExtra[];
   /** Languages chosen for the species' and background's free picks. */
   languages: string[];
+  /** The spells picked for a lesson of the species or a feat, and the class list chosen where it offers several, by the lesson's key. */
+  lessons?: Record<string, { list?: string; spells: NonNullable<LevelUpChoices['spells']> }>;
   /** Picks for the proficiencies and expertise the features give, by offer id (grantOffersForBuild, utils/profGrants.ts). */
   grantPicks?: GrantPicks;
+  /** Picks of the features' choices, sent with the new character (utils/featureChoices). */
+  choicePicks?: FeaturePicks;
+  /** Optional features of the class, by name, each taken at its level (utils/levelUp.ts optionalFeatureOffers). */
+  optionalFeatures?: string[];
   /** Per starting-equipment line, the option taken; a missing entry is the first. */
   equipmentChoices: number[];
+  /** The weapons or instrument picked for a line that names a kind ("a martial weapon"), by weaponPickKey, one place for each. */
+  weaponPicks?: Record<string, Array<BuilderItem | null>>;
   items: BuilderItem[];
   gold: number | null;
   spells: BuilderSpell[];
@@ -135,14 +148,15 @@ export function mergeSpecies(rows: SpeciesRow[]): SpeciesRow[] {
     if (group.length === 1) return group[0];
     const base = group.find((r) => r.source === 'srd' && ownNumbers(r)) ?? group.find(ownNumbers) ?? group[0];
     const subspecies = [...base.data.subspecies];
-    let featureTexts = base.featureTexts;
+    let { featureTexts, shorts } = base;
     for (const other of group.filter((r) => r !== base)) {
       for (const sub of other.data.subspecies) {
         if (!subspecies.some((s) => s.name.toLowerCase() === sub.name.toLowerCase())) subspecies.push({ ...sub, from: other });
       }
       if (other.featureTexts) featureTexts = { ...other.featureTexts, ...featureTexts };
+      if (other.shorts) shorts = { ...other.shorts, ...shorts };
     }
-    return { ...base, featureTexts, data: { ...base.data, subspecies } };
+    return { ...base, featureTexts, ...(shorts ? { shorts } : {}), data: { ...base.data, subspecies } };
   });
 }
 
@@ -156,6 +170,9 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
   const sub = own?.subspecies.find((s) => s.name === subspecies);
   const base = sub?.replacesAbilityBonuses ? undefined : own;
   const join = <T>(a: T[] | undefined, b: T[] | undefined) => [...(a ?? []), ...(b ?? [])];
+  // Limited only where every choice is: one free choice among them opens all skills.
+  const choosing = [own, sub].filter((n) => n?.skillChoices);
+  const skillsFrom = choosing.every((n) => n!.skillsFrom?.length) ? [...new Set(choosing.flatMap((n) => n!.skillsFrom!))] : [];
   return {
     size: own?.size,
     speed: own?.speed,
@@ -165,6 +182,7 @@ export function speciesNumbers(row: SpeciesRow | undefined, subspecies: string |
     flexibleAbilities: base?.flexibleAbilities || sub?.flexibleAbilities || undefined,
     skills: join(own?.skills, sub?.skills),
     skillChoices: (own?.skillChoices ?? 0) + (sub?.skillChoices ?? 0) || undefined,
+    skillsFrom: skillsFrom.length ? skillsFrom : undefined,
     languages: join(own?.languages, sub?.languages),
     languageChoices: (own?.languageChoices ?? 0) + (sub?.languageChoices ?? 0) || undefined,
     proficiencies: join(own?.proficiencies, sub?.proficiencies),
@@ -309,7 +327,7 @@ function textFor(row: { name: string; source: string; featureTexts: Record<strin
 }
 
 /** A feat as the sheet's feature: a library feat's text (by textFor's rule) and uses, or the player's own text. */
-function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {
+export function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {
   const row = chosen.id ? rows?.find((f) => f.id === chosen.id) : undefined;
   return {
     name: chosen.name.trim(),
@@ -361,7 +379,7 @@ export function withClassFields<T extends LibraryClass & { description: string |
 }
 
 /** "Light armor, medium armor, shields" as entries. */
-const entries = (text: string | undefined) => (text ?? '').split(/,\s*/).map((t) => t.trim()).filter(Boolean).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
+const entries = (text: string | undefined) => (text ?? '').split(',').map(listEntry).filter(Boolean).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
 
 export interface BuildContext {
   species?: SpeciesRow;
@@ -373,17 +391,57 @@ export interface BuildContext {
   feats?: FeatRow[];
   /** The campaign's edition, for the slot rules; 2014 where absent. */
   edition?: string;
+  /** The campaign's Optional features rule; off where absent. */
+  optionalFeaturesOn?: boolean;
   /** The instance's feature mappings (rules/effects/resync.ts), read before the SRD table; the SRD table alone where absent. */
   mappings?: MappingRow[];
+  /** The names of the campaign's items (the instance's without a campaign), which counted starting gear is named by. */
+  items?: readonly string[];
+  /** The campaign's spells, which a domain's or oath's rows take their level, concentration and link from. */
+  spellLibrary?: AlwaysSpellSource[];
 }
 
-/** The chosen starting equipment as item names. */
-export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined): string[] {
+/** A line's picked weapons are kept under its place and the option's words, so another option starts empty. */
+export const weaponPickKey = (line: number, option: string) => `${line}:${option}`;
+
+/** The option taken on a starting-equipment line. */
+const chosenOption = (options: readonly string[], choice: number | undefined) => options[Math.min(choice ?? 0, options.length - 1)];
+
+/** A weapon to pick: the line it stands in, its place among that line's picks and what it may be. */
+export interface WeaponSlot { line: number; key: string; n: number; kind: WeaponKind }
+
+export function weaponSlots(lines: readonly (readonly string[])[], choices: readonly number[]): WeaponSlot[] {
+  return lines.flatMap((options, line) => {
+    const option = chosenOption(options, choices[line]);
+    return gearRows(option).flatMap((row) => (row.pick ? Array.from({ length: row.pick.count }, (_, n) => ({ line, key: weaponPickKey(line, option), n, kind: row.pick! })) : []));
+  });
+}
+
+/** The row of a kind as the weapons picked for it, the same one twice as two; what is not picked stays in words. */
+function withPicked({ pick, ...row }: GearRow, picks: ReadonlyArray<BuilderItem | null>): BuilderItem[] {
+  if (!pick) return [row];
+  const chosen = picks.slice(0, pick.count).filter((w): w is BuilderItem => !!w);
+  if (!chosen.length) return [row];
+  const rows: BuilderItem[] = [];
+  for (const weapon of chosen) {
+    const same = rows.find((r) => r.name === weapon.name);
+    if (same) same.quantity += 1;
+    else rows.push({ ...weapon });
+  }
+  const left = pick.count - chosen.length;
+  return left ? [...rows, { name: `${pick.category === 'simple' ? 'Simple' : 'Martial'}${pick.reach ? ` ${pick.reach}` : ''} weapon`, quantity: left }] : rows;
+}
+
+/** The chosen starting equipment, a row for each thing. */
+export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined, library?: readonly string[]): BuilderItem[] {
   const lines = cls?.progression.startingEquipment ?? [];
   return [
-    ...lines.map((options, i) => options[Math.min(state.equipmentChoices[i] ?? 0, options.length - 1)]),
+    ...lines.flatMap((options, i) => {
+      const option = chosenOption(options, state.equipmentChoices[i]);
+      return gearRows(option, library).flatMap((row) => withPicked(row, state.weaponPicks?.[weaponPickKey(i, option)] ?? []));
+    }),
     // The pouch of coins is the background's gold, which goes to the purse.
-    ...(background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))),
+    ...(background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))).map((name) => ({ name, quantity: 1 })),
   ];
 }
 
@@ -391,14 +449,40 @@ export function startingItems(state: BuilderState, cls: LibraryClass | undefined
  * The gear with the SRD's armor and shield read by name (a row that is exactly
  * "Chain mail" or "Shield") given its armor data, and the best body armor and
  * the best shield put on, so the Armor Class follows the sheet from the start.
- * Any other name, a magic armor included, is left as it is.
+ * The first weapon is taken in hand, a two-handed one only without a shield, so
+ * its attack stands there too. Any other name, a magic armor included, is left
+ * as it is.
  */
-function withWornArmor(rows: FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
+function withWornGear(rows: FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
   const read = rows.map((row) => ({ row, armor: row.armor ?? srdArmorByName(row.name) }));
   const best = (shield: boolean) => read.filter((r) => r.armor && (r.armor.kind === 'shield') === shield)
     .reduce<(typeof read)[number] | null>((top, r) => (top === null || r.armor!.base > top.armor!.base ? r : top), null);
   const worn = new Set([best(false), best(true)]);
-  return read.map((r) => (r.armor ? { ...r.row, armor: r.armor, equippable: true, ...(worn.has(r) ? { equipped: true } : {}) } : r.row));
+  const shield = !!best(true);
+  const weapon = read.find((r) => {
+    const stats = !r.armor && rowWeapon(r.row);
+    return !!stats && !(shield && stats.twoHanded);
+  });
+  return read.map((r) => {
+    if (r.armor) return { ...r.row, armor: r.armor, equippable: true, ...(worn.has(r) ? { equipped: true } : {}) };
+    return r === weapon ? { ...r.row, equippable: true, equipped: true } : r.row;
+  });
+}
+
+/**
+ * A class that prepares, with no more of its spells picked than it can prepare: the picked ones are prepared on the new
+ * sheet. With more (a wizard's book) which of them is the player's choice, and none is.
+ */
+function withPrepared(sheet: FifthEditionCharacterData, className: string, picked: BuilderSpell[], edition?: string): FifthEditionCharacterData {
+  // A paladin prepares nothing before the level that gives the slots.
+  const casts = Object.values(sheet.spellcasting?.slots ?? {}).some((slot) => slot.total > 0);
+  const max = edition === '2024' || !casts ? undefined : classPreparedMax(sheet, className);
+  const names = new Set(picked.filter((s) => s.level > 0).map((s) => s.name.trim().toLowerCase()));
+  const spells = sheet.spellcasting?.spells ?? [];
+  const chosen = (s: (typeof spells)[number]) => !s.alwaysPrepared && s.level > 0 && !!s.class && s.class.toLowerCase() === className.toLowerCase() && names.has(s.name.trim().toLowerCase());
+  const count = spells.filter(chosen).length;
+  if (max === undefined || count === 0 || count > max) return sheet;
+  return { ...sheet, spellcasting: { ...sheet.spellcasting!, spells: spells.map((s) => (chosen(s) ? { ...s, prepared: true } : s)) } };
 }
 
 /**
@@ -419,10 +503,24 @@ const PREVIEW_STARTER = {
 
 /** The proficiency and expertise choices the chosen species, class, subclass, background and feats offer, with the picks made (`state.grantPicks`). */
 export function grantOffersForBuild(state: BuilderState, ctx: BuildContext): GrantOffer[] {
-  try { return build(PREVIEW_STARTER, state, ctx).offers; } catch { return []; }
+  return previewBuild(state, ctx).offers;
 }
 
-function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: BuildContext): { sheet: FifthEditionCharacterData; offers: GrantOffer[] } {
+/** The sheet the choices make so far, on a blank of the builder's own, with the offers. */
+export function previewBuild(state: BuilderState, ctx: BuildContext): { sheet?: FifthEditionCharacterData; offers: GrantOffer[]; lessons: Lesson[] } {
+  try { return build(PREVIEW_STARTER, state, ctx); } catch { return { offers: [], lessons: [] }; }
+}
+
+/** A spell lesson of the species, a feat or the class with its subclass (`key`: owner and feature, numbered from the second time on). */
+export type Lesson = LearnOffer & { key: string; owner: string; from: 'species' | 'feat' | 'class' };
+
+/** What a lesson teaches: the cantrips it gives outright and, up to its count, the spells picked for it. */
+export function lessonSpells(lesson: Lesson, state: BuilderState): BuilderState['spells'] {
+  const picked = lesson.pick ? (state.lessons?.[lesson.key]?.spells ?? []).slice(0, lesson.pick.count) : [];
+  return [...(lesson.cantrips ?? []).map((name) => ({ name, level: 0 })), ...picked];
+}
+
+function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: BuildContext): { sheet: FifthEditionCharacterData; offers: GrantOffer[]; lessons: Lesson[] } {
   const numbers = speciesNumbers(ctx.species, state.species?.subspecies);
   const totals = startingScores(state, numbers, ctx.feats);
   const species = ctx.species;
@@ -455,8 +553,8 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     ...state.extras.filter((e) => e.kind === 'tool').map((e) => e.name),
     ...languages,
   ])];
-  const inventory = withWornArmor([
-    ...startingItems(state, ctx.cls, background).map((name) => ({ name, quantity: 1 })),
+  const inventory = withWornGear([
+    ...startingItems(state, ctx.cls, background, ctx.items),
     ...state.items.map((i) => ({ ...i })),
   ]);
   const gold = state.gold ?? background?.data.gold ?? starter.currency?.gp ?? 0;
@@ -486,12 +584,19 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     currency: { cp: 0, sp: 0, ep: 0, pp: 0, ...starter.currency, gp: gold },
   };
 
+  // Whose features may teach a spell: the species' and the feats', those of an improvement added below.
+  const teachers = features.map((f, i) => ({ name: f.name, origin: featureOrigins[i] })).filter((t) => t.origin.kind === 'species' || t.origin.kind === 'feat');
+
+  // What the class's and the subclass's own features teach at the level they come (Magical Secrets, Bonus Cantrip), with whose they are.
+  const classLessons: Array<{ offer: LearnOffer; owner: string }> = [];
+
   // The class: each level through the level-up engine, the first at the die's maximum, the rest at its average.
   const level = Math.max(1, Math.min(20, state.cls?.level ?? 1));
   if (ctx.cls && state.cls) {
     const improvements = chosenImprovements(state, ctx.cls.progression);
     for (let i = 1; i <= level; i++) {
       const improvement = improvements.find((x) => x.level === i);
+      if (improvement?.feat) { const name = improvement.feat.name.trim(); teachers.push({ name, origin: { kind: 'feat', owner: name } }); }
       const choices: LevelUpChoices = {
         cls: ctx.cls,
         hp: i === 1 ? { roll: ctx.cls.progression.hitDie } : 'average',
@@ -500,9 +605,15 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
         ...(improvement?.feat ? { feat: { ...feat(improvement.feat, ctx.feats), asi: featBonus(improvement.feat, ctx.feats) } } : {}),
         ...(i === level && state.spells.length ? { spells: state.spells } : {}),
         library: ctx.library,
+        ...(ctx.optionalFeaturesOn && state.optionalFeatures?.length ? { optionalFeaturesOn: true, optionalFeatures: state.optionalFeatures } : {}),
         ...(ctx.edition ? { edition: ctx.edition } : {}),
         ...(ctx.mappings ? { mappings: ctx.mappings } : {}),
+        ...(ctx.spellLibrary ? { spellLibrary: ctx.spellLibrary } : {}),
       };
+      for (const offer of learnOffers(sheet, { ...choices, feat: undefined })) {
+        const ofSubclass = ctx.subclass?.progression.features.some((f) => f.name === offer.feature);
+        classLessons.push({ offer, owner: ofSubclass ? ctx.subclass!.name : ctx.cls.name });
+      }
       sheet = levelUp(sheet, choices).sheet;
     }
     // A built character has no level-up to undo.
@@ -531,6 +642,34 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   // Without a library class no level-up has written the spells.
   if (!(ctx.cls && state.cls) && state.spells.length) sheet.spellcasting = addSpells(sheet.spellcasting, state.spells);
 
+  // What the species and the feats teach: the cantrips given outright and the spells picked, with the lesson's ability.
+  const times: Record<string, number> = {};
+  const lessons: Lesson[] = [
+    ...teachers.flatMap((t) => offersOf([t], ctx.mappings ?? []).map((offer) => ({ offer, owner: t.origin.owner!, from: t.origin.kind as Lesson['from'] }))),
+    ...classLessons.map((l) => ({ ...l, from: 'class' as const })),
+  ].map(({ offer, owner, from }) => {
+    // A feat taken twice teaches twice, and Magical Secrets comes at three levels: from the second on a lesson has a key of its own.
+    const name = `${owner}:${offer.feature}`;
+    const n = (times[name] = (times[name] ?? 0) + 1);
+    const key = n > 1 ? `${name}:${n}` : name;
+    return { ...offerFromList(offer, state.lessons?.[key]?.list, from !== 'class'), key, owner, from };
+  });
+  // A lesson's spell replaces the class's row of the same name (chosen or given), with the lesson's ability; a second lesson, and a spell always prepared, keep theirs.
+  const low = (n: string) => n.trim().toLowerCase();
+  const taught = new Set((sheet.spellcasting?.spells ?? []).filter((s) => s.alwaysPrepared).map((s) => low(s.name)));
+  for (const lesson of lessons) {
+    const spells = lessonSpells(lesson, state).filter((s) => !taught.has(low(s.name))).map((s) => ({ ...s, ...(lesson.ability && { ability: lesson.ability }) }));
+    if (!spells.length) continue;
+    for (const s of spells) taught.add(low(s.name));
+    const names = new Set(spells.map((s) => low(s.name)));
+    const held = sheet.spellcasting;
+    sheet.spellcasting = addSpells(held && {
+      ...held,
+      ...(held.cantrips && { cantrips: held.cantrips.filter((n) => !names.has(low(n))) }),
+      ...(held.spells && { spells: held.spells.filter((s) => !names.has(low(s.name))) }),
+    }, spells, ...(lesson.from === 'class' && ctx.cls ? [ctx.cls.name, rowSpellAbility(ctx.cls.name, ctx.cls.progression)] as const : []));
+  }
+
   // Proficiencies and every total that follows from them, written once.
   const pb = proficiencyBonusForLevel(sheet.level);
   const saves = new Set(prog?.savingThrows ?? []);
@@ -550,9 +689,15 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     return [def.key, { proficient, expertise: false, bonus: derivedBonus(mod(ability), pb, proficient ? 'proficient' : 'none') }];
   })) as unknown as FifthEditionCharacterData['skills'];
   // What the features give (expertise, a subclass's skills, the Dwarf's tools), added to what the origins above gave; the picks are the player's.
-  const sources = grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []);
+  const tools = ctx.cls && classToolSource(ctx.cls.name, ctx.cls.progression.proficiencies?.tools);
+  const sources = [...grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []), ...(tools ? [tools.source] : [])];
+  // The class's own sentence goes once its choice is made.
+  if (tools && grantOffers(sheet, sources, state.grantPicks).some((o) => o.id.startsWith(`${tools.source.id}/`) && o.chosen.length >= o.count)) {
+    sheet.proficienciesAndLanguages = (sheet.proficienciesAndLanguages as string[]).filter((p) => p.toLowerCase() !== tools.sentence.toLowerCase());
+  }
   const offers = grantOffers(sheet, sources, state.grantPicks);
   sheet = applyGrants(sheet, sources, state.grantPicks);
+  if (prog && ctx.cls) sheet = withPrepared(sheet, ctx.cls.name, state.spells, ctx.edition);
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   // Without effects: the stored total is read back as the Dexterity modifier plus the other bonus.
   sheet.initiative = fifthEditionInitiativeModifier(sheet, []);
@@ -568,5 +713,5 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     sheet.baseSpeed = numbers.speed;
     sheet.speedMode = 'computed';
   }
-  return { sheet, offers };
+  return { sheet, offers, lessons };
 }

@@ -15,6 +15,7 @@ function recordingContext() {
   const ctx = new Proxy({} as Record<string, unknown>, {
     get(target, prop: string) {
       if (prop in target) return target[prop];
+      if (prop === 'createRadialGradient') return () => ({ addColorStop: () => {} });
       return (...args: unknown[]) => { calls.push([prop, args]); };
     },
     set(target, prop: string, value) { target[prop] = value; return true; },

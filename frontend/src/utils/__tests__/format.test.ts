@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import {
+import { formatCount,
   formatDate,
   formatDateTime,
   formatRelativeTime,
   formatFileSize,
   formatDuration,
+  dayText,
 } from '../format';
 
 // ============================================
@@ -86,7 +87,7 @@ describe('formatRelativeTime', () => {
 
   it('gives the date from dateAfterDays on', () => {
     const twoWeeksAgo = new Date('2024-06-01T12:00:00Z');
-    expect(formatRelativeTime(twoWeeksAgo, { dateAfterDays: 7 })).toBe('Jun 1, 2024');
+    expect(formatRelativeTime(twoWeeksAgo, { dateAfterDays: 7 })).toBe('1 Jun');
     expect(formatRelativeTime(new Date('2024-06-08T12:00:01Z'), { dateAfterDays: 7 })).toBe('6d ago');
   });
 
@@ -161,7 +162,7 @@ describe('formatDuration', () => {
 
   it('gives the largest whole unit, as the Admin Panel shows timeouts', () => {
     expect(lengths.map((ms) => formatDuration(ms, 'largest'))).toEqual(
-      ['0s', '29s', '30s', '1m', '1m', '1h', '1h', '2h', '1d'],
+      ['0s', '29s', '30s', '1m', '1m', '1h', '1h', '2h', '1 day'],
     );
   });
 
@@ -169,5 +170,26 @@ describe('formatDuration', () => {
     expect(lengths.map((ms) => formatDuration(ms, 'hoursMinutes'))).toEqual(
       ['<1m', '<1m', '1m', '1m', '2m', '1h', '1h 1m', '2h 2m', '24h'],
     );
+  });
+
+  it('spaces number and unit in words', () => {
+    expect([10_000, 45 * 60_000, 3 * 3_600_000, 13_200_000].map((ms) => formatDuration(ms, 'words'))).toEqual(
+      ['<1 min', '45 min', '3 h', '3 h 40 min']);
+  });
+});
+
+describe('dayText', () => {
+  const now = new Date(2026, 11, 25);
+  it('writes "6 Sep", with the year when it is another one or asked for', () => {
+    expect(dayText(new Date(2026, 8, 6), now)).toBe('6 Sep');
+    expect(dayText(new Date(2025, 11, 16), now)).toBe('16 Dec 2025');
+    expect(dayText(new Date(2026, 8, 6), now, true)).toBe('6 Sep 2026');
+  });
+});
+
+describe('formatCount', () => {
+  it('groups from five digits on, with a point', () => {
+    expect(formatCount(1350)).toBe('1350');
+    expect(formatCount(30000)).toBe('30.000');
   });
 });

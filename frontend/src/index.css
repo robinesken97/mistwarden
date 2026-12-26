@@ -35,11 +35,30 @@
   --color-surface-dark: rgb(var(--rgb-bg-surface-dark));
   /* One fill for inputs, soft buttons and segment tracks, and one step lighter for hover and the chosen one (style B). */
   --color-fill: rgb(var(--rgb-bg-surface-light));
-  --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink)));
+  --color-fill-on: rgb(var(--rgb-fill-on));
   --color-ink: rgb(var(--rgb-ink));
   --color-ink-secondary: rgb(var(--rgb-ink-secondary));
   --color-ink-muted: rgb(var(--rgb-ink-muted));
   --color-paper: rgb(var(--rgb-paper));
+  /* The one line that separates, and the edge of what floats; fainter on a light theme (below). */
+  --color-hairline: rgb(var(--rgb-ink) / 0.18);
+  --color-float-edge: rgb(var(--rgb-ink) / 0.22);
+  --color-ring-help: rgb(var(--rgb-ring-help));
+  --color-ring-harm: rgb(var(--rgb-ring-harm));
+  --color-ring-plain: rgb(var(--rgb-ring-plain));
+  --color-ring-concentration: rgb(var(--rgb-ring-concentration));
+  --color-ring-token-player: rgb(var(--rgb-ring-token-player));
+  --color-ring-token-hostile: rgb(var(--rgb-ring-token-hostile));
+  --color-ring-token-friendly: rgb(var(--rgb-ring-token-friendly));
+  --color-ring-token-neutral: rgb(var(--rgb-ring-token-neutral));
+  --color-ring-token-neutral-edge: rgb(var(--rgb-ring-token-neutral-edge));
+  --color-ring-token-object: rgb(var(--rgb-ring-token-object));
+  --color-die: rgb(var(--rgb-die));
+  --color-disc-centre: rgb(var(--rgb-disc-centre));
+  --color-disc-edge: rgb(var(--rgb-disc-edge));
+  --color-disc-glyph: rgb(var(--rgb-disc-glyph));
+  /* The band the sheet's and creature block's tabs stand on; a light theme takes the fill (below). */
+  --color-tabband: rgb(var(--rgb-bg-surface-dark));
   --color-danger: rgb(var(--rgb-danger));
   --color-spirit: rgb(var(--rgb-spirit));
 
@@ -48,6 +67,7 @@
      per theme so they always clear WCAG AA (themes.ts deriveReadableTokens).
      Use `-ink` whenever the color is text. */
   --color-brand-ink: rgb(var(--rgb-brand-ink));
+  --color-on-brand: rgb(var(--rgb-on-brand));
   --color-accent-ink: rgb(var(--rgb-accent-ink));
   --color-spirit-ink: rgb(var(--rgb-spirit-ink));
   --color-danger-ink: rgb(var(--rgb-danger-ink));
@@ -124,7 +144,7 @@
   --text-4xl--line-height: 2.5rem;
 
   --radius-ui: 12px;
-  --radius-ui-lg: 20px;
+  --radius-ui-lg: 16px;
 
   /* Mistwarden, 2026-12-04: the panel spacing scale, 4 / 8 / 12 / 16 / 24 px,
      named for its pixels (p-u16, gap-u8, gap-x-u12). The only paddings and
@@ -215,6 +235,15 @@
     padding-top: env(safe-area-inset-top);
   }
 
+  /* A page in the shared frame (ui/PageFrame) is as tall as the browser shows
+     it less the insets the body pads by, the signed-in banners above it
+     included: its board scrolls inside and the two top cards stay. */
+  div:has(> [data-page-frame]) {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  }
+
   *,
   ::after,
   ::before,
@@ -257,13 +286,13 @@
 
 @utility glass-panel {
   /* A card: the theme's surface, opaque, one tone per role (style B), and a quiet hairline. */
-  @apply bg-surface border border-ink/10 rounded-ui shadow-lg;
+  @apply bg-surface border border-hairline rounded-ui shadow-lg;
 }
 
 /* A thing that floats over the page (a dialog, a menu, a tooltip, a prompt card) has its edge from a hairline, because on the dark default a
    black shadow and a black backdrop no longer set it apart: its border is the ink at a fifth, where a lighter theme keeps the faint one. */
 [data-scheme='dark'] :is([role='dialog'], [role='menu'], [role='listbox'], [role='tooltip'], .float-edge) {
-  border-color: rgb(var(--rgb-ink) / 0.22);
+  border-color: var(--color-float-edge);
 }
 
 @utility btn-primary {
@@ -296,7 +325,7 @@
 @utility input-field {
   /* Cozy Input */
   @apply w-full px-4 py-2 border border-ink-muted/30 rounded-ui
-           bg-fill text-ink placeholder:text-ink-muted
+           bg-surface-dark text-ink placeholder:text-ink-muted
            focus:outline-hidden focus:ring-2 focus:ring-brand focus:border-transparent
            transition-all duration-200;
   /* A finger's height where the primary pointer is coarse; a mouse keeps the field's own. */
@@ -335,31 +364,6 @@
 
 @utility alert-info {
   @apply bg-info/10 border border-info/30 text-info-ink rounded-ui px-3 py-2 text-sm;
-}
-
-@utility toast-danger {
-  /* ── Messages that float over the page ──
-     The status tint the alert-* classes have, mixed into the theme's surface
-     so it is solid: a message lands over a map, a sheet's header or anything
-     else, and must read over all of them. It looks as the tint does over the
-     surface, so the -ink text reads as it does there. */
-  background-color: color-mix(in srgb, var(--color-danger) 10%, var(--color-surface));
-  @apply border-danger/30 text-danger-ink;
-}
-
-@utility toast-success {
-  background-color: color-mix(in srgb, var(--color-success) 10%, var(--color-surface));
-  @apply border-success/30 text-success-ink;
-}
-
-@utility toast-warning {
-  background-color: color-mix(in srgb, var(--color-warning) 10%, var(--color-surface));
-  @apply border-warning/30 text-warning-ink;
-}
-
-@utility toast-info {
-  background-color: color-mix(in srgb, var(--color-info) 10%, var(--color-surface));
-  @apply border-info/30 text-info-ink;
 }
 
 @utility badge-danger {
@@ -463,19 +467,19 @@
        key would replace it, and Tailwind would read channels as a color.  */
 
     /* Primary brand */
-    --rgb-brand: 169 155 224;
-    --rgb-brand-dark: 196 187 236;
+    --rgb-brand: 186 175 230;
+    --rgb-brand-dark: 208 201 238;
 
     /* Accent / CTA */
-    --rgb-accent: 169 155 224;
-    --rgb-accent-hover: 188 177 232;
-    --rgb-accent-text: 27 26 29;
+    --rgb-accent: 186 175 230;
+    --rgb-accent-hover: 201 193 236;
+    --rgb-accent-text: 22 18 40;
 
     /* Backgrounds */
-    --rgb-bg-base: 3 3 2;
-    --rgb-bg-surface: 13 13 12;
-    --rgb-bg-surface-light: 23 23 21;
-    --rgb-bg-surface-dark: 1 1 0;
+    --rgb-bg-base: 9 9 8;
+    --rgb-bg-surface: 19 19 18;
+    --rgb-bg-surface-light: 32 32 30;
+    --rgb-bg-surface-dark: 5 5 4;
 
     /* Text (secondary and muted are the default theme's derived values) */
     --rgb-ink: 236 235 232;
@@ -483,10 +487,10 @@
     --rgb-ink-muted: 177 175 167;
 
     /* Utility */
-    --rgb-paper: 13 13 12;
+    --rgb-paper: 19 19 18;
 
-    /* Theme D: hover and chosen fill sit 10 steps above the fill (40 -> 50), not the 12 % ink mix the other schemes keep. */
-    --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 95%, rgb(var(--rgb-ink)));
+    /* Theme D: hover and chosen fill sit 10 steps above the fill (32 -> 42). */
+    --rgb-fill-on: 42 42 40;
     --rgb-danger: 200 70 60;
 
     /* Game-specific (not theme-dependent) */
@@ -497,8 +501,9 @@
        these defaults match the Mistwarden palette (the default theme) so the app renders
        correctly during the first paint, before a theme is applied. */
     --rgb-brand-ink: 186 175 230;
-    --rgb-brand-text: 59 59 59;
-    --rgb-brand-hover: 179 167 228;
+    --rgb-on-brand: 22 18 40;
+    --rgb-brand-text: 22 18 40;
+    --rgb-brand-hover: 194 185 233;
     --rgb-danger-fill: 200 70 60;
     --rgb-accent-ink: 186 175 230;
     --rgb-spirit-ink: 186 164 237;
@@ -536,6 +541,20 @@
     --rgb-coin-cp: 201 138 90;
     --rgb-coin-ep: 159 195 216;
     --rgb-coin-pp: 227 225 234;
+    --rgb-ring-help: 46 187 92;
+    --rgb-ring-harm: 229 57 53;
+    --rgb-ring-plain: 177 175 167;
+    --rgb-ring-concentration: 186 175 230;
+    --rgb-ring-token-player: 119 167 250;
+    --rgb-ring-token-hostile: 244 129 129;
+    --rgb-ring-token-friendly: 29 181 85;
+    --rgb-ring-token-neutral: 251 191 36;
+    --rgb-ring-token-neutral-edge: 251 191 36;
+    --rgb-ring-token-object: 163 161 155;
+    --rgb-die: 236 235 232;
+    --rgb-disc-centre: 58 56 67;
+    --rgb-disc-edge: 23 22 27;
+    --rgb-disc-glyph: 242 240 247;
 
     /* The font defaults are in @theme above; applyFont (themes.ts) replaces them. */
   }
@@ -732,24 +751,23 @@ select:not([multiple], [size]) {
   background-position: right 0.75rem center;
   background-size: 1rem 1rem;
 }
-/* The round symbol discs (SymbolDisc, OptionIcon): dark with a white symbol on a dark theme. A light theme turns them over: the theme's fill, the symbol in its ink, the ring darkened
+/* The round symbol discs (SymbolDisc, OptionIcon). A light theme paints their white symbol files in its ink and darkens a ring of no theme token
    toward the ink so it shows 3:1 on paper. The map's tokens (map/tokenSymbols.ts) stay dark in every theme: the map does not follow the theme. */
 :root {
-  --disc-centre: #3b3752;
-  --disc-edge: #15141c;
-  --disc-ink: #fff;
   --disc-outline: rgb(0 0 0 / 0.5);
 }
 .symbol-disc {
   --disc-ring: var(--ring);
-  --disc-glyph: color-mix(in srgb, var(--ring) 28%, white);
 }
+/* A flat disc (SymbolDisc `fill`, the log) has no outer edge on a dark theme. */
+[data-scheme='dark'] .symbol-disc[data-flat] { --disc-outline: transparent; }
 [data-scheme='light'] {
-  --disc-centre: rgb(var(--rgb-bg-surface-light));
-  --disc-edge: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink)));
-  --disc-ink: rgb(var(--rgb-ink));
+  --color-float-edge: rgb(var(--rgb-ink) / 0.1);
   --disc-outline: rgb(var(--rgb-ink) / 0.16);
+  --color-tabband: rgb(var(--rgb-bg-surface-light));
 }
+/* A floating card's drop shadow is much lighter on paper (the dark values are written on each card). */
+[data-scheme='light'] :is([class*='shadow-[0_12px_32px'], [class*='shadow-[0_10px_20px'], [class*='0_8px_24px_rgb']) { --tw-shadow-color: rgb(0 0 0 / 0.18); }
 /* The symbol files are white pictures: one filter paints them in the theme's ink, no second set. applyThemeColors (themes.ts) makes the filter and
    gives it the ink, with the scheme it sets, so a light page always has it. */
 [data-scheme='light'] .symbol-disc img { filter: url(#ms-symbol-ink); }
@@ -758,18 +776,22 @@ select:not([multiple], [size]) {
    value, so a second declaration it cannot compute would win the cascade and leave the ring (box-shadow) and the glyph without a colour. */
 [data-scheme='light'] .symbol-disc {
   --disc-ring: color-mix(in srgb, var(--ring) 58%, rgb(var(--rgb-ink)));
-  --disc-glyph: color-mix(in srgb, var(--disc-ring) 70%, rgb(var(--rgb-ink)));
 }
 @supports (color: oklch(from red min(l, 0.6) c h)) {
   [data-scheme='light'] .symbol-disc { --disc-ring: oklch(from var(--ring) min(l, 0.6) c h); }
 }
+/* A ring token (--rgb-ring-*, --color-ring-*) already fits its theme (themes.ts): drawn as it is, never darkened again. */
+[data-scheme='light'] .symbol-disc[style*='-ring-'] { --disc-ring: var(--ring); }
 
-/* Light themes: the fill is the surface with a wash of the ink, not a still lighter tone, which no button or field stood out with (Warm Earth: 254 on 252).
-   10 % is the wash the readable text shades are derived against (themes.ts deriveReadableTokens). */
-[data-scheme='light'] {
-  --color-fill: color-mix(in srgb, rgb(var(--rgb-bg-surface)) 90%, rgb(var(--rgb-ink)));
-  --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface)) 83%, rgb(var(--rgb-ink)));
-}
+/* A light theme's yellow neutral ring carries a gold outer edge: the yellow alone does not show on paper. */
+[data-scheme='light'] .symbol-disc[style*='-ring-token-neutral)'] { --disc-outline: rgb(var(--rgb-ring-token-neutral-edge)); }
+/* The washes of a critical and a natural-1 log row on paper keep the raw gold and red: a wash of the darkened text shade turns grey-brown. */
+[data-scheme='light'] [data-log-row][data-tint='critical'] { background-color: rgb(232 156 24 / 0.2); }
+[data-scheme='light'] [data-log-row][data-tint='fumble'] { background-color: rgb(229 57 53 / 0.16); }
+[data-scheme='light'] [data-log-row][data-tint='critical']:has(> button:hover) { background-color: rgb(232 156 24 / 0.28); }
+[data-scheme='light'] [data-log-row][data-tint='fumble']:has(> button:hover) { background-color: rgb(229 57 53 / 0.24); }
+/* Muted words on those two washed rows take the secondary ink, in every theme (they fall under 6.3:1 on the wash). */
+[data-log-row][data-tint] .text-ink-muted { color: var(--color-ink-secondary); }
 
 [data-scheme='light'] select:not([multiple], [size]) {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2357534e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5'/%3E%3Cpath d='m7 9 5-5 5 5'/%3E%3C/svg%3E");
@@ -820,74 +842,6 @@ select:not([multiple], [size]) {
     ) {
     min-height: 2.75rem;
   }
-}
-
-/* The GM's tool panels (GmToolPanelContainer and the Fog, Walls, Lights,
-   Draw and Paint cards in it) are drawn in Tailwind's stone and its hues, a
-   dark island over the map. On a light theme (data-scheme, set by
-   applyThemeColors) they follow the theme instead: the stone shades become
-   the theme's paper and ink, the hues' text shades (100 to 400) their
-   readable 800, and the dark hue washes (700, 900) light ones. A dark theme
-   keeps the island as drawn. Each shade below has one role in those files
-   (text, or fill and border); utils/__tests__/themeTokens.test.ts checks
-   that every palette colour the panels use is either here or a fill that
-   reads on a light panel as it is. */
-[data-scheme='light'] .gm-panels {
-  --color-stone-100: rgb(var(--rgb-ink));
-  --color-stone-200: rgb(var(--rgb-ink));
-  --color-stone-300: rgb(var(--rgb-ink-secondary));
-  --color-stone-400: rgb(var(--rgb-ink-muted));
-  --color-stone-500: color-mix(in srgb, rgb(var(--rgb-ink)) 45%, rgb(var(--rgb-paper)));
-  --color-stone-600: color-mix(in srgb, rgb(var(--rgb-ink)) 28%, rgb(var(--rgb-paper)));
-  --color-stone-700: color-mix(in srgb, rgb(var(--rgb-ink)) 12%, rgb(var(--rgb-paper)));
-  --color-stone-800: rgb(var(--rgb-paper));
-  --color-amber-100: #92400e;
-  --color-amber-200: #92400e;
-  --color-amber-300: #92400e;
-  --color-blue-300: #1e40af;
-  --color-emerald-300: #065f46;
-  --color-emerald-400: #065f46;
-  --color-green-400: #166534;
-  --color-lime-300: #3f6212;
-  --color-lime-400: #3f6212;
-  --color-orange-400: #9a3412;
-  --color-red-300: #991b1b;
-  --color-red-400: #991b1b;
-  --color-sky-300: #075985;
-  --color-sky-400: #075985;
-  --color-teal-400: #115e59;
-  --color-violet-400: #5b21b6;
-  --color-yellow-400: #854d0e;
-  --color-lime-700: #bef264;
-  --color-red-700: #fca5a5;
-  --color-red-900: #fecaca;
-  --color-sky-700: #7dd3fc;
-}
-
-/* A pressed tool or chosen chip in those panels is marked by a pale tint and
-   a half-strength border, which on the dark island read at 3 to 4:1 and on a
-   light panel at 1.3 to 2.7:1. On a light theme its border takes its text
-   colour, the dark shade above, so the state reads at 3:1 and more. */
-[data-scheme='light'] .gm-panels button:is(
-    [aria-pressed='true'],
-    [class~='bg-amber-400/15'],
-    [class~='bg-amber-400/25'],
-    [class~='bg-amber-400/30'],
-    [class~='bg-blue-400/20'],
-    [class~='bg-emerald-600/30'],
-    [class~='bg-green-500/20'],
-    [class~='bg-lime-600/30'],
-    [class~='bg-orange-500/20'],
-    [class~='bg-orange-600/30'],
-    [class~='bg-red-500/20'],
-    [class~='bg-red-600/30'],
-    [class~='bg-sky-600/30'],
-    [class~='bg-stone-600/60'],
-    [class~='bg-teal-600/30'],
-    [class~='bg-violet-500/20'],
-    [class~='bg-yellow-600/30']
-  ) {
-  border-color: currentColor;
 }
 
 /* ── Reduced motion ──────────────────────────────────────────────
@@ -971,13 +925,9 @@ select:not([multiple], [size]) {
   outline-offset: 2px;
   border-radius: 8px;
 }
-/* The Now playing card's seek bar (AtmosphereMusic.tsx): the card slider with
-   its thumb shown on hover, focus or drag where a mouse hovers; on a touch
-   screen always, as the finger takes the thumb. */
-@media (hover: hover) {
-  .seek-slider:not(:hover, :focus-visible, :active)::-webkit-slider-thumb { opacity: 0; }
-  .seek-slider:not(:hover, :focus-visible, :active)::-moz-range-thumb { opacity: 0; }
-}
+/* The Now playing card's two sliders (AtmosphereMusic.tsx): the card slider with the sketch's 12 px thumb. */
+.seek-slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; background: var(--color-brand); }
+.seek-slider::-moz-range-thumb { width: 12px; height: 12px; background: var(--color-brand); }
 
 /* ===== ROWS: the one row of the app (Robin 14.12., "alles möglichst einheitlich bei den Zeilen"; ui-design-rules.md
    "ROWS – single source"; mock-src/base.css ROWS, approved on mock-overview and mock-libitems). components/ui/Row.tsx
@@ -1002,6 +952,8 @@ select:not([multiple], [size]) {
   /* Text to a control stacked under it, and between trailing slots. */
   --row-in: .75rem;
   --grp-line: calc(var(--row-air) + .25rem);
+  /* Ink above a group head, the first one included (rules §2, Robin 22.12.). */
+  --grp-head: 1.75rem;
   /* A sub-header's box, about its capitals; and the ink from it to its group's first ink: a row's, a ring's or a control's. */
   --row-sub: .6875rem;
   --sub-gap: 1rem;
@@ -1012,7 +964,7 @@ select:not([multiple], [size]) {
   --block-gap: 3.75rem;
   /* Character sheet sections (both columns and where they stack), ink to ink, no hairline between them (Robin 15.12.). */
   --sheet-gap: 2.5rem;
-  --row-rule: rgb(var(--rgb-ink) / 0.12);
+  --row-rule: var(--color-hairline);
   /* A select's 20 px chevron (lucide chevron-down) ends its ink 5/24 of its box inside it: what a ghost select at a row's or a
      filter row's right edge gives back as well, so the chevron's ink, not its box, ends on the edge the switch or button below ends on. */
   --chevron-ink-in: calc(1.25rem * 5 / 24);
@@ -1049,8 +1001,7 @@ select:not([multiple], [size]) {
 .row > .row-text { justify-content: center; }
 .row.row-lead > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
 .row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button, a, input, select, textarea, [role=switch], [role=combobox], [role=button]))) { min-height: 2.75rem; }
-.row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; }
-.row-lead .row-title { font-weight: 700; }
+.row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; font-weight: 600; }
 /* A pill after the name: in the title's line, 8 px from its last word (a word joiner keeps them together), its box overhanging the capitals by 4 px above and below so the line keeps its height. */
 /* `middle` centres the box on the x-height; the margin-box is lowered by one cap-minus-x-height, so the pill's centre stands on the capitals' (cap/2 against x/2). */
 .row-pill { display: inline-flex; margin-inline-start: .5rem; margin-block: -.25rem calc(-.25rem + .18em); vertical-align: middle; font-weight: 400; }
@@ -1059,7 +1010,7 @@ select:not([multiple], [size]) {
    hairline from the baseline to the capitals after it, then the rest of the line. */
 .row-line-tag { font-weight: 600; color: var(--color-ink-secondary); }
 .row-line-tag-sep::after {
-  content: ''; display: inline-block; width: 1px; height: .7em; height: 1cap; margin-inline: .5rem; background: rgb(var(--rgb-ink) / 0.18);
+  content: ''; display: inline-block; width: 1px; height: .7em; height: 1cap; margin-inline: .5rem; background: var(--color-hairline);
 }
 .row-line { margin-top: var(--row-l2); line-height: var(--row-l2-lh); color: var(--color-ink-muted); text-box: trim-both cap alphabetic; }
 /* The sheet's spell row name (16/1.2): from its capitals to its baseline. Safari 17 has no text-box: the same trim out of the 1.2 line box, half of (1 cap - 1.2 em) off each side. */
@@ -1087,6 +1038,16 @@ select:not([multiple], [size]) {
 }
 /* Stacked, a one-line text block has nothing beside it to line up with: its ink, so the row's 12 px of air hold (Inspiration effect). */
 .row.row-stack > .row-text:not(:has(> .row-line)) { min-height: 0; }
+/* On a phone the controls stand on the title's line and the second line takes the whole width under them (admin users). */
+@media (max-width: 39.999rem) {
+  .row.row-lead.row-wide-line { grid-template-rows: auto auto; align-content: center; }
+  .row-wide-line > .row-ring { grid-column: 1; grid-row: 1 / 3; align-self: center; }
+  .row-wide-line > .row-text { display: contents; }
+  .row-wide-line > .row-text > .row-title { grid-column: 2; grid-row: 1; align-self: center; }
+  .row-wide-line > .row-text > .row-line { grid-column: 2 / -1; grid-row: 2; }
+  /* The controls' 40 px boxes take no height: the title's line keeps its place, 12 px over the facts. */
+  .row-wide-line > .row-trail { grid-column: 3; grid-row: 1; align-self: center; margin-block: -.9375rem; }
+}
 /* A text or field at the left and a 240 px action at the right from the tablet up, under it on a phone. */
 .row.row-split { grid-template-columns: minmax(0, 1fr); row-gap: var(--row-in); }
 @media (min-width: 48rem) { .row.row-split { grid-template-columns: minmax(0, 1fr) 15rem; } }
@@ -1094,6 +1055,10 @@ select:not([multiple], [size]) {
 .row.row-flush { padding-block: 0; }
 .row.row-off .row-title { color: var(--color-ink-muted); }
 .row.row-off > .row-ring { opacity: .55; }
+/* "and 12 more", a list's last row: one centred line. */
+.row.row-more > .row-text { min-height: 0; }
+/* Nothing trails it, so no empty column whose gap would push the line left of the middle. */
+.row.row-more { grid-template-columns: minmax(0, 1fr); }
 /* The one hairline rule: over every row that follows a row. A list item that holds a row and its opened details (a library
    row, data-row-item) draws it over its row. */
 :is(.row, [data-row]):not(.row-flush) + :is(.row, [data-row]):not(.row-flush),
@@ -1127,20 +1092,63 @@ select:not([multiple], [size]) {
 [data-attack-entry] .library-row-symbol { justify-self: center; }
 /* A list whose first row has a line too (under a note or a control, BlockRows ruleFirst). */
 .row-list-ruled > :is(.row, [data-row]):first-child, .row-list-ruled > [data-row-item]:first-child > :first-child { border-top: 1px solid var(--row-rule); }
-.row-group + .row-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); }
-.row-group:has(+ .row-group) { padding-bottom: var(--grp-line); }
-/* Its last row brings 12 of the 16. */
-.row-group:has(+ .row-group):has(> :is(.row, [data-row], [data-row-item], .select-rows):last-child, > :last-child > :is(.row, [data-row], [data-row-item]):last-child) { padding-bottom: calc(var(--grp-line) - var(--row-air)); }
-/* A group that starts with its line under other content (fields): 16 px of ink above the line as below it. */
+/* A group without a head, set apart from other content (fields) by a line: 16 px of ink above it as below. */
 .row-group.row-group-ruled { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: var(--grp-line); }
-.row-group + .row-group.row-group-ruled { margin-top: 0; }
-/* A ruled group with no sub-header (its rows start right under the line): the line is a row's own: 12 / line / 12, as between two rows. */
+/* A ruled group with rows right under the line: the line is a row's own: 12 / line / 12, as between two rows. */
 .row-group.row-group-ruled:has(> .row-list:first-child) { padding-top: var(--row-air); }
-/* After another group, whose own 16 below it the line takes back 4 of (a selector cannot nest :has). */
-.row-group + .row-group.row-group-ruled:has(> .row-list:first-child) { margin-top: calc(var(--row-air) - var(--grp-line)); }
-/* After a row, whose own 12 px of air is below its ink: the rest of the 16 (Automation's first group under Preset). */
+/* A group that ends in rows: their own 12 px of air is the rest of the 16 over the line (the next rule wins for rows under it). */
+.row-group:has(> :is(.row, [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row, [data-row], [data-row-item]):last-child) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
+.row-group + .row-group.row-group-ruled:has(> .row-list:first-child) { margin-top: 0; }
+/* After a row, whose own 12 px of air is below its ink: the rest of the 16. */
 :is(.row, [data-row]) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
 .row-sub { height: var(--row-sub); }
+/* A group head (rules §2, ui/Block BlockHeader tone="sub"): hairline, word, hairline over the full width, 12 px from line
+   to word, the lines on the middle of the whole head: of the capitals, or of all its lines where the word wraps. 28 px of ink above
+   it: --sub-above and --sub-air are what stands there already (a column's gap, the air of a row before it). */
+.row-sub.group-head { --row-sub: 1cap; display: flex; align-items: center; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
+.group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; background: var(--row-rule); }
+/* Beside an opened row, which stands 8 px past the text lines on each side, the head runs as wide (§1: stacked boxes share their edges). */
+.group-head:has(+ [data-open], + * > [data-open]:first-child), [data-open] + .group-head, .row-group:has(> [data-open]:last-child) + .row-group > .group-head:first-child { margin-inline: -.5rem; }
+/* A group head with buttons beside it, or one that is pressed: the row takes the head's air. */
+.group-head-row { display: flex; align-items: center; gap: .75rem; margin-top: calc(var(--grp-head) - var(--sub-above, 0rem)); margin-bottom: var(--sub-gap); }
+.group-head-row > .row-sub.group-head { flex: 1; margin: 0; }
+/* What stands beside the head adds no height, so the head's ink stays where the row is measured. */
+.group-head-row > :not(.group-head) { margin-block: -.25rem; }
+/* A button in a head keeps its finger's height in a table panel, but takes only the capitals' line, so the lines stay on the words. */
+.finger-controls .row-sub.group-head button:not([role='switch']) { margin-block: calc(.5cap - 1.375rem); }
+@media (pointer: coarse) {
+  .touch-fingers .row-sub.group-head button:not([role='switch']) { margin-block: calc(.5cap - 1.375rem); }
+}
+/* A group's own symbol is lilac, also one that stands inside the words (a class's); a value's beside it keeps its own colour. */
+.row-sub.group-head.text-base .group-word > :first-child [aria-hidden='true']:not([class*='chevron']):not([data-head-value] *) { color: var(--color-brand-ink); }
+.group-word { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem .5rem; min-width: 0; text-align: center; }
+/* In a column with a gap (a Block, a rail card's body), and first in a part of one. */
+:is(.block-col, [data-card-body]) > .group-head:not(:first-child), :is(.block-col, [data-card-body]) > :not(:first-child) > .group-head:first-child { --sub-above: var(--row-in); }
+.block-stack > :not(:first-child) > .group-head:first-child { --sub-above: 1.5rem; }
+/* Under a head that already keeps its own air: a card's title, a modal's, a rail card's (8 under its tab line). */
+.card-body > .group-head:first-child, .card-body > :first-child > .group-head:first-child { --sub-above: 0rem; }
+/* The head brings all 28: the body's own margin would collapse with it here and add to it in a flex part. */
+.card-body:has(> .group-head:first-child, > :first-child > .group-head:first-child) { margin-top: 0; }
+/* A modal's first head, however deep in first parts of its body. */
+[data-modal-head-box] + .group-head, [data-modal-head-box] + * .group-head:first-child:not([data-modal-head-box] + * :not(:first-child) .group-head) { --sub-above: 0rem; }
+/* The group head's own 28 px are the whole gap under the head's line: margins would collapse in a block body and add up in a flex one. */
+[data-modal-head-box]:has(+ .group-head, + * > .group-head:first-child, + * > :first-child > .group-head:first-child, + * > :first-child > :first-child > .group-head:first-child, + * > :first-child > :first-child > :first-child > .group-head:first-child) { margin-bottom: 0; }
+/* The head's tile in a window, as the pixel-checked windows draw it: the step over the fill, radius 8, its symbol 22 px. */
+[data-modal-head-box] [data-title-tile] { background-color: var(--color-fill-on); border-radius: .5rem; }
+[data-modal-head-box] [data-title-tile] > svg { width: 1.375rem; height: 1.375rem; }
+[data-card-body] > .group-head:first-child, [data-card-body] > :first-child > .group-head:first-child { --sub-above: 1.5rem; }
+:has(> [role=tablist]) + [data-card-body] > .group-head:first-child, :has(> [role=tablist]) + [data-card-body] > :first-child > .group-head:first-child { --sub-above: var(--card-pad-top); }
+/* After a row, whose own 12 px of air is under its ink (a .row-list has given it back). */
+:not(.row-list):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + * > .group-head:first-child,
+:not(.row-list):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .group-head,
+:is(.row:not(.row-flush), [data-row], [data-row-item]) + .group-head,
+:is(.row:not(.row-flush), [data-row], [data-row-item]) + * > .group-head:first-child { --sub-air: var(--row-air); }
+/* The sheet in one column: a tab's body under another is no sibling of its last row, and the spells' numbers bring their own air. */
+[data-sheet-block] + [data-sheet-block] > .row-group:first-child > .group-head:first-child,
+[data-sheet-block] + [data-sheet-block] > :first-child > .row-group:first-child > .group-head:first-child,
+[data-sheet-block] + [data-sheet-block] > [data-inventory-tab] > p:first-child:empty + .row-group > .group-head:first-child { --sub-air: var(--row-air); }
+/* The figures' line box starts above their ink. */
+[data-sheet-block='spells'] [data-spells-tab] > .grid:first-child { margin-top: -.125rem; }
 /* The sub-header owns the gap to what it heads, --sub-gap of ink, in a group and in a column that has a gap of its own (a Block,
    a rail card's body). --sub-has: what is there already, the column's gap and the air of a first row (a .row-list gives its own
    back). A menu's group head has the menu's row height and stands in none of these. */
@@ -1153,21 +1161,27 @@ select:not([multiple], [size]) {
 /* A group's own note (RowGroup note): 12 px under the sub-header, then 24 to its first ink, as any note to its first row (--head-gap). */
 .row-group > .row-sub:has(+ .group-note) { margin-bottom: 0; }
 .group-note { --sub-gap: var(--head-gap); margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
-/* First under a card's tab line: 16 px of ink under the line. */
-:has(> [role=tablist]) + [data-card-body] > .row-sub:first-child { margin-top: calc(var(--grp-line) - var(--card-pad-top)); }
 /* Rows in a column with a 12 px gap (BlockRows): the first and last rows' air given back, so the gap spaces the list as any
    other part, 12 px of ink; a ruled list's first line sits in the gap, 12 px under what is above. */
 .row-list { display: flex; flex-direction: column; margin-block: calc(-1 * var(--row-air)); }
 .row-list.row-list-ruled { margin-top: 0; }
 /* Under a note (Hint) in a card: no line, the first row keeps its air, so the note's ink is 24 px from the first row's ink (head-gap, Robin 15.12.). A control after a note stays 12. */
 .hint + .row-list:not(.row-list-ruled) { margin-top: 0; }
-/* Under a card's tab line: 16 px of ink from the line to the first title, as the tab word over the line (terrain mock 4). */
-.row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
+/* A note under the automation footnote is a paragraph of its own: 12 px of ink under the rule name's descenders. */
+.automation-hint + .hint { margin-top: .25rem; }
+/* A list first under a dialog's head line: 24 px of ink to its first ring (12 of them the row's own air) and no second line over it. */
+[data-modal-head-box] + :is(.row-list.row-list-ruled, .row-list, .row, [data-row]), [data-modal-head-box] + * > :is(.row-list.row-list-ruled, .row-list, .row, [data-row]):first-child { margin-top: -.25rem; }
+[data-modal-head-box] + .row-list-ruled > :first-child, [data-modal-head-box] + .row-list-ruled > :first-child > :first-child, [data-modal-head-box] + * > .row-list-ruled:first-child > :first-child, [data-modal-head-box] + * > .row-list-ruled:first-child > :first-child > :first-child { border-top: 0; }
+/* A list last over a dialog's footer keeps its last row's air: 16 px from the row's box to the buttons. */
+:has(+ [data-modal-foot]) > .row-list:last-child, .row-list:has(+ [data-modal-foot]) { margin-bottom: 0; }
+/* A list dialog that ends in a row (common/ChangeList ListScroll, the token question's list): 16 px from that row's ink to the buttons, 12 of them the row's own air. */
+:has(> [data-list-scroll]:last-child > .row-group:last-child > ul > li:last-child > :is(.row, [data-row-item]:not([data-open])), > [data-list-rows]) + [data-modal-foot] { padding-top: calc(var(--spacing-u16) - var(--row-air)); }
+/* A closed group head that ends a window over its buttons (npcEditor/FoldHead): its tap area reaches 4 px under the words, the
+   scroller's own padding, not 16, or the scrolled end stands 28 px of ink over the buttons instead of 16. shortcut: the area
+   is 36 px tall there, not 44; the head above stands 40 px away. */
+:has(+ [data-modal-foot]) .group-head:last-child .hit-44::after { top: auto; bottom: -.25rem; height: 2.25rem; transform: translateX(-50%); }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
 .block-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
-/* A stack whose groups are each a Block (the token card's sections): the same break between every two groups that are drawn, none at the top or the end (a section with nothing to say renders nothing). A group that ends in a row gives that row's own 12 of air back, so the ink above the line is 16 as well. */
-.block-stack-ruled > * + * { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
-.block-stack-ruled > :has(+ *):has(> :is(.row, [data-row], [data-row-item]):last-child, > :last-child > :is(.row, [data-row], [data-row-item]):last-child) { margin-bottom: calc(-1 * var(--row-air)); }
 /* A segment's or a tab's words (ui/ChoiceSegments SEGMENT_LABEL): cap-trimmed, so they centre on their capitals in WebKit
    whatever the weight (the chosen one is semibold), on one line. .segment-label-clip (a rail card's narrow segments): an
    ellipsis where they do not fit; 2 px over the capitals and 4 under the baseline kept in the padding (given back by the
@@ -1202,6 +1216,21 @@ select:not([multiple], [size]) {
 .library-filter > * { grid-area: 1 / 1; }
 .library-filter-widest { visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; padding: 0 2.125rem 0 .75rem; }
 .library-filter-widest::before { content: attr(data-words); }
+/* The Library panel's filters (LibraryFilterRow): one track in the look of the segments, equal parts with a 28 px hairline in
+   each gap, a set filter filled; a single filter is as wide as its word, on the left line. */
+.library-filter-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .125rem; padding: .125rem; border-radius: 10px; background-color: var(--color-fill); }
+.library-filter-track > .library-filter { position: relative; }
+.library-filter-track > .library-filter + .library-filter::before { content: ''; position: absolute; left: -.125rem; top: .375rem; width: 1px; height: 1.75rem; background-color: var(--color-hairline); }
+.library-filter-track > .library-filter > [role=combobox] { justify-content: center; }
+.library-filter-track [role=combobox] { width: 100%; height: 2.5rem; gap: .375rem; border-radius: .5rem; padding-inline: .25rem; font-weight: 600; color: var(--color-ink-secondary); }
+.library-filter-track [role=combobox] > span { flex: none; font-weight: 600; text-box: trim-both cap alphabetic; }
+.library-filter-track [role=combobox] svg { width: .875rem; height: .875rem; margin: 0; }
+.library-filter-track [role=combobox][aria-expanded=true] { background-color: var(--color-fill-on); }
+.library-filter-track > [data-set] [role=combobox] { background-color: var(--color-fill-on); color: var(--color-ink); }
+.library-filter-track > [data-set] [role=combobox] span { color: var(--color-ink); }
+.library-filter-track > .library-filter > .library-filter-widest { display: none; }
+.library-filter-track:has(> :only-child) { display: flex; width: max-content; max-width: 100%; }
+.library-filter-track > :only-child [role=combobox] { padding-inline: 1rem; }
 /* A field's label over its one control (SettingsBlocks FieldLabel: rail card captions, a block's field labels): 14 semibold in full ink
    (an "(optional)" in it muted), its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. A label that wraps
    grows by its lines (.61: a hair under the 10 px, so one line is exactly 10). */
@@ -1210,12 +1239,51 @@ select:not([multiple], [size]) {
 /* Safari 17 has no text-box: the same 10 px line out of the 20 px line box. */
 @supports not (text-box: trim-both cap alphabetic) { .field-label > * { margin-block: -.3125rem; } }
 .field-label > b { font-weight: 600; color: var(--color-ink-secondary); font-variant-numeric: tabular-nums lining-nums; }
+/* A window's fields, all in the middle (Robin 25.12.): the label, what the box holds and the note. A row of fields (.field-row) fills the width in equal parts.
+   Left stay a switch's row, several lines of text and the map tools' cards. */
+.fields-mid .field-label:not(.field-label-slider, :has(> b)) { justify-content: center; text-align: center; }
+.fields-mid .flex:not(.flex-col) > .field-label { flex: 1; }
+.fields-mid .block-col > .hint, .fields-mid.block-col > .hint { text-align: center; }
+.fields-mid :is(input[type=text], input[type=number], input:not([type])) { text-align: center; }
+/* A select: the symbol at the left edge, the chevron at the right, the words on the box's own middle; too long, they move over before they break. */
+.fields-mid [role=combobox] { display: grid; grid-template-columns: minmax(min-content, 1fr) minmax(0, auto) minmax(min-content, 1fr); column-gap: .25rem; }
+.fields-mid [role=combobox] > * { grid-row: 1; justify-self: start; }
+.fields-mid [role=combobox] > :nth-last-child(2) { grid-column: 2; text-align: center; }
+.fields-mid [role=combobox] > :last-child { grid-column: 3; justify-self: end; margin-inline-end: -.25rem; }
+/* A closed select without a box at a row's end (cardParts GHOST_IN_ROW) has no middle to stand on. */
+.fields-mid .ghost-in-row { display: flex; }
+.fields-mid .ghost-in-row > :last-child { margin-inline-end: 0; }
 /* Over a slider: its 4 px track sits in the middle of the 40 px hit area, 12 px of ink under the label. */
 .field-label.field-label-slider { margin-bottom: -1.125rem; }
 /* A rail card's body (cardParts RailCard): one column, 12 px of ink between its parts. A row there brings its own 12 px of
    air, so it gives the column's gap back on both sides; a group line (Sep) has 16 px of ink on both sides. */
 :root { --card-pad-top: .5rem; }
+/* The colour grid's custom swatch (cardParts ColourGrid): every hue, on any theme. */
+.colour-wheel { background: conic-gradient(#e53935, #f5d547, #1db555, #4a86e8, #a99be0, #e53935); }
+/* A card that starts with a note has it 16 px under the head's line, as a box or a text in a window. */
+[data-card-body] > .hint:first-child { margin-top: -.5rem; }
+/* A field (label and control) stands 24 px under what is before it, 12 more than the column's gap; under a group head 16 (the head's own). */
+[data-card-body] > :not(.group-head) + .field-label { margin-top: .75rem; }
+/* The same 24 over a switch's row that follows a control (Draw's Snap to grid): the row keeps its own 12. */
+[data-card-body] > :not(.group-head) + .row-list:has(> .row:first-child:not(.row-kv)) { margin-top: 0; }
+/* A slider in a map card (karte 7): its value quiet, a 12 px thumb, the line 16 px under the caption's ink and 24 over the next one's. */
+[data-card-body] > .field-label.field-label-slider { margin-bottom: -.875rem; }
+[data-card-body] > .field-label-slider > b { font-weight: 400; color: var(--color-ink-muted); }
+[data-card-body] > .card-slider { margin-bottom: -.875rem; }
+[data-card-body] > .card-slider::-webkit-slider-thumb { width: 12px; height: 12px; margin-top: -4px; }
+[data-card-body] > .card-slider::-moz-range-thumb { width: 12px; height: 12px; }
 [data-card-body] { gap: var(--row-in); }
+/* A choice at a row's end in a map card (sketch karte 7, cardParts CardSelect): the row is its 44 px select, without air of its own,
+   so two of them stand 16 px of ink from the line between; against a switch's row the line keeps that row's 12. */
+.row.row-kv { padding-block: 0; }
+.row-list:has(> .row-kv:first-child) { margin-top: -.25rem; }
+.group-head + .row-list:has(> .row-kv:first-child) { margin-top: -1rem; }
+.row-list:has(> .row-kv:last-child) { margin-bottom: -1rem; }
+.row-list > .row-kv + .row:not(.row-kv) { margin-top: -.25rem; }
+.row-list > .row:not(.row-kv) + .row.row-kv { min-height: 2.25rem; }
+.row-list:has(> .row:not(.row-kv) + .row-kv:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
+.row.row-kv > .row-trail { margin-right: .25rem; }
+.row-kv [role=combobox] svg { width: .875rem; height: .875rem; color: var(--color-ink); }
 [data-card-body] > .row { margin-block: calc(-1 * var(--row-in)); }
 [data-card-body] > .row + .row { margin-top: 0; }
 [data-card-body] > [data-sep] { margin-block: calc(var(--grp-line) - var(--row-in)); }
@@ -1224,20 +1292,28 @@ select:not([multiple], [size]) {
    group or list of rows, a list in a group), and the line box of a last text. */
 .card-note { margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
 /* The one note under a control (ui/Block Hint, ui/Field's error line): 14/20 (the size is the text-sm of the element, which the touch rules read) like a row's second line, starting at its capitals and ending at its baseline, so a block's 12 px gap is ink to ink. Its colour is the caller's. */
+/* A dialog title beside its 40 px tile: its capitals on the tile's middle, the box as tall as before (28 px lines plus 12). Without text-box
+   (Safari 17) the 28 px line with 6 px round it, half a pixel lower. */
+.modal-title-tile { padding-block: .375rem; }
+@supports (text-box: trim-both cap alphabetic) { .modal-title-tile { text-box: trim-both cap alphabetic; padding-block: calc((2.5rem - 1cap) / 2); } }
 .hint { line-height: var(--row-l2-lh); text-box: trim-both cap alphabetic; text-wrap: pretty; }
 /* Safari 17 has no text-box: the same trim out of the 20 px line box (the air over a 14 px cap line). It sits in a layer so a caller's
    margin utility still wins; the text-box above stays unlayered because a last-child Hint in .card-body depends on it. */
 @layer components { @supports not (text-box: trim-both cap alphabetic) { .hint { margin-block: -.3125rem; } } }
 /* On a sheet a note runs to the edge of its column: WebKit's `pretty` ended lines 80 px early to spare a short last line (owner, 20.12.). Unlayered, as .hint is. */
-[data-sheet-root] .hint { text-wrap: wrap; }
-/* A dialog's lead text (a Hint straight under the head, or ModalLead): 24 px of ink from its last baseline to the first ink of what it leads to (--head-gap, as a card's note to its first row;
+[data-sheet-root] .hint, [data-token-editor] .hint { text-wrap: wrap; }
+/* A scene's long name breaks where the sketch breaks it (bibliothek/7-scenes-map), not balanced. */
+[data-scene-row] .row-title { text-wrap: wrap; }
+/* A dialog's lead text (a Hint straight under the head, or ModalLead): 16 px of ink under the head's line, then 24 from its last baseline to the first ink of what it leads to (--head-gap, as a card's note to its first row;
    Robin 19.12., Start Combat: "zu eng"). Rows bring 12 px of air of their own, so before them it keeps the other 12. */
 .modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child { margin-bottom: var(--head-gap); }
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ :is(.row-list, .row, [data-row-item], .row-group)) { margin-bottom: var(--row-air); }
 /* A group with a sub-header first has no row air above it: the 24 stay. */
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .row-group > .row-sub:first-child) { margin-bottom: var(--head-gap); }
-/* A group under the lead needs no group break (nothing above it to break from): the sub-header stands 24 under the text. */
-:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group.row-group-ruled { border-top: 0; padding-top: 0; margin-top: 0; }
+/* Before a ruled list its first line counts in the 12, as the revive window's sketch draws it. */
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-list-ruled { margin-top: -1px; }
+/* A group head under the lead stands 28 under its text, as under anything else. */
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group > .group-head:first-child { --sub-above: var(--head-gap); }
 .card-body { margin-top: var(--head-gap); }
 .card-body:has(> :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
   > :first-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
@@ -1265,17 +1341,11 @@ select:not([multiple], [size]) {
      padding, P; the column's gap to the next section). A last row left open ends with its details, which keep their own air. */
   p + .sheet-rows { margin-top: calc(var(--head-gap) - var(--row-air)); }
   .sheet-rows:last-child:has(> [data-row-item]:last-child > .library-row:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
-  /* A sheet column (FifthEditionCharacterView COLUMN) spaces its sections --sheet-gap of ink, so a section ends on its last ink: text on its baseline, a list of rows without the air of its last row. */
+  /* A sheet column (SHEET_COLUMN) spaces its sections --sheet-gap of ink, so a section ends on its last ink: text on its baseline, a list of rows without the air of its last row. */
   .sheet-col > section > p:last-child { text-box: trim-end cap alphabetic; }
   /* A section of one paragraph ("None recorded") is trimmed at both ends. */
   .sheet-col > section > .sheet-title + p:last-child { text-box: trim-both cap alphabetic; }
   .sheet-col > .sheet-ends-in-rows { margin-bottom: calc(-1 * var(--row-air)); }
-  /* The skills' grid: a row is 30 px, 44 on a touch screen (SkillsList ROW), the 12 px pip centred over its 1 px rule: 12 px from the title's line
-     to the first pip; the last row ends on its capitals. */
-  .sheet-ends-in-skills { --skill-row: 1.875rem; }
-  @media (pointer: coarse) { .sheet-ends-in-skills { --skill-row: 2.75rem; } }
-  .sheet-ends-in-skills > .sheet-title + * { margin-top: calc(var(--row-in) - (var(--skill-row) - 1px - .75rem) / 2); }
-  .sheet-col > .sheet-ends-in-skills { margin-bottom: calc((1cap - var(--skill-row)) / 2); }
 }
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup
@@ -1334,7 +1404,7 @@ select:not([multiple], [size]) {
 }
 /* Line 2: grey, regular weight, the columns useLibraryColumns measures, one row of cells until then. The cells are
    flex items on one line (--library-l2-0, -1, ...: a flex each; a cell after the first carries
-   its 16 px gap as left padding, the hairline in it). A cell that does not fit wraps onto a
+   its gap (8 px, the hairline, 8 px) as left padding, the hairline in it). A cell that does not fit wraps onto a
    second line the row clips, so trailing columns drop whole and never run under the pills; a
    cell alone on the line truncates with an ellipsis. */
 .library-row-l2 {
@@ -1342,7 +1412,7 @@ select:not([multiple], [size]) {
   grid-row: 3;
   margin-top: var(--row-l2);
   display: flex;
-  column-gap: 16px;
+  column-gap: 17px;
   color: var(--color-ink-muted);
   line-height: var(--row-l2-lh);
 }
@@ -1359,7 +1429,8 @@ select:not([multiple], [size]) {
 /* Clipped to one line; Options' one free-text cell may wrap instead (below). */
 .library-row > .library-row-l2:not(:has(> :only-child)) { max-height: var(--row-l2-lh); overflow: hidden; padding-block: .125rem .25rem; margin-block: calc(var(--row-l2) - .125rem) -.25rem; }
 .library-row > .library-row-l2 > * { box-sizing: border-box; flex: 0 0 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.library-row > .library-row-l2 > :not(:first-child) { padding-left: 16px; }
+/* In px, as the measured column widths are (LibraryRow CELL_GAP). */
+.library-row > .library-row-l2 > :not(:first-child) { padding-left: 17px; }
 .library-row > .library-row-l2 > :nth-child(1) { flex: var(--library-l2-0, 0 0 auto); }
 .library-row > .library-row-l2 > :nth-child(2) { flex: var(--library-l2-1, 0 0 auto); }
 .library-row > .library-row-l2 > :nth-child(3) { flex: var(--library-l2-2, 0 0 auto); }
@@ -1372,20 +1443,21 @@ select:not([multiple], [size]) {
 /* Options: one line of free text (a prerequisite, skills) may wrap rather than run past the pills. */
 .library-rows-wrap .library-row > .library-row-l2 > :only-child { white-space: normal; overflow: visible; }
 .library-rows-wrap .library-row > .library-row-l2 { row-gap: 0; }
-/* A hairline, 1 x 14 px, in the middle of the gap in front of a cell (LibraryRow marks it with data-sep, see separators). */
+/* A hairline, as tall as the capitals, in the middle of the gap in front of a cell (LibraryRow marks it with data-sep, see separators). The cell's box starts 2 px over its capitals where it is trimmed. */
 .library-row-l2 > [data-sep] { position: relative; }
 .library-row-l2 > [data-sep]::before {
   content: '';
   position: absolute;
-  left: 7.5px;
-  top: 0;
+  left: 8px;
+  top: .4375rem;
   width: 1px;
-  height: 14px;
-  background: rgb(var(--rgb-ink) / 0.18);
+  height: .625rem;
+  background: var(--color-hairline);
 }
+@supports (text-box: trim-both cap alphabetic) { .library-row-l2 > [data-sep]::before { top: .125rem; height: 1cap; } }
 /* An Items row (ItemRow): ring (its colour the rarity) | name over meta | price. The price column is fixed, 5.75rem = 92 px, room for "1.25k gp".
-   Sizes are in rem, so the row scales with the root font size from 1920 px as the rest of the UI does. The meta line: every part carries its hairline in a 1rem left pad (the
-   line at .46875rem, 1 x .875rem, as .library-row-l2 draws it); the line is pulled 1rem left and clipped at the text edge, so a part that starts a line shows no hairline, and whole
+   Sizes are in rem, so the row scales with the root font size from 1920 px as the rest of the UI does. The meta line: every part carries its hairline in its left pad (8 px on each side of the
+   line, as .library-row-l2 draws it); the line is pulled left by the same and clipped at the text edge, so a part that starts a line shows no hairline, and whole
    parts wrap to the next line. */
 .library-row-item {
   grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--item-price, 5.75rem);
@@ -1418,9 +1490,9 @@ select:not([multiple], [size]) {
      trim on the line would hold one baseline per line, and a two-line part rose over the name). 4 px of padding above and below
      (given back by the margins) keep accents and descenders inside the clip. */
   grid-column: 2; grid-row: 2; margin-block: calc(var(--row-l2) - .25rem) -.25rem; padding-block: .25rem; color: var(--color-ink-muted);
-  display: flex; flex-wrap: wrap; align-items: flex-start; min-width: 0; margin-left: -1rem; width: calc(100% + 1rem);
+  display: flex; flex-wrap: wrap; align-items: flex-start; min-width: 0; margin-left: calc(-1rem - 1px); width: calc(100% + 1rem + 1px);
   /* Only the strip left of the text column is clipped, beside the line's own height (a line-start hairline); a part's tooltip (a damage type's name) shows above it. */
-  clip-path: polygon(-100vw -100vh, 200vw -100vh, 200vw 200vh, -100vw 200vh, -100vw 100%, 1rem 100%, 1rem 0, -100vw 0);
+  clip-path: polygon(-100vw -100vh, 200vw -100vh, 200vw 200vh, -100vw 200vh, -100vw 100%, calc(1rem + 1px) 100%, calc(1rem + 1px) 0, -100vw 0);
   line-height: var(--row-l2-lh);
   font-variant-numeric: lining-nums;
 }
@@ -1431,16 +1503,16 @@ select:not([multiple], [size]) {
 /* A symbol (a die, a damage type, an item's) reaches about 1.1 px below the baseline: the last line of parts keeps 12 px of ink to what follows (rules §1). shortcut: any symbol in the parts counts, not only the last line's: a last line with none reads 0.9 px too much (cast sample, opened Longsword), upgrade to measuring the line. */
 .parts-line.parts-ink > .library-row-parts:has(svg, [style*="mask-image"]) { margin-bottom: calc(-.25rem + .0688rem); }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
-  display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
+  display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: calc(1rem + 1px); overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }
-/* The hairline, 14 px, centred on the 20 px line; where the parts are cap-trimmed (@supports below), on their capitals. */
+/* The hairline, as tall as the capitals, 8 px of air on each side (sketches); centred on the 20 px line, or on the capitals where the parts are cap-trimmed (@supports below). */
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before {
-  content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
+  content: ''; position: absolute; left: .5rem; top: .3125rem; width: 1px; height: .625rem; background: var(--color-hairline);
 }
 /* From one line of parts to the next the same ink as from the name to the first (Robin 15.12.): a part ends at its baseline and starts at its capitals. */
 @supports (text-box: trim-both cap alphabetic) {
   :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts { row-gap: var(--row-l2); }
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before { top: calc((1cap - .875rem) / 2); }
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before { top: 0; height: 1cap; }
 }
 /* A line of parts centred under a figure (TermParts `center`, the spell tiles): no strip to clip, each part 8 px of air on both sides with its hairline on the left edge, so the line is centred by its words;
    the part that opens a line (marked by TermParts as the line wraps) has no hairline: none starts a line, none ends one. */
@@ -1494,47 +1566,23 @@ select:not([multiple], [size]) {
    the ring into that air. Everywhere else its frame keeps its 12 px (rules §2): to the hairline inside the list, to the head's
    line above a list with no note. The li holds the row's air, the ring and the frame's overhang (a strut) on that side, the
    last li its hairline too, above the extra. shortcut: a text block between 40 and 44 px tall (none today) gets up to 1 px
-   less frame air on that side; measure it if one appears. */
-:is(p + .sheet-rows > [data-row-item]:first-child, .sheet-rows:last-child > [data-row-item]:last-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > .library-row-slots > .library-row-cell {
+   less frame air on that side; measure it if one appears. A button that gives its height back with -my-2 (Give) is left out:
+   its row stays as tall as its neighbours. */
+:is(p + .sheet-rows > [data-row-item]:first-child, .sheet-rows:last-child > [data-row-item]:last-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > .library-row-slots > .library-row-cell {
   margin-block: calc((var(--row-ring) - 2.75rem) / 2);
 }
 /* The li gives the frame its room on the side away from the edge: a one-cell grid with a strut as tall as the row with a 44 px
    control in it (its air, the ring, the frame's overhang), the row at the edge's side; a taller row (a wrapped title) needs none. */
 :is(p + .sheet-rows > [data-row-item]:first-child:not(:last-child), p + .sheet-rows:not(:last-child) > [data-row-item]:first-child,
-  .sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) {
+  .sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) {
   display: grid;
   &::before { content: ''; grid-area: 1 / 1; width: 0; height: calc(2 * var(--row-air) + (var(--row-ring) + 2.75rem) / 2); }
   & > * { grid-area: 1 / 1; align-self: start; }
 }
 /* The edge below the last row is the section's end, the one above is not: the frame's room above the row, under the li's hairline. */
-:is(.sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > * { align-self: end; }
-.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) { border-top: 1px solid var(--row-rule); }
-.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > :first-child { border-top: 0; }
+:is(.sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > * { align-self: end; }
+.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) { border-top: 1px solid var(--row-rule); }
+.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > :first-child { border-top: 0; }
 /* useLibraryColumns' hidden copy of the cells it measures. */
 .library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
 .library-row-probe > .library-row-l2 { display: flex; }
-
-/* Library › Options › Species: a species' subraces under its text (OptionsLibrary.tsx, SubraceList), as the approved mockup draws them.
-   One grid for the list: [ability, at least 3rem and as wide as the widest] [the dot, 14 px] [key trait]. Every row is a subgrid of it, so the dots stand in one column. */
-.species-subraces { padding: 0 16px 12px 68px; }
-.species-subraces-label {
-  display: flex; align-items: center; height: 28px; margin: 4px 0 2px;
-  letter-spacing: .1em; text-transform: uppercase; color: var(--color-brand);
-}
-.species-subs { display: grid; grid-template-columns: minmax(3rem, max-content) 14px minmax(0, 1fr); }
-.species-subs > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; border-top: 1px solid rgb(var(--rgb-ink) / 0.12); }
-.species-sub {
-  display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start;
-  width: 100%; padding: 8px 0; text-align: left; transition: background-color 150ms;
-}
-.species-sub:hover { background-color: rgb(var(--rgb-brand) / 0.05); }
-.species-sub:focus-visible { outline: 2px solid var(--color-brand); outline-offset: -2px; }
-.species-sub-name { grid-column: 1 / 4; grid-row: 1; color: var(--color-ink); overflow-wrap: anywhere; }
-.species-sub-ability, .species-sub-dot, .species-sub-trait { grid-row: 2; margin-top: 6px; color: var(--color-ink-muted); white-space: nowrap; }
-.species-sub-ability { grid-column: 1; }
-.species-sub-dot { grid-column: 2; text-align: center; }
-.species-sub-trait { grid-column: 3; min-width: 0; white-space: normal; overflow-wrap: anywhere; padding-right: 12px; }
-.species-sub-text {
-  grid-column: 1 / -1; margin: 2px 0 8px; padding: 10px 12px;
-  border-left: 2px solid var(--color-brand); border-radius: 0 10px 10px 0; background-color: rgb(var(--rgb-brand) / 0.1);
-}

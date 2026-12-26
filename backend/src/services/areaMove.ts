@@ -43,12 +43,12 @@ import { cellAt, cellCentre, cellOnMap, isHexGrid } from '../utils/tokenCentre';
 import { gridFeet, straightPath } from '../utils/movementCost';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from './permissions';
 import { frameOf, ramDamage, syncZones } from './areaZones';
-import { resendAreas } from './mapAreas';
+import { changesSight, resendAreas } from './mapAreas';
 import { asSentence, bodyWalls, memberSees, segmentCrosses } from './forcedMove';
-import { campaignSettings, changeEconomy, modeOf, spendsSlot, surpriseRefusal, type EconomyActor } from './turnEconomy';
+import { campaignSettings, changeEconomy, incapacitatedRefusal, modeOf, spendsSlot, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { getState } from '../websocket/initiativeState';
-import type { Token } from '../websocket/shared';
+import { resendSightAfterChange, type Token } from '../websocket/shared';
 import type { AreaMoveRequest } from '../validators/movement';
 
 /**
@@ -131,7 +131,7 @@ export function walkArea(
 }
 
 /**
- * The combatant whose turn moving it spends: its concentration's character's token in the fight, else a token in the
+ * The combatant whose turn moving it spends: its concentration's character's or creature's token in the fight, else a token in the
  * fight its author controls (the one whose turn it is, where there are several); undefined where neither is in it.
  */
 function casterToken(area: MapArea, tokens: readonly Token[], campaignId: string): Token | undefined {
@@ -139,7 +139,7 @@ function casterToken(area: MapArea, tokens: readonly Token[], campaignId: string
   const fighting = new Set(fight.combatants.map((c) => c.tokenId));
   const inFight = tokens.filter((t) => fighting.has(t.id) && t.type !== 'object');
   const pick = (list: Token[]) => list.find((t) => t.id === fight.currentTokenId) ?? list[0];
-  const concentrating = area.concentrationOf ? inFight.filter((t) => t.characterId === area.concentrationOf) : [];
+  const concentrating = area.concentrationOf ? inFight.filter((t) => (t.characterId ?? t.id) === area.concentrationOf) : [];
   if (concentrating.length > 0) return pick(concentrating);
   const authored = area.authorId ? inFight.filter((t) => canControlToken('PLAYER', t.controlledBy, area.authorId!)) : [];
   return authored.length > 0 ? pick(authored) : undefined;
@@ -203,6 +203,8 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
     const { automation, rules } = await campaignSettings(actor.campaignId);
     const surprised = surpriseRefusal(fight.combatants.find((c) => c.tokenId === caster.id), rules, 'act');
     if (surprised) return refuse(surprised);
+    const { refusal } = await incapacitatedRefusal(actor.campaignId, actor.role, caster);
+    if (refusal) return refuse(refusal);
     if (spendsSlot(modeOf(automation, 'standardActions'), undefined)) {
       const spent = changeEconomy(actor.campaignId, caster.id, (e) => (e[spell.cost] ? `The ${spell.cost === 'bonus' ? 'bonus action' : 'action'} is already used this turn` : { ...e, [spell.cost]: true }));
       if (!spent.ok) return refuse(spent.error);
@@ -234,6 +236,7 @@ export async function moveArea(io: Server, actor: EconomyActor, data: AreaMoveRe
   if (written.movedFt > 0) {
     await resendAreas(actor.campaignId, map.id);
     await syncZones(io, actor.campaignId, map.id);
+    if (changesSight(area)) resendSightAfterChange(io, actor.campaignId, map.id);
   }
   if (written.rammed) {
     if (getState(actor.campaignId).active) stoppedThisTurn.set(area.id, turnNow(actor.campaignId));

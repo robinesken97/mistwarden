@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * A campaign import either brings in the whole campaign or leaves nothing.
  *
@@ -42,7 +43,7 @@ async function archive(maps: object[]): Promise<string> {
     {
       name: 'manifest.json',
       data: JSON.stringify({
-        formatVersion: 1, exportedAt: '2026-10-06T00:00:00.000Z', exportedFrom: 'CozyVTT test', campaignName: 'Atomic',
+        formatVersion: 1, exportedAt: '2026-10-06T00:00:00.000Z', exportedFrom: 'Mistwarden test', campaignName: 'Atomic',
         gameSystem: 'FIFTH_EDITION', mapCount: maps.length, tokenCount: maps.length, creatureCount: 0, tokenTemplateCount: 0,
         assetCount: 1, includesAudio: false, totalSizeBytes: PNG.length,
       }),
@@ -138,7 +139,7 @@ describe('a campaign import whose pictures cannot be moved into place', () => {
       {
         name: 'manifest.json',
         data: JSON.stringify({
-          formatVersion: 1, exportedAt: '2026-10-06T00:00:00.000Z', exportedFrom: 'CozyVTT test', campaignName: 'Moved',
+          formatVersion: 1, exportedAt: '2026-10-06T00:00:00.000Z', exportedFrom: 'Mistwarden test', campaignName: 'Moved',
           gameSystem: 'FIFTH_EDITION', mapCount: 1, tokenCount: 1, creatureCount: 0, tokenTemplateCount: 0, assetCount: 2,
           includesAudio: false, totalSizeBytes: PNG.length * 2,
         }),

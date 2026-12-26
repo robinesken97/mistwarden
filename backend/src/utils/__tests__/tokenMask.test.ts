@@ -1,4 +1,5 @@
 import { MASKED_TOKEN_FIELDS, PLAYER_TOKEN_FIELDS, hiddenByInvisibility, isAllyToken, isInvisibleToken, maskObscuredToken, tokenSentTo, type StatAction } from '../tokenMask';
+import { sensesOf } from '../visibilityRule';
 
 /**
  * What a player who does not control an obscured token is sent of it: a
@@ -89,6 +90,16 @@ describe('tokenSentTo', () => {
     }
   });
 
+  it('never carries the creature\'s description or notes, whoever is sent it', () => {
+    const statBlock: object = { ac: 15, description: 'SECRET prose', notes: 'SECRET note', lairActions: [{ name: 'SECRET lair', description: 'SECRET' }], regionalEffects: [{ name: 'SECRET region', description: 'SECRET' }], actions: [{ name: 'Nip', description: 'A bite.' }] };
+    for (const t of [{ ...token, statBlock }, { ...token, statBlock, obscured: true }]) {
+      for (const own of [true, false]) {
+        expect(JSON.stringify(tokenSentTo(t, own))).not.toContain('SECRET');
+        expect(JSON.stringify(tokenSentTo(t, own, false, true))).not.toContain('SECRET');
+      }
+    }
+  });
+
   it('carries the stat block\'s actions, bonus actions and reactions to the controller alone, never the stat block', () => {
     const statBlock: object = { ac: 15, traits: [{ name: 'Keen Sight', description: 'x' }], actions: [{ name: 'Scimitar', description: 'Melee Weapon Attack.' }], reactions: [{ name: 'Parry', description: 'Adds 2 to its AC.' }] };
     const captain = { ...token, statBlock, statActions: undefined as StatAction[] | undefined };
@@ -118,12 +129,18 @@ describe('tokenSentTo', () => {
   });
 
   it('carries blindsight, truesight and the two sense flags to the controller only', () => {
-    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true };
+    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true, formSight: { darkvision: 0, blindsight: 6, truesight: 0 } };
     expect(tokenSentTo(keen, true)).toMatchObject({ blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true });
-    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness']) {
+    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'formSight']) {
       expect(tokenSentTo(keen, false)).not.toHaveProperty(field);
       expect(tokenSentTo({ ...keen, obscured: true }, false)).not.toHaveProperty(field);
     }
+  });
+
+  it('sends the controller of a creature in a form what an effect gives along with the form\'s senses', () => {
+    const wolf = { ...token, sightRadius: 2, effectSightRadius: 12, formSight: { darkvision: 0, blindsight: 6, truesight: 0 } };
+    expect(sensesOf(tokenSentTo(wolf, true), 50)).toMatchObject({ darkvisionPx: 600, blindsightPx: 300 });
+    expect(tokenSentTo(wolf, false)).not.toHaveProperty('formSight');
   });
 
   it('notes invisibility on the copy a player is sent without sending it, though the condition is DM only or the token obscured', () => {
@@ -143,7 +160,12 @@ describe('tokenSentTo', () => {
     const inv = { conditions: ['Invisible'] };
     expect(hiddenByInvisibility({ ...inv, controlledBy: 'user-b' })).toBe(false);
     expect(hiddenByInvisibility({ ...inv, disposition: 'friendly' })).toBe(false);
-    expect(hiddenByInvisibility({ ...inv, type: 'player' })).toBe(false);
+    // Whose sheet a player's kind of token has decides, and where that is not known it is hidden (rules/effects/aura.ts sideKnown).
+    expect(hiddenByInvisibility({ ...inv, type: 'player' })).toBe(true);
+    const sheet = { ...inv, id: 't', type: 'player', disposition: null };
+    expect((['party', 'hostile'] as const).map((side) => hiddenByInvisibility(sheet, new Map([['t', side]])))).toEqual([false, true]);
+    const bound = { ...token, id: 't', type: 'player' as const, controlledBy: null, disposition: null, conditions: ['Invisible'] };
+    expect((['party', 'hostile'] as const).map((side) => hiddenByInvisibility(tokenSentTo(bound, false, false, false, false, new Map([['t', side]]))))).toEqual([false, true]);
     expect(hiddenByInvisibility({ ...inv, type: 'player', disposition: 'hostile' })).toBe(true);
     expect(hiddenByInvisibility({ ...inv, disposition: 'hostile' })).toBe(true);
     expect(hiddenByInvisibility({ ...inv, disposition: 'neutral' })).toBe(true);
@@ -153,6 +175,14 @@ describe('tokenSentTo', () => {
     // An ally's copy is not hidden though its Invisible is DM only: decided on the token, not the copy.
     const ally = { ...token, conditions: ['Invisible'], hiddenConditions: ['Invisible'], obscured: false };
     expect(hiddenByInvisibility(tokenSentTo(ally, false))).toBe(false);
+  });
+
+  it('tells the controller which spell summoned it, never who cast it, and nobody else anything', () => {
+    const stored = { casterCharacterId: 'char-9', casterTokenId: 'tok-9', spell: 'Conjure Animals', slotLevel: 5, concentration: true, effectId: 'row-9', castAt: '2026-12-01', released: true };
+    const summoned = { ...token, summon: stored as unknown };
+    expect(tokenSentTo(summoned, true).summon).toEqual({ spell: 'Conjure Animals', slotLevel: 5, concentration: true });
+    for (const t of [summoned, { ...summoned, obscured: true }]) for (const revealed of [true, false]) expect(tokenSentTo(t, false, true, revealed, true)).not.toHaveProperty('summon');
+    for (const none of [null, undefined, 'x', {}]) expect(tokenSentTo({ ...token, summon: none as unknown }, true)).not.toHaveProperty('summon');
   });
 
   it('carries the creature template link to the controller only', () => {
@@ -179,16 +209,20 @@ describe('tokenSentTo', () => {
       displayMode: 'pog' as const, creatureTemplateId: 'tmpl-1', showHpBar: true,
       light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, mountedOn: 'horse', icon: 'beast',
       visionEnabled: true, revealedTo: ['user-b'], elevation: 30, hiddenConditions: [],
-      blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true,
+      blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true, formSight: { darkvision: 0, blindsight: 6, truesight: 0 },
       // A field tokens do not have today, standing in for a GM-only one added later.
       trapTrigger: 'the third flagstone',
+      // What an object is made of is the GM's alone.
+      object: { substance: 'stone', sturdiness: 'resilient', ac: 18, damageThreshold: 10, breakDc: 25, takesAreas: true },
     };
+    expect(maskObscuredToken(everything)).not.toHaveProperty('object');
     for (const own of [true, false]) {
       expect(tokenSentTo(everything, own)).not.toHaveProperty('trapTrigger');
+      expect(tokenSentTo(everything, own)).not.toHaveProperty('object');
     }
     expect(Object.keys(tokenSentTo(everything, true, true)).sort()).toEqual([...PLAYER_TOKEN_FIELDS].sort());
     expect(Object.keys(tokenSentTo(everything, false, true)).sort()).toEqual(
-      PLAYER_TOKEN_FIELDS.filter((f) => !['sightRadius', 'creatureTemplateId', 'visionEnabled', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'].includes(f)).sort()
+      PLAYER_TOKEN_FIELDS.filter((f) => !['sightRadius', 'creatureTemplateId', 'visionEnabled', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'formSight'].includes(f)).sort()
     );
   });
 
@@ -233,7 +267,9 @@ describe('tokenSentTo', () => {
   // Mistwarden, 2026-11-27.
   it('sends the symbol worked out from the stat block, which it does not send, and the token\'s own over it', () => {
     const goblin = { ...token, statBlock: { creatureType: 'Small humanoid (goblinoid)' } };
-    for (const own of [true, false]) expect(tokenSentTo(goblin, own).icon).toBe('humanoid');
+    expect(tokenSentTo(goblin, true).icon).toBe('humanoid');
+    // Mistwarden, 2026-12-22: its type is no one else's to know, revealed to them or not.
+    for (const revealed of [true, false]) expect(tokenSentTo(goblin, false, false, revealed)).not.toHaveProperty('icon');
     expect(tokenSentTo({ ...goblin, icon: 'fiend' }, false).icon).toBe('fiend');
     expect(tokenSentTo(token, false)).not.toHaveProperty('icon');
   });

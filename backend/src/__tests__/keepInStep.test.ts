@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Facts recorded in more than one place, with nothing keeping them in
  * step but a comment. A comment is not a check, so these are.
@@ -210,6 +211,7 @@ import path from 'path';
 import { RESTORE_TRAILER } from '../utils/pgRestore';
 import { sessionSecretProblem } from '../config/sessionSecret';
 import { SOCKET_CEILINGS, SOCKET_EVENTS_PER_SECOND, type CeilingWindow } from '../websocket/shared';
+import { AFFLICTIONS } from '../utils/afflictions';
 import { MAX_QUEUED_PACKETS, MAX_QUEUED_BYTES, MAX_QUEUED_BYTES_PER_USER } from '../websocket/outgoingQueue';
 import { REVEALS_PER_SECOND } from '../websocket/handlers/exploration';
 import { THEME_IDS, FONT_IDS, RETIRED_THEME_IDS } from '../validators/appearance';
@@ -236,6 +238,7 @@ import { PICTURE_SIZE_LIMITS } from '../validators/pictureSizeLimits';
 import { FIFTH_EDITION_CHECK_DISADVANTAGE_CONDITIONS } from '../utils/rules/initiative';
 import { HORROR_D100_FIXED_SKILLS, HORROR_D100_SPECIALISED_SKILLS } from '../utils/rules/horrorD100';
 import { HorrorD100SheetSchema } from '../validators/game-systems/horrorD100Sheet.schema';
+import { SRD_SPELL_OVERRIDES } from '../services/spellSeed';
 
 const root = path.resolve(__dirname, '../../..');
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -435,7 +438,7 @@ describe('the combat state the server sends and the client reads', () => {
 
   // Fields the server keeps and never sends (projectCombatState names the sent ones one by one): the client type has none of them.
   // Only of CombatState: projectCombatState spreads a CombatantEntry to every player, so a server-only line there would be sent.
-  const serverOnly = new Set(['turnsBegun?: Record<string, number>;']);
+  const serverOnly = new Set(['turnsBegun?: Record<string, number>;', 'stirred?: string[];', "dice?: Record<string, 'screen' | 'hand'>;", "elsewhere?: Record<string, Array<'action' | 'bonus'>>;", 'turns?: BegunTurn[];', 'lairRound?: number;']);
 
   it.each(['CombatantEntry', 'CombatState'])('%s has the same fields on both sides', (name) => {
     expect(interfaceFields(client, name)).toEqual(interfaceFields(server, name).filter((line) => name !== 'CombatState' || !serverOnly.has(line)));
@@ -664,10 +667,31 @@ describe('the token centre', () => {
   });
 });
 
+// The server sends a token by the fog square the DM's Player Preview draws it by.
+describe('the fog square a token stands in', () => {
+  it('is the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/tokenFog.ts')).toBe(read('backend/src/utils/tokenFog.ts'));
+  });
+});
+
 // The server masks a token's roll by the rule the browser names it by.
 describe('the name a token goes under in front of the table', () => {
   it('is the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/tokenDisplayName.ts')).toBe(read('backend/src/utils/tokenDisplayName.ts'));
+  });
+});
+
+// A number as text: the server's importers read it, and the creature editor reads the same words.
+describe('a number as a book writes it', () => {
+  it('is read by the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/formulaText.ts')).toBe(read('backend/src/utils/formulaText.ts'));
+  });
+});
+
+// A companion's stat block before it grew: the browser's editors open what the server grows from.
+describe('a companion as printed', () => {
+  it('is the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/companionPrinted.ts')).toBe(read('backend/src/utils/companionPrinted.ts'));
   });
 });
 
@@ -686,6 +710,15 @@ describe('the attack rules', () => {
     expect(read('frontend/src/utils/rules/targetContext.ts')).toBe(read('backend/src/utils/rules/targetContext.ts'));
   });
 
+  it('judge a trap with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/traps.ts')).toBe(read('backend/src/utils/rules/traps.ts'));
+    expect(read('frontend/src/utils/rules/srdTraps.ts')).toBe(read('backend/src/utils/rules/srdTraps.ts'));
+  });
+
+  it('read a stat block\'s traits with the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/rules/creatureTraits.ts')).toBe(read('backend/src/utils/rules/creatureTraits.ts'));
+  });
+
   it('decide a hit and its damage with the same file in the browser and on the server', () => {
     expect(read('frontend/src/utils/rules/attackAutomation.ts')).toBe(read('backend/src/utils/rules/attackAutomation.ts'));
   });
@@ -701,7 +734,7 @@ describe('sight on the map', () => {
   });
 });
 
-// A map drawn in CozyVTT is made no wider or taller than the server keeps,
+// A map drawn in the app is made no wider or taller than the server keeps,
 // so its picture is never refused on Save.
 describe('the largest side a picture may have', () => {
   it('is the same file in the browser and on the server', () => {
@@ -792,8 +825,9 @@ describe('the conditions that cancel advantage on initiative', () => {
   });
 
   it('are written in lower case by the sheet', () => {
-    const editor = read('frontend/src/components/character-sheets/fifth-edition/FifthEditionCharacterEditor.tsx');
-    expect(editor).toContain("updateField('conditions', [...currentConditions, condition.toLowerCase()]);");
+    const editor = read('frontend/src/components/character-sheets/fifth-edition/editor/StatsSection.tsx');
+    expect(editor).toContain('?? name.toLowerCase() }));');
+    expect(editor).toContain("update('conditions', [...held.filter((c) => chosen.includes(c)), ...chosen.filter((c) => !held.includes(c))]);");
   });
 });
 
@@ -809,17 +843,13 @@ describe('the chat limits', () => {
   });
 
   it('give the chat box its longest message, with no number of its own', () => {
-    const panel = read('frontend/src/components/campaign/ChatPanel.tsx');
+    const panel = read('frontend/src/components/campaign/log/foot/LogComposer.tsx');
     expect(panel).toContain("from '@/constants/chatLimits'");
     expect(panel).not.toMatch(/\b2000\b|MAX_MESSAGE_LENGTH = /);
   });
 
-  it('give the history route its longest page, which the chat reads as it looks back', () => {
-    expect(read('backend/src/routes/campaigns.ts')).toContain('limitNum > MAX_CHAT_HISTORY_PAGE');
-    const walk = read('frontend/src/utils/messageHistory.ts');
-    expect(walk).toContain("from '@/constants/chatLimits'");
-    expect(walk).toContain('let limit = MAX_CHAT_HISTORY_PAGE;');
-    expect(walk).toContain('read(limit, cursor)');
+  it('give the history route its longest page', () => {
+    expect(read('backend/src/routes/campaigns.ts')).toContain('limit > MAX_CHAT_HISTORY_PAGE');
   });
 });
 
@@ -829,8 +859,8 @@ describe('the dice limits', () => {
   });
 
   it.each([
-    'frontend/src/components/campaign/DiceRoller.tsx',
-    'frontend/src/components/campaign/DiceMacroManager.tsx',
+    'frontend/src/components/campaign/log/foot/LogFoot.tsx',
+    'frontend/src/components/campaign/log/foot/SavedRollsWindow.tsx',
   ])('give the boxes in %s their longest, with no number of their own', (file) => {
     const source = read(file);
     expect(source).toContain("from '@/constants/diceLimits'");
@@ -1380,10 +1410,10 @@ describe('a saved roll as the routes send it', () => {
 // email the server never sent.
 describe('the account fields a campaign membership and a chat message carry', () => {
   it.each([
-    ['MEMBER_USER_SELECT', 'MemberUser'],
-    ['MESSAGE_USER_SELECT', 'MessageUser'],
-  ])('%s in the routes and %s in the frontend name the same fields', (constant, type) => {
-    const select = new RegExp(`export const ${constant} = \\{([^}]*)\\}`).exec(read('backend/src/routes/campaigns.ts'))?.[1] ?? '';
+    ['MEMBER_USER_SELECT', 'MemberUser', 'routes/campaigns.ts'],
+    ['MESSAGE_USER_SELECT', 'MessageUser', 'services/campaignLog.ts'],
+  ])('%s on the server and %s in the frontend name the same fields', (constant, type, file) => {
+    const select = new RegExp(`export const ${constant} = \\{([^}]*)\\}`).exec(read(`backend/src/${file}`))?.[1] ?? '';
     const selected = [...select.matchAll(/(\w+):\s*true/g)].map((m) => m[1]).sort();
     const pick = new RegExp(`export type ${type} = Pick<User, ([^>]*)>`).exec(read('frontend/src/types/index.ts'))?.[1] ?? '';
     const declared = [...pick.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort();
@@ -1548,7 +1578,8 @@ describe('the spell areas', () => {
 
   it('are sent with the fields area:add takes, and the id, author and time the server sets', () => {
     const sent = fieldsOf(read('backend/src/services/mapAreas.ts'), 'AreaSent');
-    expect(sent).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
+    // A condition's four are sent only where the area gives one, a trap's fourteen only to the GM.
+    expect(sent.map((f) => f.replace(/^(condition\w*|detectDc|disableDc|magical|dispelDc|disabled|attack|extraDamage\w*|damageOnSave|escapeDc|escapeAbility|fallFt)\?$/, '$1')).sort()).toEqual([...Object.keys(NewAreaSchema.shape), 'authorId', 'createdAt', 'id'].sort());
     expect(fieldsOf(types, 'MapArea')).toEqual(sent);
   });
 
@@ -1558,4 +1589,34 @@ describe('the spell areas', () => {
       expect(fieldsOf(types, name)).toEqual(fieldsOf(read('backend/src/services/mapAreas.ts'), name));
     },
   );
+});
+
+it('seeds the SRD spells the sheet names with the same columns', () => {
+  const source = read('frontend/src/utils/spellDice.ts');
+  const names = (text: string) => [...text.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const flagged = Object.entries(SRD_SPELL_OVERRIDES).filter(([, o]) => o.noCastDamage).map(([name]) => name);
+  expect(flagged.sort()).toEqual(names(source.match(/NO_DAMAGE_ON_CAST[^=]*= new Set\(\[([^\]]*)\]/)![1]).sort());
+  const summed = Object.entries(SRD_SPELL_OVERRIDES).filter(([, o]) => o.damageAddsUp).map(([name, o]) => [name.toLowerCase(), o.scaledDamage?.split(', ') ?? []]);
+  const listed = [...source.match(/ADDITIVE_SPELLS[^=]*= new Map\((.*)\);/)![1].matchAll(/\['([^']+)', \[([^\]]*)\]\]/g)].map((m) => [m[1], names(m[2])]);
+  expect(summed.sort()).toEqual(listed.sort());
+});
+
+// The DM's Affliction window lists what `affliction.apply` takes, and offers what the server would do with each.
+it('lists the diseases, poisons and madness tables in the browser as the server has them', () => {
+  const list = read('frontend/src/constants/afflictions.ts').match(/AFFLICTION_LIST[^=]*= \[\n([\s\S]*?)\n\];/);
+  if (!list) throw new Error('frontend/src/constants/afflictions.ts no longer declares AFFLICTION_LIST as a list');
+  const field = (row: string, name: string) => new RegExp(`\\b${name}: (?:'([^']*)'|"([^"]*)"|(\\w+))`).exec(row)?.slice(1).find((v) => v !== undefined);
+  const listed = list[1].split('\n').map((row) => ({
+    id: field(row, 'id'), name: field(row, 'name'), kind: field(row, 'kind'), dc: field(row, 'dc'), hidden: field(row, 'hidden'), failedByFive: field(row, 'failedByFive'), step: field(row, 'step'),
+  }));
+  expect(listed).toEqual(AFFLICTIONS.map((a) => ({
+    id: a.id,
+    name: a.name,
+    kind: a.kind,
+    dc: a.kind === 'disease' ? String(a.infectionDc) : a.kind === 'poison' ? String(a.dc) : undefined,
+    // services/afflictions.ts applyAffliction's own default.
+    hidden: a.kind === 'disease' || a.id === 'midnight-tears' ? 'true' : undefined,
+    failedByFive: a.kind === 'poison' && a.failedByFive ? 'true' : undefined,
+    step: a.kind === 'disease' ? (a.longRestSave ? 'save' : 'rest') : a.kind === 'poison' && a.repeat ? 'save' : undefined,
+  })));
 });

@@ -6,7 +6,10 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import payloads from './fixtures/clientPayloads.json';
-import type { CombatRequest, CombatSaveAnswer } from '@/utils/rules/effects/combatEvent';
+import type { CombatDamageAnswer, CombatRequest, CombatSaveAnswer } from '@/utils/rules/effects/combatEvent';
+import type { EconomySetRequest } from '@/types/economy';
+import type { AfflictionAdvanceRequest, AfflictionApplyRequest, ConditionSourceRequest, WeaknessRequest } from '@/types/creatureActions';
+import type { CheckRequest } from '@/types/tableCards';
 import type { CreatureUpdateRequest, FormStartRequest } from '@/services/socket';
 
 /** A stand-in socket.io Socket: records each acknowledged emit and answers it with `answer`. */
@@ -66,6 +69,19 @@ describe('the combat event methods', () => {
     client.onServerRefusal(({ message }) => { if (message) said.push(message); });
   });
 
+  it('tells the listeners of the ammunition an attack offers, once', async () => {
+    const offered = vi.fn();
+    client.on('ammo.offer', offered);
+    const ammo = { characterId: 'c1', attack: 'Shortbow', ammoName: 'Arrows', left: 2 };
+    current().answer = { ok: true, eventId: 'event-1', groupId: null, ammo };
+    await client.requestCombat(payloads['combat.request'][0] as CombatRequest);
+    await client.rollDice({ expression: '1d20' });
+    // Answered from memory: offered already.
+    current().answer = { ok: true, eventId: 'event-1', groupId: null, ammo, repeated: true };
+    await client.requestCombat(payloads['combat.request'][0] as CombatRequest);
+    expect(offered.mock.calls).toEqual([[ammo], [ammo]]);
+  });
+
   it('sends each combat.request as the fixture has it, and answers with the event and its group', async () => {
     current().answer = { ok: true, eventId: 'event-1', groupId: 'group-1' };
     for (const request of payloads['combat.request']) {
@@ -74,12 +90,14 @@ describe('the combat event methods', () => {
     expect(current().asked).toEqual(payloads['combat.request'].map((data) => ({ event: 'combat.request', data })));
   });
 
-  it('sends combat.save, combat.resolve and combat.apply as the fixture has them', async () => {
+  it('sends combat.save, combat.damage, combat.resolve and combat.apply as the fixture has them', async () => {
     for (const answer of payloads['combat.save']) await client.answerSave(answer as CombatSaveAnswer);
+    for (const answer of payloads['combat.damage']) await client.answerDamage(answer as CombatDamageAnswer);
     await client.resolveCombatEvent('event-1');
     await client.applyCombatEvent('event-1');
     expect(current().asked).toEqual([
       ...payloads['combat.save'].map((data) => ({ event: 'combat.save', data })),
+      ...payloads['combat.damage'].map((data) => ({ event: 'combat.damage', data })),
       { event: 'combat.resolve', data: payloads['combat.resolve'][0] },
       { event: 'combat.apply', data: payloads['combat.apply'][0] },
     ]);
@@ -91,20 +109,78 @@ describe('the combat event methods', () => {
     expect(current().asked.map((a) => a.data)).toEqual(payloads['reaction.resolve']);
   });
 
+  it('says with End turn and the standard actions where the character\'s player rolls, and nothing of a creature without a sheet', async () => {
+    const { useGameStore } = await import('@/stores/gameStore');
+    useGameStore.setState((s) => ({ combat: { ...s.combat, combatants: [{ tokenId: 'pc', characterId: 'char-1' }, { tokenId: 'orc', characterId: null }] as never } }));
+    for (const [tokenId, realDice] of [['pc', false], ['pc', true], ['orc', true]] as const) {
+      localStorage.setItem('sheet-view:char-1', JSON.stringify({ realDice }));
+      await client.takeStandardAction({ tokenId, action: 'dash' });
+      await client.emitInitiativeEndTurn({ tokenId, turnId: 'turn-1' });
+    }
+    localStorage.clear();
+    const sent = (event: string) => current().asked.filter((a) => a.event === event).map((a) => a.data);
+    expect(sent('economy.use')).toEqual(payloads['economy.use']);
+    expect(sent('initiative.endTurn')).toEqual(payloads['initiative.endTurn']);
+  });
+
+  it('ends an effect by its id, takes one back, and ends the rage a sheet keeps by hand', async () => {
+    await client.emitEffectEnd('effect-1');
+    await client.emitEffectEnd('effect-1', true);
+    await client.endSheetRage('char-1');
+    expect(current().asked).toEqual(payloads['effect.end'].map((data) => ({ event: 'effect.end', data })));
+  });
+
   it('says a refusal once through the error listeners and hands it back', async () => {
     current().answer = { ok: false, error: 'The caster cannot cast in this form' };
     expect(await client.requestCombat(payloads['combat.request'][0] as CombatRequest)).toEqual({ ok: false, error: 'The caster cannot cast in this form' });
     expect(said).toEqual(['The caster cannot cast in this form']);
   });
 
+  it('asked quietly, a refusal comes back whole and is said to nobody', async () => {
+    current().answer = { ok: false, error: 'No bat guano', anyway: true };
+    expect(await client.requestCombat(payloads['combat.request'][0] as CombatRequest, true)).toEqual({ ok: false, error: 'No bat guano', anyway: true });
+    expect(said).toEqual([]);
+  });
+
   it('counts a request without a connection as not made, and sends nothing', async () => {
     current().connected = false;
-    expect(await client.applyCombatEvent('event-1')).toEqual({ ok: false, error: 'Not connected to server', local: true });
+    expect(await client.applyCombatEvent('event-1')).toEqual({ ok: false, error: 'Not connected to server', local: true, unsent: true });
     expect(current().asked).toEqual([]);
   });
 
+  it("sends the initiative panel's questions as the fixture has them, and says no refusal of its own", async () => {
+    current().answer = { ok: false, error: 'Token not found' };
+    for (const request of payloads['check.request']) await client.requestCheck(request as CheckRequest);
+    await client.compareStealth();
+    for (const { tokenId } of payloads['stealth.clear'] as Array<{ tokenId?: string }>) await client.clearStealth(tokenId);
+    await client.suggestSurprise();
+    const events = ['check.request', 'stealth.compare', 'stealth.clear', 'surprise.suggest'] as const;
+    expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
+    // The caller says it, once.
+    expect(said).toEqual([]);
+  });
+
+  it("sends the DM's actions on a creature as the fixture has them, and says no refusal of its own", async () => {
+    current().answer = { ok: false, error: 'Token not found' };
+    for (const data of payloads['initiative.rollGroup']) await client.rollInitiativeGroup(data);
+    for (const data of payloads['initiative.lair.set']) await client.setInLair(data);
+    for (const { tokenId } of payloads['breath.out']) await client.markOutOfBreath(tokenId);
+    for (const data of payloads['undead.weakness']) await client.setOffWeakness(data as WeaknessRequest);
+    for (const data of payloads['affliction.apply']) await client.applyAffliction(data as AfflictionApplyRequest);
+    for (const data of payloads['affliction.advance']) await client.advanceAffliction(data as AfflictionAdvanceRequest);
+    for (const data of payloads['condition.source']) await client.setConditionSource(data as ConditionSourceRequest);
+    for (const data of payloads['economy.set']) await client.setEconomy(data as EconomySetRequest);
+    for (const { mapId, wallId } of payloads['door.notice']) await client.noticeDoor(mapId, wallId);
+    const events = ['initiative.rollGroup', 'initiative.lair.set', 'breath.out', 'undead.weakness', 'affliction.apply', 'affliction.advance', 'condition.source', 'economy.set', 'door.notice'] as const;
+    expect(current().asked).toEqual(events.flatMap((event) => (payloads[event] as unknown[]).map((data) => ({ event, data }))));
+    // The caller says it, once.
+    expect(said).toEqual([]);
+  });
+
   it('sends the form, creature and area requests as the fixture has them', async () => {
-    for (const request of payloads['character.form.start']) await client.startForm(request as FormStartRequest);
+    for (const request of payloads['character.form.start']) await ('cast' in request ? client.startCastForm(request.cast!, request.creatureId) : client.startForm(request as FormStartRequest));
+    await client.formOptions('char-1');
+    await client.castFormOptions(payloads['character.form.options'][1].cast!);
     await client.revertForm('char-1');
     await client.viewForm('char-1');
     await client.getCreature('map-1', 'dragon');
@@ -112,6 +188,7 @@ describe('the combat event methods', () => {
     await client.moveArea(payloads['area.move'][0]);
     expect(current().asked).toEqual([
       ...payloads['character.form.start'].map((data) => ({ event: 'character.form.start', data })),
+      ...payloads['character.form.options'].map((data) => ({ event: 'character.form.options', data })),
       { event: 'character.form.revert', data: payloads['character.form.revert'][0] },
       { event: 'character.form.view', data: payloads['character.form.view'][0] },
       { event: 'token.creature.get', data: payloads['token.creature.get'][0] },
@@ -120,13 +197,15 @@ describe('the combat event methods', () => {
     ]);
   });
 
-  it('says a refused change once, and a refused read not at all', async () => {
+  it('says a refused change of a creature once; a refused read and a refused form are answered alone', async () => {
     current().answer = { ok: false, error: 'Only the DM can see a creature\'s legendary actions and recharges' };
     await client.getCreature('map-1', 'dragon');
     await client.viewForm('char-1');
     expect(said).toEqual([]);
     current().answer = { ok: false, error: 'It has no use of Wild Shape left' };
     expect(await client.startForm(payloads['character.form.start'][0] as FormStartRequest)).toEqual({ ok: false, error: 'It has no use of Wild Shape left' });
+    expect(said).toEqual([]);
+    await client.updateCreature(payloads['token.creature.update'][0] as CreatureUpdateRequest);
     expect(said).toEqual(['It has no use of Wild Shape left']);
   });
 
@@ -140,14 +219,16 @@ describe('the combat event methods', () => {
     expect(await client.revertForm('char-1')).toEqual({ ok: true });
   });
 
-  it('hands combat.event and combat.save.prompt to their listeners', () => {
+  it('hands combat.event, combat.area and combat.save.prompt to their listeners', () => {
     const events: unknown[] = [];
     client.onCombatEvent((e) => events.push(e));
+    client.onCombatArea((m) => events.push(m));
     client.onCombatSavePrompt((p) => events.push(p));
     client.onCreatureState((c) => events.push(c));
     current().fire('combat.event', { id: 'event-1' });
+    current().fire('combat.area', { eventId: 'event-1', secret: false });
     current().fire('combat.save.prompt', { eventId: 'event-1', tokenId: 'pc' });
     current().fire('token.creature.state', { mapId: 'map-1', tokenId: 'dragon', creature: {} });
-    expect(events).toEqual([{ id: 'event-1' }, { eventId: 'event-1', tokenId: 'pc' }, { mapId: 'map-1', tokenId: 'dragon', creature: {} }]);
+    expect(events).toEqual([{ id: 'event-1' }, { eventId: 'event-1', secret: false }, { eventId: 'event-1', tokenId: 'pc' }, { mapId: 'map-1', tokenId: 'dragon', creature: {} }]);
   });
 });

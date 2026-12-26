@@ -1,15 +1,17 @@
 // Added for Mistwarden on 2026-12-20.
 // ============================================
 // /dev/party: the Party tab with sample data, for the pictures and ui-check: a dev-only route (App.tsx, never in a production build).
-// The real CampaignRoster and TokenRoster in the box the campaign page gives them (the wide layout's panel, 384 px, 448 from 1280; the
+// The real CampaignRoster and TokenRoster in the box the campaign page gives them (the wide layout's panel, 384 px; the
 // phone's sheet, full width, finger-controls), with the panel's tall header. The server is answered here (the roster) and by the harness
 // (panelHarness: every other request); the socket applies a hit point change to the store, as the server's echo would, so the stepper works.
 // Names are invented.
 //
 // Query:
 //   ?as=gm|player|spectator   who looks (player: Ilse, spectator: Kai); default gm
+//   the DM's menus: right-click a character, or "..." on Jonas (a player with no character) and Kai (a spectator), then "Make DM" for its question
 //   ?open=0,2                 the rows whose stepper starts open (by their place in the list)
 //   ?state=empty|error|loading   the roster's other states
+//   ?sketch&dead             Maren is dead, not dying
 //   ?extra                    a long name, a character with no hit points, one of another system, three-digit hit points
 //   ?tall                     the panel tall enough for every row (the pictures)
 //   ?nodm                     no Dungeon Master row (a roster with only players)
@@ -17,7 +19,7 @@
 //   ?base                     the old Campaign Roster (the base worktree has no new props; ignored there)
 // ============================================
 
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { CampaignRole, CampaignStatus, type RosterMember } from '@/types';
 import { api } from '@/services/api';
@@ -30,6 +32,7 @@ import { getThemeById, applyThemeColors } from '@/themes';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
 import TokenRoster from '@/components/campaign/TokenRoster';
 import { PanelHeader } from '@/components/ui/PanelHeader';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
 import { PanelBody, Rail, Table, TOKENS, noop, useWide } from './panelHarness';
 
@@ -56,7 +59,18 @@ const hero = (id: string, name: string, userId: string, hp: RosterMember['charac
   id, name, userId, hp, tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' as never, ...extra,
 });
 
-const ROSTER: RosterMember[] = [
+/** ?sketch: the people of the sketch (nacht/skizzen/tisch-panels/1-party), to lay the built panel over it. */
+const SKETCH: RosterMember[] = [
+  person('dm', 'Hanna', CampaignRole.GM),
+  person('p1', 'Jonas', CampaignRole.PLAYER, [hero('char-aldric', 'Aldric', 'p1', { current: 38, max: 44, temp: 5 })]),
+  person('p2', 'Mira', CampaignRole.PLAYER, [hero('char-ilse', 'Ilse', 'p2', { current: 17, max: 38, temp: 0 })]),
+  person('p3', 'Tomasz', CampaignRole.PLAYER, [hero('char-maren', 'Maren', 'p3', { current: 0, max: 31, temp: 0, ...(query.has('dead') ? { dead: true } : {}) })]),
+  person('p4', 'Lukas', CampaignRole.PLAYER, [hero('char-cedric', 'Sir Cedric of the Harbour Watch', 'p4', { current: 52, max: 52, temp: 0 })]),
+  person('p5', 'Felix', CampaignRole.PLAYER),
+  person('s1', 'Nadia', CampaignRole.SPECTATOR),
+];
+
+const ROSTER: RosterMember[] = query.has('sketch') ? SKETCH : [
   ...(NO_DM ? [] : [person('dm', 'Arlo', CampaignRole.GM)]),
   person('p1', 'Ilse', CampaignRole.PLAYER, [hero('char-aria', 'Aria', 'p1', { current: 27, max: 31, temp: 0 }, { tokenImageUrl: picture('#3a6a7a'), icon: 'wizard' })]),
   person('p2', 'Tomas', CampaignRole.PLAYER, [hero('char-borin', 'Borin', 'p2', { current: 38, max: 44, temp: 5 }, { icon: 'fighter' })]),
@@ -82,7 +96,7 @@ const USER = { gm: { id: 'dm', displayName: 'Arlo' }, player: { id: 'p1', displa
 const ROLE = { gm: 'GM', player: 'PLAYER', spectator: 'SPECTATOR' }[AS];
 
 useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id) } as never);
-useGameStore.getState().setOnlineUserIds(['dm', 'p1', 'p2', 's1']);
+useGameStore.getState().setOnlineUserIds(query.has('sketch') ? ['dm', 'p1', 'p2', 'p4', 'p5'] : ['dm', 'p1', 'p2', 's1']);
 
 /** A socket that applies a hit point change to the store, as the server's echo would; every other call does nothing. */
 const SOCKET = new Proxy({}, {
@@ -144,7 +158,7 @@ function PartyTab() {
   useOpenRows();
   return (
     <div className="flex flex-col gap-y-(--block-gap)">
-      <CampaignRoster />
+      <CampaignRoster onLeft={noop} />
       {AS === 'gm' && <TokenRoster onEditToken={noop} />}
     </div>
   );
@@ -153,17 +167,24 @@ function PartyTab() {
 /** The panel's tall header, as DesktopTable draws it. */
 function Header() {
   const look = WIDE_TAB_LOOKS.party;
+  // The header's slot, where the roster puts the DM's Overview.
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    useTableChrome.setState({ panelHeader: slot ? { tab: 'party', el: slot } : null });
+    return () => useTableChrome.setState({ panelHeader: null });
+  }, [slot]);
   return (
     <PanelHeader
-      className="border-b border-ink/10"
+      className="border-b border-hairline"
       icon={look.icon}
       title={look.label}
       subtitle={wideTabSubtitle('party', AS === 'gm')}
-      actions={(
+      actions={<>
+        <div ref={setSlot} className="flex shrink-0 items-center" />
         <button type="button" aria-label="Fold panel" title="Fold panel" className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary">
           <ChevronDown className="size-4" aria-hidden="true" />
         </button>
-      )}
+      </>}
     />
   );
 }
@@ -178,22 +199,23 @@ export default function PartyDev() {
             <Rail label={`Party tab, ${AS}, state ${STATE}`} height={TALL ? 'h-[72rem]' : 'h-[48rem]'}>
               <div className="flex h-full flex-col">
                 <Header />
-                <div className="relative min-h-0 flex-1"><PanelBody><PartyTab /></PanelBody></div>
+                {/* The padding of DesktopTable's party tabpanel. */}
+                <div className="relative min-h-0 flex-1"><PanelBody scrolls className="pt-6"><PartyTab /></PanelBody></div>
               </div>
             </Rail>
           </main>
         ) : (
           // The phone's sheet as DesktopTable draws it: full width, from the top to the 57 px tab row, finger-controls.
           <LayoutProvider compact layout="phone">
-            <section aria-label="Party" className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-50 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface">
+            <section aria-label="Party" className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-50 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-t border-float-edge bg-surface">
               <Header />
               <div className="relative min-h-0 flex-1">
                 <div className="absolute inset-0 finger-controls">
-                  <div role="tabpanel" aria-label="Party" className="absolute inset-0 overflow-y-auto scroll-py-u8 p-4"><PartyTab /></div>
+                  <div role="tabpanel" aria-label="Party" className="absolute inset-0 overflow-y-auto scroll-py-u8 p-4 pt-6"><PartyTab /></div>
                 </div>
               </div>
             </section>
-            <nav aria-hidden="true" className="fixed inset-x-0 bottom-0 z-50 h-[calc(57px+env(safe-area-inset-bottom))] border-t border-brand/20 bg-surface" />
+            <nav aria-hidden="true" className="fixed inset-x-0 bottom-0 z-50 h-[calc(57px+env(safe-area-inset-bottom))] border-t border-hairline bg-surface" />
           </LayoutProvider>
         )}
       </Seat>

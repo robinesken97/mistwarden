@@ -1,6 +1,6 @@
 /**
- * Administration › Library: the books in order with their counts, the row
- * that opens below 1024 px, Delete with its confirmation, a class's icon,
+ * Administration › Library: the books in order with their counts, as a row
+ * each below 1024 px, Delete with its confirmation, a class's, species' and feat's icon,
  * who reads the imported texts, and Import book's dry run.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { AdminLibrary, LibrarySource } from '@/types/librarySources';
 import AdminLibraryTab from '../AdminLibraryTab';
-import { afterDuplicates, duplicateRows, sortSources, totalCounts } from '../adminLibrary';
+import { afterDuplicates, sortSources, totalCounts } from '../adminLibrary';
 
 const api = vi.hoisted(() => ({
   getAdminLibrary: vi.fn(),
@@ -17,10 +17,14 @@ const api = vi.hoisted(() => ({
   updateAdminLibrarySource: vi.fn(),
   deleteAdminLibrarySource: vi.fn(),
   setClassIcon: vi.fn(),
+  listCampaignCharacterOptions: vi.fn(),
+  setOptionIcon: vi.fn(),
   importCreatureMarkdown: vi.fn(),
   importSpellMarkdown: vi.fn(),
   importItemMarkdown: vi.fn(),
   importOptionMarkdown: vi.fn(),
+  getEncounterTable: vi.fn(async () => ({ table: null, updatedAt: null })),
+  listAdminFeatureMappings: vi.fn(async () => []),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 const adminService = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }));
@@ -62,6 +66,8 @@ beforeEach(() => {
   api.listCampaignClasses.mockResolvedValue(CLASSES);
   api.deleteAdminLibrarySource.mockResolvedValue({ tag: 'custom:abc', deleted: ZERO });
   api.setClassIcon.mockResolvedValue({ id: 'c1', icon: 'gear' });
+  api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
+  api.setOptionIcon.mockResolvedValue({ id: 'x', icon: null });
   adminService.getSettings.mockResolvedValue({ usersReadImportedTexts: false });
   adminService.updateSettings.mockImplementation(async (body) => ({ usersReadImportedTexts: false, ...body }));
 });
@@ -75,46 +81,58 @@ describe('the library helpers', () => {
   });
 
   it('group shared names per kind and count what the lists show after them', () => {
-    expect(duplicateRows(LIBRARY.duplicates)).toEqual([{ label: '1 class', detail: 'ABC and SRD, shown: ABC' }]);
-    expect(afterDuplicates(totalCounts(LIBRARY.sources), LIBRARY.duplicates)).toBe('2 classes, 1 species');
+    expect(afterDuplicates(totalCounts(LIBRARY.sources), LIBRARY.duplicates)).toMatchObject({ classes: 2, species: 1 });
   });
 });
 
 describe('Administration › Library', () => {
-  it('lists the books in order with one count per column, "–" for none, and the totals', async () => {
+  it('lists the books in order with one count per column, 0 for none, and the totals', async () => {
     renderTab();
     const rows = await screen.findAllByRole('row');
     const names = rows.slice(1).map((r) => within(r).getByRole('rowheader').textContent);
     expect(names).toEqual([
-      'SRD 5.1SRD · 2014 · Built in, imported on first start',
-      'The Amber CodexABC · 2014 · Imported 28 Nov',
-      'MIDMID · 2014 · Imported 28 Nov',
-      'Zed AlmanacZED · 2014 · Imported 28 Nov',
-      'All booksafter duplicates: 2 classes, 1 species',
+      'SRD 5.1SRD2014Built in',
+      'The Amber CodexABC2014Imported 28 Nov',
+      'MIDMID2014Imported 28 Nov',
+      'Zed AlmanacZED2014Imported 28 Nov',
+      'All books, after duplicates',
     ]);
-    expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['–', '–', '–', '1', '–', '–', '–', '2']);
-    expect(screen.getByText('ABC and SRD, shown: ABC')).toBeInTheDocument();
+    expect(within(rows[2]).getAllByRole('cell').slice(0, 8).map((c) => c.textContent)).toEqual(['0', '0', '0', '1', '0', '0', '0', '2']);
+    // Wizard stands in two books and is counted once.
+    expect(within(rows[5]).getAllByRole('cell').slice(3, 6).map((c) => c.textContent)).toEqual(['2', '0', '1']);
+    const both = screen.getByRole('heading', { name: /^In two books/ }).closest('section') as HTMLElement;
+    const shared = within(both).getByText('Wizard').closest('.row') as HTMLElement;
+    expect(shared).toHaveTextContent('In ABC and SRD');
+    expect(shared.querySelector('.row-trail')).toHaveTextContent('ABC');
   });
 
   it('deletes a book from its ⋯ after a confirmation naming what it removes', async () => {
     renderTab();
-    await userEvent.click(await screen.findByRole('button', { name: 'Actions for The Amber Codex' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    expect(screen.getByText(/everything it brought: 1 class, 2 feats/)).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'More for The Amber Codex' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete book' }));
+    // Each kind the book brought is a row with its count; a kind it has none of is left out.
+    expect(within(screen.getByRole('list', { name: 'Deleted' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Classes1', 'Feats2']);
+    expect(screen.getByRole('list', { name: 'Stays' })).toHaveTextContent('Copied content kept');
+    expect(screen.getByText(/This cannot be undone\./)).toBeInTheDocument();
     expect(api.deleteAdminLibrarySource).not.toHaveBeenCalled();
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Delete The Amber Codex' })).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Delete book' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.deleteAdminLibrarySource).toHaveBeenCalledWith('custom:abc'));
+    // The rows under Tables and rules are read again with the books.
+    await waitFor(() => expect(api.getEncounterTable).toHaveBeenCalledTimes(2));
+    expect(api.listAdminFeatureMappings).toHaveBeenCalledTimes(2);
   });
 
-  it('below 1024 px opens a book to its counts, Edit and Delete; the SRD cannot be deleted', async () => {
+  it('below 1024 px lists each book with its counts, Edit and Delete in its ⋯; the SRD has no Delete', async () => {
     width = 820;
     renderTab();
-    const details = await screen.findByRole('button', { name: 'Details for SRD 5.1' });
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-    await userEvent.click(details);
-    expect(details).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Edit' })).toBeEnabled();
+    const more = await screen.findByRole('button', { name: 'More for SRD 5.1' });
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(more.closest('.row')).toHaveTextContent('2 classes1 species');
+    await userEvent.click(more);
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Edit']);
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'More for The Amber Codex' }));
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual(['Edit', 'Delete book']);
   });
 
   it('saves a class icon picked in Change icon', async () => {
@@ -127,6 +145,21 @@ describe('Administration › Library', () => {
     await waitFor(() => expect(api.setClassIcon).toHaveBeenCalledWith('c1', 'gear'));
   });
 
+  it('saves a species’ and a feat’s icon the same way', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({
+      species: [{ id: 'sp1', name: 'Moss Folk', source: 'custom', data: {}, icon: null }],
+      backgrounds: [],
+      feats: [{ id: 'ft1', name: 'Invented Feat', source: 'custom', data: {}, icon: null }],
+    });
+    renderTab();
+    for (const [name, pick, call] of [['Moss Folk', 'Half-Elf', ['species', 'sp1', 'half-elf']], ['Invented Feat', 'Armor', ['feat', 'ft1', 'armour']]] as const) {
+      await userEvent.click(await screen.findByRole('button', { name: `Change icon for ${name}` }));
+      await userEvent.click(screen.getByRole('radio', { name: pick }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.setOptionIcon).toHaveBeenLastCalledWith(...call));
+    }
+  });
+
   it('lets other accounts read book texts with the May read switch, saved at once', async () => {
     renderTab();
     const pill = await screen.findByRole('switch', { name: 'May read' });
@@ -135,6 +168,23 @@ describe('Administration › Library', () => {
     expect(screen.getByText('Always')).toBeInTheDocument();
     await userEvent.click(pill);
     await waitFor(() => expect(adminService.updateSettings).toHaveBeenCalledWith({ usersReadImportedTexts: true }));
+  });
+
+  it('takes the feats of a file with another kind where the file marks them', async () => {
+    const report = (n: number, marked?: boolean) => ({ dryRun: true, counts: { imported: n, updated: 0, skipped: 0, errors: 0 }, marked });
+    api.importCreatureMarkdown.mockResolvedValue(report(0));
+    api.importSpellMarkdown.mockResolvedValue(report(3));
+    api.importItemMarkdown.mockResolvedValue(report(0));
+    api.importOptionMarkdown.mockImplementation(async (kind: string) => report(kind === 'feats' ? 1 : 0, kind === 'feats' || undefined));
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['# Roads'], 'roads.md', { type: 'text/markdown' }));
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+    const rows = within(await within(dialog).findByRole('list', { name: 'Found' })).getAllByRole('listitem');
+    expect(rows.map((li) => li.textContent)).toEqual(['Spells3', 'Feats1']);
   });
 
   it('imports a book: a dry run of every kind, then only the kinds found and left on', async () => {
@@ -156,9 +206,8 @@ describe('Administration › Library', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
 
     // Feats only from the file in which nothing else was found.
-    expect(await within(dialog).findByText('3 spells')).toBeInTheDocument();
-    expect(within(dialog).getByText('2 feats')).toBeInTheDocument();
-    expect(within(dialog).getByText('5 items')).toBeInTheDocument();
+    const foundRows = within(await within(dialog).findByRole('list', { name: 'Found' })).getAllByRole('listitem');
+    expect(foundRows.map((li) => li.textContent)).toEqual(['Spells3', 'Items5', 'Feats2']);
     expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.objectContaining({ sourceTag: 'abc', edition: '2024', dryRun: true }));
     expect(api.importCreatureMarkdown).toHaveBeenCalledTimes(3);
 
@@ -179,10 +228,10 @@ describe('Administration › Library', () => {
     const none = { dryRun: true, counts: { imported: 0, updated: 0, skipped: 0, errors: 0 }, rows: [] };
     api.importCreatureMarkdown.mockResolvedValue({
       dryRun: true,
-      counts: { imported: 1, updated: 0, kept: 1, skipped: 0, errors: 0 },
+      counts: { imported: 1, updated: 0, kept: 1, skipped: 0, errors: 0, descriptions: 2 },
       rows: [
-        { line: 3, name: 'Reed Toad', status: 'imported', warnings: ['"Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added'] },
-        { line: 20, name: 'Bog Heron', status: 'kept', warnings: [] },
+        { line: 3, name: 'Reed Toad', status: 'imported', lairActionItems: 3, regionalEffectItems: 1, descriptionLength: 1200, warnings: ['"Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added'] },
+        { line: 20, name: 'Bog Heron', status: 'kept', lairActionItems: 0, regionalEffectItems: 0, descriptionLength: 40, warnings: [] },
       ],
     });
     api.importSpellMarkdown.mockResolvedValue(none);
@@ -198,16 +247,38 @@ describe('Administration › Library', () => {
     expect(replace).not.toBeChecked();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
 
-    expect(await within(dialog).findByText('2 creatures')).toBeInTheDocument();
-    expect(within(dialog).getByText(', 1 kept as stored')).toBeInTheDocument();
-    expect(within(dialog).getByText('1 warning to check')).toBeInTheDocument();
-    expect(within(dialog).getByText('marsh.md, line 3, Reed Toad: "Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added')).toBeInTheDocument();
+    const found = await within(dialog).findByRole('list', { name: 'Found' });
+    expect(found).toHaveTextContent('Creatures2 with a description1,240 characters of description3 lair actions1 regional effect1 kept as stored2');
+    expect(within(dialog).getByText('1 warning to check.').closest('[role="status"]')).not.toBeNull();
+    // The warnings are a group of their own, open, a row each.
+    const warnings = within(dialog).getByRole('list', { name: 'Warnings' });
+    expect(within(warnings).getByRole('listitem')).toHaveTextContent('Reed Toadmarsh.md, line 3: "Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added');
     expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.not.objectContaining({ replaceExisting: true }));
 
     // Switching it on asks for a new check, which sends it.
     await userEvent.click(replace);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
-    await within(dialog).findByText('2 creatures');
+    await within(dialog).findByRole('list', { name: 'Found' });
     expect(api.importCreatureMarkdown).toHaveBeenLastCalledWith(expect.objectContaining({ dryRun: true, replaceExisting: true }));
   });
+
+  it('counts the warnings past the 300th in the last row of their group', async () => {
+    const none = { dryRun: true, counts: { imported: 0, updated: 0, skipped: 0, errors: 0 }, rows: [] };
+    const rows = Array.from({ length: 305 }, (_, i) => ({ line: i + 1, name: `Toad ${i + 1}`, status: 'imported', warnings: ['looks split'] }));
+    api.importCreatureMarkdown.mockResolvedValue({ dryRun: true, counts: { imported: 305, updated: 0, skipped: 0, errors: 0 }, rows });
+    api.importSpellMarkdown.mockResolvedValue(none);
+    api.importItemMarkdown.mockResolvedValue(none);
+    api.importOptionMarkdown.mockResolvedValue(none);
+    renderTab();
+    await userEvent.click(await screen.findByRole('button', { name: 'Import book' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import book' });
+    await userEvent.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, [new File(['# x'], 'marsh.md', { type: 'text/markdown' })]);
+    await userEvent.type(within(dialog).getByLabelText('Tag'), 'abc');
+    await userEvent.click(within(dialog).getByRole('radio', { name: '2014' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
+
+    const items = within(await within(dialog).findByRole('list', { name: 'Warnings' })).getAllByRole('listitem');
+    expect(items).toHaveLength(301);
+    expect(items[300]).toHaveTextContent('and 5 more');
+  }, 15000);
 });

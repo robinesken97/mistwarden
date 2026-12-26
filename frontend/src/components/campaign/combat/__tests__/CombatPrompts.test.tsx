@@ -4,8 +4,8 @@
  * says with and without the DC, a refusal leaves it open, a reload's re-send does not bring an answered one back; the GM sees who waits, rolls for
  * one, resolves, applies once, puts a card away, and is told what was not set.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
@@ -16,6 +16,10 @@ import type { Token } from '@/types';
 import type { CampaignAutomation } from '@/types/librarySources';
 import type { CombatEventSent, CombatSaveAnswer, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import { CombatSavePrompts, GmCombatCards } from '../CombatPrompts';
+
+/** The sheet of a saving character, where a test gives the orc one. */
+const sheetOf = vi.hoisted(() => ({ now: undefined as unknown }));
+vi.mock('@/hooks/useSheetOf', () => ({ useSheetOf: () => sheetOf.now }));
 
 const ok = { ok: true as const };
 const socket = {
@@ -57,6 +61,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
   store().reset();
+  store().setLater(new Set());
+  useCombatEvents.setState({ closed: [] });
   useGameStore.setState({
     effects: [],
     tokens: { orc: { id: 'orc', name: 'Grak', type: 'npc', statBlock: { abilities: { str: 16, dex: 14 }, savingThrows: { dex: 4 } } } as unknown as Token },
@@ -83,6 +89,24 @@ describe('the player\'s save prompt', () => {
     expect(screen.queryByRole('region')).toBeNull();
   });
 
+  it('names the creature action that asks, and on the GM\'s card too', () => {
+    store().promptArrived({ ...PROMPT, spell: null, action: 'Acid Breath (Recharge 5-6)' });
+    player();
+    expect(screen.getByRole('region', { name: 'Saving throw' })).toHaveTextContent('Maren\'s Acid Breath asks for a saving throw');
+    cleanup();
+    store().reset();
+    store().eventArrived(event({ spell: undefined, action: { name: 'Acid Breath (Recharge 5-6)' } }));
+    gm();
+    expect(screen.getByRole('region', { name: 'Acid Breath, saves' })).toHaveTextContent('Maren\'s Acid Breath asks for a saving throw');
+  });
+
+  it('letters the own symbol by the prompt\'s name where no token is on screen', () => {
+    useGameStore.setState({ tokens: {} });
+    store().promptArrived(PROMPT);
+    player();
+    expect(screen.getByRole('region', { name: 'Saving throw' }).querySelector('.symbol-disc')).toHaveTextContent('G');
+  });
+
   it('names no DC when the campaign keeps it from players', () => {
     store().promptArrived({ ...PROMPT, dc: null });
     player();
@@ -101,6 +125,54 @@ describe('the player\'s save prompt', () => {
     await userEvent.clear(field);
     await userEvent.type(field, '17{Enter}');
     expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'face', face: 17 });
+  });
+
+  describe('with the character\'s switch for real dice', () => {
+    const asCharacter = (sheet: unknown) => {
+      sheetOf.now = sheet;
+      localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: true }));
+      useGameStore.setState({ tokens: { orc: { id: 'orc', name: 'Grak', characterId: 'c1' } as unknown as Token } });
+      store().promptArrived(PROMPT);
+    };
+    const roll = async (shown: string) => {
+      await userEvent.click(button('Roll save'));
+      await userEvent.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), `${shown}{Enter}`);
+    };
+    afterEach(() => { sheetOf.now = undefined; localStorage.clear(); });
+
+    it.each(['app', 'table'] as const)('asks what the d20 shows and adds the bonus (dice in the %s)', async (dice) => {
+      asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
+      player({ dice });
+      expect(screen.queryByRole('textbox')).toBeNull();
+      await roll('13');
+      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 17 });
+    });
+
+    it('asks for two d20 as the server rules them for that ability, its flat number added', async () => {
+      asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
+      store().reset();
+      store().promptArrived({ ...PROMPT, disadvantage: 'Heightened Spell', d20: { dex: { mode: 'advantage', modifier: -1 }, str: { mode: 'disadvantage' } } });
+      player();
+      await userEvent.click(button('Roll save'));
+      const dialog = within(screen.getByRole('dialog'));
+      expect(screen.getByRole('dialog')).toHaveTextContent('Roll the d20 twice and type the higher. 3 is added.');
+      await userEvent.type(dialog.getByRole('textbox', { name: 'Total rolled' }), '12{Enter}');
+      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 15 });
+    });
+
+    it('says the d20\'s own 1', async () => {
+      asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
+      player();
+      await roll('1');
+      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 5, natural: 1 });
+    });
+
+    it('asks for the whole total where the sheet cannot be read', async () => {
+      asCharacter(undefined);
+      player();
+      await roll('23');
+      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 23 });
+    });
   });
 
   it('a choice of ability starts on the best bonus and sends the picked one', async () => {
@@ -166,6 +238,29 @@ describe('the GM\'s cards', () => {
     expect(socket.resolveCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
   });
 
+  it('a long list is cut inside a row, but not where the card already holds it lower (a phone)', () => {
+    let room = 120;
+    const computed = window.getComputedStyle;
+    const spies = [
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => (el.getAttribute('data-scroll') ? ({ maxHeight: '150px' } as CSSStyleDeclaration) : computed(el))),
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => room),
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        // The list starts at 0, its rows are 100 each.
+        const i = this.hasAttribute('data-scroll') ? 0 : [...document.querySelectorAll('[data-scroll] [data-log-entry]')].indexOf(this);
+        return { top: i * 100, bottom: i * 100 + 100, height: 100 } as DOMRect;
+      }),
+    ];
+    store().eventArrived(event());
+    gm();
+    const list = () => document.querySelector<HTMLElement>('[data-scroll="targets"]')!;
+    expect(list().style.maxHeight).toBe('');
+    room = 150;
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(list().style.maxHeight).not.toBe('');
+    spies.forEach((s) => s.mockRestore());
+  });
+
   it('the result opens though the waiting card was put away, Apply is sent once, and an applied event has no card', async () => {
     store().eventArrived(event());
     gm();
@@ -180,6 +275,52 @@ describe('the GM\'s cards', () => {
     await act(async () => done(ok));
     act(() => store().eventArrived(resolved({ stage: 'applied' })));
     expect(screen.queryByRole('region')).toBeNull();
+  });
+
+  it('counts only what an Apply that failed halfway left, also where the event comes with a reload', () => {
+    const [orc, imp] = resolved().targets;
+    const landed = { ...orc, damage: { ...orc.damage!, applied: true } };
+    store().eventArrived(resolved({ targets: [landed, imp] }));
+    gm();
+    expect(button('Apply 28 damage')).toBeEnabled();
+    // Everything landed, only the event was not closed.
+    act(() => store().eventArrived(resolved({ targets: [landed, { ...imp, damage: { ...imp.damage!, applied: true } }] })));
+    expect(button('Done')).toBeEnabled();
+    expect(screen.getByRole('region')).not.toHaveTextContent('The app sets nothing here');
+    const heal = (applied: boolean) => ({ amount: 12, applied });
+    act(() => { store().reset(); store().eventArrived(event({ stage: 'resolved', against: null, damage: undefined, onSuccess: undefined, spell: undefined, kind: 'heal', heal: { rollId: null, total: 12 }, targets: [{ creature: creature('orc', 'Grak'), heal: heal(true) }, { creature: creature('imp', 'Imp'), heal: heal(false) }] })); });
+    expect(button('Apply 12 healing')).toBeEnabled();
+  });
+
+  it('a hit that waits for its damage: who hit whom, Resolve has the server roll it, Later keeps it as one button', async () => {
+    store().eventArrived(event({ kind: 'attack', spell: undefined, damage: undefined, against: { kind: 'ac' }, weapon: { name: 'Bite' }, awaitsDamage: true, targets: [{ creature: creature('imp', 'Imp'), outcome: 'hit' }] as CombatTargetSent[] }));
+    gm();
+    const card = screen.getByRole('region', { name: 'Attack, waiting for the damage' });
+    expect(card).toHaveTextContent('Bite hit Imp.');
+    expect(card).toHaveTextContent('Waiting for the damage.');
+    await userEvent.click(button('Later'));
+    await userEvent.click(button('Attack waits for its damage'));
+    await userEvent.click(button('Resolve'));
+    expect(socket.resolveCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
+  });
+
+  it('says what a hit brings besides, one row each, Apply putting it on and a told one bringing no button', async () => {
+    store().eventArrived(resolved({ targets: [{
+      creature: creature('imp', 'Imp'), outcome: 'fail', consequences: [{ kind: 'condition', condition: 'restrained', status: 'proposed', followUp: 0 }],
+      followUps: [
+        { name: 'Net', from: 'action', result: 'takes', does: 'Strength saving throw, DC 11: Restrained', save: { ability: 'str', dc: 11 } },
+        { name: 'Grapple', from: 'action', result: 'byHand', does: 'takes a reaction' },
+      ],
+    }] as CombatTargetSent[] }));
+    gm();
+    const rows = document.querySelector<HTMLElement>('[data-follow-ups]')!;
+    // The DC and the ability stand once, in their own part.
+    expect(rows).not.toHaveTextContent('saving throw');
+    expect(rows).toHaveTextContent(/DC 11.*STR.*Restrained/i);
+    expect(rows).toHaveTextContent('GrappleTakes a reaction');
+    expect(within(rows).queryByRole('button')).toBeNull();
+    await userEvent.click(button('Apply Restrained'));
+    expect(socket.applyCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
   });
 
   it('Later puts a result away as one button that brings it back', async () => {
@@ -197,6 +338,20 @@ describe('the GM\'s cards', () => {
     expect(button('Apply Paralyzed')).toBeInTheDocument();
     expect(screen.getByRole('region')).toHaveTextContent('A player\'s result waits for you');
     expect(within(screen.getByRole('region')).queryByText('not set')).toBeNull();
+  });
+
+  it('healing and an effect that wait: what Apply does, no save and no attack', () => {
+    const heal = (withheld?: 'undead') => ({ amount: 12, applied: false, ...(withheld && { withheld }) });
+    const plain = { stage: 'resolved' as const, against: null, damage: undefined, onSuccess: undefined, spell: undefined };
+    store().eventArrived(event({ ...plain, kind: 'heal', heal: { rollId: null, total: 12 }, targets: [{ creature: creature('orc', 'Grak'), heal: heal() }, { creature: creature('imp', 'Zombie'), heal: heal('undead') }] }));
+    gm();
+    const card = screen.getByRole('region', { name: 'Healing, result' });
+    expect(card).toHaveTextContent(/Maren heals Grak and Zombie/);
+    expect(card).toHaveTextContent('Not healed: undead.');
+    expect(button('Apply 12 healing')).toBeEnabled();
+    act(() => { store().reset(); store().eventArrived(event({ ...plain, kind: 'effect', spell: { id: null, name: 'Bless', slotLevel: 1 }, targets: ['orc', 'imp'].map((id) => ({ creature: creature(id, id), consequences: [{ kind: 'effect', name: 'Bless', status: 'proposed' }] })) as CombatTargetSent[] })); });
+    expect(button('Apply Bless to 2')).toBeEnabled();
+    expect(screen.getByRole('region', { name: 'Bless, result' })).not.toHaveTextContent(/fail|save|attack/i);
   });
 
   it('says what was not set after Apply, until Done, after a reload too', async () => {
@@ -285,5 +440,28 @@ describe('the GM\'s cards', () => {
     gm();
     expect(button('Apply 28 damage')).toBeInTheDocument();
     expect(screen.getByRole('region')).toHaveTextContent('Grak is yours to decide: Apply changes nothing there.');
+  });
+});
+
+describe('a result of several damage types', () => {
+  const typed = (parts: Array<{ amount: number; type: string }>) => {
+    const amount = parts.reduce((n, p) => n + p.amount, 0);
+    act(() => store().eventArrived(event({
+      stage: 'resolved', damage: { rollId: null, total: amount, parts },
+      targets: [{ creature: creature('imp', 'Imp'), roll: { rollId: null, total: 9, face: 6 }, outcome: 'fail', damage: { amount, applied: false, defenses: [], parts } }],
+    } as unknown as Partial<CombatEventSent>)));
+    gm();
+  };
+  const column = () => document.querySelector('[data-damage-column]')!;
+  it('says the sum with "total" for three, the types in the row\'s second line', () => {
+    typed([{ amount: 12, type: 'slashing' }, { amount: 10, type: 'fire' }, { amount: 7, type: 'radiant' }]);
+    expect(column()).toHaveTextContent(/^29 total damage$/);
+    expect(document.querySelector('[data-damage-types]')!.querySelectorAll('svg')).toHaveLength(3);
+    expect(document.querySelector('[data-damage-types]')).toHaveTextContent('12107');
+  });
+  it('keeps each figure and symbol for two', () => {
+    typed([{ amount: 12, type: 'slashing' }, { amount: 10, type: 'fire' }]);
+    expect(column()).toHaveTextContent(/^22\s*12 Slashing, 10 Fire damage$/);
+    expect(document.querySelector('[data-damage-types]')).toBeNull();
   });
 });

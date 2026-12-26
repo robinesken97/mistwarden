@@ -104,17 +104,17 @@ function renderPage() {
 }
 
 function emailForm(): HTMLFormElement {
-  const form = screen.getByLabelText('New Email Address').closest('form');
+  const form = screen.getByLabelText('New email address').closest('form');
   if (!form) throw new Error('The Change Email form is not open');
   return form;
 }
 
 async function fillAndSubmit(address: string, password: string) {
-  await userEvent.click(screen.getByRole('button', { name: 'Change Email' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Change' }));
   const form = emailForm();
-  await userEvent.type(within(form).getByLabelText('New Email Address'), address);
-  await userEvent.type(within(form).getByLabelText('Current Password'), password);
-  await userEvent.click(within(form).getByRole('button', { name: 'Change Email' }));
+  await userEvent.type(within(form).getByLabelText('New email address'), address);
+  await userEvent.type(within(form).getByLabelText('Current password'), password);
+  await userEvent.click(within(form).getByRole('button', { name: 'Change email' }));
 }
 
 beforeEach(() => {
@@ -137,7 +137,7 @@ describe('Change Email on the Profile page', () => {
     serve(() => ({}));
     renderPage();
     expect(screen.queryByText('Email cannot be changed.')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Change Email' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
   });
 
   it('sends the new address with the current password and shows it once changed', async () => {
@@ -160,7 +160,7 @@ describe('Change Email on the Profile page', () => {
     expect(screen.getByText(NEW)).toBeInTheDocument();
     expect(screen.queryByText(OLD)).not.toBeInTheDocument();
     // The form has closed and its password is gone.
-    expect(screen.queryByLabelText('New Email Address')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('New email address')).not.toBeInTheDocument();
   });
 
   it.each([
@@ -178,9 +178,9 @@ describe('Change Email on the Profile page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(data.message);
     expect(handleUnauthorized).not.toHaveBeenCalled();
     expect(refreshUser).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('New Email Address')).toHaveValue(NEW);
-    expect(screen.getByLabelText('New Email Address')).toHaveFocus();
-    expect(screen.getByText(OLD)).toBeInTheDocument();
+    expect(screen.getByLabelText('New email address')).toHaveValue(NEW);
+    expect(screen.getByLabelText('New email address')).toHaveFocus();
+    expect(account.email).toBe(OLD);
   });
 
   it('refuses its own address and a malformed one without asking the server', async () => {
@@ -188,13 +188,13 @@ describe('Change Email on the Profile page', () => {
     renderPage();
     await fillAndSubmit(OLD.toUpperCase(), 'My-current-password1!');
     expect(await screen.findByRole('alert')).toHaveTextContent('That is already your email address.');
-    expect(screen.getByLabelText('New Email Address')).toHaveFocus();
+    expect(screen.getByLabelText('New email address')).toHaveFocus();
 
     const form = emailForm();
-    const input = within(form).getByLabelText('New Email Address');
+    const input = within(form).getByLabelText('New email address');
     await userEvent.clear(input);
     await userEvent.type(input, 'not-an-address');
-    await userEvent.click(within(form).getByRole('button', { name: 'Change Email' }));
+    await userEvent.click(within(form).getByRole('button', { name: 'Change email' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid email address.');
     expect(sent).toEqual([]);
   });
@@ -202,16 +202,16 @@ describe('Change Email on the Profile page', () => {
   it('says a notice goes to the old address when the server sends email', async () => {
     serve(() => ({}));
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Change Email' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getByText(`A notice that the address changed goes to ${OLD}.`)).toBeInTheDocument();
-    expect(screen.getByLabelText('New Email Address')).toHaveAccessibleDescription(`A notice that the address changed goes to ${OLD}.`);
+    expect(screen.getByLabelText('New email address')).toHaveAccessibleDescription(`A notice that the address changed goes to ${OLD}.`);
   });
 
   it('promises no notice when the server does not send email', async () => {
     smtp = { configured: false };
     serve(() => ({}));
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Change Email' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getByText('This server does not send email, so no notice goes to your current address.')).toBeInTheDocument();
     expect(screen.queryByText(/goes to sam@example\.test/)).not.toBeInTheDocument();
   });
@@ -220,37 +220,37 @@ describe('Change Email on the Profile page', () => {
     smtp = undefined;
     serve(() => ({}));
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Change Email' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }));
     expect(screen.getByText('If this server sends email, a notice that the address changed goes to your current address.')).toBeInTheDocument();
   });
 
   it('closes on Cancel without sending anything, and gives the focus back', async () => {
     serve(() => ({}));
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Change Email' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }));
     const form = emailForm();
-    await userEvent.type(within(form).getByLabelText('New Email Address'), NEW);
+    await userEvent.type(within(form).getByLabelText('New email address'), NEW);
     await userEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByLabelText('New Email Address')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Change Email' })).toHaveFocus();
+    expect(screen.queryByLabelText('New email address')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus();
     expect(sent).toEqual([]);
   });
 
   it('closes on Escape as Cancel does', async () => {
     serve(() => ({}));
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Change Email' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }));
     const form = emailForm();
-    await userEvent.type(within(form).getByLabelText('New Email Address'), NEW);
-    await userEvent.click(within(form).getByLabelText('Current Password'));
+    await userEvent.type(within(form).getByLabelText('New email address'), NEW);
+    await userEvent.click(within(form).getByLabelText('Current password'));
     await userEvent.keyboard('{Escape}');
-    expect(screen.queryByLabelText('New Email Address')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Change Email' })).toHaveFocus();
+    expect(screen.queryByLabelText('New email address')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change' })).toHaveFocus();
     expect(sent).toEqual([]);
 
     // Opened again, it starts empty, as after Cancel.
-    await userEvent.click(screen.getByRole('button', { name: 'Change Email' }));
-    expect(screen.getByLabelText('New Email Address')).toHaveValue('');
+    await userEvent.click(screen.getByRole('button', { name: 'Change' }));
+    expect(screen.getByLabelText('New email address')).toHaveValue('');
   });
 
   it('stays open on Escape while the change is being sent, as Cancel is disabled then', async () => {
@@ -259,9 +259,9 @@ describe('Change Email on the Profile page', () => {
       config.method === 'put' ? new Promise(() => undefined) : Promise.resolve({ data: { preferences: {} }, status: 200, statusText: 'OK', headers: {}, config });
     renderPage();
     await fillAndSubmit(NEW, 'My-current-password1!');
-    await userEvent.click(screen.getByLabelText('Current Password'));
+    await userEvent.click(within(emailForm()).getByLabelText('Current password'));
     await userEvent.keyboard('{Escape}');
-    expect(screen.getByLabelText('New Email Address')).toBeInTheDocument();
+    expect(screen.getByLabelText('New email address')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   });
 });

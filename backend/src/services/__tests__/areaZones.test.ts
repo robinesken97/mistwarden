@@ -5,7 +5,8 @@
  */
 
 import type { MapArea } from '@prisma/client';
-import { fireWalls, firstEntry, isBurningSide, sideOf, turnKey, zoneEffect, zoneTargets, zoneTouches } from '../areaZones';
+import { fireWalls, firstEntry, isBurningSide, turnKey, zoneEffect, zoneTargets, zoneTouches } from '../areaZones';
+import { sideOf } from '../../utils/rules/effects/aura';
 import { areaWalls, type AreaFrame } from '../../utils/areaGeometry';
 import { tokenCentre } from '../../utils/tokenCentre';
 import type { Token } from '../../websocket/shared';
@@ -20,9 +21,11 @@ const tok = (id: string, x: number, y: number, extra: Partial<Token> = {}): Toke
 const area = (over: Partial<MapArea>): MapArea => ({
   id: 'a', mapId: 'm', authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 0, anchorY: 0, angle: 0, sizeFt: 10, widthFt: null,
   exact: true, element: 'none', animated: true, label: null, spellId: null, followTokenId: null, remainingRounds: null, effect: 'none',
-  damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false, kind: 'area',
+  damage: null, damageType: null, saveAbility: null, saveDc: null, condition: null, conditionLasts: null, conditionRounds: null, conditionSave: null, blocksSight: false, blocksMovement: false, difficultTerrain: false, kind: 'area',
   triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: new Date(0),
   triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
+  detectDc: null, disableDc: null, magical: null, dispelDc: null, disabled: false,
+  attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null,
   movementCost: null, damageWhen: 'enter', concentrationOf: null, ...over,
 });
 
@@ -59,31 +62,31 @@ describe('a zone effect', () => {
   });
 });
 
+/** The sides as services/sides.ts reads them, no sheet an NPC's. */
+const sidesOf = (tokens: readonly Token[]) => new Map(tokens.flatMap((t) => { const side = sideOf(t, { played: !!t.controlledBy, npc: false }); return side ? [[t.id, side] as const] : []; }));
+
 describe('who a zone touches', () => {
   const cleric = tok('cleric', 5, 5, { type: 'player', characterId: 'c1' });
   const fighter = tok('fighter', 6, 5, { disposition: 'friendly' });
   const goblin = tok('goblin', 4, 5, { disposition: 'hostile' });
   const wolf = tok('wolf', 5, 6);
   const crate = tok('crate', 5, 4, { type: 'object' });
+  const sides = sidesOf([cleric, fighter, goblin, wolf, crate]);
 
-  it('puts players, friendly creatures and characters on one side, others by disposition', () => {
-    expect([cleric, fighter, goblin, wolf].map(sideOf)).toEqual(['party', 'party', 'hostile', 'hostile']);
-    expect(sideOf(tok('merchant', 0, 0, { disposition: 'neutral' }))).toBe('neutral');
-  });
 
   it('spares the creature an area follows and its side; never an object', () => {
     const guardians = area({ effect: 'slowed', followTokenId: 'cleric' });
-    expect([cleric, fighter, goblin, wolf, crate].filter((t) => zoneTouches(guardians, t, cleric)).map((t) => t.id)).toEqual(['goblin', 'wolf']);
+    expect([cleric, fighter, goblin, wolf, crate].filter((t) => zoneTouches(guardians, t, cleric, sides)).map((t) => t.id)).toEqual(['goblin', 'wolf']);
   });
 
   it('gives Aura of Protection to its creature and its side alone', () => {
     const aura = area({ effect: 'protection', followTokenId: 'cleric' });
-    expect([cleric, fighter, goblin, wolf].filter((t) => zoneTouches(aura, t, cleric)).map((t) => t.id)).toEqual(['cleric', 'fighter']);
+    expect([cleric, fighter, goblin, wolf].filter((t) => zoneTouches(aura, t, cleric, sides)).map((t) => t.id)).toEqual(['cleric', 'fighter']);
   });
 
   it('touches everyone in an area that follows nobody', () => {
     const wall = area({ effect: 'damage' });
-    expect([cleric, goblin, wolf].every((t) => zoneTouches(wall, t, undefined))).toBe(true);
+    expect([cleric, goblin, wolf].every((t) => zoneTouches(wall, t, undefined, sides))).toBe(true);
   });
 });
 
@@ -96,7 +99,7 @@ describe('who stands in which zone', () => {
   it('names a bound character by its character and a token by its id, by the token centre inside', () => {
     const guardians = area({ id: 'sg', effect: 'slowed', followTokenId: 'cleric', ...at(cleric) });
     const aura = area({ id: 'ap', effect: 'protection', followTokenId: 'cleric', ...at(cleric) });
-    const got = zoneTargets([guardians, aura], [cleric, near, far, ally], frame, new Set(['c1', 'c2']));
+    const got = zoneTargets([guardians, aura], [cleric, near, far, ally], frame, new Set(['c1', 'c2']), sidesOf([cleric, near, far, ally]));
     expect(got).toEqual([
       { areaId: 'sg', tokenId: 'goblin', via: 'goblin' },
       { areaId: 'ap', characterId: 'c1', via: 'cleric' },
@@ -106,7 +109,7 @@ describe('who stands in which zone', () => {
 
   it('names the token where its character is not one of the campaign', () => {
     const aura = area({ id: 'ap', effect: 'protection', followTokenId: 'cleric', ...at(cleric) });
-    expect(zoneTargets([aura], [cleric], frame, new Set())).toEqual([{ areaId: 'ap', tokenId: 'cleric', via: 'cleric' }]);
+    expect(zoneTargets([aura], [cleric], frame, new Set(), sidesOf([cleric]))).toEqual([{ areaId: 'ap', tokenId: 'cleric', via: 'cleric' }]);
   });
 });
 

@@ -34,6 +34,9 @@ import path from 'path';
 import { shortenFileName, MAX_ORIGINAL_NAME_LENGTH } from '../validators/assets';
 import { ASSET_LIMITS } from '../validators/assetLimits';
 import { MAX_PINNED_SCENES } from '../validators/maps';
+import { MAX_TABLES } from '../validators/randomTables';
+import { importedEventPrompts } from './eventPrompts';
+import { toJson } from '../utils/prisma-json';
 import { defaultContentPolicy } from '../validators/campaigns';
 import { cutText } from '../utils/cutText';
 import { removeNulCharacters } from '../validators/nulCharacter';
@@ -60,6 +63,7 @@ import {
   prepareClass,
   prepareCharacterOption,
   prepareItem,
+  prepareTables,
   importedGameSystem,
   label,
   type SkippedItem,
@@ -83,6 +87,7 @@ import { startsWithMp3Header } from '../middleware/fileValidation';
 import { isPictureAssetType, pictureLimitProblem } from '../utils/pictureLimits';
 import { getCampaignArchiveSizeLimit, megabytes } from '../utils/campaignArchiveSize';
 import logger from '../utils/logger';
+import { areaStored } from './mapAreas';
 
 // Unresolved: the paths built from it are stored (utils/fileUtils.ts).
 const UPLOADS_BASE = uploadsDirectorySetting();
@@ -978,7 +983,7 @@ export async function importCampaign(
             if (prepared.areas.length > 0) {
               await tx.mapArea.createMany({
                 data: prepared.areas.map(({ share, ...area }, n) => ({
-                  ...area, mapId, authorId: share === 'GM' ? importingUserId : null, createdAt: new Date(importedAt + n),
+                  ...areaStored(area), mapId, authorId: share === 'GM' ? importingUserId : null, createdAt: new Date(importedAt + n),
                 })),
               });
             }
@@ -1031,6 +1036,19 @@ export async function importCampaign(
                 return row ? { ...row, id: randomUUID(), createdById: importingUserId, campaignId: newCampaignId } : null;
               }, (data: Prisma.SpellTemplateCreateManyInput[]) => tx.spellTemplate.createMany({ data }));
             }
+          }
+
+          // The DM's random tables (Mistwarden, 2026-12-25). An archive without them has no such file.
+          const newTableIds = new Map<string, string>();
+          const tablesEntry = directory.files.find((f) => f.path === 'tables/tables.json');
+          if (tablesEntry) {
+            const tablesRaw = await readListEntry(archivePath, tablesEntry, total, null, 'Random tables', report,
+              { max: MAX_TABLES, one: 'random table', many: 'random tables' });
+            if (Array.isArray(tablesRaw)) await tx.campaignTable.createMany({ data: prepareTables(tablesRaw, report, newCampaignId, newTableIds) });
+          }
+          // The DM's event prompts, each naming the import's own copy of its table.
+          if (campaignSettings.eventPrompts?.length) {
+            await tx.campaign.update({ where: { id: newCampaignId }, data: { eventPrompts: toJson(importedEventPrompts(campaignSettings.eventPrompts, newTableIds, (text) => report.warn(text))) }, select: { id: true } });
           }
 
           // The campaign's own classes and subclasses, each keeping its source (Mistwarden, 2026-12-06).

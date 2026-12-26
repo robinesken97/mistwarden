@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Saving what is painted: the picture made as a PNG and written over the
  * map's drawn picture, the same asset under the same id, so every link to it
@@ -82,7 +83,7 @@ describe('saving a map with no drawn picture', () => {
     expect(steps.writeOver).not.toHaveBeenCalled();
   });
 
-  it('never writes over a picture that was not drawn in CozyVTT, and deletes nothing', async () => {
+  it('never writes over a picture that was not drawn in the app, and deletes nothing', async () => {
     steps.previousIsDrawn = vi.fn(async () => false);
     await savePaint({ ...steps, sharing: ['map-b'] });
     expect(order).toEqual(['png', 'upload', 'point new-picture']);

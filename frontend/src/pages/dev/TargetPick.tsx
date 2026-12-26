@@ -2,39 +2,36 @@
 // ============================================
 // Target pick and save request, as a picture sequence (dev only, /dev/target-pick,
 // never in a production build; nothing here is wired, the state is a fixture).
-// ?step=1..6, ?spell=fireball (default) | hold (Hold Person: a count and a range,
+// ?step=2..6 (step 1 was the cast on the old sheet), ?spell=fireball (default) | hold (Hold Person: a count and a range,
 // a humanoid check, a condition on a fail, no damage), ?card= (steps 3 and 5: a state of the card, targetPick/StateCard.tsx), ?before (step 6: the log before the DM applies the
 // result, no amounts, Z3), ?marks (numbered markers in card corners, for the
-// pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, the sheet's wide log: a giant spell's head alone),
+// pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, a giant spell's log),
 // ?spell=delayed (Delayed Blast Fireball: the longest SRD name with a save and damage, Fireball's targets; the Lich casts it),
 // ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default),
-// ?grid=shared (a giant cast's sums on the text's lines, opened beside their groups), ?amount=middle (step 6 wide: the amount on the row's middle).
-//   1  Cast from the sheet: the real Spells tab, Cast at open, the slot level.
 //   2  Pick the targets on the map: the spell's area or range, the list with a switch each, the count.
 //   3  The save request as one target's owner sees it (a prompt over the map, the DC only on their own save).
 //   4  The GM while the saves come in: who has rolled, who is waiting, the map's marks.
 //   5  Resolved: what each target takes (half, a defense), the condition on a fail, Apply.
 //   Steps 3 to 5 show the table's own cards (components/campaign/combat/CombatCards.tsx) where the table notices stand, over the map.
-//   6  The log: the Dice tab (version 3) and the sheet's wide protocol, from one stored event.
+//   6  The log: beside the map and on a sheet's own width, from one stored event.
 // Every step reads one CombatEvent (PR #392's types) of the cast, by its stage.
 // Names: SRD 5.1 or invented.
 // ============================================
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Dices, ScrollText, UserRound } from 'lucide-react';
+import { Dices, ScrollText } from 'lucide-react';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { buildEvent, candidates, CELL, COLS, DRAG_ORIGIN, SPELLS, TOKENS, type SpellKey, type Viewer } from './targetPick/data';
 import TargetMap, { type Mark } from './targetPick/TargetMap';
 import { ArcanaRuleCard, PickCard } from './targetPick/Panels';
 import StateCard from './targetPick/StateCard';
-import SheetPanel from './targetPick/SheetPanel';
 import { LogList } from './targetPick/Log';
 import { MockNote } from './targetPick/parts';
 import { cn } from '@/utils/cn';
 import type { ReactNode } from 'react';
 
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-const STEP = Math.min(6, Math.max(1, Number(query.get('step')) || 1));
+const STEP = Math.min(6, Math.max(2, Number(query.get('step')) || 2));
 const SPELL: SpellKey = (['hold', 'meteor', 'delayed'] as const).find((k) => k === query.get('spell')) ?? 'fireball';
 const FLAGS = { playersSeeDefenses: query.has('defenses'), playersSeeTargetNumbers: query.has('numbers') };
 /** Step 3, the log once the result is applied (03b): no card. */
@@ -42,11 +39,6 @@ const AFTER = STEP === 3 && query.has('after');
 const MARKS = query.has('marks');
 const PLACE = query.get('place');
 const BEFORE = query.has('before');
-const OPENED = query.has('open');
-/** r14h: the sheet's spell list for the level-head variants: no block open (?plain, ?scroll), levels with all slots used (?spent=3,4), ?slots=group|after, ?line=none, ?gems=wide (32 px gem targets; implies slots=group). */
-const PLAIN = query.has('plain');
-const SPENT = (query.get('spent') ?? '').split(',').map(Number).filter(Boolean);
-const LEVEL_HEAD = { slots: query.get('slots') === 'after' ? 'after' as const : query.get('slots') === 'group' || query.get('gems') === 'wide' ? 'group' as const : undefined, line: query.get('line') === 'none' ? 'none' as const : undefined, gems: query.get('gems') === 'wide' ? 'wide' as const : undefined };
 /** The states of the cards (steps 3 to 5), targetPick/StateCard.tsx. */
 const CARD = query.get('card');
 /** The covered-targets question for the owner (?cover=a | b, wide screens): a the card as built, in the corner at the foot; b the card opens in the corner that covers the fewest tokens and, while saves are missing, its list is folded to the head. */
@@ -63,7 +55,7 @@ const WAITING_3 = ['odo', 'tamsin'];
 const NONE: string[] = [];
 
 /** The rail beside the map from 820 px, full height; under the map below that (a phone only shrinks: the same two parts). */
-const RAIL = 'flex min-h-0 w-full shrink-0 flex-col border-t border-ink/12 bg-surface max-[819px]:max-h-[60dvh] min-[820px]:w-[24rem] min-[820px]:border-l min-[820px]:border-t-0 min-[1280px]:w-[28rem]';
+const RAIL = 'flex min-h-0 w-full shrink-0 flex-col border-t border-hairline bg-surface max-[819px]:max-h-[60dvh] min-[820px]:w-[24rem] min-[820px]:border-l min-[820px]:border-t-0 min-[1280px]:w-[28rem]';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 /**
@@ -77,7 +69,7 @@ function Marker({ n, className }: { n: number; className?: string }) {
 
 function Header({ title, sub, note }: { title: string; sub: string; note?: ReactNode }) {
   return (
-    <header className="shrink-0 border-b border-ink/12 bg-surface">
+    <header className="shrink-0 border-b border-hairline bg-surface">
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
         <h1 className={cn('m-0 font-heading text-lg leading-6 font-bold text-ink', CAP)}>{title}</h1>
         <p className={cn('m-0 text-sm leading-5 text-ink-muted', CAP)}>{sub}</p>
@@ -91,7 +83,6 @@ function Header({ title, sub, note }: { title: string; sub: string; note?: React
 function noteFor(): ReactNode {
   const hold = SPELL === 'hold';
   switch (STEP) {
-    case 1: return OPENED ? 'The spell\'s details opened (the chevron): the head facts as a calm list, the description in paragraphs. The text is written for this page.' : 'The outlined Cast button starts the target pick (step 2), after the slot level is chosen, as today.';
     case 2:
       if (hold) return 'No area: the caster taps creatures on the map or switches them here, up to the count. A locked switch says why.';
       if (PLACE === 'drag') return 'Mid-drag: the sphere follows the pointer (the Spell area tool\'s preview) and the list follows it live. Releasing pins it. Proposal, not built yet.';
@@ -164,7 +155,7 @@ export default function TargetPick() {
     <div className={cn('relative min-h-0 min-w-0 flex-1 p-4', CARDS && !AFTER && 'max-[819px]:h-[18rem] max-[819px]:flex-none')}>
       {!(CARDS && !AFTER) && <Marker n={2} className="left-1 top-1" />}
       <TargetMap spell={spell} label={`Scene map, ${s.name}`}
-        casterSelected={STEP === 1} numbered={spell === 'hold' && STEP === 2}
+        numbered={spell === 'hold' && STEP === 2}
         chosen={STEP === 2 ? chosenNow : STEP >= 3 ? event.targets.map((t) => t.creature.tokenId) : []}
         showArea={spell === 'fireball' && STEP >= 2}
         showRange={spell === 'hold' && STEP === 2}
@@ -173,7 +164,7 @@ export default function TargetPick() {
     </div>
   );
 
-  // Step 6, view sheet (default): the sheet page's protocol in its wide form, the sheet's own width (max 1100 px), no rail.
+  // Step 6, view sheet (default): the log at the sheet's own width (max 1100 px), no rail.
   if (STEP === 6 && VIEW === 'sheet') {
     return (
       <main className="flex h-dvh min-h-0 flex-col bg-canvas text-ink">
@@ -181,22 +172,21 @@ export default function TargetPick() {
         <div className="relative mx-auto flex min-h-0 w-full max-w-[1100px] flex-1 flex-col overflow-y-auto p-4" data-card="wide">
           <Marker n={1} className="left-0 top-4" />
           <div className="mb-4"><PanelHeader icon={ScrollText} title="Roll log" subtitle={`${s.name} and its saves`} className="px-0" rule={false} /></div>
-          <div className="rounded-xl border border-ink/12 bg-surface p-4"><LogList event={event} spell={spell} form="auto" viewer={VIEWER} flags={FLAGS} /></div>
-          <MockNote className="mt-4">{spell === 'meteor' ? 'A giant spell\'s head: one line per damage type, up to 20 dice each. The spell and its level share the first line, the DC, the ability and each formula with its type\'s symbol the second. The boxes keep the symbol so the lines stay apart. Its saves follow as in Fireball\'s log.' : BEFORE ? 'Before the DM applies the result: the DM sees what each target takes, the amounts muted. They turn bold once applied; players see them only then.' : 'The sheet\'s protocol in its wide form, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount on every player character (not on NPCs), no conditions the DM keeps hidden, and the DC only when the cast asked them for a save (or with the switch "Players see AC and DC").'}</MockNote>
+          <div className="rounded-xl border border-ink/12 bg-surface p-4"><LogList event={event} spell={spell} viewer={VIEWER} flags={FLAGS} /></div>
+          <MockNote className="mt-4">{spell === 'meteor' ? 'A giant spell\'s head: one line per damage type, up to 20 dice each. The spell and its level share the first line, the DC, the ability and each formula with its type\'s symbol the second. The boxes keep the symbol so the lines stay apart. Its saves follow as in Fireball\'s log.' : BEFORE ? 'Before the DM applies the result: the DM sees what each target takes, the amounts muted. They turn bold once applied; players see them only then.' : 'The log at a sheet\'s width, as the DM sees it after Apply (amounts after resistances and marks). A player sees the same rows with the cast\'s dice and sum, NPC saves as outcomes only (no die, bonus or total), an amount on every player character (not on NPCs), no conditions the DM keeps hidden, and the DC only when the cast asked them for a save (or with the switch "Players see AC and DC").'}</MockNote>
         </div>
       </main>
     );
   }
 
   const rail = (() => {
-    if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} plain={PLAIN} scroll={query.has('scroll')} spent={SPENT} levelHead={LEVEL_HEAD} /></div></div>;
-    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} form="narrow" viewer={VIEWER} flags={FLAGS} /></div></div>;
+    if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} viewer={VIEWER} flags={FLAGS} /></div></div>;
     if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcanaDc={PLACE === 'arcana' ? arcanaDc : null} /></div>;
     return (
       <div className="relative flex min-h-0 flex-1 flex-col">
         <PanelHeader icon={Dices} title="Dice" subtitle="Roll log" />
         <div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4">
-          <LogList event={event} spell={spell} form="narrow" viewer={STEP === 3 ? 'tamsin' : 'gm'} flags={FLAGS} />
+          <LogList event={event} spell={spell} viewer={STEP === 3 ? 'tamsin' : 'gm'} flags={FLAGS} />
         </div>
       </div>
     );

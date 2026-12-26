@@ -13,7 +13,7 @@ import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
-import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
+import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -49,8 +49,16 @@ export const RulesSchema = z.object({
   unseenKillFeatures: z.boolean({ error: 'unseenKillFeatures must be true or false' }).optional(),
   playersPushFreely: z.boolean({ error: 'playersPushFreely must be true or false' }).optional(),
   castInForm: z.boolean({ error: 'castInForm must be true or false' }).optional(),
+  waterCombat: z.boolean({ error: 'waterCombat must be true or false' }).optional(),
+  waterFire: z.boolean({ error: 'waterFire must be true or false' }).optional(),
+  longCasting: z.boolean({ error: 'longCasting must be true or false' }).optional(),
+  longRestLimit: z.boolean({ error: 'longRestLimit must be true or false' }).optional(),
+  instantDeath: z.boolean({ error: 'instantDeath must be true or false' }).optional(),
+  materialComponents: z.enum(MATERIAL_COMPONENTS, { error: 'materialComponents must be off, costly or all' }).optional(),
+  coinWeight: z.boolean({ error: 'coinWeight must be true or false' }).optional(),
   areaHit: z.enum(AREA_HITS, { error: 'areaHit must be touch or centre' }).optional(),
   lineHit: z.enum(LINE_HITS, { error: 'lineHit must be centre, third, quarter or touch' }).optional(),
+  wallsStopAreas: z.boolean({ error: 'wallsStopAreas must be true or false' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 
@@ -181,6 +189,8 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 /** What spending inspiration does: advantage (2014 rules), reroll (2024 rules) or both. */
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
+/** What inspiration does in a new campaign of this edition (the presets of frontend utils/inspiration.ts); the column's own default is older. */
+export const defaultInspirationEffect = (edition: string | undefined): InspirationEffect => (edition === '2024' ? 'reroll' : 'advantage');
 
 /** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves, conditionsOnRolls, effects, equipSlots and movement are read (schema.prisma says where). `movement` has two states, a stored suggest reads as auto (utils/movementCost.ts movementRule). */
 export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'standardActions', 'opportunityAttacks', 'reactions', 'effects', 'equipSlots', 'movement'] as const;

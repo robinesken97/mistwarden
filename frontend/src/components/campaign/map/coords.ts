@@ -22,7 +22,7 @@
 // ============================================
 
 import type { FogState } from '@/types/walls';
-import { cellAt, isHexGrid, squareOrigin, tokenCentre, type GridFrame } from '@/utils/tokenCentre';
+import { cellAt, isHexGrid, squareOrigin, type GridFrame } from '@/utils/tokenCentre';
 
 /**
  * Convert a Y between bottom-left and top-left row indexing.
@@ -57,27 +57,6 @@ export function gridYToCentrePx(
   gridSize: number
 ): number {
   return (mapHeight - gridY - heightInCells / 2) * gridSize;
-}
-
-/**
- * The cell along one axis holding the centre of a box from `start` that is
- * `cells` long, a centre on a grid line counting to the lower cell. For a
- * whole-square start that is the middle cell, or the lower of the two middle
- * ones, as the token layer has always taken it; between squares, the cell
- * the centre lies in.
- */
-function centreCell(start: number, cells: number): number {
-  return Math.ceil(start + cells / 2) - 1;
-}
-
-/** Fog row containing the centre of a token's box. */
-export function gridYToFogRow(gridY: number, heightInCells: number, mapHeight: number): number {
-  return flipGridY(centreCell(gridY, heightInCells), mapHeight);
-}
-
-/** Fog column containing the centre of a token's box. X needs no flip. */
-export function gridXToFogCol(gridX: number, widthInCells: number): number {
-  return centreCell(gridX, widthInCells);
 }
 
 /**
@@ -156,21 +135,4 @@ export function mapPxToFogCell(
   const col = fogColAt(x, fog);
   const row = fogRowAt(y, fog);
   return { col, row, index: fogCellIndex(col, row, fog) };
-}
-
-/**
- * The fog cell a token stands in. On a square map the token's own square,
- * whose index the fog shares (both start at squareOrigin); on a hex map the
- * fog square under its hex's centre.
- */
-export function tokenFogCell(
-  token: { position: { x: number; y: number }; size: { width: number; height: number } },
-  frame: GridFrame
-): number {
-  if (!isHexGrid(frame)) {
-    return fogCellIndex(gridXToFogCol(token.position.x, token.size.width), gridYToFogRow(token.position.y, token.size.height, frame.height), { fogCols: frame.width });
-  }
-  const c = tokenCentre(token, frame);
-  const fog = { fogCols: frame.width, fogRows: frame.height, cellPx: frame.gridSize, ...fogOrigin(frame) };
-  return fogCellIndex(fogColAt(c.x, fog), fogRowAt(c.y, fog), fog);
 }

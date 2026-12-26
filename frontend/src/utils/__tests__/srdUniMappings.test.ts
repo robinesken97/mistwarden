@@ -65,21 +65,22 @@ describe('riders', () => {
     expect(readDamageRider({ bonus: { ability: 'wis' }, oncePer: 'turn' })).toEqual({ bonus: { ability: 'wis' }, oncePer: 'turn' });
     expect(readDamageRider({ bonus: { ability: 'luck' } })).toBeUndefined();
   });
-  it('Colossus Slayer is listed as a Hunter\'s Prey choice; the bare feature maps to nothing', () => {
+  it('Colossus Slayer is listed as a Hunter\'s Prey choice; the bare feature is the choice alone', () => {
     expect(mappingName("Hunter's Prey: Colossus Slayer")).toBe('colossus slayer');
     expect(mappingName('Hunter’s Prey: Colossus Slayer')).toBe('colossus slayer');
     const origin = { kind: 'subclass' as const, owner: 'Hunter' };
     const hit = resolveMapping(origin, "Hunter's Prey: Colossus Slayer", []);
     expect(hit?.key).toBe('subclass:hunter:colossus slayer');
     expect(hit?.mapping.rider).toEqual({ dice: { count: 1, sides: 8 }, oncePer: 'turn' });
-    expect(resolveMapping(origin, "Hunter's Prey", [])).toBeUndefined();
+    expect(resolveMapping(origin, "Hunter's Prey", [])?.mapping.rider).toBeUndefined();
   });
 });
 
 describe('Preserve Life', () => {
-  it('is a pool of five times the cleric level', () => {
+  it('costs a use of Channel Divinity and keeps no pool of its own', () => {
     const entry = mappedEntry({ name: 'Channel Divinity: Preserve Life' }, { kind: 'subclass', owner: 'Life Domain' }, [], sheet('Cleric', 6));
-    expect(entry.pool).toEqual({ max: { class: 'cleric', times: 5 }, used: 0, recharge: 'short' });
+    expect(entry.pool).toBeUndefined();
+    expect(entry.cost).toEqual({ from: 'Channel Divinity' });
   });
   it('leaves the class feature Channel Divinity its own uses', () => {
     expect(srdMappingByName('Channel Divinity')?.key).toBe('class:*:channel divinity');

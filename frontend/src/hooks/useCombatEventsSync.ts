@@ -2,7 +2,9 @@
 // ============================================
 // useCombatEventsSync: mirrors `combat.event`, `combat.save.prompt` and the
 // reaction cards (`reaction.offer`, `reaction.resolved`) into
-// stores/combatEventsStore, as useInitiativeSync mirrors `initiative.state`.
+// stores/combatEventsStore, as useInitiativeSync mirrors `initiative.state`,
+// and the table's other cards (checks the DM asks for, the DM's own rules, a
+// lair's turn, legendary actions, Turn Undead) into stores/tableCardsStore.
 // Mount it ONCE on the table page, above its loading screen: a card resolved
 // while the page loads is heard, so it never comes back stale.
 //
@@ -17,10 +19,17 @@
 
 import { useEffect } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { forget } from '@/components/sheet/tab-sheet/hiding';
 import { useCombatEvents } from '@/stores/combatEventsStore';
+import { useTableCards } from '@/stores/tableCardsStore';
 import { useGameStore } from '@/stores/gameStore';
-import type { CombatEventSent, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CreatureConcentration } from '@/types';
 import type { ReactionOffer } from '@/types/economy';
+import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
+
+/** How long the moment an area goes off is on the maps: its burst and a glance at its outline, all there is where no event follows it. */
+export const AREA_MOMENT_MS = 1500;
 
 export function useCombatEventsSync(campaignId: string | undefined) {
   const { socket, joinedEpoch } = useWebSocket();
@@ -31,21 +40,90 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     const prompt = (p: CombatSavePrompt) => store().promptArrived(p);
     const offered = (o: ReactionOffer) => store().offerArrived(o);
     const resolved = ({ id }: { id: string }) => store().offerResolved(id);
+    const wentOff = (m: CombatAreaMoment) => {
+      store().areaArrived(m);
+      window.setTimeout(() => store().areaOver(m.eventId), AREA_MOMENT_MS);
+    };
     socket.onCombatEvent(event);
+    socket.onCombatArea(wentOff);
     socket.onCombatSavePrompt(prompt);
     socket.onReactionOffer(offered);
     socket.onReactionResolved(resolved);
+    const shown = ({ tokenId }: { tokenId: string }) => forget(tokenId);
+    socket.onStealthEnded(shown);
     return () => {
+      socket.off('stealth.ended', shown);
       socket.off('combat.event', event);
+      socket.off('combat.area', wentOff);
       socket.off('combat.save.prompt', prompt);
       socket.off('reaction.offer', offered);
       socket.off('reaction.resolved', resolved);
     };
   }, [socket]);
 
+  useEffect(() => {
+    const cards = useTableCards.getState;
+    const turnId = () => useGameStore.getState().combat.turnId;
+    const asked = (p: CheckPrompt) => cards().checkAsked(p);
+    const answered = (a: { requestId: string; creatureId: string }) => cards().checkAnswered(a.requestId, a.creatureId);
+    const over = ({ requestId }: { requestId: string }) => cards().checkOver(requestId);
+    const request = (r: CheckState) => cards().requestArrived(r);
+    const reminded = (c: EventPromptCard) => cards().eventArrived(c);
+    const reminderClosed = ({ id }: { id: string }) => cards().eventClosed(id);
+    // Both come after the `initiative.state` of the turn they belong to (backend services/initiative.ts).
+    const lair = (n: LairNotice) => cards().lairArrived(n, turnId());
+    const legendary = (n: LegendaryNotice) => cards().legendaryArrived(n, turnId());
+    const creature = ({ mapId, tokenId, creature: view }: { mapId: string; tokenId: string; creature: unknown }) => {
+      const left = (view as { legendary?: { left?: number | null } | null } | null)?.legendary?.left;
+      if (typeof left === 'number') cards().legendaryLeft(tokenId, left);
+      // The map brings it with the token; between two maps this is newer.
+      const { concentration } = (view ?? {}) as { concentration?: CreatureConcentration | null };
+      const { tokens, patchToken } = useGameStore.getState();
+      if (concentration !== undefined) patchToken(tokenId, { creatureState: { ...tokens[tokenId]?.creatureState, concentration: concentration ?? undefined } }, mapId);
+    };
+    const turning = (c: UndeadTurnCard) => cards().turningArrived(c);
+    const turningClosed = ({ id }: { id: string }) => cards().turningClosed(id);
+    const turned = (t: UndeadTurned) => cards().turnedArrived(t);
+    socket.onCheckPrompt(asked);
+    socket.onCheckAnswered(answered);
+    socket.onCheckOver(over);
+    socket.onCheckState(request);
+    socket.onEventPrompt(reminded);
+    socket.onEventPromptClosed(reminderClosed);
+    socket.onLairTurn(lair);
+    socket.onLegendaryActions(legendary);
+    socket.onCreatureState(creature);
+    socket.onTurnUndeadCard(turning);
+    socket.onTurnUndeadClosed(turningClosed);
+    socket.onUndeadTurned(turned);
+    return () => {
+      socket.off('check.prompt', asked);
+      socket.off('check.answered', answered);
+      socket.off('check.over', over);
+      socket.off('check.state', request);
+      socket.off('event.prompt', reminded);
+      socket.off('event.prompt.close', reminderClosed);
+      socket.off('initiative.lair', lair);
+      socket.off('initiative.legendary', legendary);
+      socket.off('token.creature.state', creature);
+      socket.off('undead.turn.card', turning);
+      socket.off('undead.turn.closed', turningClosed);
+      socket.off('undead.turned', turned);
+    };
+  }, [socket]);
+
+  // A lair's turn and the legendary actions belong to the turn they came in. Undefined outside a fight.
+  const turnNow = useGameStore((s) => (s.combat.active ? s.combat.turnId : undefined));
+  useEffect(() => useTableCards.getState().turnIs(turnNow), [turnNow]);
+  useEffect(() => {
+    useTableCards.getState().reset(true);
+    return () => useTableCards.getState().reset(true);
+  }, [campaignId]);
+
   // Nothing of another join or campaign stays: emptied on each, and on leaving the table.
   useEffect(() => {
     useCombatEvents.getState().reset();
+    useTableCards.getState().reset();
     return () => useCombatEvents.getState().reset();
   }, [joinedEpoch, campaignId]);
 

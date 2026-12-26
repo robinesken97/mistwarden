@@ -4,7 +4,8 @@ import { Routes, Route, Navigate, useNavigate } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
-import { Lantern, NightScene } from '@/components/common/MistwardenArt';
+import { NightScene } from '@/components/common/MistwardenArt';
+import AuthPage, { AUTH_BUTTON, AuthLead } from '@/components/common/AuthCard';
 import { api } from '@/services/api';
 import { queryClient } from '@/lib/queryClient';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
@@ -39,13 +40,14 @@ const CharacterTemplatesPage = lazy(() => import('@/pages/CharacterTemplatesPage
 const ProfilePage      = lazy(() => import('@/pages/ProfilePage'));
 const AdminPage        = lazy(() => import('@/pages/AdminPage'));
 // The shared blocks for ui-check: dev builds only (import.meta.env.DEV is false in a production build, so the chunk is never made).
+const Flows            = import.meta.env.DEV ? lazy(() => import('@/pages/dev/flows')) : null;
 const BlocksGallery    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/BlocksGallery')) : null;
 const Pilot            = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Pilot')) : null;
+const CreatureBlock    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CreatureBlock')) : null;
 const TokenCards       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TokenCards')) : null;
 const RollPopups       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RollPopups')) : null;
 const AuraZone         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AuraZone')) : null;
 const AreaHits         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AreaHits')) : null;
-const RideSheet        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RideSheet')) : null;
 const ItemVariants     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemVariants')) : null;
 const ItemEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ItemEditor')) : null;
 const ActTurn          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ActTurn')) : null;
@@ -59,28 +61,48 @@ const ForcedMove       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Fo
 const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
 const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
 const Ctrl             = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ctrl')) : null;
-const InventorySort    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/InventorySort')) : null;
 const Terrain          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Terrain')) : null;
-const EquipmentSheet   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/EquipmentSheet')) : null;
+const SpellsTab        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SpellsTab')) : null;
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LibraryDev')) : null;
-const RailDice         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RailDice')) : null;
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
+const PrintDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PrintDev')) : null;
+const DashboardDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DashboardDev')) : null;
+const AdminDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AdminDev')) : null;
+const PeopleDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PeopleDev')) : null;
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
 const PartyDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PartyDev')) : null;
 const LogDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogDev')) : null;
+const LogRowsDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogRowsDev')) : null;
+const LogStreamDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogStreamDev')) : null;
+const LogFootDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogFootDev')) : null;
+const DocumentsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/DocumentsDev')) : null;
 const AssetsDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Assets')) : null;
+const BuilderDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Builder')) : null;
+const LevelUpDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LevelUp')) : null;
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
+const HandoutsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandoutsDev')) : null;
 const GmDialogs        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/GmDialogs')) : null;
+const SignInPages      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SignInPages')) : null;
 const TableDialogs     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TableDialogs')) : null;
 const CharacterDialogs = import.meta.env.DEV ? lazy(() => import('@/pages/dev/CharacterDialogs')) : null;
 const TransformDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Transform')) : null;
 const SpellIcons       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SpellIcons')) : null;
 const TargetPick       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TargetPick')) : null;
 const ChoicesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Choices')) : null;
+const FeatsDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Feats')) : null;
 const ThemesTable       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ThemesTable')) : null;
+const SheetHeadDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetHeadDev')) : null;
+const SheetDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetDev')) : null;
+const TargetBarDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TargetBarDev')) : null;
+const PlayDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/PlayDev')) : null;
+const AttackEditorDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AttackEditorDev')) : null;
 const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
+const StatSkillsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/StatSkills')) : null;
+const SheetEditorDev    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetEditor')) : null;
+const MapTools          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/MapTools')) : null;
+const AreaLook          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/AreaLook')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -231,14 +253,14 @@ function App() {
           />
 
           {/* Dev builds only: the shared blocks for ui-check, no sign-in (publicRoutes.ts needs no entry, the 401 redirect never runs there). */}
+          {Flows && <Route path="/dev/flows" element={<Flows />} />}
           {BlocksGallery && <Route path="/dev/blocks" element={<BlocksGallery />} />}
           {Pilot && <Route path="/dev/pilot" element={<Pilot />} />}
           {TokenCards && <Route path="/dev/tokens" element={<TokenCards />} />}
+          {CreatureBlock && <Route path="/dev/creature" element={<CreatureBlock />} />}
           {RollPopups && <Route path="/dev/roll" element={<RollPopups />} />}
           {AuraZone && <Route path="/dev/aura-zone" element={<AuraZone />} />}
           {AreaHits && <Route path="/dev/area-hits" element={<AreaHits />} />}
-          {RideSheet && <Route path="/dev/ride" element={<RideSheet />} />}
-          {InventorySort && <Route path="/dev/inventory-sort" element={<InventorySort />} />}
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ItemEditorDev && <Route path="/dev/item-editor" element={<ItemEditorDev />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}
@@ -246,6 +268,8 @@ function App() {
           {DialogAirDev && <Route path="/dev/dialog-air" element={<DialogAirDev />} />}
           {HeadsXDev && <Route path="/dev/heads-x" element={<HeadsXDev />} />}
           {ModalXDev && <Route path="/dev/modal-x" element={<ModalXDev />} />}
+          {BuilderDev && <Route path="/dev/builder" element={<BuilderDev />} />}
+          {LevelUpDev && <Route path="/dev/levelup" element={<LevelUpDev />} />}
           {MoveTele && <Route path="/dev/move-tele" element={<MoveTele />} />}
           {SphereSquare && <Route path="/dev/sphere-square" element={<SphereSquare />} />}
           {ForcedMove && <Route path="/dev/forced-move" element={<ForcedMove />} />}
@@ -253,26 +277,46 @@ function App() {
           {TrigItem && <Route path="/dev/trig-item" element={<TrigItem />} />}
           {Ctrl && <Route path="/dev/ctrl" element={<Ctrl />} />}
           {Terrain && <Route path="/dev/terrain" element={<Terrain />} />}
-          {EquipmentSheet && <Route path="/dev/equipment" element={<EquipmentSheet />} />}
+          {SpellsTab && <Route path="/dev/spells" element={<SpellsTab />} />}
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
           {LibraryDev && <Route path="/dev/library" element={<LibraryDev />} />}
-          {RailDice && <Route path="/dev/rail-dice" element={<RailDice />} />}
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
+          {PrintDev && <Route path="/dev/print/:id" element={<PrintDev />} />}
+          {DashboardDev && <Route path="/dev/dashboard" element={<DashboardDev />} />}
+          {AdminDev && <Route path="/dev/admin" element={<AdminDev />} />}
+          {PeopleDev && <Route path="/dev/characters" element={<PeopleDev />} />}
+          {PeopleDev && <Route path="/dev/templates" element={<PeopleDev />} />}
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
           {PartyDev && <Route path="/dev/party" element={<PartyDev />} />}
-          {LogDev && <Route path="/dev/log/*" element={<LogDev />} />}
+          {LogDev && <Route path="/dev/log" element={<LogDev />} />}
+          {LogRowsDev && <Route path="/dev/log-rows" element={<LogRowsDev />} />}
+          {LogStreamDev && <Route path="/dev/log/stream" element={<LogStreamDev />} />}
+          {LogFootDev && <Route path="/dev/log/foot" element={<LogFootDev />} />}
+          {DocumentsDev && <Route path="/dev/documents" element={<DocumentsDev />} />}
           {AssetsDev && <Route path="/dev/assets" element={<AssetsDev />} />}
           {NotesDev && <Route path="/dev/notes" element={<NotesDev />} />}
+          {HandoutsDev && <Route path="/dev/handouts" element={<HandoutsDev />} />}
           {GmDialogs && <Route path="/dev/gm-dialogs" element={<GmDialogs />} />}
+          {SignInPages && <Route path="/dev/signin" element={<SignInPages />} />}
           {TableDialogs && <Route path="/dev/table-dialogs" element={<TableDialogs />} />}
           {CharacterDialogs && <Route path="/dev/character-dialogs" element={<CharacterDialogs />} />}
           {TransformDev && <Route path="/dev/transform" element={<TransformDev />} />}
           {SpellIcons && <Route path="/dev/spell-icons" element={<SpellIcons />} />}
           {TargetPick && <Route path="/dev/target-pick" element={<TargetPick />} />}
           {ChoicesDev && <Route path="/dev/choices" element={<ChoicesDev />} />}
+          {FeatsDev && <Route path="/dev/feats" element={<FeatsDev />} />}
           {ThemesTable && <Route path="/dev/themes-table" element={<ThemesTable />} />}
+          {SheetHeadDev && <Route path="/dev/sheet-head" element={<SheetHeadDev />} />}
+          {SheetDev && <Route path="/dev/sheet" element={<SheetDev />} />}
+          {TargetBarDev && <Route path="/dev/target-bar" element={<TargetBarDev />} />}
+          {PlayDev && <Route path="/dev/play/:id" element={<PlayDev />} />}
+          {AttackEditorDev && <Route path="/dev/attack-editor" element={<AttackEditorDev />} />}
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}
+          {StatSkillsDev && <Route path="/dev/stat-skills" element={<StatSkillsDev />} />}
+          {SheetEditorDev && <Route path="/dev/sheet-editor" element={<SheetEditorDev />} />}
+          {MapTools && <Route path="/dev/map-tools" element={<MapTools />} />}
+          {AreaLook && <Route path="/dev/area-look" element={<AreaLook />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -328,29 +372,17 @@ function WelcomePage() {
   }
 
   return (
-    <div className="min-h-page flex items-center justify-center p-4">
-      <div className="glass-panel corner-marks max-w-sm w-full p-8 text-center space-y-6">
-        <div className="flex flex-col items-center gap-2">
-          <Lantern />
-          <h1 className="text-[34px] leading-tight font-semibold uppercase tracking-[0.14em] text-ink font-heading">
-            Mistwarden
-          </h1>
-          <p className="text-sm text-warm-gray">
-            The game table for your group
-          </p>
-        </div>
-        <div className="flex flex-col gap-3">
-          <Button className="w-full" onClick={() => navigate('/auth/login')}>
-            Sign In
-          </Button>
-          {registrationAllowed && (
-            <Button variant="secondary" className="w-full" onClick={() => navigate('/auth/register')}>
-              Create Account
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
+    <AuthPage>
+      <AuthLead className="mt-0! text-center">The game table for your group.</AuthLead>
+      <Button variant="soft-accent" className={AUTH_BUTTON} onClick={() => navigate('/auth/login')}>
+        Sign in
+      </Button>
+      {registrationAllowed && (
+        <Button variant="soft" className="mt-2 w-full" onClick={() => navigate('/auth/register')}>
+          Create account
+        </Button>
+      )}
+    </AuthPage>
   );
 }
 

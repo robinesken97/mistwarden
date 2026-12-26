@@ -14,6 +14,10 @@
  * magical; damage the caller does not call magical counts as nonmagical. With
  * `except` it does not hold against a silvered or an adamantine weapon either
  * (a stat block's "... from nonmagical attacks that aren't silvered").
+ * One against "nonmagical attacks" (`attacks`) does not hold against damage
+ * that no attack deals: a fall, or a trap that asks for a save. Stoneskin's
+ * "nonmagical ... damage" does. One `fromSpells` holds only against damage
+ * the caller says a spell deals.
  * Damage with no type is never changed: nothing here knows what it was.
  *
  * Also here: the effects a hand-added active effect gets by its name where it
@@ -22,7 +26,7 @@
  */
 
 import type { SourcedModifier } from './evaluate';
-import { DAMAGE_TYPES, type DamageType, type Effect, type Modifier } from './model';
+import { DAMAGE_TYPES, type AbilityKey, type DEFENSE_PIERCES, type DamageType, type Effect, type Modifier, type SaveAttackArea } from './model';
 import { srdSpellEffect } from './srdSpells';
 
 export type DefenseLevel = 'immunity' | 'resistance' | 'vulnerability';
@@ -47,13 +51,15 @@ export function readDamageType(raw: unknown): DamageType | null {
   return (DAMAGE_TYPES as readonly string[]).includes(text) ? (text as DamageType) : null;
 }
 
-/** What the hit is made with. A plain boolean is `magical` alone. */
-export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean }
+/** What the hit is made with. A plain boolean is `magical` alone. `attack` false: no attack deals it (a fall, a save). `spell`: a spell deals it. */
+export interface HitTraits { magical?: boolean; silvered?: boolean; adamantine?: boolean; attack?: boolean; spell?: boolean }
+/** The traits of an event's damage by whether a spell deals it: a spell's is magical. */
+export const spellTraits = (spell: boolean): HitTraits => (spell ? { magical: true, spell: true } : { magical: false });
 const traitsOf = (hit: boolean | HitTraits | undefined): HitTraits => (typeof hit === 'boolean' ? { magical: hit } : hit ?? {});
 
 /** Whether the modifier holds against a hit of this kind. */
 const holds = (m: Resist, type: DamageType, hit: HitTraits): boolean =>
-  m.damage.includes(type) && !(m.nonmagical && (hit.magical === true || (m.except !== undefined && hit[m.except] === true)));
+  m.damage.includes(type) && !(m.notMagicWeapons && hit.attack !== false && !hit.spell && (hit.magical === true || hit.silvered === true)) && !(m.nonmagical && (hit.magical === true || (m.except !== undefined && hit[m.except] === true)));
 
 /** What a typed hit of `amount` comes to once the creature's defenses are applied. */
 export function damageAfterDefenses(amount: number, type: DamageType | null | undefined, hit: boolean | HitTraits | undefined, mods: readonly SourcedModifier[]): DefenseResult {
@@ -64,6 +70,9 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
   const missed: Array<{ m: Resist; name: string }> = [];
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'resist' || !m.damage.includes(type)) continue;
+    // Not got through by what the hit is made with: it was never against this.
+    if (m.attacks && traits.attack === false && !traits.magical) continue;
+    if (m.fromSpells && !traits.spell) continue;
     if (!holds(m, type, traits)) { missed.push({ m, name: source.name }); continue; }
     held.push(m);
     if (!by[m.level].includes(source.name)) by[m.level].push(source.name);
@@ -71,7 +80,7 @@ export function damageAfterDefenses(amount: number, type: DamageType | null | un
   // What a reader is told beside the numbers: a defense against nonmagical damage only, and one the hit got through.
   const onlyNonmagical = held.find((m) => m.nonmagical && m.level !== 'vulnerability');
   const passed = missed.filter(({ m }) => m.level !== 'vulnerability');
-  const by0 = passed[0] && (traits.magical ? 'magical' as const : passed[0].m.except!);
+  const by0 = passed[0] && (traits.magical ? 'magical' as const : passed[0].m.except ?? 'silvered' as const);
   const notes = {
     ...(onlyNonmagical && { nonmagical: onlyNonmagical.except ? { except: onlyNonmagical.except } : {} }),
     ...(by0 && { bypassed: { by: by0, sources: [...new Set(passed.map((p) => p.name))] } }),
@@ -101,6 +110,27 @@ export function hitAfterDefenses(parts: readonly HitPart[], hit: boolean | HitTr
   return { amount: out.reduce((sum, p) => sum + p.amount, 0), parts: out };
 }
 
+/**
+ * The target's defenses as they hold against this attacker: `attacker` are the attacker's collected modifiers, `target` the
+ * target's. A `defensePierce` of the damage type takes the target's resistance to it away (`ignoreResistance`), or lets an
+ * immunity count as a resistance (`immunityAsResistance`). Each type of a defense is judged on its own; a vulnerability, and
+ * everything that is no defense, stays. An immunity that counts as a resistance is not then ignored as one: with both, the
+ * damage is halved. Pass the result to hitAfterDefenses or damageAfterDefenses in the target's place.
+ */
+export function defensesAgainst(attacker: readonly SourcedModifier[], target: readonly SourcedModifier[]): SourcedModifier[] {
+  const pierced = (pierce: (typeof DEFENSE_PIERCES)[number]) => new Set(attacker.flatMap(({ modifier: m }) => (m.kind === 'defensePierce' && m.pierce === pierce ? m.damage : [])));
+  const ignored = pierced('ignoreResistance');
+  const lowered = pierced('immunityAsResistance');
+  if (ignored.size === 0 && lowered.size === 0) return [...target];
+  return target.flatMap((sourced) => {
+    const m = sourced.modifier;
+    if (m.kind !== 'resist' || m.level === 'vulnerability') return [sourced];
+    const as = (damage: DamageType[], level: DefenseLevel): SourcedModifier[] => (damage.length ? [{ ...sourced, modifier: { ...m, damage, level } }] : []);
+    if (m.level === 'resistance') return as(m.damage.filter((t) => !ignored.has(t)), 'resistance');
+    return [...as(m.damage.filter((t) => !lowered.has(t)), 'immunity'), ...as(m.damage.filter((t) => lowered.has(t)), 'resistance')];
+  });
+}
+
 const MARK: Record<DefenseLevel | 'both', string> = { resistance: 'Resisted', immunity: 'Immune', vulnerability: 'Vulnerable', both: 'Resisted and vulnerable' };
 const FACTOR: Record<DefenseLevel | 'both', string> = { resistance: '×½', immunity: '×0', vulnerability: '×2', both: '×½ ×2' };
 
@@ -119,21 +149,30 @@ export function weaponHitTraits(name: string, properties: readonly string[] = []
 /**
  * The conditions (and disease) the creature is immune to, each with the
  * features and effects that make it so, in the order they come: "disease:
- * Divine Health". Lower case, each condition once.
+ * Divine Health". Lower case, each condition once; one that holds only against some creatures' says whose ("charmed by elemental, fey").
  */
 export function conditionImmunities(mods: readonly SourcedModifier[]): Array<{ condition: string; sources: string[] }> {
   const out: Array<{ condition: string; sources: string[] }> = [];
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'conditionImmunity') continue;
     for (const raw of m.conditions) {
-      const condition = raw.trim().toLowerCase();
-      if (!condition) continue;
+      const named = raw.trim().toLowerCase();
+      if (!named) continue;
+      const condition = m.by ? `${named} by ${m.by.join(', ')}` : named;
       const hit = out.find((c) => c.condition === condition);
       if (!hit) out.push({ condition, sources: [source.name] });
       else if (!hit.sources.includes(source.name)) hit.sources.push(source.name);
     }
   }
   return out;
+}
+
+/** What being petrified does to damage (SRD 5.1, Petrified): "resistance to all damage", and none from poison, to which it is immune. */
+export function petrifiedDefenses(conditions: unknown): SourcedModifier[] {
+  if (!Array.isArray(conditions) || !conditions.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'petrified')) return [];
+  const source = { kind: 'condition' as const, name: 'Petrified' };
+  return ([['immunity', ['poison']], ['resistance', [...DAMAGE_TYPES]]] as Array<[DefenseLevel, DamageType[]]>)
+    .map(([level, damage]) => ({ source, effectName: source.name, modifier: { kind: 'resist', damage, level } }));
 }
 
 const PHYSICAL: readonly DamageType[] = ['bludgeoning', 'piercing', 'slashing'];
@@ -170,7 +209,7 @@ export function parseDefenseText(text: unknown, level: DefenseLevel): { modifier
     if (!types.length || rest || (except && !nonmagical) || (nonmagical && !physical.length)) { unread.push(part); continue; }
     const plain = types.filter((t) => !physical.includes(t));
     if (plain.length) modifiers.push({ kind: 'resist', damage: plain, level });
-    if (physical.length) modifiers.push({ kind: 'resist', damage: physical, level, nonmagical: true, ...(except && { except }) });
+    if (physical.length) modifiers.push({ kind: 'resist', damage: physical, level, nonmagical: true, ...(except && { except }), ...(/\battacks?\b|\bweapons?\b/.test(lower) && { attacks: true as const }) });
   }
   return { modifiers, unread };
 }
@@ -198,7 +237,8 @@ const BLUDGEONING_PIERCING_SLASHING: DamageType[] = ['bludgeoning', 'piercing', 
  */
 const RAGE: Effect = {
   name: 'Rage', source: { kind: 'feature', name: 'Rage' },
-  modifiers: [{ kind: 'resist', damage: BLUDGEONING_PIERCING_SLASHING, level: 'resistance' }],
+  // "While raging, you gain the following benefits if you aren't wearing heavy armor".
+  modifiers: [{ kind: 'resist', damage: BLUDGEONING_PIERCING_SLASHING, level: 'resistance', when: ['noHeavyArmor'] }],
 };
 const STATE_EFFECTS: Readonly<Record<string, Effect>> = {
   rage: RAGE,
@@ -217,17 +257,35 @@ export function namedDefenseModifiers(name: string): Modifier[] {
   return effect ? effect.modifiers.filter((m) => m.kind === 'resist') : [];
 }
 
+/** A dragon of the Draconic Ancestry table: its damage type, and the area and the save of its breath weapon. */
+export interface Ancestry { type: DamageType; area: SaveAttackArea; ability: AbilityKey }
+const line = (type: DamageType): Ancestry => ({ type, area: { shape: 'line', feet: 30, widthFt: 5 }, ability: 'dex' });
+const cone = (type: DamageType, ability: AbilityKey): Ancestry => ({ type, area: { shape: 'cone', feet: 15 }, ability });
 /** SRD 5.1, the Dragonborn's Draconic Ancestry table. */
-const ANCESTRY: Readonly<Record<string, DamageType>> = {
-  black: 'acid', blue: 'lightning', brass: 'fire', bronze: 'lightning', copper: 'acid', gold: 'fire', green: 'poison', red: 'fire', silver: 'cold', white: 'cold',
+const ANCESTRY: Readonly<Record<string, Ancestry>> = {
+  black: line('acid'), blue: line('lightning'), brass: line('fire'), bronze: line('lightning'), copper: line('acid'),
+  gold: cone('fire', 'dex'), green: cone('poison', 'con'), red: cone('fire', 'dex'), silver: cone('cold', 'con'), white: cone('cold', 'con'),
 };
+const colorIn = (text: string): string | undefined => Object.keys(ANCESTRY).find((c) => new RegExp(`\\b${c}\\b`).test(text.toLowerCase()));
 const baseName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
 
 /** The damage type a text names: a dragon colour ("Red") through the ancestry table, else a damage type ("Fire"). */
 export function ancestryDamageType(text: string): DamageType | undefined {
   const lower = text.toLowerCase();
-  const color = Object.keys(ANCESTRY).find((c) => new RegExp(`\\b${c}\\b`).test(lower));
-  return color ? ANCESTRY[color] : DAMAGE_TYPES.find((t) => new RegExp(`\\b${t}\\b`).test(lower));
+  const color = colorIn(text);
+  return color ? ANCESTRY[color].type : DAMAGE_TYPES.find((t) => new RegExp(`\\b${t}\\b`).test(lower));
+}
+
+/**
+ * The dragon a Dragonborn's breath weapon follows, read from the sheet's race or a listed Draconic Ancestry or Breath Weapon
+ * ("Breath Weapon (Red)"): `'open'` for a Dragonborn whose sheet names none yet, undefined for anyone else.
+ */
+export function dragonbornAncestry(race: unknown, featureNames: readonly string[]): Ancestry | 'open' | undefined {
+  const raceText = typeof race === 'string' ? race : '';
+  const ancestry = featureNames.filter((n) => baseName(n) === 'draconic ancestry');
+  if (!/dragonborn/i.test(raceText) && ancestry.length === 0) return undefined;
+  const color = [raceText, ...ancestry, ...featureNames.filter((n) => baseName(n) === 'breath weapon')].map(colorIn).find((c) => c !== undefined);
+  return color ? ANCESTRY[color] : 'open';
 }
 
 /**

@@ -127,7 +127,7 @@ beforeAll(async () => {
     ],
   });
   mapId = (await prisma.map.create({
-    data: { campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: FRAME.width, height: FRAME.height, gridSize: FRAME.gridSize, annotations: [], tokens: toJson(tokens()) },
+    data: { campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: FRAME.width, height: FRAME.height, gridSize: FRAME.gridSize, fogEnabled: false, annotations: [], tokens: toJson(tokens()) },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();

@@ -12,6 +12,7 @@ import Button from '@/components/ui/Button';
 import { BlockRow, BlockRows } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { useAskTwice } from '@/hooks/useAskTwice';
+import { GroupHeading } from './map/cardParts';
 
 export interface GmTerrainControlsProps {
   painting: boolean;
@@ -24,15 +25,17 @@ export interface GmTerrainControlsProps {
 export default function GmTerrainControls({ painting, onPaintingChange, count, onClearAll }: GmTerrainControlsProps) {
   const clear = useAskTwice(onClearAll);
   return (
-    // The tab line to the first row's title: 16 px of ink, as the tab word over the line (terrain mock 4).
-    <BlockRows underTabs>
+    <>
+    <GroupHeading>Difficult terrain</GroupHeading>
+    <BlockRows>
       <BlockRow label="Paint difficult terrain" hint="Tap or drag. Marked squares clear.">
         <OnOff label="Paint difficult terrain" checked={painting} onChange={onPaintingChange} />
       </BlockRow>
       {count > 0 && (
-        <BlockRow label={`${count} ${count === 1 ? 'square' : 'squares'} marked`} hint="Everyone sees the hatch">
+        <BlockRow label={`${count} ${count === 1 ? 'square' : 'squares'} marked`} hint="Everyone sees the hatch.">
           <Button
             variant="soft"
+            className="px-2!"
             onClick={clear.press}
             onBlur={clear.reset}
             title={clear.asking ? 'Press again to confirm: clear every difficult square.' : 'Clear all: every difficult square of this map.'}
@@ -42,5 +45,6 @@ export default function GmTerrainControls({ painting, onPaintingChange, count, o
         </BlockRow>
       )}
     </BlockRows>
+    </>
   );
 }

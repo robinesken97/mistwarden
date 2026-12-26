@@ -2,17 +2,18 @@
  * DrawControls
  * Draw's card body: the tool, its colour (the user's player colour first),
  * width, fill and snap, who sees the GM's drawing, a polygon's Done and
- * Cancel, and clearing. It sets no place of its own: MapCanvas puts it in a
+ * Cancel, and clearing (each member's behind "..."). It sets no place of its own: MapCanvas puts it in a
  * card beside the rail, or on a phone in a strip across the map's foot.
  */
 
 import { useState } from 'react';
-import { ArrowUpRight, Circle, Crosshair, Eraser, Minus, Pencil, Pentagon, Square, Type, type LucideIcon } from 'lucide-react';
+import { ArrowUpRight, Circle, Crosshair, Eraser, Minus, Pencil, Pentagon, Square, Type, type LucideIcon, Trash2 } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import { DRAW_TOOL_KINDS, type DrawSettings, type DrawToolKind } from './map/tools/useDrawTool';
-import { ButtonRow, CardButton, ColourGrid, Seg, Sep, Slider, type SegOption, type Swatch } from './map/cardParts';
-import { Hint } from '@/components/ui/Block';
+import { ButtonRow, CardButton, CardMore, ColourGrid, GroupHeading, Seg, Slider, type SegOption, type Swatch } from './map/cardParts';
+import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 
 /** Each tool's name, as its button is called, and its icon. */
 export const TOOLS: Record<DrawToolKind, { label: string; short: string; icon: LucideIcon }> = {
@@ -40,7 +41,7 @@ export const HINTS: Record<DrawToolKind, string> = {
   polygon: 'Tap or click each corner, then the first again or Done to close it.',
   text: 'Tap or click where the label goes, type it, then press Enter.',
   eraser: 'Tap or click a drawing to erase it.',
-  laser: 'Drag to point. Everyone sees it live; nothing is kept.',
+  laser: 'Drag to point. Everyone sees it live, and nothing is kept.',
 };
 
 /** The tools Snap to grid applies to, and of those the ones Fill shapes does. */
@@ -107,6 +108,7 @@ export function ClearDrawingsDialogs({ asking, onAnswered, clearable, onClear, o
       <ConfirmDialog
         isOpen={asking === 'all'}
         title="Clear every drawing on this map?"
+        icon={Trash2}
         message={`This erases all ${clearable === 1 ? '1 drawing' : `${clearable} drawings`} on this map, yours and the players', for everyone. It cannot be undone.`}
         confirmLabel="Clear drawings"
         onConfirm={() => {
@@ -118,6 +120,7 @@ export function ClearDrawingsDialogs({ asking, onAnswered, clearable, onClear, o
       <ConfirmDialog
         isOpen={member !== null}
         title={member ? `Clear ${drawingsOf(member)}?` : ''}
+        icon={Trash2}
         message={member
           ? `This erases ${member.name === null ? 'the' : `${member.name}'s`} ${howMany(member.count)}${member.name === null ? ' of someone who has left' : ''} on this map, for everyone. Nobody else's are touched. It cannot be undone.`
           : ''}
@@ -133,21 +136,14 @@ export function ClearDrawingsDialogs({ asking, onAnswered, clearable, onClear, o
 }
 
 const FILLS: SegOption<boolean>[] = [{ value: false, label: 'Outline' }, { value: true, label: 'Filled' }];
-const SNAPS: SegOption<boolean>[] = [{ value: true, label: 'Grid' }, { value: false, label: 'Off' }];
 const AUDIENCES: SegOption<boolean>[] = [{ value: false, label: 'Everyone' }, { value: true, label: 'Only me' }];
-
-/** The colour's name at the caption's right: the user's own, a named one, or Custom. */
-export function drawColourName(colour: string, playerColour: string): string {
-  const c = colour.toLowerCase();
-  if (c === playerColour.toLowerCase()) return 'Your colour';
-  const named = (DRAWING_LIMITS.namedColors as readonly string[]).indexOf(c);
-  return named >= 0 ? COLOUR_NAMES[named] : 'Custom';
-}
 
 /** The swatches: the user's player colour first, then the eight named. */
 export const drawSwatches = (playerColour: string): Swatch[] => [
-  { name: 'Your colour', value: playerColour, me: true },
+  { name: 'Your color', value: playerColour },
   ...DRAWING_LIMITS.namedColors.map((value, i) => ({ name: COLOUR_NAMES[i], value })),
+  { name: 'Brown', value: '#92400e' },
+  { name: 'Pink', value: '#ec4899' },
 ];
 
 /** Draw's card body (the rail's pencil; on a phone the same body as a strip). */
@@ -155,63 +151,72 @@ export default function DrawControls({
   kind, onKindChange, settings, onSettingsChange, isGM, onlyErase = false, polygonCorners, onPolygonDone, onPolygonCancel, clearable, onClear, members, onClearMember, playerColour,
 }: DrawControlsProps) {
   const [asking, setAsking] = useState<ClearAsking>(null);
-  const tools: SegOption<DrawToolKind>[] = DRAW_TOOL_KINDS.filter((tool) => !onlyErase || tool === 'eraser')
+  const tools: SegOption<DrawToolKind>[] = DRAW_TOOL_KINDS
     .map((tool) => ({ value: tool, label: TOOLS[tool].short, icon: TOOLS[tool].icon, title: TOOLS[tool].label }));
+
+  const clearButton = (
+    <CardButton onClick={() => (isGM ? setAsking('all') : onClear())} disabled={clearable === 0} danger={isGM}>
+      {isGM ? 'Clear drawings' : 'Clear mine'}
+    </CardButton>
+  );
 
   return (
     <>
-      <Seg label="Tool" options={tools} value={kind} onChange={(v) => v && onKindChange(v)} columns={onlyErase ? 1 : 3} tools />
-      <Hint>
-        {onlyErase && 'Drawing is off for now. '}
-        {HINTS[kind]}
-        {kind === 'eraser' && !isGM && ' You can erase only your own.'}
-      </Hint>
+      {onlyErase ? <Hint>Drawing is off for now. You can erase only your own.</Hint> : (<>
+        <GroupHeading>Tool</GroupHeading>
+        <Seg label="Tool" caption={null} options={tools} value={kind} onChange={(v) => v && onKindChange(v)} columns={3} tools />
+        <Hint>
+          {HINTS[kind]}
+          {kind === 'eraser' && !isGM && ' You can erase only your own.'}
+        </Hint>
 
-      {kind === 'polygon' && polygonCorners > 0 && (
-        <ButtonRow>
-          <CardButton onClick={onPolygonDone} disabled={polygonCorners < 3} pressed>Done</CardButton>
-          <CardButton onClick={onPolygonCancel}>Cancel</CardButton>
-        </ButtonRow>
-      )}
+        {kind === 'polygon' && polygonCorners > 0 && (
+          <ButtonRow>
+            <CardButton onClick={onPolygonCancel}>Cancel</CardButton>
+            <CardButton onClick={onPolygonDone} disabled={polygonCorners < 3} primary>Done</CardButton>
+          </ButtonRow>
+        )}
 
-      {kind !== 'eraser' && (
-        <ColourGrid
-          label="Colour"
-          swatches={drawSwatches(playerColour)}
-          value={settings.color}
-          valueName={drawColourName(settings.color, playerColour)}
-          onChange={(color) => onSettingsChange({ color })}
-        />
-      )}
-      {kind !== 'eraser' && kind !== 'laser' && (
-        <Slider
-          label="Width"
-          valueText={kind === 'text' ? `${settings.width} (letters ${settings.width * 4} px)` : String(settings.width)}
-          min={DRAWING_LIMITS.minWidth}
-          max={DRAWING_LIMITS.maxWidth}
-          step={1}
-          value={settings.width}
-          onChange={(width) => onSettingsChange({ width })}
-        />
-      )}
-      {FILLABLE.has(kind) && <Seg label="Fill" options={FILLS} value={settings.fill} onChange={(v) => v !== null && onSettingsChange({ fill: v })} />}
-      {SHAPES.has(kind) && <Seg label="Snap" options={SNAPS} value={settings.snap} onChange={(v) => v !== null && onSettingsChange({ snap: v })} />}
+        {kind !== 'eraser' && (
+          <ColourGrid
+            label="Color"
+            swatches={drawSwatches(playerColour)}
+            value={settings.color}
+            onChange={(color) => onSettingsChange({ color })}
+          />
+        )}
+        {kind !== 'eraser' && kind !== 'laser' && (
+          <Slider
+            label="Width"
+            valueText={kind === 'text' ? `${settings.width} (letters ${settings.width * 4} px)` : String(settings.width)}
+            min={DRAWING_LIMITS.minWidth}
+            max={DRAWING_LIMITS.maxWidth}
+            step={1}
+            value={settings.width}
+            onChange={(width) => onSettingsChange({ width })}
+          />
+        )}
+        {FILLABLE.has(kind) && <Seg label="Fill" options={FILLS} value={settings.fill} onChange={(v) => v !== null && onSettingsChange({ fill: v })} />}
+        {SHAPES.has(kind) && (
+          <BlockRows>
+            <BlockRow label="Snap to grid" hint="Corners stop on the grid.">
+              <OnOff label="Snap to grid" checked={settings.snap} onChange={(snap) => onSettingsChange({ snap })} />
+            </BlockRow>
+          </BlockRows>
+        )}
 
-      {/* The laser pointer goes to everyone, so who sees it is not asked. */}
-      {isGM && kind !== 'eraser' && kind !== 'laser' && (
-        <Seg label="Who sees it" options={AUDIENCES} value={settings.gmOnly} onChange={(v) => v !== null && onSettingsChange({ gmOnly: v })} />
-      )}
-      {isGM && kind === 'laser' && <Hint>Everyone sees the laser pointer.</Hint>}
+        {/* The laser pointer goes to everyone, so who sees it is not asked. */}
+        {isGM && kind !== 'eraser' && kind !== 'laser' && (
+          <Seg label="Who sees it" options={AUDIENCES} value={settings.gmOnly} onChange={(v) => v !== null && onSettingsChange({ gmOnly: v })} />
+        )}
+        {isGM && kind === 'laser' && <Hint>Everyone sees the laser pointer.</Hint>}
+      </>)}
 
-      <Sep />
-      <CardButton onClick={() => (isGM ? setAsking('all') : onClear())} disabled={clearable === 0} danger>
-        {isGM ? 'Clear drawings' : 'Clear mine'}
-      </CardButton>
-      {isGM && members.map((member) => (
-        <CardButton key={member.authorId} onClick={() => setAsking(member)} danger>
-          {`Clear ${drawingsOf(member)} (${member.count})`}
-        </CardButton>
-      ))}
+      <ButtonRow more={isGM && <CardMore actions={members.map((member) => ({
+        id: member.authorId, label: `Clear ${drawingsOf(member)} (${member.count})`, run: () => setAsking(member),
+      }))} />}>
+        {clearButton}
+      </ButtonRow>
 
       <ClearDrawingsDialogs asking={asking} onAnswered={() => setAsking(null)} clearable={clearable} onClear={onClear} onClearMember={onClearMember} />
     </>

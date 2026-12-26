@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared vision scenarios. Tokens are in grid units (x from the left, y from the bottom row); walls, lights and samples are map pixels (y from the top). Both packages run every scenario; the backend checks which tokens are sent, the frontend checks the tier at each sample and that a token is seen exactly when it is sent. A token's `light` is the torch it carries, lit at its centre; `visible: false` is a hidden token, which no player is sent. Keep both copies identical. A scenario's `grid` replaces the map's grid type and offset for it; on a hex map a token's x and y are its hex (utils/tokenCentre.ts). A token's x and y may lie between squares (a map whose tokens do not snap): it sees and is seen from the centre of its box, never from a square. A scenario's `areas` are spell areas on the map, as the server stores them (feet per square 5): one with effect `magicalDarkness` is the Darkness spell's, one with `light` or `dimLight` sheds a light at its centre (utils/areaGeometry.ts darknessOutlines and areaLights).",
+  "_comment": "Shared vision scenarios. Tokens are in grid units (x from the left, y from the bottom row); walls, lights and samples are map pixels (y from the top). Both packages run every scenario; the backend checks which tokens are sent, the frontend checks the tier at each sample and that a token is seen exactly when it is sent. A token's `light` is the torch it carries, lit at its centre; `visible: false` is a hidden token, which no player is sent. Keep both copies identical. A scenario's `grid` replaces the map's grid type and offset for it; on a hex map a token's x and y are its hex (utils/tokenCentre.ts). A token's x and y may lie between squares (a map whose tokens do not snap): it sees and is seen from the centre of its box, never from a square. A scenario's `areas` are spell areas on the map, as the server stores them (feet per square 5): one with effect `magicalDarkness` is the Darkness spell's, one with `heavilyObscured` is fog, which no line of sight crosses, one with `light` or `dimLight` sheds a light at its centre (utils/areaGeometry.ts darknessOutlines, fogAreas and areaLights).",
   "map": {
     "width": 20,
     "height": 20,
@@ -1436,7 +1436,7 @@
       ]
     },
     {
-      "name": "allies see each other: an invisible creature another player controls, or a friendly one, is seen; a hostile or neutral one is not",
+      "name": "allies see each other: an invisible creature another player controls, or a friendly one, is seen; a hostile or neutral one, or one whose side is not known, is not",
       "globalIllumination": true,
       "walls": [],
       "lights": [],
@@ -1501,8 +1501,27 @@
           "conditions": [
             "Invisible"
           ]
+        },
+        {
+          "id": "villain",
+          "x": 5,
+          "y": 5,
+          "type": "player",
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "unknown",
+          "x": 5,
+          "y": 6,
+          "type": "player",
+          "conditions": [
+            "Invisible"
+          ]
         }
       ],
+      "sides": { "pc": "party", "villain": "hostile" },
       "expectVisible": [
         "me",
         "partner",
@@ -1848,6 +1867,851 @@
           "x": 1050,
           "y": 1050,
           "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "fog between in bright light: a creature in it or past it is not seen, one short of it or beside the line is",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "past",
+          "x": 15,
+          "y": 9
+        },
+        {
+          "id": "short",
+          "x": 6,
+          "y": 9
+        },
+        {
+          "id": "beside",
+          "x": 15,
+          "y": 15
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "short",
+        "beside"
+      ],
+      "samples": [
+        {
+          "x": 650,
+          "y": 1050,
+          "tier": "bright"
+        },
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1550,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1550,
+          "y": 450,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "standing in fog in bright light: nothing outside it or beside you, only your own square, dim",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 10,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "beside",
+          "x": 11,
+          "y": 9
+        },
+        {
+          "id": "outside",
+          "x": 15,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1150,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1550,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "the edge of fog: a creature whose centre is on it is hidden, one just before it is seen, and a line that only touches it is clear",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "onEdge",
+          "x": 7,
+          "y": 9
+        },
+        {
+          "id": "before",
+          "x": 6.9,
+          "y": 9
+        },
+        {
+          "id": "mine",
+          "x": 2,
+          "y": 12,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "grazed",
+          "x": 17,
+          "y": 12
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "before",
+        "mine",
+        "grazed"
+      ],
+      "samples": [
+        {
+          "x": 740,
+          "y": 1050,
+          "tier": "bright"
+        },
+        {
+          "x": 750,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1750,
+          "y": 750,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "fog and a wall: each hides what is behind it, and what is behind neither is seen",
+      "globalIllumination": true,
+      "walls": [
+        {
+          "id": "w",
+          "x1": 500,
+          "y1": 1100,
+          "x2": 500,
+          "y2": 2000,
+          "type": "wall"
+        }
+      ],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "behindWall",
+          "x": 6,
+          "y": 3
+        },
+        {
+          "id": "inFog",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "open",
+          "x": 6,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "open"
+      ],
+      "samples": [
+        {
+          "x": 650,
+          "y": 1650,
+          "tier": "dark"
+        },
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 650,
+          "y": 1050,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "blindsight 10 reaches a creature in fog within its radius and not one beyond the radius",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1",
+          "blindsightRadius": 10
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "past",
+          "x": 15,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "inside"
+      ],
+      "samples": [
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1550,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "blindsight 10 from inside fog reaches out of it",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 10,
+          "y": 9,
+          "controlledBy": "p1",
+          "blindsightRadius": 10
+        },
+        {
+          "id": "outside",
+          "x": 15,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "outside"
+      ],
+      "samples": [
+        {
+          "x": 1550,
+          "y": 1050,
+          "tier": "dim"
+        }
+      ]
+    },
+    {
+      "name": "truesight, darkvision, sight of the invisible and of magical darkness do not see through fog",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1",
+          "truesightRadius": 20,
+          "sightRadius": 20,
+          "seesInvisible": true,
+          "ignoresMagicalDarkness": true
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "ghost",
+          "x": 9,
+          "y": 9,
+          "conditions": [
+            "Invisible"
+          ]
+        },
+        {
+          "id": "past",
+          "x": 15,
+          "y": 9
+        },
+        {
+          "id": "short",
+          "x": 6,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "short"
+      ],
+      "samples": [
+        {
+          "x": 650,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1550,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "a light in fog shows nothing in it or past it, and still lights what stands before it",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [
+        {
+          "id": "lamp",
+          "x": 1050,
+          "y": 1050,
+          "brightRadius": 10,
+          "dimRadius": 20,
+          "enabled": true
+        }
+      ],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "past",
+          "x": 15,
+          "y": 9
+        },
+        {
+          "id": "short",
+          "x": 6,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "short"
+      ],
+      "samples": [
+        {
+          "x": 650,
+          "y": 1050,
+          "tier": "bright"
+        },
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1550,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "a torch carried in fog does not give its bearer away, and lights nothing for who does not see the bearer",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "bearer",
+          "x": 8,
+          "y": 9,
+          "light": {
+            "enabled": true,
+            "brightRadius": 5,
+            "dimRadius": 10,
+            "color": "#ffcc88"
+          }
+        },
+        {
+          "id": "short",
+          "x": 6,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me"
+      ],
+      "samples": [
+        {
+          "x": 650,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 850,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "magical darkness over fog: darkvision that ignores the darkness is still stopped by the fog",
+      "globalIllumination": false,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "darkness",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 20,
+          "widthFt": null,
+          "exact": true,
+          "effect": "magicalDarkness",
+          "audience": "ALL",
+          "kind": "area"
+        },
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 10,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1",
+          "sightRadius": 20,
+          "ignoresMagicalDarkness": true
+        },
+        {
+          "id": "inBoth",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "inDarkness",
+          "x": 7,
+          "y": 9
+        },
+        {
+          "id": "past",
+          "x": 16,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "inDarkness"
+      ],
+      "samples": [
+        {
+          "x": 750,
+          "y": 1050,
+          "tier": "dim"
+        },
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1650,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "two tokens you control on either side of fog: each sees its own side, neither what is inside",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "other",
+          "x": 17,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "near",
+          "x": 6,
+          "y": 9
+        },
+        {
+          "id": "far",
+          "x": 15,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "other",
+        "near",
+        "far"
+      ],
+      "samples": [
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "dark"
+        },
+        {
+          "x": 1550,
+          "y": 1050,
+          "tier": "bright"
+        }
+      ]
+    },
+    {
+      "name": "a token you control inside fog is still sent to you, though your other token does not see it",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "ALL",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "mine",
+          "x": 10,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "inside",
+          "x": 11,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "mine"
+      ],
+      "samples": [
+        {
+          "x": 1150,
+          "y": 1050,
+          "tier": "dark"
+        }
+      ]
+    },
+    {
+      "name": "fog for the DM alone hides nothing",
+      "globalIllumination": true,
+      "walls": [],
+      "lights": [],
+      "areas": [
+        {
+          "id": "fog",
+          "shape": "sphere",
+          "anchorX": 1050,
+          "anchorY": 1050,
+          "angle": 0,
+          "sizeFt": 15,
+          "widthFt": null,
+          "exact": true,
+          "effect": "heavilyObscured",
+          "audience": "GM",
+          "kind": "area"
+        }
+      ],
+      "tokens": [
+        {
+          "id": "me",
+          "x": 2,
+          "y": 9,
+          "controlledBy": "p1"
+        },
+        {
+          "id": "inside",
+          "x": 10,
+          "y": 9
+        },
+        {
+          "id": "past",
+          "x": 15,
+          "y": 9
+        }
+      ],
+      "expectVisible": [
+        "me",
+        "inside",
+        "past"
+      ],
+      "samples": [
+        {
+          "x": 1050,
+          "y": 1050,
+          "tier": "bright"
         }
       ]
     }

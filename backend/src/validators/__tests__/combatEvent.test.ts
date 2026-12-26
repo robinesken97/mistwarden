@@ -4,7 +4,7 @@
  * ask for, and what a stored event reads back as. Fixtures use SRD 5.1 names.
  */
 
-import { CombatEventSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
+import { CombatDamageAnswerSchema, CombatEventSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 const goblin = { tokenId: 't-goblin', mapId: 'm1', name: 'Goblin' };
@@ -27,6 +27,25 @@ describe('CombatRequestSchema', () => {
       kind: 'save', mapId: 'm1', actorTokenId: 't-wizard', targetTokenIds: ['t-goblin', 't-fighter'], ability: 'dex',
       damage: { expression: '8d6', parts: [{ expression: '8d6', type: 'fire' }] }, spell: { name: 'Fireball', slotLevel: 3 },
     }).success).toBe(true);
+  });
+
+  it('takes healing, an effect and a cast only told: a caster always, a target for the first two, a spell for the last two', () => {
+    const plain = { mapId: 'm1', actorTokenId: 't-wizard', targetTokenIds: ['t-goblin', 't-fighter'] };
+    const spell = { name: 'Bless', slotLevel: 1 };
+    const heal = { kind: 'heal', ...plain, heal: { expression: '1d4+3' } };
+    const takes = (request: object) => CombatRequestSchema.safeParse(request).success;
+    expect(takes(heal)).toBe(true);
+    expect(takes({ ...heal, spell: { name: 'Healing Word', slotLevel: 1 }, casting: { metamagic: ['Twinned Spell'] } })).toBe(true);
+    expect(takes({ kind: 'effect', ...plain, spell })).toBe(true);
+    expect(takes({ kind: 'cast', ...plain, targetTokenIds: [], spell })).toBe(true);
+    expect(takes({ ...heal, targetTokenIds: [] })).toBe(false);
+    expect(takes({ kind: 'effect', ...plain, targetTokenIds: [], spell })).toBe(false);
+    expect(takes({ kind: 'effect', ...plain })).toBe(false);
+    expect(takes({ kind: 'cast', ...plain })).toBe(false);
+    expect(takes({ ...heal, actorTokenId: null })).toBe(false);
+    // What was healed is the server's to say, and damage is an attack's or a save's.
+    expect(takes({ ...heal, heal: { expression: '1d4+3', total: 7 } })).toBe(false);
+    expect(takes({ ...heal, damage: { expression: '1d6' } })).toBe(false);
   });
 
   it('takes the client\'s cover, automatic critical and the group of an earlier ray', () => {
@@ -77,6 +96,20 @@ describe('CombatRequestSchema', () => {
     expect(CombatRequestSchema.safeParse({ ...attackRequest, weaponAttack: { range: 5, twoHanded: 'yes' } }).success).toBe(false);
   });
 
+  it('takes the stop between hit and damage, and the answer with what is added; no roll or outcome of the client\'s', () => {
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, stopAfterHit: true }).success).toBe(true);
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, stopAfterHit: false }).success).toBe(false);
+    const smite = { name: 'Divine Smite', expression: '2d8', type: 'radiant', versus: { types: ['undead', 'fiend'], answer: true } };
+    const answer = (...additions: object[]) => CombatDamageAnswerSchema.safeParse({ eventId: 'e1', additions }).success;
+    expect(answer()).toBe(true);
+    expect(answer(smite, { name: 'Sneak Attack', expression: '3d6', type: null })).toBe(true);
+    expect(answer({ ...smite, expression: '+2d8' })).toBe(false);
+    expect(answer({ ...smite, expression: '-2d8' })).toBe(false);
+    expect(answer({ ...smite, total: 12 })).toBe(false);
+    expect(answer(...Array.from({ length: 8 }, () => smite))).toBe(false);
+    expect(CombatDamageAnswerSchema.safeParse({ eventId: 'e1', additions: [], damage: { expression: '9d9' } }).success).toBe(false);
+  });
+
   it('bounds the display-only breakdown', () => {
     expect(CombatRequestSchema.safeParse({ ...attackRequest, breakdown: [{ kind: 'toHit', total: '+5', terms: [] }] }).success).toBe(true);
     expect(CombatRequestSchema.safeParse({ ...attackRequest, breakdown: [{ text: 'x'.repeat(9000) }] }).success).toBe(false);
@@ -101,6 +134,17 @@ describe('CombatEventSchema', () => {
     expect(parsed.targets[0].damage?.amount).toBe(14);
   });
 
+  it('reads a heal back, the creature it is withheld from included, and a cast with no targets', () => {
+    const heal = {
+      ...base, kind: 'heal', actor: wizard, against: null, heal: { rollId: 'r1', total: 9 }, spell: { id: null, name: 'Mass Healing Word', slotLevel: 3 },
+      targets: [{ creature: fighter, heal: { amount: 4, applied: true } }, { creature: goblin, heal: { amount: 9, applied: false, withheld: 'undead' } }],
+    };
+    expect(CombatEventSchema.parse(heal)).toEqual(heal);
+    expect(CombatEventSchema.safeParse({ ...heal, heal: { ...heal.heal, dice: 2 } }).success).toBe(false);
+    const cast = { ...base, kind: 'cast', actor: wizard, against: null, spell: { id: null, name: 'Misty Step', slotLevel: 2 }, targets: [] };
+    expect(CombatEventSchema.parse(cast)).toEqual(cast);
+  });
+
   it('reads the weapon an attack was made with, and an event stored before events named one', () => {
     const event = {
       ...base, kind: 'attack', actor: fighter, against: { kind: 'ac' }, roll: { rollId: 'r1', total: 12, face: 7 },
@@ -118,12 +162,12 @@ describe('CombatEventSchema', () => {
       spell: { id: 's-fireball', name: 'Fireball', slotLevel: 3 }, onSuccess: { damage: 'half', from: 'spell' },
       damage: { rollId: 'r3', parts: [{ amount: 28, type: 'fire' }], total: 28 },
       targets: [
-        { creature: goblin, roll: { rollId: 'r4', total: 17, face: 15 }, outcome: 'success', damage: { amount: 7, applied: true, half: true, defenses: ['resistance'] } },
+        { creature: goblin, roll: { rollId: 'r4', total: 17, face: 15 }, outcome: 'success', damage: { amount: 7, told: 3, applied: true, half: true, defenses: ['resistance'] } },
         { creature: fighter, roll: { rollId: 'r5', total: 6, face: 4 }, outcome: 'fail', damage: { amount: 28, applied: false, defenses: [] }, consequences: [{ kind: 'condition', condition: 'prone', status: 'proposed' }] },
       ],
     };
     const parsed = CombatEventSchema.parse(event);
-    expect(parsed.targets[0].damage).toMatchObject({ amount: 7, half: true, defenses: ['resistance'] });
+    expect(parsed.targets[0].damage).toMatchObject({ amount: 7, told: 3, half: true, defenses: ['resistance'] });
     expect(parsed.targets[1].consequences).toEqual([{ kind: 'condition', condition: 'prone', status: 'proposed' }]);
   });
 
@@ -180,6 +224,20 @@ describe('CombatEventSchema', () => {
     expect(halved.targets[0].reactions?.[0].damage).toBe('half');
   });
 
+  it('reads a hit that waits for its damage back whole, so the roll holds after a restart, and what was added to it', () => {
+    const event: CombatEvent = {
+      ...base, kind: 'attack', stage: 'rolled', actor: fighter, against: { kind: 'ac' }, awaitsDamage: true,
+      targets: [{ creature: goblin, ac: 15, outcome: 'hit', critical: true }],
+      hit: {
+        damage: { expression: '1d8+3', parts: [{ expression: '1d8+3', type: 'slashing' }], weapon: true }, traits: { magical: false, silvered: true },
+        weaponAttack: { range: 5, twoHanded: true }, knockOut: true, empowered: 2, overchannel: true, critDice: 1, turnId: 't1', turnsBegun: 3,
+      },
+    };
+    expect(CombatEventSchema.parse(event)).toEqual(event);
+    const answered = { ...event, awaitsDamage: undefined, hit: undefined, additions: [{ name: 'Divine Smite', versus: { types: ['undead'], answer: true }, known: 'humanoid', differs: true }] };
+    expect(CombatEventSchema.parse(answered).additions).toEqual(answered.additions);
+  });
+
   it('reads the new consequence kinds and a GM-only one', () => {
     const event = {
       ...base, kind: 'damage', actor: fighter, against: null,
@@ -195,6 +253,21 @@ describe('CombatEventSchema', () => {
     const parsed = CombatEventSchema.parse(event);
     expect(parsed.targets[1].consequences?.map((c) => c.kind)).toEqual(['down', 'concentrationBroken', 'condition']);
     expect(parsed.targets[1].consequences?.[2].hidden).toBe(true);
+  });
+
+  it('reads what decided a result automatically, a target stored before that was kept without it, and refuses any other', () => {
+    const event = (automatic?: unknown) => ({
+      ...base, kind: 'save', actor: null, against: { kind: 'dc', dc: 13, ability: 'dex' },
+      targets: [{ creature: goblin, outcome: 'fail', ...(automatic !== undefined && { automatic }) }],
+    });
+    const reasons = [{ result: 'fail', reason: 'Paralyzed' }, { result: 'critical', reason: 'Unconscious', hidden: true }];
+    expect(CombatEventSchema.parse(event(reasons)).targets[0].automatic).toEqual(reasons);
+    expect(CombatEventSchema.parse(event()).targets[0]).not.toHaveProperty('automatic');
+    for (const wrong of [[{ result: 'success', reason: 'Paralyzed' }], [{ result: 'fail' }], [{ result: 'fail', reason: 'Paralyzed', hidden: false }], [{ result: 'fail', reason: 'Paralyzed', by: 'orc' }]]) {
+      expect(CombatEventSchema.safeParse(event(wrong)).success).toBe(false);
+    }
+    // A client never names a reason: the request has no such field.
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, automatic: reasons }).success).toBe(false);
   });
 
   it('refuses hit points in an event', () => {

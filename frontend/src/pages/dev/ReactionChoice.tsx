@@ -2,7 +2,7 @@
 // ============================================
 // DRAFT, dev only (/dev/act?choice=a | b, imported by nothing live): a reaction card with SEVERAL reactions to choose from (Shield or
 // Uncanny Dodge on one hit). The server offers them already (combatEvents.ts reactionsOf) and refuses an answer that names none
-// ("Pick one of the reactions offered"); the live ReactionCard sends no pick yet. Two looks for Robin:
+// ("Pick one of the reactions offered"); the live ReactionCard shows them as segments since 25.12. (/dev/act?cards=reaction-choice). Two other looks:
 //   a  the rows are choices (RadioRow), Use stays off until one is chosen. One press more, but no reaction is spent by a slip.
 //   b  every row has its own Use button, Skip alone below. One press.
 // ============================================
@@ -30,7 +30,7 @@ const none = () => undefined;
 export default function ReactionChoice({ variant }: { variant: 'a' | 'b' }) {
   const [picked, setPicked] = useState<string | null>(null);
   const common = {
-    title: 'Reaction', icon: <ElementIcon name="reaction" size={20} />, countdown: { left: 24, total: 30 },
+    title: 'Reaction', icon: <ElementIcon name="reaction" size={20} />, countdown: { left: 24 },
     lead: <><Who>Cult Fanatic</Who>&apos;s attack hits <What>you</What></>, note: 'One reaction a round.',
     children: <AutomationHint ruleKey="reactions">Asked by the app.</AutomationHint>,
   };

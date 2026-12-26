@@ -15,6 +15,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import type { CharacterData } from '../../../../types';
 import { FIFTH_EDITION_SHEET, fifthEditionCharacter } from './fifthEditionFixture';
+import { goTo } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
@@ -41,8 +42,8 @@ function open(level: number, proficiencyBonus: number) {
   };
 }
 
-const level = () => screen.getByLabelText('Level');
-const bonus = () => screen.getByLabelText('Proficiency Bonus');
+const level = () => { goTo('Character'); return screen.getByLabelText('Level'); };
+const bonus = () => { goTo('Stats'); return screen.getByLabelText('Proficiency Bonus'); };
 
 describe('raising a level', () => {
   it('raises the proficiency bonus with it, and what is worked out from it', async () => {
@@ -80,6 +81,7 @@ describe('raising a level', () => {
 
   it('says nothing while the bonus is the level\'s', () => {
     open(5, 3);
+    goTo('Stats');
     expect(screen.queryByText(/gives \+/)).toBeNull();
   });
 });
@@ -94,6 +96,7 @@ describe('a bonus set by hand', () => {
 
   it('is shown beside the level\'s bonus, which one press puts in its place', async () => {
     const save = open(5, 2);
+    goTo('Stats');
     expect(screen.getByText('Level 5 gives +3.')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Use +3' }));

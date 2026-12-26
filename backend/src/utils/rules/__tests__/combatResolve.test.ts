@@ -5,7 +5,7 @@
  * what 0 hit points means. Pure: no database.
  */
 
-import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, keptD20, saveResult, zeroConsequence } from '../combatResolve';
+import { attackResult, d20Mode, damageForOutcome, defenseLevels, halveParts, partsAfterReactions, reduceParts, withDisadvantage, withExtraD20, withModes, keptD20, saveResult, zeroConsequence, withEffectDice } from '../combatResolve';
 import { defendedNpcHit } from '../effects/evaluate';
 
 describe('attackResult', () => {
@@ -49,6 +49,11 @@ describe('damage after a save and the defenses', () => {
     expect(damageForOutcome(fire, 'fail', 'half')).toEqual({ parts: [{ amount: 28, type: 'fire' }], half: false });
     expect(damageForOutcome(fire, 'success', 'none')).toBeNull();
     expect(damageForOutcome(fire, 'miss', 'half')).toBeNull();
+    // Evasion: only where a success would halve, and never where the outcome is the GM's call.
+    expect(damageForOutcome(fire, 'success', 'half', true)).toBeNull();
+    expect(damageForOutcome(fire, 'fail', 'half', true)).toEqual({ parts: [{ amount: 14, type: 'fire' }], half: true });
+    expect(damageForOutcome(fire, 'fail', 'none', true)).toEqual({ parts: [{ amount: 28, type: 'fire' }], half: false });
+    expect(damageForOutcome(fire, null, 'half', true)).toEqual({ parts: [{ amount: 28, type: 'fire' }], half: false });
     expect(halveParts([{ amount: 5, type: 'fire' }, { amount: 5, type: 'cold' }])).toEqual([{ amount: 3, type: 'fire' }, { amount: 2, type: 'cold' }]);
     expect(halveParts([{ amount: 7, type: 'fire' }]).reduce((s, p) => s + p.amount, 0)).toBe(3);
   });
@@ -112,5 +117,66 @@ describe('d20Mode', () => {
     expect(d20Mode(d20('kh', 3, 2))).toBeNull();
     expect(d20Mode({ rolls: [{ type: 'dice', sides: 6, count: 2, modifier: 'kh', modifierCount: 1 }] })).toBeNull();
     expect(d20Mode(null)).toBeNull();
+  });
+});
+
+describe('what a reaction changes', () => {
+  it('takes 11 off 9 piercing and 6 fire: 0 and 4, and never goes below 0', () => {
+    const parts = [{ amount: 9, type: 'piercing' as const }, { amount: 6, type: 'fire' as const }];
+    expect(reduceParts(parts, 11).map((p) => p.amount)).toEqual([0, 4]);
+    expect(reduceParts(parts, 40).map((p) => p.amount)).toEqual([0, 0]);
+  });
+
+  it('puts disadvantage on an attack: a plain d20 gets it, advantage is cancelled, one that had both stays plain', () => {
+    expect(withDisadvantage('1d20+5', false)).toBe('2d20kl1+5');
+    expect(withDisadvantage('2d20kh1+5', false)).toBe('1d20+5');
+    expect(withDisadvantage('2d20kl1+5', false)).toBe('2d20kl1+5');
+    expect(withDisadvantage('1d20+5', true)).toBe('1d20+5');
+    expect(withDisadvantage('2d20kh1+5', true)).toBe('1d20+5');
+    expect(withDisadvantage('1d1+14', false)).toBe('1d1+14');
+  });
+
+  it.each([
+    ['1d20+5', true, false, '2d20kh1+5'], ['1d20+5', false, true, '2d20kl1+5'], ['2d20kh1+5', true, false, '2d20kh1+5'], ['2d20kl1+5', false, true, '2d20kl1+5'],
+    ['1d20+5', true, true, '1d20+5'], ['2d20kh1+5', false, true, '1d20+5'], ['2d20kl1', true, false, '1d20'], ['2d20kh1', true, true, '1d20'],
+  ])('counts what it is given once with what stands in %s (advantage %s, disadvantage %s)', (expression, adv, dis, after) => {
+    expect(withModes({ expression }, { adv, dis })).toEqual({ expression: after, ...(after.startsWith('1d20') && { settled: true }) });
+  });
+
+  it('gives no mode to a settled d20, to a roll without one, or where there is none to give', () => {
+    expect(withModes({ expression: '1d20', settled: true as const }, { adv: true, dis: false })).toEqual({ expression: '1d20', settled: true });
+    expect(withModes({ expression: '1d1+14' }, { adv: true, dis: false })).toEqual({ expression: '1d1+14' });
+    expect(withModes({ expression: '1d20' }, { adv: false, dis: false })).toEqual({ expression: '1d20' });
+  });
+
+  it('counts the higher or the lower of an attack\'s d20 and one more: 15 + 5 with a 4 is 9, with an 18 is 23', () => {
+    const roll = { total: 20, face: 15 };
+    expect(withExtraD20(roll, 4, 'lower')).toEqual({ total: 9, face: 4 });
+    expect(withExtraD20(roll, 4, 'higher')).toEqual(roll);
+    expect(withExtraD20(roll, 18, 'higher')).toEqual({ total: 23, face: 18 });
+    expect(withExtraD20({ total: 12, face: null }, 18, 'higher')).toEqual({ total: 12, face: null });
+  });
+
+  it('leaves nothing of the damage of one who takes none', () => {
+    const by = { tokenId: 'pc', mapId: 'm', name: 'Aldra' };
+    expect(partsAfterReactions([{ amount: 28, type: 'fire' }], [{ name: 'Test Ward', by, damage: 'none' }])).toEqual([{ amount: 0, type: 'fire' }]);
+  });
+});
+
+describe('withEffectDice: the dice effects on the attacker add', () => {
+  it.each([
+    ['1d20+5', ['1d4'], '1d20+5+1d4'],
+    ['2d20kh1 + 5', ['1d4', '-1d4'], '2d20kh1 + 5+1d4-1d4'],
+    // The die the client put in itself counts once.
+    ['1d20+1d4+5', ['1d4'], '1d20+5+1d4'],
+    ['1d20 + D4 + 5', ['1d4'], '1d20 + 5+1d4'],
+    ['1d20-1d4+5', ['-1d4'], '1d20+5-1d4'],
+    ['1d20+1d4+1d4+5', ['1d4'], '1d20+1d4+5+1d4'],
+    // Another die is no copy of it.
+    ['1d20-1d4', ['1d4'], '1d20-1d4+1d4'],
+    ['1d20+1d40+11d4', ['1d4'], '1d20+1d40+11d4+1d4'],
+    ['1d20+1d4', [], '1d20+1d4'],
+  ])('%s with %j', (expression, dice, expected) => {
+    expect(withEffectDice(expression, dice)).toBe(expected);
   });
 });

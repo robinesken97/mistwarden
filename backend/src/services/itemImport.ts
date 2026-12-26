@@ -18,6 +18,7 @@ import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
+import { toJson } from '../utils/prisma-json';
 import { issueMessages } from '../validators/issueMessages';
 import { ImportMarkdownSchema, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
 import { recordLibrarySource, forgetEmptySource } from './librarySources';
@@ -106,8 +107,11 @@ async function place(
   seen.add(key);
 
   // An import's items are every campaign's, so never hidden.
-  const fields = { ...row.item, hidden: false };
+  // Of a book's text only a marked paragraph gives effects (services/featureMarks.ts readNaturalOne): the stored ones, which somebody set, stay.
+  const { effects: marked, ...read } = row.item;
   const stored = byName.get(key);
+  const bare = !Array.isArray(stored?.effects) || stored.effects.length === 0;
+  const fields = { ...read, hidden: false, ...(marked?.length && bare && { effects: toJson(marked) as Prisma.InputJsonValue }) };
   if (stored) {
     if (sameFields(stored, fields)) return { line: row.line, name: row.name, status: 'unchanged', warnings: row.warnings };
     // Stored entries may have been corrected by hand: overwritten only when asked (Mistwarden, 2026-12-18).

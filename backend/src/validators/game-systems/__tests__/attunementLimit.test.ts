@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-12.
 /**
- * Attunement past three is the table's call, not the server's: the sheet
- * shows "4 / 3 attuned" with a hint, and a save with four or more parses.
+ * A sheet with more than three attuned items parses: one stored so stays,
+ * and the DM may attune more. A player's save that adds the fourth is refused
+ * by the route (websocket/__tests__/itemCurses.integration.test.ts).
  */
 
 import { GameSystem } from '../../../game-systems';

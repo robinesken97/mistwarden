@@ -7,8 +7,8 @@ import type { ReactNode } from 'react';
 import { Ruler } from 'lucide-react';
 import type { Token } from '@/types';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { tokenIcon, tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
-import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
+import { tokenIcon, tokenIconUrl, tokenLetter } from '@/components/campaign/map/tokenSymbols';
+import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { cn } from '@/utils/cn';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
@@ -16,10 +16,11 @@ export const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 /** A creature's token as a 40 px ring (the library rows' symbol), in the colour of its kind. */
 export function TokenRing({ token, children }: { token: Token; children?: ReactNode }) {
-  const ring = hueColour(TOKEN_HUES[tokenKind(token.type, token.disposition)]);
+  const ring = tokenRing(tokenKind(token.type, token.disposition));
+  const icon = tokenIcon(token, {});
   return (
-    <SymbolDisc ring={ring} className="size-10" src={children ? undefined : tokenIconUrl(tokenIcon(token, {}))}>
-      {children}
+    <SymbolDisc ring={ring} {...CREATURE_DISC} className="size-10" src={children || !icon ? undefined : tokenIconUrl(icon)}>
+      {children ?? (icon ? undefined : tokenLetter(token.name))}
     </SymbolDisc>
   );
 }

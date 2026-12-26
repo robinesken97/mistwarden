@@ -145,7 +145,9 @@ function rollDiceTerm(term: DiceTerm, random: () => number, reroll?: RerollRule,
   const rerolls: NonNullable<DiceRoll['rerolls']> = [];
   for (let i = 0; i < term.count; i++) {
     const first = rollDie(term.sides, random);
-    const reason = reroll?.(term.sides, first, at) ?? null;
+    // Advantage and disadvantage: only one of the d20s may be rolled again (SRD 5.1).
+    const spent = term.sides === 20 && term.modifier !== undefined && rerolls.length > 0;
+    const reason = spent ? null : reroll?.(term.sides, first, at) ?? null;
     // Once: the new roll stands, however low.
     const value = reason ? rollDie(term.sides, random) : first;
     if (reason) rerolls.push({ index: i, from: first, to: value, reason });
@@ -314,11 +316,12 @@ export function rollDice(expression: string, random: () => number = Math.random,
     throw new DiceParserError(`Expression too long. Maximum ${MAX_EXPRESSION_LENGTH} characters.`);
   }
 
-  const originalExpression = expression;
+  // The typographic minus too: a term copied from the app has it (DiceTerm). Stored with the ASCII one.
+  const originalExpression = expression.replace(/\u2212/g, '-');
 
   try {
     // Tokenize
-    const tokens = tokenize(expression);
+    const tokens = tokenize(originalExpression);
 
     if (tokens.length === 0) {
       throw new DiceParserError('Invalid expression');
@@ -429,6 +432,7 @@ export function rollDice(expression: string, random: () => number = Math.random,
  * @returns true if valid; throws DiceParserError if not
  */
 export function parseDiceExpression(expression: string): boolean {
-  rollDice(expression);
+  // No chance in the trial: whether it can be rolled does not hang on it, and a test's set dice are left for the roll.
+  rollDice(expression, () => 0.5);
   return true;
 }

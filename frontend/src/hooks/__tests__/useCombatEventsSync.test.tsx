@@ -5,10 +5,12 @@
  * TableTurnPrompts is not mounted (the page's loading screen).
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { allEvents, eventsAwaitingApply, eventsOfRound, openReactionCards, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
+import { useHidden } from '@/components/sheet/tab-sheet/hiding';
+import { useTableCards } from '@/stores/tableCardsStore';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
 
@@ -31,6 +33,10 @@ const client = {
   onCombatSavePrompt: vi.fn((cb: (p: CombatSavePrompt) => void) => handlers.set('combat.save.prompt', cb)),
   onReactionOffer: vi.fn((cb: (o: ReactionOffer) => void) => handlers.set('reaction.offer', cb)),
   onReactionResolved: vi.fn((cb: (r: { id: string }) => void) => handlers.set('reaction.resolved', cb)),
+  ...Object.fromEntries(Object.entries({
+    onCombatArea: 'combat.area', onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
+    onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
+  }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   off: vi.fn((event: string) => handlers.delete(event)),
   emitReactionsRequestState: vi.fn(() => {
     server.requests += 1;
@@ -45,9 +51,9 @@ const client = {
       id: 'e1', kind: 'save', stage: 'rolled', groupId: null, actor: { tokenId: 'orc', mapId: r.mapId, name: 'Orc' },
       targets: [{ creature: { tokenId: 'pc', mapId: r.mapId, name: 'Aldra' }, pending: true }],
       // A player is not sent the GM's DC on the event; their prompt carries it (their own save).
-      against: { kind: 'dc', ability: r.ability }, round: 3, turn: null, secret: false, createdAt: '2026-12-19T10:00:00.000Z',
+      against: { kind: 'dc', ability: r.ability! }, round: 3, turn: null, secret: false, createdAt: '2026-12-19T10:00:00.000Z',
     };
-    server.prompt = { eventId: 'e1', tokenId: 'pc', mapId: r.mapId, name: 'Aldra', ability: r.ability, dc: 15, by: 'Orc', spell: 'Fireball' };
+    server.prompt = { eventId: 'e1', tokenId: 'pc', mapId: r.mapId, name: 'Aldra', ability: r.ability!, dc: 15, by: 'Orc', spell: 'Fireball' };
     server.send();
     push('combat.save.prompt', server.prompt);
     return { ok: true as const, eventId: 'e1', groupId: null };
@@ -67,7 +73,7 @@ const client = {
 let joinedEpoch = 1;
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: client, joinedEpoch }) }));
 
-import { useCombatEventsSync } from '../useCombatEventsSync';
+import { AREA_MOMENT_MS, useCombatEventsSync } from '../useCombatEventsSync';
 
 const store = () => useCombatEvents.getState();
 
@@ -170,6 +176,104 @@ describe('a campaign switch', () => {
     joinedEpoch = 0;
     rerender({ id: 'c2' });
     expect(openReactionCards(store())).toEqual([]);
+  });
+});
+
+describe('the table\'s other cards', () => {
+  const cards = () => useTableCards.getState();
+  const prompt = { requestId: 'q1', creatureId: 'pc', characterId: 'pc', tokenId: null, name: 'Aldra', check: { kind: 'save', ability: 'dex' }, label: 'Dexterity Save' };
+  const turn = (turnId: string | undefined, active = true) => act(() => useGameStore.getState().setCombatState({ ...useGameStore.getState().combat, active, turnId }));
+
+  it('keeps a check until it is answered or over, and once though it is sent again after a rejoin', () => {
+    const { rerender } = renderHook(() => useCombatEventsSync('c1'));
+    push('check.prompt', prompt);
+    push('check.prompt', prompt);
+    expect(Object.keys(cards().checks)).toEqual(['q1:pc']);
+    joinedEpoch = 2;
+    rerender();
+    expect(cards().checks).toEqual({});
+    push('check.prompt', prompt);
+    push('check.answered', { requestId: 'q1', creatureId: 'pc' });
+    expect(cards().checks).toEqual({});
+    push('check.prompt', prompt);
+    push('check.over', { requestId: 'q1', withdrawn: true });
+    expect(cards().checks).toEqual({});
+  });
+
+  it('closes a reminder and a Turn Undead card as the server says', () => {
+    renderHook(() => useCombatEventsSync('c1'));
+    push('event.prompt', { id: 'p1', labels: ['Injury'], who: null });
+    push('undead.turn.card', { id: 'u1', clericTokenId: 'cl', targets: [] });
+    expect([Object.keys(cards().events), Object.keys(cards().turnings)]).toEqual([['p1'], ['u1']]);
+    push('event.prompt.close', { id: 'p1' });
+    push('undead.turn.closed', { id: 'u1', choice: 'skip' });
+    expect([cards().events, cards().turnings]).toEqual([{}, {}]);
+  });
+
+  it('holds a lair and the legendary actions through a rejoin in the same turn, and ends them with the turn and the fight', () => {
+    const { rerender } = renderHook(() => useCombatEventsSync('c1'));
+    turn('t1');
+    push('initiative.lair', { round: 2, held: true, lairs: [] });
+    push('initiative.legendary', { creatures: [{ tokenId: 'wyrm', mapId: 'm1', name: 'Emberwyrm', left: 3 }] });
+    push('token.creature.state', { mapId: 'm1', tokenId: 'wyrm', creature: { legendary: { left: 1 } } });
+    joinedEpoch = 2;
+    rerender();
+    expect(cards().lair?.notice.round).toBe(2);
+    expect(cards().legendary?.notice.creatures[0].left).toBe(1);
+    turn('t2');
+    expect([cards().lair, cards().legendary]).toEqual([null, null]);
+    push('initiative.lair', { round: 3, held: false, lairs: [] });
+    turn('t2', false);
+    expect(cards().lair).toBeNull();
+  });
+
+  it('puts a creature\'s concentration on its token, and takes it off again', () => {
+    useGameStore.setState({ tokensMapId: 'm1', tokens: { mage: { id: 'mage', creatureState: { form: { name: 'bat', size: { width: 1, height: 1 } } } } as never } });
+    renderHook(() => useCombatEventsSync('c1'));
+    const state = () => useGameStore.getState().tokens.mage.creatureState;
+    push('token.creature.state', { mapId: 'm1', tokenId: 'mage', creature: { legendary: null, concentration: { spell: 'Bless' } } });
+    expect(state()).toMatchObject({ form: { name: 'bat' }, concentration: { spell: 'Bless' } });
+    // One of another map is not this token's.
+    push('token.creature.state', { mapId: 'm2', tokenId: 'mage', creature: { legendary: null, concentration: null } });
+    expect(state()?.concentration).toBeDefined();
+    push('token.creature.state', { mapId: 'm1', tokenId: 'mage', creature: { legendary: null, concentration: null } });
+    expect(state()?.concentration).toBeUndefined();
+    useGameStore.setState({ tokens: {}, tokensMapId: null });
+  });
+
+  it('empties everything on a campaign switch', () => {
+    const { rerender } = renderHook(({ id }) => useCombatEventsSync(id), { initialProps: { id: 'c1' } });
+    push('undead.turned', { mapId: 'm1', clericTokenId: 'cl', results: [] });
+    expect(cards().turned).toHaveLength(1);
+    rerender({ id: 'c2' });
+    expect(cards().turned).toEqual([]);
+  });
+});
+
+describe('an area going off', () => {
+  afterEach(() => void vi.useRealTimers());
+  const area = { eventId: 'e1', area: { mapId: 'm', shape: 'sphere', anchorX: 1, anchorY: 1, sizeFt: 20 }, secret: false };
+
+  it('is there for its moment, then gone, and a reset takes it along', () => {
+    vi.useFakeTimers();
+    renderHook(() => useCombatEventsSync('c1'));
+    push('combat.area', area);
+    expect(store().moments.e1).toMatchObject({ ...area, at: Date.now() });
+    act(() => void vi.advanceTimersByTime(AREA_MOMENT_MS));
+    expect(store().moments).toEqual({});
+    push('combat.area', area);
+    store().reset();
+    expect(store().moments).toEqual({});
+  });
+});
+
+describe('hiding', () => {
+  it('that an attack or a spell ended goes from the sheet, whether or not one is open; another token\'s stays', () => {
+    renderHook(() => useCombatEventsSync('c1'));
+    useHidden.setState({ pc: { mapId: 'm', total: 17 }, cat: { mapId: 'm', total: 9 } }, true);
+    push('stealth.ended', { tokenId: 'pc' });
+    expect(useHidden.getState()).toEqual({ cat: { mapId: 'm', total: 9 } });
+    useHidden.setState({}, true);
   });
 });
 

@@ -17,7 +17,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { Character } from '@/types';
-import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
 import { FifthEditionCharacterEditor } from '../fifth-edition/FifthEditionCharacterEditor';
 import { FantasyD20CharacterView } from '../fantasy-d20/FantasyD20CharacterView';
 import { FantasyD20CharacterEditor } from '../fantasy-d20/FantasyD20CharacterEditor';
@@ -42,10 +41,7 @@ function around(a: Element, b: Element): Element {
   return at;
 }
 
-/**
- * A row that stacks when narrow and is the old row when wide: from sm up, or,
- * in the 5E editor, once its box is wide (a container query on the box).
- */
+/** A row that stacks when narrow and is the old row when wide: from sm up. */
 const stacksOnAPhone = (row: Element) => {
   expect(classes(row)).toEqual(expect.arrayContaining(['flex', 'flex-col']));
   const wide = classes(row).find((c) => c.endsWith(':flex-row'));
@@ -53,27 +49,6 @@ const stacksOnAPhone = (row: Element) => {
   if (wide!.startsWith('@')) expect(row.parentElement?.closest('.\\@container')).not.toBeNull();
   else expect(wide).toBe('sm:flex-row');
 };
-
-describe('the 5E read-only header', () => {
-  it('puts its buttons under the name on a phone and beside it once the header has room, never over it', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onEdit={vi.fn()} printable />);
-    const edit = screen.getByRole('button', { name: 'Edit' });
-    // Edit and Print / PDF share a grid (three to a row, the last row filled), in the flow.
-    const grid = edit.parentElement!;
-    expect(screen.getByRole('link', { name: /Print \/ PDF/ }).parentElement).toBe(grid);
-    expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-6']));
-    expect(classes(grid).some((c) => c.includes('absolute'))).toBe(false);
-    expect(classes(edit)).toContain('pointer-coarse:min-h-11');
-    stacksOnAPhone(around(screen.getByRole('heading', { level: 2 }), edit));
-    expect(classes(screen.getByRole('heading', { level: 2 }))).toContain('wrap-break-word');
-  });
-
-  it('centres a portrait against the name and numbers', () => {
-    const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ portraitUrl: '/api/assets/tokens/p' })} />);
-    const row = around(container.querySelector('img[src="/api/assets/tokens/p"]')!, screen.getByRole('heading', { level: 2 }));
-    expect(classes(row)).toEqual(expect.arrayContaining(['flex', 'items-center']));
-  });
-});
 
 describe.each([
   ['Fantasy d20', () => render(<FantasyD20CharacterView character={fantasyD20Character()} onEdit={vi.fn()} />), 'Experience Points'],
@@ -96,13 +71,6 @@ describe.each([
 });
 
 describe('the read-only headers\' lines of details', () => {
-  it('wrap on the 5E sheet, as one run of text', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter({ alignment: 'Lawful Good', background: 'Acolyte' })} />);
-    const line = screen.getByText('Acolyte').parentElement!;
-    expect(line.tagName).toBe('P');
-    expect(classes(line).some((c) => /nowrap|truncate/.test(c))).toBe(false);
-  });
-
   it('wrap on the Horror d100 sheet', () => {
     render(<HorrorD100CharacterView character={horrorD100Character({ profession: 'Archivist', era: '1920s', age: 41, sex: 'F', birthplace: 'Fallowmere' })} />);
     expect(classes(screen.getByText('• 1920s').parentElement)).toContain('flex-wrap');
@@ -111,8 +79,6 @@ describe('the read-only headers\' lines of details', () => {
 });
 
 describe.each([
-  // The 5E editor keeps its experience in the details grid under the name (below).
-  ['5E', () => render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />), 'Character name', null, true],
   ['Fantasy d20', () => render(<FantasyD20CharacterEditor character={fantasyD20Character()} onSave={noop} onCancel={vi.fn()} />), 'Character name', 'Experience Points', true],
   ['Horror d100', () => render(<HorrorD100CharacterEditor character={horrorD100Character()} onSave={noop} onCancel={vi.fn()} />), 'Character name', null, false],
 ] as const)('the %s editor header', (_system, show, name, aside, bigPortrait) => {
@@ -146,23 +112,6 @@ describe.each([
     });
   }
 
-});
-
-describe('the 5E editor header', () => {
-  it('puts level, race, class and experience in one grid under the name, two to a row on a phone', () => {
-    render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />);
-    const grid = around(screen.getByLabelText('Level'), screen.getByLabelText('Experience Points'));
-    expect(grid.contains(screen.getByLabelText('Race'))).toBe(true);
-    expect(grid.contains(screen.getByLabelText('Class'))).toBe(true);
-    expect(grid.contains(screen.getByLabelText('Character name'))).toBe(false);
-    expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-2']));
-    // One row only once the column, not the screen, has room for race and
-    // class at 8 rem each.
-    const row = classes(grid).find((c) => c.endsWith(':grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)_8rem]'));
-    expect(row).toMatch(/^@min-\[\d+(\.\d+)?rem\]:/);
-    expect(grid.parentElement?.closest('.\\@container')).not.toBeNull();
-    expect(classes(screen.getByText('Experience Points'))).toContain('whitespace-nowrap');
-  });
 });
 
 describe('the Horror d100 editor header', () => {
@@ -216,7 +165,7 @@ describe.each([
   it('stays in the portrait\'s column at every width, as wide as the portrait, and wraps', () => {
     show();
     // The box holding the notes under the portrait (PortraitNotes).
-    const box = screen.getByText('Saves as personal token').parentElement;
+    const box = screen.getByText('Saves as personal token.').parentElement;
     const column = box?.parentElement ?? null;
     if (!column) throw new Error('no portrait column');
     expect(column.querySelector('input[type="file"]')).not.toBeNull();

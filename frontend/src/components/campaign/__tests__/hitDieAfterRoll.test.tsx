@@ -11,7 +11,11 @@
 import { it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import CharacterRollPicker from '../CharacterRollPicker';
+import WideSheet from '@/test/wideSheet';
 import type { Character, CharacterData, GameSystem } from '@/types';
+
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 
 const corvel: Character = {
   id: 'char-2',
@@ -43,12 +47,11 @@ it('the roll picker hands the spend its roll, filed under the name it shows, and
   expect(onRoll).not.toHaveBeenCalled();
 });
 
-it('the 5E sheet hands the spend its roll and rolls nothing itself', async () => {
-  const { FifthEditionCharacterView } = await import('@/components/character-sheets/fifth-edition/FifthEditionCharacterView');
+it('the 5E sheet hands the spend its roll and rolls nothing itself', () => {
   const onSpendHitDie = vi.fn();
   const onRoll = vi.fn();
-  render(<FifthEditionCharacterView character={corvel} onRoll={onRoll} onSpendHitDie={onSpendHitDie} />);
-  fireEvent.click(screen.getByRole('button', { name: /Spend one hit die: roll 1d10\+2/ }));
+  render(<WideSheet character={corvel} onRoll={onRoll} onSpendHitDie={onSpendHitDie} />);
+  fireEvent.click(screen.getByRole('button', { name: /Spend one hit die \(Fighter\): roll 1d10\+2/ }));
   expect(onSpendHitDie).toHaveBeenCalledWith(0, { expression: '1d10+2', purpose: 'Spend a Hit Die (Fighter)' });
   expect(onRoll).not.toHaveBeenCalled();
 });

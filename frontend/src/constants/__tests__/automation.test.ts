@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AUTOMATION_DEFAULTS, AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults } from '../automation';
+import { AUTOMATION_DEFAULTS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, deriveAutomationPreset, withAutomationDefaults } from '../automation';
 
 describe('the automation presets', () => {
   it('set every setting, and each derives back to itself', () => {
@@ -63,14 +63,10 @@ describe('the automation defaults', () => {
     expect(deriveAutomationPreset(withAutomationDefaults({}))).toBe('custom');
   });
 
-  it('list every rule on a tile once, and only existing rules as live', () => {
+  it('list every rule on a tile once', () => {
     const keys = AUTOMATION_GROUPS.flatMap((g) => g.rules.map((r) => r.key));
     // The time to react is a row of its own, not a rule with modes.
     expect([...keys].sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).filter((k) => k !== 'reactionTimeout').sort());
-    for (const live of AUTOMATION_LIVE) expect(keys).toContain(live);
-    // The effect store reads effects, the turn economy standard actions and opportunity attacks, the sheet attack and damage
-    // (utils/rules/attackAutomation.ts) and charges (sheetMechanics chargeSpendChoice); nothing reads dice or reactions yet.
-    expect([...AUTOMATION_LIVE].sort()).toEqual(['ammoCharges', 'attackDamage', 'concentration', 'conditionsOnRolls', 'deathSaves', 'effects', 'equipSlots', 'movement', 'opportunityAttacks', 'slotsOnCast', 'standardActions'].sort());
     expect([AUTOMATION_PRESETS.digital.effects, AUTOMATION_PRESETS.hybrid.effects, AUTOMATION_PRESETS.table.effects]).toEqual(['auto', 'suggest', 'manual']);
   });
 });

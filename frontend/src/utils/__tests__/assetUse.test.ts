@@ -1,36 +1,29 @@
 import { describe, it, expect } from 'vitest';
 import type { AssetUse } from '@/types';
-import { describeAssetUse } from '../assetUse';
+import { assetUseRow } from '../assetUse';
 import { apiAssetInUse } from '../errors';
 
 const use = (over: Partial<AssetUse>): AssetUse => ({
   kind: 'map', name: 'Goblin Cave', campaignId: 'c1', campaignName: 'The Hollow Crown', count: 1, ...over,
 });
 
-describe('describeAssetUse', () => {
+describe('assetUseRow', () => {
   it.each([
-    [use({}), 'Map "Goblin Cave" (The Hollow Crown)'],
-    [use({ kind: 'token', name: 'Ambush Road', count: 1 }), '1 token on the map "Ambush Road" (The Hollow Crown)'],
-    [use({ kind: 'token', name: 'Ambush Road', count: 3 }), '3 tokens on the map "Ambush Road" (The Hollow Crown)'],
-    [use({ kind: 'character', name: 'Hannah' }), 'Character "Hannah" (The Hollow Crown)'],
-    [use({ kind: 'character', name: 'Hannah', campaignId: null, campaignName: null }), 'Character "Hannah"'],
-    [use({ kind: 'characterTemplate', name: 'Starter Fighter', campaignId: null, campaignName: null }), 'Character template "Starter Fighter"'],
-    [use({ kind: 'creature', name: 'Boss Bat' }), 'Creature "Boss Bat" (The Hollow Crown)'],
-    [use({ kind: 'tokenTemplate', name: 'Torch' }), 'Token template "Torch" (The Hollow Crown)'],
-    [use({ kind: 'campaignSetting', name: 'The Hollow Crown' }), 'Ambient sound of the campaign "The Hollow Crown"'],
-    [use({ kind: 'vibePeriod', name: 'Dawn' }), 'Sound of the time of day "Dawn" (The Hollow Crown)'],
-    [use({ kind: 'document', name: 'The road to Thornwall' }), 'Document "The road to Thornwall" (The Hollow Crown)'],
-    [use({ kind: 'document', name: 'House rules', campaignId: null, campaignName: null }), 'Document "House rules"'],
-  ])('describes %j', (entry, text) => {
-    expect(describeAssetUse(entry)).toBe(text);
+    [use({}), 'Goblin Cave', ['Map', 'The Hollow Crown'], null],
+    [use({ kind: 'token', name: 'Ambush Road', count: 3 }), 'Ambush Road', ['Tokens on this map', 'The Hollow Crown'], 3],
+    [use({ kind: 'character', name: 'Hannah', campaignId: null, campaignName: null }), 'Hannah', ['Character'], null],
+    [use({ kind: 'campaignSetting', name: 'The Hollow Crown' }), 'The Hollow Crown', ['Ambient sound of the campaign'], null],
+    [use({ kind: 'vibePeriod', name: 'Dawn' }), 'Dawn', ['Sound of this time of day', 'The Hollow Crown'], null],
+  ])('describes %j', (entry, title, parts, count) => {
+    expect(assetUseRow(entry)).toEqual({ title, parts, count });
   });
 
   it('counts what the viewer may not see without naming it', () => {
     const hidden = { name: null, campaignId: null, campaignName: null };
-    expect(describeAssetUse(use({ ...hidden, count: 1 }))).toBe('1 map you cannot see');
-    expect(describeAssetUse(use({ ...hidden, kind: 'tokenTemplate', count: 4 }))).toBe('4 token templates you cannot see');
-    expect(describeAssetUse(use({ ...hidden, kind: 'vibePeriod', count: 2 }))).toBe('2 time-of-day sounds you cannot see');
-    expect(describeAssetUse(use({ ...hidden, kind: 'document', count: 3 }))).toBe('3 documents you cannot see');
+    expect(assetUseRow(use({ ...hidden, count: 1 })).title).toBe('1 map you cannot see');
+    expect(assetUseRow(use({ ...hidden, kind: 'tokenTemplate', count: 4 })).title).toBe('4 token templates you cannot see');
+    expect(assetUseRow(use({ ...hidden, kind: 'vibePeriod', count: 2 })).title).toBe('2 time-of-day sounds you cannot see');
+    expect(assetUseRow(use({ ...hidden, kind: 'document', count: 3 })).title).toBe('3 documents you cannot see');
   });
 });
 

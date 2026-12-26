@@ -10,11 +10,18 @@ import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import { ArrowLeft, Plus, LogOut, Loader2, RefreshCw, Upload } from 'lucide-react';
-import { useTheme } from '@/contexts/ThemeContext';
+import { Ellipsis, Plus, RefreshCw, Upload, UserRound } from 'lucide-react';
 import characterService from '@/services/character.service';
 import { useCampaignsQuery, useCharactersQuery, queryKeys, toCharacterSummary } from '@/hooks/queries';
-import CharacterCard from '@/components/character/CharacterCard';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
+import { useRowMenu } from '@/components/campaign/panelList';
+import { Row, RowGroup } from '@/components/ui/Row';
+import OpenRow from '@/components/common/OpenRow';
+import { EndMore, facts, since } from '@/components/common/rowParts';
+import PageFrame, { FRAME_BUTTON } from '@/components/ui/PageFrame';
+import { characterRing, classFacts } from '@/components/character/characterFacts';
+import type { MenuItem } from '@/components/ui/menu';
+import { gameSystemName } from '@/constants/game-systems';
 import NewCharacterModal, { type TemplatePublishFailure } from '@/components/character/NewCharacterModal';
 import DeleteCharacterModal from '@/components/character/DeleteCharacterModal';
 import AssignCharacterModal from '@/components/character/AssignCharacterModal';
@@ -33,7 +40,7 @@ export default function CharactersPage() {
   const { logout, user } = useAuth();
   const navigate = useNavigate();
   const { showToast } = useToast();
-  const { mascotUrl } = useTheme();
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
 
   // Modal states
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -53,6 +60,7 @@ export default function CharactersPage() {
   const characters = charactersQuery.data ?? [];
   const campaigns = campaignsQuery.data ?? [];
   const loading = charactersQuery.isPending || campaignsQuery.isPending;
+  const refreshing = charactersQuery.isFetching || campaignsQuery.isFetching;
   const queryError = charactersQuery.error || campaignsQuery.error;
   const error = queryError
     ? (apiErrorMessage(queryError) || 'Failed to load characters.')
@@ -95,6 +103,8 @@ export default function CharactersPage() {
   // The list carries no sheets, so the sheet is fetched each time it opens,
   // which also means it always shows the character as last saved.
   const handleView = async (character: CharacterSummary) => {
+    // A 5E sheet is read and played on its own page; the window keeps the other systems.
+    if (character.gameSystem === 'FIFTH_EDITION') { handlePlay(character); return; }
     try {
       setViewingCharacter(await characterService.getCharacter(character.id));
     } catch (err) {
@@ -197,191 +207,130 @@ export default function CharactersPage() {
     return campaigns.find((c) => c.id === character.campaignId) || null;
   };
 
+  // One group per campaign, in the order the list first names it; the characters in none come last.
+  const groups = new Map<string, { title: string; members: CharacterSummary[] }>();
+  for (const character of [...characters].sort((a, b) => Number(!a.campaignId) - Number(!b.campaignId))) {
+    const key = character.campaignId ?? '';
+    const group = groups.get(key) ?? {
+      title: character.campaignId ? (getCharacterCampaign(character)?.name ?? character.campaign?.name ?? 'Campaign') : 'Not in a campaign',
+      members: [],
+    };
+    group.members.push(character);
+    groups.set(key, group);
+  }
+
+  const menuCharacter = characters.find((c) => c.id === menu?.key);
+  const menuItems: MenuItem[] = !menuCharacter ? [] : [
+    ...(user && canEditCharacterIn(user, menuCharacter, getCharacterCampaign(menuCharacter))
+      ? [{ kind: 'command' as const, id: 'edit', label: 'Edit', run: () => handleEdit(menuCharacter) }]
+      : []),
+    { kind: 'command', id: 'copy', label: 'Duplicate', run: () => void handleCopy(menuCharacter) },
+    { kind: 'command', id: 'assign', label: menuCharacter.campaignId ? 'Change campaign' : 'Assign to campaign', run: () => handleAssignClick(menuCharacter) },
+    { kind: 'command', id: 'export', label: 'Export as JSON', run: () => void handleExport(menuCharacter) },
+    { kind: 'command', id: 'delete', label: 'Delete character', tone: 'danger', run: () => handleDeleteClick(menuCharacter) },
+  ];
+
   return (
-    <div className="min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
-      {/* Header */}
-      <header className="bg-moss-green/10 border-b border-moss-green/20 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Wraps so the buttons drop below the title on a phone narrower
-              than both, as the dashboard's header does. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 py-6">
-            {/* Left: Logo + Title */}
-            <div className="flex items-center gap-4">
-              <button
-                onClick={() => navigate('/dashboard')}
-                className="p-2 rounded-lg bg-moss-green/10 hover:bg-moss-green/20 transition-colors"
-              >
-                <img src={mascotUrl} alt="" className="w-10 h-10 object-contain" />
-              </button>
-              <div>
-                <h1 className="text-3xl font-bold text-brand-ink font-heading">
-                  My Characters
-                </h1>
-                <p className="text-sm text-warm-gray">
-                  Manage your character library.
-                </p>
-              </div>
-            </div>
-
-            {/* Right: Actions */}
-            <div className="flex items-center gap-3">
-              <Button
-                onClick={() => navigate('/dashboard')}
-                variant="secondary" className="flex items-center gap-2"
-              >
-                <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                <span className="max-sm:sr-only">Dashboard</span>
-              </Button>
-
-              <Button
-                onClick={loadData}
-                disabled={loading}
-                variant="secondary" className="flex items-center gap-2"
-                aria-label={loading ? 'Refreshing characters' : 'Refresh characters'}
-                aria-busy={loading}
-              >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-                <span className="hidden sm:inline">Refresh</span>
-              </Button>
-
-              <Button
-                onClick={handleLogout}
-                variant="secondary" className="flex items-center gap-2"
-                aria-label="Log out of Mistwarden"
-              >
-                <LogOut className="w-4 h-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Logout</span>
-              </Button>
-            </div>
-          </div>
+    <PageFrame
+      icon={UserRound}
+      title="My characters"
+      subtitle="Manage your character library."
+      name="Dashboard"
+      back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
+      actions={(
+        <ScenesMenu
+          label="More"
+          title="More."
+          buttonClassName={FRAME_BUTTON}
+          items={[
+            { kind: 'command', id: 'refresh', label: 'Refresh', disabled: refreshing, busy: { active: refreshing, label: 'Refreshing' }, run: loadData },
+            { kind: 'command', id: 'logout', label: 'Log out', run: () => void handleLogout() },
+          ]}
+        >
+          <Ellipsis className="size-5" aria-hidden="true" />
+        </ScenesMenu>
+      )}
+    >
+      {/* Import and Create stand here for an empty list too, so the empty state below repeats neither. */}
+      {!loading && (
+        <div className="flex justify-end gap-2 pt-4 max-md:*:flex-1">
+          <Button variant="soft" icon={Upload} onClick={() => setShowImportModal(true)}>Import</Button>
+          <Button variant="soft-accent" icon={Plus} onClick={() => setShowChooser(true)}>Create character</Button>
         </div>
-      </header>
+      )}
 
-      {/* Main Content */}
-      <main id="main-content" className="touch-fingers max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="space-y-8">
+      {error && (
+        <RowGroup title="Characters" headAs="h2">
+          <p role="alert" className="text-sm text-danger-ink">{error}</p>
+          <Button variant="soft" className="mt-4 mb-3 w-full" icon={RefreshCw} onClick={loadData}>Try again</Button>
+        </RowGroup>
+      )}
 
+      {loading && (
+        <RowGroup title="Characters" headAs="h2">
+          <span role="status" className="sr-only">Loading your characters</span>
+          {[0, 1, 2].map((i) => (
+            <Row
+              key={i}
+              aria-hidden="true"
+              lead={<span className="size-10 rounded-full bg-fill" />}
+              title={<span className="block h-2.5 w-[52%] rounded-[5px] bg-fill" />}
+              line={<span className="block h-2.5 w-[74%] rounded-[5px] bg-fill" />}
+            />
+          ))}
+        </RowGroup>
+      )}
 
-          {/* Create Character Section */}
-          <section>
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 mb-6">
-              <h2 className="text-2xl font-semibold text-brand-ink font-heading">
-                Your Characters
-                {!loading && (
-                  <span className="text-lg text-warm-gray ml-2">
-                    ({characters.length})
-                  </span>
+      {!loading && !error && characters.length === 0 && (
+        <EmptyState title="No characters yet." />
+      )}
+
+      {!loading && [...groups].map(([key, group]) => (
+        // The count in the words, so it follows the last word of a campaign name that wraps.
+        <RowGroup key={key} title={<>{group.title}{'\u00a0'}<span className="ml-1 whitespace-nowrap font-normal text-ink-muted">{group.members.length}</span></>} headAs="h2" {...handlers}>
+          {group.members.map((character) => {
+            const classes = classFacts(character.classes);
+            return (
+              <OpenRow
+                key={character.id}
+                data-menu={character.id}
+                lead={characterRing(character)}
+                title={character.name}
+                line={facts(...(classes.length ? classes : [gameSystemName(character.gameSystem)]), since('Updated', character.updatedAt))}
+                label={`Open ${character.name}`}
+                onOpen={() => void handleView(character)}
+                trailing={(
+                  <>
+                    {character.gameSystem === 'FIFTH_EDITION' && (
+                      <Button variant="soft" className="touch-hit relative z-10 h-10!" aria-label={`Play ${character.name}`} onClick={() => handlePlay(character)}>Play</Button>
+                    )}
+                    <EndMore tight name={character.name} menuKey={character.id} open={menu?.key === character.id} onPress={toggleMenu} />
+                  </>
                 )}
-              </h2>
-              <div className="flex items-center gap-3">
-                <Button
-                  onClick={() => setShowImportModal(true)}
-                  variant="secondary" className="flex items-center gap-2"
-                >
-                  <Upload className="w-5 h-5" />
-                  Import
-                </Button>
-                <Button
-                  onClick={() => setShowChooser(true)}
-                  className="flex items-center gap-2"
-                >
-                  <Plus className="w-5 h-5" />
-                  Create Character
-                </Button>
-              </div>
-            </div>
-
-            {/* Error Message */}
-            {error && (
-              <div className="mb-6 bg-spirit-red/10 border border-spirit-red/30 rounded-lg p-4">
-                <p className="text-sm text-danger-ink font-medium">{error}</p>
-              </div>
-            )}
-
-            {/* Loading State */}
-            {loading && (
-              <div className="flex flex-col items-center justify-center py-16">
-                <Loader2 className="w-12 h-12 text-brand-ink animate-spin mb-4" />
-                <p className="text-stone-gray">Loading your characters...</p>
-              </div>
-            )}
-
-            {/* Empty State */}
-            {!loading && characters.length === 0 && (
-              <EmptyState
-                title="No characters yet"
-                description="Create your first character to get started! You can create characters for any of your campaigns or prepare them for future adventures."
-                action={
-                  <Button
-                    onClick={() => setShowChooser(true)}
-                    className="inline-flex items-center gap-2"
-                  >
-                    <Plus className="w-5 h-5" />
-                    Create Your First Character
-                  </Button>
-                }
               />
-            )}
+            );
+          })}
+        </RowGroup>
+      ))}
 
-            {/* Character Grid */}
-            {!loading && characters.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {characters.map((character) => (
-                  <CharacterCard
-                    key={character.id}
-                    character={character}
-                    campaign={getCharacterCampaign(character)}
-                    onView={handleView}
-                    onEdit={handleEdit}
-                    onPlay={handlePlay}
-                    canEdit={user ? canEditCharacterIn(user, character, getCharacterCampaign(character)) : false}
-                    onCopy={handleCopy}
-                    onDelete={handleDeleteClick}
-                    onAssign={handleAssignClick}
-                    onExport={handleExport}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Character Stats (if characters exist) */}
-          {!loading && characters.length > 0 && (
-            <section className="glass-panel p-6">
-              <h3 className="text-lg font-semibold text-brand-ink mb-4">
-                Quick Stats
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="text-center p-4 rounded-lg bg-moss-green/5">
-                  <p className="text-3xl font-bold text-brand-ink">
-                    {characters.filter((c) => c.campaignId).length}
-                  </p>
-                  <p className="text-sm text-warm-gray mt-1">Assigned to Campaigns</p>
-                </div>
-                <div className="text-center p-4 rounded-lg bg-spirit-purple/5">
-                  <p className="text-3xl font-bold text-spirit-ink">
-                    {characters.filter((c) => !c.campaignId).length}
-                  </p>
-                  <p className="text-sm text-warm-gray mt-1">Unassigned</p>
-                </div>
-                <div className="text-center p-4 rounded-lg bg-warm-amber/5">
-                  <p className="text-3xl font-bold text-accent-ink">
-                    {characters.filter((c) => c.gameSystem).length}
-                  </p>
-                  <p className="text-sm text-warm-gray mt-1">With Game System</p>
-                </div>
-              </div>
-            </section>
-          )}
-        </div>
-      </main>
+      {menu && menuCharacter && (
+        <ScenesMenu
+          key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+          label={`More for ${menuCharacter.name}`}
+          sheetTitle={menuCharacter.name}
+          asPanel
+          items={menuItems}
+          opened={menu}
+          align={menu.align}
+          onClose={() => setMenu(null)}
+        />
+      )}
 
       {/* Modals */}
       {viewingCharacter && (
         <CharacterSheetViewerModal
           character={viewingCharacter}
           campaign={getCharacterCampaign(viewingCharacter)}
-          onPlay={() => handlePlay(viewingCharacter)}
           onClose={() => setViewingCharacter(null)}
           onCharacterChanged={(stored) =>
             setCharactersData((prev) => prev.map((c) => (c.id === stored.id ? toCharacterSummary(stored) : c)))
@@ -449,6 +398,6 @@ export default function CharactersPage() {
           existingCharacterNames={characters.map((c) => c.name)}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }

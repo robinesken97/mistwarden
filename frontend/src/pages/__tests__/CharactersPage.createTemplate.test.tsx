@@ -55,7 +55,7 @@ async function createFromThePage() {
       </MemoryRouter>
     </QueryClientProvider>
   );
-  const [newCharacter] = await screen.findAllByRole('button', { name: /New Character|Create Character/ });
+  const [newCharacter] = await screen.findAllByRole('button', { name: /Create character/ });
   await userEvent.click(newCharacter);
   // New character first asks how to start; the blank sheet is the dialog from before.
   await userEvent.click(screen.getByRole('radio', { name: /Blank sheet/ }));

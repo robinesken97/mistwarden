@@ -1,7 +1,8 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The names that stored data and the wire use.
  *
- * Version 1.7.0 gave the game systems and the GM's role CozyVTT's own names,
+ * Version 1.7.0 gave the game systems and the GM's role the app's own names,
  * and its migration renamed every stored value. This holds the new names in
  * the database's enums and in the code that reads or writes them, and the
  * old ones nowhere in either package but the two copies of the alias table
@@ -73,7 +74,7 @@ interface Kept {
 const ROLE_LABEL_FILES = [
   'frontend/src/utils/campaignRoles.ts',
   'frontend/src/utils/__tests__/campaignRoles.test.ts',
-  'frontend/src/components/campaign/__tests__/ChatPanelWhisper.test.tsx',
+  'frontend/src/components/campaign/log/foot/__tests__/LogComposer.test.tsx',
 ];
 
 /** The database's enums that hold a game system or the GM, with the values each holds now. */

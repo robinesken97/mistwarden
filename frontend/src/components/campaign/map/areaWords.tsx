@@ -4,15 +4,16 @@
 // scene" and of the token card's zone rows (mock aura-zone 13 and 14).
 // ============================================
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import type { ReactNode } from 'react';
 import type { MapArea } from '@/types/areas';
 import type { Token } from '@/types';
 import { DAMAGE_TYPES, type DamageType, type Effect } from '@/utils/rules/effects/model';
 import { roundsInWords } from '@/utils/spells';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import DiceTerm from '@/components/ui/DiceTerm';
+import DcPart from '@/components/ui/DcPart';
 import { areaSizeLabel } from './layers/drawOverlays';
-import { INLINE_SYMBOL } from '../LibraryRow';
 
 const damageType = (type: string | null): DamageType | null => ((DAMAGE_TYPES as readonly string[]).includes(type ?? '') ? type as DamageType : null);
 
@@ -44,34 +45,22 @@ export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] 
   // A trigger (p10): its dice, Stays where it is kept after it fired (once only is the default), and Hidden while the players are not sent it.
   if (area.kind === 'trigger') {
     // The save stays in the card: the row keeps to one line beside End.
-    return [...triggerParts(area.damage, area.damageType, null), !area.onceOnly && 'Stays', area.remainingRounds !== null && roundsInWords(area.remainingRounds), area.hiddenFromPlayers && 'Hidden'].filter(Boolean);
+    return [...triggerParts(area.damage, area.damageType, null), !area.onceOnly && 'Stays', area.remainingRounds !== null && roundsInWords(area.remainingRounds), area.hiddenFromPlayers && <HiddenMark />].filter(Boolean);
   }
   const follow = area.followTokenId ? tokens.find((t) => t.id === area.followTokenId) : undefined;
   const type = damageType(area.damageType);
   return [
     (area.followTokenId || !area.damage) && area.effect !== 'protection' && areaSizeLabel(area),
-    !area.followTokenId && area.damage && (
-      // The symbol sits on the dice's cap band, the dice on the line's baseline beside the other parts (LibraryRow metaNodes).
-      <span className="whitespace-nowrap">
-        {type && <span className={INLINE_SYMBOL}><DamageTypeIcon type={type} size={14} named /></span>}
-        {area.damage}
-      </span>
-    ),
-    area.followTokenId ? <span className="text-brand-ink">Follows {follow ? tokenDisplayName(follow) : 'a token'}</span> : 'Stays',
+    !area.followTokenId && area.damage && <span className="whitespace-nowrap"><DiceTerm groups={[{ expression: area.damage, type }]} size={18} /></span>,
+    area.followTokenId ? <span>Follows <b className="font-semibold">{follow ? tokenDisplayName(follow) : 'a token'}</b></span> : 'Stays',
     area.remainingRounds !== null ? roundsInWords(area.remainingRounds) : null,
   ].filter(Boolean);
 }
 
 /** A trigger's dice with its type's symbol, and its save, for a meta line: "🔥 5d8", "DC 14 DEX". `named` false inside a button: no tooltip of its own there. */
 export function triggerParts(dice: string | null, type: string | null, save: { ability: string | null; dc: number | null } | null, named = true): ReactNode[] {
-  const known = damageType(type);
   return [
-    dice && (
-      <span className="whitespace-nowrap">
-        {known && <span className={INLINE_SYMBOL}><DamageTypeIcon type={known} size={14} named={named} /></span>}
-        {dice}
-      </span>
-    ),
-    save?.ability && `${save.dc !== null ? `DC ${save.dc} ` : ''}${save.ability.toUpperCase()}`,
+    dice && <span className="whitespace-nowrap"><DiceTerm groups={[{ expression: dice, type: damageType(type) }]} size={18} tap={named} /></span>,
+    save?.ability && (save.dc !== null ? <><DcPart save dc={save.dc} /><span className="ml-1">{save.ability.toUpperCase()}</span></> : save.ability.toUpperCase()),
   ].filter(Boolean);
 }

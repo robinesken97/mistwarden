@@ -34,7 +34,7 @@ export const ITEM_LIST_SELECT = {
   requiresAttunement: true, attunementNote: true, costCp: true, weightLb: true, damage: true, properties: true,
   armorClass: true, strengthReq: true, bonus: true, stealthDisadvantage: true, hidden: true, baseItemId: true, updatedAt: true,
   material: true, weaponCategory: true, weaponRange: true, rangeNormal: true, rangeLong: true, damageDice: true, damageType: true,
-  hands: true, versatileDie: true, armorCategory: true, baseAc: true, shieldAc: true,
+  hands: true, versatileDie: true, armorCategory: true, baseAc: true, shieldAc: true, effects: true,
 } as const satisfies Prisma.ItemTemplateSelect;
 
 type ListedItem = Prisma.ItemTemplateGetPayload<{ select: typeof ITEM_LIST_SELECT }>;

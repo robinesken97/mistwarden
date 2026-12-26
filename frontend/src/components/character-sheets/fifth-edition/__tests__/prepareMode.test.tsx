@@ -1,9 +1,9 @@
 // Added for Mistwarden on 2026-12-12.
-/** Preparing spells on the Spells tab: the count against the maximum, prepare mode, and no pill on a row until it is open. */
+/** Preparing spells on the Spells tab: the count against the maximum. Prepare mode itself: sheet/tab-spells tests, "preparing". */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
@@ -19,77 +19,57 @@ const wizard = (spells: unknown[], over: Record<string, unknown> = {}) => fifthE
   spellcasting: { ability: 'intelligence', slots: { '1': { total: 2, expended: 0 } }, spells },
   ...over,
 });
-const spellsTab = () => userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+
+const figure = () => document.querySelector('[data-figure="Prepared"]');
 
 describe('the prepared count', () => {
-  it('shows the count against the maximum, with no pill on any row', async () => {
+  it('shows the count against the maximum, with no switch on any row', () => {
     // Wizard level 1 and Intelligence +0: one prepared spell at most.
-    render(<FifthEditionCharacterView character={wizard([spell('Shield', 1, { prepared: true }), spell('Sleep', 1)])} live={live()} />);
-    await spellsTab();
-    expect(screen.getByRole('button', { name: /1 \/ 1 prepared/ })).toBeInTheDocument();
-    expect(screen.queryByText(/Over your maximum/)).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Prepare / })).toBeNull();
+    render(<WideSheet character={wizard([spell('Shield', 1, { prepared: true }), spell('Sleep', 1)])} live={live()} />);
+    expect(figure()).toHaveTextContent('1/1Prepared');
+    expect(document.querySelector('[data-over-max]')).toBeNull();
+    expect(screen.queryByRole('switch', { name: /^Prepare / })).toBeNull();
   });
 
-  it('says so, in a warning, when over the maximum, and the sheet still shows it', async () => {
-    render(<FifthEditionCharacterView character={wizard([spell('Shield', 1, { prepared: true }), spell('Sleep', 1, { prepared: true })])} live={live()} />);
-    await spellsTab();
-    expect(screen.getByRole('button', { name: /2 \/ 1 prepared/ })).toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('Over your maximum. Fine if your DM allows it.');
+  it('says so, in a warning, when over the maximum, and the sheet still shows it', () => {
+    render(<WideSheet character={wizard([spell('Shield', 1, { prepared: true }), spell('Sleep', 1, { prepared: true })])} live={live()} />);
+    expect(figure()).toHaveTextContent('2/1Prepared');
+    expect(document.querySelector('[data-over-max]')).toHaveAttribute('role', 'status');
+    expect(document.querySelector('[data-over-max]')).toHaveTextContent('Over your maximum. Fine if your DM allows it.');
   });
 
-  it('leaves out always-prepared spells and cantrips, which show as prepared', async () => {
-    render(<FifthEditionCharacterView character={wizard([spell('Fire Bolt', 0, { prepared: true }), spell('Bless', 1, { alwaysPrepared: true }), spell('Shield', 1, { prepared: true })])} live={live()} />);
-    await spellsTab();
-    expect(screen.getByRole('button', { name: /1 \/ 1 prepared/ })).toBeInTheDocument();
-    expect(screen.getByText(/always prepared/)).toBeInTheDocument();
+  it('leaves out always-prepared spells and cantrips, which show as prepared', () => {
+    render(<WideSheet character={wizard([spell('Fire Bolt', 0, { prepared: true }), spell('Bless', 1, { alwaysPrepared: true }), spell('Shield', 1, { prepared: true })])} live={live()} />);
+    expect(figure()).toHaveTextContent('1/1Prepared');
+    expect(screen.getByText('Always')).toBeInTheDocument();
+    expect(screen.queryByText(/Not prepared/)).toBeNull();
   });
 
-  it('uses the typed maximum in manual mode, and the 2024 edition has only that', async () => {
-    const { unmount } = render(<FifthEditionCharacterView character={wizard([spell('Shield', 1, { prepared: true })], { preparedMaxMode: 'manual', preparedMax: 9 })} live={live()} />);
-    await spellsTab();
-    expect(screen.getByRole('button', { name: /1 \/ 9 prepared/ })).toBeInTheDocument();
+  it('uses the typed maximum in manual mode, and the 2024 edition has only that', () => {
+    const { unmount } = render(<WideSheet character={wizard([spell('Shield', 1, { prepared: true })], { preparedMaxMode: 'manual', preparedMax: 9 })} live={live()} />);
+    expect(figure()).toHaveTextContent('1/9Prepared');
     unmount();
-    render(<FifthEditionCharacterView character={wizard([spell('Shield', 1, { prepared: true })])} live={live()} rollRules={{ edition: '2024' }} />);
-    await spellsTab();
-    expect(screen.getByRole('button', { name: /^1 prepared/ })).toBeInTheDocument();
+    render(<WideSheet character={wizard([spell('Shield', 1, { prepared: true })])} live={live()} rollRules={{ edition: '2024' }} />);
+    expect(figure()).toHaveTextContent(/^1Prepared/);
   });
 
-  it('gives a caster who knows its spells no count, no prepare mode and no "not prepared"', async () => {
-    render(<FifthEditionCharacterView character={wizard([spell('Vicious Mockery', 1)], { class: 'Bard', classes: [{ name: 'Bard', level: 3 }] })} live={live()} />);
-    await spellsTab();
-    expect(screen.queryByRole('button', { name: /prepared/ })).toBeNull();
-    expect(screen.queryByText(/not prepared/)).toBeNull();
+  it('gives a caster who knows its spells no count, no prepare mode and no "not prepared"', () => {
+    render(<WideSheet character={wizard([spell('Vicious Mockery', 1)], { class: 'Bard', classes: [{ name: 'Bard', level: 3 }] })} live={live()} />);
+    expect(figure()).toBeNull();
+    expect(screen.queryByText(/not prepared/i)).toBeNull();
   });
 
-  it('is plain text for a reader, who has no prepare mode', async () => {
-    render(<FifthEditionCharacterView character={wizard([spell('Shield', 1, { prepared: true })])} />);
-    await spellsTab();
-    expect(screen.queryByRole('button', { name: /prepared/ })).toBeNull();
-    expect(document.querySelector('[data-prepared-count]')).toHaveTextContent('1 / 1 prepared');
+  it('is plain text for a reader, who has no prepare mode', () => {
+    render(<WideSheet character={wizard([spell('Shield', 1, { prepared: true })])} />);
+    expect(figure()).toHaveTextContent('1/1Prepared');
+    expect(figure()!.tagName).toBe('DIV');
   });
 });
 
 describe('prepare mode', () => {
-  it('opens from the count, turns each levelled spell\'s cast slot into a pill, and Done closes it', async () => {
-    const l = live();
-    render(<FifthEditionCharacterView character={wizard([spell('Fire Bolt', 0), spell('Shield', 1), spell('Sleep', 1, { prepared: true }), spell('Bless', 1, { alwaysPrepared: true })])} live={l} />);
-    await spellsTab();
-    expect(screen.getByRole('button', { name: 'Cast Shield' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /prepared\. Prepare spells/ }));
-    expect(screen.queryByRole('button', { name: 'Cast Shield' })).toBeNull();
-    // A cantrip keeps its Cast button.
-    expect(screen.getByRole('button', { name: 'Cast Fire Bolt' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Prepare Shield' })).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.getByRole('button', { name: 'Prepare Sleep' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Bless: always prepared' })).toBeDisabled();
-    await userEvent.click(screen.getByRole('button', { name: 'Prepare Shield' }));
-    expect(l.setPrepared).toHaveBeenCalledWith(1, 'Shield', true);
-    await userEvent.click(screen.getByRole('button', { name: 'Prepare Sleep' }));
-    expect(l.setPrepared).toHaveBeenLastCalledWith(2, 'Sleep', false);
-    const bar = document.querySelector('[data-prepare-bar]') as HTMLElement;
-    expect(bar).toHaveTextContent('Maximum 1: Wizard level 1 + Intelligence 0');
-    await userEvent.click(within(bar).getByRole('button', { name: 'Done' }));
-    expect(screen.getByRole('button', { name: 'Cast Shield' })).toBeInTheDocument();
+  it('asks for one spell, not "1 spells"', async () => {
+    render(<WideSheet character={wizard([spell('Shield', 1)])} live={live()} />);
+    await userEvent.click(figure() as HTMLElement);
+    expect(screen.getByText('Choose 1 spell.')).toBeInTheDocument();
   });
 });

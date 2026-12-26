@@ -15,7 +15,8 @@
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import {
   FIFTH_EDITION_SKILLS,
-  abilityModifier,
+  sheetAbilityModifier,
+  sheetAbilityScore,
   fifthEditionCustomSkillBonus,
   fifthEditionSaveBonus,
   fifthEditionSkillBonus,
@@ -32,7 +33,7 @@ import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { collectPrintSpells } from '@/utils/printSpells';
+import { collectPrintSpells, otherCastingSheets } from '@/utils/printSpells';
 import { inspirationCount } from '@/utils/inspiration';
 import { listedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
@@ -202,8 +203,8 @@ export function sheetFormValues(data: FifthEditionCharacterData, derived: readon
   for (const [key, score, mod, save, saveBox] of ABILITIES) {
     const stat = data.stats?.[key];
     if (stat && typeof stat.score === 'number') {
-      put(score, stat.score);
-      put(mod, formatModifier(abilityModifier(stat.score)));
+      put(score, sheetAbilityScore(data, key, stat.score));
+      put(mod, formatModifier(sheetAbilityModifier(data, key)));
     }
     if (data.stats) put(save, formatModifier(fifthEditionSaveBonus(data, key)));
     if (data.savingThrows?.[key]?.proficient) checks.push(saveBox);
@@ -285,6 +286,11 @@ export function sheetFormValues(data: FifthEditionCharacterData, derived: readon
     put('SpellcastingAbility 2', data.spellcasting?.ability);
     put('SpellSaveDC 2', fifthEditionSpellSaveDC(data));
     put('SpellAtkBonus 2', formatModifier(fifthEditionSpellAttackBonus(data)));
+    // One box each on the form: a further class's numbers go to the page added at the end.
+    const others = otherCastingSheets(data);
+    if (others.length > 0) {
+      overflow.push({ title: 'More spellcasting', text: others.map(({ name, ability, sheet }) => `${name}: ${ability}, save DC ${fifthEditionSpellSaveDC(sheet)}, attack ${formatModifier(fifthEditionSpellAttackBonus(sheet))}`).join('\n') });
+    }
     // The common form has no box for pact slots: they are counted in their level's, as a player writes them on paper.
     const pact = data.spellcasting?.pactSlots;
     for (const level of range(1, 9)) {

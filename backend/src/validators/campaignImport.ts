@@ -16,13 +16,14 @@ import { EditionSchema } from './librarySources';
 import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
-import { TokenElevationSchema, TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
-import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS } from './maps';
+import { TokenElevationSchema, TokenHpSchema, TokenObjectSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
+import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS, SceneConditionsSchema } from './maps';
 import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { MAX_MOODS, MoodSchema } from './moods';
+import { TableSchema } from './randomTables';
 import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { GalleryFolderOrderSchema } from './gallery';
@@ -106,7 +107,7 @@ const ImportConditionsSchema = z
 const StatBlockSchema = NpcStatBlockSchema;
 
 /**
- * A game system CozyVTT supports. The importer checks it on its own and
+ * A game system Mistwarden supports. The importer checks it on its own and
  * imports the campaign or creature with none when it is not one, so an
  * unknown name costs nothing else.
  */
@@ -182,6 +183,8 @@ export const CampaignSettingsSchema = z.object({
   contentPolicy: ContentPolicySchema.optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
+  // Absent before the event prompts, or no list: none. Each entry is read by itself (services/eventPrompts.ts importedEventPrompts).
+  eventPrompts: z.array(z.unknown()).max(100).optional().catch(undefined),
   // Absent before the gallery's folder order (Mistwarden, 2026-12-14), or not a list of folder names: none.
   galleryFolderOrder: GalleryFolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.
@@ -203,6 +206,9 @@ export const CampaignSettingsSchema = z.object({
 
 /** One mood of an archive; playlistId names a playlist of the same archive. */
 export const ImportMoodSchema = MoodSchema.extend({ playlistId: z.string().max(100).nullable().optional().catch(undefined) });
+
+/** One random table of tables/tables.json; its id is what other tables' rows name it by. */
+export const ImportTableSchema = TableSchema.extend({ id: z.string().max(100).optional().catch(undefined) });
 
 // ── Token (within a map) ────────────────────────────────────────────────────
 
@@ -258,6 +264,8 @@ export const ImportTokenSchema = z.object({
   truesightRadius: TokenSightRadiusSchema.nullable().optional().catch(undefined),
   seesInvisible: z.boolean().optional().catch(undefined),
   ignoresMagicalDarkness: z.boolean().optional().catch(undefined),
+  // Mistwarden, 2026-12-25. What an object is made of; one that is not well formed is left off.
+  object: TokenObjectSchema.nullable().optional().catch(undefined),
 }).strip();
 
 // ── Fog ─────────────────────────────────────────────────────────────────────
@@ -343,6 +351,8 @@ export const ImportMapSchema = z.object({
   explorationEnabled: z.boolean().optional().catch(undefined),
   // Absent before difficult terrain, or unusable: none.
   difficultCells: DifficultCellsSchema.optional().catch(undefined),
+  // Absent before scene conditions, or unusable: none.
+  sceneConditions: SceneConditionsSchema.optional().catch(undefined),
   lights: z.unknown().optional(),
 }).strip();
 

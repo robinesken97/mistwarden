@@ -7,12 +7,14 @@
 //   /dev/library?tab=items    one tab alone, as tall as the window (spells, items, creatures, options, templates)
 //   /dev/library?few          five books instead of seventeen: the Source menu has no search field
 //   /dev/library?untitled     the books' titles and editions not loaded
+//   /dev/library?sketch       the items of the approved sketch (nacht/skizzen/bibliothek), weights on, for vergleich
+//   /dev/library?open=<name>  the row of that name opened and scrolled to
 //   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look), and a menu of
 //                             actions with values and an action row, as the dice panel's saved rolls (&rolls=3: too few for the search field)
 // Book names are invented, every other name is SRD 5.1's or invented.
 // ============================================
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dices, Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '@/services/api';
@@ -26,9 +28,10 @@ import ItemLibrary from '@/components/campaign/ItemLibrary';
 import CreatureLibrary from '@/components/campaign/CreatureLibrary';
 import OptionsLibrary from '@/components/campaign/OptionsLibrary';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
+import { RULE_TEXTS } from './ruleTextSamples';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { creatureKind } from '@/utils/libraryRowContent';
-import { TokenDisposition, TokenType, type CreatureTemplate, type TokenTemplate } from '@/types';
+import { CampaignRole, TokenDisposition, TokenType, type Campaign, type CreatureTemplate, type TokenTemplate } from '@/types';
 import type { ItemSummary, ItemTemplate } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -76,7 +79,19 @@ const item = (id: string, name: string, over: Partial<ItemSummary>): ItemSummary
   attunementNote: null, costCp: null, weightLb: null, damage: null, properties: [], armorClass: null, strengthReq: null, bonus: null,
   stealthDisadvantage: false, hidden: false, baseItemId: null, updatedAt: AT, ...over,
 });
-const ITEMS: ItemSummary[] = [
+// ?sketch: the rows of the approved sketch (lib.js IT).
+const SKETCH_ITEMS: ItemSummary[] = [
+  item('adamant', 'Adamantine Armor', { kind: 'armor', subtype: 'Medium armor', armorClass: '14', costCp: 55000, weightLb: 45 }),
+  item('arrows', 'Arrows (20)', { costCp: 100, weightLb: 1 }),
+  item('bag', 'Bag of Holding', { kind: 'wondrous', rarity: 'uncommon', costCp: 400_000, weightLb: 15 }),
+  item('flame', 'Flame Tongue', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'rare', requiresAttunement: true, damage: '1d8 slashing; 2d6 fire', properties: ['Versatile (1d10)'], costCp: 500_000, weightLb: 3 }),
+  item('torch', 'Harbour Lantern', { costCp: 500, weightLb: 2, hidden: true, source: 'custom', campaignId: CAMPAIGN }),
+  item('plus2', 'Longsword +2', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'rare', damage: '1d8 slashing', properties: ['Versatile (1d10)'], costCp: 800_000, weightLb: 3 }),
+  item('potion', 'Potion of Healing', { kind: 'potion', rarity: 'common', costCp: 5000, weightLb: 0.5, campaignId: CAMPAIGN, baseItemId: 'potion-base' }),
+  item('shield', 'Shield +1', { kind: 'shield', armorClass: '+3', costCp: 150_000, weightLb: 6 }),
+  item('wand', 'Wand of Magic Missiles', { kind: 'wand', rarity: 'uncommon', requiresAttunement: true, costCp: 800_000, weightLb: 1 }),
+];
+const SAMPLE_ITEMS: ItemSummary[] = [
   item('chain', 'Chain Mail', { kind: 'armor', subtype: 'Heavy armor', armorClass: '16', strengthReq: 13, stealthDisadvantage: true, costCp: 7500 }),
   item('long', 'Longsword', { kind: 'weapon', subtype: 'Martial melee weapons', damage: '1d8 slashing', properties: ['Versatile (1d10)'], costCp: 1500 }),
   item('holy', 'Holy Avenger', { kind: 'weapon', subtype: 'Martial melee weapons', rarity: 'legendary', damage: '1d8 slashing', costCp: 2_500_000 }),
@@ -91,6 +106,7 @@ const ITEMS: ItemSummary[] = [
   item('bell', 'Table Bell', { costCp: 100, source: 'custom' }),
   ...SOURCES.map((s, i) => item(`book-${i}`, `Sample Trinket ${i + 1}`, { kind: i % 2 ? 'wondrous' : 'gear', rarity: i % 2 ? 'very rare' : null, costCp: 100 * (i + 1), source: s.tag })),
 ];
+const ITEMS = STATE.has('sketch') ? SKETCH_ITEMS : SAMPLE_ITEMS;
 
 // ── Creatures ──
 
@@ -98,12 +114,24 @@ const creature = (id: string, name: string, challengeRating: string, creatureTyp
   id, name, source, campaignId, challengeRating, creatureType, gameSystem: 'FIFTH_EDITION', alignment: 'unaligned', imageUrl: null, statBlock: { creatureType, ac: 13, hpMax: 11, speed: '30 ft.', abilities: { str: 10, dex: 12, con: 11, int: 8, wis: 10, cha: 8 } },
   size: { width: 1, height: 1 }, disposition: TokenDisposition.HOSTILE, displayMode: 'pog', createdById: null, createdAt: AT, updatedAt: AT,
 } as unknown as CreatureTemplate);
-const CREATURES: CreatureTemplate[] = [
+const SAMPLE_CREATURES: CreatureTemplate[] = [
   creature('goblin', 'Goblin', '1/4', 'Small humanoid (goblinoid)'), creature('wolf', 'Wolf', '1/4', 'Medium beast'), creature('owlbear', 'Owlbear', '3', 'Large monstrosity'),
   creature('bats', 'Swarm of Bats', '1/4', 'Medium swarm of Tiny beasts'), creature('zombie', 'Zombie', '1/4', 'Medium undead'), creature('dragon', 'Adult Red Dragon', '17', 'Huge dragon'),
   creature('own', 'Marsh Warden', '5', 'Medium fey', 'custom', CAMPAIGN), creature('server', 'Bell Golem', '10', 'Large construct', 'custom'),
   ...SOURCES.map((s, i) => creature(`book-${i}`, `Sample Lurker ${i + 1}`, String(1 + (i % 8)), 'Medium aberration', s.tag)),
 ];
+// The sketch's list (nacht/skizzen/bibliothek, 2-creatures), its two favourites and its count.
+const bandit = { ac: 12, hpMax: 11, speed: '30 ft.', abilities: { str: 11, dex: 12, con: 12, int: 10, wis: 10, cha: 10 }, senses: 'passive Perception 10', languages: 'Common',
+  actions: [{ name: 'Scimitar', description: 'Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 4 (1d6 + 1) slashing damage.' }, { name: 'Light Crossbow', description: 'Ranged Weapon Attack: +3 to hit, range 80/320 ft., one target. Hit: 5 (1d8 + 1) piercing damage.' }] };
+const sketched = (id: string, name: string, rating: string, type: string, disposition = TokenDisposition.HOSTILE, own = false): CreatureTemplate => ({
+  ...creature(id, name, rating, type, own ? 'custom' : 'srd', own ? CAMPAIGN : null), disposition, statBlock: { ...bandit, creatureType: type },
+});
+const SKETCH_CREATURES: CreatureTemplate[] = [
+  sketched('dragon', 'Adult Black Dragon', '14', 'Huge dragon'), sketched('bandit', 'Bandit', '1/8', 'Medium humanoid'), sketched('captain', 'Captain of the Drowned Watch', '6', 'Medium undead', TokenDisposition.HOSTILE, true),
+  sketched('goblin', 'Goblin', '1/4', 'Small humanoid'), sketched('knight', 'Knight', '3', 'Medium humanoid', TokenDisposition.FRIENDLY), sketched('mage', 'Mage', '6', 'Medium humanoid', TokenDisposition.NEUTRAL),
+  sketched('ogre', 'Ogre', '2', 'Large giant'), sketched('owlbear', 'Owlbear', '3', 'Large monstrosity'), sketched('skeleton', 'Skeleton', '1/4', 'Medium undead'), sketched('wolf', 'Wolf', '1/4', 'Medium beast'),
+];
+const CREATURES = STATE.has('sketch') ? SKETCH_CREATURES : SAMPLE_CREATURES;
 const inSource = (c: { source: string; campaignId: string | null }, s: string) =>
   (s === 'campaign' ? c.campaignId !== null : s === 'instance' ? c.campaignId === null && c.source === 'custom' : s === 'imported' ? c.campaignId === null && c.source.startsWith('custom:') : c.source === s);
 
@@ -130,28 +158,39 @@ const OPTIONS = {
 
 // ── Token templates ──
 
-const template = (id: string, name: string, type: TokenType): TokenTemplate => ({
+const template = (id: string, name: string, type: TokenType, extra: Partial<TokenTemplate> = {}): TokenTemplate => ({
   id, name, type, imageUrl: null, disposition: type === TokenType.NPC ? TokenDisposition.HOSTILE : null, displayMode: 'pog', size: { width: 1, height: 1 }, notes: null, hp: null,
-  showHpBar: false, statBlock: null, sightRadius: null, campaignId: CAMPAIGN, createdById: null, createdAt: AT, updatedAt: AT,
+  showHpBar: false, statBlock: null, sightRadius: null, campaignId: CAMPAIGN, createdById: null, createdAt: AT, updatedAt: AT, ...extra,
 });
-const TEMPLATES = [template('chest', 'Locked Chest', TokenType.OBJECT), template('guard', 'Gate Guard', TokenType.NPC), template('cart', 'Trade Cart', TokenType.OBJECT)];
+const TEMPLATES = [
+  template('chest', 'Locked Chest', TokenType.OBJECT, { notes: 'DC 15 to open' }),
+  template('guard', 'Gate Guard', TokenType.NPC, { hp: { current: 22, max: 22, temp: 0 }, statBlock: { ac: 16, speed: '30 ft.' } as TokenTemplate['statBlock'] }),
+  template('cart', 'Trade Cart', TokenType.OBJECT, { size: { width: 2, height: 2 } }),
+];
 
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
   getCampaignSources: async () => ({ edition: '2014', sources: STATE.has('untitled') ? [] : SOURCES }),
   listCampaignSpells: async () => SPELLS,
-  getCampaignSpell: async (_c: string | null, id: string) => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A mote of light hangs where you point: bright light in a 20-foot radius.' }),
+  getCampaignSpell: async (_c: string | null, id: string) => {
+    const found = SPELLS.find((s) => s.id === id)!;
+    return { ...found, description: RULE_TEXTS[found.name] ?? 'A mote of light hangs where you point: bright light in a 20-foot radius.' };
+  },
   getSpellSeedStatus: async () => ({ canSeed: false }),
   getClassSeedStatus: async () => ({ canSeed: false }),
   listCampaignItems: async () => ITEMS,
   getCampaignItem: async (_c: string | null, id: string) => ({ ...ITEMS.find((i) => i.id === id)!, description: 'A sample description of one line.' } as ItemTemplate),
-  listCreatures: async (_c: string, p: { search?: string; source?: string; cr?: string; type?: string } = {}) => {
+  listCreatures: async (_c: string, p: { search?: string; source?: string; cr?: string; type?: string; sort?: string } = {}) => {
     const wanted = p.source?.split(',');
     const creatures = CREATURES.filter((c) => (!p.search || c.name.toLowerCase().includes(p.search.toLowerCase())) && (!p.cr || c.challengeRating === p.cr)
       && (!p.type || creatureKind(c) === p.type) && (!wanted || wanted.some((s) => inSource(c, s)))).sort((a, b) => a.name.localeCompare(b.name));
-    return { creatures, total: creatures.length, limit: 30, offset: 0, importedSources: SOURCES.map((s) => s.tag), creatureKinds: [...new Set(CREATURES.map(creatureKind))].sort() };
+    // "1/8" reads as the fraction it is.
+    const rating = (c: CreatureTemplate) => String(c.challengeRating).split('/').reduce((n, part, i) => (i ? n / Number(part) : Number(part)), 0);
+    if (p.sort) creatures.sort((a, b) => (p.sort === 'cr' ? 1 : -1) * (rating(a) - rating(b)));
+    return { creatures, total: STATE.has('sketch') && creatures.length === CREATURES.length ? 317 : creatures.length, limit: 30, offset: 0, importedSources: SOURCES.map((s) => s.tag), creatureKinds: [...new Set(CREATURES.map(creatureKind))].sort() };
   },
-  listCreatureFavorites: async () => ({ favoriteIds: [], creatures: [] }),
+  listCampaigns: async () => ({ campaigns: ['The Drowned Coast', 'Practice table'].map((name) => ({ id: name, name, userRole: CampaignRole.GM }) as Campaign) }),
+  listCreatureFavorites: async () => (STATE.has('sketch') ? { favoriteIds: ['goblin', 'owlbear'], creatures: CREATURES.filter((c) => c.id === 'goblin' || c.id === 'owlbear') } : { favoriteIds: [], creatures: [] }),
   getSeedStatus: async () => ({ srdCount: 6, customCount: 1, seedInProgress: false, canSeed: false }),
   listCampaignCharacterOptions: async () => OPTIONS,
   listCampaignClasses: async () => ({ classes: [{ id: 'fighter', name: 'Fighter', source: 'srd', gameSystem: null, campaignId: null, updatedAt: AT, progression: { hitDie: 10, savingThrows: ['strength', 'constitution'], casterKind: 'none', subclassLevel: 3, levels: [] } }], subclasses: [] }),
@@ -161,7 +200,7 @@ Object.assign(api, {
 
 const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
-  viewedMap: null, trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
+  viewedMap: null, trackEncumbrance: STATE.has('sketch'), userRole: 'GM', refreshCampaign: async () => {},
 } as never;
 
 const noop = () => {};
@@ -193,6 +232,18 @@ export default function LibraryDev() {
   const client = useQueryClient();
   // Answered as /api/config would be, before a tab reads it.
   useState(() => client.setQueryData(['server-config'], {}));
+  useEffect(() => {
+    const name = STATE.get('open');
+    if (!name) return;
+    const timer = setInterval(() => {
+      const button = [...document.querySelectorAll<HTMLButtonElement>('[data-row-item] button[aria-expanded="false"]')].find((b) => b.textContent === name);
+      if (!button) return;
+      clearInterval(timer);
+      button.click();
+      button.closest('[data-row-item]')?.scrollIntoView({ block: 'start' });
+    }, 100);
+    return () => clearInterval(timer);
+  }, []);
   if (STATE.has('menus')) {
     return (
       <main className="min-h-page bg-canvas p-6 text-ink">

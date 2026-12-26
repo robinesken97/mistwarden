@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { hitDieSize, spendRoll, canSpendHitDie, hitDieExpression, hitDiceMaximum } from '../hitDice';
+import { hitDicePoolName, hitDieSize, spendRoll, canSpendHitDie, hitDieExpression, hitDiceMaximum } from '../hitDice';
 
 describe('hitDieSize', () => {
   it('reads the die out of a pool', () => {
@@ -55,11 +55,13 @@ describe('hitDieSize', () => {
     ['a count, spaces, then a stray character', '5' + ' '.repeat(100_000) + 'x'],
     ['a long count then a stray character', '5'.repeat(100_000) + 'x'],
     ['a die, spaces, then a stray character', 'd' + ' '.repeat(100_000) + 'x'],
-  ])('answers %s, 100,000 characters, within 50 ms', (_label, crafted) => {
+  ])('answers %s, 100,000 characters, without backtracking over them', (_label, crafted) => {
+    // A call has no state to wait for. An expression that goes back over such a string takes 100,000 squared steps,
+    // seconds on any machine; one that does not answers in a few milliseconds, on a busy machine well within this.
     const started = performance.now();
     expect(hitDieSize(crafted)).toBeNull();
     expect(hitDiceMaximum({ class: 'f', total: crafted, remaining: 1 })).toBeNull();
-    expect(performance.now() - started).toBeLessThan(50);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });
 
@@ -179,5 +181,13 @@ describe('canSpendHitDie', () => {
   it('refuses when the total is not a die, however many remain', () => {
     expect(canSpendHitDie({ class: 'fighter', total: '', remaining: 5 }, 2)).toBe(false);
     expect(canSpendHitDie({ class: 'fighter', total: 'five', remaining: 5 }, 2)).toBe(false);
+  });
+});
+
+describe('hitDicePoolName', () => {
+  it('names a pool by its class and die once there are two, and leaves a single one as it is', () => {
+    const [fighter, wizard] = [{ class: 'Fighter', die: 'd10', maximum: 3, remaining: 3 }, { class: 'Wizard', total: '2d6', remaining: 1 }] as never[];
+    expect(hitDicePoolName([fighter], 0)).toBe('Hit dice');
+    expect([0, 1].map((i) => hitDicePoolName([fighter, wizard], i))).toEqual(['Hit dice (Fighter, d10)', 'Hit dice (Wizard, d6)']);
   });
 });

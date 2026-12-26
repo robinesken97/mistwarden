@@ -82,7 +82,7 @@ describe('MFASetupPage', () => {
 
     await waitFor(() => expect(screen.getByAltText('MFA QR Code')).toBeInTheDocument());
     expect(setupMFA).toHaveBeenCalledWith('MyPassword123!');
-    expect(screen.getByText('SECRETKEY')).toBeInTheDocument();
+    expect(screen.getByText('SECR').closest('code')?.textContent).toBe('SECRETKEY');
   });
 
   // The server sends each backup code already split, as ABCD-EFGH. The page
@@ -97,7 +97,7 @@ describe('MFASetupPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /continue/i }));
     await waitFor(() => expect(screen.getByAltText('MFA QR Code')).toBeInTheDocument());
     fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: /verify & enable/i }));
+    fireEvent.click(screen.getByRole('button', { name: /verify and enable/i }));
 
     expect(await screen.findByText('ABCD-EFGH')).toBeInTheDocument();
     expect(screen.getByText('JKLM-NPQR')).toBeInTheDocument();

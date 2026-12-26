@@ -88,6 +88,16 @@ describe('the table rules of a campaign', () => {
     expect(tableRulesOf(stored)).toEqual(TABLE_RULE_DEFAULTS);
   });
 
+  it('start inspiration as the edition has it: advantage in 2014, the default edition, a reroll in 2024', async () => {
+    for (const [edition, effect] of [[undefined, 'advantage'], ['2014', 'advantage'], ['2024', 'reroll']] as const) {
+      const made = await gmAgent.post('/api/campaigns').send({ name: `Inspired ${edition}`, gameSystem: 'FIFTH_EDITION', ...(edition && { edition }) });
+      expect(made.status).toBe(201);
+      const { id } = made.body.campaign as { id: string };
+      campaigns.push(id);
+      expect((await prisma.campaign.findUniqueOrThrow({ where: { id } })).inspirationEffect).toBe(effect);
+    }
+  });
+
   it('are merged into the stored rules one at a time, and the sheet reads them with the character\'s campaign', async () => {
     expect((await setRules({ equipCostShield: 'bonus' })).status).toBe(200);
     expect((await setRules({ restVariant: 'gritty' })).status).toBe(200);
@@ -168,10 +178,61 @@ describe('the table rules of a campaign', () => {
       expect(res.body.code).toBe('MULTICLASS_MINIMUMS');
     });
 
+    it('come from the class row where it states them, and the sheet keeps how that class casts', async () => {
+      const progression = {
+        hitDie: 8, savingThrows: [], casterKind: 'half-up', spellcastingAbility: 'intelligence', preparedSpells: { level: 'half' }, subclassLevel: 3,
+        multiclass: { minimums: { all: ['intelligence'] } }, levels: Array.from({ length: 20 }, () => ({ features: [] })),
+      };
+      await prisma.classTemplate.create({ data: { name: 'Test Tinker', source: 'custom', campaignId, progression } });
+      const casting = { casterKind: 'half-up', spellcastingAbility: 'intelligence', preparedSpells: { ability: 'intelligence', level: 'half' } };
+      const into = (name: string) => save((d) => ({ ...levelUp(d, entry(name, 'average')), classes: [{ name: 'Fighter', level: 3 }, { name, level: 1, casting }] }));
+      const before = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
+      // Intelligence 12: under the row's 13.
+      const refused = await into('Test Tinker');
+      expect(refused.status).toBe(403);
+      expect(refused.body.code).toBe('MULTICLASS_MINIMUMS');
+      expect((await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data).toEqual(before.data);
+      const smart = { ...(before.data as Record<string, unknown>), stats: { ...((before.data as { stats: object }).stats), intelligence: stat(13) } };
+      await prisma.character.update({ where: { id: characterId }, data: { data: smart as never } });
+      expect((await into('Test Tinker')).status).toBe(200);
+      expect((await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data).toMatchObject({ classes: [{ name: 'Fighter' }, { name: 'Test Tinker', level: 1, casting }] });
+      await prisma.character.update({ where: { id: characterId }, data: { data: before.data as never } });
+    });
+
     it('let it through once the table ignores the minimums', async () => {
       await setRules({ multiclassMinimums: false });
       const res = await save((d) => ({ ...levelUp(d, entry('Wizard', 'average')), classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 1 }] }));
       expect(res.status).toBe(200);
+    });
+  });
+
+  describe('the optional features of a class, judged on the server', () => {
+    const tools = { name: 'Test Tools', description: '', replaces: 'Test Trick', origin: { kind: 'class', owner: 'Fighter', level: 4 } };
+    const trick = { name: 'Test Trick', description: 'My words.', origin: { kind: 'class', owner: 'Fighter', level: 1 } };
+    const taken = { ...entry('Fighter', 'average'), choices: { hp: 'average', optionalFeatures: ['Test Tools'] }, changes: [{ path: 'featuresAndTraits', removed: [{ index: 0, item: trick }] }, { path: 'featuresAndTraits', added: [tools] }] };
+    const take = () => save((d) => ({ ...levelUp(d, taken as never), featuresAndTraits: [tools] }));
+
+    beforeAll(async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {}, optionalRules: {} } });
+      await prisma.character.update({ where: { id: characterId }, data: { data: sheet({ featuresAndTraits: [trick] }) as never } });
+    });
+
+    it('are refused to a player while the rule is off, as it is by default', async () => {
+      const res = await take();
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('OPTIONAL_FEATURES_OFF');
+    });
+
+    it('are taken once it is on, and switching it off removes nothing', async () => {
+      expect((await gmAgent.put(`/api/campaigns/${campaignId}`).send({ optionalRules: { optionalFeatures: true } })).status).toBe(200);
+      expect((await take()).status).toBe(200);
+      expect((await gmAgent.put(`/api/campaigns/${campaignId}`).send({ optionalRules: { optionalFeatures: false } })).status).toBe(200);
+      const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as { featuresAndTraits: unknown[]; levelUps: Array<{ changes: unknown[] }> };
+      expect((await stored()).featuresAndTraits).toEqual([tools]);
+      // The removed feature is in the record, whole; an ordinary save goes through.
+      expect((await stored()).levelUps[0].changes[0]).toEqual({ path: 'featuresAndTraits', removed: [{ index: 0, item: trick }] });
+      expect((await save((d) => ({ ...d, inspiration: true }))).status).toBe(200);
+      expect((await stored()).featuresAndTraits).toEqual([tools]);
     });
   });
 
@@ -189,6 +250,15 @@ describe('the table rules of a campaign', () => {
       expect(await walkSpeed()).toBe(20);
       await prisma.character.update({ where: { id: characterId }, data: { data: sheet({ inventory: [{ name: 'Anvil', weight: 170, quantity: 1 }] }) } });
       expect(await walkSpeed()).toBe(10);
+    });
+
+    it('counts the coins where the table does: 500 weigh 10 pounds', async () => {
+      await prisma.character.update({ where: { id: characterId }, data: { data: sheet({ inventory: [{ name: 'Crate', weight: 75, quantity: 1 }], currency: { cp: 0, sp: 0, ep: 0, gp: 500, pp: 0 } }) } });
+      expect(await walkSpeed()).toBe(30);
+      expect((await setRules({ coinWeight: true })).status).toBe(200);
+      expect(await walkSpeed()).toBe(20);
+      expect((await playerAgent.put(`/api/campaigns/${campaignId}`).send({ rules: { coinWeight: false, instantDeath: true, materialComponents: 'all' } })).status).toBe(403);
+      expect(tableRulesOf((await gmAgent.get(`/api/campaigns/${campaignId}`)).body.campaign.rules)).toMatchObject({ coinWeight: true, instantDeath: false, materialComponents: 'off' });
     });
 
     it('is the SRD speed again where the campaign tracks no weight', async () => {

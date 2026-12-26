@@ -9,19 +9,19 @@
  * cache keys), so a book the GM imported shows here as it does there; an
  * imported row's text reaches a player only where the GM lets players read
  * imported texts, as for spells. A class's text is read when its row opens.
- * The conditions are the rules' own (constants/conditionTexts.ts).
+ * The conditions are the rules' own (constants/conditionTexts.ts). The DM alone has a last category, Tables: the random tables,
+ * which are rolled here (RollTables.tsx).
  *
- * Under the shared search row, the scrolling list starts with the segment
- * switch (LibrarySegments), then the filters (Source; Type on Feats), then
- * the rows, drawn as every Library row is (LibraryRow). A row's text is
- * mounted only while it is open.
+ * Under the shared search row the filter track holds the category, then Type
+ * (Feats) and Source; the rows are the sheet's (SheetRow) in one group. A
+ * row's text is mounted only while it is open.
  */
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { createElement, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, ScrollText } from 'lucide-react';
+import { Dices, ScrollText } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { preferNonSrd } from '@/utils/preferNonSrd';
@@ -34,18 +34,27 @@ import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { FILTER_SCOPES, spellScope } from '@/utils/spells';
 import {
-  classPicture, fromSources, optionSource,
-  type OptionKind, type RowLine, type RowSource,
+  classPicture, fromSources, itemSourceTitle, optionSource,
+  type OptionKind, type RowLine,
 } from '@/utils/libraryRowContent';
 import { CASTER_WORDS, classPrimary, featMeta, speciesSize, speciesSpecial } from '@/utils/libraryRowMeta';
 import type { CharacterOptions, FeatRow, SpeciesRow } from '@/types/characterOptions';
 import { groupSpecies, subraceAbilities, subraceKeyTrait, subraceTotals, type Subrace } from '@/utils/speciesGroups';
 import { traitUnder } from '@/utils/characterBuilder';
 import type { ClassListRow } from '@/types/classes';
-import LibraryRow, { FilterSelect, SourceFilter, SourceHint, useLibraryColumns } from './LibraryRow';
-import OptionIcon from './OptionIcon';
+import { FilterSelect, SourceFilter, useLibrarySources } from './LibraryRow';
+import { optionIcon, SymbolGlyph } from './OptionIcon';
+import { originSymbol } from '@/utils/optionIcons';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow, LibrarySegments, libraryPanelId } from './LibraryControls';
+import { useRollTables } from './RollTables';
+import { LibraryFilterRow, LibrarySearch } from './LibraryControls';
+import { LIST_SCROLL, NONE } from './panelList';
+import { RowGroup } from '@/components/ui/Row';
+import SheetRow from '@/components/sheet/SheetRow';
+import { PartsLine } from '@/components/ui/TermParts';
+import StateIcon from '@/components/ui/StateIcon';
+import { conditionState } from '@/utils/tokenStates';
+import { cn } from '@/utils/cn';
 
 // shortcut: the first 200 matches are drawn, as in the other tabs, so a book of thousands stays light on an old iPad; a virtual list if that is ever too few.
 const SHOWN_MAX = 200;
@@ -55,12 +64,12 @@ export const OPTION_SEGMENTS = [
 ] as const;
 export type OptionSegment = (typeof OPTION_SEGMENTS)[number][0];
 
-const NOUNS: Record<OptionSegment, { noun: string; singular: string; kind: OptionKind }> = {
-  species: { noun: 'species', singular: 'species', kind: 'species' },
-  classes: { noun: 'classes', singular: 'class', kind: 'class' },
-  backgrounds: { noun: 'backgrounds', singular: 'background', kind: 'background' },
-  feats: { noun: 'feats', singular: 'feat', kind: 'feat' },
-  conditions: { noun: 'conditions', singular: 'condition', kind: 'condition' },
+const NOUNS: Record<OptionSegment, { noun: string; kind: OptionKind }> = {
+  species: { noun: 'species', kind: 'species' },
+  classes: { noun: 'classes', kind: 'class' },
+  backgrounds: { noun: 'backgrounds', kind: 'background' },
+  feats: { noun: 'feats', kind: 'feat' },
+  conditions: { noun: 'conditions', kind: 'condition' },
 };
 
 const FEAT_TYPES = [['feat', 'Feat'], ['half', 'Half-feat']] as const;
@@ -72,7 +81,7 @@ export interface OptionEntry {
   /** Where it comes from; none (the SRD's own conditions) is drawn as the SRD. */
   from: { source: string; campaignId: string | null };
   line: RowLine;
-  /** A picture that replaces the line icon (an administrator's pick for a class). */
+  /** The row's drawing in place of the line icon: a species', a feat's, or a class's. */
   picture?: string;
   /** A condition: a core rule, shown with no source. */
   kind?: 'condition';
@@ -88,7 +97,6 @@ export interface OptionEntry {
   text: () => ReactNode;
 }
 
-const list = (items: string[] | undefined) => (items ?? []).join(', ');
 const isHalfFeat = (f: FeatRow) => !!f.data.abilityBonus;
 
 /** Rows for a segment from what the routes sent. */
@@ -101,7 +109,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       return (options?.species ?? []).map((r) => {
         const speed = r.data.speed || speedByName.get(r.name.trim().toLowerCase());
         return {
-        id: r.id, name: r.name, from: r, species: r, readable: r.description !== null,
+        id: r.id, name: r.name, from: r, species: r, picture: originSymbol('species', r).src, readable: r.description !== null,
         // Size | speed | special; an empty speed or special leaves its column empty.
         line: { value: speciesSize(r.data.size), facts: [speed ? `${speed} ft` : '', speciesSpecial(r.data, r.featureTexts)] },
         text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
@@ -111,9 +119,9 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
     case 'backgrounds':
       return (options?.backgrounds ?? []).map((r) => {
         const choices = r.data.skillChoices;
-        const skills = list(r.data.skills) || (choices ? `${choices.count} ${choices.count === 1 ? 'skill' : 'skills'}` : '');
+        const [first = '', ...more] = r.data.skills?.length ? r.data.skills : choices ? [`${choices.count} ${choices.count === 1 ? 'skill' : 'skills'}`] : [];
         return {
-          id: r.id, name: r.name, from: r, readable: r.description !== null, line: { value: skills, facts: [] },
+          id: r.id, name: r.name, from: r, readable: r.description !== null, line: { value: first, facts: more },
           text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
         };
       });
@@ -121,7 +129,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       return (options?.feats ?? []).map((r) => {
         const half = isHalfFeat(r);
         return {
-          id: r.id, name: r.name, from: r, halfFeat: half, readable: r.description !== null, line: { value: featMeta(r.data), facts: [] },
+          id: r.id, name: r.name, from: r, picture: originSymbol('feat', r).src, halfFeat: half, readable: r.description !== null, line: { value: featMeta(r.data), facts: [] },
           text: () => <OptionText description={r.description} featureTexts={r.featureTexts} />,
         };
       });
@@ -136,7 +144,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       return FIFTH_EDITION_CONDITIONS.map((name) => ({
         id: name, name, from: { source: 'srd', campaignId: null }, readable: true, kind: 'condition' as const,
         line: { value: CONDITION_TEXTS[name]?.summary ?? '', facts: [] },
-        text: () => <Markdown>{CONDITION_TEXTS[name]?.text ?? ''}</Markdown>,
+        text: () => <Markdown terms>{CONDITION_TEXTS[name]?.text ?? ''}</Markdown>,
       }));
   }
 }
@@ -150,9 +158,9 @@ export function speciesEntries(options: CharacterOptions | undefined, sources: r
   return groupSpecies(all, all.filter((r) => fromSources(r, sources))).map((g) => {
     const { main, subraces } = g;
     return {
-      id: main.id, name: main.name.trim(), from: main, species: main, readable: main.description !== null,
+      id: main.id, name: main.name.trim(), from: main, species: main, picture: originSymbol('species', main).src, readable: main.description !== null,
       speciesBase: [main, ...all.filter((r) => r.name.trim().toLowerCase() === main.name.trim().toLowerCase())].find((r) => r.data.abilityBonuses?.length),
-      line: { value: g.size, facts: [g.speed ? `${g.speed} ft` : '', subraces.length ? `${subraces.length} ${subraces.length === 1 ? 'subrace' : 'subraces'}` : speciesSpecial(main.data, main.featureTexts)] },
+      line: { value: g.size, facts: [g.speed ? `${g.speed} ft` : '', subraces.length ? `${subraces.length} subspecies` : speciesSpecial(main.data, main.featureTexts)] },
       text: () => <OptionText description={main.description} featureTexts={main.featureTexts} omit={subraceKeys(main)} />,
       subraces,
     };
@@ -178,10 +186,13 @@ function OptionsLibraryContent() {
   const { campaign, userRole } = useCampaign();
   const { user } = useAuth();
   const campaignId = campaign?.id ?? null;
+  const isGM = userRole === 'GM';
   // As the server decides it: the GM, an administrator, or anyone where the GM lets players read imported texts.
-  const readsImported = userRole === 'GM' || user?.platformRole === 'ADMIN' || !!campaign?.playersReadImportedTexts;
-  const id = useId();
-  const [segment, setSegment] = useState<OptionSegment>('species');
+  const readsImported = isGM || user?.platformRole === 'ADMIN' || !!campaign?.playersReadImportedTexts;
+  const { titles } = useLibrarySources(campaignId);
+  const [picked, setSegment] = useState<OptionSegment | 'tables'>('species');
+  const onTables = picked === 'tables' && isGM;
+  const segment: OptionSegment = picked === 'tables' ? 'species' : picked;
   const [search, setSearch] = useState('');
   const [picks, setPicks] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState('');
@@ -191,7 +202,7 @@ function OptionsLibraryContent() {
   const optionsQuery = useQuery({
     queryKey: ['character-options', campaignId, 'all'],
     queryFn: () => api.listCampaignCharacterOptions(campaignId!, true),
-    enabled: !!campaignId && segment !== 'classes' && segment !== 'conditions',
+    enabled: !!campaignId && !onTables && segment !== 'classes' && segment !== 'conditions',
   });
   const classesQuery = useQuery({
     queryKey: ['campaign-classes', campaignId, 'all'],
@@ -201,7 +212,7 @@ function OptionsLibraryContent() {
   const query = segment === 'classes' ? classesQuery : segment === 'conditions' ? null : optionsQuery;
 
   // The filters and the open row belong to the segment they were set on.
-  useEffect(() => { setPicks([]); setTypeFilter(''); setOpenId(null); }, [segment]);
+  useEffect(() => { setPicks([]); setTypeFilter(''); setOpenId(null); }, [picked]);
 
   // Every row, for the Source filter's choices; the list itself is one species per name from the rows the filter lets through.
   const rows = useMemo(
@@ -219,98 +230,110 @@ function OptionsLibraryContent() {
       && (typeFilter === '' || (typeFilter === 'half') === !!e.halfFeat));
   }, [entries, search, picks, typeFilter]);
 
-  const scopes = FILTER_SCOPES.filter((k) => rows.some((e) => spellScope(e.from) === k));
-  const sources = [...entries.map(optionSourceOf), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => optionSource(r.row)))];
-  const feats = segment === 'feats';
-  // Every value the columns may show, so a search leaves them where they are; the last column takes the rest of the line.
-  const fixed = Math.max(0, ...entries.map((e) => e.line.facts.length));
-  const rowsRef = useLibraryColumns<HTMLDivElement>({
-    line2: Array.from({ length: fixed }, (_, i) => [...new Set(entries.map((e) => (i === 0 ? e.line.value : e.line.facts[i - 1] ?? '')))]),
-  });
-  const { noun, singular, kind } = NOUNS[segment];
+  const srd = segment === 'conditions' || [...entries.map((e) => e.from), ...entries.flatMap((e) => (e.subraces ?? []).map((r) => r.row))].some((from) => optionSource(from).label === 'SRD');
+  const { noun, kind } = NOUNS[segment];
+  const tables = useRollTables({ campaignId: campaignId ?? '', enabled: !!campaignId && onTables, gives: campaign?.gameSystem === 'FIFTH_EDITION', search, picks, titles, openId, onOpen: setOpenId, max: SHOWN_MAX });
   const loading = query?.isLoading ?? false;
+  const categories = [...OPTION_SEGMENTS, ...(isGM ? [['tables', 'Tables'] as const] : [])];
+  const category = onTables ? 'Tables' : OPTION_SEGMENTS.find(([v]) => v === segment)![1];
+  const sources = onTables ? tables.sources : rows.map((e) => e.from);
+  const scopes = FILTER_SCOPES.filter((k) => sources.some((from) => spellScope(from) === k));
+  const sourceOf = (from: OptionEntry['from']) => (from.source === 'srd' && from.campaignId === null ? 'SRD 5.1' : itemSourceTitle(from, titles));
 
   return (
     <>
-      <SlideOverHeader icon={ScrollText} title="Character Options" count={shown.length} countLabel={`${shown.length} ${shown.length === 1 ? singular : noun}`} />
+      <SlideOverHeader icon={onTables ? Dices : ScrollText} title={onTables ? 'Tables' : 'Character Options'} />
 
-      <LibrarySearchRow noun={noun} value={search} onChange={setSearch} />
-
-      <LibraryScroll>
-        <LibrarySegments label="Character options" id={id} value={segment} options={OPTION_SEGMENTS} onChange={setSegment} />
-        {/* Conditions are core rules with one source: no Source filter. */}
-        {segment !== 'conditions' && <LibraryFilterRow>
-          {feats && (
-            <FilterSelect aria-label="Type" widest={['Half-feat']} short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-              <option value="">All types</option>
-              {FEAT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      <LibrarySearch
+        noun={onTables ? 'tables' : noun}
+        value={search}
+        onChange={setSearch}
+        imports={onTables ? tables.imports : undefined}
+        filters={(
+          <LibraryFilterRow>
+            <FilterSelect plain aria-label="Category" widest={['Backgrounds', 'Conditions']} short={category} value={onTables ? 'tables' : segment} onChange={(e) => setSegment(e.target.value as OptionSegment | 'tables')}>
+              {categories.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </FilterSelect>
-          )}
-          <SourceFilter scopes={scopes} sources={rows.map((e) => e.from.source)} picks={picks} onPicks={setPicks} />
-        </LibraryFilterRow>}
+            {segment === 'feats' && rows.length > 0 && (
+              <FilterSelect aria-label="Type" widest={['Half-feat']} short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+                <option value="">All types</option>
+                {FEAT_TYPES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </FilterSelect>
+            )}
+            {/* Conditions are core rules with one source: no Source filter. */}
+            {segment !== 'conditions' && sources.length > 0 && <SourceFilter campaignId={campaignId} scopes={scopes} sources={sources.map((from) => from.source)} picks={picks} onPicks={setPicks} />}
+          </LibraryFilterRow>
+        )}
+      >{onTables && tables.input}</LibrarySearch>
+      {onTables && tables.status}
 
-        <div
-          key={segment}
-          ref={rowsRef}
-          id={libraryPanelId(id)}
-          role="tabpanel"
-          aria-label={OPTION_SEGMENTS.find(([v]) => v === segment)![1]}
-          className="library-rows-wrap"
-        >
-          {loading && <p className="px-4 py-6 text-sm text-stone-gray">Loading {noun}...</p>}
-          {query?.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(query.error) ?? `Could not load the ${noun}.`}</p>}
-          {!loading && !query?.isError && entries.length === 0 && (
-            <LibraryEmpty icon={BookOpen} title={`No ${noun} yet. An administrator can import the SRD character options.`} />
-          )}
-          {entries.length > 0 && shown.length === 0 && <LibraryEmpty icon={BookOpen} title={`No ${noun} match.`} />}
-          <ul>
-            {shown.slice(0, SHOWN_MAX).map((e) => (
-              <LibraryRow
-                key={e.id}
-                name={e.name}
-                source={optionSourceOf(e)}
-                line={e.line}
-                expanded={openId === e.id}
-                onToggle={() => setOpenId(openId === e.id ? null : e.id)}
-                symbol={<OptionIcon kind={kind} name={e.name} picture={e.picture} />}
-              >
-                {openId === e.id && (
-                  <div className="library-row-details flex flex-col gap-3">
-                    <div className="prose-notes text-xs text-ink empty:hidden">{e.text()}</div>
-                    {e.kind !== 'condition' && <SourceHint from={e.from} />}
-                  </div>
-                )}
-                {openId === e.id && e.subraces && e.subraces.length > 0 && <SubraceList subraces={e.subraces} species={e.speciesBase} />}
-              </LibraryRow>
-            ))}
-          </ul>
-          {shown.length > SHOWN_MAX && <p className="px-4 py-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {shown.length}. Search to narrow the list.</p>}
-        </div>
-        {(segment === 'conditions' || sources.some((src) => src.label === 'SRD')) && (
+      <LibraryScroll className={LIST_SCROLL} of={picked}>
+        {onTables ? tables.list : (<>
+        {loading && <p className={NONE}>Loading {noun}.</p>}
+        {query?.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(query.error) ?? `Could not load the ${noun}.`}</p>}
+        {!loading && !query?.isError && entries.length === 0 && <p className={NONE}>No {noun} yet. An administrator can import the SRD character options.</p>}
+        {entries.length > 0 && shown.length === 0 && <p className={NONE}>No {noun} match.</p>}
+        {shown.length > 0 && (
+          <div key={segment}>
+            <RowGroup as="div" title={search.trim() ? 'Results' : `All ${noun}`} count={shown.length}>
+              {shown.slice(0, SHOWN_MAX).map((e) => (
+                <SheetRow
+                  key={e.id}
+                  title={e.name}
+                  symbol={e.kind === 'condition' ? <StateIcon name={conditionState(e.name).icon} /> : <OptionSymbol kind={kind} name={e.name} picture={e.picture} />}
+                  tone={e.kind === 'condition' ? conditionState(e.name).ring : undefined}
+                  parts={lineParts(e.line.value, ...e.line.facts)}
+                  open={openId === e.id}
+                  onToggle={() => setOpenId(openId === e.id ? null : e.id)}
+                  details={{
+                    actions: (
+                      <>
+                        <div className={PROSE}>{e.text()}</div>
+                        {!!e.subraces?.length && <SubraceList subraces={e.subraces} species={e.speciesBase} name={e.name} picture={e.picture} sourceOf={sourceOf} />}
+                      </>
+                    ),
+                    source: e.kind === 'condition' ? undefined : sourceOf(e.from),
+                  }}
+                />
+              ))}
+            </RowGroup>
+            {shown.length > SHOWN_MAX && <p className="pb-4 pt-2 text-xs text-ink-muted">Showing {SHOWN_MAX} of {shown.length}. Search to narrow the list.</p>}
+          </div>
+        )}
+        {srd && (
           // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown.
-          <div className="space-y-1 border-t border-moss-green/10 px-4 py-2">
+          <div className="mt-4 space-y-1 border-t border-hairline py-2">
             <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
             <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
           </div>
         )}
+        </>)}
       </LibraryScroll>
+      {tables.windows}
     </>
   );
 }
 
-/** A condition is a core rule: it names no source (Robin 14.12.). */
-const NO_SOURCE: RowSource = { label: '', own: true };
-const optionSourceOf = (e: OptionEntry): RowSource => (e.kind === 'condition' ? NO_SOURCE : optionSource(e.from));
+const PROSE = 'prose-notes text-sm leading-5 text-ink! empty:hidden [&_p]:my-3 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
+
+/** A line's facts as a row's parts: what one string joins with a middle dot stands on its own too. */
+const lineParts = (...facts: string[]) => facts.flatMap((f) => f.split(/\s*\u00b7\s*/)).filter(Boolean);
+
+/** An option's symbol inside the row's grey ring: its drawing, else the line icon of its kind. */
+function OptionSymbol({ kind, name, picture }: { kind: OptionKind; name: string; picture?: string }) {
+  if (picture) return <SymbolGlyph src={picture} />;
+  return createElement(optionIcon(kind, name), { className: 'size-5', strokeWidth: 1.8 });
+}
 
 /** An option's description and its features' texts; null texts are an imported book's, which this reader may not read. */
 function OptionText({ description, featureTexts, omit }: { description: string | null; featureTexts: Record<string, string> | null; omit?: Set<string> }) {
-  if (description === null) return <p className="italic text-stone-gray">Description available to the DM</p>;
+  if (description === null) return <p className="text-ink-muted">Description available to the DM</p>;
   const features = Object.entries(featureTexts ?? {}).filter(([name, text]) => text.trim() !== '' && !omit?.has(name));
   if (!description.trim() && features.length === 0) return null;
   return (
     <>
-      {description.trim() !== '' && <Markdown>{description}</Markdown>}
-      {features.map(([name, text]) => <Markdown key={name}>{`**${name}.** ${text}`}</Markdown>)}
+      {description.trim() !== '' && <Markdown terms>{description}</Markdown>}
+      {features.map(([name, text]) => <Markdown key={name} terms>{`**${name}.** ${text}`}</Markdown>)}
     </>
   );
 }
@@ -319,63 +342,53 @@ function OptionText({ description, featureTexts, omit }: { description: string |
 function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow }) {
   const { id } = row;
   const full = useQuery({ queryKey: ['campaign-class', campaignId, id], queryFn: () => api.getCampaignClass(campaignId, id) });
-  if (full.isLoading) return <p className="text-stone-gray">Loading description...</p>;
+  if (full.isLoading) return <p className="text-stone-gray">Loading description.</p>;
   if (full.isError || !full.data) return <p className="text-danger-ink">{apiErrorMessage(full.error) ?? 'Could not load the class.'}</p>;
   const { subclasses } = full.data;
   return (
     <>
       <OptionText description={full.data.description} featureTexts={full.data.featureTexts ?? null} />
-      {subclasses.length > 0 && <p className="text-ink-muted">Subclasses: {subclasses.map((s) => s.name).join(', ')}</p>}
+      {subclasses.length > 0 && <PartsLine spoken className="text-ink-muted" parts={subclasses.map((s, i) => (i ? s.name : `Subclasses: ${s.name}`))} />}
     </>
   );
 }
 
 /**
- * A species' subraces under its text: a "Subraces" label, then a row each (name, then "+1 DEX · key trait"). The rows share one grid (index.css, .species-subs), so the ability column is as wide as the widest and the dots stand in one
- * column. A tap opens that subrace's own texts, one at a time.
+ * A species' subraces under its text, a group of their own: a row each (the bonuses in all, then the key trait) that opens its
+ * own texts, one at a time.
  */
-function SubraceList({ subraces, species }: { subraces: Subrace[]; species?: SpeciesRow }) {
+function SubraceList({ subraces, species, name, picture, sourceOf }: { subraces: Subrace[]; species?: SpeciesRow; name: string; picture?: string; sourceOf: (from: OptionEntry['from']) => string }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <div className="species-subraces">
-      <p className="species-subraces-label text-xs leading-4">Subraces</p>
-      <ul className="species-subs">
-        {subraces.map((r) => {
-          const key = `${r.row.id}:${r.sub.name}`;
-          // The bonuses a character of this subrace gets in all (species plus subrace); one that changes nothing says so.
-          const plain = !subraceAbilities(r.sub) && !subraceKeyTrait(r.sub);
-          const ability = subraceAbilities(subraceTotals(r.sub, species?.data));
-          const trait = plain ? 'As the species' : subraceKeyTrait(r.sub);
-          return (
-            <li key={key}>
-              <button type="button" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)} className="species-sub">
-                <span className="species-sub-name text-base leading-5 font-bold">{r.sub.name}</span>
-                <span className="species-sub-ability text-[13px] leading-[18px]">{ability}</span>
-                <span className="species-sub-dot text-[13px] leading-[18px]" aria-hidden="true">{ability && trait ? '·' : ''}</span>
-                <span className="species-sub-trait text-[13px] leading-[18px]">{trait}</span>
-                <span className="sr-only">{optionSource(r.row).label}</span>
-              </button>
-              {open === key && (
-                <div className="species-sub-text flex flex-col gap-3">
-                  <div className="prose-notes text-xs text-ink empty:hidden"><SubraceText r={r} /></div>
-                  <SourceHint from={r.row} />
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+    <RowGroup as="div" headAs="h4" title="Subspecies" count={subraces.length}>
+      {subraces.map((r) => {
+        const key = `${r.row.id}:${r.sub.name}`;
+        // The bonuses a character of this subrace gets in all (species plus subrace); one that changes nothing says so.
+        const plain = !subraceAbilities(r.sub) && !subraceKeyTrait(r.sub);
+        const ability = subraceAbilities(subraceTotals(r.sub, species?.data));
+        return (
+          <SheetRow
+            key={key}
+            title={r.sub.name}
+            symbol={<OptionSymbol kind="species" name={name} picture={picture} />}
+            parts={[ability, plain ? 'As the species' : subraceKeyTrait(r.sub)].filter(Boolean)}
+            open={open === key}
+            onToggle={() => setOpen(open === key ? null : key)}
+            details={{ actions: <div className={PROSE}><SubraceText r={r} /></div>, source: sourceOf(r.row) }}
+          />
+        );
+      })}
+    </RowGroup>
   );
 }
 
 /** A subrace's own texts: its intro under its name, then each of its traits; the book it is from decides whether this reader may read them. */
 function SubraceText({ r }: { r: Subrace }) {
   const { row, sub } = r;
-  if (row.description === null) return <p className="italic text-stone-gray">Description available to the DM</p>;
+  if (row.description === null) return <p className="text-ink-muted">Description available to the DM</p>;
   const parts = [sub.name, ...(sub.traits ?? []).filter((t) => t !== sub.name)]
     .map((key) => [traitUnder(sub.name, key), row.featureTexts?.[key]?.trim() ?? ''] as const)
     .filter(([, text]) => text !== '');
   if (parts.length === 0) return null;
-  return <>{parts.map(([name, text]) => <Markdown key={name}>{`**${name}.** ${text}`}</Markdown>)}</>;
+  return <>{parts.map(([name, text]) => <Markdown key={name} terms>{`**${name}.** ${text}`}</Markdown>)}</>;
 }

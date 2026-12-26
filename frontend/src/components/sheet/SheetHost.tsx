@@ -1,0 +1,254 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * The table's character sheet: mounted once (pages/CampaignPage.tsx), it shows the character `openSheet` asked for
+ * (stores/openSheetStore.ts), else the one last open here, else a player's own first. A character of another system opens
+ * in its window (CharacterSheetViewerModal), from the same callers.
+ *
+ * Under which name its rolls go, and to whom, is worked out here from the token it was opened from: "Unknown creature"
+ * while that may not be named in front of everyone, the GM alone while its map is not the table's, and the token itself
+ * for the server, which keeps a hidden one's rolls to the GM.
+ */
+
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
+import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
+import { CharacterSheetErrorBoundary } from '@/components/character-sheets/ErrorBoundary';
+import Button from '@/components/ui/Button';
+import { useAuth } from '@/contexts/AuthContext';
+import { useCampaign } from '@/contexts/CampaignContext';
+import { useToast } from '@/contexts/ToastContext';
+import { tokenRollFields } from '@/hooks/useTableRoll';
+import { api } from '@/services/api';
+import { useGameStore, useSelectedTokenId } from '@/stores/gameStore';
+import { useOpenSheet, type SheetRef } from '@/stores/openSheetStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import type { Campaign, Character } from '@/types';
+import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
+import { optionalStorage } from '@/utils/optionalStorage';
+import { characterRollPublicName } from '@/utils/tokenDisplayName';
+import Sheet from './Sheet';
+import SheetChooser from './SheetChooser';
+import { useSheetHost } from './useSheetHost';
+
+const FIFTH = 'FIFTH_EDITION';
+
+interface Shown {
+  ref: SheetRef;
+  character: Character;
+  /** Whose it was in the campaign's list when it was opened; undefined where the list did not have it. */
+  owner?: string;
+}
+
+/** The sheet last open in this campaign, with its token: a reload never makes a secret sheet's rolls public. */
+function storedRef(key: string): SheetRef | null {
+  try {
+    const saved: unknown = JSON.parse(optionalStorage.getItem(key) ?? 'null');
+    if (typeof saved !== 'object' || saved === null) return null;
+    const { characterId, tokenId, mapId } = saved as Record<string, unknown>;
+    if (typeof characterId !== 'string') return null;
+    return { characterId, ...(typeof tokenId === 'string' && { tokenId }), ...(typeof mapId === 'string' && { mapId }) };
+  } catch {
+    return null;
+  }
+}
+
+/** How a sheet's rolls go out, from the token it was opened from. */
+function useRollContext(ref: SheetRef) {
+  const { currentMap, userRole } = useCampaign();
+  const { user } = useAuth();
+  const { tokenId, mapId } = ref;
+  const onScreen = useGameStore((s) => (tokenId ? s.tokens[tokenId] : undefined));
+  if (!tokenId || !mapId) return {};
+  const away = mapId !== currentMap?.id;
+  // A player's own sheet stays theirs when the table moves on to another map: it only forgets the token.
+  if (away && userRole !== 'GM') return {};
+  const token = onScreen ?? currentMap?.tokens?.find((t) => t.id === tokenId);
+  return {
+    publicName: characterRollPublicName(token, user?.id),
+    // A token the GM no longer finds may have been a hidden one: its sheet's rolls stay with the GM.
+    secretRolls: away || (userRole === 'GM' && !token),
+    rollToken: tokenRollFields(tokenId, mapId),
+  };
+}
+
+export default function SheetHost() {
+  const { campaign } = useCampaign();
+  const { user } = useAuth();
+  return campaign && user ? <CampaignSheet key={campaign.id} campaign={campaign} userId={user.id} /> : null;
+}
+
+function CampaignSheet({ campaign, userId }: { campaign: Campaign; userId: string }) {
+  const { userRole, viewedMap } = useCampaign();
+  const { showToast } = useToast();
+  const asked = useOpenSheet((s) => s.asked);
+  const selectedTokenId = useSelectedTokenId();
+  const [open, setOpen] = useState<Shown | null>(null);
+  const [windowed, setWindowed] = useState<Shown | null>(null);
+  const [failed, setFailed] = useState<SheetRef | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  // The last sheet asked for is the one shown, whichever answer comes last.
+  const asking = useRef(0);
+  const key = `mistwarden.sheet.${campaign.id}.${userId}`;
+  const isGM = userRole === 'GM';
+  // Whose panel has a place for a sheet of its own accord: a player's and the GM's, in a 5E campaign.
+  const hasPlace = campaign.gameSystem === FIFTH && userRole !== 'SPECTATOR';
+  const characters = campaign.characters ?? [];
+  const mine = characters.filter((c) => c.userId === userId && c.gameSystem === FIFTH);
+
+  const ownerOf = (id: string) => characters.find((c) => c.id === id)?.userId;
+  /** `default`: asked for by nobody, so it says no refusal and gives way to a sheet that was. */
+  const show = async (ref: SheetRef, how: 'raise' | 'quiet' | 'default') => {
+    const byDefault = how === 'default';
+    const turn = byDefault ? 0 : ++asking.current;
+    let character = open?.character.id === ref.characterId ? open.character : null;
+    if (!character) {
+      try {
+        ({ character } = await api.getCharacter(ref.characterId));
+      } catch (error) {
+        const status = apiErrorStatus(error);
+        if (byDefault) {
+          if (status === 403 || status === 404) setRefused(ref.characterId);
+          else setFailed(ref);
+        } else if (turn === asking.current) showToast(apiErrorMessage(error) || 'Could not open that character sheet.', 'error');
+        return;
+      }
+    }
+    const shown: Shown = { ref, character, owner: ownerOf(ref.characterId) };
+    if (byDefault) {
+      if (character.gameSystem === FIFTH) setOpen((now) => now ?? shown);
+      else setRefused(ref.characterId);
+      return;
+    }
+    if (turn !== asking.current) return;
+    if (character.gameSystem !== FIFTH) { setWindowed(shown); return; }
+    setFailed(null);
+    setOpen(shown);
+    if (hasPlace) optionalStorage.setItem(key, JSON.stringify(ref));
+    if (how === 'raise') useOpenSheet.setState((s) => ({ raised: s.raised + 1 }));
+  };
+
+  // The ask of this very commit: a press asks and selects in one event.
+  const justAsked = useRef<SheetRef | null>(null);
+  const onAsked = useEffectEvent(() => {
+    justAsked.current = asked;
+    if (!asked) return;
+    const { quiet, ...ref } = asked;
+    void show(ref, quiet ? 'quiet' : 'raise');
+  });
+  useEffect(() => { onAsked(); }, [asked]);
+  useEffect(() => () => useOpenSheet.setState({ asked: null, shown: null }), []);
+
+  // A player who selects their own token gets its sheet, with the panel left as it is.
+  const onSelected = useEffectEvent(() => {
+    const characterId = selectedTokenId ? useGameStore.getState().tokens[selectedTokenId]?.characterId : null;
+    if (isGM || !hasPlace || !viewedMap || !mine.some((c) => c.id === characterId)) return;
+    // Its turn stands: this quiet one would overtake it, and the panel would never be raised.
+    if (justAsked.current?.tokenId === selectedTokenId && justAsked.current?.characterId === characterId) return;
+    void show({ characterId: characterId!, tokenId: selectedTokenId!, mapId: viewedMap.id }, 'quiet');
+  });
+  useEffect(() => { onSelected(); }, [selectedTokenId]);
+  // After the two above.
+  useEffect(() => { justAsked.current = null; });
+
+  // A character that left the campaign or changed hands is not the one that was opened: it is read again, where it still may be.
+  if (open && ownerOf(open.character.id) !== open.owner) setOpen(null);
+
+  // Nothing asked for yet: the one last open here, else a player's own first.
+  const last = open || !hasPlace ? null : storedRef(key);
+  const standing: SheetRef | null = open || !hasPlace ? null
+    : last && last.characterId !== refused && ownerOf(last.characterId) ? last
+    : !isGM && mine[0] && mine[0].id !== refused ? { characterId: mine[0].id } : null;
+  const standingId = standing?.characterId ?? null;
+  const onStanding = useEffectEvent(() => { if (standing) void show(standing, 'default'); });
+  useEffect(() => { if (standingId) onStanding(); }, [standingId]);
+
+  const others = isGM ? characters.filter((c) => campaign.memberships?.some((m) => m.userId === c.userId && m.role === 'PLAYER')) : [];
+  const chooser = hasPlace && others.some((c) => c.id !== open?.character.id) && (
+    // Pressed again, the one shown keeps the token it was opened from.
+    <SheetChooser characters={others} chosen={open?.character.id ?? null} onChoose={(id) => { if (id !== open?.character.id) void show({ characterId: id }, 'quiet'); }} />
+  );
+  return (
+    <>
+      <div className="flex h-full min-h-0 flex-col bg-surface">
+        {chooser}
+        <div className="min-h-0 flex-1">
+          {open ? (
+            <PanelSheet key={open.character.id} shown={open} campaign={campaign} hasPlace={hasPlace}
+              own={mine} onSwitch={(id) => void show({ characterId: id }, 'quiet')} />
+          ) : failed ? (
+            <Empty line="The sheet could not be loaded." action={<Button variant="soft" onClick={() => { setFailed(null); void show(failed, 'default'); }}>Try again</Button>} />
+          ) : standing ? null : <NoSheet isGM={isGM} />}
+        </div>
+      </div>
+      {windowed && <OtherSystemSheet key={windowed.character.id} shown={windowed} campaign={campaign} onClose={() => setWindowed(null)} />}
+    </>
+  );
+}
+
+function PanelSheet({ shown, campaign, hasPlace, own, onSwitch }: { shown: Shown; campaign: Campaign; hasPlace: boolean; own: Array<{ id: string; name: string }>; onSwitch: (id: string) => void }) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const context = useRollContext(shown.ref);
+  const visible = useTableChrome((s) => s.sheetShown);
+  const membership = campaign.memberships?.find((m) => m.userId === user?.id);
+  const host = useSheetHost({ character: shown.character, membership, campaign, visible, ...context });
+  const { character, actions, offersRollMode, rollHandler } = host;
+  // The rail's Sheet entry wears its ring.
+  const { id, name } = character;
+  const player = campaign.memberships?.some((m) => m.userId === character.userId && m.role === 'PLAYER') ?? false;
+  useEffect(() => { useOpenSheet.setState({ shown: { name, player } }); }, [name, player]);
+  useEffect(() => () => useOpenSheet.setState({ shown: null }), []);
+  const readOnly = !rollHandler && !actions.sheetProps.live;
+  return (
+    <div className="flex h-full min-h-0 flex-col" onClickCapture={host.onClickCapture}>
+      {actions.sheetProblem && <p role="alert" className="p-4 text-sm text-danger-ink [text-box:trim-both_cap_alphabetic]">{actions.sheetProblem}</p>}
+      <div className="min-h-0 flex-1">
+        <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
+          <Sheet
+            character={character}
+            printable
+            onEdit={host.onEdit}
+            onRoll={rollHandler}
+            onRollForResult={host.onRollForResult}
+            rollTerms={host.rollTerms}
+            {...actions.sheetProps}
+            tokenId={shown.ref.tokenId}
+            viewerId={user?.id}
+            onRollModeChange={offersRollMode ? actions.setRollMode : undefined}
+            onOpenLarge={readOnly ? undefined : () => navigate(`/characters/${character.id}/play`)}
+            switchTo={hasPlace && own.some((c) => c.id === id) ? own.filter((c) => c.id !== id).map((c) => ({ name: c.name, run: () => onSwitch(c.id) })) : undefined}
+            end={FOLD_SLOT}
+          />
+        </CharacterSheetErrorBoundary>
+      </div>
+      {host.dialogs}
+    </div>
+  );
+}
+
+/** Where the panel's fold button stands in the sheet's head (DesktopTable draws it). */
+const FOLD_SLOT = <span ref={(el) => { if (el) useTableChrome.setState({ sheetFoldSlot: el }); return () => useTableChrome.setState((s) => (s.sheetFoldSlot === el ? { sheetFoldSlot: null } : s)); }} className="flex" />;
+
+function OtherSystemSheet({ shown, campaign, onClose }: { shown: Shown; campaign: Campaign; onClose: () => void }) {
+  const { user } = useAuth();
+  return (
+    <CharacterSheetViewerModal character={shown.character} campaignId={campaign.id} campaign={campaign}
+      membership={campaign.memberships?.find((m) => m.userId === user?.id)} {...useRollContext(shown.ref)} onClose={onClose} />
+  );
+}
+
+/** No sheet to show: the GM picks a creature, a player brings a character. */
+function NoSheet({ isGM }: { isGM: boolean }) {
+  const navigate = useNavigate();
+  return isGM ? <Empty line="Select a creature on the map." />
+    : <Empty line="You have no character in this campaign yet." action={<Button variant="soft" onClick={() => navigate('/characters')}>Create character</Button>} />;
+}
+
+function Empty({ line, action }: { line: string; action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-4 px-4 pt-6 text-center">
+      <p className="text-sm leading-5 text-balance text-ink-muted [text-box:trim-both_cap_alphabetic]">{line}</p>
+      {action}
+    </div>
+  );
+}

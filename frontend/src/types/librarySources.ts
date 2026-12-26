@@ -23,7 +23,8 @@ export interface LibrarySource {
   edition: LibraryEdition;
   builtIn: boolean;
   importedAt: string;
-  counts: LibrarySourceCounts;
+  /** `tables`: the random tables an administrator stored; absent from an older server, which has none. */
+  counts: LibrarySourceCounts & { tables?: number };
 }
 
 /** A source as a campaign lists it: whether it is allowed there, and whether that is the default for the editions. */
@@ -64,13 +65,18 @@ export interface BookImportRow {
   name: string;
   status: string;
   warnings?: string[];
+  /** Creatures only, what the file holds for one: the entries of its lair actions and regional effects, and its description's characters. */
+  lairActionItems?: number; regionalEffectItems?: number; descriptionLength?: number;
 }
 
 /** The part of an import's report the Import book dialog reads; creatures report no `unchanged`. */
 export interface BookImportReport {
   dryRun: boolean;
-  counts: { imported: number; updated: number; unchanged?: number; kept?: number; skipped: number; errors: number };
+  /** `descriptions`: creatures only, for how many the file holds a description. */
+  counts: { imported: number; updated: number; unchanged?: number; kept?: number; skipped: number; errors: number; descriptions?: number };
   rows?: BookImportRow[];
+  /** Feats only: the file marks each feat with a line of its own, so none of them is another kind's heading. */
+  marked?: boolean;
 }
 
 export interface AdminLibrary {
@@ -117,6 +123,14 @@ export interface RuleParams {
   unseenKillFeatures?: boolean;
   playersPushFreely?: boolean;
   castInForm?: boolean;
+  waterCombat?: boolean;
+  waterFire?: boolean;
+  longCasting?: boolean;
+  longRestLimit?: boolean;
+  instantDeath?: boolean;
+  materialComponents?: 'off' | 'costly' | 'all';
+  coinWeight?: boolean;
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
+  wallsStopAreas?: boolean;
 }

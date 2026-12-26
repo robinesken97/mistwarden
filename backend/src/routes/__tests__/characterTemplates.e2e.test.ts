@@ -256,6 +256,18 @@ describe('Character template routes', () => {
       }
     });
 
+    it('takes off the conditions a 5E sheet says only the DM sees, published and saved', async () => {
+      const data = { ...fifthEditionSheet, conditions: ['prone', 'restrained'], hiddenConditions: ['restrained'] };
+      const created = await createTemplate(authorAgent, { data });
+      expect(created.status).toBe(201);
+      expect((created.body.data as { conditions: string[] }).conditions).toEqual(['prone']);
+      const saved = await authorAgent.put(`/api/character-templates/${created.body.id}`).send({ data });
+      expect(saved.status).toBe(200);
+      const stored = (await prisma.characterTemplate.findUniqueOrThrow({ where: { id: created.body.id } })).data as Record<string, unknown>;
+      expect(stored.conditions).toEqual(['prone']);
+      expect(stored).not.toHaveProperty('hiddenConditions');
+    });
+
     // A template published before these were left out still holds them; it
     // is served without them, to everyone, and a details-only save does too.
     it('leaves them out when a template stored with them is read', async () => {
@@ -407,6 +419,8 @@ describe('Character template routes', () => {
         name: 'Summary Only',
         gameSystem: GameSystem.FIFTH_EDITION,
         createdBy: { id: authorId },
+        classes: [{ name: 'Fighter', level: 1 }],
+        level: 1,
       });
 
       const one = await otherAgent.get(`/api/character-templates/${created.body.id}`);

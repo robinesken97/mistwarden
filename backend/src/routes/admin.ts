@@ -60,8 +60,16 @@ import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
 import { adminLibrary, deleteLibrarySource, updateLibrarySource } from '../services/librarySources';
 import { listFeatureMappings, setFeatureMapping } from '../services/featureMappings';
+import { NO_ENCOUNTER_TABLE, deleteEncounterTable, readEncounterTable, storeEncounterTable } from '../services/encounterTable';
+import { EncounterTableSchema } from '../validators/encounter';
+import { issueMessages } from '../validators/issueMessages';
 import { FeatureMappingWriteSchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
+import { clearAllStealth } from '../services/stealth';
+import { markConditionsHiddenBefore } from '../services/effectConditions';
+import { clearRollRequests } from '../services/rollRequests';
+import { clearEventPrompts } from '../services/eventPrompts';
+import { forgetReported } from '../services/trapDetection';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
 const execFileAsync = promisify(execFile);
@@ -803,6 +811,45 @@ router.put('/feature-mappings', async (req, res) => {
 });
 
 // ============================================
+// GET, PUT and DELETE /api/admin/encounter-table
+// The table encounters are rated by (services/encounterTable.ts): one for the
+// instance, replaced as a whole. The app ships none.
+// ============================================
+router.get('/encounter-table', async (_req, res) => {
+  try {
+    const stored = await readEncounterTable();
+    return res.json({ table: stored?.table ?? null, updatedAt: stored?.updatedAt ?? null });
+  } catch (error) {
+    logger.error('Error reading the encounter table', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the encounter table.' });
+  }
+});
+
+router.put('/encounter-table', async (req, res) => {
+  try {
+    const parsed = EncounterTableSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: issueMessages(parsed.error) });
+    const stored = await storeEncounterTable(parsed.data);
+    await writeAdminLog(req.session.userId!, 'Stored the encounter table', 'INFO');
+    return res.json(stored);
+  } catch (error) {
+    logger.error('Error storing the encounter table', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to store the encounter table.' });
+  }
+});
+
+router.delete('/encounter-table', async (req, res) => {
+  try {
+    if (!(await deleteEncounterTable())) return res.status(404).json({ error: 'Not Found', message: NO_ENCOUNTER_TABLE });
+    await writeAdminLog(req.session.userId!, 'Deleted the encounter table', 'INFO');
+    return res.json({ deleted: true });
+  } catch (error) {
+    logger.error('Error deleting the encounter table', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the encounter table.' });
+  }
+});
+
+// ============================================
 // GET /api/admin/activity
 // Returns recent user registrations, game sessions, currently-online users,
 // and the newest 100 lines of the activity log (SystemLog), each with the
@@ -1435,7 +1482,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
       return res.status(500).json({ error: 'Configuration Error', message: 'DATABASE_URL is not set' });
     }
 
-    // 3. Check the dump is a complete CozyVTT backup that runs nothing but
+    // 3. Check the dump is a complete Mistwarden backup that runs nothing but
     // SQL, and write the copy psql loads: the schema is replaced first, and a
     // setting this server would reject (a dump written by a newer pg_dump) is
     // dropped from the header. See utils/pgRestore.ts for why each matters.
@@ -1525,10 +1572,14 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // connections ended before the load and new ones are refused until the
     // restore ends; ending any that got in regardless is a cheap safety net,
     // since such a socket would keep the identity and campaign role it cached
-    // from the replaced database. The in-memory combat state belonged to the
-    // old data.
+    // from the replaced database. The in-memory combat state, Stealth
+    // totals, roll requests and reported traps belonged to the old data.
     await endEveryLiveSocket('The instance was restored from a backup. Sign in again.');
     clearAllCombatState();
+    clearAllStealth();
+    clearRollRequests();
+    clearEventPrompts();
+    forgetReported();
     // The restored database may be one that was never set up.
     forgetSetupComplete();
 
@@ -1614,6 +1665,8 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // otherwise be written over them. A failure leaves no fight under way.
     clearCombatStates();
     await loadCombatStates().catch((err: unknown) => logger.error('Could not read the restored initiative state', { err }));
+    // As at the server's start: the migrations above note what a backup from before the marks holds.
+    await markConditionsHiddenBefore();
 
     // A sheet that could not be converted is left as it was and named in the
     // server log; the restore says how many, and is not complete.

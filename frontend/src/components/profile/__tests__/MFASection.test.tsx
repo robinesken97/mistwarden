@@ -21,7 +21,8 @@ import MFASection from '../MFASection';
 
 it('shows each regenerated code as the server sends it', async () => {
   render(<MemoryRouter><MFASection /></MemoryRouter>);
-  fireEvent.click(screen.getByText('Backup Codes'));
+  fireEvent.click(screen.getByRole('button', { name: 'More for two-factor authentication' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'New backup codes' }));
   fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'MyPassword123!' } });
   fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }));
 

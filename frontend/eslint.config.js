@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // ESLint baseline for the frontend. Restored after the config file had been
 // lost: the lint script existed, but nothing was ever linted. Rules below are
 // calibrated so `npm run lint` passes (--max-warnings 0) on the current
@@ -49,7 +50,7 @@ export default [
 
       // TODO(ratchet): four of the React Compiler rules that came with
       // eslint-plugin-react-hooks 7. They ask for code the React Compiler can
-      // rewrite, and CozyVTT does not use the compiler. They find 181 places
+      // rewrite, and Mistwarden does not use the compiler. They find 181 places
       // on React 19 (set-state-in-effect 88, refs 65, immutability 16,
       // preserve-manual-memoization 12), and each fix changes when an effect
       // or a render runs, so each needs its own review. They come on one at a

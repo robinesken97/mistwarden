@@ -6,7 +6,7 @@
  */
 import type { MapArea } from '@prisma/client';
 import {
-  AREA_HIT_BY_SHAPE, areaCellSetting, areaPlace, areaDifficultCells, areaHitFor, areaHitsToken, areaMovementCosts, areaPath, cellTouched, hitCells,
+  AREA_HIT_BY_SHAPE, areaCellSetting, areaPlace, areaDifficultCells, areaHitFor, areaHitsToken, areaMovementCosts, areaPath, cellTouched, goesRoundCorners, hitCells,
   tokensInPlacedArea, type AreaFrame, type AreaOutline, type AreaSpec,
 } from '../areaGeometry';
 import { cellAt, cellCentre } from '../tokenCentre';
@@ -30,9 +30,11 @@ const tok = (id: string, px: number, py: number, size = 1, extra: Partial<Token>
 const area = (over: Partial<MapArea>): MapArea => ({
   id: 'a', mapId: 'm', authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 10, widthFt: null,
   exact: true, element: 'none', animated: true, label: null, spellId: null, followTokenId: null, remainingRounds: null, effect: 'slowed',
-  damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false, kind: 'area',
+  damage: null, damageType: null, saveAbility: null, saveDc: null, condition: null, conditionLasts: null, conditionRounds: null, conditionSave: null, blocksSight: false, blocksMovement: false, difficultTerrain: false, kind: 'area',
   triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: new Date(0),
   triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
+  detectDc: null, disableDc: null, magical: null, dispelDc: null, disabled: false,
+  attack: null, extraDamage: null, extraDamageType: null, damageOnSave: null, extraDamageOnSave: null, conditionAlways: null, escapeDc: null, escapeAbility: null, fallFt: null,
   movementCost: null, damageWhen: 'enter', concentrationOf: null, ...over,
 });
 const count = (outline: AreaOutline, shape: string, hit: 'touch' | 'centre', frame: AreaFrame = touch) => hitCells(outline, frame, shape, hit).length;
@@ -208,7 +210,7 @@ describe('the creatures an area hits', () => {
     const large = tok('large', 550, 500, 2);
     const guardians = area({ id: 'g', followTokenId: 'holder', anchorX: 500, anchorY: 500 });
     const fog = area({ id: 'f' });
-    expect(zoneTargets([guardians, fog], [holder, large], touch, new Set()).map((z) => `${z.areaId}:${z.tokenId}`).sort()).toEqual(['f:holder', 'f:large']);
+    expect(zoneTargets([guardians, fog], [holder, large], touch, new Set(), new Map([['holder', 'party'], ['large', 'hostile']])).map((z) => `${z.areaId}:${z.tokenId}`).sort()).toEqual(['f:holder', 'f:large']);
   });
 
   it('a token placed between squares stands on its own squares where it is, the fraction kept', () => {
@@ -304,5 +306,75 @@ describe('a side under a square (Tiny; Medium on a 10-ft map)', () => {
 
   it('is hit once it stands in a square of the area', () => {
     expect([2.75, 3, 3.5].map((x) => areaHitsToken(beside, touch, at(x), 'touch'))).toEqual([true, true, true]);
+  });
+});
+
+describe('walls that stop a spell\'s area', () => {
+  // Down the grid line x = 550, from the map's top to its bottom; the areas start at (500, 500) or left of it.
+  const wall = { x1: 550, y1: 0, x2: 550, y2: 1000 };
+  const behind = (walls: Array<typeof wall>, frame: AreaFrame = touch): AreaFrame => ({ ...frame, cover: { walls, round: ({ label }) => goesRoundCorners(label) } });
+  const spell = { spellId: 's' };
+  const cellsRight = (outline: AreaOutline, frame: AreaFrame = touch) => hitCells(outline, frame, 'sphere', 'touch').filter((c) => c.x >= 11).length;
+
+  it('leave the squares behind them out, each with total cover; one with a corner in the open stays in', () => {
+    const frame = behind([wall]);
+    expect(cellsRight(outlineOf({ ...spell, sizeFt: 20 }))).toBeGreaterThan(0);
+    expect(cellsRight(outlineOf({ ...spell, sizeFt: 20 }, frame))).toBe(0);
+    // A wall that ends beside the origin hides what lies behind it, not what is seen past its end.
+    const short = outlineOf({ ...spell, sizeFt: 20 }, behind([{ ...wall, y1: 490 }]));
+    expect(areaHitsToken(short, touch, tok('below', 600, 550), 'touch')).toBe(false);
+    expect(areaHitsToken(short, touch, tok('above', 600, 400), 'touch')).toBe(true);
+  });
+
+  it('do not stop an area no spell made, nor one that goes round corners', () => {
+    const frame = behind([wall]);
+    expect(outlineOf({ sizeFt: 20 }, frame)).toEqual(outlineOf({ sizeFt: 20 }));
+    for (const label of ['Fireball', ' fireball ', 'Wall of Fire']) expect(outlineOf({ ...spell, label, sizeFt: 20 }, frame).cover).toBeUndefined();
+    expect(goesRoundCorners('Ember Tide', 'A 20-foot sphere that spreads around corners.')).toBe(true);
+    expect(goesRoundCorners('Lightning Bolt', 'The lightning ignites flammable objects.')).toBe(false);
+  });
+
+  it('count for a cone and a line from the middle of the square they start in, with the wall on that square\'s edge', () => {
+    const frame = behind([{ ...wall, x1: 550, x2: 550 }]);
+    for (const shape of ['cone', 'line']) {
+      const aimed = { ...spell, shape, anchorX: 525, anchorY: 525, exact: false, sizeFt: 30, widthFt: 5 };
+      expect(areaHitsToken(outlineOf(aimed), touch, tok('t', 600, 500), 'touch')).toBe(true);
+      expect(areaHitsToken(outlineOf(aimed, frame), frame, tok('t', 600, 500), 'touch')).toBe(false);
+    }
+  });
+
+  it('count for a cube from where its caster stands, and not at all without one', () => {
+    const frame = behind([wall]);
+    // 15 feet on a side over x 500 to 650: its middle lies past the wall at 550, its caster before it.
+    const cube = { ...spell, shape: 'cube', anchorX: 575, anchorY: 525, sizeFt: 15 };
+    const [near, far] = [tok('near', 500, 500), tok('far', 600, 500)];
+    const cast = outlineOf({ ...cube, from: { x: 475, y: 525 } }, frame);
+    expect([near, far].map((t) => areaHitsToken(cast, touch, t, 'touch'))).toEqual([true, false]);
+    const placed = outlineOf(cube, frame);
+    expect([near, far].map((t) => areaHitsToken(placed, touch, t, 'touch'))).toEqual([true, true]);
+  });
+
+  it('let a Large creature in by one square in the open, by either rule, and count on a hex map', () => {
+    const half = { ...wall, y1: 510 };
+    for (const rule of ['touch', 'footprint'] as const) {
+      const outline = outlineOf({ ...spell, sizeFt: 30 }, behind([half]));
+      expect(areaHitsToken(outline, touch, tok('ogre', 600, 450, 2), rule)).toBe(true);
+      expect(areaHitsToken(outline, touch, tok('orc', 600, 550), rule)).toBe(false);
+    }
+    const hex = behind([wall], hexTouch);
+    const at = (x: number) => ({ ...tok('h', 0, 0), position: cellAt({ x, y: 500 }, hexTouch) });
+    for (const rule of ['touch', 'footprint'] as const) {
+      expect(areaHitsToken(outlineOf({ ...spell, sizeFt: 30 }, hex), hex, at(650), rule)).toBe(false);
+      expect(areaHitsToken(outlineOf({ ...spell, sizeFt: 30 }, hex), hex, at(450), rule)).toBe(true);
+    }
+  });
+
+  it('are entered past, not through: a walk behind one never enters the area', () => {
+    for (const rule of ['touch', 'footprint'] as const) {
+      const outline = outlineOf({ ...spell, sizeFt: 20 }, behind([wall]));
+      const walk = (walls: AreaOutline) => movedInto(walls, touch, tok('t', 600, 100), { x: 12, y: 18 }, { x: 12, y: 2 }, false, undefined, rule);
+      expect(walk(outlineOf({ ...spell, sizeFt: 20 }))).toBe(true);
+      expect(walk(outline)).toBe(false);
+    }
   });
 });

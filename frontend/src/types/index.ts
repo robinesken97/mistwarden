@@ -1,11 +1,13 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
+import type { FormSight } from '@/utils/visibilityRule';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { GridType } from '@/utils/tokenCentre';
 // ============================================
-// CozyVTT Frontend Type Definitions
+// Mistwarden Frontend Type Definitions
 // Mirrors backend API models (Prisma schema)
 // ============================================
 
@@ -18,6 +20,8 @@ import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, Ru
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
 import type { OptionalRules } from '@/utils/rules/optionalRules';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { TurnEconomy } from './economy';
 import type { StatAction } from '@/utils/tokenMask';
 
@@ -123,8 +127,8 @@ export interface NpcProficiencies {
 }
 
 export interface NpcStatBlock {
-  /** Armor Class / Defense rating */
-  ac: number;
+  /** Armor Class / Defense rating. None where an imported creature's is a sentence, which stands among its traits. */
+  ac?: number;
   /** What the Armor Class is from, as a stat block prints it: "natural armor". */
   armorDescription?: string;
   /**
@@ -197,6 +201,8 @@ export interface NpcStatBlock {
   level?: number;
   /** XP value */
   xp?: number;
+  /** Mistwarden, 2026-12-26: numbers that grow with the owner's level (utils/growthDrafts.ts) */
+  growth?: import('@/utils/growthDrafts').CompanionGrowth;
   /** Special traits/abilities (name + description pairs) */
   traits?: Array<{ name: string; description: string }>;
   /** Actions (name + description pairs) */
@@ -220,6 +226,8 @@ export interface NpcStatBlock {
   gameSystem?: string;
   /** Any extra freeform notes */
   notes?: string;
+  /** What the creature is, in Markdown: the prose beside its stat block. The GM's alone. */
+  description?: string;
 }
 
 /** Creature template from the library (DB model). */
@@ -248,9 +256,13 @@ export interface CreatureImportReport {
   dryRun: boolean;
   /** The bold Armor Class lines read: each is one row that was imported, updated or refused, or one not read. */
   armorClassLines: number;
-  counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number };
+  counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number; descriptions?: number };
   rows: Array<
-    | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
+    | {
+      line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[];
+      /** What the file holds for it: the lines starting "- " in its lair actions and regional effects, and its description's characters. */
+      lairActionItems?: number; regionalEffectItems?: number; descriptionLength?: number;
+    }
     | { line: number; name: string; status: 'skipped'; reason: string }
     | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] }
   >;
@@ -378,7 +390,7 @@ export interface CharacterTemplate {
  * A template as the list sends it: everything but the sheet, which
  * GET /api/character-templates/:id serves.
  */
-export type CharacterTemplateSummary = Omit<CharacterTemplate, 'data'>;
+export type CharacterTemplateSummary = Omit<CharacterTemplate, 'data'> & Pick<CharacterSummary, 'classes' | 'level'>;
 
 // ============================================
 // Admin Types
@@ -723,7 +735,10 @@ export interface GalleryPicture {
   shownTo?: string[];
   url: string;
   thumbnailUrl: string;
-  updatedAt: string;
+  /** The GM's alone. */
+  updatedAt?: string;
+  /** A player's alone: since when they see it, null when that was not kept yet. */
+  shownAt?: string | null;
 }
 
 /**
@@ -821,8 +836,12 @@ export interface PersonalNoteSummary {
   folder?: string | null;
   /** Its place in its folder, null until moved. */
   sortIndex?: number | null;
-  createdAt: string;
-  updatedAt: string;
+  /** Absent from the GM's shared lore. */
+  createdAt?: string;
+  /** On the GM's shared lore the same as `shownAt`. */
+  updatedAt: string | null;
+  /** On the GM's shared lore alone: since when the reader sees it, null when that was not kept yet. */
+  shownAt?: string | null;
 }
 
 /**
@@ -842,10 +861,13 @@ export interface CampaignDocument {
   /** As declared at upload. Not what the file is served as. */
   mimeType: string;
   fileSize: number;
-  createdAt: string;
+  /** The GM's alone, as `linkedAt` is. */
+  createdAt?: string;
   /** Null once the uploader's account is deleted. */
   uploadedBy: { id: string; displayName: string } | null;
-  linkedAt: string;
+  linkedAt?: string;
+  /** A player's alone: since when they see it, null when that was not kept yet. */
+  shownAt?: string | null;
   /**
    * Who shared it. For the campaign's own document this is its uploader, so it
    * is null once that account is deleted, as uploadedBy is.
@@ -857,10 +879,16 @@ export interface CampaignDocument {
    * scope, where there is no link to remove.
    */
   shared: boolean;
-  /** Where the Documents tab files it, a path ("Handouts" until the GM moves it). */
-  folder: string;
-  /** Whether the GM keeps it from the players. Only the GM's list carries a true. */
+  /** In the GM's list alone: where the Documents tab files it, a path ("Handouts" until the GM moves it). */
+  folder?: string;
+  /** Whether the GM keeps it from the players not in `shownTo`. Only the GM's list carries a true. */
   hidden: boolean;
+  /**
+   * In the GM's list alone: the members a hidden document is shown to all the
+   * same, by user id. Everyone is `hidden` false, nobody `hidden` true with an
+   * empty list.
+   */
+  shownTo?: string[];
   /**
    * Whether the server will take an edit of its text from the signed-in
    * user, by the rule for deleting it. Offer Edit on this alone.
@@ -869,7 +897,7 @@ export interface CampaignDocument {
 }
 
 /**
- * A saved dice roll, shown as a button in the dice panel.
+ * A saved dice roll, offered beside the dice keys.
  *
  * Private to whoever saved it and scoped to one campaign, so a table's homebrew
  * rolls do not follow you into an unrelated game. The expression is checked when
@@ -956,6 +984,8 @@ export interface Character {
   tokenImageUrl: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Whether its sheet is an NPC's: in the DM's campaign payload alone. */
+  npc?: boolean;
   /**
    * The owner, as GET /api/characters/:id gives it to anyone who may read the
    * character. Absent from every other response, live updates included.
@@ -978,6 +1008,10 @@ export interface GmOverviewCharacter extends Character {
  */
 export type CharacterSummary = Omit<Character, 'data'> & {
   campaign?: { id: string; name: string } | null;
+  /** A 5E character's classes; absent where its sheet names none, and in other systems. */
+  classes?: Array<{ name: string; level: number }>;
+  /** The sum of their levels, absent with them. */
+  level?: number;
 };
 
 /**
@@ -1022,7 +1056,7 @@ export interface CampaignMap {
   diagonalRule: 'flat' | 'alternating';
   /** Tokens stand on whole squares. Off lets anyone stop one between squares; a hex map always snaps. Absent on older payloads means on. */
   snapTokens?: boolean;
-  /** The colour a map drawn in CozyVTT was made in, as #rrggbb; null for one made from a picture. */
+  /** The colour a map drawn in the app was made in, as #rrggbb; null for one made from a picture. */
   drawnBackground: string | null;
   /** How the GM has the grid drawn for everyone: its colour as #rrggbb. Absent on older payloads means #000000. */
   gridColor?: string;
@@ -1053,6 +1087,8 @@ export interface CampaignMap {
   explorationEnabled?: boolean;
   /** Squares of difficult terrain the GM painted (utils/movementCost.ts). Absent on older payloads means none. */
   difficultCells?: import('./movement').GridCell[];
+  /** The scene's conditions, such as rain or a hot day, in the DM's words. Players are sent the shown ones, without `shown`. Absent on older payloads means none. */
+  sceneConditions?: Array<{ id: string; label: string; shown?: boolean; effects: Array<'rangedDisadvantage' | 'sightPerceptionDisadvantage' | 'hearingPerceptionDisadvantage' | 'hotWeather'>; /** The GM's alone: a save every so many minutes, and the server's count of those since the last. */ save?: { ability: 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha'; dc: number; everyMinutes: number }; passedMinutes?: number }>;
   lights?: import('./walls').LightSource[];
   createdAt: string;
   updatedAt: string;
@@ -1106,6 +1142,8 @@ export interface Token {
   truesightRadius?: number;
   seesInvisible?: boolean;
   ignoresMagicalDarkness?: boolean;
+  /** In a form (Wild Shape, Polymorph): its special senses, in place of the four above (utils/visibilityRule.ts formSensed). Server-written. */
+  formSight?: FormSight;
   /** Display mode: pog (circular + border), top-down (circular, no border), full-art (rectangular, alpha). Default: pog */
   displayMode?: TokenDisplayMode;
   /** NPC stat block — populated when placing from creature library or entered manually. */
@@ -1128,6 +1166,12 @@ export interface Token {
    * to a player only with the mount itself (utils/tokenMask.ts).
    */
   mountedOn?: string | null;
+  /** Mistwarden, 2026-12-25: the spell that summoned it (backend services/summons.ts). Whole for the DM, without the caster for its controller, absent for anyone else. */
+  summon?: { spell: string; slotLevel: number | null; concentration: boolean; casterCharacterId?: string } | null;
+  /** The GM's alone: the form a stat block creature is in, what it concentrates on and the saves it owes (backend utils/creatureState.ts, the part read here). */
+  creatureState?: { form?: { name: string; size: { width: number; height: number } }; concentration?: CreatureConcentration } | null;
+  /** The GM's alone: a stat block creature a spell turned into another, and what it was (backend websocket/shared.ts TurnedToken, the part read here). */
+  turned?: { effectId: string; name: string; source: { kind: 'spell' | 'feature'; name: string }; permanent?: boolean; was: Pick<Token, 'statBlock' | 'hp' | 'size' | 'imageUrl' | 'creatureTemplateId' | 'creatureState'> } | null;
   /**
    * False: the token gives its controller no sight (a familiar, a mount,
    * someone unconscious); it is still drawn. Absent is true. Sent only to the
@@ -1158,6 +1202,8 @@ export interface Token {
   hiddenConditions?: string[];
   /** Mistwarden, 2026-12-13: how high the token flies, in feet; absent or 0 on the ground. */
   elevation?: number;
+  /** Mistwarden, 2026-12-25: what an object token is made of (backend utils/rules/worldRules.ts); GM only, never sent to a player. */
+  object?: import('@/utils/rules/worldRules').TokenObject | null;
 }
 
 export interface Position {
@@ -1200,6 +1246,11 @@ export interface RosterMember {
     hp: CharacterHpInfo | null;
     /** The symbol the sheet's class gives a token with no picture (Mistwarden, 2026-11-27). */
     icon?: TokenIcon | null;
+    /** A 5E sheet's classes by name and level, and the levels' sum; absent where it has none. */
+    classes?: { name: string; level: number }[];
+    level?: number;
+    /** The Bardic Inspiration die the sheet holds; a creature holds one at a time. */
+    inspirationDie?: { die: number; from: string };
   }[];
 }
 
@@ -1525,6 +1576,8 @@ export interface CreateCharacterRequest {
   tokenImageUrl?: string;
   gameSystem?: GameSystem | null;
   campaignId?: string;
+  /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */
+  choiceChanges?: import('@/services/api').ChoiceChange[];
 }
 
 export interface UpdateCharacterRequest {
@@ -1538,8 +1591,10 @@ export interface UpdateCharacterRequest {
    * server still takes a request without one, from an older client.
    */
   updatedAt: string;
-  /** This save is a long rest: the server ends the lasting changes that end with one (utils/rules/effects/lasting.ts), which a player's save otherwise keeps. */
-  rest?: 'long';
+  /** This save is a rest: it may leave out the lasting changes that end with it (utils/rules/effects/lasting.ts), which a player's save otherwise keeps. */
+  rest?: 'short' | 'long';
+  /** Picks a level-up or the builder brings, made and checked by the server on `data` (utils/featureChoices). */
+  choiceChanges?: import('@/services/api').ChoiceChange[];
 }
 
 // Map
@@ -1557,7 +1612,7 @@ export interface CreateMapRequest {
   feetPerSquare?: number;
   diagonalRule?: 'flat' | 'alternating';
   snapTokens?: boolean;
-  /** For a map drawn in CozyVTT: the colour it is made in, as #rrggbb. */
+  /** For a map drawn in the app: the colour it is made in, as #rrggbb. */
   drawnBackground?: string;
   spiritLayerUrl?: string;
   nightImageUrl?: string;
@@ -1597,6 +1652,8 @@ export interface UpdateMapRequest {
   position?: number;
   /** Pin it to the top of the Scenes panel, or unpin it (at most 6, never a template). */
   pinned?: boolean;
+  /** The GM's whole list, at most 5. */
+  sceneConditions?: CampaignMap['sceneConditions'];
 }
 
 /** What POST /maps/:id/duplicate takes; each part is copied unless sent as false. */
@@ -1652,6 +1709,16 @@ export interface CreateTokenRequest {
   revealedTo?: string[];
 }
 
+/** Mistwarden, 2026-12-25: a cast's creatures (POST .../maps/:id/summons). `option` is the place of the choice in the spell's list for the slot (utils/summoning.ts summonOptions). */
+export interface PlaceSummonsRequest {
+  casterCharacterId: string;
+  casterTokenId: string | null;
+  spell: string;
+  slotLevel: number;
+  option: number;
+  tokens: CreateTokenRequest[];
+}
+
 export interface UpdateTokenRequest {
   name?: string;
   imageUrl?: string;
@@ -1704,6 +1771,8 @@ export interface UpdateTokenRequest {
   /** Mistwarden, 2026-12-13: the conditions the GM keeps DM only (GM only), and how high the token flies in feet. */
   hiddenConditions?: string[];
   elevation?: number;
+  /** Mistwarden, 2026-12-25: what an object token is made of (backend utils/rules/worldRules.ts); GM only, never sent to a player. */
+  object?: import('@/utils/rules/worldRules').TokenObject | null;
 }
 
 // ============================================
@@ -1738,6 +1807,8 @@ export interface TokenMoveEndEvent {
   with?: Array<{ tokenId: string; x: number; y: number }>;
   /** The DM's, after `token.move.refused`: past the creature's speed, and not counted. */
   placeAnyway?: true;
+  /** The creatures this token grapples and takes along (map/grapples.ts): each ends beside it, at half its speed. At most 8. */
+  drag?: string[];
 }
 
 /** `token.move.refused`: the DM's own drop, past the speed of the creature whose turn it is, put back; sent again with `placeAnyway` it stands. */
@@ -1771,6 +1842,8 @@ export interface DiceRollEvent {
   /** The token rolled for, on its map: the server names the roll by it. */
   tokenId?: string;
   mapId?: string;
+  /** The sheet the roll is made from, of any game system: the server gives its name only to who may know it (`characterId` below is the reroll rules'). */
+  sheetId?: string;
   /** A foretold d20 of this character spent as the roll's d20: the server checks the sheet holds it and takes it out. */
   foretold?: { characterId: string; value: number };
   /**
@@ -1780,6 +1853,8 @@ export interface DiceRollEvent {
    */
   characterId?: string;
   weapon?: boolean;
+  /** What the flat bonus is made of (rules/effects/rollTerms.ts); the server drops terms that do not add up to it. */
+  terms?: RollTerm[];
   /** A die granted to this character (its sheet's `grantedDice[index]`, as it reads) added to the roll and spent. */
   grantedDie?: { characterId: string; index: number; die: number; from: string; featureName: string; /** Roll the die alone, as a roll of its own, in place of adding it to this roll. */ alone?: true };
   /** One use of feature `featureIndex` (`featureName`) spent to roll an extra d20 with the same modifiers; the roll is that d20. */
@@ -1788,10 +1863,19 @@ export interface DiceRollEvent {
   dieAction?: { characterId: string; featureIndex: number; featureName: string };
   /** A damage roll's typed parts, in the order of the expression: joined with "+" they are the expression, or the server drops them. */
   damageParts?: DamageRollPart[];
+  /** A damage roll's: the attack roll it belongs to (hooks/useTableRoll.ts). The server drops one that is no such roll of the sender's. */
+  attackRollId?: string;
+  /** The told cast this damage or healing belongs to: the server stores it with that event, so the log shows one row. */
+  castEventId?: string;
+  /** An attack roll's: the sheet's attack it is made with, whose ammunition it fires (hooks/useTableRoll.ts). */
+  shot?: { characterId: string; attack: string };
 }
 
+/** A piece of ammunition offered for an attack already rolled (suggest mode; auto where only magic ammunition is left): `item.ammo.spend` with its `characterId` and `attack` takes it. */
+export interface AmmoOffer { id: string; characterId: string; characterName: string; ownerId: string; attack: string; ammoName: string; left: number }
+
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
-export type DiceRollAck = { ok: true; id: string } | { ok: false; error: string };
+export type DiceRollAck = { ok: true; id: string; warning?: string; ammo?: AmmoOffer } | { ok: false; error: string };
 
 /** The server's answer to `character.die.grant`: the die added to the recipient's sheet, and a warning where a limit was passed. */
 export type GrantDieAck = { ok: true; die: { die: number; from: string; featureName: string; on?: string[] }; warning?: string } | { ok: false; error: string };
@@ -1803,10 +1887,12 @@ export interface DiceRolledEvent {
   /**
    * The stored roll's id. Optional because a roll made while the session is
    * paused is evaluated in the browser and never reaches the server, so it has
-   * no database row — see DiceRoller's local-roll path. Everything else, live
+   * no database row — see useDiceSend's local roll. Everything else, live
    * or replayed from history, carries one and dedupes on it.
    */
   id?: string;
+  /** A name of the browser's own for a roll without an id (hooks/useLogStream.ts), so that a list keeps its entry as others come and go. Never sent. */
+  clientKey?: string;
   /** Null for a roll whose roller has since deleted their account. */
   userId: string | null;
   userName: string | null;
@@ -1822,8 +1908,18 @@ export interface DiceRolledEvent {
   secret?: boolean;
   /** GM only: the token's own name where `characterName` is the placeholder. */
   realName?: string | null;
+  /** What its flat bonus is made of: sent to the roller and the GMs only. */
+  terms?: RollTerm[];
   /** The combat event the roll belongs to (`combat.event`, whose rolls name it back by `rollId`); absent for a roll of its own. */
   combatEventId?: string;
+  /** A damage roll's: the attack roll it is the damage of. */
+  attackRollId?: string;
+  /** An attack roll that is a critical hit by its creature's range, as the server read it; a combat event's attack says so in the event. */
+  critical?: true;
+  /** The lowest d20 that is a critical hit, where a feature says less than 20: to GMs and the roller only. */
+  critMin?: number;
+  /** The fight the roll was made in, absent outside one: `turn` as the turn order named it then, null where it named nobody; `tokenId` the token that rolled, where this reader is sent it by name. */
+  fight?: { round: number; turn: { tokenId: string; name: string; /** GM only. */ realName?: string } | null; tokenId?: string };
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {
@@ -1845,7 +1941,12 @@ export interface ChatMessageEvent {
   clientId?: string;
   /** Whisper the message to this member alone, by user id. */
   recipientId?: string;
+  /** What this sheet did, `content` being the words without its name: the server names it and decides who is sent it. */
+  sheet?: ChatSheetContext;
 }
+
+/** The sheet a chat line is said for, the token it was opened from, and whether its rolls are secret. */
+export interface ChatSheetContext { characterId: string; tokenId?: string; mapId?: string; secret?: boolean }
 
 /** The server's answer to a `chat.message` sent with an acknowledgement. */
 export type ChatMessageAck = { ok: true; id: string } | { ok: false; error: string };
@@ -1853,7 +1954,7 @@ export type ChatMessageAck = { ok: true; id: string } | { ok: false; error: stri
 /**
  * A system notice. The server sends the row's real id, which is what lets a
  * notice received live be recognised as the same message when history replays
- * it — see ChatPanel's merge.
+ * it — see mergeMessages.
  */
 export interface ChatSystemBroadcast {
   id: string;
@@ -1873,6 +1974,10 @@ export interface ChatMessageBroadcast {
   /** On a whisper: the one member it is for, beside its sender, and their name. */
   recipientId?: string;
   recipientName?: string;
+  /** On a character sheet's line: the name `content` starts with, as this reader is told it. It heads the line in the log. */
+  sheetName?: string;
+  /** On a sheet's line no member but its sender is told. */
+  secret?: true;
   /** On the sender's own copy only: the `clientId` it was sent with. */
   clientId?: string;
 }
@@ -2091,8 +2196,15 @@ export interface MessagePageInfo {
   nextCursor: string | null;
 }
 
-export interface MessageHistoryPage {
-  messages: Message[];
+/** One entry of `GET /campaigns/:id/log`, as this member may see it. A combat event brings its rolls, oldest first; none of them comes as a `roll` of its own. */
+export type CampaignLogItem =
+  | { kind: 'roll'; roll: DiceRolledEvent }
+  | { kind: 'event'; event: CombatEventSent; rolls: DiceRolledEvent[] }
+  | { kind: 'message'; message: Message };
+
+/** Newest first. `items` is full wherever `hasMore` is true, but after hundreds of events in a row kept from this member: then it may be short, or empty. */
+export interface CampaignLogPage {
+  items: CampaignLogItem[];
   pagination: MessagePageInfo;
 }
 
@@ -2110,7 +2222,8 @@ export interface HitDiceSpendEvent {
 /** `critical`: the damage is a critical hit, two death save failures at 0 hit points (5E, `delta` only). */
 /** `damageType` (one of the 13) lets the character's resistances act on the damage; `magical` says the hit is not a nonmagical attack, `silvered`/`adamantine` what the weapon is made of (5E, `delta` only). */
 /** `itemId`: the weapon from the Item Library; it gives the damage type where none is sent, and its magic, silvering and adamantine. */
-export type CharacterHpUpdateEvent = { characterId: string; delta: number; current?: never; critical?: boolean; damageType?: string; magical?: boolean; silvered?: boolean; adamantine?: boolean; itemId?: string; attackerCharacterId?: string } | { characterId: string; current: number; delta?: never };
+/** `parts` in place of `delta`: one hit of up to four typed parts; each type meets the defenses on its own, and the hit points change once, by the sum. */
+export type CharacterHpUpdateEvent = { characterId: string; current?: never; critical?: boolean; magical?: boolean; silvered?: boolean; adamantine?: boolean; /** False: no attack deals it (a fall, a trap's save). */ attack?: boolean; itemId?: string; attackerCharacterId?: string; shareId?: string } & ({ delta: number; damageType?: string; parts?: never } | { parts: Array<{ amount: number; type?: string }>; delta?: never; damageType?: never }) | { characterId: string; current: number; delta?: never; parts?: never };
 
 /** `character.hp.temporary`: the character takes `temporary`, from 1 to 99,999, in place of any it has. */
 export interface CharacterTemporaryHpEvent {
@@ -2150,12 +2263,33 @@ export interface DeathSaveProposalsEvent {
   proposals: Array<{ id: string; characterId: string; d20?: number; change: DeathSaveChange; expiresAt: string }>;
 }
 
-/** `concentration.result`: a concentration save owed was rolled; to the owner and the GM only. `ended`: the campaign's auto mode ended it. */
+/** What a stat block creature concentrates on, as its token has it for the GM. */
+export interface CreatureConcentration {
+  spell: string;
+  /** The spell is only held until it goes off: readied, or its long casting under way. */
+  holding?: 'readied' | 'casting';
+  /** When it began: what tells a spell cast again from the one before. */
+  startedAt?: string;
+  /** The round of the fight it began in. */
+  round?: number;
+  /** Constitution saves owed for damage, oldest first; with `total` failed already and offered, no longer owed. */
+  pendingSaves?: Array<{ dc: number; damage: number; total?: number | null }>;
+}
+
+/** The same for a stat block creature, to the GM alone. `total` null: its save failed or held without a roll. */
+export interface CreatureConcentrationResultEvent extends Omit<ConcentrationResultEvent, 'characterId' | 'total'> {
+  characterId?: undefined;
+  tokenId: string;
+  mapId: string;
+  total: number | null;
+}
+
+/** `concentration.result`: a concentration save owed was rolled; to the owner and the GM only. `ended`: the campaign's auto mode ended it. No `dc` and `damage` to the owner of a hidden save. */
 export interface ConcentrationResultEvent {
   characterId: string;
   spell: string;
-  dc: number;
-  damage: number;
+  dc?: number;
+  damage?: number;
   total: number;
   passed: boolean;
   ended: boolean;
@@ -2224,6 +2358,8 @@ export interface CombatantEntry {
   characterId: string | null;
   /** The token is down and `hp` is kept from this viewer (Token.down). */
   down?: boolean;
+  /** The form it has taken (Wild Shape, Polymorph, a Shapechanger's), where this viewer may know it; a creature's is the DM's alone. */
+  form?: string;
   /** What it has spent this turn (types/economy.ts); the server sends it on every combatant. */
   economy?: TurnEconomy;
   /** Surprised: no move or action on its first turn, no reaction until it ends (backend services/surprise.ts). */
@@ -2241,7 +2377,14 @@ export interface CombatState {
   deathSavesOwed?: string[];
   /** The turn now, new each time the turn passes; absent outside a fight. End turn and Next name it, so a second tap ends nothing. */
   turnId?: string;
+  /** GM only: the creatures marked as in their lair, by token id, with the lair actions marked as used (backend services/lairTurn.ts). */
+  lairs?: Record<string, LairMark>;
+  /** GM only: the turn is held at initiative count 20 of `round`, and `turnId` is this stop's; the next press passes it. `ofTurn`: the turn's own id. */
+  lairStop?: { turnId: string; round: number; ofTurn?: string };
 }
+
+/** A creature in its lair: the lair actions marked as used, of the last round and the one before. */
+export interface LairMark { used?: Array<{ round: number; action: string }> }
 
 export interface InitiativeAddEvent    { tokenId: string; mapId: string; }
 export interface InitiativeRemoveEvent { tokenId: string; }
@@ -2252,7 +2395,10 @@ export interface InitiativeSetEvent    { tokenId: string; mapId: string; value: 
  * either and because some systems (Horror d100) do not roll for initiative
  * at all. Send one only for a combatant nothing can be derived for.
  */
-export interface InitiativeRollEvent   { tokenId: string; mapId: string; expression?: string; characterName?: string; }
+/** A total rolled with real dice, bonuses included, as the player types it; `natural` where they say the d20 showed it (backend validators/typedRoll.ts). */
+export interface TypedRoll { total: number; natural?: 1 | 20 }
+/** `typed`: only for a combatant without a value, and only where the campaign rolls its dice at the table. */
+export interface InitiativeRollEvent   { tokenId: string; mapId: string; expression?: string; characterName?: string; typed?: TypedRoll; }
 export interface InitiativeReorderEvent { orderedTokenIds: string[]; }
 /** `surprised`: the combatants surprised at the start (SRD 5.1, Surprise); left out, the marks already set stand. */
 export interface InitiativeStartEvent  { surprised?: string[]; }
@@ -2285,14 +2431,18 @@ export interface MapPingedBroadcast {
 // User Preferences (per-user theme + font)
 // ============================================
 
+/** A custom theme's picks (#RRGGBB): only the primary is needed (utils/themeLadder.ts); `scheme` while no background decides light or dark. */
+export type CustomThemeColors = {
+  primary: string;
+  accent?: string;
+  background?: string;
+  text?: string;
+  scheme?: 'light' | 'dark';
+};
+
 export interface UserPreferences {
   themeId?: string;
-  customThemeColors?: {
-    primary: string;
-    accent: string;
-    background: string;
-    text: string;
-  } | null;
+  customThemeColors?: CustomThemeColors | null;
   fontId?: string;
 }
 

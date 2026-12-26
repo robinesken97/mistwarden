@@ -69,6 +69,16 @@ describe('a sheet', () => {
     expect(screen.getByRole('button', { name: 'Close Chat' })).toBeInTheDocument();
   });
 
+  it('draws a second line in its head, over the scrolled body', () => {
+    render(
+      <BottomSheet open title="Hobgoblin" subtitle="Square 3, 4" height="half" onClose={() => undefined}>
+        body
+      </BottomSheet>
+    );
+    expect(screen.getByText('Square 3, 4').parentElement).toContainElement(screen.getByRole('heading', { name: 'Hobgoblin' }));
+    expect(screen.getByText('Square 3, 4').closest('[data-sheet-body]')).toBeNull();
+  });
+
   it('closes on its X', () => {
     const onClose = vi.fn();
     render(<Sheet onClose={onClose} />);

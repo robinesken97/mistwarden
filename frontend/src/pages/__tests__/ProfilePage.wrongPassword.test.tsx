@@ -70,7 +70,7 @@ describe('Change Password with a wrong current password', () => {
     await userEvent.type(screen.getByPlaceholderText('Current password'), 'Mistyped1!Password');
     await userEvent.type(screen.getByPlaceholderText('At least 12 characters'), 'Another1!Password');
     await userEvent.type(screen.getByPlaceholderText('Repeat new password'), 'Another1!Password');
-    await userEvent.click(screen.getByRole('button', { name: 'Change Password' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Change password' }));
 
     expect(await screen.findByText('Current password is incorrect')).toBeInTheDocument();
     expect(handleUnauthorized).not.toHaveBeenCalled();

@@ -22,7 +22,7 @@ import * as dice from '../../services/dice';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
-import { toJson } from '../../utils/prisma-json';
+import { readTokens, toJson } from '../../utils/prisma-json';
 import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { clearState, getState, setState, startTurn, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
@@ -108,7 +108,7 @@ beforeAll(async () => {
     data: { name: 'Wolf', gameSystem: 'FIFTH_EDITION', campaignId, challengeRating: '1/4', creatureType: 'Medium beast', statBlock: { ac: 13, hpMax: 11, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 } } },
   })).id;
   mapId = (await prisma.map.create({
-    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(tokens()) },
+    data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -148,6 +148,20 @@ beforeEach(async () => {
 });
 
 describe('Shield', () => {
+  it.each([['use', ['attackAction']], ['skip', ['attackAction', 'hit']]] as const)('a hit opens a bonus action attack only once the window is closed, and not where it became a miss (%s)', async (choice, on) => {
+    const effect = { name: 'Test Boon', source: { kind: 'feature', name: 'Test Boon' }, modifiers: [{ kind: 'bonusAttack', hook: { on: 'hit', unlock: { do: 'attack' } } }], duration: { until: 'manual' } };
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], effect })).toMatchObject({ ok: true });
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    expect(economy('orc')!.events).toMatchObject([{ id: eventId, on: ['attackAction'] }]);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+    await quiet();
+    expect(economy('orc')!.events![0].on).toEqual(on);
+    const again = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: '1d1' }, bonus: 'unlocked' }) as { warning?: string };
+    expect(again.warning).toBe(choice === 'use' ? 'Nothing this turn has opened that bonus action' : undefined);
+  });
+
   it('turns a hit into a miss: the reaction marked, the slot spent, the effect on, nothing applied', async () => {
     const { eventId } = await orcAttack('pc', AC);
     await until(() => offersTo('alice').length === 1, "Aldra's card");
@@ -257,6 +271,23 @@ describe('who is asked', () => {
     await quiet();
     expect(offersTo('bob')).toEqual([]);
     expect(await ask('bob', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: false, error: 'Only the creature\'s player or the DM can answer this' });
+  });
+
+  it('names an attacker the player is not sent to the GM alone, on the card and when it is asked for again', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, visible: false } : t))) } });
+    const earlier = new Set((await prisma.combatEvent.findMany({ where: { campaignId }, select: { id: true } })).map((e) => e.id));
+    const asked = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: `1d1+${AC - 1}` }, spell: { name: 'Fire Bolt' }, secret: false });
+    expect(asked).toMatchObject({ ok: true });
+    const { eventId } = asked;
+    await until(() => offersTo('alice').length === 1 && offersTo('gm').length === 1, "Aldra's card");
+    for (const who of ['alice', 'gm'] as const) sockets[who].emit('reactions.request_state');
+    await until(() => offersTo('alice').length === 2 && offersTo('gm').length === 2, 'the open cards again');
+    for (const card of offersTo('gm')) expect(card).toMatchObject({ eventId, triggerTokenId: 'orc', triggerName: 'Orc', text: "Orc's Fire Bolt hits you." });
+    for (const card of offersTo('alice')) expect(card).toMatchObject({ eventId, triggerTokenId: null, triggerName: 'Unknown creature', text: "Unknown creature's attack hits you." });
+    // The fight's earlier events name the orc: she was told of them while she saw it, and a reload sends them so.
+    const since = heard.alice.filter(([e, p]) => !(e === 'combat.event' && earlier.has((p as { id: string }).id)));
+    expect(since.filter(([, p]) => [(p as { id?: string }).id, (p as { eventId?: string }).eventId].includes(eventId)).length).toBeGreaterThan(2);
+    expect(JSON.stringify(since)).not.toMatch(/Fire Bolt|"orc"/);
   });
 
   it('asks nobody whose reaction is used this round: the event goes on at once', async () => {
@@ -456,12 +487,49 @@ describe('a creature in a form', () => {
     expect(await ask('gm', 'combat.request', request)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
   });
 
+  it('refuses a player the effect of a spell their character casts in a form, as it refuses the cast; a held spell, a running concentration and the DM go on', async () => {
+    const refused = { ok: false, error: 'A creature in a form cannot cast spells' };
+    const effect = (name: string, kind = 'spell') => ({ name, source: { kind, name }, modifiers: [], duration: { rounds: 10 } });
+    const put = (who: 'alice' | 'gm', given: object = effect('Spiritual Weapon')) => ask(who, 'effect.apply', { targets: [{ characterId: wizardId }], sourceCharacterId: wizardId, effect: given });
+    const holds = (concentration: object) => ({ ...wizard(), concentration: { startedAt: 1, ...concentration } });
+    try {
+      for (const mind of ['own', 'form'] as const) {
+        await setSheet(wizardId, formed(wizard(), mind));
+        expect(await put('alice')).toEqual(refused);
+        expect(await prisma.activeEffect.count({ where: { campaignId, targetCharacterId: wizardId } })).toBe(0);
+        // No spell is cast by a feature's effect, nor by the DM's hand.
+        expect(await put('alice', effect('Keen Senses', 'feature'))).toMatchObject({ ok: true });
+        expect(await put('gm')).toMatchObject({ ok: true });
+        await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+        // Readied or begun before the form: that spell alone.
+        for (const holding of ['readied', 'casting']) {
+          await setSheet(wizardId, formed(holds({ spell: 'Spiritual Weapon', holding }), mind));
+          expect(await put('alice')).toMatchObject({ ok: true });
+          expect(await put('alice', effect('Mage Armor'))).toEqual(refused);
+        }
+        // Concentrated on: goes on in Wild Shape, not in Polymorph.
+        await setSheet(wizardId, formed(holds({ spell: 'Blur' }), mind));
+        if (mind === 'own') expect(await put('alice', effect('Blur'))).toMatchObject({ ok: true });
+        else expect(await put('alice', effect('Blur'))).toEqual(refused);
+        await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+      }
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { castInForm: true } } });
+      expect(await put('alice')).toMatchObject({ ok: true });
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+      await setSheet(wizardId, wizard());
+      expect(await put('alice')).toMatchObject({ ok: true });
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+      await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+    }
+  });
+
   it('Beast Spells (druid 18th level): a spell of only verbal and somatic components in Wild Shape, never a material one, an unknown one or in Polymorph', async () => {
     // The GM's combat.request ceiling is 10 a second, and the tests before ask quickly.
     await new Promise((r) => setTimeout(r, 1000));
-    const spells = await Promise.all([['Flare Bolt', 'V, S'], ['Seed Shot', 'V, S, M (a seed)'], ['Hush Bolt', 'S']].map(([name, components]) =>
+    const spells = await Promise.all([['Flare Bolt', 'V, S'], ['Seed Shot', 'V, S, M (a seed)'], ['Hush Bolt', 'S'], ['Opal Bolt', 'V, S, M (an opal worth 100 gp)']].map(([name, components]) =>
       prisma.spellTemplate.create({ data: { name: `${name} ${runId}`, campaignId, gameSystem: 'FIFTH_EDITION', level: 0, components } })));
-    const [vs, material, somatic] = spells;
+    const [vs, material, somatic, costly] = spells;
     const druid = { ...wizard(), classes: [{ name: 'Druid', level: 18 }], level: 18 };
     const cast = (spell: { id: string; name: string }) => ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { id: spell.id, name: spell.name } });
     try {
@@ -470,6 +538,10 @@ describe('a creature in a form', () => {
       expect(await cast(somatic)).toMatchObject({ ok: true });
       expect(await cast(material)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells: Beast Spells provides no material components' });
       expect(await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+19' }, spell: { name: `Unheard Of ${runId}` } })).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
+      // Archdruid: a material without a price is no bar, one with a price is.
+      await setSheet(wizardId, formed({ ...druid, class: 'Druid', classes: [{ name: 'Druid', level: 20 }], level: 20, spellcasting: { ...druid.spellcasting, class: 'Druid' } }, 'own'));
+      expect(await cast(material)).toMatchObject({ ok: true });
+      expect(await cast(costly)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells: Beast Spells provides no material components' });
       // Polymorph is no Wild Shape; a 17th-level druid has no Beast Spells.
       await setSheet(wizardId, formed(druid, 'form'));
       expect(await cast(vs)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
@@ -503,6 +575,24 @@ describe('a turn with a card open (#434 vs the reaction window)', () => {
     expect(economy('pc')?.reaction).not.toBe(true);
   });
 
+  it('holds no stop at count 20 while a card of the turn is open; with skipCards it closes first, and the stop then waits', async () => {
+    turnOf('orc', 'turn-orc');
+    const fight = getState(campaignId);
+    setState(campaignId, { ...fight, lairs: { orc: {} }, lairRound: fight.round, combatants: fight.combatants.map((c) => ({ ...c, initiative: 10 })) });
+    // Everyone below 20: the next count 20 comes as the round turns.
+    const last = getState(campaignId).combatants.at(-1)!.tokenId;
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    setState(campaignId, { ...getState(campaignId), currentTokenId: last });
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (t.id === 'orc' ? { ...t, statBlock: t.statBlock ?? { ac: 10 } } : t))) } });
+    expect(await ask('gm', 'initiative.next', { turnId: 'turn-orc' })).toEqual({ ok: false, error: TURN_CARDS_OPEN });
+    expect(getState(campaignId).lairStop).toBeUndefined();
+    expect(await ask('gm', 'initiative.next', { turnId: 'turn-orc', skipCards: true })).toMatchObject({ ok: true, advanced: true });
+    expect(getState(campaignId)).toMatchObject({ currentTokenId: last, turnId: 'turn-orc', lairStop: { round: fight.round + 1 } });
+    expect(eventId).toBeDefined();
+  });
+
   it('refuses a player\'s End turn while their attack waits for a reaction, naming neither the card nor its creature', async () => {
     turnOf('pc', 'turn-pc');
     await ask('alice', 'combat.request', {
@@ -513,6 +603,11 @@ describe('a turn with a card open (#434 vs the reaction window)', () => {
     const refused = await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' });
     expect(refused).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
     expect(refused.error).not.toMatch(/Brannoc|Uncanny|reaction|card/i);
+    // The same while the DM holds the turn at count 20: the card is one of the turn itself, not of the stop.
+    const state = getState(campaignId);
+    state.lairStop = { turnId: 'stop', round: state.round };
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' })).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
+    delete state.lairStop;
     // A player's skipCards changes nothing.
     expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc', skipCards: true })).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
     expect(offerOpenFor('bob')).toBe(true);

@@ -12,12 +12,14 @@ import {
   previewRevealsFor,
   previewTokens,
   previewSheetNamed,
+  previewHp,
   previewPlane,
   resolvePreviewSelection,
   followStepTokens,
   type PreviewSelection,
 } from '../previewSelection';
 import type { CampaignMembership, Token } from '@/types';
+import type { EffectView } from '@/types/effects';
 import { TokenLayer, TokenType } from '@/types';
 
 const token = (over: Partial<Token> & { id: string; name: string }): Token => ({
@@ -42,6 +44,8 @@ const hero = token({ id: 'hero', name: 'Hero', type: TokenType.PLAYER, controlle
 const wizard = token({ id: 'wizard', name: 'Wizard', type: TokenType.PLAYER, characterId: 'char-bob', controlledBy: 'bob' });
 // Bound to Bob's character but controlled by nobody: not Bob's, as the server sees it.
 const orphan = token({ id: 'orphan', name: 'Orphan', type: TokenType.PLAYER, characterId: 'char-bob' });
+/** As the DM's page knows them (utils/tokenSides.ts): Bob's character is one. */
+const partySides = new Map([['orphan', 'party' as const]]);
 const goblin = token({ id: 'goblin', name: 'Goblin' });
 const ghost = token({ id: 'ghost', name: 'Ghost', layer: TokenLayer.SPIRIT });
 const chest = token({ id: 'chest', name: 'Chest', type: TokenType.OBJECT });
@@ -82,8 +86,9 @@ describe('previewOwnFor', () => {
     expect(all.filter(own).map((t) => t.id)).toEqual(['goblin']);
   });
 
-  it('the party: every player-type token, controlled or not', () => {
-    const own = previewOwnFor({ kind: 'party' }, 'material');
+  it('the party: every player-type token on its side, controlled or not, no villain\'s', () => {
+    const own = previewOwnFor({ kind: 'party' }, 'material', partySides);
+    expect(previewOwnFor({ kind: 'party' }, 'material', new Map([['orphan', 'hostile']]))(orphan)).toBe(false);
     expect(all.filter(own).map((t) => t.id)).toEqual(['hero', 'wizard', 'orphan']);
   });
 
@@ -97,7 +102,7 @@ describe('previewOwnFor', () => {
     const alice = { kind: 'player', userId: 'alice' } as const;
     expect(withUnseen.filter(previewOwnFor(alice, 'material')).map((t) => t.id)).toEqual(['hero']);
     expect(withUnseen.filter(previewOwnFor(alice, 'spirit')).map((t) => t.id)).toEqual(['monk']);
-    const party = previewOwnFor({ kind: 'party' }, 'material');
+    const party = previewOwnFor({ kind: 'party' }, 'material', partySides);
     expect(withUnseen.filter(party).map((t) => t.id)).toEqual(['hero', 'wizard', 'orphan']);
     expect(withUnseen.filter(previewOwnFor({ kind: 'token', tokenId: 'rogue' }, 'material'))).toEqual([]);
     expect(withUnseen.filter(previewOwnFor({ kind: 'token', tokenId: 'monk' }, 'material'))).toEqual([]);
@@ -321,7 +326,7 @@ describe('previewTokens', () => {
 
   it('masks every obscured token in the party view, whose sight comes from tokens nobody on the screen controls alone', () => {
     const rogue = token({ id: 'r', name: 'Disguised Rogue', imageUrl: '/api/assets/tokens/r', obscured: true, controlledBy: 'alice', type: TokenType.PLAYER });
-    const party = previewOwnFor({ kind: 'party' }, 'material');
+    const party = previewOwnFor({ kind: 'party' }, 'material', partySides);
     const controls = previewControlsFor({ kind: 'party' });
     const [seen] = previewTokens([rogue], party, controls, null, viewport, 'material');
     expect(seen.name).toBe('');
@@ -435,5 +440,40 @@ describe('the sheet a previewed token names (previewSheetNamed)', () => {
   });
   it('names none without the campaign\'s sheets', () => {
     expect(previewSheetNamed(null, shown, controls)('pc')).toBe(false);
+  });
+  it('names none by a bar on a token whose name or identity is kept, as the server does (tokenSentTo)', () => {
+    for (const secret of [{ nameHidden: true }, { obscured: true }]) {
+      const kept = [token({ id: 'k', name: 'k', characterId: 'bar', showHpBar: true, ...secret })];
+      expect(previewSheetNamed(sheets, kept, controls)('bar')).toBe(false);
+    }
+  });
+
+  it("keeps the link of a hidden name from all but the sheet's owner, and gives the hit points the server gives with it", () => {
+    const hp = { current: 7, max: 20, temp: 0 };
+    const hidden = [
+      token({ id: 'x', name: 'x', characterId: 'bar', showHpBar: true, nameHidden: true }),
+      token({ id: 'y', name: 'y', characterId: 'npc', nameHidden: true }),
+      token({ id: 'z', name: 'z', characterId: 'own', nameHidden: true }),
+    ];
+    const mine = { ...sheets, characters: [...sheets.characters, { id: 'own', userId: 'p2' }], hp: { bar: hp, npc: hp, own: hp } };
+    const sent = previewTokens(hidden, controls, controls, null, { gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 } as never, 'material', () => false, mine);
+    expect(sent.map((t) => [t.id, t.characterId, t.hp ?? null])).toEqual([['x', null, hp], ['y', null, null], ['z', 'own', null]]);
+    expect(previewSheetNamed(mine, hidden, controls)('bar')).toBe(false);
+  });
+});
+
+describe('the hit points of a sheet in Player Preview (previewHp)', () => {
+  const cache = { pc: { current: 15, max: 16, temp: 2 }, other: { current: 4, max: 9, temp: 0 } };
+  const gives = (amount: number, more: Partial<EffectView> = {}) => ({
+    id: `e${amount}`, targetCharacterId: 'pc', remainingRounds: null, pending: false, concentration: false, canEnd: true, canAccept: false,
+    effect: { id: `e${amount}`, name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount }] }, ...more,
+  }) as unknown as EffectView;
+
+  it('are without what an effect hidden from the players gives, the current ones no higher', () => {
+    expect(previewHp(cache, [gives(5, { hidden: true })])).toEqual({ ...cache, pc: { current: 11, max: 11, temp: 2 } });
+  });
+
+  it('are the GM’s own where nothing is hidden, or the hidden one only waits', () => {
+    expect(previewHp(cache, [gives(5), gives(3, { hidden: true, pending: true })])).toEqual(cache);
   });
 });

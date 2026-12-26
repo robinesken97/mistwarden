@@ -2,9 +2,7 @@
  * The screens that get the campaign page's narrow layout: narrower than
  * Tailwind's `lg`, 64rem, which is 1,024 CSS pixels at the browser's usual
  * 16 px text. It is written in rem, as `lg` is, so the page and its `lg:`
- * classes agree whatever text size the browser is set to. Below it the
- * Creature Library and Token Templates open their forms as a step of their
- * own (`components/campaign/libraryFormStep.tsx`). Ask it through
+ * classes agree whatever text size the browser is set to. Ask it through
  * `useMediaQuery(COMPACT_LAYOUT_QUERY)`; never write the width again, since a
  * second copy drifts (`constants/__tests__/layout.test.ts` fails on one, and
  * when this is not the exact complement of `lg`).
@@ -37,8 +35,8 @@ export const SIDEWAYS_QUERY = `${SHORT_SCREEN_QUERY} and (orientation: landscape
 
 /**
  * From 1,280 CSS pixels wide (Tailwind's `xl`, 80rem) the wide layout's
- * panel beside the tab column opens by default and is 448 px wide; below it
- * the panel starts folded and is 384 px wide (DesktopTable.tsx).
+ * panel beside the tab column opens by default; below it the panel starts
+ * folded (DesktopTable.tsx).
  */
 export const WIDE_PANEL_OPEN_QUERY = '(width >= 80rem)';
 
@@ -56,3 +54,44 @@ export const PHONE_QUERY = '(width < 40rem)';
  * side (SIDEWAYS_QUERY).
  */
 export type TableLayout = 'wide' | 'tablet' | 'phone' | 'phone-landscape';
+
+/**
+ * The floating cards of the table's frame on the wide layout and a tablet (the
+ * top cards, the rail, the panel, the sheet, the map's tools): one family,
+ * opaque, 8 px from the screen's edge and from each other.
+ */
+export const TABLE_CARD = 'rounded-2xl border border-float-edge bg-surface shadow-[0_8px_24px_rgb(0_0_0/0.5)]';
+
+/**
+ * What stands clear of the frame's cards on a phone and a tablet, written
+ * once: the tab card floats 8 px above the home indicator, 58 tall, and the
+ * top cards end 60 below the table's top, which the shell has put under the
+ * notch; what stands by either keeps 8 px more.
+ * Tailwind reads class names whole from the source, so the class form stands
+ * beside the length; `constants/__tests__/layout.test.ts` holds the two to
+ * one another.
+ */
+export const DOCK_FOOT = 'calc(max(0.5rem, env(safe-area-inset-bottom)) + 4.125rem)';
+// For what is fixed to the screen only: inside the table the shell has already cleared the notch.
+export const UNDER_TOP_CARDS = 'calc(env(safe-area-inset-top) + 4.25rem)';
+/** A phone's menu sheet that stands on the tab card. */
+export const ABOVE_PHONE_TABS_CLASS = 'bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.125rem)]';
+/** A phone's bottom sheet: under the top cards, on the tab card. */
+export const PHONE_SHEET_EDGES = { top: UNDER_TOP_CARDS, bottom: DOCK_FOOT };
+/** The same sheet from the side on a phone turned on its side, which has no tab card. */
+export const SIDEWAYS_SHEET_EDGES = { top: UNDER_TOP_CARDS, bottom: 'max(0.5rem, env(safe-area-inset-bottom))' };
+/** A sheet that leaves the header and the tab row in sight. */
+export const SHEET_MAX_HEIGHT_CLASS = 'max-h-[calc(100dvh-8.5rem)]';
+/** A floating player just under the header. */
+export const UNDER_HEADER_CLASS = 'top-[calc(66px+env(safe-area-inset-top))]';
+/** The atmosphere's video card: beside the rail, on a phone above the dock and the dice. */
+export const VIDEO_CARD_CLASS = `${UNDER_HEADER_CLASS} right-[74px] max-sm:top-auto max-sm:right-auto max-sm:left-2 max-sm:bottom-[calc(118px+env(safe-area-inset-bottom))]`;
+/**
+ * The column beside the rail from the tablet on: stat blocks, the waiting
+ * prompt cards and a notice with no room in the top cards' row (sketch
+ * karte/zeigen-gedraenge).
+ */
+export const CARD_COLUMN = { rem: 24, width: 'w-[24rem]', max: 'sm:max-w-[24rem]' } as const;
+/** The table's notices (death save, concentration, prompts): between the header and the tab row. */
+export const NOTICE_EDGES_CLASS =
+  'top-[calc(3.5rem+env(safe-area-inset-top))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] min-[1024px]:top-[calc(4.5rem+env(safe-area-inset-top))] min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))]';

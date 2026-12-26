@@ -25,7 +25,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { toJson } from '../../utils/prisma-json';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { castSpellEffect } from '../../utils/rules/effects/upcast';
-import { aurasAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
+import { zonesAfterCharacter, featureAuraId, syncZones } from '../../services/areaZones';
 import { getSocketInstance } from '../utils';
 
 jest.setTimeout(30000);
@@ -44,7 +44,7 @@ let gm: ClientSocket;
 let player: ClientSocket;
 const open: ClientSocket[] = [];
 
-type Answer = { ok: boolean; error?: string; applied?: string[]; ended?: boolean; check?: { dc: number; total: number; bonus: number } };
+type Answer = { ok: boolean; error?: string; applied?: string[]; ended?: boolean; check?: { dc?: number; total: number; bonus: number } };
 const call = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function eventually<T>(read: () => Promise<T>, ok: (value: T) => boolean): Promise<T> {
@@ -87,7 +87,7 @@ beforeAll(async () => {
     { userId: otherId, campaignId, role: 'PLAYER', characterIds: [otherChar] },
   ] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Keep', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: [],
+    campaignId, name: 'Keep', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, fogEnabled: false, annotations: [], tokens: [],
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -153,6 +153,17 @@ describe('effect.dispel', () => {
     expect(answer).toMatchObject({ ok: true, check: { dc: 15, bonus: 4 } });
     expect(answer.ended).toBe(answer.check!.total >= 15);
     expect((await rowsOn({ targetTokenId: goblin })).length).toBe(answer.ended ? 0 : 1);
+  });
+
+  it('rolls it as every ability check: conditions and exhaustion, asked for alike', async () => {
+    const id = await put(castSpellEffect(srdSpellEffect('Barkskin')!, 5));
+    await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson({ ...wizardSheet(), conditions: ['poisoned'] }) } });
+    expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar, ask: true })).toEqual({ ok: true, expression: '2d20kl1+4' });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { exhaustion: '2024-stacking' } } });
+    await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson({ ...wizardSheet(), exhaustionLevel: 2 }) } });
+    expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar, ask: true })).toEqual({ ok: true, expression: '1d20+4-4' });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    await sleep(1100); // effect.dispel is capped at 10 a second per socket
   });
 
   it('lets the GM name the check\'s bonus without a caster, and the level the effect does not say', async () => {
@@ -239,6 +250,42 @@ describe('effect.dispel', () => {
       expect((await rowsOn({ targetTokenId: goblin })).length).toBe(1);
     });
   });
+
+  describe('the DC, which says the level the spell was cast at', () => {
+    beforeAll(() => sleep(1100)); // effect.dispel is capped at 10 a second per socket
+    /** The DM's casting from a creature whose sheet and token are not the player's. */
+    const fromAlly = async (level: number) => (await call(gm, 'effect.apply', { targets: [{ tokenId: goblin }], sourceTokenId: ally, effect: castSpellEffect(srdSpellEffect('Barkskin')!, level) })).applied![0];
+    const next = <T>(socket: ClientSocket, event: string) => new Promise<T>((resolve) => { socket.once(event, resolve); });
+
+    it('is told to the GM alone where the player is not told the level', async () => {
+      const id = await fromAlly(7);
+      const [rolled, line] = [next<{ label?: string | null }>(player, 'dice.rolled'), next<{ content: string }>(gm, 'chat.system')];
+      const answer = await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar });
+      expect(answer).toMatchObject({ ok: true, check: { total: expect.any(Number), bonus: 4 } });
+      expect(answer.check).not.toHaveProperty('dc');
+      expect(answer.ended).toBe(answer.check!.total >= 17);
+      expect((await rolled).label ?? null).toBeNull();
+      expect((await line).content).toBe('Dispel Magic on Barkskin: DC 17');
+      expect(await prisma.diceRoll.count({ where: { campaignId, label: { contains: 'DC' } } })).toBe(0);
+    });
+
+    it('is told to a player with the campaign\'s target numbers, and to the GM in the answer', async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
+      try {
+        expect(await call(player, 'effect.dispel', { id: await fromAlly(7), slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: true, check: { dc: 17 } });
+      } finally {
+        await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false } });
+      }
+      expect(await call(gm, 'effect.dispel', { id: await fromAlly(7), slotLevel: 3, checkBonus: 0 })).toMatchObject({ ok: true, check: { dc: 17 } });
+    });
+
+    it('refuses a caster with no spellcasting ability whatever the level, where the player is not told it', async () => {
+      await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson(wizardSheet({ ability: undefined })) } });
+      for (const level of [2, 7]) {
+        expect(await call(player, 'effect.dispel', { id: await fromAlly(level), slotLevel: 3, casterCharacterId: wizardChar })).toEqual({ ok: false, error: 'Ilse has no spellcasting ability' });
+      }
+    });
+  });
 });
 
 describe('feature auras: Aura of Protection and Aura of Courage', () => {
@@ -255,11 +302,11 @@ describe('feature auras: Aura of Protection and Aura of Courage', () => {
     await syncZones(getSocketInstance(), campaignId, mapId);
     const down = paladinSheet(6, 0);
     await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(down) } });
-    await aurasAfterCharacter(getSocketInstance(), campaignId, paladinChar, down);
+    await zonesAfterCharacter(getSocketInstance(), campaignId, paladinChar);
     expect(await rowsOn({ targetTokenId: ally })).toEqual([]);
     const up = paladinSheet(6, 5);
     await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(up) } });
-    await aurasAfterCharacter(getSocketInstance(), campaignId, paladinChar, up);
+    await zonesAfterCharacter(getSocketInstance(), campaignId, paladinChar);
     expect(named(await rowsOn({ targetTokenId: ally }))).toEqual(['Aura of Protection']);
   });
 

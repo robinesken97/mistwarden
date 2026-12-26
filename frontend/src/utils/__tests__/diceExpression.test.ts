@@ -35,6 +35,10 @@ describe('isValidDiceExpression', () => {
     },
   );
 
+  it('reads the typographic minus of a copied dice term', () => {
+    expect(isValidDiceExpression('1d8 \u2212 1')).toBe(true);
+  });
+
   it('gives the verdict the parser gives', () => {
     const values = ['1d20', '2d6+', 'dddd', '1d8+4 S', 'adv', '200d6', '1d6 + 2', 'not dice', '1d4+half DB'];
     expect(values.map(isValidDiceExpression)).toEqual(values.map(parserAccepts));

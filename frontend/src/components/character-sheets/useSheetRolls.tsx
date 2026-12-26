@@ -17,22 +17,24 @@
  * state of its own; this holds the open menu.
  */
 
-import { useEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useState, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useLongPress } from '@/hooks/useLongPress';
 import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from '@/utils/rollModes';
 import { waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { conditionsOnRollsMode } from '@/utils/rules/fifthEdition';
 import { FORETOLD_D20 } from '@/utils/foretold';
-import { type DieRow, type DieUse } from '@/utils/featureBlocks';
+import { INITIATIVE_ROLL } from '@/utils/rules/initiative';
+import type { DieRow, DieUse, HeldDie } from '@/utils/featureBlocks';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { SheetRollPopup, type RollPoint, type RollRules } from './SheetRollPopup';
-import { readWorkings, workingsAttribute, type RollWorkings } from './RollWorkings';
+import { cardTitle, readWorkings, workingsAttribute, type RollWorkings } from './RollWorkings';
 import { RollPartsTip } from './RollPartsTip';
+import { useRollPartsTip } from './useRollPartsTip';
 
-/** Roll at the table, a damage roll with its typed parts; resolves whether the roll was made, when the host can tell. */
-export type SheetRollHandler = (expression: string, purpose: string, damageParts?: DamageRollPart[]) => void | Promise<boolean>;
+/** Roll at the table, a damage roll with its typed parts, `weapon` where Great Weapon Fighting may reroll it; resolves whether the roll was made, when the host can tell. */
+export type SheetRollHandler = (expression: string, purpose: string, damageParts?: DamageRollPart[], weapon?: boolean) => void | Promise<boolean>;
 
 /** What marks an element as a d20 test the roll menu offers. */
 const ROLL_TARGET = '[data-roll]';
@@ -43,18 +45,21 @@ const ROLL_TARGET = '[data-roll]';
  * row adds `select-none [-webkit-touch-callout:none]` to its classes, so a
  * held finger selects no text and iOS shows no callout.
  */
-export function rollTarget(expression: string, purpose: string, gameSystem: string | null, breakdown?: string, attack?: AttackReach, workings?: RollWorkings) {
+export function rollTarget(expression: string, purpose: string, gameSystem: string | null, breakdown?: string, attack?: AttackReach, workings?: RollWorkings, mode?: RollMode) {
   const labels = getModeLabels(gameSystem);
   const hint = `Click: roll  |  Right-click or press and hold: ${labels.advantage} / ${labels.disadvantage}`;
   return {
     'data-roll': expression,
     'data-roll-purpose': purpose,
+    // The mode a click rolls in before the conditions (Initiative's advantage): the menu starts from it.
+    ...(mode && mode !== 'normal' ? { 'data-roll-mode': mode } : {}),
     // A weapon attack's reach and range, for the menu's range, cover and flanking (rules/targetContext.ts attackSituation).
     ...(attack ? { 'data-roll-attack': JSON.stringify(attack) } : {}),
     // How the bonus is made up, for the menu a press opens (no hover on touch).
     ...(breakdown ? { 'data-roll-breakdown': breakdown } : {}),
     // The same numbers as parts with their symbols, which the menu draws in place of the sentence.
-    ...(workings ? { 'data-roll-parts': workingsAttribute(workings) } : {}),
+    // The card's head: the roll's name and its flat modifier, the dice left out.
+    ...(workings ? { 'data-roll-parts': workingsAttribute({ title: cardTitle(purpose), total: expression.replace(/[+-]?\d*d\d+(k[hl]\d+)?/gi, '') || '+0', ...workings }) } : {}),
     // Where the parts are given, a styled tooltip draws them on hover (useSheetRolls); no plain title beside it.
     title: workings ? undefined : breakdown ? `${breakdown}\n${hint}` : hint,
   };
@@ -66,6 +71,9 @@ export function rollTarget(expression: string, purpose: string, gameSystem: stri
  * pulses it as it does a test (hooks/useRollFeedback.ts).
  */
 export const sheetRoll = { 'data-sheet-roll': '' } as const;
+
+/** Fired on the value a roll's menu was opened on, before the menu rolls: a row whose press does more than roll listens, and may cancel it. */
+export const MENU_ROLL = 'sheetmenuroll';
 
 /** What `rollTarget` gives a row. */
 export type RollTargetProps = ReturnType<typeof rollTarget>;
@@ -96,7 +104,10 @@ export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'ski
   testOf?: (purpose: string) => RollTest | undefined;
 };
 
-interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string; workings?: RollWorkings; attack?: AttackReach }
+interface OpenMenu { at: RollPoint; from: HTMLElement; expression: string; purpose: string; breakdown?: string; workings?: RollWorkings; attack?: AttackReach; mode?: RollMode }
+
+/** Initiative is a Dexterity check, though its purpose names no kind. */
+const INITIATIVE: RollTest = { kind: 'check', ability: 'dexterity', skill: INITIATIVE_ROLL.skill };
 
 /** The reach and range `rollTarget` wrote on a row; undefined where it wrote none or it does not read. */
 function readAttack(json: string | undefined): AttackReach | undefined {
@@ -153,26 +164,16 @@ export function useSheetRolls(
   foretold?: { values: number[]; use: (value: number, expression: string, purpose: string) => void },
   /**
    * What the sheet's features, granted dice and extra d20s can add to a roll (Mistwarden, 2026-12-13): `rows` are the menu's rows for a roll of
-   * a kind (featureBlocks.ts dieRows), `use` rolls one of them for the Normal roll the menu was opened on. Absent: no rows.
+   * a kind (featureBlocks.ts dieRows), `use` rolls one of them for the Normal roll the menu was opened on,
+   * `drop` gives up a granted die unrolled; without `use` that is all the rows do. Absent: no rows.
    */
-  dice?: { rows: (purpose: string, expression: string) => DieRow[]; use: (use: DieUse, expression: string, purpose: string) => void }
+  dice?: { rows: (purpose: string, expression: string) => DieRow[]; use?: (use: DieUse, expression: string, purpose: string) => void; drop?: (die: HeldDie) => void }
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
-  // The parts of a roll under a resting mouse or a keyboard focus (RollPartsTip): its element, after a short delay.
-  const [tip, setTip] = useState<{ el: HTMLElement; workings: RollWorkings } | null>(null);
-  const tipEl = useRef<HTMLElement | null>(null);
-  const tipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const hideTip = () => { clearTimeout(tipTimer.current); tipEl.current = null; setTip(null); };
-  const aim = (from: EventTarget | null) => {
-    const el = from instanceof Element ? from.closest<HTMLElement>('[data-roll-parts]') : null;
-    if (el === tipEl.current) return;
-    hideTip();
-    const workings = el && readWorkings(el.dataset.rollParts);
-    if (!el || !workings) return;
-    tipEl.current = el;
-    tipTimer.current = setTimeout(() => setTip({ el, workings }), 400);
-  };
-  useEffect(() => () => clearTimeout(tipTimer.current), []);
+  // Whether the menu that is up has a target picked (RollPanel's `onTargeted`).
+  const [targeted, setTargeted] = useState(false);
+  // The parts of a roll under a resting mouse or a keyboard focus (RollPartsTip).
+  const { tip, hideTip, tipProps } = useRollPartsTip();
 
   const roll = (...given: Parameters<SheetRollHandler>) => {
     setOpen(null);
@@ -187,21 +188,18 @@ export function useSheetRolls(
   const openFor = (target: Element, at: RollPoint) => {
     if (!(target instanceof HTMLElement)) return;
     hideTip();
-    const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown, rollAttack, rollParts } = target.dataset;
+    const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown, rollAttack, rollParts, rollMode: mode } = target.dataset;
     if (expression === undefined || purpose === undefined) return;
     const attack = readAttack(rollAttack);
     const workings = readWorkings(rollParts);
-    setOpen({ at, expression, purpose, breakdown, ...(workings && { workings }), ...(attack && { attack }) });
+    setOpen({ at, from: target, expression, purpose, breakdown, ...(workings && { workings }), ...(attack && { attack }), ...(mode && { mode: mode as RollMode }) });
   };
 
   const press = useLongPress((at, on) => openFor(on, at), { within: ROLL_TARGET });
 
   const rootProps: SheetRollRootProps = onRoll ? {
     onPointerDown: (event) => { hideTip(); press.onPointerDown(event); },
-    onPointerOver: (event) => { if (event.pointerType === 'mouse') aim(event.target); },
-    onPointerOut: (event) => { if (event.relatedTarget instanceof Element ? event.relatedTarget.closest('[data-roll-parts]') !== tipEl.current : true) hideTip(); },
-    onFocus: (event) => { if (event.target instanceof Element && event.target.matches(':focus-visible')) aim(event.target); },
-    onBlur: hideTip,
+    ...tipProps,
     onPointerMove: press.onPointerMove,
     onPointerUp: press.onPointerUp,
     onPointerCancel: press.onPointerCancel,
@@ -219,10 +217,11 @@ export function useSheetRolls(
   // The rules on the menu's roll (5E, an attack or a check, as the purpose names it): the mode the app sets and why, what the table tells.
   const rules: RollRules | undefined = (() => {
     if (!open || !conditions || gameSystem !== 'FIFTH_EDITION') return undefined;
-    const { kind } = rollKindLabel({ purpose: open.purpose });
+    const initiative = open.purpose === 'Initiative';
+    const { kind } = initiative ? INITIATIVE : rollKindLabel({ purpose: open.purpose });
     if (kind !== 'attack' && kind !== 'check') return undefined;
     const { characterId, testOf, ...counted } = conditions;
-    const test = testOf?.(open.purpose);
+    const test = initiative ? INITIATIVE : testOf?.(open.purpose);
     return {
       kind,
       automation: conditionsOnRollsMode(conditions.automation),
@@ -236,6 +235,7 @@ export function useSheetRolls(
   })();
 
   const dieRows = open && dice ? dice.rows(open.purpose, open.expression) : [];
+  const mayRoll = () => open!.from.dispatchEvent(new CustomEvent(MENU_ROLL, { bubbles: true, cancelable: true, detail: { targeted } }));
   const menu = open && onRoll ? (
     <SheetRollPopup
       at={open.at}
@@ -243,25 +243,27 @@ export function useSheetRolls(
       purpose={open.purpose}
       breakdown={open.breakdown}
       workings={open.workings}
+      mode={open.mode}
       gameSystem={gameSystem}
-      onRoll={(expression, purpose) => { void roll(expression, purpose); }}
+      onRoll={(expression, purpose) => { if (mayRoll()) void roll(expression, purpose); }}
       rules={rules}
       dice={dieRows}
-      onDie={(key) => { const row = dieRows.find((r) => r.key === key); if (row) { setOpen(null); dice?.use(row.use, open.expression, open.purpose); } }}
+      onTargeted={setTargeted}
+      onDie={dice?.use && ((key) => { const row = dieRows.find((r) => r.key === key); if (row && mayRoll()) { setOpen(null); dice.use!(row.use, open.expression, open.purpose); } })}
+      onDropDie={dice?.drop && ((key) => { const row = dieRows.find((r) => r.key === key); if (row?.use.type === 'granted') dice.drop!(row.use.die); })}
       foretold={foretold && foretold.values.length > 0 && FORETOLD_D20.test(open.expression.trim()) ? foretold.values : undefined}
-      onForetold={(value) => { setOpen(null); foretold?.use(value, open.expression, open.purpose); }}
+      onForetold={(value) => { setOpen(null); if (mayRoll()) foretold?.use(value, open.expression, open.purpose); }}
       onInspiredAdvantage={spendInspiration ? (expression, purpose) => {
-        void Promise.resolve(roll(expression, purpose)).then((made) => { if (made !== false) spendInspiration(); });
+        if (mayRoll()) void Promise.resolve(roll(expression, purpose)).then((made) => { if (made !== false) spendInspiration(); });
       } : undefined}
       onClose={() => setOpen(null)}
     />
   ) : null;
 
-  const labels = getModeLabels(gameSystem);
   const withTip = (
     <>
       {menu}
-      {tip && !open && <RollPartsTip anchor={tip.el} workings={tip.workings} hint={`Click to roll. Right-click or press and hold for ${labels.advantage.toLowerCase()} or ${labels.disadvantage.toLowerCase()}.`} />}
+      {tip && !open && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
     </>
   );
   return { roll, rollTest, rootProps, menu: withTip };

@@ -7,7 +7,7 @@
  */
 const create = jest.fn();
 jest.mock('../../config/database', () => {
-  const prisma = { user: { findUnique: async () => ({ displayName: 'Robin' }) }, diceRoll: { create }, $transaction: (run: (tx: unknown) => unknown) => run(prisma) };
+  const prisma = { character: { findMany: async () => [] }, user: { findUnique: async () => ({ displayName: 'Robin' }) }, diceRoll: { create }, $transaction: (run: (tx: unknown) => unknown) => run(prisma) };
   return { prisma };
 });
 jest.mock('../../websocket/utils', () => ({ campaignSockets: jest.fn(async () => []), emitCharacterUpdated: jest.fn(async () => undefined) }));

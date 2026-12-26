@@ -4,10 +4,11 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import type { CampaignMap } from '@/types';
 import type { MapArea } from '@/types/areas';
 import { contact } from '@/test/pointer';
+import { recordDrawing, nextFrame, pictures } from '@/test/recordingCanvas';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -16,6 +17,7 @@ const h = vi.hoisted(() => {
     userRole: 'GM' as string,
     currentMap: null as unknown,
     status: 'ACTIVE' as string,
+    playersMayDraw: false,
     memberships: [] as Array<{ userId: string; role: string; user: { displayName: string } }>,
     characters: [] as Array<{ id: string; userId: string; name: string }>,
   };
@@ -41,6 +43,7 @@ const h = vi.hoisted(() => {
     handlers,
     sent,
     raw,
+    fireTrigger: vi.fn(),
     subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
     snapshot: () => version,
     set(patch: Partial<typeof state>) {
@@ -59,6 +62,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const campaign = {
     id: 'campaign-1', name: 'Test', spiritLayerEnabled: false,
     get status() { return h.state.status; },
+    get playersMayDraw() { return h.state.playersMayDraw; },
     get memberships() { return h.state.memberships; },
     get characters() { return h.state.characters; },
   };
@@ -98,7 +102,9 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMove: record('token.move'),
     emitTokenMoveEnd: record('token.move.end'),
     emitMapPing: record('map.ping'),
+    fireTrigger: (payload: unknown) => h.fireTrigger(payload),
     // Drawings are sent with an acknowledgement, which these give at once.
+    addArea: (payload: unknown) => { h.sent.push(['area:add', payload]); return Promise.resolve({ ok: true }); },
     addDrawing: (payload: unknown) => { h.sent.push(['drawing:add', payload]); return Promise.resolve({ ok: true, id: 'drawing-1' }); },
     onAreasState: (cb: (data: never) => void) => { h.raw.on('areas:state', cb); },
     moveArea: (payload: unknown) => { h.sent.push(['area.move', payload]); return Promise.resolve({ ok: true, moved: false, reach: { feet: 30, cost: 'bonus' }, result: { to: { x: 0, y: 0 }, anchor: { x: 0, y: 0 }, movedFt: 15, rammed: null, stoppedBy: null } }); },
@@ -114,12 +120,19 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
     },
+    useOptionalWebSocket: () => ({ socket: client }),
   };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'me', displayName: 'Me' } }),
 }));
+
+const punched = vi.hoisted(() => [] as CanvasRenderingContext2D[]);
+vi.mock('../map/layers/drawFog', async (original) => {
+  const real = await original<typeof import('../map/layers/drawFog')>();
+  return { ...real, punchOutFog: (...args: Parameters<typeof real.punchOutFog>) => { punched.push(args[0]); real.punchOutFog(...args); } };
+});
 
 vi.mock('@/services/map.service', () => ({
   default: { updateMap: vi.fn().mockResolvedValue({}), getMaps: vi.fn().mockResolvedValue([]), getMap: vi.fn() },
@@ -131,8 +144,10 @@ vi.mock('@/services/api', () => {
 });
 
 import MapCanvas from '../MapCanvas';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { cancelTargets, chooseTargets } from '@/stores/targetStore';
 
 function mapWith(): CampaignMap {
   return {
@@ -207,6 +222,20 @@ describe('the tapped area card on the map', () => {
     expect(screen.getByRole('button', { name: 'Delete area' })).toBeTruthy();
   });
 
+  it('opens no card for another\'s area that a player\'s fog covers, and theirs for their own', () => {
+    const fogged = (authorId: string) => {
+      h.set({ userRole: 'PLAYER', currentMap: { ...mapWith(), fogEnabled: true }, status: 'ACTIVE', memberships: [], characters: [] });
+      const view = render(<MapCanvas />);
+      fire('areas:state', { mapId: 'map-a', areas: [area(authorId)] });
+      tapArea();
+      const open = screen.queryByRole('dialog', { name: 'Spell area' }) !== null;
+      view.unmount();
+      return open;
+    };
+    expect(fogged('someone-else')).toBe(false);
+    expect(fogged('me')).toBe(true);
+  });
+
   it('gives a player no Delete area for another one', () => {
     tapped('PLAYER', 'someone-else');
     expect(screen.getByRole('dialog', { name: 'Spell area' })).toBeTruthy();
@@ -244,5 +273,180 @@ describe('Move armed on the map', () => {
     // Done: the card has its parts, Covers and Delete again.
     expect(await screen.findByRole('button', { name: 'Delete area' })).toBeTruthy();
     expect(screen.queryByText(/Press Move/)).toBeNull();
+  });
+});
+
+describe('Set off on a tapped trigger', () => {
+  const trigger = (patch: Partial<MapArea> = {}): MapArea => ({ ...area('me'), kind: 'trigger', triggerFiresOn: 'any', label: 'Glyph of Warding', ...patch });
+  const creature = (id: string, type = 'npc') => ({
+    id, name: 'Bandit', imageUrl: '', characterId: null, position: { x: 1, y: 18 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, type,
+    conditions: [], rotation: 0, controlledBy: null, hp: null, showHpBar: false,
+  });
+  /** The creature's square on screen. */
+  const onCreature = { clientX: 75, clientY: 75 };
+
+  function open(role: string, token = creature('tok-bandit'), patch: Partial<MapArea> = {}) {
+    h.fireTrigger.mockReset().mockResolvedValue({ ok: true, id: 'area-1' });
+    h.set({ userRole: role, currentMap: mapWith(), status: 'ACTIVE', memberships: [], characters: [] });
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([token] as never, 'map-a'); });
+    fire('areas:state', { mapId: 'map-a', areas: [trigger(patch)] });
+  }
+  const setOff = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Set off trigger' })); }); };
+  const sentFire = (tokenId: string | null) => expect(h.fireTrigger).toHaveBeenCalledWith({ mapId: 'map-a', areaId: 'area-1', tokenId });
+
+  it('sends no creature when none is selected', async () => {
+    open('GM');
+    tapArea();
+    expect(screen.getByText('No creature selected, so nobody is named.')).toBeInTheDocument();
+    await setOff();
+    sentFire(null);
+  });
+
+  it('names the creature selected before the trigger was tapped', async () => {
+    open('GM');
+    tapArea(onCreature);
+    tapArea();
+    expect(screen.getByText('Bandit sets it off.')).toBeInTheDocument();
+    await setOff();
+    sentFire('tok-bandit');
+  });
+
+  it('names the creature tapped with the card open', async () => {
+    open('GM');
+    tapArea();
+    tapArea(onCreature);
+    await setOff();
+    sentFire('tok-bandit');
+  });
+
+  it('forgets that creature once the trigger is tapped again', async () => {
+    open('GM');
+    tapArea(onCreature);
+    tapArea();
+    tapArea();
+    await setOff();
+    sentFire(null);
+  });
+
+  it('never names an object', async () => {
+    open('GM', creature('tok-crate', 'object'));
+    tapArea(onCreature);
+    tapArea();
+    await setOff();
+    sentFire(null);
+  });
+
+  it('sends once on a double tap, and closes the card on the server\'s ok', async () => {
+    open('GM', creature('tok-bandit'), { onceOnly: false });
+    let answer!: (ack: unknown) => void;
+    h.fireTrigger.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    tapArea();
+    const button = screen.getByRole('button', { name: 'Set off trigger' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(h.fireTrigger).toHaveBeenCalledTimes(1);
+    await act(async () => { answer({ ok: true, id: 'area-1' }); });
+    expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
+  });
+
+  it('forgets that creature on Escape', async () => {
+    open('GM');
+    tapArea(onCreature);
+    tapArea();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await setOff();
+    sentFire(null);
+  });
+
+  it('forgets that creature once two are selected', async () => {
+    open('GM');
+    tapArea(onCreature);
+    tapArea();
+    act(() => { useGameStore.getState().selectTokens(['tok-bandit', 'tok-other']); });
+    act(() => { useGameStore.getState().selectToken(null); });
+    await setOff();
+    sentFire(null);
+  });
+
+  it('says why the server refused', async () => {
+    open('GM');
+    h.fireTrigger.mockResolvedValue({ ok: false, error: 'That trigger is not on this map' });
+    tapArea();
+    await setOff();
+    expect(screen.getByText('That trigger is not on this map')).toBeInTheDocument();
+    await setOff();
+    expect(h.fireTrigger).toHaveBeenCalledTimes(2);
+  });
+
+  it('is not a player\'s, on a trigger they are sent', () => {
+    open('PLAYER', creature('tok-bandit'), { hiddenFromPlayers: false, authorId: 'me' });
+    tapArea();
+    expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
+  });
+
+  it('is not on an area that is no trigger', () => {
+    tapped('GM', 'me');
+    expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
+  });
+
+  it('ends when an action asks for its target: the next press moves nothing', async () => {
+    h.set({ userRole: 'GM', currentMap: mapWith(), status: 'ACTIVE', memberships: [], characters: [] });
+    render(<MapCanvas />);
+    act(() => useGameStore.getState().setTokens([{ id: 'pc', name: 'Aldra', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [] }] as never, 'map-a'));
+    fire('areas:state', { mapId: 'map-a', areas: [area('me')] });
+    tapArea();
+    fireEvent.click(await screen.findByRole('button', { name: 'Move' }));
+    act(() => chooseTargets({
+      mapId: 'map-a', actorTokenId: 'pc', secret: false, source: { key: 'sword', name: 'Longsword', symbol: null }, need: { kind: 'one' }, reachFt: null, self: false, without: null,
+      send: async () => ({ ok: true, eventIds: [] }),
+    }));
+    expect(screen.queryByRole('button', { name: 'Move' })).toBeNull();
+    h.sent.length = 0;
+    tapArea({ clientX: 700, clientY: 500 });
+    expect(h.sent.filter(([e]) => e === 'area.move')).toEqual([]);
+    act(cancelTargets);
+  });
+});
+
+describe('the Spell area tool for a player with no token and no sheet here', () => {
+  it('offers From spell, the look and Place for everyone, on at first, and places for the table', async () => {
+    h.set({ userRole: 'PLAYER', currentMap: mapWith(), status: 'ACTIVE', playersMayDraw: true, memberships: [], characters: [] });
+    render(<QueryClientProvider client={new QueryClient()}><MapCanvas /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
+
+    expect(screen.getByText('It shows an area on the map and spends nothing.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /From spell/ })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Place for everyone' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Tokens inside' })).getByText('Damage'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Damage dice' }), { target: { value: '2d6' } });
+    const pen = contact('pen', 1);
+    await act(async () => { pen.down(surface(), { clientX: 300, clientY: 300 }); pen.up(surface(), { clientX: 300, clientY: 300 }); });
+    expect(h.sent.find(([event]) => event === 'area:add')?.[1]).toMatchObject({ mapId: 'map-a', area: { audience: 'ALL', shape: 'sphere', effect: 'damage', damage: '2d6' } });
+  });
+});
+
+describe('the areas a player\'s fog lies over, on the map', () => {
+  recordDrawing();
+  // jsdom measures nothing: a canvas of no size draws nothing.
+  const sized = () => {
+    const rect = () => ({ x: 0, y: 0, top: 0, left: 0, width: 1000, height: 1000, right: 1000, bottom: 1000, toJSON: () => ({}) });
+    vi.spyOn(HTMLDivElement.prototype, 'getBoundingClientRect').mockImplementation(rect);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockImplementation(rect);
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('are punched clear of it in a buffer of their own, not on the map', async () => {
+    sized();
+    punched.length = 0;
+    h.set({ userRole: 'PLAYER', currentMap: { ...mapWith(), fogEnabled: true }, status: 'ACTIVE', memberships: [], characters: [] });
+    render(<MapCanvas />);
+    fire('areas:state', { mapId: 'map-a', areas: [area('someone-else')] });
+    // Nothing is drawn over a map whose picture is still on its way.
+    act(() => { pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load(); });
+    await nextFrame();
+    expect(punched.length).toBeGreaterThan(0);
+    // The buffer is no canvas of the page.
+    expect(punched.every((ctx) => !ctx.canvas.isConnected)).toBe(true);
   });
 });

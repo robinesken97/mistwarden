@@ -3,7 +3,7 @@
  * sent, kept as sent, and the selectors the screens read.
  */
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_EVENTS, allEvents, eventsAwaitingApply, eventsInProgress, eventsOfRound, openReactionCards, pendingSaves, reactionCardsOf, targetTokenId, useCombatEvents,
 } from '@/stores/combatEventsStore';
@@ -32,6 +32,21 @@ describe('an event', () => {
     expect(allEvents(state())).toEqual([event('e1', { stage: 'resolved', targets: [target('pc', { outcome: 'fail' })] })]);
   });
 
+  it('with an area keeps when it first came here, whatever the server\'s clock says, until it comes without one', () => {
+    const area = { mapId: 'map-1', shape: 'sphere' as const, anchorX: 1, anchorY: 1, sizeFt: 20 };
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    try {
+      state().eventArrived(event('e1', { area }));
+      now.mockReturnValue(2000);
+      state().eventArrived(event('e1', { stage: 'resolved', area }));
+      expect(state().events.e1.at).toBe(1000);
+      state().eventArrived(event('e1', { stage: 'resolved' }));
+      expect(state().events.e1).toEqual(event('e1', { stage: 'resolved' }));
+    } finally {
+      now.mockRestore();
+    }
+  });
+
   it('never goes back a stage: an older copy (a reload\'s re-send read before the live change) is dropped', () => {
     const applied = event('e1', { stage: 'applied', targets: [target('pc', { outcome: 'fail', damage: { applied: true, amount: 21 } })] });
     state().eventArrived(applied);
@@ -49,6 +64,20 @@ describe('an event', () => {
     expect(kept.targets[0]).toEqual(masked);
     expect(targetTokenId(kept.targets[0])).toBeNull();
     expect(kept.targets[0].ac).toBeUndefined();
+  });
+
+  it('goes from its first reaction window back to waiting for its damage, and never from a later one', () => {
+    const hit = (more: Partial<CombatEventSent>) => event('e1', { kind: 'attack', against: { kind: 'ac' }, targets: [target('orc', { outcome: 'hit' })], ...more });
+    const waiting = hit({ awaitsDamage: true });
+    state().eventArrived(hit({ stage: 'awaitingReaction' }));
+    state().eventArrived(hit({}));
+    expect(allEvents(state())[0].stage).toBe('awaitingReaction');
+    state().eventArrived(waiting);
+    expect(allEvents(state())).toEqual([waiting]);
+    const rolled = hit({ stage: 'awaitingReaction', damage: { rollId: 'r2', total: 7, parts: [] } });
+    state().eventArrived(rolled);
+    state().eventArrived(waiting);
+    expect(allEvents(state())).toEqual([rolled]);
   });
 
   it('is listed by round, by stage, oldest first', () => {
@@ -126,5 +155,12 @@ describe('a rejoin', () => {
     state().offerArrived(offer('c1'));
     state().reset();
     expect([allEvents(state()), pendingSaves(state()), openReactionCards(state())]).toEqual([[], [], []]);
+  });
+
+  it('keeps what the DM put aside: the card comes again, and stays folded', () => {
+    state().setLater(new Set(['e1']));
+    state().reset();
+    expect([...state().later]).toEqual(['e1']);
+    state().setLater(new Set());
   });
 });

@@ -11,7 +11,7 @@ import type { Campaign } from '@/types';
 import type { CampaignLibrarySource, RuleParams } from '@/types/librarySources';
 
 let current: Campaign;
-const api = vi.hoisted(() => ({ getCampaignSources: vi.fn(), setCampaignSource: vi.fn() }));
+const api = vi.hoisted(() => ({ getCampaignSources: vi.fn(), setCampaignSource: vi.fn(), getEventPrompts: vi.fn(async () => []) }));
 vi.mock('@/services/api', () => ({ default: api, api }));
 const updateCampaign = vi.hoisted(() => vi.fn());
 vi.mock('@/services/campaign.service', () => ({ default: { updateCampaign } }));
@@ -62,7 +62,7 @@ describe('the ruleset', () => {
     show([SRD]);
     await screen.findByText('SRD 5.1');
     expect(ruleset('2024 rules')).toBeDisabled();
-    expect(screen.getByText('2024 rules arrive with the 2024 build')).toBeInTheDocument();
+    expect(screen.getByText('2024 rules arrive with the 2024 build.')).toBeInTheDocument();
   });
 
   it('derives the preset from the values: all 2024 values read 2024, any other mix reads Custom', async () => {
@@ -79,11 +79,12 @@ describe('the ruleset', () => {
   it('asks before switching, and saves the edition, the rule parameters and the content policy once confirmed', async () => {
     show([SRD, source('custom:abc', 'Abc Book', { edition: '2024', allowed: false })]);
     await waitFor(() => expect(ruleset('2024 rules')).toBeEnabled());
-    expect(screen.queryByText('2024 rules arrive with the 2024 build')).toBeNull();
+    expect(screen.queryByText('2024 rules arrive with the 2024 build.')).toBeNull();
 
     fireEvent.click(ruleset('2024 rules'));
     const dialog = await screen.findByRole('dialog', { name: 'Switch to 2024 rules?' });
-    expect(dialog).toHaveTextContent('All 2024 books become allowed and 2014 books stay as the fallback');
+    expect(dialog).toHaveTextContent(/2024 books.*Allowed.*2014 books.*Where no 2024 book has the name.*Fallback/);
+    expect(dialog).toHaveTextContent('You can turn single 2014 books off, or list 2024 books only.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(updateCampaign).not.toHaveBeenCalled();
 
@@ -188,16 +189,12 @@ describe('the automation', () => {
 
   const preset = (name: string) => within(group('Preset')).getByRole('radio', { name });
 
-  it('reads Custom for a campaign that never set the new rules, and says which rules are coming', async () => {
+  it('reads Custom for a campaign that never set the new rules, and calls no rule coming', async () => {
     show([SRD]);
     expect(preset('Custom')).toBeChecked();
     expect(within(group('Rolls')).getByRole('radio', { name: 'In app' })).toBeChecked();
     expect(within(group('Reactions')).getByRole('radio', { name: 'Suggest' })).toBeChecked();
-    // Spell slots are read by the sheet, reactions by nothing yet.
-    expect(group('Spell slots on cast').parentElement!.parentElement).not.toHaveTextContent('Coming');
-    expect(group('Reactions').parentElement!.parentElement).toHaveTextContent('Coming');
-    // Effects on others is read by the server's effect store.
-    expect(group('Effects on others').parentElement!.parentElement).not.toHaveTextContent('Coming');
+    expect(document.body).not.toHaveTextContent('Coming');
   });
 
   it('saves every setting of a preset at once, and reads the preset back from the values', async () => {
@@ -291,7 +288,7 @@ describe('the optional rules', () => {
     await screen.findByText('SRD 5.1');
     expect(sw('Cover')).not.toBeChecked();
     fireEvent.click(sw('Flanking'));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { optionalRules: { cover: false, flanking: true, feats: true, multiclassing: true } }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { optionalRules: { cover: false, flanking: true, feats: true, multiclassing: true, optionalFeatures: false } }));
     expect(showToast).toHaveBeenCalledWith('Flanking gives advantage now', 'success');
   });
 
@@ -434,6 +431,14 @@ describe('the table rules', () => {
     await saved({ rules: { playersPushFreely: true } });
     fireEvent.click(screen.getByRole('switch', { name: 'Cast spells in a form' }));
     await saved({ rules: { castInForm: true } });
+    // On until the campaign switches it off, as in SRD 5.1.
+    expect(screen.getByRole('switch', { name: 'Underwater combat' })).toBeChecked();
+    expect(screen.getByText('Suggest disadvantage or a miss for attacks under water.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Underwater combat' }));
+    await saved({ rules: { waterCombat: false } });
+    expect(screen.getByRole('switch', { name: 'Walls stop spell areas' })).toBeChecked();
+    fireEvent.click(screen.getByRole('switch', { name: 'Walls stop spell areas' }));
+    await saved({ rules: { wallsStopAreas: false } });
     // Who is in an area: touched squares unless the campaign chose the centre.
     expect(within(group('Who is in an area')).getByRole('radio', { name: 'Touched squares' })).toBeChecked();
     expect(within(group('Who is in a line')).getByRole('radio', { name: 'Middle' })).toBeChecked();
@@ -499,5 +504,54 @@ describe('long rest healing stored as none', () => {
     show([SRD], { rules: { longRestHealing: 'none' } });
     await screen.findByText('SRD 5.1');
     expect(within(screen.getByRole('radiogroup', { name: 'Healing on a long rest' })).getByRole('radio', { name: 'Slow natural healing' })).toBeChecked();
+  });
+});
+
+describe('the table rules of the server', () => {
+  const rule = (name: string) => screen.getByRole('switch', { name });
+
+  it('are off as the server has them, and each saves its own key', async () => {
+    show([SRD], { trackEncumbrance: true });
+    await screen.findByText('SRD 5.1');
+    for (const [name, patch] of [['Instant death', { instantDeath: true }], ['Coins have weight', { coinWeight: true }]] as const) {
+      expect(rule(name)).not.toBeChecked();
+      fireEvent.click(rule(name));
+      await waitFor(() => expect(updateCampaign).toHaveBeenLastCalledWith('c1', { rules: patch }));
+    }
+    const materials = within(screen.getByRole('radiogroup', { name: 'Material components' }));
+    expect(materials.getByRole('radio', { name: 'Off' })).toBeChecked();
+    fireEvent.click(materials.getByRole('radio', { name: 'Costly' }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenLastCalledWith('c1', { rules: { materialComponents: 'costly' } }));
+  });
+
+  it('keep the coins off while no weight is tracked, and say why', async () => {
+    show([SRD], { trackEncumbrance: false, rules: { coinWeight: true } as never });
+    await screen.findByText('SRD 5.1');
+    expect(rule('Coins have weight')).toBeDisabled();
+    expect(rule('Coins have weight')).not.toBeChecked();
+    expect(screen.getByText('Needs Encumbrance on.')).toBeInTheDocument();
+  });
+
+  it('switch the optional class features with the other optional rules', async () => {
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    expect(rule('Optional class features')).not.toBeChecked();
+    fireEvent.click(rule('Optional class features'));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { optionalRules: expect.objectContaining({ optionalFeatures: true, feats: true, cover: false }) }));
+  });
+
+  it('puts a refused one back and shows the server\'s message', async () => {
+    updateCampaign.mockRejectedValue({ response: { data: { message: 'Only the GM may do that.' } } });
+    show([SRD]);
+    await screen.findByText('SRD 5.1');
+    fireEvent.click(rule('Instant death'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only the GM may do that.', 'error'));
+    expect(rule('Instant death')).not.toBeChecked();
+  });
+
+  it('are 5E\'s: another system shows none of them, but its house rules', async () => {
+    show([], { gameSystem: 'FANTASY_D20' } as never);
+    expect(await screen.findByRole('button', { name: 'Add house rule' })).toBeInTheDocument();
+    for (const name of ['Instant death', 'Coins have weight', 'Optional class features']) expect(screen.queryByRole('switch', { name })).toBeNull();
   });
 });

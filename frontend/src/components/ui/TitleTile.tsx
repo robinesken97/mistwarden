@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-18.
 // ============================================
-// TitleTile: the 40 px tile with a 20 px icon in the brand ink that stands
+// TitleTile: the 40 px tile with a 20 px icon (a game symbol 26 px, its ink as large as a line icon's in the approved head sketch) in the brand ink that stands
 // before every large title (a panel's, a prompt card's, a dialog's), as the
 // Dice tab's panel head drew it first (PanelHeader's tall header). One look
 // everywhere (ui-design-rules §1 Type, Robin 18.12.).
@@ -21,7 +21,7 @@ export interface TitleTileProps {
 export default function TitleTile({ icon, className, ink = 'text-brand-ink' }: TitleTileProps) {
   const Icon = icon as LucideIcon;
   return (
-    <span aria-hidden="true" data-title-tile="" className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-fill', ink, className)}>
+    <span aria-hidden="true" data-title-tile="" className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-fill [&>[data-symbol]]:size-[1.625rem]', ink, className)}>
       {isValidElement(icon) ? icon : <Icon className="w-5 h-5" />}
     </span>
   );

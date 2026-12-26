@@ -2,8 +2,10 @@
  * Campaign Invitation Modal
  */
 
+import { characterRing, classFacts } from '@/components/character/characterFacts';
+import { facts } from '@/components/common/rowParts';
 import { useState, useEffect } from 'react';
-import { Check, XCircle, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { api } from '@/services/api';
 import Toast, { useToast } from '@/components/Toast';
 import { CampaignRole } from '@/types';
@@ -107,16 +109,16 @@ export default function InvitationModal({
       <Modal
         open
         onClose={onClose}
-        title="Campaign Invitation"
+        title="Campaign invitation"
         icon={Users}
-        size="lg"
+        size="md"
         closeDisabled={processing}
         fitContent
         footer={
           // The Modal's footer rule: a row of two equal columns on a phone (the labels are short enough for half a row), side by side at the right from 640 px.
           <>
-            <Button type="button" variant="soft" className="text-danger-ink!" icon={XCircle} onClick={handleDecline} disabled={processing}>Decline</Button>
-            <Button type="button" variant="soft-accent" icon={Check} onClick={handleAccept} disabled={processing}>{processing ? 'Processing' : 'Accept'}</Button>
+            <Button type="button" variant="soft" onClick={handleDecline} disabled={processing}>Decline</Button>
+            <Button type="button" variant="soft-accent" onClick={handleAccept} disabled={processing}>{processing ? 'Processing' : 'Accept'}</Button>
           </>
         }
       >
@@ -128,10 +130,7 @@ export default function InvitationModal({
           <SettingsCard frame title={campaignName ?? 'Campaign'} titleSize={20} titleBold className="[overflow-wrap:anywhere] [&>.card-body:empty]:hidden"
             note={
               <span className="row-line mt-0! block text-sm">
-                <span className="library-row-parts">
-                  <span>Game System: <span className="text-ink">{gameSystemName(invitation.campaign?.gameSystem || null)}</span></span>
-                  {gmName && <span>{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
-                </span>
+                {facts(gmName && <>{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span>{gmName}</span></>, gameSystemName(invitation.campaign?.gameSystem || null))}
               </span>
             }>
             {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
@@ -139,8 +138,8 @@ export default function InvitationModal({
 
           {/* Character Selection: several can come along, so each is a CheckRow */}
           <RowGroup
-            title="Select Characters"
-            count="(optional)"
+            title="Select characters"
+            count="optional"
             note="Choose which characters you'd like to bring to this campaign. You can also join without characters and add them later."
           >
             {loading ? (
@@ -154,15 +153,9 @@ export default function InvitationModal({
                     key={character.id}
                     checked={selectedCharacterIds.includes(character.id)}
                     onChange={() => toggleCharacter(character.id)}
-                    lead={character.tokenImageUrl ? (
-                      <img src={character.tokenImageUrl} alt={character.name} className="size-10 rounded-full border border-moss-green/20 object-cover" />
-                    ) : (
-                      <span className="grid size-10 place-items-center rounded-full border border-moss-green/20 bg-moss-green/10 text-base font-semibold text-brand-ink">
-                        {character.name.charAt(0).toUpperCase()}
-                      </span>
-                    )}
+                    lead={characterRing(character)}
                     title={character.name}
-                    line={character.gameSystem ? gameSystemName(character.gameSystem) : undefined}
+                    line={facts(...classFacts(character.classes), character.gameSystem && gameSystemName(character.gameSystem))}
                   />
                 ))}
               </CheckList>

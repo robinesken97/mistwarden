@@ -53,6 +53,10 @@ describe('extractDiceExpressions', () => {
     ).toEqual(['1d6+2', '1d6']);
   });
 
+  it('reads the fixed number a hit deals', () => {
+    expect(extractDiceExpressions('+5 to hit. Hit: 1 piercing damage, taking 5 (2d4) poison damage on a failed save.')).toEqual(['1', '2d4']);
+  });
+
   it('ignores bare numbers', () => {
     expect(extractDiceExpressions('+10 to hit, 15 damage')).toEqual([]);
   });

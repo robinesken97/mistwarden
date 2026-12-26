@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import { takeRest } from '../featureUses';
 import {
-  changeHitPoints, changeHitPointsWithDeathSaves, consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendHitDieAndHeal, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
+  changeHitPoints, changeHitPointsWithDeathSaves, consumeItem, recordRiderUses, remainingSlots, resetRiderUse, riderTurn, riderUsed, restoreSlots, spellCostKind, spendHitDie, spendHitDieAndHeal, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
 } from '../sheetMechanics';
 
 const score = { score: 10, modifier: 0 };
@@ -69,7 +69,7 @@ describe('items', () => {
   it('spends charges, and refuses more than are left or an item without them', () => {
     const s = sheet({ inventory: [wand, potion] });
     expect(spendItemCharge(s, 0, 2).inventory?.[0].charges).toEqual({ ...wand.charges, used: 7 });
-    expect(() => spendItemCharge(s, 0, 3)).toThrow('Wand has 2 charge(s) left.');
+    expect(() => spendItemCharge(s, 0, 3)).toThrow('Wand has 2 charges left.');
     expect(() => spendItemCharge(s, 1)).toThrow('has no charges');
     expect(() => spendItemCharge(s, 5)).toThrow('changed meanwhile');
   });
@@ -81,10 +81,13 @@ describe('items', () => {
     expect(consumeItem(sheet({ inventory: [{ name: 'Torch' }] }), 0).inventory).toEqual([]);
   });
 
-  it('equips and attunes, a fourth attunement too (the sheet warns, nothing refuses)', () => {
+  it('equips and attunes, a fourth item only where the DM or an effect allows it', () => {
     const s = sheet({ inventory: [{ name: 'A', attuned: true }, { name: 'B', attuned: true }, { name: 'C', attuned: true }, { name: 'D' }] });
     expect(toggleEquip(s, 3).inventory?.[3].equipped).toBe(true);
-    expect(toggleAttune(s, 3).inventory?.filter((i) => i.attuned)).toHaveLength(4);
+    expect(() => toggleAttune(s, 3)).toThrow('Attuned to 3 items already');
+    expect(toggleAttune(s, 3, { overrule: true }).inventory?.filter((i) => i.attuned)).toHaveLength(4);
+    const boon = { name: 'Boon', source: { kind: 'manual' as const, name: 'Boon' }, modifiers: [{ kind: 'bonus' as const, target: 'attunementMax' as const, amount: 1 }] };
+    expect(toggleAttune(s, 3, { applied: [boon] }).inventory?.filter((i) => i.attuned)).toHaveLength(4);
     const freed = toggleAttune(s, 0);
     expect(freed.inventory?.[0].attuned).toBe(false);
     expect(toggleAttune(freed, 3).inventory?.[3].attuned).toBe(true);
@@ -153,6 +156,8 @@ describe('spending a hit die', () => {
     expect(spendHitDieAndHeal(hurt, 0, 9).hp?.current).toBe(10);
     expect(spendHitDieAndHeal(hurt, 0, -1).hp?.current).toBe(4);
     expect(spendHitDieAndHeal(hurt, 0, 5).hitDice?.[0].remaining).toBe(1);
+    // Hit points above the maximum known here are never lowered.
+    expect(spendHitDieAndHeal({ ...hurt, hp: { ...hurt.hp, current: 14 } }, 0, 5).hp?.current).toBe(14);
     expect(() => spendHitDieAndHeal(hurt, 1, 5)).toThrow('No hit dice remaining');
   });
 });
@@ -167,6 +172,14 @@ describe('healing up to the maximum the effects read (Aid)', () => {
     expect(changeHitPointsWithDeathSaves(hurt(), 'heal', 30, {}, false, { type: undefined, applied: [aid] }).sheet.hp?.current).toBe(25);
   });
 
+  it('a heal never lowers the hit points under a stronger casting whose level the player is not sent', () => {
+    const running = { ...aid, duration: { rounds: 4800 } };
+    const npc = { ...running, modifiers: [{ ...aid.modifiers[0], amount: 20 }] };
+    const own = { ...running, spellLevel: 2, outweighed: true as const };
+    const full = sheet({ hp: { current: 38, maximum: 20, temporary: 0 } });
+    for (const applied of [[npc, own], [own, npc]]) expect(changeHitPoints(full, 'heal', 1, false, applied).hp).toEqual({ current: 39, maximum: 20, temporary: 0 });
+  });
+
   it('stops at the stored maximum without it', () => {
     expect(changeHitPoints(hurt(), 'heal', 30).hp?.current).toBe(20);
   });
@@ -174,5 +187,57 @@ describe('healing up to the maximum the effects read (Aid)', () => {
   it('a Hit Die spent off the table heals up to the maximum the sheet\'s own effects read', () => {
     const own = sheet({ hp: { current: 10, maximum: 20, temporary: 0 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 2, remaining: 2 }], activeEffects: [{ id: 'aid', name: 'Aid', modifiers: aid.modifiers }] });
     expect(spendHitDieAndHeal(own, 0, 30).hp?.current).toBe(25);
+  });
+});
+
+describe('a feature rider\'s use on a damage roll (riderUses)', () => {
+  const caster = sheet({ spellcasting: { slots: slots({ 1: { total: 4, expended: 3 }, 2: { total: 2, expended: 0 } }) } });
+  const smite = { id: 'a', name: 'Divine Smite', spend: 1 };
+
+  it('spends the slot once, also when the same use is saved twice', () => {
+    const once = recordRiderUses(caster, [smite]);
+    expect(remainingSlots(once, 1)).toBe(0);
+    expect(once.riderUses).toEqual([{ id: 'a', name: 'Divine Smite' }]);
+    expect(recordRiderUses(once, [smite])).toEqual(once);
+  });
+
+  it('throws where another use took the last slot, and leaves a slot alone without `spend`', () => {
+    expect(() => recordRiderUses(recordRiderUses(caster, [smite]), [{ ...smite, id: 'b' }])).toThrow('No level 1 spell slot left.');
+    expect(remainingSlots(recordRiderUses(caster, [{ id: 'c', name: 'Divine Smite' }]), 1)).toBe(1);
+  });
+
+  it('keeps a once-per-turn use for its turn only, outside a fight until it is reset', () => {
+    const inTurn = recordRiderUses(sheet(), [{ id: 'a', name: 'Sneak Attack', turn: 't1' }]);
+    expect(riderUsed(inTurn, 'Sneak Attack', 't1')).toBe(true);
+    expect(riderUsed(inTurn, 'Sneak Attack', 't2')).toBe(false);
+    expect(riderUsed(inTurn, 'Sneak Attack', null)).toBe(false);
+    expect(riderUsed(inTurn, 'Divine Strike', 't1')).toBe(false);
+    const byHand = recordRiderUses(inTurn, [{ id: 'b', name: 'Sneak Attack' }]);
+    expect(riderUsed(byHand, 'Sneak Attack', null)).toBe(true);
+    expect(riderUsed(byHand, 'Sneak Attack', 't2')).toBe(false);
+    expect(riderUsed(resetRiderUse(byHand, 'Sneak Attack', null), 'Sneak Attack', null)).toBe(false);
+  });
+
+  it('counts a use in its turn where a later turn\'s was recorded first', () => {
+    const late = recordRiderUses(sheet(), [{ id: 'a', name: 'Sneak Attack', turn: 't2' }, { id: 'b', name: 'Sneak Attack', turn: 't1' }]);
+    expect(riderUsed(late, 'Sneak Attack', 't1')).toBe(true);
+    expect(riderUsed(late, 'Sneak Attack', 't2')).toBe(true);
+    expect(riderUsed(late, 'Sneak Attack', 't3')).toBe(false);
+    expect(riderUsed(late, 'Sneak Attack', null)).toBe(false);
+  });
+
+  it('keeps the last twenty', () => {
+    const many = recordRiderUses(sheet(), Array.from({ length: 25 }, (_, i) => ({ id: `u${i}`, name: 'Sneak Attack' })));
+    expect(many.riderUses!.map((u) => u.id)).toEqual(Array.from({ length: 20 }, (_, i) => `u${i + 5}`));
+  });
+
+  it('counts a turn only for a character who fights in it', () => {
+    const combat = { active: true, turnId: 't1', combatants: [{ tokenId: 'x', characterId: 'me' }] } as Parameters<typeof riderTurn>[0];
+    expect(riderTurn(combat, 'me')).toBe('t1');
+    // Held at count 20 the DM's copy names the stop: the turn is still the one it was.
+    expect(riderTurn({ ...combat, turnId: 'stop', lairStop: { turnId: 'stop', round: 1, ofTurn: 't1' } }, 'me')).toBe('t1');
+    expect(riderTurn(combat, 'other')).toBeNull();
+    expect(riderTurn(combat, undefined)).toBeNull();
+    expect(riderTurn({ ...combat, active: false }, 'me')).toBeNull();
   });
 });

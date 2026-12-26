@@ -202,6 +202,13 @@ describe('who sets a trigger off', () => {
     await quiet;
   });
 
+  it('the DM by hand: the card says so, whatever the trigger waits for', async () => {
+    const placed = await place(gm, glyph());
+    const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired', WAIT_MS);
+    expect(await call(gm, 'trigger.fire', { mapId, areaId: placed.id, tokenId: zombie })).toMatchObject({ ok: true });
+    expect(await fired).toMatchObject({ tokenId: zombie, triggerOn: 'manual' });
+  });
+
   it('one that stays is shown to the players once it fired', async () => {
     const placed = await place(gm, glyph({ onceOnly: false }));
     const shown = waitForEvent<{ areas: Array<{ id: string; hiddenFromPlayers: boolean }> }>(player, 'areas:state', WAIT_MS);

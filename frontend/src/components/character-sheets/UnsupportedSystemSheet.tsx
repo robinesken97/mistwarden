@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The sheet of a character or a template stored with a game system this
- * build does not know: the value of one CozyVTT no longer supports, kept
+ * build does not know: the value of one the app no longer supports, kept
  * until a migration moves it. Its data is shown as a Flexible sheet,
  * read-only, under a line saying why. The server refuses to save its sheet;
  * a character can still be exported and deleted, and a template deleted.

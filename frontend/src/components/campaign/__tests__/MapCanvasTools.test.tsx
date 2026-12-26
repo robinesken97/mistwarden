@@ -67,6 +67,8 @@ const h = vi.hoisted(() => {
   };
 });
 
+// No QueryClientProvider here: no area in this file follows a character, so the card reads no library rows.
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedSpells: () => ({ linked: [], loading: false }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -119,12 +121,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -143,6 +144,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { gmCard, gmMode, openGmTab, radio, switchOf, turn } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
@@ -354,7 +356,7 @@ describe('the wall draw tool', () => {
     render(<MapCanvas />);
     wallTool('Draw');
     click(px(100, 300));
-    fireEvent.click(radio('Mode', 'Select', gmCard()));
+    fireEvent.click(radio('Tool', 'Select', gmCard()));
 
     click(px(150, 100));
     press('Escape');
@@ -367,8 +369,8 @@ describe('the wall draw tool', () => {
     render(<MapCanvas />);
     wallTool('Draw');
     click(px(100, 300));
-    fireEvent.click(radio('Mode', 'Select', gmCard()));
-    fireEvent.click(radio('Mode', 'Draw', gmCard()));
+    fireEvent.click(radio('Tool', 'Select', gmCard()));
+    fireEvent.click(radio('Tool', 'Draw', gmCard()));
     click(px(200, 300));
     expect(sentOf('wall:add')).toEqual([]);
 
@@ -382,7 +384,7 @@ describe('the wall draw tool', () => {
     render(<MapCanvas />);
     wallTool('Draw');
     click(px(100, 300));
-    fireEvent.click(radio('Mode', 'Select', gmCard()));
+    fireEvent.click(radio('Tool', 'Select', gmCard()));
 
     expect(within(gmCard()).getByRole('button', { name: 'Undo' })).toBeDisabled();
   });
@@ -390,7 +392,7 @@ describe('the wall draw tool', () => {
   it('turns a door drawn along a wall into a section of that wall', () => {
     render(<MapCanvas />);
     gmMode('Walls', 'Draw');
-    chooseOption(screen.getByRole('combobox', { name: 'Draw type' }), 'door-closed');
+    chooseOption(screen.getByRole('combobox', { name: 'New walls' }), 'door-closed');
 
     click(px(100, 100));
     click(px(150, 100));
@@ -653,15 +655,15 @@ describe("the Walls panel's buttons, which do what a key or a double-click does"
       render(<MapCanvas />);
       wallTool('Draw');
       click(px(100, 300));
-      expect(intoView.mock.contexts).toEqual([button('Done')!.parentElement]);
+      expect(intoView.mock.contexts).toEqual([button('Done')!.closest('[data-buttons]')!.parentElement]);
       expect(intoView).toHaveBeenLastCalledWith({ block: 'nearest' });
       click(px(200, 300));
       expect(intoView).toHaveBeenCalledTimes(1);
 
-      fireEvent.click(radio('Mode', 'Polygon', gmCard()));
+      fireEvent.click(radio('Tool', 'Polygon', gmCard()));
       click(px(500, 500));
       expect(intoView).toHaveBeenCalledTimes(2);
-      expect(intoView.mock.contexts[1]).toBe(button('Cancel')!.parentElement);
+      expect(intoView.mock.contexts[1]).toBe(button('Cancel')!.closest('[data-buttons]')!.parentElement);
       click(px(700, 500));
       expect(intoView).toHaveBeenCalledTimes(2);
     } finally {
@@ -1169,9 +1171,11 @@ describe('Preview Player View', () => {
   const asPlayerList = () => screen.getByRole('group', { name: 'View' });
   /** The list closes a moment after a row's press (TopBarMenu). */
   const listClosed = () => waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
+  const openTokens = () => fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Tokens' }));
   /** Open As player, press the row named `row`, and wait for the list to close. */
   async function asPlayer(row: string) {
     fireEvent.click(asPlayerButton()!);
+    if (row === 'Goblin') openTokens();
     fireEvent.click(within(asPlayerList()).getByRole('button', { name: row }));
     await listClosed();
   }
@@ -1180,8 +1184,9 @@ describe('Preview Player View', () => {
     await asPlayer('Goblin');
     // The preview is on: Goblin is the one previewed, and the way back is offered.
     fireEvent.click(asPlayerButton()!);
-    expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toBeInTheDocument();
+    openTokens();
+    expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(asPlayerButton()!);
   }
 
@@ -1237,20 +1242,28 @@ describe('Preview Player View', () => {
     // Each choice is named by its words alone; its line of help describes it.
     const choices = within(asPlayerList()).getAllByRole('button', { pressed: false }).concat(within(asPlayerList()).getAllByRole('button', { pressed: true }))
       .filter((b) => b.hasAttribute('data-menu-row'));
-    expect(choices.map((b) => b.getAttribute('aria-label')).sort()).toEqual(['Follow my selection', 'Goblin', 'Nobody (DM view)']);
+    expect(choices.map((b) => b.getAttribute('aria-label')).sort()).toEqual(['Follow my selection', 'Nobody (DM view)']);
+    expect(within(asPlayerList()).getByRole('button', { name: 'Tokens' })).toHaveAccessibleDescription('Through one token’s eyes.');
     expect(within(asPlayerList()).getByRole('button', { name: 'Follow my selection' })).toHaveAccessibleDescription('Look through whichever token you select.');
     expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toHaveAttribute('aria-pressed', 'true');
+    openTokens();
     fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Goblin' }));
     // A row starts the preview and closes the list.
     await listClosed();
 
     fireEvent.click(asPlayerButton()!);
+    // The one looked through is named on its group's row.
+    expect(within(asPlayerList()).getByRole('button', { name: 'Tokens' })).toHaveAccessibleDescription('Goblin');
+    openTokens();
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
+    // Back to the whole list, which stays open.
+    fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Tokens' }));
     fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' }));
     await listClosed();
 
     fireEvent.click(asPlayerButton()!);
     expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toHaveAttribute('aria-pressed', 'true');
+    openTokens();
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'false');
   });
 
@@ -1265,7 +1278,7 @@ describe('Preview Player View', () => {
 
     await asPlayer('Nobody (DM view)');
     expect(asPlayerButton()).not.toHaveAttribute('aria-pressed');
-    expect(asPlayerButton()).toHaveClass('border-ink/18');
+    expect(asPlayerButton()).toHaveClass('size-11');
     expect(asPlayerButton()).not.toHaveClass('bg-brand/20!');
   });
 
@@ -1301,15 +1314,15 @@ describe("the token menu's Hide, Obscure and Spirit Realm actions", () => {
   it.each([
     ['Hide from Players', {}],
     ['Obscure Identity', {}],
-    ['Send to Spirit Realm', {}],
-    ['Return to Material Plane', { layer: 'spirit' }],
+    ['Spirit Realm', {}],
+    ['Spirit Realm', { layer: 'spirit' }],
   ] as const)('say why when %s is refused', async (item, extra) => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 0, 19, extra as Partial<Token>));
     h.updateToken.mockRejectedValue(refused('The map is being changed by someone else'));
 
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText(item));
+    fireEvent.click(menuRow(item));
 
     expect(await screen.findByText('The map is being changed by someone else')).toBeInTheDocument();
   });
@@ -1320,7 +1333,7 @@ describe("the token menu's Hide, Obscure and Spirit Realm actions", () => {
     h.updateToken.mockRejectedValue(refused());
 
     fireEvent.contextMenu(surface(), square(0, 19));
-    fireEvent.click(screen.getByText('Hide from Players'));
+    fireEvent.click(menuRow('Hide from Players'));
 
     expect(await screen.findByText('Could not hide the token from players.')).toBeInTheDocument();
   });
@@ -1354,7 +1367,7 @@ describe('a character dropped from the roster', () => {
 
 describe("a player's right-click on a token", () => {
   // The token menu's box, drawn whether or not anything in it applies.
-  const tokenMenu = () => document.querySelector('.glass-panel.fixed');
+  const tokenMenu = () => document.querySelector('.fixed.z-50.rounded-xl');
 
   it('opens nothing for a creature, where the menu would offer them nothing', () => {
     h.set({ userRole: 'PLAYER' });

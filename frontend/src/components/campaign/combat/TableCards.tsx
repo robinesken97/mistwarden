@@ -1,0 +1,477 @@
+// Added for Mistwarden on 2026-12-25.
+// ============================================
+// The table's other cards, each on PromptCard in a table notice (TurnPrompts.tsx mounts them), read from stores/tableCardsStore:
+// - CheckPromptCard: a check or save the DM asks of a player's creature. Roll, or the d20 typed in where the campaign rolls at the table.
+//   With the character's switch for real dice, Roll asks what the die shows and the app adds what the sheet says, in every campaign.
+// - CheckRequestCard: the DM's running request: a line a creature, a die to roll for one, End and Withdraw, then the result.
+// - EventCard: a moment of the DM's own rules: its label and whom it concerns, Ask for the save, Roll on table, Close.
+// - LairCard: a lair's turn at initiative count 20: its actions, the one of the round before marked. LegendaryLine: who has legendary actions left.
+// - TurningCard: Turn Undead or Turn the Unholy: the creatures to roll for. TurnedCard: what came of it, for whoever was sent it.
+// They show what the event carried and nothing worked out here. A refusal is a toast, and the card stays.
+// ============================================
+
+import { useState, type ReactNode } from 'react';
+import { BellRing, Dices, Landmark, ShieldCheck, Sun, X } from 'lucide-react';
+import { OutcomeWord } from '@/components/campaign/DiceResult';
+import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
+import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import { LeadWithDc, listed, PLACE, STATUS_SLOT, TargetList } from '@/components/campaign/combat/CombatCards';
+import { CheckList, CheckRow, default as RadioRow, RadioList } from '@/components/character/RadioRow';
+import AbilityWord from '@/components/ui/AbilityWord';
+import { Hint } from '@/components/ui/Block';
+import { creatureParts } from '@/components/campaign/identityParts';
+import { symbolPart } from '@/components/ui/nameSymbol';
+import RuleText from '@/components/ui/RuleText';
+import Button from '@/components/ui/Button';
+import DcPart from '@/components/ui/DcPart';
+import { DieIcon } from '@/components/ui/DieButton';
+import { What, Who } from '@/components/ui/FeedLine';
+import IconButton from '@/components/ui/IconButton';
+import { Input } from '@/components/ui/Input';
+import NumberField from '@/components/ui/NumberField';
+import PromptCard from '@/components/ui/PromptCard';
+import { Row } from '@/components/ui/Row';
+import { useToast } from '@/contexts/ToastContext';
+import type socketClient from '@/services/socket';
+import { api } from '@/services/api';
+import { checkKey, turningKey, useTableCards } from '@/stores/tableCardsStore';
+import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
+import { useAskRoll } from '@/components/sheet/useAskRoll';
+import { useSheetView } from '@/components/sheet/useSheetView';
+import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
+import { TokenType, type Token, type TypedRoll } from '@/types';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { CampaignAutomation } from '@/types/librarySources';
+import type { CheckPrompt, CheckState, EventAsks, EventPromptCard, LairNotice, LegendaryNotice, TableRollResult, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
+import { apiErrorMessage } from '@/utils/errors';
+import { cn } from '@/utils/cn';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
+import type { AbilityKey } from '@/utils/rules/effects/model';
+import type { Ability } from '@/utils/levelUp';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+
+/** What the cards send (services/socket.ts). */
+export type TableCardSocket = Pick<typeof socketClient, 'requestCheck' | 'answerCheck' | 'closeCheck' | 'closeEventPrompt' | 'markLairAction' | 'resolveTurning'>;
+
+const CARD = cn(PLACE, 'max-w-[28rem]');
+const WIDE_CARD = cn(PLACE, 'max-w-[36rem]');
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+const abilityOf = (key: AbilityKey) => FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)].toLowerCase() as Ability;
+const aOrAn = (label: string) => (/^[AEIOU]/.test(label) ? 'an' : 'a');
+const many = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** Sends one thing at a time and says a refusal as a toast; resolves with the answer, or null where it was refused. */
+function useAsk() {
+  const { showToast } = useToast();
+  const [busy, setBusy] = useState(false);
+  const ask = async <T extends { ok: true }>(work: Promise<T | { ok: false; error: string }>, onRefused?: (error: string) => void): Promise<T | null> => {
+    setBusy(true);
+    const answer = await work;
+    setBusy(false);
+    if (answer.ok) return answer as T;
+    showToast(answer.error, 'error');
+    onRefused?.(answer.error);
+    return null;
+  };
+  return { busy, ask };
+}
+
+/** A creature's symbol: its token's, or its name's letter where the token is not on this screen. */
+function CreatureSymbol({ tokenId, name }: { tokenId: string | null; name: string }) {
+  const token = useGameStore((s) => (tokenId ? s.tokens[tokenId] : undefined)) as Token | undefined;
+  return <TokenSymbolAvatar token={token} name={name} type={token?.type ?? TokenType.NPC} disposition={token?.disposition} className="size-10" />;
+}
+
+const Word = ({ children, tone = 'text-ink-muted' }: { children: string; tone?: string }) => <span className={cn('text-base leading-5 font-bold whitespace-nowrap', tone, CAP)}>{children}</span>;
+const inSlot = (node: ReactNode) => ({ width: STATUS_SLOT, center: true, node });
+
+// ---- a check asked for ----
+
+export function CheckPromptCard({ prompt, socket, atTable }: { prompt: CheckPrompt; socket: TableCardSocket; /** The campaign rolls its dice at the table: the d20 may be typed in. */ atTable: boolean }) {
+  const { showToast } = useToast();
+  const { busy, ask } = useAsk();
+  const [entered, setEntered] = useState('');
+  // The creature's own switch: a creature without a sheet has none.
+  const { realDice } = useSheetView(prompt.characterId ?? '');
+  const effects = useEffectsOfToken({ id: prompt.tokenId ?? prompt.creatureId, characterId: prompt.characterId });
+  const asked = useAskRoll();
+  const typed = atTable && !realDice ? entered : '';
+  const face = Number(typed);
+  const valid = /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
+  const { requestId, creatureId, name, check } = prompt;
+  const save = check.kind === 'save';
+  const close = () => useTableCards.getState().checkAnswered(requestId, creatureId);
+  const send = async (rolled: { face?: number; typed?: TypedRoll }) => {
+    // Over, or answered elsewhere: no event comes to close it.
+    const done = await ask(socket.answerCheck({ requestId, creatureId, ...rolled }), (error) => { if (/^No check is asked/.test(error)) close(); });
+    if (!done) return;
+    close();
+    // Only where the server says how it went: with the DC shown, or where a condition decided the save without a roll.
+    if (typeof done.success === 'boolean') showToast(`${name}: ${prompt.label}, ${done.total === null ? '' : `${done.total}, `}${done.success ? 'success' : 'fail'}.`, done.success ? 'success' : 'info');
+  };
+  const byHand = async () => {
+    const sheet = await api.getCharacter(prompt.characterId!).then((r) => r.character.data as FifthEditionCharacterData, () => null);
+    const known = sheet && askedRoll(sheet, check, effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect));
+    const rolled = await asked.typedRoll(known ? ruledD20(known.expression, prompt.d20) : null, prompt.label, { icon: save ? ShieldCheck : Dices }, known?.floor, ruledD20('1d20', prompt.d20));
+    if (rolled) await send({ typed: rolled });
+  };
+  const roll = () => void (realDice ? byHand() : send(typed ? { face } : {}));
+  return (
+    <PromptCard
+      title={save ? 'Saving throw' : 'Check'}
+      icon={save ? ShieldCheck : Dices}
+      leadAir
+      lead={<LeadWithDc dc={prompt.dc ?? null} ability={check.ability} save={save}>You are asked for {aOrAn(prompt.label)} <What>{prompt.label}</What></LeadWithDc>}
+      row={(
+        <StaticLibraryRow
+          symbol={<CreatureSymbol tokenId={prompt.tokenId} name={name} />}
+          name={name}
+          parts={[]}
+          slots={[inSlot(<Word tone="text-warning-ink">{save ? 'Your save' : 'Your check'}</Word>)]}
+        />
+      )}
+      primary={{ label: typed && valid ? `Roll with a ${face}` : 'Roll', onClick: roll, disabled: busy || (typed !== '' && !valid) }}
+      className={CARD}
+    >
+      {asked.dialog}
+      {atTable && !realDice && (
+        <form className="flex items-center gap-3" data-by-hand onSubmit={(e) => { e.preventDefault(); if (valid && !busy) roll(); }}>
+          <div className="w-20 shrink-0"><Input aria-label="d20 rolled by hand" inputMode="numeric" autoComplete="off" placeholder="d20" maxLength={2} value={typed} onChange={(e) => setEntered(e.target.value.trim())} className="min-h-11 text-center" /></div>
+          <Hint className="min-w-0 flex-1"><span className="inline-flex items-center gap-u4"><DieIcon face={20} size={14} className="shrink-0" />{typed && !valid ? 'A d20 shows 1 to 20.' : 'Real dice? Type the d20.'}</span></Hint>
+        </form>
+      )}
+    </PromptCard>
+  );
+}
+
+export function CheckRequestCard({ request, socket }: { request: CheckState; socket: TableCardSocket }) {
+  const { busy, ask } = useAsk();
+  // A creature whose bonus the server cannot read: the DM gives it.
+  const [unread, setUnread] = useState<string | null>(null);
+  const [bonus, setBonus] = useState(0);
+  const { requestId, creatures, missing, dc, check, status, successes, verdict } = request;
+  const open = status === 'open';
+  const waiting = creatures.filter((c) => missing.includes(c.creatureId));
+  // The server drops an old request without a word: the first refusal takes its card away.
+  const ifOver = (error: string) => { if (/request is over/.test(error)) useTableCards.getState().requestClosed(requestId); };
+  const roll = async (creatureId: string, given?: number) => {
+    const done = await ask(socket.answerCheck({ requestId, creatureId, ...(given !== undefined && { bonus: given }) }), (error) => { ifOver(error); if (/has no bonus to read/.test(error)) { setUnread(creatureId); setBonus(0); } });
+    if (done) setUnread(null);
+  };
+  const noBonus = open ? waiting.find((c) => c.creatureId === unread) : undefined;
+  const inWords = `${creatures.length - waiting.length} of ${creatures.length} have rolled${successes !== null ? `, ${successes} with success` : ''}.`;
+  return (
+    <PromptCard
+      title={request.label}
+      icon={check.kind === 'save' ? ShieldCheck : Dices}
+      lead={<LeadWithDc dc={dc} ability={check.ability} save={check.kind === 'save'}>{verdict ? <>The group <What>{verdict === 'success' ? 'succeeds' : 'fails'}</What></> : open ? <>You asked for {aOrAn(request.label)} <What>{request.label}</What></> : 'The request has ended'}</LeadWithDc>}
+      note={open && waiting.length > 0 ? `${inWords} Waiting for ${listed(waiting.map((c) => c.name))}.` : inWords}
+      row={(
+        <TargetList>
+          <ul>
+            {creatures.map((c) => (
+              <StaticLibraryRow key={c.creatureId} data-check-creature={c.creatureId}
+                symbol={<CreatureSymbol tokenId={c.tokenId} name={c.name} />}
+                name={c.name}
+                parts={[c.result ? (c.result.total === null ? 'Decided by a condition' : `Rolled ${c.result.total}`) : 'Has not rolled']}
+                slots={[
+                  inSlot(!c.result ? (open && <Word>Waiting</Word>) : c.result.success === null ? <Word tone="text-ink">{String(c.result.total)}</Word> : <OutcomeWord outcome={c.result.success ? 'success' : 'fail'} />),
+                  ...(open ? [{ width: 44, center: true, node: !c.result && <IconButton icon={Dices} label={`Roll for ${c.name}`} title={`Roll for ${c.name}`} size="hit" disabled={busy} onClick={() => void roll(c.creatureId)} /> }] : []),
+                ]} />
+            ))}
+          </ul>
+        </TargetList>
+      )}
+      ruled
+      primary={open ? { label: 'End', onClick: () => void ask(socket.closeCheck(requestId), ifOver), disabled: busy, soft: true } : { label: 'Done', onClick: () => useTableCards.getState().requestClosed(requestId) }}
+      secondary={open ? { label: 'Withdraw', onClick: () => void ask(socket.closeCheck(requestId, true), ifOver), disabled: busy } : undefined}
+      aria-label={`${request.label}, ${open ? 'asked' : 'result'}`}
+      className={WIDE_CARD}
+    >
+      {open ? <>
+        {noBonus && <form className="flex items-center gap-3" onSubmit={(e) => { e.preventDefault(); void roll(noBonus.creatureId, bonus); }}>
+          <div className="w-20 shrink-0"><NumberField aria-label={`Bonus of ${noBonus.name}`} value={bonus} onChange={setBonus} signed fallback={0} className="min-h-11 text-center" /></div>
+          <Hint className="min-w-0 flex-1">{`The app cannot read the bonus of ${noBonus.name}. Type it.`}</Hint>
+          <Button type="submit" variant="soft" disabled={busy}>Roll</Button>
+        </form>}
+        <Hint>End closes it with what was rolled. Withdraw takes it back.</Hint>
+      </> : null}
+    </PromptCard>
+  );
+}
+
+// ---- the DM's own rules ----
+
+export function EventCard({ card, socket, campaignId }: { card: EventPromptCard; socket: TableCardSocket; campaignId: string }) {
+  const { who, more } = card;
+  const { busy, ask } = useAsk();
+  const { showToast } = useToast();
+  const [askedFor, setAskedFor] = useState<readonly number[]>([]);
+  const [rolling, setRolling] = useState(false);
+  const [rolled, setRolled] = useState<Record<number, TableRollResult>>({});
+  const entries: Array<EventAsks & { label: string }> = card.entries ?? (who ? [{ label: card.labels[0] ?? 'Reminder', save: card.save, tableId: card.tableId, note: card.note }] : []);
+  // A card of one entry says its label in the lead alone, and has no row where there is nothing to do.
+  const several = entries.length > 1;
+  const rows = entries.map((entry, i) => ({ ...entry, i, title: several ? entry.label : entry.note ?? (entry.save ? 'Saving throw' : 'Random table') })).filter((e) => several || e.save || e.tableId || e.note);
+  const target = who?.characterId ? { characterId: who.characterId } : who?.tokenId ? { tokenId: who.tokenId } : null;
+  const askSave = async (i: number, save: NonNullable<EventAsks['save']>) => {
+    if (!target) return;
+    const done = await ask(socket.requestCheck({ targets: [target], check: { kind: 'save', ability: save.ability }, ...(save.dc !== undefined && { dc: save.dc }) }));
+    if (done) setAskedFor((was) => [...was, i]);
+  };
+  const rollTable = async (i: number, tableId: string) => {
+    setRolling(true);
+    try {
+      const result = await api.rollCampaignTable(campaignId, tableId);
+      setRolled((was) => ({ ...was, [i]: result }));
+    } catch (err) {
+      showToast(apiErrorMessage(err) ?? 'The table was not rolled.', 'error');
+    } finally {
+      setRolling(false);
+    }
+  };
+  // Held no longer by the server after a restart, it still closes here.
+  const close = async () => { if (await ask(socket.closeEventPrompt(card.id))) useTableCards.getState().eventClosed(card.id); };
+  return (
+    <PromptCard
+      title="Reminder"
+      icon={BellRing}
+      lead={who ? <><Who>{who.name}</Who>: <What>{listed(card.labels)}</What></> : `${many(more ?? 0, 'more reminder')} at once`}
+      note={who ? undefined : 'They are not listed one by one.'}
+      row={rows.length > 0 && (
+        <li className="list-none">
+          {rows.map(({ i, title, ...entry }) => (
+            <Row key={i} stack="always" title={title} data-event-entry
+              line={(entry.save || (several && entry.note) || rolled[i]) && (
+                <span className="flex flex-col gap-2">
+                  {entry.save && (entry.save.dc !== undefined ? <DcPart save dc={entry.save.dc} ability={abilityOf(entry.save.ability)} /> : <AbilityWord ability={abilityOf(entry.save.ability)} />)}
+                  {several && entry.note && <span className="whitespace-pre-line">{entry.note}</span>}
+                  {rolled[i] && (
+                    <span role="status" className="flex flex-col gap-2 text-ink">
+                      {rolled[i].steps.map((step, n) => <span key={n}>{`${step.tableName}, ${step.roll}: ${step.result}`}</span>)}
+                      {rolled[i].steps.length === 0 && <span>The table gave nothing.</span>}
+                      {(rolled[i].truncated || !!rolled[i].missing?.length) && <span className="text-ink-muted">A further table was not rolled.</span>}
+                    </span>
+                  )}
+                </span>
+              )}
+              trailing={(entry.save || entry.tableId) && (
+                <span className="flex flex-wrap gap-2 *:flex-1">
+                  {entry.save && target && <Button variant="soft" icon={ShieldCheck} disabled={busy || askedFor.includes(i)} onClick={() => void askSave(i, entry.save!)}>{askedFor.includes(i) ? 'Asked' : 'Ask for the save'}</Button>}
+                  {entry.tableId && <Button variant="soft" icon={Dices} disabled={rolling} onClick={() => void rollTable(i, entry.tableId!)}>Roll on table</Button>}
+                </span>
+              )} />
+          ))}
+        </li>
+      )}
+      primary={{ label: 'Close', onClick: () => void close(), disabled: busy, soft: true }}
+      aria-label={who ? `Reminder for ${who.name}` : 'More reminders'}
+      className={CARD}
+    />
+  );
+}
+
+// ---- a lair's turn, legendary actions ----
+
+/** The most the server takes as an action's words (validators/initiative.ts). */
+const LAIR_ACTION_MAX = 200;
+interface LairOption { action: string; title: string; line?: string }
+
+/**
+ * A lair's actions to choose from: the named ones, and of a text without names (an import's) each line that starts with "- ". What such
+ * a text says before its list stands above the choice.
+ */
+export function lairOptions(entries: ReadonlyArray<{ name: string; description: string }>): { intro: string[]; options: LairOption[] } {
+  const intro: string[] = [];
+  const options: LairOption[] = [];
+  const cut = (words: string) => words.trim().slice(0, LAIR_ACTION_MAX).trim();
+  for (const { name, description } of entries) {
+    const lines = description.split('\n').map((l) => l.trim()).filter(Boolean);
+    const items = lines.filter((l) => /^[-*•]\s/.test(l)).map((l) => l.replace(/^[-*•]\s+/, ''));
+    if (items.length > 0) {
+      intro.push(...lines.filter((l) => !/^[-*•]\s/.test(l)));
+      options.push(...items.map((item) => ({ action: cut(item), title: item })));
+    } else if (cut(name || description)) options.push({ action: cut(name || description), title: name || description, ...(name && description && { line: description }) });
+  }
+  return { intro, options };
+}
+const sameWords = (a: string, b: string | null) => b !== null && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+export function LairCard({ lair, held, onClose, socket }: { lair: LairNotice['lairs'][number]; held: boolean; onClose: () => void; socket: TableCardSocket }) {
+  const { busy, ask } = useAsk();
+  const { showToast } = useToast();
+  const [picked, setPicked] = useState<string | null>(null);
+  const [words, setWords] = useState('');
+  const { intro, options } = lairOptions(lair.lairActions);
+  const action = options.length > 0 ? picked : words.trim() || null;
+  const markUsed = async () => {
+    if (!action) return;
+    const done = await ask(socket.markLairAction(lair.tokenId, action));
+    if (!done) return;
+    // The server's sentence has no period of its own.
+    if (done.warning) showToast(`${done.warning.replace(/\.$/, '')}.`, 'warning');
+    onClose();
+  };
+  return (
+    <PromptCard
+      title="Lair action"
+      icon={Landmark}
+      lead={<><Who>{lair.name}</Who> may take a <What>lair action</What>.</>}
+      note={lair.usedLast ? `Used last round: ${lair.usedLast.replace(/\.$/, '')}.` : held ? 'Initiative count 20. The turn waits.' : 'Initiative count 20 has passed.'}
+      row={(
+        <TargetList>
+          {intro.length > 0 && <p className="py-2 text-sm text-ink-muted"><RuleText text={intro.join(' ')} /></p>}
+          {options.length > 0 ? (
+            <RadioList label="Lair action">
+              {options.map((o, i) => (
+                <RadioRow key={i} name={`lair-${lair.tokenId}`} value={o.action} checked={picked === o.action} onChange={() => setPicked(o.action)} title={o.title} line={o.line}
+                  pill={sameWords(o.action, lair.usedLast) ? 'Last round' : undefined} />
+              ))}
+            </RadioList>
+          ) : (
+            <div className="py-2"><Input aria-label="What the lair does" placeholder="What the lair does" maxLength={LAIR_ACTION_MAX} value={words} onChange={(e) => setWords(e.target.value)} className="min-h-11" /></div>
+          )}
+        </TargetList>
+      )}
+      ruled
+      primary={{ label: 'Use', onClick: () => void markUsed(), disabled: busy || !action }}
+      secondary={{ label: 'Let pass', onClick: onClose, disabled: busy }}
+      aria-label={`Lair action of ${lair.name}`}
+      className={WIDE_CARD}
+    >
+      <Hint>{`Use marks it for this round. Play what it does by hand.${held ? ' Next turn goes on.' : ''}`}</Hint>
+    </PromptCard>
+  );
+}
+
+/** One line, no card to fold the others: a press puts it away. */
+export function LegendaryLine({ notice, onClose }: { notice: LegendaryNotice; onClose: () => void }) {
+  const left = notice.creatures.filter((c) => c.left > 0);
+  if (left.length === 0) return null;
+  const words = `Legendary actions left: ${left.map((c) => `${c.name} ${c.left}`).join(', ')}`;
+  return (
+    <TableNotice data-legendary-line>
+      <Button variant="soft" className="w-full justify-between" onClick={onClose} aria-label={`${words}. Close`}><span className="min-w-0 text-left whitespace-normal">{words}</span><X aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button>
+    </TableNotice>
+  );
+}
+
+// ---- Turn Undead ----
+
+export function TurningCard({ card, socket }: { card: UndeadTurnCard; socket: TableCardSocket }) {
+  const { busy, ask } = useAsk();
+  const [leftOut, setLeftOut] = useState<ReadonlySet<string>>(() => new Set());
+  const { id, targets } = card;
+  const title = card.feature ?? 'Turn Undead';
+  const chosen = targets.length - leftOut.size;
+  const toggle = (tokenId: string) => setLeftOut((was) => { const next = new Set(was); if (!next.delete(tokenId)) next.add(tokenId); return next; });
+  // Taken: the server closes it on every DM's page (`undead.turn.closed`), this one too. Refused for good, it goes here.
+  const answer = (choice: 'resolve' | 'skip') => void ask(socket.resolveTurning(id!, choice, choice === 'resolve' ? [...leftOut] : []), (error) => {
+    if (/no longer waiting/.test(error)) useTableCards.getState().turningClosed(turningKey(card));
+  });
+  const about = (t: UndeadTurnCard['targets'][number]) => [
+    ...creatureParts(t.challengeRating ? [`CR ${t.challengeRating}`] : []), ...(t.destroyedOnFail ? ['Destroyed on a fail'] : []),
+    ...(t.advantage ? [symbolPart('Advantage', `Advantage: ${t.advantage}`)] : []),
+  ];
+  return (
+    <PromptCard
+      title={title}
+      icon={Sun}
+      lead={<LeadWithDc dc={card.dc} ability="wis"><Who>{card.clericName}</Who> uses <What>{title}</What></LeadWithDc>}
+      note={targets.length === 0 ? <RuleText text={'No creature it affects is within 30\u00a0feet.'} /> : id === null ? 'Roll these saves by hand.' : `${many(chosen, 'creature')} to roll for. Leave out who neither sees nor hears it.`}
+      row={targets.length > 0 && (
+        <TargetList>
+          {id === null ? (
+            <ul>{targets.map((t) => <StaticLibraryRow key={t.tokenId} slots={[]} symbol={<CreatureSymbol tokenId={t.tokenId} name={t.name} />} name={t.name} parts={about(t)} />)}</ul>
+          ) : (
+            <CheckList label="Creatures">
+              {targets.map((t) => (
+                <CheckRow key={t.tokenId} checked={!leftOut.has(t.tokenId)} onChange={() => toggle(t.tokenId)} disabled={busy} lead={<CreatureSymbol tokenId={t.tokenId} name={t.name} />} title={t.name}
+                  line={about(t).length > 0 && <span className="library-row-parts">{about(t).map((p, i) => <span key={i}>{p}</span>)}</span>} />
+              ))}
+            </CheckList>
+          )}
+        </TargetList>
+      )}
+      ruled={targets.length > 0}
+      primary={id === null ? { label: 'Close', onClick: () => useTableCards.getState().turningClosed(turningKey(card)), soft: true } : { label: 'Roll saves', onClick: () => answer('resolve'), disabled: busy || chosen === 0 }}
+      secondary={id === null ? undefined : { label: 'Let pass', onClick: () => answer('skip'), disabled: busy }}
+      className={WIDE_CARD}
+    />
+  );
+}
+
+const TURNED_WORD: Record<UndeadTurned['results'][number]['outcome'], [string, string]> = {
+  turned: ['Turned', 'text-success-ink'], destroyed: ['Destroyed', 'text-success-ink'], stands: ['Stands', 'text-danger-ink'], byHand: ['By hand', 'text-ink-muted'],
+};
+
+export function TurnedCard({ told, onClose }: { told: UndeadTurned; onClose: () => void }) {
+  const tokens = useGameStore((s) => s.tokens);
+  const title = told.feature ?? 'Turn Undead';
+  // A player is sent ids alone: the names are those of the tokens on their own screen.
+  const nameOf = (tokenId: string, name?: string) => name ?? (tokens[tokenId] ? tokenDisplayName(tokens[tokenId]) : 'A creature');
+  const { results } = told;
+  const words = <><Who>{nameOf(told.clericTokenId)}</Who> used <What>{title}</What></>;
+  return (
+    <PromptCard
+      title={title}
+      icon={Sun}
+      lead={told.dc !== undefined ? <LeadWithDc dc={told.dc} ability="wis">{words}</LeadWithDc> : <>{words}.</>}
+      note={results.length === 0 ? 'No creature made the save.' : undefined}
+      row={results.length > 0 && (
+        <TargetList>
+          <ul>
+            {results.map((r) => {
+              const [word, tone] = TURNED_WORD[r.outcome];
+              const name = nameOf(r.tokenId, r.name);
+              return (
+                <StaticLibraryRow key={r.tokenId} symbol={<CreatureSymbol tokenId={r.tokenId} name={name} />} name={name}
+                  parts={[...(typeof r.total === 'number' ? [`Rolled ${r.total}`] : []), ...(r.note ? [r.note] : [])]}
+                  slots={[inSlot(<Word tone={tone}>{word}</Word>)]} />
+              );
+            })}
+          </ul>
+        </TargetList>
+      )}
+      ruled={results.length > 0}
+      primary={{ label: 'Done', onClick: onClose }}
+      aria-label={`${title}, result`}
+      className={WIDE_CARD}
+    />
+  );
+}
+
+// ---- mounted on the table page ----
+
+interface Props { socket: TableCardSocket; isGm: boolean; campaignId: string | undefined; automation: CampaignAutomation | null | undefined }
+
+/** Every open card of these for this member, each a table notice (TurnPrompts.tsx TableTurnPrompts). A DM's card is drawn for a DM alone. */
+export function TableCards({ socket, isGm, campaignId, automation }: Props) {
+  const { checks, requests, events, lair, legendary, turnings, turned, lairClosed, legendaryClosed, turnedClosed } = useTableCards();
+  const marks = useGameStore((s) => s.combat.lairs);
+  const [passed, setPassed] = useState<readonly string[]>([]);
+  const lairs = (lair?.notice.lairs ?? []).filter((l) => {
+    // Used already, here or on another DM's page: the mark stands in the order.
+    const round = lair!.notice.round;
+    return l.used === null && !marks?.[l.tokenId]?.used?.some((u) => u.round === round) && !passed.includes(`${lair!.turnId}:${l.tokenId}`);
+  });
+  const passLair = (tokenId: string) => {
+    if (lairs.length <= 1) { setPassed([]); lairClosed(); } else setPassed((was) => [...was, `${lair!.turnId}:${tokenId}`]);
+  };
+  return (
+    <>
+      {isGm && (
+        <>
+          {lairs.map((l) => <TableNotice key={`${lair!.turnId}:${l.tokenId}`} data-lair-card><LairCard lair={l} held={lair!.notice.held} socket={socket} onClose={() => passLair(l.tokenId)} /></TableNotice>)}
+          {legendary && <LegendaryLine notice={legendary.notice} onClose={legendaryClosed} />}
+          {campaignId && Object.values(events).map((c) => <TableNotice key={c.id} data-event-card><EventCard card={c} socket={socket} campaignId={campaignId} /></TableNotice>)}
+          {Object.values(turnings).map((c) => <TableNotice key={turningKey(c)} data-turning-card><TurningCard card={c} socket={socket} /></TableNotice>)}
+          {Object.values(requests).map((r) => <TableNotice key={r.requestId} data-check-request><CheckRequestCard request={r} socket={socket} /></TableNotice>)}
+        </>
+      )}
+      {!isGm && Object.values(checks).map((p) => <TableNotice key={checkKey(p.requestId, p.creatureId)} data-check-prompt><CheckPromptCard prompt={p} socket={socket} atTable={automation?.dice === 'table'} /></TableNotice>)}
+      {turned.map((t) => <TableNotice key={t.key} data-turned-card><TurnedCard told={t} onClose={() => turnedClosed(t.key)} /></TableNotice>)}
+    </>
+  );
+}

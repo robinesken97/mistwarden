@@ -9,8 +9,13 @@ import { Link, Navigate, useLocation } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { PlatformRole } from '@/types/user.types';
 import Button from '@/components/ui/Button';
+import { Loader2, Lock } from 'lucide-react';
+import { Row } from '@/components/ui/Row';
+import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AuthLead } from '@/components/common/AuthCard';
+import { cn } from '@/utils/cn';
 import { signInPath } from '@/utils/returnTo';
 import ServerUnreachablePanel from './ServerUnreachablePanel';
+import { dayText } from '@/utils/format';
 
 interface ProtectedRouteProps {
   children: React.ReactNode;
@@ -40,15 +45,14 @@ export default function ProtectedRoute({
   if (loading) {
     return (
       <div className="min-h-page flex items-center justify-center">
-        <div className="glass-panel p-8 text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-moss-green mx-auto mb-4"></div>
-          <p className="text-brand-ink">Loading...</p>
+        <div className="text-center">
+          <Loader2 className="mx-auto mb-4 size-8 animate-spin text-brand-ink" aria-hidden="true" />
+          <p className="text-ink-muted">Loading.</p>
         </div>
       </div>
     );
   }
 
-  // Redirect to login if not authenticated, carrying this page to come back to
   if (!authenticated || !user) {
     return <Navigate to={signInPath(`${location.pathname}${location.search}`)} replace />;
   }
@@ -62,48 +66,21 @@ export default function ProtectedRoute({
   // Check role-based access if required
   if (requireRole && user.platformRole !== requireRole) {
     return (
-      <div className="min-h-page flex items-center justify-center px-4">
-        <div className="glass-panel max-w-md w-full p-8 text-center space-y-4">
-          <div className="flex justify-center">
-            <div className="bg-spirit-red/10 rounded-full p-4">
-              <svg
-                className="w-12 h-12 text-danger-ink"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                />
-              </svg>
-            </div>
+      <AuthPage icon={Lock} title="Access denied">
+        <div className={AUTH_BODY}>
+          <AuthLead>You don't have permission to access this page. Ask an admin for access.</AuthLead>
+          <div className="mt-4">
+            <Row title="Required role" trailing={<span className="text-sm capitalize text-ink-muted">{requireRole.toLowerCase()}</span>} />
+            <Row title="Your role" trailing={<span className="text-sm capitalize text-ink-muted">{user.platformRole.toLowerCase()}</span>} />
           </div>
-          <h1 className="text-2xl font-bold text-brand-ink font-heading">
-            Access Denied
-          </h1>
-          <p className="text-stone-gray">
-            You don't have permission to access this page.
-          </p>
-          <p className="text-sm text-warm-gray">
-            Required role: <span className="font-medium">{requireRole}</span>
-            <br />
-            Your role: <span className="font-medium">{user.platformRole}</span>
-          </p>
-          <Button
-            onClick={() => window.history.back()}
-            variant="secondary" className="w-full"
-          >
-            Go Back
+          <Button variant="soft" onClick={() => window.history.back()} className={AUTH_BUTTON}>
+            Go back
           </Button>
         </div>
-      </div>
+      </AuthPage>
     );
   }
 
-  // User is authenticated and has required role
   return (
     <>
       {user.adminMfaDeadline && <AdminMfaBanner deadline={user.adminMfaDeadline} />}
@@ -113,6 +90,18 @@ export default function ProtectedRoute({
   );
 }
 
+/** A line over every signed-in page: what to know, and the one thing to do about it. */
+function Banner({ warn, children }: { warn?: boolean; children: React.ReactNode }) {
+  return (
+    <div role="status" className={cn('flex min-h-11 flex-wrap items-center justify-center gap-x-3 border-b border-hairline bg-surface px-4 py-[7px] text-center text-sm', warn ? 'text-warning-ink' : 'text-ink')}>
+      {children}
+    </div>
+  );
+}
+
+/** The link style of the card pages, without making the line taller. */
+const BANNER_ACTION = cn(AUTH_LINK, '-my-[7px]');
+
 /**
  * Administrator accounts must use two-factor authentication. Until the
  * deadline the server gives, every signed-in page carries this; after it the
@@ -121,12 +110,12 @@ export default function ProtectedRoute({
  */
 function AdminMfaBanner({ deadline }: { deadline: string }) {
   const when = new Date(deadline);
-  const date = Number.isNaN(when.getTime()) ? deadline : when.toLocaleDateString();
+  const date = Number.isNaN(when.getTime()) ? deadline : dayText(when);
   return (
-    <div role="status" className="bg-warning/15 border-b border-warning/40 text-warning-ink text-sm px-4 py-2 text-center">
-      Administrator accounts must use two-factor authentication. Yours has none; set it up by {date} or you will be asked to before you can continue.{' '}
-      <Link to="/auth/mfa-setup" className="inline-flex items-center touch-target font-semibold underline">Set it up now</Link>
-    </div>
+    <Banner warn>
+      <span>Administrator accounts must use two-factor authentication. Yours has none. Set it up by {date}, or you will be asked to before you can continue.</span>
+      <Link to="/auth/mfa-setup" className={BANNER_ACTION}>Set it up now</Link>
+    </Banner>
   );
 }
 
@@ -140,22 +129,17 @@ function BackupCodesLeftBanner({ left, onDismiss }: { left: number; onDismiss: (
   const low = left <= 3;
   let text: React.ReactNode;
   if (left === 0) {
-    text = <>You signed in with your last backup code: make new ones from Backup Codes on your {profileLink}.</>;
+    text = <>You signed in with your last backup code: make new ones with New backup codes on your {profileLink}.</>;
   } else if (low) {
     const codes = left === 1 ? '1 backup code is' : `${left} backup codes are`;
-    text = <>You signed in with a backup code. Only {codes} left: make new ones from Backup Codes on your {profileLink}.</>;
+    text = <>You signed in with a backup code. Only {codes} left: make new ones with New backup codes on your {profileLink}.</>;
   } else {
     text = <>You signed in with a backup code. {left} backup codes are left.</>;
   }
   return (
-    <div
-      role="status"
-      className={`${low ? 'bg-warning/15 border-warning/40 text-warning-ink' : 'bg-moss-green/10 border-moss-green/30 text-brand-ink'} border-b text-sm px-4 py-2 flex items-center justify-center gap-3`}
-    >
+    <Banner warn={low}>
       <span>{text}</span>
-      <button type="button" onClick={onDismiss} className="underline text-xs">
-        Dismiss
-      </button>
-    </div>
+      <button type="button" onClick={onDismiss} className={BANNER_ACTION}>Dismiss</button>
+    </Banner>
   );
 }

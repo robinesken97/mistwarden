@@ -9,10 +9,9 @@
  */
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { MonitorCog } from 'lucide-react';
+import { MonitorCog, ScanEye } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Tooltip from '@/components/ui/Tooltip';
-import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DICE_MODES, type DiceMode } from '@/dice/mode';
 import { diceSoundOn, setDiceSound } from '@/dice/sound';
 import { optionalStorage } from '@/utils/optionalStorage';
@@ -20,128 +19,90 @@ import { DICE_MODE_KEY, diceMode, FOG_MIST_EVENT, FOG_MIST_KEY, FOG_MIST_MODES, 
 import { lightsFollowDrag, setLightsFollowDrag } from './map/lightsFollow';
 import { animateAreas, setAnimateAreas } from './map/areaAnimation';
 import { areaShow, setAreaShow, type AreaShow } from './map/areaDisplay';
-import { RowGroup } from '@/components/ui/Row';
 import { mapDetailLight, setMapDetailLight } from './map/mapPictureLevel';
 import { hpNumbersShown, setHpNumbersShown, setTokenNameMode, tokenNameMode, TOKEN_NAME_MODES, type TokenNameMode } from './map/namePlates';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { Select } from '@/components/ui/Input';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
+import { GroupHeading, RailCard, Seg } from './map/cardParts';
 
 export const DISPLAY_SETTINGS_LABEL = 'Display on this device';
 
 const DICE_LABELS: Record<DiceMode, string> = { '3d': '3D', simple: 'Simple', off: 'Off' };
 const MIST_LABELS: Record<FogMistMode, string> = { mist: 'Mist', still: 'Still mist', flat: 'Flat' };
-const NAME_LABELS: Record<TokenNameMode, string> = { always: 'Always', hover: 'On hover or tap', never: 'Never' };
-
-const SELECT = 'w-full text-sm';
+const NAME_LABELS: Record<TokenNameMode, string> = { always: 'Always', hover: 'On tap', never: 'Never' };
 
 /** Show on map's switches (p04, mock aura-zone 12), each with its line. */
 const AREA_SWITCHES: Array<{ key: keyof AreaShow; label: string; hint: string }> = [
-  { key: 'auras', label: 'Auras', hint: 'Areas around a token, like Aura of Protection' },
-  { key: 'zones', label: 'Zones and spell areas', hint: 'Spirit Guardians, Fog Cloud, walls' },
-  { key: 'names', label: 'Area names', hint: 'The labels on the map' },
+  { key: 'auras', label: 'Auras', hint: 'Areas around a token.' },
+  { key: 'zones', label: 'Zones and spell areas', hint: 'Spirit Guardians, Fog Cloud, walls.' },
+  { key: 'names', label: 'Area names', hint: 'The labels on the map.' },
   { key: 'dots', label: 'Zone dots on tokens', hint: 'Which zone a token stands in.' },
   { key: 'hits', label: 'Squares that are hit', hint: 'Marks every square an area hits.' },
 ];
 
-/** The choices, each with a line saying what it does. */
+/** The choices. Fragments for a card body's column (`data-card-body`), which spaces them. */
 export function DisplaySettings() {
-  const fogId = useId();
-  const diceId = useId();
-  const lightsId = useId();
-  const namesId = useId();
-  const areasId = useId();
-  const hpId = useId();
-  const detailId = useId();
-  const soundId = useId();
+  const [fog, setFog] = useState(fogMistMode);
+  const [dice, setDice] = useState(diceMode);
+  const [names, setNames] = useState(tokenNameMode);
   const [follow, setFollow] = useState(lightsFollowDrag);
   const [hpNumbers, setHpNumbers] = useState(hpNumbersShown);
   const [animate, setAnimate] = useState(animateAreas);
   const [light, setLight] = useState(mapDetailLight);
   const [sound, setSound] = useState(diceSoundOn);
   const [shown, setShown] = useState(areaShow);
-  const showId = useId();
+  const toggle = (label: string, hint: string, checked: boolean, onChange: (v: boolean) => void) => (
+    <BlockRow key={label} label={label} hint={hint}>
+      <OnOff label={label} checked={checked} onChange={onChange} />
+    </BlockRow>
+  );
   return (
-    <div className="space-y-3">
-      <div>
-        <label htmlFor={fogId} className="block text-sm font-medium text-ink-muted">Fog</label>
-        <Select
-          id={fogId}
-          aria-describedby={`${fogId}-help`}
-          defaultValue={fogMistMode()}
-          onChange={(e) => { optionalStorage.setItem(FOG_MIST_KEY, e.target.value); window.dispatchEvent(new Event(FOG_MIST_EVENT)); }}
-          className={`mt-1 ${SELECT}`}
-        >
-          {FOG_MIST_MODES.map((mode) => <option key={mode} value={mode}>{MIST_LABELS[mode]}</option>)}
-        </Select>
-        <p id={`${fogId}-help`} className="mt-1 text-xs text-ink-muted">Drifting mist, the same mist held still, or plain dark fog for a slower device.</p>
+    <>
+      <GroupHeading>Fog and dice</GroupHeading>
+      <Seg
+        label="Fog"
+        options={FOG_MIST_MODES.map((mode) => ({ value: mode, label: MIST_LABELS[mode] }))}
+        value={fog}
+        onChange={(v) => { if (!v) return; setFog(v); optionalStorage.setItem(FOG_MIST_KEY, v); window.dispatchEvent(new Event(FOG_MIST_EVENT)); }}
+      />
+      <Hint>Flat is plain dark fog for a slower device.</Hint>
+      <Seg
+        label="Dice animation"
+        options={DICE_MODES.map((mode) => ({ value: mode, label: DICE_LABELS[mode] }))}
+        value={dice}
+        onChange={(v) => { if (!v) return; setDice(v); optionalStorage.setItem(DICE_MODE_KEY, v); }}
+      />
+      <BlockRows>
+        {toggle('Dice sound', 'A rattle when a roll you see lands.', sound, (v) => { setSound(v); setDiceSound(v); })}
+      </BlockRows>
+
+      <GroupHeading>Tokens</GroupHeading>
+      <Seg
+        label="Token names"
+        options={TOKEN_NAME_MODES.map((mode) => ({ value: mode, label: NAME_LABELS[mode] }))}
+        value={names}
+        onChange={(v) => { if (!v) return; setNames(v); setTokenNameMode(v); }}
+      />
+      <BlockRows>
+        {toggle('HP numbers', 'Off, a bar shows how much is left.', hpNumbers, (v) => { setHpNumbers(v); setHpNumbersShown(v); })}
+        {toggle('Lights follow while dragging', 'Off, the light moves on release.', follow, (v) => { setFollow(v); setLightsFollowDrag(v); })}
+        {toggle('Animate spell areas', 'Off, each shows as a still picture.', animate, (v) => { setAnimate(v); setAnimateAreas(v); })}
+      </BlockRows>
+
+      <GroupHeading>Show on map</GroupHeading>
+      <div role="group" aria-label="Show on map" className="flex shrink-0 flex-col">
+        <BlockRows>
+          {AREA_SWITCHES.map(({ key, label, hint }) => toggle(label, hint, shown[key], (v) => { setShown((was) => ({ ...was, [key]: v })); setAreaShow({ [key]: v }); }))}
+        </BlockRows>
       </div>
-      <div>
-        <label htmlFor={diceId} className="block text-sm font-medium text-ink-muted">Dice animation</label>
-        <Select
-          id={diceId}
-          aria-describedby={`${diceId}-help`}
-          defaultValue={diceMode()}
-          onChange={(e) => optionalStorage.setItem(DICE_MODE_KEY, e.target.value)}
-          className={`mt-1 ${SELECT}`}
-        >
-          {DICE_MODES.map((mode) => <option key={mode} value={mode}>{DICE_LABELS[mode]}</option>)}
-        </Select>
-        <p id={`${diceId}-help`} className="mt-1 text-xs text-ink-muted">How rolls tumble across the screen. The result in the log is the same either way.</p>
-      </div>
-      <div>
-        <SettingsRow bare label="Dice sound" hint="A short rattle when a roll you can see lands, while this tab is open. It follows the device's volume and silent switch." hintId={`${soundId}-help`}>
-          <OnOff label="Dice sound" checked={sound} onChange={(v) => { setSound(v); setDiceSound(v); }} describedBy={`${soundId}-help`} />
-        </SettingsRow>
-      </div>
-      <div>
-        <label htmlFor={namesId} className="block text-sm font-medium text-ink-muted">Token names</label>
-        <Select
-          id={namesId}
-          aria-describedby={`${namesId}-help`}
-          defaultValue={tokenNameMode()}
-          onChange={(e) => setTokenNameMode(e.target.value as TokenNameMode)}
-          className={`mt-1 ${SELECT}`}
-        >
-          {TOKEN_NAME_MODES.map((mode) => <option key={mode} value={mode}>{NAME_LABELS[mode]}</option>)}
-        </Select>
-        <p id={`${namesId}-help`} className="mt-1 text-xs text-ink-muted">A name under each token, under the one pointed at or tapped, or none. Too small a token shows none.</p>
-      </div>
-      <div>
-        <SettingsRow bare label="HP numbers" hint="The hit points written in the bar under a token, where you may see them. Off, a thin bar shows how much is left." hintId={`${hpId}-help`}>
-          <OnOff label="HP numbers" checked={hpNumbers} onChange={(v) => { setHpNumbers(v); setHpNumbersShown(v); }} describedBy={`${hpId}-help`} />
-        </SettingsRow>
-      </div>
-      <div>
-        <SettingsRow bare label="Lights follow while dragging" hint="A torch a token carries moves with it as it is dragged. Off, the light moves when the token is put down." hintId={`${lightsId}-help`}>
-          <OnOff label="Lights follow while dragging" checked={follow} onChange={(v) => { setFollow(v); setLightsFollowDrag(v); }} describedBy={`${lightsId}-help`} />
-        </SettingsRow>
-      </div>
-      <div>
-        <SettingsRow bare label="Animate spell areas" hint="Fire burns, frost glints and lightning strikes in a placed area. Off, or with reduced motion, each shows as a still picture." hintId={`${areasId}-help`}>
-          <OnOff label="Animate spell areas" checked={animate} onChange={(v) => { setAnimate(v); setAnimateAreas(v); }} describedBy={`${areasId}-help`} />
-        </SettingsRow>
-      </div>
-      <div>
-        <RowGroup as="div" role="group" aria-label="Show on map" title="Show on map" note="Only on your screen. Changes the drawing, the effects apply either way." className="row-group-ruled">
-          {AREA_SWITCHES.map(({ key, label, hint }) => (
-            <SettingsRow key={key} label={label} hint={hint} hintId={`${showId}-${key}`}>
-              <OnOff label={label} checked={shown[key]} onChange={(v) => { setShown((was) => ({ ...was, [key]: v })); setAreaShow({ [key]: v }); }} describedBy={`${showId}-${key}`} />
-            </SettingsRow>
-          ))}
-        </RowGroup>
-        {/* Out of the Show on map group: a group of its own, so the group break parts them. */}
-        <RowGroup as="div">
-        <ChoiceSegments
-          label="Large map pictures"
-          value={light ? 'light' : 'full'}
-          onChange={(v) => { setLight(v === 'light'); setMapDetailLight(v === 'light'); }}
-          options={[['full', 'Sharp'], ['light', 'Light']]}
-          describedBy={`${detailId}-help`}
-        />
-        <p id={`${detailId}-help`} className="mt-1 text-xs text-ink-muted">A large map loads a smaller copy first and a sharper one as you zoom in. Light keeps the smaller copy, for a device that struggles. A sharper copy already loaded stays until the map is opened again.</p>
-        </RowGroup>
-      </div>
-    </div>
+      <Seg
+        label="Large map pictures"
+        options={[{ value: false, label: 'Sharp' }, { value: true, label: 'Light' }]}
+        value={light}
+        onChange={(v) => { if (v === null) return; setLight(v); setMapDetailLight(v); }}
+      />
+      <Hint>Light keeps the smaller copy, for a slow device.</Hint>
+    </>
   );
 }
 
@@ -193,10 +154,11 @@ export function DisplaySettingsButton() {
           data-tour="display-panel"
           role="group"
           aria-label={DISPLAY_SETTINGS_LABEL}
-          className="absolute right-0 top-full z-80 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-ui border border-ink/10 bg-paper p-3 shadow-xl"
+          className="absolute right-0 top-full z-80 mt-2 flex max-h-[calc(100dvh-5rem)] flex-col shadow-xl"
         >
-          <h2 className="mb-2 text-sm font-semibold text-ink">{DISPLAY_SETTINGS_LABEL}</h2>
-          <DisplaySettings />
+          <RailCard title={DISPLAY_SETTINGS_LABEL} icon={ScanEye} onClose={() => { setOpen(false); button.current?.focus(); }}>
+            <DisplaySettings />
+          </RailCard>
         </div>
       )}
     </div>

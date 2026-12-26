@@ -51,6 +51,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import type { AckAnswer } from '../ack';
 import { toJson, readTokens } from '../../utils/prisma-json';
+import { backgroundWork } from '../../utils/backgroundWork';
 import { SOCKET_CEILINGS, MAX_SOCKETS_PER_USER, SOCKET_EVENTS_PER_SECOND, type CeilingEvent } from '../shared';
 import { REVEALS_PER_SECOND } from '../handlers/exploration';
 
@@ -251,6 +252,8 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const socket of sockets) socket.disconnect();
   await server?.close();
+  // What the last events started still reads: on a slow machine it asked for a connection after the client was let go.
+  await backgroundWork.finished();
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.message.deleteMany({ where: { campaignId } });
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
@@ -335,6 +338,12 @@ describe('a fast combat', () => {
     play.push(repeat(2, 2100, () => send(asBridge, bridge, 'dice.roll', { expression: '2d6+3', purpose: 'Bridge roll' })));
 
     await Promise.all(play);
+    // A slow machine is still working through the moves; one that is lost never comes.
+    const allDropped = async () => {
+      const now = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens);
+      return players.every((p) => { const at = now.find((t) => t.id === p.tokenId)?.position; return at?.x === 14 && at.y === 6; });
+    };
+    for (const until = Date.now() + 15_000; !(await allDropped()) && Date.now() < until;) await sleep(100);
     // Explored cells are written a second after the last report.
     await sleep(2000);
 

@@ -29,6 +29,23 @@
  * - castInForm: a creature in a form (Wild Shape, Polymorph) may cast a new
  *   spell (services/combatEvents.ts castingOf). Off (SRD 5.1): it cannot, but
  *   for what a cast already made goes on doing and the druid's Beast Spells.
+ * - waterCombat: what water does to a weapon attack (SRD 5.1 "Underwater
+ *   Combat", rules/worldRules.ts underwaterAttack) is suggested. On (SRD).
+ * - waterFire: a creature under water has resistance to fire damage (SRD 5.1 "Underwater
+ *   Combat", services/immersion.ts). On (SRD).
+ * - longCasting: in a fight a casting time of a minute or more takes the action of each
+ *   turn and concentration until it is done (SRD 5.1 "Longer Casting Times",
+ *   services/heldSpells.ts). On (SRD). Off, such a spell is cast with one action.
+ * - longRestLimit: a second long rest within 24 hours is named to the DM and may go on
+ *   (SRD 5.1 "Long Rest", services/longRest.ts). On (SRD); under the normal rest length only.
+ * - instantDeath: damage that takes a character to 0 hit points with at least
+ *   its hit point maximum left over, or as much at 0, kills it (SRD 5.1 "Instant
+ *   Death", effects/relentless.ts killsOutright). Off, the DM decides.
+ * - materialComponents: what a cast asks of the caster's inventory
+ *   (rules/spellComponents.ts): nothing (`off`), priced and consumed materials
+ *   (`costly`) or every material (`all`, the SRD).
+ * - coinWeight: fifty coins weigh a pound (SRD 5.1 "Coinage"). Off, coins weigh
+ *   nothing. Counts only where weight does (Campaign.trackEncumbrance).
  * - areaHit: who is in a spell's area (utils/areaGeometry.ts areaHitFor).
  *   `touch`: a square is hit when the area covers any part of it, a creature
  *   when any square it stands on is (a line counts each square's centre,
@@ -37,6 +54,9 @@
  * - lineHit: under `areaHit: touch`, which squares a line counts: those whose
  *   centre it covers (`centre`, the default), a third or a quarter of which it
  *   covers, or any part (`touch`). A creature as any square it stands on.
+ * - wallsStopAreas: a spell's area does not reach a square with total cover from its
+ *   point of origin (SRD 5.1 "Areas of Effect"), but for a spell that spreads around
+ *   corners (utils/areaGeometry.ts areaPath). On (SRD).
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -50,6 +70,8 @@
  * ---------------------------------------------------------------------------
  */
 
+import type { ComponentMode } from './spellComponents';
+
 export const REST_VARIANTS = ['normal', 'gritty', 'epic'] as const;
 export type RestVariant = (typeof REST_VARIANTS)[number];
 export const LONG_REST_HEALINGS = ['full', 'slow'] as const;
@@ -62,6 +84,8 @@ export const AREA_HITS = ['touch', 'centre'] as const;
 export type AreaHitRule = (typeof AREA_HITS)[number];
 export const LINE_HITS = ['centre', 'third', 'quarter', 'touch'] as const;
 export type LineHitRule = (typeof LINE_HITS)[number];
+
+export const MATERIAL_COMPONENTS = ['off', 'costly', 'all'] as const satisfies readonly ComponentMode[];
 
 export interface TableRules {
   restVariant: RestVariant;
@@ -77,15 +101,33 @@ export interface TableRules {
   playersPushFreely: boolean;
   /** True: a creature in a form casts as it would in its own shape (a house rule; off is the SRD). */
   castInForm: boolean;
+  /** True: an attack under water has its disadvantage or its miss suggested (SRD). */
+  waterCombat: boolean;
+  /** True: fire does half its damage to a creature under water (SRD). */
+  waterFire: boolean;
+  /** True: a casting time of a minute or more takes the action of each turn in a fight (SRD). */
+  longCasting: boolean;
+  /** True: the DM is told of a second long rest within 24 hours (SRD). */
+  longRestLimit: boolean;
+  /** True: damage with the hit point maximum left over at 0 kills a character (SRD). */
+  instantDeath: boolean;
+  /** Which material components a cast asks for. */
+  materialComponents: ComponentMode;
+  /** True: coins count in the carried weight (SRD). */
+  coinWeight: boolean;
   /** Who is in a spell's area: any square touched (`touch`), or the centre of the whole footprint (`centre`). */
   areaHit: AreaHitRule;
   /** Under `areaHit: touch`, which squares a line counts: by their centre, a third or a quarter covered, or any part. */
   lineHit: LineHitRule;
+  /** True: walls and closed doors stop a spell's area (SRD). */
+  wallsStopAreas: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
-  unseenKillFeatures: true, playersPushFreely: false, castInForm: false, areaHit: 'touch', lineHit: 'centre',
+  unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
+  waterFire: true, longCasting: true, longRestLimit: true,
+  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -103,8 +145,16 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.unseenKillFeatures === 'boolean') out.unseenKillFeatures = map.unseenKillFeatures;
   if (typeof map.playersPushFreely === 'boolean') out.playersPushFreely = map.playersPushFreely;
   if (typeof map.castInForm === 'boolean') out.castInForm = map.castInForm;
+  if (typeof map.waterCombat === 'boolean') out.waterCombat = map.waterCombat;
+  if (typeof map.waterFire === 'boolean') out.waterFire = map.waterFire;
+  if (typeof map.longCasting === 'boolean') out.longCasting = map.longCasting;
+  if (typeof map.longRestLimit === 'boolean') out.longRestLimit = map.longRestLimit;
+  if (typeof map.instantDeath === 'boolean') out.instantDeath = map.instantDeath;
+  if ((MATERIAL_COMPONENTS as readonly unknown[]).includes(map.materialComponents)) out.materialComponents = map.materialComponents as ComponentMode;
+  if (typeof map.coinWeight === 'boolean') out.coinWeight = map.coinWeight;
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
+  if (typeof map.wallsStopAreas === 'boolean') out.wallsStopAreas = map.wallsStopAreas;
   return out;
 }
 
@@ -129,8 +179,8 @@ export function durationWords(minutes: number): string {
   return `${n} ${unit}${n === 1 ? '' : 's'}`;
 }
 
-/** "A short rest takes 1 hour." */
-export const restTakes = (variant: RestVariant, kind: RestKind): string => `A ${kind} rest takes ${durationWords(restMinutes(variant, kind))}.`;
+/** "It takes 1 hour.", the rest window's lead. */
+export const restTakes = (variant: RestVariant, kind: RestKind): string => `It takes ${durationWords(restMinutes(variant, kind))}.`;
 
 /** Whether a long rest brings hit points back: only the SRD's does. Slow natural healing leaves them to Hit Dice. */
 export const longRestHeals = (healing: LongRestHealing): boolean => healing === 'full';
@@ -162,8 +212,14 @@ export function levelUpHpDie(rule: LevelUpHp, sides: number, rollOne: (sides: nu
 
 export type MulticlassAbility = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 
+/** What a class asks of who multiclasses into or out of it: every ability of `all` and one of `any`, at `score` or higher (13 where absent). */
+export interface MulticlassMinimum { all?: readonly MulticlassAbility[]; any?: readonly MulticlassAbility[]; score?: number }
+
+/** The minimums class rows of the library state, by class name in lower case. A name not in it goes by the SRD table. */
+export type ClassMinimums = ReadonlyMap<string, MulticlassMinimum>;
+
 /** SRD 5.1 "Multiclassing", Prerequisites: every ability listed, 13 or higher; the fighter either of two. */
-export const MULTICLASS_PREREQUISITES: Readonly<Record<string, { all?: readonly MulticlassAbility[]; any?: readonly MulticlassAbility[] }>> = {
+export const MULTICLASS_PREREQUISITES: Readonly<Record<string, MulticlassMinimum>> = {
   barbarian: { all: ['strength'] }, bard: { all: ['charisma'] }, cleric: { all: ['wisdom'] }, druid: { all: ['wisdom'] },
   fighter: { any: ['strength', 'dexterity'] }, monk: { all: ['dexterity', 'wisdom'] }, paladin: { all: ['strength', 'charisma'] },
   ranger: { all: ['dexterity', 'wisdom'] }, rogue: { all: ['dexterity'] }, sorcerer: { all: ['charisma'] },
@@ -171,17 +227,42 @@ export const MULTICLASS_PREREQUISITES: Readonly<Record<string, { all?: readonly 
 };
 export const MULTICLASS_MINIMUM = 13;
 
-/** Whether `score` of each ability meets one class's minimum. A class with no entry (homebrew) asks for nothing. */
-export function meetsMinimum(className: string, score: (ability: MulticlassAbility) => number): boolean {
-  const p = MULTICLASS_PREREQUISITES[className.trim().toLowerCase()];
+/**
+ * The minimums the library's class rows state (`progression.multiclass.minimums`).
+ * shortcut: a sheet names its classes by name only, so of two books' rows of one name the first listed counts, on the server
+ * and the client alike; keep the row's source on the sheet's class if a table ever plays both.
+ */
+export function classMinimums(rows: ReadonlyArray<{ name: string; progression: unknown }>): ClassMinimums {
+  const seen = new Set<string>();
+  const out = new Map<string, MulticlassMinimum>();
+  for (const row of rows) {
+    const key = row.name.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const own = (row.progression as { multiclass?: { minimums?: MulticlassMinimum } } | null | undefined)?.multiclass?.minimums;
+    if (own) out.set(key, own);
+  }
+  return out;
+}
+
+/** What a class asks: its row's own minimums, else the SRD table's; undefined for a class neither knows. */
+export function minimumOf(className: string, own?: ClassMinimums): MulticlassMinimum | undefined {
+  const key = className.trim().toLowerCase();
+  return own?.get(key) ?? MULTICLASS_PREREQUISITES[key];
+}
+
+/** Whether `score` of each ability meets one class's minimum. A class with no entry (homebrew that states none) asks for nothing. */
+export function meetsMinimum(className: string, score: (ability: MulticlassAbility) => number, own?: ClassMinimums): boolean {
+  const p = minimumOf(className, own);
   if (!p) return true;
-  return p.any ? p.any.some((a) => score(a) >= MULTICLASS_MINIMUM) : (p.all ?? []).every((a) => score(a) >= MULTICLASS_MINIMUM);
+  const enough = (a: MulticlassAbility) => score(a) >= (p.score ?? MULTICLASS_MINIMUM);
+  return (p.all ?? []).every(enough) && (!p.any || p.any.some(enough));
 }
 
 /** Whether a new class may be taken: the minimums of the new class and of every class held (SRD 5.1), unless the table ignores them. */
-export function mayMulticlassInto(rules: Pick<TableRules, 'multiclassMinimums'>, newClass: string, held: readonly string[], score: (ability: MulticlassAbility) => number): boolean {
+export function mayMulticlassInto(rules: Pick<TableRules, 'multiclassMinimums'>, newClass: string, held: readonly string[], score: (ability: MulticlassAbility) => number, own?: ClassMinimums): boolean {
   if (!rules.multiclassMinimums) return true;
-  return [newClass, ...held].every((name) => meetsMinimum(name, score));
+  return [newClass, ...held].every((name) => meetsMinimum(name, score, own));
 }
 
 // ---------------------------------------------------------------------------
@@ -196,13 +277,26 @@ export const HEAVY_PER_STRENGTH = 10;
 /** Feet the speed drops at each level. */
 export const LOAD_SPEED_PENALTY: Readonly<Record<LoadLevel, number>> = { light: 0, encumbered: 10, heavy: 20 };
 
-/** The weight an inventory adds up to: an item with no weight counts nothing, one with no quantity is one. */
-export function carriedWeight(inventory: unknown): number {
-  if (!Array.isArray(inventory)) return 0;
-  return inventory.reduce((sum: number, raw) => {
+/** SRD 5.1, "Coinage": fifty coins, of whatever metal, weigh a pound. */
+export const COINS_PER_POUND = 50;
+
+/** The weight of a sheet's coins (its `currency`, a count for each metal), in pounds. */
+export function coinsWeight(currency: unknown): number {
+  const counts = currency && typeof currency === 'object' && !Array.isArray(currency) ? Object.values(currency) : [];
+  return counts.reduce((sum: number, n) => sum + (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0), 0) / COINS_PER_POUND;
+}
+
+/** What the coins add to the carried weight under the campaign's rule. */
+type CoinRule = Partial<Pick<TableRules, 'coinWeight'>>;
+
+/** The weight an inventory adds up to: an item with no weight counts nothing, one with no quantity is one, one used up (0) nothing. With `rules.coinWeight` the coins of `currency` count too. */
+export function carriedWeight(inventory: unknown, rules: CoinRule = {}, currency?: unknown): number {
+  const coins = rules.coinWeight ? coinsWeight(currency) : 0;
+  if (!Array.isArray(inventory)) return coins;
+  return coins + inventory.reduce((sum: number, raw) => {
     const row = raw && typeof raw === 'object' ? (raw as { weight?: unknown; quantity?: unknown }) : {};
     const weight = typeof row.weight === 'number' && Number.isFinite(row.weight) && row.weight > 0 ? row.weight : 0;
-    const quantity = typeof row.quantity === 'number' && Number.isFinite(row.quantity) && row.quantity > 0 ? row.quantity : 1;
+    const quantity = typeof row.quantity === 'number' && Number.isFinite(row.quantity) && row.quantity >= 0 ? row.quantity : 1;
     return sum + weight * quantity;
   }, 0);
 }
@@ -217,13 +311,13 @@ export function loadLevel(weight: number, strengthScore: number): LoadLevel {
 
 /**
  * The feet a load takes off the speed: nothing unless the table plays the variant and tracks weight.
- * `tracks` is Campaign.trackEncumbrance.
+ * `tracks` is Campaign.trackEncumbrance, `currency` the sheet's coins.
  */
-export function loadSpeedPenalty(rules: Pick<TableRules, 'encumbrance'>, tracks: boolean, inventory: unknown, strengthScore: number): number {
-  return rules.encumbrance === 'variant' && tracks ? LOAD_SPEED_PENALTY[loadLevel(carriedWeight(inventory), strengthScore)] : 0;
+export function loadSpeedPenalty(rules: Pick<TableRules, 'encumbrance'> & CoinRule, tracks: boolean, inventory: unknown, strengthScore: number, currency?: unknown): number {
+  return rules.encumbrance === 'variant' && tracks ? LOAD_SPEED_PENALTY[loadLevel(carriedWeight(inventory, rules, currency), strengthScore)] : 0;
 }
 
 /** Whether the load gives disadvantage on Strength, Dexterity and Constitution checks, attacks and saves (heavily encumbered, variant only). */
-export function heavyLoad(rules: Pick<TableRules, 'encumbrance'>, tracks: boolean, inventory: unknown, strengthScore: number): boolean {
-  return rules.encumbrance === 'variant' && tracks && loadLevel(carriedWeight(inventory), strengthScore) === 'heavy';
+export function heavyLoad(rules: Pick<TableRules, 'encumbrance'> & CoinRule, tracks: boolean, inventory: unknown, strengthScore: number, currency?: unknown): boolean {
+  return rules.encumbrance === 'variant' && tracks && loadLevel(carriedWeight(inventory, rules, currency), strengthScore) === 'heavy';
 }

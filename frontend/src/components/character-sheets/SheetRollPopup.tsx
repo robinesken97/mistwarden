@@ -27,20 +27,34 @@
  *   hold it and no panel divider can take a press on it.
  */
 
-import { useEffect, useId, useLayoutEffect, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useState, type ReactElement } from 'react';
+import { Dices, Star, X, Zap } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import IconButton from '@/components/ui/IconButton';
+import { DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
+import { nameSymbol } from '@/components/ui/nameSymbol';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { SAVE_ICON } from './fifth-edition/components/skillIcons';
+import { attackSymbol } from './fifth-edition/components/AttacksList';
 import { applyRollMode, getModeLabels, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import { DieIcon } from '@/components/ui/DieButton';
 import RollEntry from '@/components/ui/RollEntry';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import AutomationHint from '@/components/ui/AutomationHint';
-import StateIcon from '@/components/ui/StateIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
+import { cn } from '@/utils/cn';
 import type { RollModeReason, RollSituation } from '@/utils/rules/fifthEdition';
-import { appliesOnTarget, attackSituation, coverOnAttack, targetContext, type AttackTarget } from '@/utils/rules/targetContext';
+import { appliesOnTarget, attackSituation, coverOnAttack, effectsOn, targetContext, type AttackSurroundings, type AttackTarget } from '@/utils/rules/targetContext';
+import { attackerWeapon } from '@/utils/rules/attackAutomation';
+import { tableRulesOf } from '@/utils/rules/tableRules';
+import { attackPurpose } from '@/utils/rollPurposes';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
+import { useGameStore } from '@/stores/gameStore';
+import { CampaignRole } from '@/types';
 import { OPTIONAL_RULE_DEFAULTS, type CoverLevel } from '@/utils/rules/optionalRules';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
 import RollSituationRows, { SituationRow } from './RollSituationRows';
@@ -82,6 +96,8 @@ export interface SheetRollPopupProps {
   breakdown?: string;
   /** The same numbers as parts with their symbols (RollWorkings): drawn in place of the sentence, which stays the accessible text. */
   workings?: RollWorkings;
+  /** The mode a click rolls in before the conditions, where it is not Normal (Initiative's advantage). */
+  mode?: RollMode;
   gameSystem: string | null;
   onRoll: (expression: string, purpose: string) => void;
   /** The rules on the roll (Mistwarden, 2026-12-14): the mode the app sets, Situation, an attack's Target. Absent: the modes only. */
@@ -93,8 +109,12 @@ export interface SheetRollPopupProps {
    * What a feature, a granted die or an extra d20 can add to this roll (Mistwarden, 2026-12-13): one row each, each
    * rolling it at once. Absent or empty: no rows.
    */
-  dice?: ReadonlyArray<{ key: string; label: string }>;
+  dice?: ReadonlyArray<{ key: string; label: string; drop?: string }>;
   onDie?: (key: string) => void;
+  /** Told whether a target is picked here: the row the roll came from spends what an attack at one spends. */
+  onTargeted?: (targeted: boolean) => void;
+  /** Gives up a granted die (a row with `drop`) whose time is over, without a roll. */
+  onDropDie?: (key: string) => void;
   /** Offers Inspiration: rolls with advantage, given the roll to make (Mistwarden, 2026-12-07). */
   onInspiredAdvantage?: (expression: string, purpose: string) => void;
   onClose: () => void;
@@ -157,7 +177,7 @@ export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
         role="dialog"
         aria-label={panel.purpose}
         aria-describedby={panel.breakdown ? breakdownId : undefined}
-        className="fixed z-60 w-[min(25rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] bg-paper border border-ink/10 rounded-lg shadow-xl overflow-y-auto overscroll-contain"
+        className="fields-mid fixed z-60 w-[min(25rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] bg-paper border border-float-edge rounded-lg shadow-xl overflow-y-auto overscroll-contain"
         style={{ left: place?.left ?? at.clientX, top: place?.top ?? at.clientY, visibility: place ? 'visible' : 'hidden' }}
       >
         <SheetRollTable {...panel} breakdownId={breakdownId} onDone={onClose} />
@@ -166,23 +186,53 @@ export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
   );
 }
 
+/** What the table holds around an attacker's token: the areas on the map, the campaign's table rules, how it moves this turn. */
+type RollSurroundings = Pick<AttackSurroundings, 'areas' | 'rules' | 'moving'>;
+
+export function useRollSurroundings(tokenId: string | undefined): RollSurroundings {
+  const campaign = useOptionalCampaign()?.campaign;
+  const areas = useAreasOnScreen((s) => s.areas);
+  const moving = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.moving : undefined));
+  // An area of water is the DM's mark for being under water: one a player drew is none.
+  const players = new Set((campaign?.memberships ?? []).filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId));
+  return { areas: areas.map((a) => (a.element === 'water' && a.authorId && players.has(a.authorId) ? { ...a, element: 'none' } : a)), rules: tableRulesOf(campaign?.rules), moving };
+}
+
 /** The panel with the table read from the campaign and the game store: mounted only while the popup is open. */
-function SheetRollTable(props: Omit<RollPanelProps, 'table'>) {
+function SheetRollTable(props: Omit<RollPanelProps, 'table' | 'surroundings'>) {
   const table = useRollTable(props.rules?.kind === 'attack' ? props.rules.characterId : undefined);
-  return <RollPanel {...props} table={table} />;
+  const surroundings = useRollSurroundings(table?.attacker.id);
+  return <RollPanel {...props} table={table} surroundings={surroundings} />;
 }
 
 export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClose'> {
   /** The roller's token, its map and the table's effects; null or absent: no Target. */
   table?: RollTable | null;
+  /** For water and magical darkness; absent: neither counts. */
+  surroundings?: RollSurroundings;
   /** After a roll: the popup closes. */
   onDone: () => void;
   /** The breakdown's id, for the popup that is described by it. */
   breakdownId?: string;
 }
 
-/** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps 4 px of air under its baseline (mb-1), so the hairline has 16 px of air on both sides. */
-const SECTION = 'p-4 border-t border-ink/10';
+/** No line and no top padding: a group head brings its own 28 px; a section without one adds them. */
+const SECTION = 'px-4 last:pb-4';
+
+/** The attack's name in its purpose (utils/rollPurposes.ts attackPurpose). */
+const ATTACK_SUFFIX = attackPurpose('');
+const attackNameOf = (purpose: string) => (purpose.endsWith(ATTACK_SUFFIX) ? purpose.slice(0, -ATTACK_SUFFIX.length) : purpose);
+
+/** The head's symbol, the thing's own: the save's shield, the skill's or ability's drawing, the weapon's, initiative's bolt. */
+function headIcon(purpose: string, sheet: unknown) {
+  if (purpose.endsWith(' Save')) return SAVE_ICON;
+  if (purpose === 'Initiative') return Zap;
+  if (purpose.endsWith(ATTACK_SUFFIX)) {
+    const inventory = (sheet as { inventory?: Parameters<typeof attackSymbol>[2] } | null | undefined)?.inventory ?? [];
+    return <SymbolGlyph src={attackSymbol(attackNameOf(purpose), undefined, inventory, undefined).src} />;
+  }
+  return (nameSymbol(purpose.replace(/ Check$/, ''), { size: 22 }) as ReactElement | null) ?? Dices;
+}
 
 /** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
 const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollModeReason['effect']>) =>
@@ -192,7 +242,7 @@ const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollMo
  * The popup's content: the roll at its head (the die, the formula, the mode), the attack's Target and what it
  * triggers, Situation, the dice a feature adds and the foretold d20s. Drawn by the popup and by the dev page.
  */
-export function RollPanel({ expression, purpose, breakdown, workings, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
+export function RollPanel({ expression, purpose, breakdown, workings, mode: base = 'normal', gameSystem, onRoll, rules, table, surroundings, foretold, onForetold, dice, onDie, onDropDie, onInspiredAdvantage, onTargeted, onDone, breakdownId: givenId }: RollPanelProps) {
   const ownId = useId();
   const breakdownId = givenId ?? ownId;
   const reasonId = useId();
@@ -211,12 +261,23 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
 
   const options = attack && table ? targetOptions(table) : [];
   const target = options.find((o) => o.token.id === targetId)?.token;
+  const targeted = !!target;
+  useEffect(() => { onTargeted?.(targeted); }, [targeted, onTargeted]);
   const ctx = table && target ? targetContext(table.attacker, target, table.map, table.effects) : null;
   const auto = rules?.automation === 'auto';
   // Range, cover and flanking (Mistwarden, 2026-12-14): what the map gives this attack under the campaign's optional rules.
   // shortcut: only the roll menu has a target, so a plain click on To hit counts none of them; and a spell attack names no range, so it gets cover alone.
   const optional = table?.optionalRules ?? OPTIONAL_RULE_DEFAULTS;
-  const placed = ctx && table && target && attack ? attackSituation(table.attacker, target, table.map, rules?.attack, optional) : null;
+  // The table's effects on the attacker: one may give a swimming speed.
+  const applied = table && surroundings ? effectsOn(table.attacker, table.effects) : [];
+  const around: AttackSurroundings | undefined = table && surroundings && target && attack ? {
+    ...surroundings,
+    effects: table.effects,
+    weapon: rules?.attack ? attackerWeapon(rules.sheet, attackNameOf(purpose), applied) : null,
+    attackerSheet: rules?.sheet,
+    attackerConditions: (rules?.sheet as { conditions?: string[] } | null | undefined)?.conditions,
+  } : undefined;
+  const placed = ctx && table && target && attack ? attackSituation(table.attacker, target, table.map, rules?.attack, optional, around) : null;
   // The cover the app read, until a tap on a segment overrules it; the pick holds for this target only.
   const [coverPick, setCoverPick] = useState<{ targetId: string; level: CoverLevel } | null>(null);
   const pickedCover = coverPick && target && coverPick.targetId === target.id ? coverPick.level : null;
@@ -241,8 +302,10 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
       ...(placed?.reasons.length && { situation: placed.reasons }),
     }
     : undefined;
-  const ruled = rules ? rules.roll('normal', situation, attackTarget) : null;
-  const appMode: RollMode = (counting && ruled?.mode) || 'normal';
+  const ruled = rules ? rules.roll(base, situation, attackTarget) : null;
+  const appMode: RollMode = (counting && ruled?.mode) || base;
+  // A tap on any segment overrules a miss by itself (under water), Normal too.
+  const missOverruled = attack && !!ruled?.autoFail && picked !== null;
   const mode: RollMode = inspired ? 'advantage' : picked ?? appMode;
   const suggested = rules?.automation === 'suggest' && ruled?.ruledMode && ruled.ruledMode !== mode ? ruled.ruledMode : null;
   const features = ctx && rules ? appliesOnTarget(rules.sheet, ctx, mode, rules.attack?.sneakWeapon) : [];
@@ -253,7 +316,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
     if (inspired && onInspiredAdvantage) {
       const inMode = applyRollMode(expression, purpose, 'advantage', gameSystem);
       onInspiredAdvantage(inMode.expression, withCover(inMode.purpose));
-    } else if (ruled && (picked === null || picked === ruled.mode)) {
+    } else if (ruled && (picked === null || (picked === ruled.mode && !missOverruled))) {
       // The app's mode: rolled as the rules make it, so the log names why.
       onRoll(ruled.expression, withCover(ruled.purpose));
     } else {
@@ -280,6 +343,8 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
   };
   const reason = !rules ? null
     : impossible ? (auto ? `${impossible}.` : `The rules say: ${impossible}.`)
+    // Of an attack only the map fails one (a miss under water): in Suggest and By hand it is said, and the roll stays the player's.
+    : attack && fails.length > 0 ? (auto && !missOverruled ? `Automatic miss: ${fails.join(', ')}.` : `The rules say automatic miss: ${fails.join(', ')}.${auto ? ' Your choice counts.' : ''}`)
     : auto && ruled?.autoFail ? `Automatic failure: ${fails.join(', ')}.`
     : moded.length === 0 ? null
     : auto ? (picked !== null && picked !== ruled?.mode ? `The rules say ${ruledWord(ruled?.mode)}. Your choice counts.` : `${ruledWord(ruled?.mode)}.`)
@@ -289,16 +354,17 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
   const frightened = counting && rules.frightened;
   const sunlight = counting && rules.sunlight === true;
   const situationRows = counting && (frightened || attack || sunlight);
-  const dieRows = dice && dice.length > 0 && onDie ? dice : [];
+  // Without `onDie` nothing is rolled for the table (conditions on rolls by hand): the rows only give a held die up.
+  const dieRows = dice && dice.length > 0 && (onDie || onDropDie) ? dice : [];
+  const DieTag = onDie ? 'button' : 'div';
 
   return (
     <>
-      <div aria-hidden="true" className="flex h-8 items-center bg-accent px-3 text-xs font-semibold text-accent-text">
-        {/* Cut short with an ellipsis; its 4 px of padding keep the descenders inside the clip of the trimmed line. */}
-        <span className="-my-1 min-w-0 truncate py-1 [text-box:trim-both_cap_alphabetic]">{purpose}</span>
+      <div className="px-4 pt-4">
+        <div data-modal-head-box="" className={DIALOG_HEAD_LINE}><DialogHeading icon={headIcon(purpose, rules?.sheet)} title={purpose} /></div>
       </div>
       {/* The roll (mock ctx 2 and 8): the die that rolls it in the selected mode, left of the formula; the modes under it. */}
-      <Block className="p-4">
+      <Block className="px-4 pt-4 last:pb-4">
         <RollEntry
           expression={expression}
           headline={formula}
@@ -328,10 +394,10 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
         )}
         {reason ? (
           <div id={reasonId}><AutomationHint ruleKey="conditionsOnRolls">{reason}</AutomationHint></div>
-        ) : modes && <Hint id={reasonId} className="mb-1">The die rolls with the selected mode.</Hint>}
+        ) : modes && <Hint id={reasonId}>The die rolls with the selected mode.</Hint>}
       </Block>
       {attack && table && (
-        <div className={SECTION}>
+        <div className={`${SECTION} pt-7`}>
           <RollTargetBlock
             options={options}
             targetId={target ? target.id : null}
@@ -347,7 +413,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
         </div>
       )}
       {attack && ctx && coverLevel && (
-        <Block className={SECTION}>
+        <Block className={`${SECTION} pt-7`}>
           <FieldLabel as="div">Cover</FieldLabel>
           <ChoiceSegments<CoverLevel>
             label="Cover"
@@ -357,13 +423,13 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
             options={COVER_OPTIONS}
             onChange={(level) => { if (target) setCoverPick({ targetId: target.id, level }); }}
           />
-          <Hint className="mb-1">{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
+          <Hint>{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
         </Block>
       )}
       {features.some((f) => f.applies) && <div className={SECTION}><RollAppliesBlock features={features} /></div>}
       {(situationRows || onInspiredAdvantage) && (
-        // The rows keep 10 px under their last ring: 6 more make the section's 16.
-        <Block className={`${SECTION} pb-1.5`}>
+        // The rows keep 10 px under their last ring: they count to the 28 px over the next head; at the end 6 more make the card's 16.
+        <Block className="px-4 not-last:-mb-2.5 last:pb-1.5">
           <BlockHeader tone="sub" as="div">Situation</BlockHeader>
           <RollSituationRows
             value={situation}
@@ -379,7 +445,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
             setByApp={appProne}
           >
             {onInspiredAdvantage && modes && (
-              <SituationRow icon={<StateIcon name="boon" size={20} />} name="Inspiration" meta={[labels.advantage, 'Uses it']} on={inspired} onChange={setInspired} />
+              <SituationRow icon={<Star aria-hidden="true" className="size-5" />} name="Inspiration" meta={[labels.advantage, 'Uses it']} on={inspired} onChange={setInspired} />
             )}
           </RollSituationRows>
         </Block>
@@ -389,24 +455,25 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
           <BlockHeader tone="sub" as="div">Feature dice</BlockHeader>
           <div className="row-list">
             {dieRows.map((row) => (
-              <button
-                key={row.key}
-                type="button"
-                onClick={() => { onDie!(row.key); onDone(); }}
-                className="flex w-full min-h-11 items-center gap-3 rounded-lg text-left text-base text-ink transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-brand"
+              <div key={row.key} className="flex items-center gap-2">
+              <DieTag
+                {...(onDie && { type: 'button' as const, onClick: () => { onDie(row.key); onDone(); } })}
+                className={cn('flex min-w-0 flex-1 min-h-11 items-center gap-3 rounded-lg py-3 text-left text-base text-ink', onDie && 'transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-brand')}
               >
                 <DieIcon face={dieForExpression(row.label) ?? 20} />
                 <span className="min-w-0 [text-box:trim-both_cap_alphabetic]">{row.label}</span>
-              </button>
+              </DieTag>
+              {row.drop && onDropDie && <IconButton icon={X} ghost size="hit" label={row.drop} className="mr-1.5" onClick={(e) => { if (e.detail < 2) onDropDie(row.key); }} />}
+              </div>
             ))}
           </div>
-          <Hint className="mb-1">Each rolls at once.</Hint>
+          <Hint>{!onDie ? 'Roll it at the table. The X removes it.' : onDropDie && dieRows.some((r) => r.drop) ? 'Each rolls at once. The X removes a die whose time is over.' : 'Each rolls at once.'}</Hint>
         </Block>
       )}
       {foretold && foretold.length > 0 && onForetold && (
         <Block data-roll-foretold className={SECTION}>
           <BlockHeader tone="sub" as="div">Foretold</BlockHeader>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap justify-center gap-2">
             {foretold.map((value, i) => (
               <button key={`${i}-${value}`} type="button" aria-label={`Use foretold ${value} as the d20`} title={`Use ${value} as the d20`}
                 onClick={() => { onForetold(value); onDone(); }}

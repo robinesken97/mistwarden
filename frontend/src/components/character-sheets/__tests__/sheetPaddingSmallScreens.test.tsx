@@ -10,18 +10,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { Character } from '@/types';
-import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
-import { FifthEditionCharacterEditor } from '../fifth-edition/FifthEditionCharacterEditor';
 import { FantasyD20CharacterView } from '../fantasy-d20/FantasyD20CharacterView';
 import { FantasyD20CharacterEditor } from '../fantasy-d20/FantasyD20CharacterEditor';
 import { HorrorD100CharacterView } from '../horror-d100/HorrorD100CharacterView';
 import { HorrorD100CharacterEditor } from '../horror-d100/HorrorD100CharacterEditor';
 import { FlexibleCharacterSheetView } from '../flexible/FlexibleCharacterSheetView';
 import { FlexibleCharacterSheetEdit } from '../flexible/FlexibleCharacterSheetEdit';
-import { fifthEditionCharacter } from '../fifth-edition/__tests__/fifthEditionFixture';
 import { fantasyD20Character } from '../fantasy-d20/__tests__/fantasyD20Fixture';
 import { horrorD100Character } from '../horror-d100/__tests__/sheetFixture';
-import fifthEditionEditorSource from '../fifth-edition/FifthEditionCharacterEditor.tsx?raw';
 import fantasyD20EditorSource from '../fantasy-d20/FantasyD20CharacterEditor.tsx?raw';
 import horrorD100EditorSource from '../horror-d100/HorrorD100CharacterEditor.tsx?raw';
 import viewerSource from '../../character/CharacterSheetViewerModal.tsx?raw';
@@ -32,28 +28,10 @@ const noop = () => Promise.resolve();
 const classes = (element: Element | null) => (element?.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
 const PHONE_PADDING = ['p-3', 'sm:p-6'];
 
-// The 5E editor is boxes on the page, 12 px in on a phone and 20 from sm up.
-describe('the 5E editor', () => {
-  it('pads its header box 12 px on a phone and 20 px from sm up', () => {
-    const { container } = render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />);
-    expect(classes(container.querySelector('[data-sheet-header]'))).toEqual(expect.arrayContaining(['px-3', 'sm:px-5']));
-  });
-});
-
-// The 5E sheet's header is no box: it sits on the page, in the padding of the
-// dialog or page around the sheet, so it adds none of its own.
-it("adds no padding of its own to the 5E sheet's header, and the dialog's content pads 12 px on a phone and 24 px from sm up", () => {
-  const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
-  expect(classes(container.querySelector('[data-sheet-header]')).filter((c) => /^(sm:)?p[xy]?-/.test(c))).toEqual([]);
-  // The padding the sheet sits in is the viewer dialog's content area (read from its source: the dialog needs the whole app around it).
-  expect(viewerSource).toMatch(/data-sheet-shell="content" className=\{`flex-1 overflow-y-auto p-3 sm:p-6 /);
-});
-
-it("pads the 5E editor's body 12 px on a phone and 24 px from sm up", () => {
-  const { container } = render(<FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={noop} onCancel={vi.fn()} />);
-  const body = container.querySelector('[data-sheet-body]');
-  expect(classes(body)).toEqual(expect.arrayContaining(PHONE_PADDING));
-  expect(classes(body)).not.toContain('p-6');
+// The new 5E sheet pads itself, so the dialog gives it no padding; every other sheet sits in the dialog's.
+it("pads the dialog's content 12 px on a phone and 24 px from sm up, except around the 5E sheet", () => {
+  // Read from its source: the dialog needs the whole app around it.
+  expect(viewerSource).toMatch(/data-sheet-shell="content" className=\{sheetNamesItself \? 'min-h-0 flex-1' : 'flex-1 overflow-y-auto p-3 sm:p-6 /);
 });
 
 describe.each([
@@ -96,7 +74,6 @@ describe('the flexible sheets', () => {
 // The notes and the save error show only after a refused save or numbers
 // brought into range, so their classes are read from the source.
 describe.each([
-  ['5E', fifthEditionEditorSource],
   ['Fantasy d20', fantasyD20EditorSource],
   ['Horror d100', horrorD100EditorSource],
 ])('the %s editor', (_name, source) => {

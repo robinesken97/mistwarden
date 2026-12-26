@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   logOnScreen: false,
 }));
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', platformRole: 'USER' } }) }));
 vi.mock('@/utils/diceLogOnScreen', () => ({ diceLogOnScreen: () => h.logOnScreen, useDiceLogOnScreen: () => undefined }));
@@ -33,8 +35,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   }),
 }));
 vi.mock('@/services/api', () => ({ api: { getUser: vi.fn().mockRejectedValue(new Error('Forbidden')) } }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll }: { onRoll?: (expression: string, purpose: string, damageParts?: unknown) => void }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onRoll }: { onRoll?: (expression: string, purpose: string, damageParts?: unknown) => void }) => (
     <div>
       <div data-roll="1d20+3" data-roll-purpose="Perception Check" onClick={() => onRoll?.('1d20+3', 'Perception Check')}>
         <span>Perception</span>

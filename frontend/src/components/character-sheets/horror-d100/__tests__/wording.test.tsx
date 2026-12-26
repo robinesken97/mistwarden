@@ -1,5 +1,6 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
- * The Horror d100 sheet's words are CozyVTT's own or the open d100 rules'.
+ * The Horror d100 sheet's words are the app's own or the open d100 rules'.
  *
  * Every label below is on the read-only sheet or in the editor, on one tab or
  * another, as the whole text of an element or of a box's name, placeholder or

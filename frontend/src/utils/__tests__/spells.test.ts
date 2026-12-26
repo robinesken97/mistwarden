@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaInWords, higherLevelsText, lineCoversHigherLevels, readTargetBase, readTargetScaling, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
+import { areaInWords, higherLevelsText, joinComponents, readTargetBase, readTargetScaling, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, splitComponents, withFallbackArea, withoutHigherLevels } from '../spells';
 import type { SpellArea } from '@/types/spells';
 import type { AreaElement } from '@/constants/areaLimits';
 
@@ -122,6 +122,8 @@ describe('readTargetBase', () => {
   it('reads the count a spell starts with, and guesses none', () => {
     expect(readTargetBase('You bless up to three creatures of your choice within range.', 'creature')).toBe(3);
     expect(readTargetBase('Choose a humanoid that you can see within range.', 'humanoid')).toBe(1);
+    // Acid Splash: the most it may be.
+    expect(readTargetBase('Choose one creature within range, or choose two creatures within range that are within 5 feet of each other.', 'creature')).toBe(2);
     expect(readTargetBase('Creatures in a 20-foot cube must save.', 'humanoid')).toBeNull();
   });
 });
@@ -138,26 +140,24 @@ describe('spellOnClassList', () => {
   });
 });
 
-describe('lineCoversHigherLevels (a sheet line stands in for the paragraph only when it says all of it)', () => {
-  const lead = 'When you cast this spell using a spell slot of 4th level or higher, ';
-  it('covers a paragraph of one change that names the parsed amount', () => {
-    expect(lineCoversHigherLevels(`${lead}the damage increases by 1d6 for each slot level above 3rd.`, '+1d6 fire per level above 3rd', '1d6')).toBe(true);
-    expect(lineCoversHigherLevels('The Healing increases by 2d8 for each spell slot level above 1.', '+2d8 healing per level above 1st', '2d8')).toBe(true);
-    expect(lineCoversHigherLevels(`${lead}the spell creates one more dart for each slot level above 1st.`, '+1 projectile per level above 1st', 1)).toBe(true);
-    expect(lineCoversHigherLevels('The damage increases by 1d10 when you reach levels 5 (2d10), 11 (3d10), and 17 (4d10).', 'Damage grows by 1d10 at levels 5, 11 and 17', '1d10')).toBe(true);
+describe('splitComponents and joinComponents', () => {
+  it.each([
+    ['V, S, M (a pearl worth at least 100 gp)', 'V, S, M', 'a pearl worth at least 100 gp'],
+    ['V, M (a pinch (or two) of salt)', 'V, M', 'a pinch (or two) of salt'],
+    ['V, S', 'V, S', ''],
+    ['V, S, M', 'V, S, M', ''],
+    // Not the material alone: it stays as it is written.
+    ['V (sung), S', 'V (sung), S', ''],
+    ['S, M (a feather) or a focus', 'S, M (a feather) or a focus', ''],
+  ])('reads %s and writes it back', (line, components, material) => {
+    expect(splitComponents(line)).toEqual({ components, material });
+    expect(joinComponents(components, material)).toBe(line);
   });
-  it('covers a paragraph the line repeats word for word', () => {
-    const text = 'The duration grows to 8 hours with a 5th-level slot.';
-    expect(lineCoversHigherLevels(text, text, null)).toBe(true);
-    expect(lineCoversHigherLevels(`**${text}**`, `At higher levels: ${text}`, null)).toBe(true);
-  });
-  it('keeps a paragraph that says more than the line', () => {
-    // Hold Person: a second sentence the Upcast line does not carry.
-    expect(lineCoversHigherLevels(`${lead}you can target one additional humanoid for each slot level above 2nd. The humanoids must be within 30 feet of each other when you target them.`, '+1 target per level above 2nd', 1)).toBe(false);
-    // Armor of Agathys: two things grow, the line names one.
-    expect(lineCoversHigherLevels(`${lead}both the temporary hit points and the cold damage increase by 5 for each slot level above 1st.`, '+5 cold per level above 1st', '5')).toBe(false);
-    // An amount the paragraph does not name, or none at all.
-    expect(lineCoversHigherLevels(`${lead}the damage increases by 2d6 for each slot level above 3rd.`, '+1d6 fire per level above 3rd', '1d6')).toBe(false);
-    expect(lineCoversHigherLevels(`${lead}the duration is 8 hours.`, 'no extra effect', null)).toBe(false);
+
+  it('gives a material the M it needs, and keeps one typed among the letters', () => {
+    expect(joinComponents('V, S', ' a feather ')).toBe('V, S, M (a feather)');
+    expect(joinComponents('', 'a feather')).toBe('M (a feather)');
+    expect(joinComponents('V, M (salt)', 'a feather')).toBe('V, M (salt, a feather)');
+    expect(splitComponents(null)).toEqual({ components: '', material: '' });
   });
 });

@@ -64,6 +64,12 @@ export const FAKE_SOCKET = (() => {
   return {
     onChatMessage: on('chat.message'),
     onChatSystem: on('chat.system'),
+    onDiceRolled: on('dice.rolled'),
+    onDiceRolledSecret: on('dice.rolled.secret'),
+    onCombatEvent: on('combat.event'),
+    onDiceHistoryCleared: on('dice.historyCleared'),
+    onDocumentsChanged: on('documents.changed'),
+    onGalleryChanged: on('gallery.changed'),
     off: (event: string, cb?: Listener) => { if (cb) listeners.get(event)?.delete(cb); else listeners.delete(event); },
     /** Pushes a broadcast to the chat as if the server had sent it. */
     emit: (event: string, data: unknown) => listeners.get(event)?.forEach((cb) => cb(data as never)),
@@ -125,23 +131,22 @@ export function Harness({ tab, children }: { tab: SessionTab; children: ReactNod
 const MAP = <div aria-hidden="true" className="min-w-0 flex-1 bg-canvas" />;
 
 /**
- * A session tab's panel in its container: on the wide layout the rail beside the map (384 px, 448 from 1280 px) with the
+ * A session tab's panel in its container: on the wide layout the rail beside the map (384 px) with the
  * tall header and the panel's header slot; below 1024 px the dock (a sheet at the screen's foot, 40 rem tall here).
- * `library` instead draws a Library panel (Documents) in the panel slot, as CampaignPage does.
  */
-export function PanelFrame({ tab, children, library = false }: { tab: SessionTab; children: ReactNode; library?: boolean }) {
+export function PanelFrame({ tab, children }: { tab: SessionTab; children: ReactNode }) {
   const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
   const phone = useMediaQuery(PHONE_QUERY);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
-    useTableChrome.setState({ panelHeader: slot && !library ? { tab, el: slot } : null });
+    useTableChrome.setState({ panelHeader: slot ? { tab, el: slot } : null });
     return () => useTableChrome.setState({ panelHeader: null });
-  }, [slot, tab, library]);
+  }, [slot, tab]);
   const look = WIDE_TAB_LOOKS[tab];
   const isGM = !PLAYER;
   const header = (
     <PanelHeader
-      className="border-b border-ink/10"
+      className="border-b border-hairline"
       icon={look.icon}
       title={look.label}
       subtitle={wideTabSubtitle(tab, isGM)}
@@ -161,14 +166,12 @@ export function PanelFrame({ tab, children, library = false }: { tab: SessionTab
       </div>
     </div>
   );
-  const panelWidth = 'w-96 xl:w-112';
+  const panelWidth = 'w-96';
   if (!compact) {
     return (
       <div className="flex h-[47.5rem] min-w-0">
-        <section aria-label={look.label} className={cn('relative shrink-0 overflow-hidden border-r border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]', panelWidth)}>
-          {library
-            ? <div className={cn('absolute inset-y-0 left-0 z-10 flex flex-col overflow-y-auto bg-inherit', panelWidth)}>{children}</div>
-            : <div className={cn('flex h-full flex-col', panelWidth)}>{header}{body}</div>}
+        <section aria-label={look.label} className={cn('relative shrink-0 overflow-hidden border-r border-hairline bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]', panelWidth)}>
+          <div className={cn('flex h-full flex-col', panelWidth)}>{header}{body}</div>
         </section>
         {MAP}
       </div>
@@ -176,8 +179,8 @@ export function PanelFrame({ tab, children, library = false }: { tab: SessionTab
   }
   return (
     <div className="flex h-[45rem] flex-col justify-end bg-canvas">
-      <section aria-label={look.label} className={cn('flex h-[40rem] flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]', SHEET_WIDTH, phone ? 'w-full' : '')}>
-        {library ? <div className="finger-controls flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div> : <>{header}{body}</>}
+      <section aria-label={look.label} className={cn('flex h-[40rem] flex-col overflow-hidden rounded-t-2xl border-t border-float-edge bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]', SHEET_WIDTH, phone ? 'w-full' : '')}>
+        {header}{body}
       </section>
     </div>
   );

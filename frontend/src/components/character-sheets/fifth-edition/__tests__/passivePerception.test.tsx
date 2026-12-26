@@ -8,14 +8,14 @@
  * ever recalculated. So the stored number stayed at whatever it was first
  * given, counting proficiency once instead of twice.
  *
- * These render the real view against data shaped like a character saved before
- * the fix: a correct Perception bonus alongside a stale passive score. The view
+ * These render the real sheet against data shaped like a character saved before
+ * the fix: a correct Perception bonus alongside a stale passive score. The sheet
  * must show the derived value, not the stored one.
  */
 
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { render } from '@testing-library/react';
+import WideSheet from '@/test/wideSheet';
 import type { Character } from '../../../../types';
 
 /** The 18 skills, all unproficient, so a test can override just the ones it cares about. */
@@ -61,18 +61,17 @@ function characterWith(
   } as unknown as Character;
 }
 
-/** The number in the Senses line's "Passive Perception N". */
+/** The number in the "Passive senses" row's "Perception N". */
 function renderedPassivePerception(): number {
-  const senses = screen.getByText('Senses').parentElement!.textContent!;
-  return Number(/Passive Perception (-?\d+)/.exec(senses)![1]);
+  return Number(/Passive senses.*?Perception (-?\d+)/.exec(document.body.textContent!)![1]);
 }
 
-describe('5E passive Perception in the character view', () => {
+describe('5E passive Perception on the sheet', () => {
   // Wisdom 12 (+1), proficiency +2, expertise => Perception +5 => passive 15.
   // This is the case from the bug report, which rendered 13.
   it('counts expertise, ignoring a stale stored value', () => {
     render(
-      <FifthEditionCharacterView
+      <WideSheet
         character={characterWith({ proficient: true, expertise: true, bonus: 5 }, 13)}
       />
     );
@@ -81,7 +80,7 @@ describe('5E passive Perception in the character view', () => {
 
   it('counts plain proficiency', () => {
     render(
-      <FifthEditionCharacterView
+      <WideSheet
         character={characterWith({ proficient: true, expertise: false, bonus: 3 }, 99)}
       />
     );
@@ -90,7 +89,7 @@ describe('5E passive Perception in the character view', () => {
 
   it('handles no proficiency at all', () => {
     render(
-      <FifthEditionCharacterView
+      <WideSheet
         character={characterWith({ proficient: false, expertise: false, bonus: 1 }, 99)}
       />
     );
@@ -100,7 +99,7 @@ describe('5E passive Perception in the character view', () => {
   // A character saved before the passive field existed at all.
   it('still renders when the stored field is missing', () => {
     render(
-      <FifthEditionCharacterView
+      <WideSheet
         character={characterWith({ proficient: true, expertise: true, bonus: 5 }, undefined)}
       />
     );
@@ -111,7 +110,7 @@ describe('5E passive Perception in the character view', () => {
   // passive score without touching the skill, a feat's +5 most of all.
   it('adds the other-bonus field on top of the skill', () => {
     render(
-      <FifthEditionCharacterView
+      <WideSheet
         character={characterWith({ proficient: true, expertise: false, bonus: 3 }, 13, 5)}
       />
     );
@@ -120,7 +119,7 @@ describe('5E passive Perception in the character view', () => {
 
   it('handles a negative other bonus', () => {
     render(
-      <FifthEditionCharacterView
+      <WideSheet
         character={characterWith({ proficient: false, expertise: false, bonus: 1 }, 11, -2)}
       />
     );
@@ -132,7 +131,7 @@ describe('5E passive Perception in the character view', () => {
   it('is always ten more than the Perception bonus on show', () => {
     for (const bonus of [-1, 0, 3, 5, 11]) {
       const { unmount } = render(
-        <FifthEditionCharacterView
+        <WideSheet
           character={characterWith({ proficient: true, expertise: false, bonus }, 13)}
         />
       );

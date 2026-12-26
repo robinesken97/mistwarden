@@ -8,21 +8,14 @@
 
 import { useEffect, useState } from 'react';
 import { clearLastDamageCrit, useLastDamageWasCrit } from '@/utils/critDamage';
-import { Footprints, Minus, Plus, Shield } from 'lucide-react';
-import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import AbilityWord from '@/components/ui/AbilityWord';
-import { DC_ABILITY_GAP } from '@/components/ui/DcPart';
+import DcPart from '@/components/ui/DcPart';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL } from '../sheetStyle';
-import type { ConcentrationCheck, DeathSaveLive, PendingHeal, SheetLive } from '../sheetLive';
-import type { EffectiveStat } from '@/utils/rules/fifthEdition';
-import TermParts from '@/components/ui/TermParts';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import type { ConcentrationCheck, DeathSaveLive, SheetLive } from '../sheetLive';
 
 /** A whole number typed into a field, or null for anything else. */
 export const wholeNumber = (text: string): number | null => (/^\s*\d{1,6}\s*$/.test(text) ? Number(text) : null);
-
-const STEP = 'grid size-9 shrink-0 place-items-center rounded-[10px] border border-ink/20 bg-surface-light text-ink hover:bg-ink/10 pointer-coarse:size-11 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 
 /**
  * Damage, Heal and Temp on an amount, and the maximum; opened from the hit
@@ -84,119 +77,39 @@ export function HitPointPanel({ max, current, live, onClose }: { /** Absent, the
 }
 
 /**
- * How Armor Class or speed is worked out, opened from its tile (Mistwarden,
- * 2026-12-12). A number typed by hand shows beside what the sheet works out,
- * with Use computed for whoever may edit.
- */
-export function StatPanel({ label, stat, statKey, live, onClose }: { label: string; stat: EffectiveStat; statKey: 'armorClass' | 'speed'; live?: SheetLive; onClose: () => void }) {
-  const computed = stat.computed;
-  if (!computed) return null;
-  return (
-    <div role="group" aria-label={`How ${label} is worked out`} data-stat-panel
-      className="flex flex-wrap items-center gap-x-4 gap-y-2.5 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-3 text-left"
-      onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
-      <div className="flex min-w-0 flex-1 basis-60 flex-col gap-3">
-        {stat.mode === 'manual' && <p className="text-[0.875rem] text-ink"><span className={cn(TILE_LABEL, 'mr-1.5')}>Typed by hand</span>{' '}{stat.value}</p>}
-        {/* The stat itself first (its symbol, its name, its figure), then what it is made of: the base, then what is added. */}
-        <TermParts terms={computed.terms} before={
-          <span className="whitespace-nowrap text-ink-secondary">
-            {statKey === 'armorClass' ? <Shield aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} /> : <Footprints aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} />}
-            {stat.mode === 'manual' ? 'Worked out' : label} <span className="font-semibold text-ink lining-nums tabular-nums">{computed.total}</span>
-          </span>
-        } />
-      </div>
-      {stat.incomplete && <p className="basis-full text-[13px] text-ink-secondary">Armor in use has no armor data, so the sum leaves it out. Set the armor on the item in the editor.</p>}
-      {stat.mode === 'manual' && live && !stat.incomplete && (
-        <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => live.followSheet(statKey)}><span className={CAP}>Use computed {computed.total}</span></button>
-      )}
-      <button type="button" className={cn(SHEET_CHIP, 'hit-44 min-h-9 ml-auto')} onClick={onClose}><span className={CAP}>Done</span></button>
-    </div>
-  );
-}
-
-/** The conditions as toggle pills, and exhaustion as a stepper. */
-export function ConditionsEditor({ conditions, exhaustion, live }: { conditions: string[]; exhaustion: number; live: SheetLive }) {
-  const held = new Set(conditions.map((c) => c.toLowerCase()));
-  return (
-    <div className="mt-2 grid gap-3 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) p-3" data-conditions-editor>
-      <div role="group" aria-label="Conditions" className="flex flex-wrap gap-2">
-        {FIFTH_EDITION_CONDITIONS.map((name) => (
-          <button key={name} type="button" aria-pressed={held.has(name.toLowerCase())} onClick={() => live.toggleCondition(name)}
-            className={cn(SHEET_PILL, held.has(name.toLowerCase()) ? SHEET_PILL_ON : SHEET_PILL_OFF)}><span className={CAP}>{name}</span></button>
-        ))}
-      </div>
-      <div role="group" aria-label="Exhaustion" className="flex items-center gap-2">
-        <span className={cn(TILE_LABEL, CAP, 'mr-1')}>Exhaustion</span>
-        <button type="button" className={STEP} aria-label="One level of exhaustion less" disabled={exhaustion <= 0} onClick={() => live.changeExhaustion(-1)}><Minus className="size-4" aria-hidden="true" /></button>
-        <span className="min-w-8 text-center text-base font-semibold tabular-nums text-ink" aria-live="polite"><span className={CAP}>{exhaustion}</span></span>
-        <button type="button" className={STEP} aria-label="One level of exhaustion more" disabled={exhaustion >= 6} onClick={() => live.changeExhaustion(1)}><Plus className="size-4" aria-hidden="true" /></button>
-        <span className="text-[13px] text-ink-secondary"><span className={CAP}>of 6</span></span>
-      </div>
-    </div>
-  );
-}
-
-/** A number field with its Award button, for the GM's XP. */
-export function XpAward({ live, onClose }: { live: SheetLive; onClose: () => void }) {
-  const [amount, setAmount] = useState('');
-  const [problem, setProblem] = useState<string | null>(null);
-  const award = () => {
-    const n = wholeNumber(amount);
-    if (n === null || n < 1) { setProblem('Enter a whole number, 1 or more.'); return; }
-    live.awardXp?.(n);
-    onClose();
-  };
-  return (
-    <span className="flex flex-wrap items-center gap-2" data-xp-award>
-      <input aria-label="XP to award" value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off" autoFocus
-        onKeyDown={(e) => { if (e.key === 'Enter') award(); if (e.key === 'Escape') onClose(); }} className={cn(SHEET_FIELD, 'w-28')} />
-      <button type="button" className={SHEET_CHIP} onClick={award}><span className={CAP}>Award</span></button>
-      {problem && <span role="alert" className="text-sm text-danger-ink">{problem}</span>}
-    </span>
-  );
-}
-
-/**
  * Damage came in while concentrating: the save that keeps it (SRD 5.1, DC 10
  * or half the damage), the roll button, and once rolled how it went. A failed
  * save only offers to end the concentration, unless the campaign's rule is
- * auto, which has already ended it. Added for Mistwarden on 2026-12-11.
+ * auto, which has already ended it (a stored offer, left from before auto, stays one). Added for Mistwarden on 2026-12-11.
  */
-export function ConcentrationHint({ check, live, holding }: {
+export function ConcentrationHint({ check, live, holding, byHand, name }: {
   check: ConcentrationCheck;
   live: Pick<SheetLive, 'concentrationMode' | 'rollConSave' | 'endConcentration' | 'dismissConcentrationCheck'>;
   /** The sheet still concentrates (a failed save has not ended it). */
   holding: boolean;
+  /** The player rolls their own dice (useSheetView): a save whose DC is hidden is the DM's to judge. */
+  byHand?: boolean;
+  /** Whose it is, on a card that is not of one's own character. */
+  name?: string;
 }) {
-  const { result } = check;
+  const { result, dc, damage } = check;
+  // A failed save that left the spell running: dismissing it is the word to keep it.
+  const offer = !!result && !result.passed && holding && (!!check.offer || live.concentrationMode !== 'auto');
   return (
     <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3 py-3 text-sm text-ink shadow-lg">
       <p className="min-w-0 flex-1 basis-60">
-        <b className="font-semibold">{check.damage} damage</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
+        {name && <><b className="font-semibold">{name}</b>: </>}<b className="font-semibold">{damage === undefined ? 'Damage' : `${damage} damage`}</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
         {result
           ? <span className={result.passed ? undefined : 'text-danger-ink'}>
-            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total} against DC {check.dc}
-            {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
+            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b>. Constitution save{result.total !== null && ` ${result.total}`}{dc !== undefined && <> against <DcPart save dc={dc} /></>}
+            {!result.passed && !offer && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
-          : <span className="text-ink-secondary">DC {check.dc}{/* A real space for readers and copy, out of the layout (as DcPart): the visible gap is DcPart's own. */}<span className="sr-only">{' '}</span><AbilityWord ability="constitution" className={DC_ABILITY_GAP} /> save.</span>}
+          : <span className="text-ink-secondary">{dc !== undefined ? <DcPart save dc={dc} ability="constitution" /> : <AbilityWord ability="constitution" />} save.{byHand && dc === undefined && ' Tell the DM your total.'}</span>}
       </p>
       <span className="inline-grid grid-flow-col gap-2">
+        <button type="button" className={SHEET_CHIP} title={offer ? 'Go on concentrating all the same' : 'Close this without rolling: for a save rolled at the table'} onClick={live.dismissConcentrationCheck}><span className={CAP}>{offer ? 'Keep concentration' : 'Dismiss'}</span></button>
         {!result && live.rollConSave && <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.rollConSave}><span className={CAP}>Roll CON save</span></button>}
-        {result && !result.passed && holding && live.concentrationMode !== 'auto' && <button type="button" className={SHEET_CHIP} onClick={live.endConcentration}><span className={CAP}>End concentration</span></button>}
-        <button type="button" className={SHEET_CHIP} title="Close this without rolling: for a save rolled at the table" onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>
-      </span>
-    </div>
-  );
-}
-
-/** A healing item's roll waiting to be added to the hit points: "Heal 8" adds it (never above the maximum), Dismiss leaves it. */
-export function HealHint({ heal, live }: { heal: PendingHeal; live: SheetLive }) {
-  return (
-    <div role="status" data-heal-hint className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3 py-3 text-sm text-ink shadow-lg">
-      <p className="min-w-0 flex-1 basis-60"><b className="font-semibold">{heal.item}</b> rolled <b className="font-semibold tabular-nums">{heal.amount}</b>.</p>
-      <span className="inline-grid grid-flow-col gap-2">
-        <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.applyHeal}><span className={CAP}>Heal {heal.amount}</span></button>
-        <button type="button" className={SHEET_CHIP} onClick={live.dismissHeal}><span className={CAP}>Dismiss</span></button>
+        {offer && <button type="button" className={SHEET_CHIP} onClick={live.endConcentration}><span className={CAP}>End concentration</span></button>}
       </span>
     </div>
   );
@@ -234,8 +147,8 @@ export function DeathSaveHint({ name, deathSave }: { name: string; deathSave: De
               <button type="submit" className={chip} disabled={!valid}><span className={CAP}>I rolled it</span></button>
             </form>
           )}
-          {pending?.accept && <button type="button" className={cn(chip, main)} onClick={pending.accept}><span className={CAP}>Accept</span></button>}
           {pending && <button type="button" className={cn(chip, !pending.accept && 'col-span-2')} onClick={deathSave.dismiss}><span className={CAP}>Dismiss</span></button>}
+          {pending?.accept && <button type="button" className={cn(chip, main)} onClick={pending.accept}><span className={CAP}>Accept</span></button>}
         </div>
       </div>
     </div>

@@ -26,8 +26,9 @@
 // browser it is sent to counts that light, as the server does. No mount.
 // ============================================
 
+import { sideKnown, type Side } from './rules/effects/aura';
 import { statBlockIcon } from './tokenIcons';
-import { sightSquares } from './visibilityRule';
+import { sightSquares, type FormSight } from './visibilityRule';
 
 /** The fields the rule and the mask read; any token shape with them will do. */
 export interface MaskableToken {
@@ -61,6 +62,7 @@ export interface MaskableToken {
   truesightRadius?: unknown;
   seesInvisible?: boolean;
   ignoresMagicalDarkness?: boolean;
+  formSight?: FormSight | null;
   light?: unknown;
   mountedOn?: string | null;
   icon?: string | null;
@@ -75,6 +77,18 @@ export interface MaskableToken {
   down?: boolean;
   /** Worked out by tokenSentTo, never stored: the stat block's actions, bonus actions and reactions, for the controller alone. */
   statActions?: StatAction[];
+  /** Mistwarden, 2026-12-25: the spell that summoned the creature, as stored (services/summons.ts); the controller is sent a `SummonSent` of it. */
+  summon?: unknown;
+}
+
+/** What the controller of a summoned creature is sent of its summoning: never who cast it, nor the server's own bookkeeping. */
+export interface SummonSent { spell: string; slotLevel: number | null; concentration: boolean }
+
+/** A stored `summon` as its creature's controller is sent it, or null for none. */
+function summonSent(stored: unknown): SummonSent | null {
+  const s = stored as Partial<SummonSent> | null | undefined;
+  if (!s || typeof s !== 'object' || typeof s.spell !== 'string') return null;
+  return { spell: s.spell, slotLevel: typeof s.slotLevel === 'number' ? s.slotLevel : null, concentration: s.concentration === true };
 }
 
 /** One entry of a stat block's actions as the controller is sent it (`statActions`). */
@@ -185,6 +199,7 @@ export const PLAYER_TOKEN_FIELDS = [
   'truesightRadius',
   'seesInvisible',
   'ignoresMagicalDarkness',
+  'formSight',
   'displayMode',
   'creatureTemplateId',
   'obscured',
@@ -208,12 +223,12 @@ export const PLAYER_TOKEN_FIELDS = [
  * something is there. A hidden mount's rider is still sent, as any visible
  * token is; it just arrives riding nothing.
  *
- * Mistwarden, 2026-11-27: the symbol a token with no picture is drawn with
- * is sent worked out, the token's own or its stat block's creature type's
- * (utils/tokenIcons.ts), since the stat block is not sent. A name the GM
- * hides (`nameHidden`, itself never sent) goes to nobody but the controller,
- * and nor does the symbol worked out from the stat block: anyone else is
- * sent only a symbol the GM set, else none (drawn as a person).
+ * Mistwarden, 2026-11-27, changed 2026-12-22: the symbol a token with no
+ * picture is drawn with is sent to its controller worked out, the token's own
+ * or its stat block's creature type's (utils/tokenIcons.ts), since the stat
+ * block is not sent. Anyone else is sent only a symbol the GM set, else none
+ * (drawn as a person). A name the GM hides (`nameHidden`, itself never sent)
+ * goes to nobody but the controller.
  *
  * Mistwarden, 2026-12-05: an obscured token the GM has `revealed` to this
  * recipient (its `revealedTo`, itself never sent) reaches them unmasked and
@@ -238,6 +253,10 @@ export const PLAYER_TOKEN_FIELDS = [
  * actions, bonus actions and reactions as `statActions`, with its name and
  * hit points; never the stat block itself (Robin 13.12., p06 Q1 a).
  *
+ * Mistwarden, 2026-12-25: a creature a spell summoned carries `summon`. Its
+ * controller is sent the spell, the slot and whether it needs concentration
+ * (`SummonSent`), not the caster; nobody else is told that it was summoned.
+ *
  * Mistwarden, 2026-12-18: the sheet a token is bound to (`characterId`) is
  * named only where `sheetNamed` says the recipient may know it (on the
  * server services/sheetHp.ts sheetIdsSentTo: they read the sheet whole, or
@@ -245,27 +264,35 @@ export const PLAYER_TOKEN_FIELDS = [
  * controller; to anyone else it goes as null, so a token bound to an NPC
  * sheet does not hand its id to the table. Left out, it is false: a caller
  * that forgets it can only hide too much.
+ *
+ * Mistwarden, 2026-12-25: a token whose name is hidden names its sheet to
+ * nobody but the controller and the sheet's own owner (`sheetNamed` is
+ * 'owner') either: the link would tell the name.
  */
-export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false, revealed = false, sheetNamed = false): T {
+export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mountSent = false, revealed = false, sheetNamed: boolean | 'owner' = false, sides?: ReadonlyMap<string, Side>): T {
   const listed = PLAYER_TOKEN_FIELDS.filter((field) => field in token).map((field) => [field, token[field]]);
   // Whatever fields T has beyond the list are exactly what this leaves out.
   const sent = Object.fromEntries(listed) as T;
   if (!mountSent) delete sent.mountedOn;
-  if (!own && !sheetNamed && sent.characterId) sent.characterId = null;
+  if (!own && (!sheetNamed || (token.nameHidden === true && sheetNamed !== 'owner')) && sent.characterId) sent.characterId = null;
   if (!(own || token.showHpBar === true)) {
     delete sent.hp;
     const hp = token.hp as { current?: unknown } | null | undefined;
     if (typeof hp?.current === 'number' && hp.current <= 0) sent.down = true;
   }
-  // A hidden name hides the creature type too: only a symbol the GM chose goes out.
-  const icon = token.icon || (!own && token.nameHidden === true ? null : statBlockIcon(token.statBlock));
+  // The creature's type is its controller's to know: anyone else is sent only a symbol the GM chose.
+  const icon = token.icon || (own ? statBlockIcon(token.statBlock) : null);
   if (icon) sent.icon = icon;
   else delete sent.icon;
   if (!own && token.nameHidden === true) sent.name = '';
   // The controller is sent the sight that counts: its own or its effects', whichever reaches farther (visibilityRule.ts sightSquares).
-  if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
+  // In a form it is the form's darkvision that is read (formSensed), so what an effect gives goes there.
+  if (own && sent.formSight) sent.formSight = { ...(sent.formSight as FormSight), darkvision: sightSquares(token) };
+  else if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
   const actions = own ? statBlockActions(token.statBlock) : [];
   if (actions.length > 0) sent.statActions = actions;
+  const summon = own ? summonSent(token.summon) : null;
+  if (summon) sent.summon = summon;
   if (Array.isArray(token.hiddenConditions) && token.hiddenConditions.length > 0 && Array.isArray(sent.conditions)) {
     const hidden = new Set(token.hiddenConditions.map((c) => c.trim().toLowerCase()));
     sent.conditions = sent.conditions.filter((c) => !hidden.has(c.trim().toLowerCase()));
@@ -276,6 +303,7 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
     delete sent.truesightRadius;
     delete sent.seesInvisible;
     delete sent.ignoresMagicalDarkness;
+    delete sent.formSight;
     delete sent.visionEnabled;
     // The link resolves to a library entry, whose stat block and true name
     // the GM may have renamed the token to hide.
@@ -284,28 +312,26 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   const out = own || token.obscured !== true ? sent : revealed ? { ...sent, obscured: false } : maskObscuredToken(sent);
   // The copy a player is sent holds no conditions the GM keeps DM only and an obscured one holds none at all, so
   // whether invisibility hides it is decided on the token and noted on the copy, where only the sight rule reads it: never sent.
-  if (!own && hiddenByInvisibility(token)) HIDDEN_INVISIBLE.add(out);
+  if (!own) HIDDEN_INVISIBLE.set(out, hiddenByInvisibility(token, sides));
   return out;
 }
 
-/** The copies tokenSentTo made of creatures invisibility hides, so the sight rule knows them though the copy shows no condition. Never serialised. */
-const HIDDEN_INVISIBLE = new WeakSet<object>();
+/** Whether invisibility hides the creature each copy of tokenSentTo was made of, so the sight rule knows it though the copy shows no condition. Never serialised. */
+const HIDDEN_INVISIBLE = new WeakMap<object, boolean>();
 
 /** Whether a token carries the Invisible condition (matched trimmed, any case). Drawn faded for players. */
 export function isInvisibleToken(token: { conditions?: unknown }): boolean {
   return Array.isArray(token.conditions) && token.conditions.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'invisible');
 }
 
+type SidedToken = Parameters<typeof sideKnown>[0];
+
 /**
- * Whether a token is on the players' side: controlled by a player (only a
- * player can be named in `controlledBy` when it is set, services/permissions.ts
- * canHoldTokens), friendly, or a player character not marked hostile (as
- * reactions.ts sideOf).
- * shortcut: a member demoted to spectator stays named on their tokens, which then still count as allies; check the controller's role here if that ever matters.
+ * Whether a token is on the players' side (rules/effects/aura.ts sideOf). `sides`: what is known of it besides the token. A side that is
+ * not known is no ally's: a caller that forgets it can only hide too much.
+ * shortcut: a member demoted to spectator stays named on their tokens, which then still count as allies where no side is told; tell it (services/sides.ts sidesForSight) if that ever matters.
  */
-export function isAllyToken(token: { controlledBy?: string | null; disposition?: unknown; type?: string }): boolean {
-  return !!token.controlledBy || token.disposition === 'friendly' || (token.type === 'player' && token.disposition !== 'hostile');
-}
+export const isAllyToken = (token: SidedToken, sides?: ReadonlyMap<string, Side>): boolean => sideKnown(token, sides) === 'party';
 
 /**
  * Whether the Invisible condition hides a token from players: an invisible
@@ -315,6 +341,6 @@ export function isAllyToken(token: { controlledBy?: string | null; disposition?:
  * hide (`visible: false`) is separate and unchanged.
  * shortcut: a player's browser cannot see a DM-only Invisible or an obscured copy, so for a hostile bearer of that kind its carried-light count can differ from the server's for a player with several tokens where just one perceives the bearer; send a flag only if that ever matters.
  */
-export function hiddenByInvisibility(token: { conditions?: unknown; controlledBy?: string | null; disposition?: unknown; type?: string }): boolean {
-  return HIDDEN_INVISIBLE.has(token) || (isInvisibleToken(token) && !isAllyToken(token));
+export function hiddenByInvisibility(token: SidedToken & { conditions?: unknown }, sides?: ReadonlyMap<string, Side>): boolean {
+  return HIDDEN_INVISIBLE.get(token) ?? (isInvisibleToken(token) && !isAllyToken(token, sides));
 }
