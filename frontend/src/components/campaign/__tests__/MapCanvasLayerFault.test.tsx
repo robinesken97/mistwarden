@@ -346,11 +346,7 @@ it('cuts a player\'s fog out of casts and of another\'s placed area, not out of 
     const [, state] = calls[calls.length - 1];
     // Drawn after the fog, in one pass: what lies under it is cut out instead.
     const after = vi.mocked(drawAreas).mock.invocationCallOrder[calls.length - 1] > Math.max(...vi.mocked(drawFog).mock.invocationCallOrder);
-    const cut = state.clipFog && state.areas.filter((a) => {
-      const clip = vi.fn();
-      state.clipFog!({ beginPath: vi.fn(), rect: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), clip } as unknown as CanvasRenderingContext2D, a);
-      return clip.mock.calls.length > 0;
-    }).map((a) => a.id);
+    const cut = state.fog && state.areas.filter(state.fog.lies).map((a) => a.id);
     view.unmount();
     act(() => { useCombatEvents.getState().reset(); });
     return { after, cut, drawn: state.areas.map((a) => a.id) };

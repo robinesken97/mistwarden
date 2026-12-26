@@ -65,6 +65,13 @@ describe('clipOutFog', () => {
     expect(moveTo.mock.calls).toEqual([[50, 50]]);
   });
 
+  it('takes only the cells round a box it is given', () => {
+    const rect = vi.fn();
+    clipOutFog({ beginPath: vi.fn(), rect, clip: vi.fn() } as unknown as CanvasRenderingContext2D, new Set(), undefined, viewport, { minX: 10, minY: 10, maxX: 40, maxY: 40 });
+    // The rectangle round everything, then the box's own cell and its neighbours, not all twelve.
+    expect(rect.mock.calls).toHaveLength(5);
+  });
+
   it('clips nothing where there is no fog', () => {
     const clip = vi.fn();
     clipOutFog({ clip } as unknown as CanvasRenderingContext2D, null, undefined, viewport);

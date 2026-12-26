@@ -49,7 +49,7 @@ import {
   drawSpiritLayer,
   drawGrid,
   drawFog,
-  clipOutFog,
+  clipOutFog, punchOutFog,
   drawTokens,
   drawDynamicLighting,
   drawLightIcons,
@@ -3086,8 +3086,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           show: areaShowRef.current,
           lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current),
           spells: areaSpells, ...under, holdPlates: draggedToken !== null,
-          clipFog: renderIsGM ? undefined : (g, area) => {
-            if (liesUnderFog(area, viewerId, ownsToken)) clipOutFog(g, viewerRevealed, ownTokenCells, viewport);
+          fog: renderIsGM || !viewerRevealed ? undefined : {
+            lies: (area) => liesUnderFog(area, viewerId, ownsToken),
+            punch: (g) => punchOutFog(g, viewerRevealed, ownTokenCells, viewport),
+            clip: (g, near) => clipOutFog(g, viewerRevealed, ownTokenCells, viewport, near),
           },
           again: () => requestAnimationFrame(() => markDirty('overlay')),
         }, viewport);

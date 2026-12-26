@@ -7,6 +7,7 @@ import courtyard from '../../../../backend/assets/practice/courtyard.png';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
 import { drawAreas, areaStyle, areaLook, onGround, plateSides } from '@/components/campaign/map/layers/drawAreas';
 import { drawGrid } from '@/components/campaign/map/layers/drawGrid';
+import { clipOutFog, punchOutFog } from '@/components/campaign/map/layers/drawFog';
 import { areaHitLoops, drawHitLoops } from '@/components/campaign/map/layers/drawHitCells';
 import { drawTokens, type TokenDrawState } from '@/components/campaign/map/layers/drawTokens';
 import { areaPlateY, drawAoEOverlay } from '@/components/campaign/map/layers/drawOverlays';
@@ -280,7 +281,7 @@ function film(t: number): Scene {
   const k = ease((t - 0.8) / 2.3);
   const from = { x: 7.6 * CELL, y: 8.4 * CELL };
   const to = { x: 4 * CELL, y: 4 * CELL };
-  const aim = t >= 0.8 && t < 3.5 ? { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k } : null;
+  const aim = t >= 0.1 && t < 3.5 ? { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k } : null;
   const cast = t < 3.5 || t >= 7.4 ? null : t - 3.5;
   return { t, dark: true, spells: MAIN, aim, cast, hurt: t >= 6.8, left: 1 - ease((t - 6.9) / 0.5) };
 }
@@ -361,8 +362,11 @@ function Film() {
   return <canvas ref={ref} className="block" style={{ width: CSS_W, height: (CSS_W * ROWS) / COLS }} />;
 }
 
-/** Frame time of the areas alone: six of them on 1180 x 820 at a device pixel ratio of 2. */
-function bench() {
+/** Thirty named creatures spread over the map, for the frame time with a full table. */
+const thirty = () => Array.from({ length: 30 }, (_, i) => token(`Bandit Captain ${i + 1}`, (i * 7) % COLS, (i * 5 + Math.floor(i / 6)) % ROWS, NPC, 11, 11));
+
+/** Frame time of the areas alone: six of them on 1180 x 820 at a device pixel ratio of 2. `fog`: a player's, over a 40 x 30 map with half of it hidden. */
+function bench({ full = false, fog = false }: { full?: boolean; fog?: boolean } = {}) {
   const six = [FIREBALL, ...LASTING, OTHERS[1], OTHERS[6]];
   const canvas = document.createElement('canvas');
   canvas.width = 2360;
@@ -404,7 +408,14 @@ function bench() {
   const todayFirst = measure(40, (t) => drawAreas(ctx, state(createAreaFxCache(), t), viewport(zoom)));
   const today = measure(90, (t) => drawAreas(ctx, state(cache, t), viewport(zoom)));
   // The built layer as the app calls it: the tokens cut out of the ground buffer, the burst with a just-cast Fireball.
-  const tokens = tokensFor(false);
+  const tokens = full ? thirty() : tokensFor(false);
+  const revealed = new Set(Array.from({ length: 40 * 30 }, (_, i) => i).filter((i) => i % 40 < COLS / 2 + Math.floor(i / 40) % 3));
+  const big = { ...viewport(zoom), mapWidth: 40, mapHeight: 30 };
+  const under = fog ? {
+    lies: (a: MapArea) => a.id !== six[0].area.id,
+    punch: (c: CanvasRenderingContext2D) => punchOutFog(c, revealed, undefined, big),
+    clip: (c: CanvasRenderingContext2D, near?: Parameters<typeof clipOutFog>[4]) => clipOutFog(c, revealed, undefined, big, near),
+  } : undefined;
   const tokenLayer = document.createElement('canvas');
   tokenLayer.width = canvas.width;
   tokenLayer.height = canvas.height;
@@ -412,7 +423,7 @@ function bench() {
   g.setTransform(2 * zoom, 0, 0, 2 * zoom, 0, 0);
   drawTokens(g, tokenDraw(tokens, PANELS[0].scene, null), viewport(zoom));
   const built = (kept: ReturnType<typeof createAreaFxCache>, t: number, areas = state(kept, t).areas) => drawAreas(ctx, {
-    ...state(kept, t), areas, tokenLayer, dotTokens: dots(tokens), spells: new Map([['fireball', { name: 'Fireball', instant: true }]]),
+    ...state(kept, t), areas, tokenLayer, fog: under, dotTokens: dots(tokens), spells: new Map([['fireball', { name: 'Fireball', instant: true }]]),
   }, viewport(zoom));
   const running = createAreaFxCache();
   const lasting = measure(90, (t) => built(running, t));

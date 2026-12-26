@@ -176,17 +176,33 @@ describe('the burst of an instant spell', () => {
 });
 
 describe('a player\'s fog over one area and not the next', () => {
-  it('asks for the cut inside a save of its own for every draw of each area', () => {
+  const areas = [area({ id: 'theirs', label: 'Moonbeam' }), area({ id: 'mine', label: 'Web' })];
+  const draw = () => {
     const { ctx, calls } = recordingContext(document.createElement('canvas'));
-    const cut: string[] = [];
+    const order: string[] = [];
     drawAreas(ctx, {
-      areas: [area({ id: 'theirs', label: 'Moonbeam' }), area({ id: 'mine' })], frame, showGmOnly: false, now: null,
-      selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
-      clipFog: (g, a) => { if (a.id === 'theirs') { cut.push(a.id); g.clip(); } },
+      areas, frame, showGmOnly: false, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
+      fog: { lies: (a) => a.id === 'theirs', punch: (g) => { order.push(g === ctx ? 'punch map' : 'punch buffer'); }, clip: (g) => { order.push(g === ctx ? 'clip map' : 'clip buffer'); g.clip(); } },
+      tokenLayer: document.createElement('canvas'),
     }, viewport);
+    return { order, calls };
+  };
+
+  it('punches the fog out of the ground of its areas alone, once, and lays that on top', () => {
+    const buffer = recordingContext(document.createElement('canvas'));
+    const made = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(buffer.ctx as never);
+    const { order, calls } = draw();
+    made.mockRestore();
+    // Once for their ground; their name plate is clipped on the map.
+    expect(order).toEqual(['punch buffer', 'clip map']);
+    // The viewer's own ground is laid down first, then the punched one.
+    expect(calls.filter((c) => c.method === 'drawImage')).toHaveLength(2);
+  });
+
+  it('clips each of their draws where there is no buffer, and no clip outlives its draw', () => {
+    const { order, calls } = draw();
     // The ground with its wisps, and the name plate.
-    expect(cut).toHaveLength(2);
-    // No cut outlives its draw: every clip stands between a save and its restore.
+    expect(order).toEqual(['clip map', 'clip map']);
     let depth = 0;
     const depths: number[] = [];
     for (const c of calls) {

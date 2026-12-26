@@ -141,8 +141,11 @@ export interface DotToken {
 }
 
 export interface AreasLayerState {
-  /** A player's hand-painted fog: cuts its hidden ground out of what is drawn next for an area it lies over (castAreas.ts liesUnderFog). */
-  clipFog?: (g: CanvasRenderingContext2D, area: MapArea) => void;
+  /**
+   * A player's hand-painted fog over the areas `lies` names (castAreas.ts liesUnderFog). Their ground is drawn as one group, on top
+   * of the others', and the hidden squares punched out of it once; `clip` is for the little drawn straight onto the map.
+   */
+  fog?: { lies: (area: MapArea) => boolean; punch: (g: CanvasRenderingContext2D) => void; clip: (g: CanvasRenderingContext2D, near?: Box) => void };
   /** Where the names go, to be drawn after what is aimed over the areas; drawn at once without it. */
   plates?: Array<() => void>;
   areas: readonly MapArea[];
@@ -332,6 +335,23 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     return !state.show || areaDrawn(area, state.show);
   }).map((area) => ({ area, path: placedAreaPath(area, state.frame), ...areaLook(area, state.spells) }));
 
+  const fogged = (area: MapArea) => !!state.fog?.lies(area);
+  const clipFog = (g: CanvasRenderingContext2D, area: MapArea, near?: Box) => { if (fogged(area)) state.fog!.clip(g, near); };
+  // The ground, in two groups where a player's fog lies over some areas and not others: those last, the fog punched out of them.
+  // Without a buffer each is clipped by itself instead.
+  let laid = false;
+  const onBuffer = <E extends { area: MapArea }>(list: E[], draw: (group: E[]) => void, ownOnly = false) => {
+    [list.filter((e) => !fogged(e.area)), list.filter((e) => fogged(e.area))].forEach((group, under) => {
+      if (!group.length) return;
+      if (buffer && laid) groundBuffer(ctx, kept); // cleared for the next group
+      draw(group);
+      if (!buffer) return;
+      if (under) state.fog!.punch(buffer);
+      layDown(ctx, buffer, state, zoom, ownOnly);
+      laid = true;
+    });
+  };
+
   // The element effects first, alone in the buffer, so calming their middles touches nothing else.
   const entries = shown.filter(({ area }) => area.kind !== 'trigger').map((entry) => {
     const { area, path } = entry;
@@ -352,12 +372,12 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     hatchArea(g, box, state.frame.gridSize, zoom);
     g.restore();
   };
-  for (const e of entries) {
-    if (!e.onScreen || e.look || e.blind || e.spell?.instant) continue;
+  const drawEffects = (group: typeof entries) => { for (const e of group) {
+    if (e.look || e.spell?.instant) continue;
     const started = performance.now();
     const style = areaStyle(e.area.element);
     ground.save();
-    state.clipFog?.(ground, e.area);
+    if (!buffer) clipFog(ground, e.area);
     if (drawAreaFx(ground, fx, e.area, e.path, e.box, state.frame, style.fill, zoom, e.now, level)) {
       if (buffer) clearMiddle(ground, e.path.outline);
     } else {
@@ -368,16 +388,14 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       movingMs += performance.now() - started;
       moved = true;
     }
-  }
+  } };
 
-  for (const e of entries) {
-    if (!e.onScreen) continue;
-    if (e.blind) continue;
+  const drawLooks = (group: typeof entries) => { for (const e of group) {
     const { area, path, box, look, rgb, now, spell } = e;
     const started = performance.now();
     const d: LookDraw = { ctx: ground, outline: path.outline, look, rgb, t: now === null ? STILL_T : now / 1000, cell: state.frame.gridSize, zoom, seed: area.id };
     ground.save();
-    state.clipFog?.(ground, area);
+    if (!buffer) clipFog(ground, area);
     // The wisps lie under the tokens with the rest of the ground, so a name plate covers them.
     if (look) {
       drawGround(d);
@@ -398,7 +416,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       if (age < BURST) {
         drawBurst(d, path.origin, age, 1, area.element);
         over.push(() => {
-          state.clipFog?.(ctx, area);
+          clipFog(ctx, area);
           drawBurst({ ...d, ctx }, path.origin, age, 0.18, area.element);
         });
         state.again?.();
@@ -415,9 +433,12 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       movingMs += performance.now() - started;
       moved = true;
     }
-  }
+  } };
 
-  if (buffer && entries.some((e) => e.onScreen)) layDown(ctx, buffer, state, zoom);
+  onBuffer(entries.filter((e) => e.onScreen && !e.blind), (group) => {
+    drawEffects(group);
+    drawLooks(group);
+  });
   for (const draw of over) {
     ctx.save();
     draw();
@@ -427,26 +448,24 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   // What hides sight, for a player: opaque and over everybody's tokens but their own. A picture, not a secret: the server
   // keeps back what they may not know (areaZones.ts seenBy, on a map with vision).
   const blinds = entries.filter((e) => e.blind);
-  if (blinds.some((e) => e.onScreen)) {
-    const g = groundBuffer(ctx, kept) ?? ctx;
-    for (const { area, path, box, look, rgb, now, onScreen } of blinds) {
-      if (!onScreen) continue;
+  onBuffer(blinds.filter((e) => e.onScreen), (group) => {
+    const g = ground;
+    for (const { area, path, box, look, rgb, now } of group) {
       g.save();
-      state.clipFog?.(g, area);
+      if (!buffer) clipFog(g, area);
       drawBlind({ ctx: g, outline: path.outline, look, rgb, t: now === null ? STILL_T : now / 1000, cell: state.frame.gridSize, zoom, seed: area.id }, look === 'darkness' || area.effect === 'magicalDarkness');
       drawHatch(g, area, path, box);
       drawEdge(g, path.outline, rgb, zoom, { selected: area.id === state.selectedId });
       if (state.show?.hits) drawHitLoops(g, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap, path.outline);
       g.restore();
     }
-    if (g !== ctx) layDown(ctx, g, state, zoom, true);
-  }
+  }, true);
   const covered = (p: { x: number; y: number }) => blinds.some((e) => pointInArea(e.path.outline, p));
 
   for (const { area, path } of shown) {
     if (area.kind !== 'trigger') continue;
     ctx.save();
-    state.clipFog?.(ctx, area);
+    clipFog(ctx, area);
     drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
     ctx.restore();
   }
@@ -481,10 +500,14 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       }
       // A plain template's grey edge would vanish on the tip: it keeps the neutral one.
       const start = path.outline.kind === 'sector' ? sectorPlate(path.outline) : { x: ox, y: oy - fontSize * 1.5 };
+      const x = round ? cx : start.x;
+      const y = round ? tipY : start.y;
       const plate = () => {
         ctx.save();
-        state.clipFog?.(ctx, area);
-        drawMapTip(ctx, text, round ? cx : start.x, round ? tipY : start.y, fontSize, 1 / zoom, { edge: !look && areaStyle(area.element) === AREA_ELEMENT_STYLES.none ? undefined : withAlpha(rgb, 0.95) });
+        // Generous round the plate: a letter is under one font size wide.
+        const reach = fontSize * (text.length / 2 + 3);
+        clipFog(ctx, area, { minX: x - reach, maxX: x + reach, minY: y - fontSize * 3, maxY: y + fontSize * 3 });
+        drawMapTip(ctx, text, x, y, fontSize, 1 / zoom, { edge: !look && areaStyle(area.element) === AREA_ELEMENT_STYLES.none ? undefined : withAlpha(rgb, 0.95) });
         ctx.restore();
       };
       if (state.plates) state.plates.push(plate);
