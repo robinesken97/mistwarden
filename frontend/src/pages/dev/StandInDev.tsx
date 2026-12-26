@@ -31,7 +31,7 @@ const ROSTER: RosterMember[] = [
   person('dm', 'Arlo', CampaignRole.GM),
   person('p1', 'Ilse', CampaignRole.PLAYER, [{ id: 'char-aria', name: 'Aria', userId: 'p1', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' as never, hp: { current: 27, max: 31, temp: 0 }, icon: 'wizard' }]),
   person('p2', 'Tomas', CampaignRole.PLAYER, [{ id: 'char-borin', name: 'Borin', userId: 'p2', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' as never, hp: { current: 38, max: 44, temp: 0 }, icon: 'fighter' }]),
-  person('p3', 'Mara', CampaignRole.PLAYER, [{ id: 'char-cael', name: 'Cael', userId: 'p3', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' as never, hp: { current: 19, max: 24, temp: 0 }, icon: 'cleric', standIn: VIEW === 'window' ? undefined : 'Tomas' }]),
+  person('p3', 'Mara', CampaignRole.PLAYER, [{ id: 'char-cael', name: 'Cael', userId: 'p3', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' as never, hp: { current: 19, max: 24, temp: 0 }, icon: 'cleric', standIn: VIEW === 'window' ? undefined : { name: 'Tomas', online: true } }]),
 ];
 const MEMBERS = ROSTER.map((m) => ({ id: `m-${m.userId}`, userId: m.userId, campaignId: 'dev', role: m.role, characterIds: [], joinedAt: m.joinedAt, user: { id: m.userId, displayName: m.userName, avatarUrl: null } }));
 

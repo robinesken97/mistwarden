@@ -294,7 +294,7 @@ describe('the token menu on the compact layout', () => {
     show(goblin({ hp: { current: 5, max: 7, temp: 0 } }), hero('char-alice', 'alice'));
     rightClick(0, 19);
     expect(within(sheetNamed('Goblin')).getByText('5 / 7 HP')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
 
     rightClick(2, 19);
     expect(within(sheetNamed('Hero')).getByText("Alice's")).toBeInTheDocument();
@@ -335,11 +335,11 @@ describe('the token menu on the compact layout', () => {
     expect(screen.queryByRole('dialog', { name: 'Goblin' })).toBeNull();
   });
 
-  it('closes on Cancel and on its backdrop', () => {
+  it('closes on its X and on its backdrop', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
     expect(screen.queryByRole('dialog', { name: 'Goblin' })).toBeNull();
 
     rightClick(0, 19);
@@ -473,7 +473,7 @@ describe('a token near the foot of the screen', () => {
    * only into the whole uncovered part, which reaches down to 700.
    */
   function stoodAt(id: string) {
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
     act(() => { switchLayout(false); });
     act(() => { useGameStore.getState().selectToken(id); });
     const map = screen.getByRole('application', { name: 'Map' });

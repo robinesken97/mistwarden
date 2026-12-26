@@ -94,25 +94,25 @@ function Popover({ items, onClose }: { items: MenuItem[]; onClose: () => void })
   );
 }
 
-function Sheet({ items, onClose = () => undefined, open = true, calm }: { items: MenuItem[]; onClose?: () => void; open?: boolean; calm?: boolean }) {
-  return <ActionSheet open={open} title="Goblin" subtitle="7 / 7 HP" items={items} onClose={onClose} calm={calm} />;
+function Sheet({ items, onClose = () => undefined, open = true }: { items: MenuItem[]; onClose?: () => void; open?: boolean }) {
+  return <ActionSheet open={open} title="Goblin" subtitle="7 / 7 HP" items={items} onClose={onClose} />;
 }
 
 describe('an action sheet', () => {
-  it('is a modal dialog named by its title, with its line under it and Cancel', () => {
+  it('is a modal dialog named by its title, with its line under it and an X', () => {
     render(<ActionSheet open title="Goblin" subtitle="Yours · 7 / 7 HP" leading={<span data-testid="picture" />} items={[]} onClose={() => undefined} />);
     const sheet = screen.getByRole('dialog', { name: 'Goblin' });
     expect(sheet).toHaveAttribute('aria-modal', 'true');
     expect(within(sheet).getByText('Yours · 7 / 7 HP')).toBeInTheDocument();
     expect(within(sheet).getByTestId('picture')).toBeInTheDocument();
-    expect(within(sheet).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+    expect(within(sheet).getByRole('button', { name: 'Close menu' })).toBeInTheDocument();
   });
 
-  it('closes on Cancel, its backdrop and Escape, and is a menu on the screen until it does', async () => {
+  it('closes on its X, its backdrop and Escape, and is a menu on the screen until it does', async () => {
     const onClose = vi.fn();
     const { rerender } = render(<Sheet items={tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })} onClose={onClose} />);
     expect(anyMenuShown()).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
     fireEvent.click(document.querySelector('[data-sheet-backdrop]') as HTMLElement);
     await nextFrame();
     fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
@@ -126,13 +126,12 @@ describe('an action sheet', () => {
   // its card at the foot: a tap above a short menu landed on the column and
   // did nothing. jsdom does no hit testing, so the classes that decide it are
   // read here; sideways-sheet.js drove the tap in a browser.
-  it('takes a tap only on its card and Cancel, so one beside them reaches the backdrop', () => {
+  it('takes a tap only on its card, so one beside it reaches the backdrop', () => {
     render(<Sheet items={tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })} />);
     const sheet = screen.getByRole('dialog', { name: 'Goblin' });
     expect(sheet.className).toContain('pointer-events-none');
-    const card = within(sheet).getByRole('heading', { name: 'Goblin' }).closest('.rounded-ui-lg') as HTMLElement;
+    const card = within(sheet).getByRole('heading', { name: 'Goblin' }).closest('.rounded-2xl') as HTMLElement;
     expect(card.className).toContain('pointer-events-auto');
-    expect(within(sheet).getByRole('button', { name: 'Cancel' }).className).toContain('pointer-events-auto');
   });
 
   it('closes on the browser’s Back', async () => {
@@ -148,15 +147,8 @@ describe('an action sheet', () => {
     expect(document.activeElement).toHaveTextContent('Roll');
   });
 
-  it('draws rows a finger can press: 52 px or more', () => {
+  it("draws its rows at 44 px, a submenu's as its own", () => {
     render(<Sheet items={tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })} />);
-    const page = document.querySelector('[data-action-sheet-page]') as HTMLElement;
-    for (const row of within(page).getAllByRole('button')) expect(row.className).toContain('min-h-13');
-    expect(screen.getByRole('button', { name: 'Cancel' }).className).toContain('min-h-13');
-  });
-
-  it("draws a map menu's rows at 44 px, a submenu's as its own", () => {
-    render(<Sheet calm items={tokenMenuItems(token(), { ...GM_VIEW, actions: tokenActions() })} />);
     const page = () => document.querySelector('[data-action-sheet-page]') as HTMLElement;
     for (const row of within(page()).getAllByRole('button')) expect(row.className).toContain('min-h-11');
     fireEvent.click(menuRow('Size'));
@@ -221,7 +213,7 @@ describe('the same items as the desktop popover', () => {
     render(<Popover items={items} onClose={() => undefined} />);
     const desktop = popoverRows(screen.getByTestId('popover'));
     cleanup();
-    render(<Sheet calm items={items} />);
+    render(<Sheet items={items} />);
     expect(sheetRows()).toEqual(desktop);
   });
 
@@ -231,7 +223,7 @@ describe('the same items as the desktop popover', () => {
     fireEvent.click(within(screen.getByTestId('popover')).getByText('Move to Map'));
     const desktop = popoverRows(screen.getByTestId('popover')).filter((row) => row.startsWith('› ')).map((row) => row.slice(2));
     cleanup();
-    render(<Sheet calm items={items} />);
+    render(<Sheet items={items} />);
     fireEvent.click(screen.getByRole('button', { name: 'Move to Map' }));
     expect(sheetRows().slice(2)).toEqual(desktop);
   });
@@ -244,7 +236,7 @@ describe('the same items as the desktop popover', () => {
       const onClose = vi.fn();
       const items = tokenMenuItems(token(), { ...GM_VIEW, actions });
       if (container === 'popover') render(<Popover items={items} onClose={onClose} />);
-      else render(<Sheet calm items={items} onClose={onClose} />);
+      else render(<Sheet items={items} onClose={onClose} />);
       fireEvent.click(menuRow(label));
       const called = Object.entries(actions)
         .filter(([, fn]) => (fn as ReturnType<typeof vi.fn>).mock.calls.length > 0)
@@ -264,7 +256,7 @@ describe('the same items as the desktop popover', () => {
       const onClose = vi.fn();
       const items = tokenMenuItems(token(), { ...GM_VIEW, actions });
       if (container === 'popover') render(<Popover items={items} onClose={onClose} />);
-      else render(<Sheet calm items={items} onClose={onClose} />);
+      else render(<Sheet items={items} onClose={onClose} />);
       fireEvent.click(screen.getByText('Move to Map'));
       fireEvent.click(screen.getByText('Map C'));
       const result = { moved: (actions.moveToMap as ReturnType<typeof vi.fn>).mock.calls.map((args) => args[1]), closed: onClose.mock.calls.length };
@@ -277,7 +269,7 @@ describe('the same items as the desktop popover', () => {
 
   it('presses nothing that waits', () => {
     const actions = tokenActions();
-    render(<Sheet calm items={tokenMenuItems(token(), { ...GM_VIEW, busy: { crossing: true, moving: false }, actions })} />);
+    render(<Sheet items={tokenMenuItems(token(), { ...GM_VIEW, busy: { crossing: true, moving: false }, actions })} />);
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
     const waiting = screen.getByRole('button', { name: 'Moving' });
     expect(waiting).toBeDisabled();

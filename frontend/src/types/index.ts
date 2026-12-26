@@ -1242,7 +1242,7 @@ export interface RosterMember {
     name: string;
     tokenImageUrl: string | null;
     /** The member who stands in for the owner, by name. */
-    standIn?: string;
+    standIn?: { name: string; online: boolean };
     gameSystem: GameSystem | null;
     userId: string;
     hp: CharacterHpInfo | null;

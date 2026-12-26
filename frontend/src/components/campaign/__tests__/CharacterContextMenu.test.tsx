@@ -28,7 +28,7 @@ it('makes every item tall enough for a finger on a touch screen', () => {
   );
 
   for (const name of ['View Character Sheet', 'Remove from Campaign']) {
-    expect(screen.getByRole('button', { name }).className.split(/\s+/)).toContain('pointer-coarse:min-h-11');
+    expect(screen.getByRole('button', { name }).className.split(/\s+/)).toContain('pointer-coarse:h-11');
   }
 });
 
@@ -39,14 +39,14 @@ it('draws a disabled item dimmed, with its label, and runs nothing from it', () 
 
   const item = screen.getByRole('button', { name: 'Move up' });
   expect(item).toBeDisabled();
-  expect(item.className.split(/\s+/)).toContain('disabled:opacity-50');
+  expect(item.className.split(/\s+/)).toContain('disabled:text-ink-muted');
   item.click();
   expect(run).not.toHaveBeenCalled();
 });
 
-it('keeps a danger entry red in the panel look, and a plain one in ink', () => {
+it('keeps a danger entry red, and a plain one in ink', () => {
   const run = vi.fn();
-  render(<CharacterContextMenu x={10} y={10} onClose={vi.fn()} look="panel" items={[
+  render(<CharacterContextMenu x={10} y={10} onClose={vi.fn()} items={[
     { kind: 'command', id: 'use', label: 'Use', run },
     { kind: 'command', id: 'remove', label: 'Remove', tone: 'danger', run },
   ]} />);

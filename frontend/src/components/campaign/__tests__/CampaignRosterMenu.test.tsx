@@ -186,7 +186,7 @@ describe("a roster character's menu on the compact layout", () => {
 
     const sheet = screen.getByRole('dialog', { name: "Ash's hero" });
     expect(within(sheet).getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove from campaign', 'Cancel',
+      'View character sheet', 'Roll', 'Edit character sheet', 'Add to map', 'Remove from campaign', '',
     ]);
     expect(openCharacterMenu()).toBeNull();
   });

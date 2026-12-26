@@ -100,7 +100,6 @@ export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
           items={menu(open.slot)}
           title={turnSlotName(open.slot)}
           autoFocus={open.byKeyboard}
-          look="panel"
           onClose={close}
         />
       )}
