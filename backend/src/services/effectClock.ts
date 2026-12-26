@@ -802,7 +802,7 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     const combatants = getCombatState(campaignId).combatants;
     const inOrder = new Set(combatants.map((c) => c.tokenId));
     const byHand = !(await clockWritesSheets(campaignId));
-    const { rows, ticked, expired, ended } = await prisma.$transaction(async (tx) => {
+    const { rows, ticked, counted, expired, ended } = await prisma.$transaction(async (tx) => {
       const all = await tx.activeEffect.findMany({ where: inForce(campaignId) });
       // A poison or disease in a petrified creature stands still: no clock, no hook (services/afflictions.ts).
       const suspended = new Set(await suspendedRows(tx, campaignId, all));
@@ -811,13 +811,15 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
       const ticking = rows.filter((r) => r.remainingRounds !== null
         && ((change.next !== null && r.clockTokenId === change.next) || (change.roundWrapped && !(r.clockTokenId && inOrder.has(r.clockTokenId)))));
       // A row at 0 was counted by hand: back on auto it ends now, though nothing ticks.
-      if (ticking.length === 0 && (byHand || !all.some((r) => r.remainingRounds !== null && r.remainingRounds <= 0))) return { rows, ticked: [] as ActiveEffect[], expired: [] as string[], ended: [] as EndedRow[] };
+      if (ticking.length === 0 && (byHand || !all.some((r) => r.remainingRounds !== null && r.remainingRounds <= 0))) return { rows, ticked: [] as ActiveEffect[], counted: [] as ActiveEffect[], expired: [] as string[], ended: [] as EndedRow[] };
       // Counted down in the database, not from what was read, so two turn changes at once cannot count one round twice.
       await tx.activeEffect.updateMany({ where: { id: { in: ticking.map((r) => r.id) }, remainingRounds: { gt: 0 } }, data: { remainingRounds: { decrement: 1 } } });
-      if (byHand) return { rows, ticked: ticking, expired: ticking.filter((r) => r.remainingRounds === 1).map((r) => r.id), ended: [] as EndedRow[] };
+      if (byHand) return { rows, ticked: ticking, counted: [] as ActiveEffect[], expired: ticking.filter((r) => r.remainingRounds === 1).map((r) => r.id), ended: [] as EndedRow[] };
       const over = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 } }, select: ENDED_ROW_SELECT });
       if (over.length) await tx.activeEffect.deleteMany({ where: { id: { in: over.map((r) => r.id) } } });
-      return { rows, ticked: ticking, expired: over.map((r) => r.id), ended: over };
+      // Counted to 0 by hand and ending only now: not ticked, but what its running out does is still owed.
+      const counted = all.filter((r) => r.remainingRounds !== null && r.remainingRounds <= 0 && !suspended.has(r.id));
+      return { rows, ticked: ticking, counted, expired: over.map((r) => r.id), ended: over };
     });
     const gone = new Set(expired);
     await clearEffectConditions(ended);
@@ -834,7 +836,7 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     // What stands near the new combatant asks of it as its turn starts (Stench, a gaze: services/monsterTraits.ts).
     await onTraitTurn(io, campaignId, change);
     // A creature out of breath: its rounds left, or 0 hit points (services/suffocating.ts). After what heals at a turn's start.
-    await suffocatingTurns(io, campaignId, ticked, gone);
+    await suffocatingTurns(io, campaignId, [...ticked, ...counted], gone);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
     // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).

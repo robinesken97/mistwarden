@@ -73,6 +73,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A die you were given (Bardic Inspiration), rolled from the roll menu after an attack at a target, now counts on that attack's card: the total goes up, and a miss it lifts to the Armor Class becomes a hit with its damage.
 - A creature held by a Web (or another area that gave it a condition) has one effect from it, not two: the row that only says it stands in the area goes while the condition is on it.
 - The card with a death save's outcome ("Rolled 7 by hand: 1 failure") goes by itself once the character is back up.
+- A creature whose last round without air was counted with the round clock by hand drops to 0 hit points once the clock is back on automatic, instead of only losing the mark.
 
 ### Fixed (before the update)
 
