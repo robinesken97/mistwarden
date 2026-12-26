@@ -297,6 +297,18 @@ it('does not open again after Apply for a save the DM saw on the card', () => {
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
+it('keeps a secret save of a card queued behind the shown one, which the DM has not seen', () => {
+  foot({ role: CampaignRole.GM });
+  const cards = (events: object) => act(() => useCombatEvents.setState({ events: events as never }));
+  const shown = { id: 'e1', stage: 'resolved', createdAt: '1', targets: [] };
+  arrive(rolled({ id: 'r1' }));
+  cards({ e1: shown, e2: { id: 'e2', stage: 'resolved', createdAt: '2', targets: [{ roll: { rollId: 'r1' } }] } });
+  // The queued card goes without ever being shown.
+  cards({ e1: shown });
+  cards({});
+  expect(screen.getByRole('dialog', { name: 'Secret roll' })).toBeInTheDocument();
+});
+
 it('rolls a saved roll under its name, and an ability score as 4d6 drop lowest', async () => {
   foot();
   calculator();

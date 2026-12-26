@@ -181,7 +181,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
       const own = useGameStore.getState().tokens[tokenId];
       chooseTargets({
         mapId: combatant.mapId, actorTokenId: tokenId, secret: false, need: { kind: 'one' }, self: false, without: null,
-        source: { key: `${key}:${tokenId}`, name: key === 'grapple' ? 'Grapple' : 'Shove', symbol: <ActionIcon name={key} size={20} />, sheet: characterId || tokenId },
+        source: { key: `${key}:${extra.shove ?? ''}:${tokenId}`, name: key === 'grapple' ? 'Grapple' : 'Shove', symbol: <ActionIcon name={key} size={20} />, sheet: characterId || tokenId },
         reachFt: { near: own ? reachFt(own) : 5 },
         send: async ([chosen]) => {
           const answer = await contest(chosen);
