@@ -4,13 +4,17 @@
  * SRD's armor, shield and weapons): "Shield and a holy symbol" is a shield and a holy symbol, "Two handaxes" two
  * handaxes. A counted thing takes the name of the item that answers it (the campaign's items first, then the SRD's
  * weapons, armor and ammunition); where none does, the words stay as they are. Only a class's equipment lines are read
- * so: a background's list names one thing an entry.
+ * so: a background's list names one thing an entry. A kind of weapon ("any simple weapon") stays as words here and
+ * carries what may be picked for it (`pick`).
  */
 
-import { srdWeaponByName } from '@/utils/rules/effects/attacks';
+import { libraryWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { srdArmorByName } from '@/utils/rules/fifthEdition';
+import type { ItemSummary } from '@/types/items';
 
-export interface GearRow { name: string; quantity: number }
+/** "Two simple melee weapons": two, each a simple melee one. */
+export interface WeaponKind { category: 'simple' | 'martial'; reach?: 'melee' | 'ranged'; count: number }
+export interface GearRow { name: string; quantity: number; pick?: WeaponKind }
 
 const COUNTS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, ten: 10 };
 // "and" before an article or a count starts another thing; "ball and chain" stays one.
@@ -21,6 +25,9 @@ const singulars = (name: string) => [[/ves$/i, 'ff'], [/ves$/i, 'f'], [/ies$/i, 
   .flatMap(([end, as]) => ((end as RegExp).test(name) ? [name.replace(end as RegExp, as as string)] : []));
 
 type Named = (name: string) => string | undefined;
+
+const KIND = /^(?:any\s+)?(?:(two|three|four|five|ten|\d+)\s+)?(simple|martial)(?:\s+(melee|ranged))?\s+weapons?$/i;
+const countOf = (word: string) => COUNTS[word.toLowerCase()] ?? Number(word);
 
 /** The item a name stands for: the library's (the name as written, then its singular), else the SRD's. */
 function itemsNamed(library: readonly string[]): Named {
@@ -46,11 +53,16 @@ function thingRows(raw: string, item: Named): { rows: GearRow[]; named: boolean 
   if (quiver) return { rows: [{ name: 'Quiver', quantity: 1 }, { name: item('arrows')!, quantity: Number(quiver[1]) }], named: true };
   const rope = /^(\d+) feet of (.+)$/i.exec(thing);
   if (rope) return { rows: [{ name: `${capital(rope[2])} (${rope[1]} feet)`, quantity: 1 }], named: true };
+  const kind = KIND.exec(thing);
+  if (kind) {
+    const pick: WeaponKind = { category: kind[2].toLowerCase() as WeaponKind['category'], ...(kind[3] && { reach: kind[3].toLowerCase() as WeaponKind['reach'] }), count: kind[1] ? countOf(kind[1]) : 1 };
+    return { rows: [{ name: capital(thing), quantity: 1, pick }], named: true };
+  }
   const counted = /^(two|three|four|five|ten|\d+)\s+(.+)$/i.exec(thing);
   if (!counted) return { rows: [{ name: capital(thing), quantity: 1 }], named: !!item(thing) };
   const name = item(counted[2]);
   return name
-    ? { rows: [{ name, quantity: COUNTS[counted[1].toLowerCase()] ?? Number(counted[1]) }], named: true }
+    ? { rows: [{ name, quantity: countOf(counted[1]) }], named: true }
     : { rows: [{ name: capital(thing), quantity: 1 }], named: false };
 }
 
@@ -65,4 +77,14 @@ export function gearRows(option: string, library: readonly string[] = []): GearR
     if (all.every((part) => thingRows(part, item).named)) parts = all;
   }
   return parts.flatMap((part) => part.split(AND)).flatMap((part) => thingRows(part, item).rows);
+}
+
+/** The library's mundane weapons of a kind, by name: what may be picked for it. */
+export function weaponsFor(items: readonly ItemSummary[], kind: WeaponKind): ItemSummary[] {
+  return items.filter((i) => {
+    if (i.kind !== 'weapon' || i.rarity || i.requiresAttunement) return false;
+    // A net deals no damage, so the SRD table says what it is.
+    const stats = libraryWeaponStats(i) ?? srdWeaponByName(i.name);
+    return !!stats && stats.category === kind.category && (!kind.reach || stats.ranged === (kind.reach === 'ranged'));
+  }).sort((a, b) => a.name.localeCompare(b.name));
 }

@@ -9,7 +9,7 @@ import { breakdownText } from '@/utils/breakdownText';
 import type { PoolView } from '@/utils/featureBlocks';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import { canSpendHitDie, hitDiceMaximum, hitDieExpression, hitDieSize, spendRoll } from '@/utils/hitDice';
-import { readProficiencyGroups } from '@/utils/proficiencies';
+import { listEntry, readProficiencyGroups } from '@/utils/proficiencies';
 import { grantedProficiencyTerms } from '@/utils/rules/effects/evaluate';
 import {
   ABILITY_KEYS,
@@ -103,7 +103,7 @@ export interface SenseView {
 }
 
 /** One sheet box's text as the row's parts, split at commas and lines outside brackets. */
-const split = (text: string): string[] => text.split(/[,\n](?![^(]*\))/).map((part) => part.trim()).filter(Boolean);
+const split = (text: string): string[] => text.split(/[,\n](?![^(]*\))/).map(listEntry).filter(Boolean);
 
 export function senseView(core: SheetCore, rollRules: SheetProps['rollRules']): SenseView {
   const { data } = core;

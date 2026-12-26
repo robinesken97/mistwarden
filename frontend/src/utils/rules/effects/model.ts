@@ -710,8 +710,9 @@ export interface Effect {
   /**
    * Instances: the check that frees the creature from it (SRD 5.1: "escape DC 14"). Without an `ability`, a grapple's: Strength
    * (Athletics) or Dexterity (Acrobatics) against the DC. A player is sent it for their own creature, else as a DC is.
+   * `ofSave`: it is a spell's save DC, told to a player as one only; an area's without `ability` is Strength or Dexterity.
    */
-  escape?: { dc: number; ability?: AbilityKey };
+  escape?: { dc: number; ability?: AbilityKey; ofSave?: true };
 }
 
 /**

@@ -66,6 +66,12 @@ describe('stat block size', () => {
     expect(NpcStatBlockSchema.safeParse(huge).success).toBe(false);
   });
 
+  it('gives the wider limit to no block without a growth', () => {
+    const plain = { ...vampireShaped(), actions: entries(Array(20).fill(3500), 1).map((a) => ({ ...a, printed: 'x' })) };
+    expect(NpcStatBlockSchema.safeParse(plain).success).toBe(false);
+    expect(NpcStatBlockSchema.safeParse({ ...plain, growth: {} }).success).toBe(false);
+  });
+
   it('refuses a megabyte under a key the schema does not name', () => {
     expect(NpcStatBlockSchema.safeParse({ ...vampireShaped(), junk: 'x'.repeat(990000) }).success).toBe(false);
   });

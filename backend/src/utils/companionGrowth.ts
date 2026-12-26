@@ -86,15 +86,15 @@ export function grownStatBlock<T>(statBlock: T, owner: unknown): T {
 
 /**
  * A token's hit points with a new maximum: what it lost stays lost, and one at 0 stays there. A loss that no longer fits under a
- * lower maximum is kept in `owed` while the hit points stand where it left them, so that raising the maximum again heals nobody.
- * shortcut: healed and hurt back to exactly that number, the old loss still counts.
+ * lower maximum is kept in `owed`, so that raising the maximum again heals nobody; damage and healing done since (`at` less the
+ * hit points now) count against it.
+ * shortcut: what a hit takes past 0 is not counted, so one brought to 0 and healed at the lower maximum owes a little less.
  */
 export function grownHitPoints<T extends { current: number; max: number; owed?: { at: number; lost: number } }>(hp: T, max: number): T {
   if (hp.max === max) return hp;
   const { owed, ...rest } = hp;
-  if (hp.current <= 0) return { ...rest, max } as T;
-  const lost = owed?.at === hp.current ? owed.lost : hp.max - hp.current;
-  const current = Math.max(1, Math.min(max, max - lost));
+  const lost = Math.max(hp.max - hp.current, owed ? owed.lost + owed.at - hp.current : 0);
+  const current = hp.current <= 0 ? hp.current : Math.max(1, Math.min(max, max - lost));
   return { ...rest, max, current, ...(lost > max - current && { owed: { at: current, lost } }) } as T;
 }
 

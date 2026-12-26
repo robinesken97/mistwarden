@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { emptyBuilderState, previewBuild } from '@/utils/characterBuilder';
-import { levelUp } from '@/utils/levelUp';
+import { levelUp, subclassFeaturesGained } from '@/utils/levelUp';
 import { classPickerIds } from '@/utils/spells';
 import LevelUpWizard from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import blank from '@/utils/__tests__/fixtures/blankSheet.json';
@@ -152,5 +152,51 @@ describe("a class's tool choice in the builder", () => {
   it("a class of the player's own that no spell names is offered everything, whatever a feature adds", () => {
     const spells = [{ id: 'a', name: 'Hush Bell', level: 1, classes: ['wizard'] }];
     expect(classPickerIds(spells, 'Lamplighter', { featuresAndTraits: [{ name: 'Extra', description: '', listSpells: ['Hush Bell'] }], classes: [{ name: 'Lamplighter', level: 1 }] })).toBeUndefined();
+  });
+});
+
+describe('the follow-ups of the review', () => {
+  it('a line counts as a feature only where its name ends at a word', () => {
+    const sub = { name: 'Life Domain', progression: { features: [{ level: 1, name: 'Domain Spells' }] } };
+    const gained = (line: string) => subclassFeaturesGained({ ...blank, featuresAndTraits: [line] } as never, sub, 2, true).length;
+    expect(gained('Domain Spellsword training')).toBe(1);
+    expect(gained('Domain Spells: bless')).toBe(0);
+  });
+
+  it("a class's tool sentence leaves whatever its capitals, and a class pick leaves a species' open sentence", () => {
+    const dwarf = "Artisan's tools of your choice: smith's tools, brewer's supplies, or mason's tools";
+    const sentence = "choose one type of artisan's tools or one musical instrument";
+    const cls = { name: 'Monk', source: 'srd', progression: { hitDie: 8, savingThrows: [], casterKind: 'none' as const, subclassLevel: 3, levels: levels({}), proficiencies: { tools: sentence } } };
+    const species = { id: 'd', name: 'Dwarf', source: 'srd', featureTexts: {}, data: { abilityBonuses: [], skills: [], languages: [], proficiencies: [dwarf], traits: ['Tool Proficiency'], subspecies: [] } } as never;
+    const state = { ...emptyBuilderState(), species: { name: 'Dwarf', id: 'd' }, cls: { name: 'Monk', level: 1, hitDie: 8 } };
+    const ctx = { cls, species, mappings: [] };
+    const classOffer = previewBuild(state, ctx).offers.find((o) => o.id.startsWith('class:'))!;
+    const made = previewBuild({ ...state, grantPicks: { [classOffer.id]: ["Smith's tools"] } }, ctx).sheet!;
+    const boxes = JSON.stringify([made.proficiencies, made.proficienciesAndLanguages]).toLowerCase();
+    expect(boxes).not.toContain(sentence);
+    expect(boxes).toContain(dwarf.toLowerCase());
+  });
+
+  // No spell of this library names the Bard: the add picker offers everything, and so does the swap picker.
+  it('the swap picker offers the same list as the add picker', async () => {
+    const BARD = { ...CLERIC, id: 'b', name: 'Bard', progression: { hitDie: 8, savingThrows: ['charisma'], casterKind: 'full', spellcastingAbility: 'charisma', subclassLevel: 3, levels: levels({}) } } as unknown as ClassListRow;
+    api.listFeatureMappings.mockResolvedValue([]);
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [BARD], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue({ ...BARD, description: null, featureTexts: {}, subclasses: [] });
+    api.listCampaignSpells.mockResolvedValue([['Sleet Lance', ['wizard']], ['Moth Choir', []]].map(([name, classes]) => ({ id: name, name, source: 'custom', level: 1, school: 'Evocation', castingTime: '1 action', range: '60 feet', classes, updatedAt: '1' })));
+    const data = { ...blank, class: 'Bard', level: 1, classes: [{ name: 'Bard', level: 1 }], featuresAndTraits: [], spellcasting: { class: 'Bard', ability: 'Charisma', cantrips: [], slots: {}, spells: [{ name: 'Old Song', level: 1, class: 'Bard', prepared: false }] } };
+    const character = { id: 'x', name: 'Tess', gameSystem: 'FIFTH_EDITION', campaignId: 'k', data } as unknown as Character;
+    render(<QueryClientProvider client={new QueryClient()}><LevelUpWizard character={character} onClose={() => {}} onApplied={() => {}} /></QueryClientProvider>);
+    const title = () => screen.queryByRole('heading', { level: 2 })?.textContent;
+    await screen.findByRole('heading', { name: 'Class' });
+    for (let i = 0; i < 8 && title() !== 'Spells'; i++) {
+      const next = screen.getByRole('button', { name: /^Next/ }) as HTMLButtonElement;
+      fireEvent.click(next.disabled ? screen.getByRole('button', { name: /^Skip/ }) : next);
+    }
+    fireEvent.click(await screen.findByRole('button', { name: 'Choose the spell to give up' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Old Song/ }));
+    expect(await screen.findByRole('button', { name: 'Add Sleet Lance' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Moth Choir' })).toBeInTheDocument();
   });
 });

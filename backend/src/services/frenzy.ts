@@ -26,6 +26,7 @@ import { FRENZY } from './combatCosts';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endRows, inForce, sendEffectsState } from './effects';
 import { clockWritesSheets, say } from './featureTurn';
+import { emitHitPoints } from './sheetHp';
 
 /** End the frenzy of a character that no longer rages, with its level of exhaustion. Never throws. */
 export async function settleFrenzy(io: Server, campaignId: string, characterId: string): Promise<void> {
@@ -51,7 +52,11 @@ export async function settleFrenzy(io: Server, campaignId: string, characterId: 
     if (!done) return;
     await sendEffectsState(io, campaignId);
     await clearEffectConditions(ended);
-    if (done.updated) await emitCharacterUpdated(campaignId, done.updated, { characterId, tokensChanged: false });
+    if (done.updated) {
+      await emitCharacterUpdated(campaignId, done.updated, { characterId, tokensChanged: false });
+      // The fourth level halves the maximum, the sixth kills.
+      await emitHitPoints(io, campaignId, characterId);
+    }
     await say(io, campaignId, done.character, FRENZY, done.updated
       ? `the rage is over: one level of exhaustion (now ${done.level})`
       : 'the rage is over: one level of exhaustion (apply it by hand)');

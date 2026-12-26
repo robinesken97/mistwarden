@@ -345,6 +345,15 @@ describe('a creature\'s spells in its block', () => {
     expect(stepSpell).toHaveBeenCalledTimes(1);
   });
 
+  it('tells it too where "Without target" is pressed on the choice, so that Counterspell is asked', async () => {
+    show(first);
+    await press('Cast Guiding Bolt');
+    await waitFor(() => expect(useTargets.getState().choice).toBeTruthy());
+    await act(async () => { useTargets.getState().choice!.without!(); });
+    await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(1, 1));
+    expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ kind: 'cast', actorTokenId: 'mage', targetTokenIds: [] }), expect.anything());
+  });
+
   it('keeps a reaction on its card: nothing is told', async () => {
     show(first);
     await press('Cast Shield');

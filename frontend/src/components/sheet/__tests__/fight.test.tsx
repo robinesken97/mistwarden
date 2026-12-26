@@ -41,8 +41,9 @@ import horns from '../tab-sheet/fight/bull-horns.svg?raw';
 import Attacks from '../tab-sheet/Attacks';
 import Reactions from '../tab-sheet/Reactions';
 import { sheetCore } from '../model/core';
+import type { SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import type { TabProps } from '../types';
-import { character } from './fixtures';
+import { bear, character } from './fixtures';
 
 const socket = vi.hoisted(() => ({
   takeStandardAction: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), startContest: vi.fn(async () => ({ ok: true })),
@@ -71,14 +72,14 @@ const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() 
 /** Saves a test holds open: each call answers one, `false` putting its sheet back as the real save does. */
 const held: ((ok: boolean) => void)[] = [];
 let picks: Record<string, { name: string; id: string }[]> = {};
-type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; hold?: () => boolean };
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; form?: SheetForm; hold?: () => boolean };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
-function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice, hold }: Extra & { start: FifthEditionCharacterData }) {
+function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice, hold, form }: Extra & { start: FifthEditionCharacterData }) {
   const [sheet, setSheet] = useState(start);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
   picks = riderPicks[0];
-  const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules, realDice };
+  const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules, realDice, form };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
   const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => {
     roll.record(uses);
@@ -257,6 +258,12 @@ describe('Attacks', () => {
     expect(read('1d8/1d10 slashing').roll).toBe('1d8/1d10 slashing');
     expect(read('1d8+3 / 1d10+3 slashing').roll).toBe('1d8+3 / 1d10+3 slashing');
     expect(read('1d10 fire', 'slashing')).toEqual({ roll: '1d10 fire', type: 'slashing' });
+  });
+
+  it('rolls every part of a transformation\'s "plus" damage from the sheet', async () => {
+    draw({ start: sheetOf({ attacks: [{ name: 'Bite', attackBonus: 4, damageRoll: '1d10 + 2', damageType: 'piercing', range: 5, damageParts: [{ expression: '1d10+2', type: 'piercing' }, { expression: '1d10', type: 'poison' }] }] }) });
+    await userEvent.click(button(/^Roll Bite: damage/));
+    expect(roll.damage.mock.calls[0]![0]).toBe('1d10 + 2+1d10');
   });
 
   it('marks an off-hand attack on its ring and keeps the words off its line', () => {
@@ -842,6 +849,29 @@ describe('Reactions', () => {
     draw({ start: fighter, part: Reactions, view: true });
     expect(screen.getByText('Opportunity Attack')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Opportunity Attack with/ })).toBeNull();
+  });
+});
+
+describe('a running spell in a form', () => {
+  const formed = (mind: 'own' | 'form') => sheetOf({
+    classes: [{ name: 'Cleric', level: 5 }], stats: { wisdom: { score: 16 } }, spellcasting: { ability: 'wisdom', slots: {}, spells: [] },
+    hp: { current: 20, maximum: 20, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId: 'e1', creatureId: 'm1', mind } },
+  });
+  const row = () => screen.queryByRole('button', { name: /^Roll Spiritual Weapon: to hit/ });
+
+  it('keeps its attack row in a form with a mind of its own, and makes no Opportunity Attack with it', () => {
+    effects(running('Spiritual Weapon'));
+    draw({ start: formed('own'), form: bear });
+    expect(row()).not.toBeNull();
+    cleanup();
+    draw({ start: formed('own'), form: bear, part: Reactions });
+    expect(screen.queryByText('Opportunity Attack')).toBeNull();
+  });
+
+  it('has none after Polymorph', () => {
+    effects(running('Spiritual Weapon'));
+    draw({ start: formed('form'), form: bear });
+    expect(row()).toBeNull();
   });
 });
 

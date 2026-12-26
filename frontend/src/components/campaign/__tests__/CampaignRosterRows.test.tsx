@@ -109,6 +109,20 @@ describe('the hit points of a row', () => {
   });
 });
 
+describe('a dead character', () => {
+  it('is said as "Dead" beside its name, a dying one as "Down"', async () => {
+    getCampaignCharacters.mockResolvedValue({ roster: [person('p1', 'Ash', CampaignRole.PLAYER, [
+      hero('a', 'Aria', 'p1', 'FIFTH_EDITION', { current: 0, max: 31, temp: 0, dead: true } as never),
+      hero('b', 'Borin', 'p1', 'FIFTH_EDITION', { current: 0, max: 44, temp: 0 }),
+    ])] });
+    render(<CampaignRoster />);
+    await screen.findByText('Aria');
+    expect(within(rowOf('Aria')).getByText('Dead')).toBeInTheDocument();
+    expect(within(rowOf('Aria')).queryByText('Down')).toBeNull();
+    expect(within(rowOf('Borin')).getByText('Down')).toBeInTheDocument();
+  });
+});
+
 describe('damage and healing in the field of a row', () => {
   const field = async () => {
     render(<CampaignRoster />);

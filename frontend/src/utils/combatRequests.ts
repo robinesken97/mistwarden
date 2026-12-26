@@ -118,6 +118,8 @@ export interface WeaponAttackInput {
    */
   hands?: 1 | 2;
   additionalDamage?: Array<{ label?: string; damageRoll?: string; damageType?: string }>;
+  /** A form's "plus" damage: every part, the first being `damageRoll` (types/game-systems/fifthEdition.ts). */
+  damageParts?: Array<{ expression: string; type: string | null }>;
   /** A worked-out row of a versatile weapon held in both hands: its one-handed dice, which a throw rolls (attacks.ts DerivedAttack). */
   oneHandedDamageRoll?: string;
   riders?: AttackRider[];
@@ -143,6 +145,8 @@ export interface WeaponAttackOptions {
    * refuses this.
    */
   reaction?: boolean;
+  /** A lasting spell's own attack (Spiritual Weapon's on a later turn), by the spell's name: a spell attack, so nothing is said of a weapon. */
+  spell?: string;
 }
 
 /** The label of a versatile weapon's two-handed line, as a worked-out row (attacks.ts build) and the sheet's templates write it. */
@@ -212,11 +216,11 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   let damage: CombatAttackRequest['damage'];
   let spent: AttackRider[] = [];
   if (line) {
-    const withRiders = { name: attack.name, damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || '', riders: [...riders, ...optionRiders] };
+    const withRiders = { name: attack.name, damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || '', riders: [...riders, ...optionRiders], damageParts: attack.damageParts };
     const rolled = attackDamageRoll(withRiders, { on: o.on, label: line.label, added: o.added });
     if (rolled.damageParts.length > PARTS_MAX || rolled.expression.length > EXPRESSION_MAX) return refused('The damage has more parts than a request takes');
     // The weapon's own dice are the first part (attackDamage puts the riders after it): the server's extra critical dice and rerolls keep to it.
-    damage = { expression: rolled.expression, parts: rolled.damageParts, ...(isMelee(attack, situation) && { weapon: true }) };
+    damage = { expression: rolled.expression, parts: rolled.damageParts, ...(!o.spell && isMelee(attack, situation) && { weapon: true }) };
     spent = rolled.spent;
   }
 
@@ -232,13 +236,14 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const request: CombatAttackRequest = {
     kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll,
     ...(damage && { damage }),
-    ...(Object.keys(traits).length > 0 && { traits }),
+    ...(!o.spell && Object.keys(traits).length > 0 && { traits }),
     ...cover, ...situationFields(situation),
+    ...(o.spell && { spell: { name: o.spell } }),
     // Without damage too: the server reads its reach and that it is a melee attack.
-    ...(typeof range === 'number' && {
+    ...(!o.spell && typeof range === 'number' && {
       weaponAttack: { range, ...(properties.length > 0 && { properties }), ...(attack.ability && { ability: attack.ability }), ...(twoHandedMelee(attack, situation) && { twoHanded: true }), ...(situation.thrownRange !== undefined && { thrown: true }) },
     }),
-    ...(name && name.length <= NAME_MAX && { weapon: { name } }),
+    ...(!o.spell && name && name.length <= NAME_MAX && { weapon: { name } }),
     ...(sweep && { sweep: sweep.name }),
     ...(o.reaction && { reaction: true as const }),
     ...(damage && o.stopAfterHit && { stopAfterHit: true as const }),

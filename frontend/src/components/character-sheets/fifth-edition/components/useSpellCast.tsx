@@ -444,7 +444,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // The cast as the sheet is asked for it: a higher slot rolls the damage it grows to; a concentration spell carries what to concentrate on.
   const build = (slotLevel: number | null, spend: boolean, keepConcentration: boolean, options?: CastOptions, aimed?: { healsOther: boolean }): CastRequest => {
     // The level it goes at: the slot's, or for an innate spell the level its feature gives (Hellish Rebuke as a 2nd-level spell).
-    const at = innate ? innate.level : slotLevel;
+    const at = innate ? innate.level ?? null : slotLevel;
     const metamagic = options?.metamagic ?? [];
     const overchannel = options?.overchannel === true;
     // Extended Spell: the concentration held lasts twice as long (castingOptions.ts extendedDuration).

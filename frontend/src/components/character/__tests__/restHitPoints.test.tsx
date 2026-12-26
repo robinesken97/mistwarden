@@ -246,3 +246,36 @@ describe('Arcane Recovery at a short rest', () => {
     expect(within(used.open('short')).queryByRole('group', { name: 'Arcane Recovery' })).toBeNull();
   });
 });
+
+// Mistwarden (2026-12-26): the window's words and the log with Arcane Recovery, and a use spent elsewhere meanwhile.
+describe('Arcane Recovery in the rest window, followed up', () => {
+  const wizard = (used: number) => sheet(40, {
+    class: 'Wizard', level: 3, classes: [{ name: 'Wizard', level: 3 }],
+    featuresAndTraits: [{ name: 'Arcane Recovery', description: '', uses: { max: 1, used, recharge: 'long' }, origin: { kind: 'class', owner: 'Wizard', level: 1 } }],
+    spellcasting: { class: 'Wizard', ability: 'Intelligence', slots: { '1': { total: 4, expended: 3 } } },
+  });
+  const choose = async (dialog: HTMLElement) => userEvent.click(within(within(dialog).getByRole('group', { name: 'Arcane Recovery' })).getByRole('button', { name: /level 1 slot/ }));
+
+  it('does not say nothing changes over the chooser', () => {
+    const t = setup({ data: wizard(0) });
+    expect(t.open('short').textContent).not.toContain('Nothing on the sheet changes.');
+  });
+
+  it('logs the recovery as the Spells tab does', async () => {
+    const t = setup({ data: wizard(0) });
+    const dialog = t.open('short');
+    await choose(dialog);
+    await t.rest(dialog, 'short');
+    await waitFor(() => expect(JSON.stringify(t.logLine.mock.calls)).toContain('slots back: 1st'));
+  });
+
+  it('lets a chosen slot go where the use was spent elsewhere meanwhile, and the rest is still taken', async () => {
+    const t = setup({ data: wizard(0) });
+    mocks.getCharacter.mockResolvedValue({ character: character(wizard(1)) });
+    mocks.updateCharacter.mockRejectedValueOnce(Object.assign(new Error('stale'), { response: { status: 409 } }));
+    const dialog = t.open('short');
+    await choose(dialog);
+    await t.rest(dialog, 'short');
+    expect(JSON.stringify(t.logLine.mock.calls)).not.toContain('slots back');
+  });
+});

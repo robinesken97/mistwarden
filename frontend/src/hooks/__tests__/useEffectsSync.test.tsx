@@ -19,6 +19,7 @@ const client = {
     onCharacterDied: 'character.died', onCurseNotice: 'item.curse.notice', onCurseRevealed: 'item.curse.revealed', onIdentifyAsked: 'item.identify.asked', onItemSecretsChanged: 'item.secrets.changed',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   emitEffectEnd: vi.fn(async (_id: string) => ({ ok: true })),
+  endSheetRage: vi.fn(async (_id: string) => ({ ok: true })),
   updateCreature: vi.fn(async () => ({ ok: true })),
   off: vi.fn((event: string) => handlers.delete(event)),
   emitEffectsRequestState: vi.fn(() => { client.requests += 1; }),
@@ -154,6 +155,10 @@ describe('the button on a notice', () => {
     expect(button.label).toBe('End rage');
     button.onClick();
     expect(client.emitEffectEnd).toHaveBeenCalledExactlyOnceWith('row1');
+    // One the sheet keeps by hand.
+    action({ effect: 'Rage', text: 'Rage: ends now unless you attacked', characterId: 'c1', ends: 'sheet:rage' })!.onClick();
+    expect(client.endSheetRage).toHaveBeenLastCalledWith('c1');
+    expect(client.emitEffectEnd).toHaveBeenCalledTimes(1);
     expect(action({ effect: 'Rage', text: 'Rage: is over', characterId: 'c1' })).toBeUndefined();
   });
 

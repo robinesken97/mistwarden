@@ -4,6 +4,80 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Upgrading from 1.2.0
+
+Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
+
+After the update, once, in this order. A build of `main` newer than 1.2.0 takes the same steps: each can be run twice.
+
+1. Mark which sheets are NPCs. Until then the owner's role says it, so after a hand-over the old GM's NPC sheets would count as player characters.
+
+```bash
+docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js --dry-run
+docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js
+```
+
+2. As an administrator, in a campaign under **Library**, **Spells**, the "+" button: **Update SRD spells**. Without it Haste and Heroes' Feast keep asking for a saving throw, and Flame Strike and Ice Storm grow wrongly in a higher slot.
+3. In the same menu: **Import SRD character options** (**Update SRD character options** where they are there already). A Life cleric's domain spells and the subraces' darkvision come with it.
+
+Steps 2 and 3 need the server to reach `api.open5e.com`, and overwrite SRD entries you changed by hand. Symbols, short lines and your own books stay. SRD creatures have no update: only a first import brings the sentence that heads their legendary actions.
+
+4. Import your own books again (**Administration**, **Library**, **Import book**) with **Replace entries this tag already holds** on. This overwrites what you corrected by hand in those entries.
+5. Fill what the libraries and sheets stored before lacks: what a passed save leaves (without it a successful save can halve damage that should be none), item details, and the rolls and charges of healing potions, staffs and wands. Only missing values are written (an Acid Arrow stored with its later damage joined to the first is the one exception). Run each with `--dry-run` added first: it writes nothing.
+
+```bash
+docker compose exec -u appuser backend node dist/scripts/backfillSpellMechanics.js
+docker compose exec -u appuser backend node dist/scripts/backfillItemFields.js
+docker compose exec -u appuser backend node dist/scripts/backfillInventoryLibraryData.js
+docker compose exec -u appuser backend node dist/scripts/backfillChargedItems.js
+```
+
+6. On each character sheet: "..." menu, **Update features**.
+7. Everyone reloads open Mistwarden pages. If you use the MCP server, run `npm ci` in `mcp/` and restart it.
+
+What changes in existing campaigns:
+
+- An area takes in every creature whose square it touches, not only one whose centre is inside (**Rules** tab, **Who is in an area**).
+- Walls and closed doors stop spell areas (**Walls stop spell areas**).
+- Players push or pull only when a spell, a feature or a won Shove lets them (**Players may push or pull creatures**).
+- With **Track encumbrance** on, carrying more than the carrying capacity leaves a speed of 5 feet.
+- A creature that no player controls and that has no disposition is hostile. A player's character stays with the party.
+- With the 2014 rules, exhaustion 4 halves the hit point maximum.
+- A Constitution item whose hit points you typed into the maximum by hand counts twice: set the maximum once without them.
+
+To clean up by hand:
+
+- Delete areas on maps that instant spells left (Fireball, Thunderwave, Cone of Cold). Old ones keep their dice and go on hitting.
+- Place lasting Web, Entangle, Grease, Sleet Storm and Black Tentacles areas again: one placed before gives no condition.
+
+Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
+
+### Fixed (spells at the table)
+- The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.
+- A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
+- In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
+- Spiritual Weapon is no longer offered for an Opportunity Attack.
+
+### Fixed (before the update)
+
+- A feature's spell stored without a level (mapped on an older version) is shown at the level the library has for that spell, not as a cantrip. A spell nothing knows stands under "Other spells".
+- The scripts that fill sheets and library rows after an update keep what someone saves while they run.
+- A transformed character's attack rolls every part of its damage from the sheet (the Giant Toad's bite: piercing and poison), not the first alone.
+- On a map with 10-foot squares, a Flaming Sphere burns a creature that ends its turn in the sphere's square. Before, it burned nobody there.
+- "Use" on Wild Shape is off, and says why, for a character who can't take a form: at 0 hit points, dead or incapacitated. Before, the server refused after a beast was picked.
+
+### Fixed (found at the table)
+- The builder asks which weapon where a class's equipment names a kind (**any simple weapon**, **a martial weapon**), and a new character starts with its armor worn and its shield and first weapon held.
+- Tapping a creature to pick it as a target no longer brings up a card or a toolbar, one left open from before included.
+- A companion whose hit point maximum falls with its owner keeps what it lost through damage and healing, and no longer comes back nearly whole when the maximum rises again.
+- A death save typed in by hand stands in the log like a rolled one, marked **typed**.
+- A dead character reads **Dead** in Party and the token list and wears a skull in the initiative order, where a dying one stays **Down**, and the death save card that said so goes when the character is back.
+- A spell cast against the bonus action spell rule says **Cast anyway**, so the warning no longer reads as a refusal.
+- A proficiency list such as "Longsword, shortsword, shortbow, and longbow" no longer shows an "and longbow" entry.
+- **Flurry of Blows** rolled from the to-hit die's menu at a chosen target spends its ki and bonus action like the row's button.
+- A folded group at the end of an editor (Advanced stats in the creature editor) stands as close over the buttons as anything else.
+- Builder, Spells step on a wide screen: the rows of the two columns stand on one line again.
+
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
 - Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.
@@ -19,6 +93,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Text fields have the dark fill of the campaign settings, empty lists show one centred sentence, and a drawn map offers the same colour swatches as the paint tool.
 - The two columns of the scene windows are parted by a line. The character sheet editor says **Species**.
 - Scene and sheet windows fade where more follows above the buttons. **Edit scene** can upload pictures, and removing the sheet form asks first.
+
+### Fixed (character builder)
+- Starting equipment that names several things (**Shield and a holy symbol**) is written as one row for each, without the note **(if proficient)**, so the armor, shield and weapons in it count.
+- A druid's **Wooden shield** is read as a shield and counts in the Armor Class.
 
 ### Fixed (turns, the sheet, level-up, print and darkness)
 - A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.
@@ -55,7 +133,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The roll pickers grow with the screen's height, the saved rolls menu with their names. A price of several coins stands as its coins, and a spell without an area has no **Map area** row (its symbol is the area tool's).
 
 ### Changed (states of features)
-- **Use** on **Rage** starts the rage for the whole table: it takes the use and the bonus action, shows on the token for its minute, and gives the damage, the advantage and the resistances on every device. The damage switch at the attack is on by itself while it lasts. The rage ends when you fall unconscious, or at the end of a turn with no attack and no damage taken since the last one (not with **Persistent Rage**). Where the app cannot know that, as with real dice, damage by hand or **Next round**, the rage stays on, and you and the DM get a note with **End rage**.
+- **Use** on **Rage** starts the rage for the whole table: it takes the use and the bonus action, shows on the token for its minute, and gives the damage, the advantage and the resistances on every device. The damage switch at the attack is on by itself while it lasts. The rage ends when you fall unconscious, or at the end of a turn with no attack and no damage taken since the last one (not with **Persistent Rage**). The app ends it for that only once you have made an attack roll on screen in the fight, with nothing typed in or marked by hand. Else, and with **Next round**, the rage stays on, and you and the DM get a note with **End rage**.
 - **Undo** on the same row takes a rage back with its use and its bonus action until your next turn starts. After that the button reads **End**.
 - **Sacred Weapon**, **Holy Nimbus**, **Empty Body**, **Countercharm**, **Draconic Presence**, **Elemental Affinity**, **Tranquility** and **Hide in Plain Sight** work the same way, each with its own cost and action. **Bardic Inspiration** takes the bonus action.
 
@@ -78,7 +156,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A Bard's instruments and a Monk's tool are chosen in the builder.
 - The level-up's spell picker offers the class's own spells, what a feature adds and spells on no list.
 - A subclass feature that comes late is offered with a tick.
-- Arcane Recovery has a counter and can be used from the short rest window.
+- Arcane Recovery has a counter and can be used from the short rest window, which logs it.
+- A monk's tool pick leaves a dwarf's open tool choice, and the swap picker at a level-up offers what the add picker does.
 
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.

@@ -90,7 +90,7 @@ const bar = () => waitFor(() => { expect(useTargets.getState().choice).not.toBeN
 const mark = (...ids: string[]) => act(async () => { for (const id of ids) pressTarget(id); });
 const place = () => act(async () => placeTargetArea({ shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 20, widthFt: null, exact: true }));
 const sent = () => socket.requestCombat.mock.calls.map(([request]) => request);
-const answer = async (name: string | RegExp) => { await userEvent.click(button(name)); };
+const answer = async (name: string | RegExp) => { await userEvent.click(await waitFor(() => button(name))); };
 /** The row of the level menu. */
 const level = (name: string) => userEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^${name}`) }));
 const pick = (name: RegExp) => userEvent.click(screen.queryByRole('radio', { name }) ?? screen.getByRole('switch', { name }));

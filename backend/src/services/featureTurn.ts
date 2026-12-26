@@ -32,7 +32,7 @@ import { inForce } from './effects';
 import { campaignSettings } from './turnEconomy';
 import { readEffects } from '../utils/rules/effects/model';
 import { RAGE_STATE } from '../utils/rules/effects/states';
-import { endStates } from './unconsciousStates';
+import { endStates, SHEET_RAGE, sheetRageEnds } from './unconsciousStates';
 import { bestFeatureTempHp } from '../utils/rules/effects/featureTempHp';
 import { rollDice } from '../utils/dice-parser';
 import { bestEffort, campaignSockets, emitCharacterUpdated, stillInCampaign } from '../websocket/utils';
@@ -77,11 +77,12 @@ async function rageTurnEnd(io: Server, campaignId: string, character: Character 
   if (auto && !turn.idle) return;
   const rows = await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: character.id }, orderBy: { hidden: 'asc' }, select: { id: true, hidden: true, effect: true } });
   const spent = getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
-  if (auto && knownIdle(settings, { onScreen: turn.onScreen, by, spent, own: rows.map((r) => r.id) })) return endStates(io, campaignId, { characterId: character.id }, 'idle');
+  if (auto && knownIdle(settings, { ...turn, by, spent, own: rows.map((r) => r.id) })) return endStates(io, campaignId, { characterId: character.id }, 'idle');
   const gmOnly = rageEndHint(character.sheet, await effectsOn(campaignId, on, false)) === null;
-  // One kept by hand on the sheet has no row: it is ended there. Where the player hears it, only a row the player is sent is named.
+  // Where the player hears it, only a row the player is sent is named. One kept by hand on the sheet has none, and is taken off there.
   const row = rows.find((r) => (gmOnly || !r.hidden) && readEffects([r.effect])?.[0]?.inState?.key === RAGE_STATE);
-  await say(io, campaignId, character, 'Rage', hint, gmOnly, row && { ends: row.id });
+  const ends = row?.id ?? (sheetRageEnds(character.sheet) ? SHEET_RAGE : undefined);
+  await say(io, campaignId, character, 'Rage', hint, gmOnly, ends ? { ends } : undefined);
 }
 
 /** A turn has passed: the rage of the turn that ended is over or says its hint, the one that begins takes its hit points. */

@@ -75,7 +75,7 @@ import type { TypedRoll } from '../validators/typedRoll';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
-import { diceSaid, type DiceWord, type PassedBy } from './idleTurn';
+import { byHand, type PassedBy } from './idleTurn';
 import { settleAfterFight } from './heldSpells';
 import { dropFlurryMarks, onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
 import { onCreatureCombatStart } from './creatureCombat';
@@ -798,6 +798,7 @@ export async function rollInitiative(
     return refuse(404, 'Token not found');
   }
 
+  if (rolled.typed) byHand(actor.campaignId, { tokenId });
   placeRolled(actor, mapId, [{ token, value: rolled.value }], new Set(existingIndex === -1 ? [] : [tokenId]));
 
   const campaignId = actor.campaignId;
@@ -963,6 +964,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   delete state.turnId;
   delete state.stirred;
   delete state.dice;
+  delete state.elsewhere;
   // A new fight: nobody has spent anything (C-p07 turn economy).
   for (const c of state.combatants) c.economy = freshEconomy();
   clearDeathSaves(actor.campaignId);
@@ -1141,7 +1143,7 @@ export async function nextRound(io: Server, actor: InitiativeActor, data: { turn
  * answered by the turn as they see it: refused where it is not theirs, else as if it had passed, which the GM's next
  * press does.
  */
-export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string; skipCards?: boolean; dice?: DiceWord }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
+export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenId: string; turnId: string; skipCards?: boolean; dice?: 'screen' | 'hand' }): Promise<InitiativeOutcome<{ advanced: boolean }>> {
   const state = getCombatState(actor.campaignId);
   if (!state.active) return refuse(409, 'Combat is not active');
   const isGM = actor.role === 'GM';
@@ -1156,7 +1158,7 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
   const held = getCombatState(actor.campaignId);
   if (!isGM && held.lairStop && held.turnId === data.turnId) return { ok: true, advanced: true };
   // Checked again in the pass itself: the turn may have passed while the token was read.
-  if (!isGM) diceSaid(actor.campaignId, { tokenId: data.tokenId }, data.dice);
+  if (!isGM && data.dice === 'hand') byHand(actor.campaignId, { tokenId: data.tokenId });
   return passTurn(io, actor, { turnId: data.turnId, by: isGM ? 'dm' : 'player' });
 }
 

@@ -22,12 +22,14 @@ import {
   derivedBonus,
   fifthEditionArmorClassBreakdown,
   fifthEditionLooksLikeArmor,
+  rowWeapon,
   srdArmorByName,
   proficiencyBonusForLevel,
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
-import { gearRows, type GearRow } from '@/utils/startingGear';
+import { gearRows, type GearRow, type WeaponKind } from '@/utils/startingGear';
+import { listEntry } from '@/utils/proficiencies';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
@@ -104,6 +106,8 @@ export interface BuilderState {
   optionalFeatures?: string[];
   /** Per starting-equipment line, the option taken; a missing entry is the first. */
   equipmentChoices: number[];
+  /** The weapons picked for a line that names a kind ("a martial weapon"), by weaponPickKey, one place for each. */
+  weaponPicks?: Record<string, Array<BuilderItem | null>>;
   items: BuilderItem[];
   gold: number | null;
   spells: BuilderSpell[];
@@ -375,7 +379,7 @@ export function withClassFields<T extends LibraryClass & { description: string |
 }
 
 /** "Light armor, medium armor, shields" as entries. */
-const entries = (text: string | undefined) => (text ?? '').split(/,\s*/).map((t) => t.trim()).filter(Boolean).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
+const entries = (text: string | undefined) => (text ?? '').split(',').map(listEntry).filter(Boolean).map((t) => t.charAt(0).toUpperCase() + t.slice(1));
 
 export interface BuildContext {
   species?: SpeciesRow;
@@ -395,11 +399,45 @@ export interface BuildContext {
   items?: readonly string[];
 }
 
+/** A line's picked weapons are kept under its place and the option's words, so another option starts empty. */
+export const weaponPickKey = (line: number, option: string) => `${line}:${option}`;
+
+/** The option taken on a starting-equipment line. */
+const chosenOption = (options: readonly string[], choice: number | undefined) => options[Math.min(choice ?? 0, options.length - 1)];
+
+/** A weapon to pick: the line it stands in, its place among that line's picks and what it may be. */
+export interface WeaponSlot { line: number; key: string; n: number; kind: WeaponKind }
+
+export function weaponSlots(lines: readonly (readonly string[])[], choices: readonly number[]): WeaponSlot[] {
+  return lines.flatMap((options, line) => {
+    const option = chosenOption(options, choices[line]);
+    return gearRows(option).flatMap((row) => (row.pick ? Array.from({ length: row.pick.count }, (_, n) => ({ line, key: weaponPickKey(line, option), n, kind: row.pick! })) : []));
+  });
+}
+
+/** The row of a kind as the weapons picked for it, the same one twice as two; what is not picked stays in words. */
+function withPicked({ pick, ...row }: GearRow, picks: ReadonlyArray<BuilderItem | null>): BuilderItem[] {
+  if (!pick) return [row];
+  const chosen = picks.slice(0, pick.count).filter((w): w is BuilderItem => !!w);
+  if (!chosen.length) return [row];
+  const rows: BuilderItem[] = [];
+  for (const weapon of chosen) {
+    const same = rows.find((r) => r.name === weapon.name);
+    if (same) same.quantity += 1;
+    else rows.push({ ...weapon });
+  }
+  const left = pick.count - chosen.length;
+  return left ? [...rows, { name: `${pick.category === 'simple' ? 'Simple' : 'Martial'}${pick.reach ? ` ${pick.reach}` : ''} weapon`, quantity: left }] : rows;
+}
+
 /** The chosen starting equipment, a row for each thing. */
-export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined, library?: readonly string[]): GearRow[] {
+export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined, library?: readonly string[]): BuilderItem[] {
   const lines = cls?.progression.startingEquipment ?? [];
   return [
-    ...lines.flatMap((options, i) => gearRows(options[Math.min(state.equipmentChoices[i] ?? 0, options.length - 1)], library)),
+    ...lines.flatMap((options, i) => {
+      const option = chosenOption(options, state.equipmentChoices[i]);
+      return gearRows(option, library).flatMap((row) => withPicked(row, state.weaponPicks?.[weaponPickKey(i, option)] ?? []));
+    }),
     // The pouch of coins is the background's gold, which goes to the purse.
     ...(background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))).map((name) => ({ name, quantity: 1 })),
   ];
@@ -409,14 +447,24 @@ export function startingItems(state: BuilderState, cls: LibraryClass | undefined
  * The gear with the SRD's armor and shield read by name (a row that is exactly
  * "Chain mail" or "Shield") given its armor data, and the best body armor and
  * the best shield put on, so the Armor Class follows the sheet from the start.
- * Any other name, a magic armor included, is left as it is.
+ * The first weapon is taken in hand, a two-handed one only without a shield, so
+ * its attack stands there too. Any other name, a magic armor included, is left
+ * as it is.
  */
-function withWornArmor(rows: FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
+function withWornGear(rows: FifthEditionInventoryItem[]): FifthEditionInventoryItem[] {
   const read = rows.map((row) => ({ row, armor: row.armor ?? srdArmorByName(row.name) }));
   const best = (shield: boolean) => read.filter((r) => r.armor && (r.armor.kind === 'shield') === shield)
     .reduce<(typeof read)[number] | null>((top, r) => (top === null || r.armor!.base > top.armor!.base ? r : top), null);
   const worn = new Set([best(false), best(true)]);
-  return read.map((r) => (r.armor ? { ...r.row, armor: r.armor, equippable: true, ...(worn.has(r) ? { equipped: true } : {}) } : r.row));
+  const shield = !!best(true);
+  const weapon = read.find((r) => {
+    const stats = !r.armor && rowWeapon(r.row);
+    return !!stats && !(shield && stats.twoHanded);
+  });
+  return read.map((r) => {
+    if (r.armor) return { ...r.row, armor: r.armor, equippable: true, ...(worn.has(r) ? { equipped: true } : {}) };
+    return r === weapon ? { ...r.row, equippable: true, equipped: true } : r.row;
+  });
 }
 
 /**
@@ -503,7 +551,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     ...state.extras.filter((e) => e.kind === 'tool').map((e) => e.name),
     ...languages,
   ])];
-  const inventory = withWornArmor([
+  const inventory = withWornGear([
     ...startingItems(state, ctx.cls, background, ctx.items),
     ...state.items.map((i) => ({ ...i })),
   ]);
@@ -642,7 +690,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
   const sources = [...grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []), ...(tools ? [tools.source] : [])];
   // The class's own sentence goes once its choice is made.
   if (tools && grantOffers(sheet, sources, state.grantPicks).some((o) => o.id.startsWith(`${tools.source.id}/`) && o.chosen.length >= o.count)) {
-    sheet.proficienciesAndLanguages = (sheet.proficienciesAndLanguages as string[]).filter((p) => p !== tools.sentence);
+    sheet.proficienciesAndLanguages = (sheet.proficienciesAndLanguages as string[]).filter((p) => p.toLowerCase() !== tools.sentence.toLowerCase());
   }
   const offers = grantOffers(sheet, sources, state.grantPicks);
   sheet = applyGrants(sheet, sources, state.grantPicks);

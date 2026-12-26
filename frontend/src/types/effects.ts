@@ -38,6 +38,8 @@ export interface EffectView {
   canUndo?: true;
   /** This member may hand the creature back (`effect.giveBack`): its controller, or the GM. */
   canGiveBack?: true;
+  /** May try to get free, of a DC that is not sent (a spell's save DC). */
+  canEscape?: true;
   /** Your own character's effect carries a mark, on a creature you are not sent: that one is set, never whose. */
   marked?: true;
 }
@@ -69,7 +71,7 @@ export interface EffectHookEvent {
   text: string;
   characterId?: string;
   tokenId?: string;
-  /** The effect one press ends, for the DM and the player alike: a rage that may be over. */
+  /** The effect one press ends, for the DM and the player alike: a rage that may be over. `sheet:rage`: the one the sheet of `characterId` keeps by hand. */
   ends?: string;
 }
 

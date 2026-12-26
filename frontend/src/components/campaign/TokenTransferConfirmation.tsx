@@ -17,6 +17,7 @@ import { groupCreatures } from '@/utils/creatureGroups';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
+import { useCharacterHp } from '@/stores/gameStore';
 import CombatantPicture, { tokenPictureEntry } from './CombatantPicture';
 
 export interface TokenTransferProps {
@@ -41,6 +42,7 @@ export default function TokenTransferConfirmation({
   title = 'Switch map',
 }: TokenTransferProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const characterHp = useCharacterHp();
   const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
   const toggleToken = (id: string) => {
@@ -72,6 +74,7 @@ export default function TokenTransferConfirmation({
   const selectNone = () => setSelected(new Set());
 
   const tokenRow = (token: Token) => {
+    const dead = !!(token.characterId && characterHp[token.characterId]?.dead);
     const down = token.hp ? token.hp.current <= 0 : false;
     return (
       <CheckRow
@@ -83,7 +86,7 @@ export default function TokenTransferConfirmation({
         title={token.name}
         pill={token.layer === 'spirit' ? <span className="rounded-sm bg-spirit-purple/10 px-1 text-xs text-spirit-ink">spirit</span> : undefined}
         // As the Start Combat dialog: the dimmed picture says why.
-        line={down ? <span className="library-row-parts"><span className="font-semibold text-danger-ink">Down</span></span> : undefined}
+        line={dead || down ? <span className="library-row-parts"><span className={cn('font-semibold', dead ? 'text-ink-muted' : 'text-danger-ink')}>{dead ? 'Dead' : 'Down'}</span></span> : undefined}
       />
     );
   };

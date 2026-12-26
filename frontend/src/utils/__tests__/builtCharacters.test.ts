@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import library from './fixtures/srdLibrary.json';
 import blank from './fixtures/blankSheet.json';
 import { asiLevels, buildCharacter, emptyBuilderState, grantOffersForBuild, type BuildContext, type BuilderState } from '@/utils/characterBuilder';
-import { featureText, levelUp, prepareLevelUpWithOffers, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
+import { featureText, levelPreview, levelUp, prepareLevelUpWithOffers, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 import { sheetChoices } from '@/utils/rules/effects/choices';
 import { plainLine } from '@/utils/plainText';
 import { SRD_FEATURES, FEATURE_BLOCK_KEYS, baseFeatureName, mappingKeyParts, resolveMapping, srdMappingByName, usesUnlimited } from '@/utils/rules/effects';
@@ -208,12 +208,14 @@ describe.each(CLASSES.map((c) => [c.name, c] as const))('%s', (name, cls) => {
   it.each(PEOPLES.map((p) => [p.subspecies ?? p.species.name, p] as const))('%s, from 1st to 20th level', (_, { species, subspecies }) => {
     const wrong: string[] = [];
     const say = (level: number, what: string, got: unknown, want: unknown) => { if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${level} ${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
+    let before = { ...(structuredClone(blank) as unknown as FifthEditionCharacterData), level: 0, classes: [] };
     for (const { sheet, level } of raise(cls, species, subspecies)) {
       say(level, 'AC mode', sheet.acMode, 'computed');
       const people = subspecies ?? species.name;
       if (AT.includes(level)) {
         const i = AT.indexOf(level);
-        const row = cls.progression.levels[level - 1];
+        // What the picker of this level says may be chosen: the level-up's preview of the sheet before it.
+        const row = levelPreview(before, cls);
         say(level, 'AC', sheet.armorClass, armorClass(name, people, level));
         say(level, 'body armor', (sheet.inventory ?? []).find((r) => r.equipped && r.armor && r.armor.kind !== 'shield')?.name, WORN[name].armor);
         say(level, 'shield worn', (sheet.inventory ?? []).some((r) => r.equipped && r.armor?.kind === 'shield'), !!WORN[name].shield);
@@ -230,6 +232,7 @@ describe.each(CLASSES.map((c) => [c.name, c] as const))('%s', (name, cls) => {
       for (const [base, want] of Object.entries(USES[name])) if (!(base === 'rage' && level === 20) && !(base === 'wild shape' && level === 20)) say(level, `uses of ${base}`, counted(sheet, base), want(level, sheet));
       for (const problem of unlinked(sheet)) wrong.push(`${level} ${problem}`);
       for (const view of sheetChoices(sheet, [])) if (view.open > 0 && view.options.length === 0) wrong.push(`${level} ${view.name}: nothing to choose`);
+      before = sheet as typeof before;
     }
     expect([...new Set(wrong)].join('\n')).toBe('');
   });

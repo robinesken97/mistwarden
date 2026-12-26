@@ -104,6 +104,15 @@ describe('useDeathSaves', () => {
     expect(alone.result.current.pending?.text).toBe('Critical hit at 0 hit points: 2 failures, dead. Apply it?');
   });
 
+  it('drops the card that said dead once the character is back', () => {
+    const socket = fakeSocket();
+    const { result, rerender } = renderHook((data: typeof down) => useDeathSaves({ socket: socket as never, characterId: 'c1', data, mayRoll: true }), { initialProps: down });
+    act(() => socket.handlers.get('deathSave.result')!({ characterId: 'c1', d20: 4, byHand: true, mode: 'auto', proposed: { successes: 0, failures: 3 }, reason: 'failure', applied: true, dead: true, stable: false } as never));
+    expect(result.current.pending?.text).toContain('dead');
+    rerender({ hp: { current: 1, maximum: 20 }, deathSaves: { successes: 0, failures: 0 } });
+    expect(result.current.pending).toBeNull();
+  });
+
   it('offers no roll to someone who may not', () => {
     useGameStore.getState().setCombatState(combat('t1', 'c1'));
     const { result } = renderHook(() => useDeathSaves({ socket: fakeSocket() as never, characterId: 'c1', data: down, mayRoll: false }));

@@ -155,7 +155,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
             added={picks[pickKey] ?? []}
             setAdded={(next: Pick_[] | ((now: Pick_[]) => Pick_[])) => setPicks((all) => ({ ...all, [pickKey]: typeof next === 'function' ? next(all[pickKey] ?? []) : next }))}
             onRollAttack={props.onRoll && !props.realDice ? roll.rollAttack : undefined} onRollDamage={props.onRoll && !props.realDice ? roll.roll : undefined} realDice={props.realDice}
-            aim={worked?.spellAttack ? null : aim} against={against(ringed ?? [])} item={index === undefined ? undefined : linked[index] ?? undefined}
+            aim={aim} against={against(ringed ?? [])} item={index === undefined ? undefined : linked[index] ?? undefined}
             dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll} casting={casting} />
         );
       })}

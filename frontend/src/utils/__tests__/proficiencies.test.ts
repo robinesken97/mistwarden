@@ -175,6 +175,11 @@ describe('flattenProficiencyGroups', () => {
     expect(flattenProficiencyGroups(groups())).toEqual([]);
   });
 
+  it('gives no entry "and longbow" for the last of a list, an old sheet\'s included', () => {
+    const old = readProficiencyGroups({ proficienciesAndLanguages: ['Longsword, shortsword, shortbow, and longbow'] });
+    expect(flattenProficiencyGroups(old)).toEqual(['Longsword', 'shortsword', 'shortbow', 'longbow']);
+  });
+
   it('stops at the most entries a sheet keeps in a list, and leaves the boxes whole', () => {
     const box = Array.from({ length: SHEET_LIST_MAX + 40 }, (_unused, i) => `Entry ${i}`).join(', ');
     const flat = flattenProficiencyGroups(groups({ tools: box }));

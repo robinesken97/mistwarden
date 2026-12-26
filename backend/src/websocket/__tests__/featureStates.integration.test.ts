@@ -243,35 +243,96 @@ describe('Rage', () => {
     const settled = () => new Promise((r) => setTimeout(r, 300));
     /** The DM's Next. */
     const pass = async () => { gm.emit('initiative.next'); await settled(); };
-    /** The player's own End turn, with where they roll. */
+    /** The player's own End turn, with what their device says of the dice. */
     const end = async (dice?: 'screen' | 'hand') => { expect(await call(player, 'initiative.endTurn', { tokenId: 'hero', turnId: getState(campaignId).turnId, ...(dice && { dice }) })).toMatchObject({ ok: true }); await settled(); };
     /** The others' turns, up to the hero's next. */
     const round = async () => { await pass(); await pass(); };
     const dash = (dice?: 'screen' | 'hand') => call(player, 'economy.use', { tokenId: 'hero', action: 'dash', ...(dice && { dice }) });
     const hints = () => seenByPlayer.filter((e) => e.includes('Rage: ends now unless you attacked')).map((e) => (JSON.parse(e) as [string, { ends?: string }])[1]);
-    const start = async (data: Extra = rager()) => {
+    /** A rage begun in a fight in which the hero has made an attack roll on screen, on an earlier turn; `seen` false: none yet. */
+    const start = async (data: Extra = rager(), seen = true) => {
       await prisma.activeEffect.deleteMany({ where: { campaignId } });
       await begin(data);
+      if (seen) setState(campaignId, { ...getState(campaignId), dice: { hero: 'screen' } });
       const { applied: [id] = [] } = await use(data, 'rage');
       seenByPlayer.length = 0;
       return id;
     };
 
-    it('ends by itself where the turn is known to be idle: passed by its player on screen, or by the DM after the action went elsewhere', async () => {
-      await start();
-      await end('screen');
+    const standard = (action: string, more: Extra = {}) => call(player, 'economy.use', { tokenId: 'hero', action, ...more });
+
+    it('ends by itself where its player passes a turn known to be idle, after an attack roll on screen in this fight', async () => {
+      await start(rager(), false);
+      expect(await attack('orc')).toMatchObject({ ok: true });
+      await end();
+      expect(await raging()).toBe(true);
+      await round();
+      await end();
       await eventually(raging, (on) => !on);
+      expect(hints()).toEqual([]);
+    });
+
+    it('and after a die added to an attack was rolled alone, as Bardic Inspiration is', async () => {
       await start();
-      await dash('screen');
+      expect(await call(player, 'dice.roll', { expression: '1d8', purpose: 'Bardic Inspiration', kind: 'attack', tokenId: 'hero', mapId })).toMatchObject({ ok: true });
+      await end();
+      expect(await raging()).toBe(true);
+      await round();
+      await end();
+      await eventually(raging, (on) => !on);
+      expect(hints()).toEqual([]);
+    });
+
+    it.each<[string, Extra]>([['dash', {}], ['disengage', {}], ['dodge', {}], ['help', {}], ['hide', {}], ['search', {}], ['useObject', {}], ['ready', { trigger: 'the door opens' }]])('and where the DM presses Next after the action went on %s', async (action, more) => {
+      await start();
+      expect(await standard(action, more)).toMatchObject({ ok: true });
       await pass();
       await eventually(raging, (on) => !on);
       expect(hints()).toEqual([]);
     });
 
+    it('the evidence is gone at the next fight, and so is the word of real dice', async () => {
+      for (const word of ['screen', 'hand'] as const) {
+        await start();
+        setState(campaignId, { ...getState(campaignId), dice: { hero: word }, stirred: ['hero'], elsewhere: { hero: ['action'] } });
+        gm.emit('initiative.start');
+        await eventually(() => getState(campaignId), (state) => state.dice === undefined && state.stirred === undefined && state.elsewhere === undefined);
+      }
+      await end('screen');
+      await eventually(hints, (h) => h.length === 1);
+      expect(await raging()).toBe(true);
+    });
+
+    it('a rage kept by hand on the sheet can be ended by one press too, by its player or the DM alone', async () => {
+      const byHand = rager({ activeEffects: [{ id: 'r', name: 'Rage', until: 'manual' }, { id: 'b', name: 'Bless', until: 'manual' }] });
+      const names = async () => ((await heroSheet()).activeEffects as Array<{ name: string }>).map((e) => e.name);
+      for (const socket of [player, gm]) {
+        await begin(byHand);
+        seenByPlayer.length = 0;
+        await end();
+        await eventually(hints, (h) => h.length === 1);
+        expect(hints()[0]).toMatchObject({ ends: 'sheet:rage', characterId: heroId });
+        expect(await call(socket, 'effect.end', { id: 'sheet:rage', characterId: heroId })).toMatchObject({ ok: true });
+        expect(await names()).toEqual(['Bless']);
+        expect(await call(socket, 'effect.end', { id: 'sheet:rage', characterId: heroId })).toEqual({ ok: false, error: 'Effect not found' });
+      }
+      // The DM's own sheet, for the player: as if there were none.
+      const theirs = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Gorm', gameSystem: 'FIFTH_EDITION', data: toJson(byHand) } });
+      expect(await call(player, 'effect.end', { id: 'sheet:rage', characterId: theirs.id })).toEqual({ ok: false, error: 'Effect not found' });
+      expect(((await prisma.character.findUniqueOrThrow({ where: { id: theirs.id } })).data as { activeEffects: unknown[] }).activeEffects).toHaveLength(2);
+      // One with numbers of its own the server does not take off: no button.
+      await begin(rager({ activeEffects: [{ id: 'r', name: 'Rage', until: 'manual', acBonus: 1 }] }));
+      seenByPlayer.length = 0;
+      await end();
+      await eventually(hints, (h) => h.length === 1);
+      expect(hints()[0].ends).toBeUndefined();
+    });
+
     it.each<[string, Extra, () => Promise<unknown>]>([
       ['real dice, said as the turn ends', {}, () => end('hand')],
       ['real dice, said by another device before', {}, async () => { await dash('hand'); await end('screen'); }],
-      ['a client that does not say where it rolls', {}, () => end()],
+      ['a check typed in', {}, async () => { await call(player, 'dice.roll', { expression: '17', purpose: 'Athletics', kind: 'check', tokenId: 'hero', mapId }); await end('screen'); }],
+      ['a reaction marked by hand', {}, async () => { await call(gm, 'economy.set', { tokenId: 'hero', patch: { reaction: true } }); await end('screen'); }],
       ['dice at the table', { dice: 'table' }, () => end('screen')],
       ['damage by hand', { attackDamage: 'manual' }, () => end('screen')],
       ['standard actions by hand', { standardActions: 'manual' }, () => end('screen')],
@@ -290,6 +351,14 @@ describe('Rage', () => {
       expect(await raging()).toBe(true);
       expect(await call(player, 'effect.end', { id: hints()[0].ends })).toMatchObject({ ok: true });
       expect(await raging()).toBe(false);
+    });
+
+    it('without an attack roll on screen in this fight it is only said, whatever its device says', async () => {
+      const id = await start(rager(), false);
+      await standard('dash', { dice: 'screen' });
+      await end('screen');
+      await eventually(hints, (h) => h.length === 1);
+      expect([hints()[0].ends, await raging()]).toEqual([id, true]);
     });
 
     it.each<[string, () => Promise<unknown>]>([
@@ -336,6 +405,15 @@ describe('Rage', () => {
     await call(player, 'effect.end', { id: second.applied![0] });
     await eventually(async () => (await heroSheet()).exhaustionLevel, (level) => level === 1);
     expect(await heroRows()).toEqual([]);
+  });
+
+  it('a frenzy that ends in the sixth level says that its holder is dead', async () => {
+    await begin(rager({ exhaustionLevel: 5 }));
+    const { applied: [id] = [] } = await use(rager({ exhaustionLevel: 5 }), 'rage');
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: gmId, effect: { name: 'Frenzy', source: { kind: 'feature', name: 'Frenzy' }, modifiers: [], duration: { until: 'manual' } } } });
+    seenByPlayer.length = 0;
+    await call(player, 'effect.end', { id });
+    await eventually(() => seenByPlayer, (seen) => seen.some((e) => e.startsWith('["character.hp.updated"') && e.includes('"dead":true')));
   });
 });
 

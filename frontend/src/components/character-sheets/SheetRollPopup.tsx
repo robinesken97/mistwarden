@@ -111,6 +111,8 @@ export interface SheetRollPopupProps {
    */
   dice?: ReadonlyArray<{ key: string; label: string; drop?: string }>;
   onDie?: (key: string) => void;
+  /** Told whether a target is picked here: the row the roll came from spends what an attack at one spends. */
+  onTargeted?: (targeted: boolean) => void;
   /** Gives up a granted die (a row with `drop`) whose time is over, without a roll. */
   onDropDie?: (key: string) => void;
   /** Offers Inspiration: rolls with advantage, given the roll to make (Mistwarden, 2026-12-07). */
@@ -240,7 +242,7 @@ const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollMo
  * The popup's content: the roll at its head (the die, the formula, the mode), the attack's Target and what it
  * triggers, Situation, the dice a feature adds and the foretold d20s. Drawn by the popup and by the dev page.
  */
-export function RollPanel({ expression, purpose, breakdown, workings, mode: base = 'normal', gameSystem, onRoll, rules, table, surroundings, foretold, onForetold, dice, onDie, onDropDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
+export function RollPanel({ expression, purpose, breakdown, workings, mode: base = 'normal', gameSystem, onRoll, rules, table, surroundings, foretold, onForetold, dice, onDie, onDropDie, onInspiredAdvantage, onTargeted, onDone, breakdownId: givenId }: RollPanelProps) {
   const ownId = useId();
   const breakdownId = givenId ?? ownId;
   const reasonId = useId();
@@ -259,6 +261,8 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
 
   const options = attack && table ? targetOptions(table) : [];
   const target = options.find((o) => o.token.id === targetId)?.token;
+  const targeted = !!target;
+  useEffect(() => { onTargeted?.(targeted); }, [targeted, onTargeted]);
   const ctx = table && target ? targetContext(table.attacker, target, table.map, table.effects) : null;
   const auto = rules?.automation === 'auto';
   // Range, cover and flanking (Mistwarden, 2026-12-14): what the map gives this attack under the campaign's optional rules.

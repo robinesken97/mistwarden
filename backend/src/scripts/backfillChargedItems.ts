@@ -13,8 +13,8 @@
  *   docker compose exec -u appuser backend node dist/scripts/backfillChargedItems.js
  *
  * Safe to run more than once: only missing fields are filled, so charges set
- * or spent by hand stay. Take a backup first: sheets are written outside the
- * character row lock, so run it while no one plays.
+ * or spent by hand stay. Take a backup first. Each sheet is read again and
+ * written under its row's lock, so a save made meanwhile stays.
  */
 
 // Loads backend/.env, which the database client does not read itself.

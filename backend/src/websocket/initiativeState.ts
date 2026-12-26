@@ -323,8 +323,10 @@ export interface CombatState {
   turnsBegun?: Record<string, number>;
   /** The combatants that have made an attack or taken damage since their last turn ended, by tokenId (services/idleTurn.ts). Server only, as `turnsBegun`. */
   stirred?: string[];
-  /** Where their players roll, by tokenId, as their devices said (services/idleTurn.ts). Server only, as `turnsBegun`. */
+  /** Where their dice are rolled in this fight, by tokenId, as far as the server has seen (services/idleTurn.ts). Server only, as `turnsBegun`. */
   dice?: Record<string, 'screen' | 'hand'>;
+  /** The slots a standard action took since their last turn ended, by tokenId (services/idleTurn.ts). Server only, as `turnsBegun`. */
+  elsewhere?: Record<string, Array<'action' | 'bonus'>>;
   /** The turns begun in this fight, in their order: those after the turn now are what Previous turn went back over. Server only, as `turnsBegun`. */
   turns?: BegunTurn[];
   /**
@@ -626,8 +628,8 @@ export function storeQuietly(campaignId: string): void {
   if (campaignStates.has(campaignId)) scheduleWrite(campaignId);
 }
 
-/** Change what nobody is told of (`stirred`, `dice`): written, with no new version and no send. */
-export function setQuietly(campaignId: string, change: Pick<CombatState, 'stirred' | 'dice'>): void {
+/** Change what nobody is told of (`stirred`, `dice`, `elsewhere`): written, with no new version and no send. */
+export function setQuietly(campaignId: string, change: Pick<CombatState, 'stirred' | 'dice' | 'elsewhere'>): void {
   const state = campaignStates.get(campaignId);
   if (!state) return;
   Object.assign(state, change);
@@ -667,6 +669,7 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && (v.turnId === undefined || typeof v.turnId === 'string')
     && (v.stirred === undefined || (Array.isArray(v.stirred) && v.stirred.every((id) => typeof id === 'string')))
     && (v.dice === undefined || (typeof v.dice === 'object' && v.dice !== null && Object.values(v.dice).every((word) => word === 'screen' || word === 'hand')))
+    && (v.elsewhere === undefined || (typeof v.elsewhere === 'object' && v.elsewhere !== null && Object.values(v.elsewhere).every((slots) => Array.isArray(slots) && slots.every((slot) => slot === 'action' || slot === 'bonus'))))
     && (v.turns === undefined || (Array.isArray(v.turns) && v.turns.every((t) => typeof t?.turnId === 'string' && typeof t.tokenId === 'string' && typeof t.round === 'number')))
     && (v.lairRound === undefined || typeof v.lairRound === 'number')
     && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))

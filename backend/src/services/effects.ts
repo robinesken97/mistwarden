@@ -155,6 +155,8 @@ export interface EffectView {
   canUndo?: true;
   /** This recipient may hand the creature back (effect.giveBack): its controller, or the GM. */
   canGiveBack?: true;
+  /** May try to get free, of a DC they are not sent (a spell's save DC). */
+  canEscape?: true;
   /** To the player whose character the effect comes from alone: it carries a mark, on a creature they are not sent. Never whose. */
   marked?: true;
 }
@@ -359,12 +361,13 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     // Help's `source.id` is the ally's token (services/turnEconomy.ts): named only to who is sent it.
     const allyHidden = effect.source.name === 'Help' && !!effect.source.id && !seen.tokenIds.has(effect.source.id);
     const grappler = owns(row.sourceCharacterId) || (!!row.sourceTokenId && seen.controlled.has(row.sourceTokenId));
-    const heldSide = mine || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId));
+    const theirCreature = owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId));
+    const heldSide = mine || theirCreature;
     const canEnd = player && !byArea && !isSuffocating(row) && (isHold(row, effect) ? grappler || (heldSide && heldEnds(row)) : owns(row.sourceCharacterId) || heldSide);
     const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
     if (!sourceKnown && auraHolderOf(effect) && shown.modifiers.length === 0 && tellsOnly(effect)) continue;
-    // The DC of an escape: their own creature's, else as any target number.
-    const escapeTold = !!escape && (levels.numbers || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
+    // The DC of an escape: their own creature's, else as any target number; a spell's save DC only as one.
+    const escapeTold = !!escape && (levels.numbers || (!escape.ofSave && theirCreature));
     // The mark only where its creature is one they are sent.
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
     // A marked sheet they are not named goes as its token they are sent.
@@ -383,6 +386,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
       ...(control?.held && player && control.controlledBy === viewer.userId && { canGiveBack: true as const }),
+      ...(escape && !escapeTold && theirCreature && { canEscape: true as const }),
       ...(markTargetId && !markShown && owns(row.sourceCharacterId) && { marked: true as const }),
     });
   }

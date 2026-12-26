@@ -53,6 +53,8 @@ import { secretSources } from '../../services/effectConditions';
 import { fellUnconscious, settleHitPoints } from '../../services/bindingConditions';
 import { tellDeath } from '../../services/deathNotice';
 import { deathSaveRoller, rollRowSave, saveRoller } from '../../services/effectClock';
+import { typedExpression, typedWords } from '../../services/typedRolls';
+import type { TypedRoll } from '../../validators/typedRoll';
 import { promptCharacterHit } from '../../services/eventPrompts';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { hitPointsFell, stirred } from '../../services/idleTurn';
@@ -1412,18 +1414,21 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       let bonus = save.bonus;
       let d20: number;
+      // A d20 thrown at the table stands in the log as a rolled one does, marked typed (services/typedRolls.ts).
+      const typed: TypedRoll | null = typeof byHand === 'number' ? { total: byHand + bonus, ...((byHand === 1 || byHand === 20) && { natural: byHand }) } : null;
+      const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
+        expression: typed ? typedExpression(typed) : save.expression, characterId, characterName: character.name,
+        purpose: `Death Saving Throw${typed ? typedWords(typed) : ''}`, kind: 'save', label: 'Death Save',
+        ...(secret && { secret: true }),
+      }, socket);
+      if (!rolled.ok) {
+        await giveBack();
+        socket.emit('error', { message: rolled.error });
+        return;
+      }
       if (typeof byHand === 'number') {
         d20 = byHand;
       } else {
-        const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
-          expression: save.expression, characterId, characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
-          ...(secret && { secret: true }),
-        }, socket);
-        if (!rolled.ok) {
-          await giveBack();
-          socket.emit('error', { message: rolled.error });
-          return;
-        }
         // The natural d20 decides a 1 and a 20; everything else in the total is the bonus.
         d20 = keptD20(rolled.roll.breakdown) ?? rolled.roll.result - bonus;
         bonus = rolled.roll.result - d20;

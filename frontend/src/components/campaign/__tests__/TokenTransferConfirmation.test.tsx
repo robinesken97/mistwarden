@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import TokenTransferConfirmation from '../TokenTransferConfirmation';
+import { useGameStore } from '@/stores/gameStore';
 import type { CampaignMap, Token } from '@/types';
 
 const tokens = [{ id: 'a', name: 'Ogre', layer: 'token' }, { id: 'b', name: 'Wisp', layer: 'spirit' }] as unknown as Token[];
@@ -28,6 +29,14 @@ describe('TokenTransferConfirmation', () => {
     const rows = Array.from(document.querySelectorAll('.row'));
     expect(rows.find((r) => r.textContent?.includes('Ogre'))).toHaveTextContent('Down');
     expect(rows.find((r) => r.textContent?.includes('Wisp'))).not.toHaveTextContent('Down');
+  });
+
+  it('says "Dead" for a token whose character is dead', () => {
+    useGameStore.getState().setCharacterHp('c-a', { current: 0, max: 9, temp: 0, dead: true });
+    show(false, [{ id: 'a', name: 'Ogre', characterId: 'c-a', layer: 'token', hp: { current: 0, max: 9, temp: 0 } }] as unknown as Token[]);
+    expect(document.querySelector('.row')).toHaveTextContent('Dead');
+    expect(document.querySelector('.row')).not.toHaveTextContent('Down');
+    useGameStore.getState().setCharacterHp('c-a', null);
   });
 
   it('chooses several tokens, takes one back, and sends the ones left chosen', () => {

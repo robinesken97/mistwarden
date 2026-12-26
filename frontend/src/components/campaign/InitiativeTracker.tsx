@@ -88,7 +88,7 @@ import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
 import type { TypedRoll } from '@/types';
 import { playedGameSystem } from '@/constants/game-systems';
-import CombatantPicture, { combatantDown, tokenPictureEntry } from './CombatantPicture';
+import CombatantPicture, { combatantDown, DownMark, tokenPictureEntry } from './CombatantPicture';
 import { PartsLine } from '@/components/ui/TermParts';
 
 // ---------------------------------------------------------------------------
@@ -487,7 +487,7 @@ function CombatantRow({
                 },
               })
               : <span className={NAME_TRIM}>{name}</span>}
-          {down && <span className={cn('text-sm font-semibold text-danger-ink', TRIM)}>Down</span>}
+          <DownMark entry={entry} className={TRIM} />
           <StateMarks states={states} />
         </span>
       )}
@@ -1266,7 +1266,7 @@ export default function InitiativeTracker() {
                   // The combat list's picture (at the slot's 40 px) and masked name, brand ink and bold as the list's names; a creature someone else controls (Dominate Person) carries the same badge as there.
                   lead={<CombatantPicture entry={c} token={tokenOf(c.tokenId)} down={combatantDown(c)} slot />}
                   // "Down" behind the name, as in the list: the dimmed picture says why.
-                  title={combatantDown(c) ? <span className="flex flex-wrap items-center gap-x-2">{tokenDisplayName(c)}<span className="text-sm font-semibold text-danger-ink">Down</span></span> : tokenDisplayName(c)}
+                  title={<span className="flex flex-wrap items-center gap-x-2">{tokenDisplayName(c)}<DownMark entry={c} /></span>}
                   pill={controllerOf(c) && <StatusPill size="md" tone="warn" className="font-semibold">{controllerOf(c)}</StatusPill>}
                   line={surpriseReason(c)}
                   trailing={(

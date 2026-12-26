@@ -48,7 +48,7 @@ import { playerController } from './effectClock';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
-import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
+import { castAnyway, giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
 import { campaignSettings, changeEconomy, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
@@ -220,7 +220,7 @@ function castCost(request: CombatRequest, spell: NonNullable<CombatRequest['spel
  * caster (Spiritual Weapon) that no other creature put there. An effect the player keeps on the sheet names no caster: it counts for a
  * spell the sheet lists.
  */
-async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { id?: string; name: string }): Promise<boolean> {
+export async function spellRuns(campaignId: string, caster: Token, sheet: unknown, spell: { id?: string; name: string }): Promise<boolean> {
   const name = lower(spell.name);
   // A creature's token keeps it in the shape a sheet does.
   const held = rec(rec(sheet ?? caster.creatureState).concentration);
@@ -450,7 +450,7 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
     if (!cost || (flurry && !ownTurn)) return struck;
     const { economy, problems, open: taken } = takeTurn(struck, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
     if (claim.strict && problems.some((p) => p !== NET_ALONE || !claim.anyway)) return problems[0];
-    warnings.push(...problems);
+    warnings.push(...problems.map(castAnyway));
     open = taken;
     return economy;
   });

@@ -200,6 +200,15 @@ const SAVE_RETRIES = 5;
 /** The server's ceiling on one change of hit points (`character.hp.update`); it caps what is healed at the maximum. */
 const MAX_HP_DELTA = 100_000;
 
+/** The chosen slot levels that are still spent, as many of each as are. */
+function fittingSlots(chosen: readonly number[], spent: ReadonlyArray<{ level: number; expended: number }>): number[] {
+  const out: number[] = [];
+  for (const level of chosen) {
+    if (out.filter((l) => l === level).length < (spent.find((s) => s.level === level)?.expended ?? 0)) out.push(level);
+  }
+  return out;
+}
+
 /** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
 export function useOptionalToast() {
   try { return useToast().showToast; } catch { return undefined; }
@@ -525,7 +534,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const concentrates = request.concentration && concentrationRule !== 'manual' && !request.keepConcentration ? { ...request.concentration, startedAt } : null;
     const innate = request.innate;
     const spends = request.spend && request.slotLevel !== null;
-    const how = innate ? { source: innate.source, ...(innate.level > 0 ? { level: innate.level } : {}) }
+    const how = innate ? { source: innate.source, ...(innate.level ? { level: innate.level } : {}) }
       : request.slotLevel !== null ? { level: request.slotLevel } : request.ritual ? 'ritual' as const : null;
     // Casting options (rules/effects/castingOptions.ts): Metamagic's sorcery points go with the slot; Overchannel counts its uses to the long rest.
     // Both follow the slot rule as the slot does: spent in auto, when the player said yes in suggest, never in manual (the line still names them).
@@ -746,12 +755,16 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     void move((sheet) => addEffect(sheet, effect, undefined, undefined, inForce), 'The effect could not be saved.');
   };
 
-  const recover = (pools: SlotPool[]) => {
-    const name = arcaneRecovery(sheetNow)?.name ?? 'Arcane Recovery';
+  /** The log's line for slots a recovery gave back. */
+  const sayRecovered = (name: string, pools: readonly SlotPool[]) => {
     const pactLevel = sheetNow.spellcasting?.pactSlots?.level ?? 0;
     const said = [...pools].sort().map((p) => (p === 'pact' ? `pact (${levelName(pactLevel).replace(' level', '')})` : levelName(p).replace(' level', '')));
+    return say(lineText('uses', name, `slots back: ${said.join(', ')}`));
+  };
+  const recover = (pools: SlotPool[]) => {
+    const name = arcaneRecovery(sheetNow)?.name ?? 'Arcane Recovery';
     void move((sheet) => recoverSlots(sheet, pools), `${name} could not be saved.`).then(async (done) => {
-      if (done) await say(lineText('uses', name, `slots back: ${said.join(', ')}`));
+      if (done) await sayRecovered(name, pools);
     });
   };
 
@@ -965,6 +978,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // Once a day, "when you finish a short rest": offered with the rest, and on the Spells tab. A short rest gives pact slots back by itself.
   const recovered = rest === 'short' && preview ? arcaneRecovery(preview.before) : null;
   const restRecovers = recovered && !recovered.used ? recovered.spent.flatMap((s) => (s.pool === 'pact' ? [] : [{ level: s.level, expended: s.expended }])) : [];
+  const restChosen = fittingSlots(restSlots, restRecovers);
 
   const dialogs = (
     <>
@@ -1012,13 +1026,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         <RestWindow
           kind={rest}
           // A short rest leaves hit points to the Hit Dice.
-          lead={`${restTakes(table.restVariant, rest)}${rest === 'short' ? ' Hit points stay as they are, Hit Dice heal.' : ''}${preview.lines.length ? '' : ' Nothing on the sheet changes.'}${restedAgo === null ? '' : ` One long rest in 24 hours: ${longRestSince(restedAgo)}. Fine if your DM allows it.`}`}
+          lead={`${restTakes(table.restVariant, rest)}${rest === 'short' ? ' Hit points stay as they are, Hit Dice heal.' : ''}${preview.lines.length || restRecovers.length ? '' : ' Nothing on the sheet changes.'}${restedAgo === null ? '' : ` One long rest in 24 hours: ${longRestSince(restedAgo)}. Fine if your DM allows it.`}`}
           rows={restRows(preview.before, preview.after, rest, restForm)}
           notes={restNotes(preview.lines)}
           sheet={preview.before}
           problem={sheetProblem}
           busy={resting}
-          {...(recovered && restRecovers.length ? { recovery: { name: recovered.name, budget: recovered.budget, spent: restRecovers, chosen: restSlots, onChange: setRestSlots } } : {})}
+          {...(recovered && restRecovers.length ? { recovery: { name: recovered.name, budget: recovered.budget, spent: restRecovers, chosen: restChosen, onChange: setRestSlots } } : {})}
           onCancel={() => setRest(null)}
           onConfirm={() => {
             if (preview.refused) { setSheetProblem(preview.refused); return; }
@@ -1026,6 +1040,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             setSheetProblem(null);
             const form = restForm;
             // A long rest rolls the foretelling feature's new d20s first, outside the saved change (it runs again on a retry); not rolled, the old ones stay.
+            // What the recovery gave back on the sheet the rest was saved on.
+            let recoveredSlots: { name: string; pools: number[] } | null = null;
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
                 await saveSheet((sheet) => {
@@ -1033,12 +1049,21 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                   const rested = takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, resting5e);
                   if (rested.refused) throw new Error(rested.refused);
                   // When it ended, for the one long rest in 24 hours: the campaign's time counts it on (backend services/longRest.ts).
-                  if (rest === 'short' && restSlots.length) return recoverSlots(rested.sheet, restSlots);
+                  recoveredSlots = null;
+                  // A choice the stored sheet no longer allows (the use spent, the slots back already) is let go.
+                  const now = rest === 'short' && restChosen.length ? arcaneRecovery(rested.sheet) : null;
+                  const pools = now && !now.used ? fittingSlots(restChosen, now.spent.flatMap((s) => (s.pool === 'pact' ? [] : [{ level: s.level, expended: s.expended }]))) : [];
+                  if (now && pools.length) {
+                    recoveredSlots = { name: now.name, pools };
+                    return recoverSlots(rested.sheet, pools);
+                  }
                   return rest === 'long' && countsRests ? { ...rested.sheet, longRest: { minutes: 0 } } : rested.sheet;
                 });
                 if (form) await sendHp(form.maximum - form.current);
                 // shortcut: damage landing between the save and this call is healed too; telling it apart needs a rest the server takes itself.
                 else if (restHeals) await sendHp(MAX_HP_DELTA);
+                const given = recoveredSlots as { name: string; pools: number[] } | null;
+                if (given) await sayRecovered(given.name, given.pools);
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
                 // After what already stands there: a hit point answer that was lost stays said.
                 else if (rest === 'long' && foretelling) setSheetProblem((before) => [before, 'The foretold rolls were not rolled. Roll them again or enter them by hand.'].filter(Boolean).join(' '));

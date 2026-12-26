@@ -30,6 +30,8 @@ import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
 import type { DiscSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { mappingName } from '@/utils/rules/effects';
+import { INCAPACITATED } from '@/utils/rules/effects/states';
+import { diedOfExhaustion } from '@/utils/rules/hitPoints';
 import { hasMarkdown } from '@/utils/plainText';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
@@ -118,7 +120,10 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const give = feature.grant ? poolActions?.give : undefined;
   const spentOut = !!feature.uses && feature.uses.used >= feature.uses.max;
   const shape = mappingName(feature.name) === 'wild shape' ? poolActions?.shape : undefined;
-  const noShape = shape?.held ? 'In a form' : shape && !shape.unlimited && spentOut ? 'No uses left' : undefined;
+  // What the server refuses a form for (services/transform.ts cannotAct): no button that cannot start one.
+  const unable = typeof data.hp?.current === 'number' && data.hp.current <= 0 ? 'At 0 hit points' : diedOfExhaustion(data.exhaustionLevel) ? 'Dead'
+    : data.conditions?.find((c) => INCAPACITATED.includes(c.toLowerCase()));
+  const noShape = shape?.held ? 'In a form' : shape && (unable ?? (!shape.unlimited && spentOut ? 'No uses left' : undefined));
   const aimed = onSetUses ? aim(feature, index, glyph) : null;
   let control: { node: ReactNode; part?: string } | undefined;
   // Real dice (only then does the sheet give `onHealByHand`): a heal with dice of one's own is typed in, at a table or not.

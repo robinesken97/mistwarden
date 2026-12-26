@@ -5,9 +5,10 @@
  * fight, `idleTurnEnd` asks as the turn ends (services/featureTurn.ts). Whom an attack was made at is not weighed: its player knows.
  *
  * The server knows only what it was told of: with real dice, or damage by hand, an attack may never reach it. So the state ends by
- * itself only where the turn is known to be idle (`knownIdle`); else it is said. `diceSaid` keeps the player's word on where they
- * roll: "on screen" holds for the turn, "by hand" for the fight, whichever of their devices says it. All of it is stored with the
- * fight and sent to nobody.
+ * itself only where the turn is known to be idle (`knownIdle`); else it is said. That dice are rolled on screen takes evidence: an
+ * attack roll of this creature on screen in this fight (`attackMade`), and in the whole fight nothing typed, nothing of its turn
+ * marked by hand, and no device of its player that says it rolls real dice (`byHand`). All of it is stored with the fight and
+ * sent to nobody.
  */
 
 import { attackDamageMode } from '../utils/rules/attackAutomation';
@@ -15,7 +16,7 @@ import { extractCharacterHp } from '../utils/characterHp';
 import { getState, setQuietly, type CombatState, type TurnEconomy } from '../websocket/initiativeState';
 import { modeOf, type CampaignSettings } from './turnEconomy';
 
-export type DiceWord = 'screen' | 'hand';
+type Slot = 'action' | 'bonus';
 /** Who passed the turn: its own player with End turn, or the DM with Next. Absent for Next round, a surprised creature's turn and a creature taken out of the order. */
 export type PassedBy = 'player' | 'dm';
 
@@ -31,34 +32,51 @@ export function stirred(campaignId: string, who: Who): void {
   if (news.length > 0) setQuietly(campaignId, { stirred: [...(state.stirred ?? []), ...news] });
 }
 
-/** Where the player of this creature rolls, by the device that just asked for something. */
-export function diceSaid(campaignId: string, who: Who, word: DiceWord | undefined): void {
+function diceAre(campaignId: string, who: Who, word: 'screen' | 'hand'): void {
   const state = getState(campaignId);
-  if (!state.active || !word) return;
+  if (!state.active) return;
   const news = tokensOf(state, who).filter((id) => state.dice?.[id] !== 'hand' && state.dice?.[id] !== word);
   if (news.length > 0) setQuietly(campaignId, { dice: { ...state.dice, ...Object.fromEntries(news.map((id) => [id, word])) } });
 }
 
-/** The turn of `tokenId` has ended: whether nothing was told of since its last one, and whether its player rolled on screen. Both start anew. */
-export function idleTurnEnd(campaignId: string, tokenId: string): { idle: boolean; onScreen: boolean } {
-  const { stirred: marks = [], dice = {} } = getState(campaignId);
-  const outcome = { idle: !marks.includes(tokenId), onScreen: dice[tokenId] === 'screen' };
-  if (!outcome.idle || outcome.onScreen) {
-    setQuietly(campaignId, { stirred: marks.filter((id) => id !== tokenId), dice: Object.fromEntries(Object.entries(dice).filter(([id, word]) => id !== tokenId || word === 'hand')) });
+/** Something of this creature was rolled or marked by hand: for the rest of the fight the server may not know of its attacks. */
+export const byHand = (campaignId: string, who: Who): void => diceAre(campaignId, who, 'hand');
+
+/** An attack of this creature, with the dice the server rolls for it: a bare number was rolled at the table. */
+export function attackMade(campaignId: string, who: Who, expression: string): void {
+  stirred(campaignId, who);
+  // A die added to the attack and rolled alone (Bardic Inspiration's 1d8) says nothing of where its d20 is rolled.
+  if (/d20/i.test(expression)) diceAre(campaignId, who, 'screen');
+  else if (!/d\d/i.test(expression)) diceAre(campaignId, who, 'hand');
+}
+
+/** A standard action took this slot: it went on something that is no attack. */
+export function spentElsewhere(campaignId: string, tokenId: string, slot: Slot): void {
+  const state = getState(campaignId);
+  if (!state.active || state.elsewhere?.[tokenId]?.includes(slot)) return;
+  setQuietly(campaignId, { elsewhere: { ...state.elsewhere, [tokenId]: [...(state.elsewhere?.[tokenId] ?? []), slot] } });
+}
+
+/** The turn of `tokenId` has ended: what is known of it. What it did starts anew, where its dice are rolled stays for the fight. */
+export function idleTurnEnd(campaignId: string, tokenId: string): { idle: boolean; onScreen: boolean; elsewhere: Slot[] } {
+  const { stirred: marks = [], dice = {}, elsewhere = {} } = getState(campaignId);
+  const outcome = { idle: !marks.includes(tokenId), onScreen: dice[tokenId] === 'screen', elsewhere: elsewhere[tokenId] ?? [] };
+  if (!outcome.idle || outcome.elsewhere.length > 0) {
+    const { [tokenId]: _over, ...others } = elsewhere;
+    setQuietly(campaignId, { stirred: marks.filter((id) => id !== tokenId), elsewhere: others });
   }
   return outcome;
 }
 
 /** Whether an idle turn is known to be one: every attack would have come through the server, and what the turn spent went on something else. `own`: the effects on its holder, as starting a state is no sign of a turn that is done. */
-export function knownIdle({ automation }: Pick<CampaignSettings, 'automation'>, { onScreen, by, spent, own }: { onScreen: boolean; by?: PassedBy; spent?: TurnEconomy; own: readonly string[] }): boolean {
+export function knownIdle({ automation }: Pick<CampaignSettings, 'automation'>, { onScreen, elsewhere, by, spent, own }: { onScreen: boolean; elsewhere: readonly Slot[]; by?: PassedBy; spent?: TurnEconomy; own: readonly string[] }): boolean {
   if (!by || !onScreen || automation.dice === 'table' || attackDamageMode(automation) === 'manual' || modeOf(automation, 'standardActions') === 'manual') return false;
   const acts = spent?.counted ?? [];
-  const moves = spent?.taken?.filter((t) => t.spent) ?? [];
-  const onAction = acts.some((a) => a.took === 'action' || a.took === 'attack') || moves.some((t) => !t.bonus);
-  const onBonus = acts.some((a) => a.took === 'bonus') || moves.some((t) => t.bonus);
+  const went = (slot: Slot) => spent?.[slot] === true && elsewhere.includes(slot);
   // Marked with nothing the server knows of behind it: it may have been the attack.
-  if ((spent?.action && !onAction) || (spent?.bonus && !onBonus)) return false;
-  return by === 'player' || moves.length > 0 || acts.some((a) => (a.took === 'action' || a.took === 'bonus') && !own.includes(a.id));
+  if (spent?.action && !went('action') && !acts.some((a) => a.took === 'action' || a.took === 'attack')) return false;
+  if (spent?.bonus && !went('bonus') && !acts.some((a) => a.took === 'bonus')) return false;
+  return by === 'player' || went('action') || went('bonus') || acts.some((a) => (a.took === 'action' || a.took === 'bonus') && !own.includes(a.id));
 }
 
 /** Whether hit points set or saved by hand fell: the character's own, a form's while it lasts, or the temporary ones. */

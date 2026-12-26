@@ -179,13 +179,13 @@ import { attackerModifiers, isMeleeAttack, offerFollowUps, onNaturalOne, propose
 import { canControlToken, canReadMap } from './permissions';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
-import { stirred } from './idleTurn';
+import { attackMade } from './idleTurn';
 import { giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear, shownTo } from './bindingSources';
 import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
-import { endHelp, entryList, helpStands, objectSlot, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
+import { endHelp, entryList, helpStands, objectSlot, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { isArchdruid } from '../utils/rules/transform';
 import { castsInBeastShape, ignoresComponents } from '../utils/rules/effects/castMaterials';
@@ -286,9 +286,12 @@ const damageOf = (request: CombatRequest) => (request.kind === 'attack' || reque
  */
 const creatures = (n: number) => `${n} creature${n === 1 ? '' : 's'}`;
 
-async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown, rayOfThisTurn = false): Promise<Casting | string | null> {
+async function castingOf(campaignId: string, request: CombatRequest, actor: Token | null, sheet: unknown, rayOfThisTurn = false): Promise<Casting | string | null> {
   const form = request.spell && sheet !== null ? formOf(sheet) : null;
-  if (form) {
+  // SRD 5.1, Wild Shape: a form does not stop what a spell already cast lets its caster do (Spiritual Weapon's attack).
+  const goingOn = form?.mind === 'own' && !!actor && 'goesOn' in request && !!request.goesOn
+    && await spellRuns(campaignId, actor, sheet, (await spellRowOf(campaignId, request.spell!)) ?? request.spell!);
+  if (form && !goingOn) {
     const refused = await castInFormRefusal(campaignId, request.spell!, sheet, form.mind, rayOfThisTurn);
     if (refused) return refused;
   }
@@ -990,7 +993,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // The slot goes to every player who is sent the creature: a DM's secret attack or cast marks nothing.
   const unseen = member.role === 'GM' && request.secret === true;
   if (claim && unseen) { claim.cost = null; claim.hooks = []; claim.endsWalk = false; claim.frenzy = false; }
-  const cast = await castingOf(campaignId, request, actorSheet?.data ?? null, groupThisTurn);
+  const cast = await castingOf(campaignId, request, actor, actorSheet?.data ?? null, groupThisTurn);
   if (typeof cast === 'string') return refuse(cast);
   if (cast) {
     event.options = cast.names;
@@ -1078,7 +1081,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
   if (counted.undo || reacting) await resendInitiativeState(io, campaignId);
   // Whoever is attacked: a player knows whom they mean (services/idleTurn.ts).
-  if (request.kind === 'attack' && actor) stirred(campaignId, { tokenId: actor.id });
+  if (request.kind === 'attack' && actor) attackMade(campaignId, { tokenId: actor.id }, request.roll.expression);
   /** The concentration of holding it is over once the cast stands (one given back is still held), and the spell's own begins; a creature's does with `concentrate`. */
   const letGo = async () => {
     if (!claim?.uses) return;

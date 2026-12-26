@@ -809,7 +809,8 @@ function CharacterLine({ character, userName, isOnline, env }: { character: Rost
         )}
         fill={open ? undefined : 'hover:before:bg-moss-green/5'}
         lead={showGrip ? <span className="relative">{grip}{picture}</span> : rowDrags ? <span title={dragTitle}>{picture}</span> : picture}
-        title={downed ? <>{character.name}<span className="ml-2 text-sm font-semibold text-danger-ink">Down</span></> : character.name}
+        title={held?.dead ? <>{character.name}<span className="ml-2 text-sm font-semibold text-ink-muted">Dead</span></>
+          : downed ? <>{character.name}<span className="ml-2 text-sm font-semibold text-danger-ink">Down</span></> : character.name}
         pill={differs && <StatusPill size="md" tone="muted">{systemLabel}</StatusPill>}
         line={(
           <span className="flex flex-col">

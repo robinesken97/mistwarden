@@ -50,12 +50,15 @@ const isGrapple = ({ effect }: EffectView) => effect.source.kind === 'condition'
   && effect.modifiers.some((m) => m.kind === 'condition' && m.condition === 'grappled');
 
 /** Whether a check frees from it: it says so, or it is a grapple. */
-export const mayEscape = (view: EffectView): boolean => !view.pending && (!!view.effect.escape || isGrapple(view));
+export const mayEscape = (view: EffectView): boolean => !view.pending && (!!view.effect.escape || !!view.canEscape || isGrapple(view));
 
 /** "Escape the net", or "Escape" where the source is only the condition's name. */
 export function escapeWords(view: EffectView): string {
   const { source } = view.effect;
-  return isGrapple(view) ? 'Escape the grapple' : source.kind === 'item' || source.kind === 'spell' ? `Escape the ${source.name.toLowerCase()}` : 'Escape';
+  if (isGrapple(view)) return 'Escape the grapple';
+  // A viewer who does not know the source is sent the name 'Unknown'.
+  const named = ['item', 'spell', 'area'].includes(source.kind) && source.name !== 'Unknown';
+  return named ? `Escape the ${source.name.toLowerCase().replace(/^(the|an?) /, '')}` : 'Escape';
 }
 
 /** The symbol of what holds the creature: a spell's own, else the state it leaves. */

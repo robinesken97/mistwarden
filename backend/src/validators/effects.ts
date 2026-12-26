@@ -572,8 +572,8 @@ export type EffectDispel = z.infer<typeof EffectDispelSchema>;
 
 export const EffectMarkSchema = z.object({ id, target: creature }).strict();
 
-/** `effect.end`: `undo` takes a feature's state back, with what it took (services/featureStates.ts). */
-export const EffectEndSchema = z.object({ id, undo: z.literal(true).optional() }).strict();
+/** `effect.end`: `undo` takes a feature's state back, with what it took (services/featureStates.ts). `characterId` with the id `sheet:rage` alone: the rage that sheet keeps by hand (services/unconsciousStates.ts). */
+export const EffectEndSchema = z.object({ id, undo: z.literal(true).optional(), characterId: id.optional() }).strict();
 
 /** `effect.accept` and `effect.giveBack`. */
 export const EffectIdSchema = z.object({ id }).strict();

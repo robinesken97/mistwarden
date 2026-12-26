@@ -12,6 +12,7 @@ import { create } from 'zustand';
 import type { HitAsk } from '@/components/sheet/target/request';
 import type { AreaSpec } from '@/utils/areaGeometry';
 import type { RollMode } from '@/utils/rollModes';
+import type { ContextToken } from '@/utils/rules/targetContext';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { useCombatEvents } from './combatEventsStore';
 import { useGameStore } from './gameStore';
@@ -39,6 +40,8 @@ export interface TargetChoice {
   levels?: { at: number; of: readonly number[]; to: (level: number) => Pick<TargetChoice, 'need' | 'send' | 'without' | 'levels'> };
   /** Null: no reach is judged. */
   reachFt: { near: number; far?: number } | null;
+  /** Measured from these in place of the actor, the nearest counting: a lasting spell's thing on the map. */
+  reachFrom?: readonly ContextToken[];
   /** The own token may be pressed. */
   self: boolean;
   /** What the button after a refusal that allows it says; a spell's by default. */

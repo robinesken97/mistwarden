@@ -29,7 +29,7 @@ import { holdEarlyPress, justShown } from '@/components/character-sheets/fifth-e
 import { MENU_ROLL, notARoll, rollTarget, sheetRoll } from '@/components/character-sheets/useSheetRolls';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { CastRow, type RiderPicks, type RowCasting } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { dieForExpression } from '@/utils/rollFormula';
@@ -55,7 +55,7 @@ import SheetRow, { SheetRowButton, type SheetDetails } from '../../SheetRow';
 import type { OpenRow } from '../../types';
 import {
   PLUS, attackLine, bonusOf, damageLines, firstRollable, lacksMark, optionParts, riderAdds, riderSameAsBelow, riderFact, riderSpends, riderState, twoHanded,
-  HELD, type DamageLine, weaponInput, weaponRoll,
+  HELD, type DamageLine, weaponInput, weaponRoll, type ShownAttack,
 } from './model';
 
 export type Pick_ = RiderPicks[0][string][number];
@@ -70,7 +70,7 @@ export interface RiderContext {
 export interface AttackBlockProps {
   /** Real dice (useSheetView). */
   realDice?: boolean | undefined;
-  attack: Omit<FifthEditionAttack, 'mode'>;
+  attack: ShownAttack;
   derived?: DerivedAttack;
   /** A second row of the same attack with another cost (Flurry of Blows): its own name and fact, the request still the attack's. */
   variant?: { title: string; fact: string; bonus: 'flurry'; refuse?: string; accepted?: (ki?: boolean) => unknown };
@@ -179,7 +179,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const [optionOn, setOptionOn] = useState<Record<string, boolean>>({});
   const { asOption, attrs: reachAndRange } = weaponRoll(attack, derived, mods);
   // A variant row costs a bonus action: an attack that takes the whole action is not offered there.
-  const offers = attackOptions(asOption, mods).filter((o) => (!o.reckless || reckless) && !(p.variant && o.sweep));
+  const offers = derived?.spellAttack ? [] : attackOptions(asOption, mods).filter((o) => (!o.reckless || reckless) && !(p.variant && o.sweep));
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
   const onOffers = offers.filter(isOptionOn);
   const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit || kill);
@@ -260,7 +260,7 @@ export default function AttackBlock(p: AttackBlockProps) {
 
   /** A damage line's roll with the riders that are on, after a natural 20 every die twice. */
   const rolledLine = ({ roll, label, type }: DamageLine, adds = addedDamage) => {
-    const forRoll = { name: attack.name, damageRoll: roll, damageType: type || readDamageType(label) || attack.damageType || '', riders: [...shown, ...optionRiders] };
+    const forRoll = { name: attack.name, damageRoll: roll, damageType: type || readDamageType(label) || attack.damageType || '', riders: [...shown, ...optionRiders], damageParts: attack.damageParts };
     const on = Object.fromEntries(shown.map((r) => [r.name, isOn(r)]));
     return attackDamageRoll(forRoll, { on, critical: crit, critDice, label, added: adds.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })) });
   };
@@ -325,8 +325,10 @@ export default function AttackBlock(p: AttackBlockProps) {
         item: p.item, options: onOffers, on: Object.fromEntries(effective.map((r) => [r.name, isOn(r)])),
         added: extra.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })),
         stopAfterHit: !!atHit || !!asksKind,
+        ...(derived?.spellAttack && { spell: derived.derivedFrom.feature }),
       },
-      ...(bonus && { turn: { bonus } }),
+      // A lasting spell is gone on with: an action, which the server makes the bonus action where the spell says so (runningSpells.ts).
+      ...(derived?.spellAttack ? { turn: { goesOn: { slot: 'action' as const } } } : bonus && { turn: { bonus } }),
       ...(p.variant && { refuse: p.variant.refuse, accepted: p.variant.accepted }),
       // Read here, with the rest: a smite may have been switched on while the target was chosen.
       ...(asked && { ask: { option: asked, answered: () => setAdded((now) => now.filter((a) => a.name !== asked.name)), ...(askedPick && { picked: { id: askedPick.id, level: askedPick.level ?? asked.slotLevel!, spend: askedPick.spend } }) } }),
@@ -350,18 +352,20 @@ export default function AttackBlock(p: AttackBlockProps) {
   // Real dice, damage by hand: nothing goes to the server, so this press is the strike. False where it is refused.
   // Until its saves are through a second tap is dropped: it would count as the second strike.
   const striking = usePending();
-  const strikeHere = p.variant?.accepted && !p.aim && !locked ? () => {
+  const strike = p.variant?.accepted && !locked ? () => {
     const { refuse, accepted } = p.variant!;
     if (striking.pending()) return false;
     if (refuse) useTargets.setState({ refusal: { text: refuse, anyway: false } });
     else void striking.run('', () => accepted!());
     return !refuse;
   } : undefined;
+  const strikeHere = p.aim ? undefined : strike;
   const rollToHit = () => { if (strikeHere?.() !== false) void onRollAttack?.(expression, purpose); };
   // The to-hit die's menu rolls past `rollToHit`: the row hears it, and refuses it the same way.
   const entry = useRef<HTMLDivElement>(null);
   const fromMenu = useRef<(e: Event) => void>(() => {});
-  fromMenu.current = (e) => { if ((e.target as HTMLElement).dataset.rollPurpose === purpose && strikeHere?.() === false) e.preventDefault(); };
+  // A target picked in the menu makes it the strike too: nothing of that roll is sent, so it is marked here.
+  fromMenu.current = (e) => { if ((e.target as HTMLElement).dataset.rollPurpose === purpose && (strikeHere ?? ((e as CustomEvent<{ targeted: boolean }>).detail.targeted ? strike : undefined))?.() === false) e.preventDefault(); };
   useEffect(() => {
     const el = entry.current!;
     const heard = (e: Event) => fromMenu.current(e);

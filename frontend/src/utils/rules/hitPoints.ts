@@ -42,14 +42,14 @@ export interface HitPoints {
 /**
  * `hp` after a change of `delta`: negative is damage, positive healing.
  * Current hit points stay between 0 and the maximum; temporary hit points
- * fall to 0 once spent.
+ * fall to 0 once spent. What else `hp` holds stays (a companion's `owed`, companionGrowth.ts).
  */
 export function applyHitPointChange(hp: HitPoints, delta: number): HitPoints {
   const temp = Math.max(0, hp.temp);
   const absorbed = delta < 0 ? Math.min(temp, -delta) : 0;
   return {
+    ...hp,
     current: Math.max(0, Math.min(hp.max, hp.current + delta + absorbed)),
-    max: hp.max,
     temp: temp - absorbed,
   };
 }

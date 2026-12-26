@@ -42,7 +42,7 @@ export function unconscious(sheet: unknown): boolean {
   return (hp !== null && hp <= 0 && typeof block.maximum === 'number' && block.maximum > 0) || list(rec(sheet).conditions).some((c) => nameKey(c) === 'unconscious');
 }
 
-const INCAPACITATED = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+export const INCAPACITATED = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
 /** Whether the sheet or the table's effects on its creature say it cannot act: unconscious, or a condition that includes incapacitated. */
 const incapacitated = (sheet: unknown, applied: readonly Effect[]): boolean => unconscious(sheet) || underAny(INCAPACITATED, sheet, applied);
 /** SRD 5.1, Grappled and Restrained: "speed becomes 0". What else leaves no speed (exhaustion 5) is not read here. */

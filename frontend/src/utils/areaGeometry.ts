@@ -370,7 +370,8 @@ export function turnEndStand(
 
 /**
  * Whether a token stands within a `turnEnd` area's reach: a creature next to the square is 5 feet from it, every diagonal one
- * square (5E flat); a large token counts by its nearest square. Square counted from the square the anchor lies in.
+ * square (5E flat); a large token counts by its nearest square. Square counted from the square the anchor lies in. A creature
+ * in that square is in reach on any map (squares of 10 feet are farther apart than the sphere's 5).
  */
 export function withinTurnEndReach(
   area: Pick<AreaSpec, 'anchorX' | 'anchorY' | 'sizeFt'>,
@@ -379,7 +380,11 @@ export function withinTurnEndReach(
 ): boolean {
   const cell = cellAt({ x: area.anchorX, y: area.anchorY }, frame);
   const gap = (a: number, b: number, bw: number) => Math.max(0, b - (a + 1), a - (b + bw));
-  const squares = Math.max(gap(cell.x, token.position.x, token.size?.width ?? 1), gap(cell.y, token.position.y, token.size?.height ?? 1));
+  const width = token.size?.width ?? 1;
+  const height = token.size?.height ?? 1;
+  const within = (a: number, b: number, bw: number) => b < a + 1 && a < b + bw;
+  if (within(cell.x, token.position.x, width) && within(cell.y, token.position.y, height)) return true;
+  const squares = Math.max(gap(cell.x, token.position.x, width), gap(cell.y, token.position.y, height));
   return (squares + 1) * frame.feetPerSquare <= area.sizeFt;
 }
 

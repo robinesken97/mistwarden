@@ -276,4 +276,19 @@ describe("a combatant's second line", () => {
     expect(row('Hero').querySelector('.row-title')).toHaveTextContent('HeroDown');
     expect(row('Goblin')).not.toHaveTextContent('Down');
   });
+
+  it("marks a dead character with the sheet's skull instead of Down", () => {
+    useGameStore.getState().setTokens([token('h', 'Hero')]);
+    useGameStore.getState().setCharacterHp('c-h', { current: 0, max: 22, temp: 0, dead: true });
+    useGameStore.getState().setCombatState({
+      active: true, round: 1, currentTokenId: null,
+      combatants: [{ ...entry('h', 'Hero', 18), characterId: 'c-h', hp: { current: 0, max: 22, temp: 0 } }],
+    });
+    render(<InitiativeTracker />);
+
+    const title = screen.getByText('Hero').closest('.row')!.querySelector<HTMLElement>('.row-title')!;
+    expect(within(title).getByRole('img', { name: 'Dead' })).toBeInTheDocument();
+    expect(title).not.toHaveTextContent('Down');
+    useGameStore.getState().setCharacterHp('c-h', null);
+  });
 });

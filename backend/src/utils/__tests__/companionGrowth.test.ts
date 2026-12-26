@@ -3,6 +3,7 @@
 
 import { grownHitPoints, grownStatBlock, growthOf, readGrowthText, unknownGrowthClasses, withoutGrowthOwner } from '../companionGrowth';
 import { printedStatBlock } from '../companionPrinted';
+import { applyHitPointChange } from '../rules/hitPoints';
 import { readFormulaText, readGrowthFormula } from '../formulaText';
 import { NpcStatBlockSchema } from '../../validators/statBlock';
 
@@ -63,8 +64,28 @@ describe('a stat block that grows with its owner', () => {
     expect(grownHitPoints(low, 20)).toEqual({ current: 3, max: 20 });
     // Twice down, then up; and a change of its hit points in between counts from where it stands.
     expect(grownHitPoints(grownHitPoints(low, 2), 20)).toEqual({ current: 3, max: 20 });
-    expect(grownHitPoints({ ...low, current: 4 }, 20)).toEqual({ current: 20, max: 20 });
+    // Healed 3 to the lowered maximum: those 3 count, the rest is still lost.
+    expect(grownHitPoints({ ...low, current: 4 }, 20)).toEqual({ current: 6, max: 20 });
     expect(grownHitPoints({ ...low, current: 0 }, 20)).toEqual({ current: 0, max: 20 });
+  });
+
+  it('nor one that was at 0 when its maximum fell, and healed there', () => {
+    const down = grownHitPoints({ current: 0, max: 20, temp: 0 }, 4);
+    expect(down).toMatchObject({ current: 0, max: 4 });
+    expect(grownHitPoints(applyHitPointChange(down, 4), 20)).toEqual({ current: 4, max: 20, temp: 0 });
+    // Lowered, hit to 0, lowered again, healed: what was lost before still counts.
+    const twice = grownHitPoints(applyHitPointChange(grownHitPoints({ current: 3, max: 20, temp: 0 }, 4), -1), 2);
+    expect(grownHitPoints(applyHitPointChange(twice, 2), 20)).toEqual({ current: 4, max: 20, temp: 0 });
+  });
+
+  it.each([
+    ['healed a point', 1, 4],
+    ['healed past the lowered maximum', 100, 6],
+    ['hurt and healed again', -1, 3],
+  ] as const)('keeps what is owed through damage and healing: %s', (_, delta, raised) => {
+    const low = grownHitPoints({ current: 3, max: 20, temp: 0 }, 4);
+    const after = delta < 0 ? applyHitPointChange(applyHitPointChange(low, delta), 1) : applyHitPointChange(low, delta);
+    expect(grownHitPoints(after, 20).current).toBe(raised);
   });
 });
 
