@@ -135,7 +135,11 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
   const [draft, setDraft] = useState<string | null>(null);
   const limitReached = status.left <= 0;
   const hasDraft = draft !== null;
-  useEffect(() => { onDraftChange?.(hasDraft); }, [hasDraft, onDraftChange]);
+  // Taken back as the panel goes: a draft used the moment it is drawn is told of only after the press.
+  useEffect(() => {
+    onDraftChange?.(hasDraft);
+    return () => onDraftChange?.(false);
+  }, [hasDraft, onDraftChange]);
 
   const run = async () => {
     setBusy(true);
