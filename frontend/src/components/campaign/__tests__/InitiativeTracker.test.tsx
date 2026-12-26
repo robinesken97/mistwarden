@@ -168,6 +168,17 @@ describe('the tracker from the keyboard', () => {
     expect(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' })).toHaveFocus();
   });
 
+  it('replaces the old value with what is typed, not appends to it', async () => {
+    seat.role = 'GM';
+    threeReady();
+    render(<InitiativeTracker />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' }));
+    await userEvent.keyboard('18');
+
+    expect(screen.getByRole('spinbutton', { name: 'Initiative for Goblin' })).toHaveValue(18);
+  });
+
   it('moves a combatant one place down with the arrow key, and says where it went', () => {
     seat.role = 'GM';
     threeReady();

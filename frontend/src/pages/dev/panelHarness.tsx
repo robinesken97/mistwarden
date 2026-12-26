@@ -139,7 +139,7 @@ const adapter: AxiosAdapter = (config) => {
   if (url === `/api/campaigns/${CAMPAIGN_ID}/sessions` && method === 'get') return STATE === 'error' ? fail(500, 'Could not load past sessions.') : answer({ sessions: SESSIONS });
   if (url.endsWith('/characters/overview') && method === 'get') return STATE === 'error' ? fail(500, 'Could not load the party overview') : answer({ characters: OVERVIEW() });
   if (url.startsWith('/api/assets') && method === 'get') return answer({ assets: [], total: 0, page: 1, pageSize: 20, hasMore: false });
-  if (method === 'post' && url.endsWith('/encounter/rate')) return RATE === null ? fail(400, 'No encounter table is stored') : RATE === 'refused' ? fail(400, 'No character of the party has a level to rate by.') : answer({
+  if (method === 'post' && url.endsWith('/encounter/rate')) return RATE === null ? answer('', 204) : RATE === 'refused' ? fail(400, 'No character of the party has a level to rate by.') : answer({
     adjustedXp: RATE === 'below' ? 40 : 1350, thresholds: [{ name: 'Calm', xp: 300 }, { name: 'Tense', xp: 600 }, { name: 'Rough', xp: 1100 }, { name: 'Grim', xp: 1700 }], step: RATE === 'below' ? null : { index: 2, name: 'Rough' }, creatures: [{ name: 'Ogre' }], withoutXp: RATE === 'step' ? [{ name: 'Goblin' }] : [],
   });
   if (method === 'post' && url.endsWith('/xp/preview')) {

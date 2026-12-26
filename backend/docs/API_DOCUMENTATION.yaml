@@ -6793,7 +6793,7 @@ paths:
       summary: Rate how hard an encounter is for the party
       description: >-
         GM only, in a 5E campaign (a milestone one too), by the table an
-        administrator stored (`PUT /api/admin/encounter-table`); 400 without
+        administrator stored (`PUT /api/admin/encounter-table`); 204 without
         one. Creature tokens of the campaign's maps and library creatures with
         counts are worth what `xp/preview` says. `leftOut` leaves a creature
         out of the number the factor is read by, not out of the XP. One without
@@ -6845,8 +6845,10 @@ paths:
             `rest` of the raw XP), `day` (`budget`, `share`; null where the
             table has none), `creatures`, `party`, `skipped`, `withoutXp`,
             `partyTokenIds`, `unknownTokenIds`, `unknownCreatureIds`
+        '204':
+          description: No encounter table is stored, so there is nothing to rate by
         '400':
-          description: Invalid body, not a 5E campaign, no table stored, or no character with a level (with `skipped`)
+          description: Invalid body, not a 5E campaign, or no character with a level (with `skipped`)
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
