@@ -48,10 +48,13 @@ export function pressRow(item: MenuAction | SubmenuChoice, onClose: () => void):
 }
 
 /** A command's words with their second line (`note`): 12 px of ink under the label, its own lines 10 apart. */
-export function MenuNote({ label, note }: { label: string; note: string }) {
+export function MenuNote({ label, note, value }: { label: string; note: string; value?: string }) {
   return (
     <span className="min-w-0 flex-1">
-      <span className="block [text-box:trim-both_cap_alphabetic]">{label}</span>
+      <span className="flex justify-between gap-3">
+        <span className="min-w-0 [text-box:trim-both_cap_alphabetic]">{label}</span>
+        {value && <span className="shrink-0 [text-box:trim-both_cap_alphabetic]">{value}</span>}
+      </span>
       <span className="mt-3 block text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{note}</span>
     </span>
   );
@@ -60,17 +63,23 @@ export function MenuNote({ label, note }: { label: string; note: string }) {
 export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons = false, calm }: SheetMenuRowsProps) {
   return (
     <>
-      {items.map((item) => {
+      {items.map((item, i) => {
+        // The group head draws its own line: the row over it has none.
+        const next = items[i + 1];
+        const unruled = next?.kind === 'heading' && next.group && '!border-b-0';
         switch (item.kind) {
           case 'separator':
             return <div key={item.id} role="separator" className={calm ? 'my-1 h-px bg-hairline' : 'h-2 bg-ink/5'} />;
           case 'heading':
+            // 28 px of ink over the head, 16 under it, the rows' own air (20) counted.
+            if (item.group) return <BlockHeader key={item.id} as="p" tone="sub" className="flex-none select-none [--grp-head:.5625rem] [--sub-gap:-.25rem]">{item.label}</BlockHeader>;
             return (
               <BlockHeader key={item.id} as="p" tone="menu" className="px-4 pt-4 pb-3 h-auto! select-none">{item.label}</BlockHeader>
             );
           case 'text':
             return item.note
-              ? <div key={item.id} className="flex items-center gap-3 px-4 py-3 text-base text-ink-secondary select-none">{item.icon && <item.icon className="h-5 w-5 shrink-0" />}<MenuNote label={item.label} note={item.note} /></div>
+              // A fact under the commands: their symbol column and air, muted, not pressed.
+              ? <div key={item.id} className={cn('flex flex-none items-center gap-3 px-4 text-base text-ink-muted select-none', calm ? 'py-4' : 'border-b border-hairline py-5 last:border-b-0')}>{item.icon && <item.icon className="h-5 w-5 shrink-0" />}<MenuNote label={item.label} note={item.note} value={item.value} /></div>
               : <p key={item.id} className="px-4 py-3 text-sm text-ink-muted italic select-none">{item.label}</p>;
           case 'command': {
             const Icon = item.icon;
@@ -87,7 +96,7 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
                   if (item.children) onOpenSubmenu?.(item);
                   else pressRow(item, onClose);
                 }}
-                className={commandClass(item, calm)}
+                className={cn(commandClass(item, calm), unruled)}
               >
                 {Icon && <Icon className={cn('h-5 w-5 shrink-0', calm && item.tone !== 'danger' && 'text-ink-muted')} aria-hidden="true" />}
                 {item.note

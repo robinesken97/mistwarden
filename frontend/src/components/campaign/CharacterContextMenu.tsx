@@ -16,6 +16,7 @@ import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus'
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
 import { MenuNote } from '@/components/campaign/compact/SheetMenuRows';
+import { BlockHeader } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
 
 interface CharacterContextMenuProps {
@@ -154,12 +155,14 @@ export default function CharacterContextMenu({
             case 'separator':
               return <div key={item.id} className={MENU_ROW_CLASSES.separator} />;
             case 'heading':
+              // 28 px of ink over a group head, 16 under it, the rows' own air (10, on touch 16) counted.
+              if (item.group) return <BlockHeader key={item.id} as="p" tone="sub" className="flex-none select-none [--grp-head:1.125rem] [--sub-gap:.375rem] pointer-coarse:[--grp-head:.75rem] pointer-coarse:[--sub-gap:0rem]">{item.label}</BlockHeader>;
               // Only the menu's title is ruled; a group inside it is its word alone.
               return <p key={item.id} className={cn(MENU_ROW_CLASSES.heading, item !== items[0] && 'border-b-0 pt-3')}>{item.label}</p>;
             case 'text':
               // Said, not pressed: quieter than the commands, and no hover.
               return item.note
-                ? <div key={item.id} className="flex items-center gap-3 px-3 py-3 text-base text-ink-secondary select-none">{item.icon && <item.icon className="w-4 h-4 shrink-0" />}<MenuNote label={item.label} note={item.note} /></div>
+                ? <div key={item.id} className="flex flex-none items-center gap-3 px-3 py-2.5 pointer-coarse:py-4 text-base text-ink-muted select-none">{item.icon && <item.icon className="w-4 h-4 shrink-0" />}<MenuNote label={item.label} note={item.note} value={item.value} /></div>
                 : <p key={item.id} className={MENU_ROW_CLASSES.text}>{item.label}</p>;
             case 'command': {
               const Icon = item.icon;

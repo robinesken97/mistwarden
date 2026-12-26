@@ -94,6 +94,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A condition that only hidden effects give a character or a creature is the DM's alone, like a condition marked "DM only": players see it on no token, sheet, roll or log line until the effect is shown, and it goes from their view when the effect is hidden again. The sheet's Effects tab marks it **Hidden** for the DM, and looking through a player leaves it out.
 
 ### Changed (the builder, level-up and editor windows)
+- The jumps behind the movement field look like the menu's rows: a "Jump" group head, a symbol, the distance at the right.
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
 - Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.
 - A creature's "Grows with its owner": the note stands under its head, Hit points has a row of its own.

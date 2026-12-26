@@ -107,6 +107,8 @@ export interface MenuHeading {
   id: string;
   label: string;
   icon?: LucideIcon;
+  /** A group head between rows (ui/Block, line, word, line), not the menu's title. */
+  group?: boolean;
 }
 
 /** A line of text that is not a command. */
@@ -116,6 +118,8 @@ export interface MenuText {
   label: string;
   /** A second, muted line under it. */
   note?: string;
+  /** At the first line's end, on a row with a note: a fact's value. */
+  value?: string;
   /** As a command's, on a row with a note. */
   icon?: ComponentType<{ className?: string }>;
 }
