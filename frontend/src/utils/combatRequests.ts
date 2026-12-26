@@ -101,6 +101,12 @@ function coverOf(s: AttackSituation): { cover?: 'half' | 'threeQuarters' } | { r
 
 /** The number in an expression beside its dice. */
 const flatOf = (expression: string) => (signedTerms(expression) ?? []).reduce((sum, { sign, term }) => (term.includes('d') ? sum : sum + sign * Number(term)), 0);
+/** What a rider adds under its name: its flat number, and each of its dice. */
+const riderTerms = (name: string, expression: string): RollTerm[] => {
+  const source = namedTerm(name, flatOf(expression));
+  const dice = (signedTerms(expression) ?? []).flatMap(({ sign, term }) => (term.includes('d') ? [{ ...source, amount: 0, dice: `${sign < 0 ? '-' : ''}${term}` }] : []));
+  return [...(source.amount ? [source] : []), ...dice];
+};
 
 const situationFields = (s: AttackSituation) => ({ ...(s.autoCrit && { autoCrit: true as const }), ...(s.knockOut && { knockOut: true as const }) });
 
@@ -228,7 +234,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
     const rolled = attackDamageRoll(withRiders, { on: o.on, label: line.label, added: o.added });
     if (rolled.damageParts.length > PARTS_MAX || rolled.expression.length > EXPRESSION_MAX) return refused('The damage has more parts than a request takes');
     // The weapon's own dice are the first part (attackDamage puts the riders after it): the server's extra critical dice and rerolls keep to it.
-    const byRider = rolled.damageParts.slice(1).flatMap((part, i) => { const flat = flatOf(part.expression); return flat ? [namedTerm(rolled.sources[i + 1]!, flat)] : []; });
+    const byRider = rolled.damageParts.slice(1).flatMap((part, i) => riderTerms(rolled.sources[i + 1]!, part.expression));
     damage = { expression: rolled.expression, parts: rolled.damageParts, ...(byRider.length > 0 && { terms: byRider }), ...(!o.spell && isMelee(attack, situation) && { weapon: true }) };
     spent = rolled.spent;
   }

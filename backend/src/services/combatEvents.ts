@@ -3100,10 +3100,17 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   // The asker's page made the terms: a player who rolls the damage of another's attack (a GM's from the player's sheet) is told none.
   const { terms: made, ...plain } = hit.damage;
   const terms = member.role === 'GM' || hit.by === member.userId ? made : undefined;
-  const flat = (expression: string) => (signedTerms(expression) ?? []).reduce((sum, { sign, term }) => (term.includes('d') ? sum : sum + sign * Number(term)), 0);
+  // What a rider adds under its name: its flat number, and each of its dice.
+  const riderTerms = (name: string, expression: string): RollTerm[] => {
+    const signed = signedTerms(expression) ?? [];
+    const flat = signed.reduce((sum, { sign, term }) => (term.includes('d') ? sum : sum + sign * Number(term)), 0);
+    // Without the slot and the like in brackets, as the purpose names it below.
+    const source = sourceTerm({ kind: 'feature', name: name.replace(/\s*\([^()]*\)/g, '').trim() }, flat);
+    return [...(flat ? [source] : []), ...signed.flatMap(({ sign, term }) => (term.includes('d') ? [{ ...source, amount: 0, dice: `${sign < 0 ? '-' : ''}${term}` }] : []))];
+  };
   const damage = {
     ...plain,
-    ...(terms && { terms: [...terms, ...additions.flatMap((a) => (flat(a.expression) ? [sourceTerm({ kind: 'feature', name: a.name }, flat(a.expression))] : []))] }),
+    ...(terms && { terms: [...terms, ...additions.flatMap((a) => riderTerms(a.name, a.expression))] }),
     expression: [hit.damage.expression, ...additions.map((a) => a.expression)].join('+'),
     ...(additions.length > 0 && { parts: [...own, ...additions.map(({ expression, type }) => ({ expression, type: type ?? own[0].type }))] }),
   };

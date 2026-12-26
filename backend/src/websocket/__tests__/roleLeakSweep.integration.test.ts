@@ -9495,7 +9495,7 @@ describe('what the bonus of a roll is made of', () => {
     expect(damageOf('gm alice', 'alice').map((r) => r.userId)).toEqual([ids.alice]);
     for (const who of ['alice', 'bob', 'carl', 'spec'] as const) expect(JSON.stringify(handed['gm alice'][who])).not.toContain(AURA);
     // Her own attack's stay hers, those of the GM's the GM's.
-    expect(damageOf('alice alice', 'alice')[0].terms).toEqual([{ label: AURA, amount: 4, kind: 'effect' }, expect.objectContaining({ label: 'Divine Smite', amount: 2 })]);
+    expect(damageOf('alice alice', 'alice')[0].terms).toEqual([{ label: AURA, amount: 4, kind: 'effect' }, expect.objectContaining({ label: 'Divine Smite', amount: 2 }), expect.objectContaining({ label: 'Divine Smite', amount: 0, dice: '1d1' })]);
     for (const key of ['gm gm', 'alice gm']) {
       expect(damageOf(key, 'gm')[0].terms).toHaveLength(1);
       expect(damageOf(key, 'alice')[0].terms).toBeUndefined();
