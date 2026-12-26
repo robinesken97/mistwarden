@@ -47,7 +47,7 @@ describe('the boxes', () => {
 
   it('hold Race and Class to the length a sheet keeps', () => {
     open();
-    expect(screen.getByLabelText('Race')).toHaveAttribute('maxLength', String(SHEET_SHORT_TEXT_MAX));
+    expect(screen.getByLabelText('Species')).toHaveAttribute('maxLength', String(SHEET_SHORT_TEXT_MAX));
     expect(screen.getByLabelText('Class')).toHaveAttribute('maxLength', String(SHEET_SHORT_TEXT_MAX));
   });
 
@@ -194,7 +194,7 @@ describe('saving', () => {
   it('stops naming a box once it is changed', () => {
     open({ race: '' });
     pressSave();
-    fireEvent.change(screen.getByLabelText('Race'), { target: { value: 'Dwarf' } });
+    fireEvent.change(screen.getByLabelText('Species'), { target: { value: 'Dwarf' } });
 
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -202,7 +202,7 @@ describe('saving', () => {
   it('goes through once everything is filled in', async () => {
     const onSave = open({ race: '' });
     pressSave();
-    fireEvent.change(screen.getByLabelText('Race'), { target: { value: 'Dwarf' } });
+    fireEvent.change(screen.getByLabelText('Species'), { target: { value: 'Dwarf' } });
     pressSave();
 
     await waitFor(() => expect(onSave).toHaveBeenCalled());
@@ -237,7 +237,7 @@ describe('what Save named', () => {
     const onSave = open({ race: '' });
     onSave.mockRejectedValueOnce(new Error('offline'));
     pressSave();
-    fireEvent.change(screen.getByLabelText('Race'), { target: { value: 'Dwarf' } });
+    fireEvent.change(screen.getByLabelText('Species'), { target: { value: 'Dwarf' } });
     pressSave();
 
     await waitFor(() => expect(screen.getByText('Failed to save character. Please try again.')).toBeInTheDocument());

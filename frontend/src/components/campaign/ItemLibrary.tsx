@@ -47,7 +47,7 @@ import FoldHead from './npcEditor/FoldHead';
 import { FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import type { MenuItem } from '@/components/ui/menu';
-import { fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
+import { fromSources, itemDisplayName, itemKindWord, itemMeta, type MetaPart, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
 import { nameSymbol } from '@/components/ui/nameSymbol';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
@@ -386,6 +386,10 @@ const marked = (Icon: LucideIcon, word: ReactNode, size = 'size-4.5') => (
   <span className={cn(ICON_PART, 'gap-1.5')}><Icon className={cn(size, 'shrink-0')} aria-hidden="true" /><span className={WORD}>{word}</span></span>
 );
 
+/** Meta parts as line nodes, an armor's AC with its shield. */
+const armorMarked = (kind: string, meta: MetaPart[]) =>
+  metaNodes(meta).map((node, n) => (kind === 'armor' && /^AC \d/.test(meta[n].text) ? marked(Shield, node) : node));
+
 /**
  * A row's second line: its kind's facts (itemMeta), the price with its coin, and "Hidden". Opened, the line drops what the
  * facts under it repeat (damage, AC, attunement, weight, price) and keeps at least the kind's word.
@@ -401,7 +405,7 @@ export function itemLine(i: ItemSummary, showWeight: boolean, open: boolean, /**
   if (i.requiresAttunement && !meta.some((p) => p.text === 'Attunement')) meta.push({ text: 'Attunement' });
   if (showWeight && facts.weightLb) meta.push({ text: pounds(facts.weightLb) });
   return [
-    ...metaNodes(meta).map((node, n) => (/^AC \d/.test(meta[n].text) && i.kind === 'armor' ? marked(Shield, node) : healing(i, meta[n].text, node))),
+    ...armorMarked(i.kind, meta).map((node, n) => healing(i, meta[n].text, node)),
     ...(price && priceForRow(i.costCp) ? [<span className={ICON_PART}><Price costCp={i.costCp} bare className="gap-1" /></span>] : []),
     ...(i.hidden ? [marked(EyeOff, 'Hidden', 'size-3.5')] : []),
   ];
@@ -483,7 +487,7 @@ function variantValue(base: ItemSummary, bonus: number): string | null {
 }
 
 /** A base's meta line (itemMeta), as its row in the Library reads it: "Heavy | AC 16". */
-const baseParts = (base: ItemSummary) => metaNodes(itemMeta(libraryItemFacts(base)));
+const baseParts = (base: ItemSummary) => armorMarked(base.kind, itemMeta(libraryItemFacts(base)));
 
 /** The name a give writes (services/itemGive.ts), as it is shown: "Breastplate +1", "Adamantine Armor (Breastplate)", or the item's own. */
 function givenName({ item, variant }: Giving): string {
@@ -566,7 +570,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
       query={{ isLoading: false, isError: false, error: null }}
       total={fitting.length}
       // The dice or AC, and the weight where the campaign counts it; the kind is the group's head.
-      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...metaNodes(itemMeta(libraryItemFacts(i)).slice(-1)), trackEncumbrance && i.weightLb ? pounds(i.weightLb) : null].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i) }))}
+      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...armorMarked(i.kind, itemMeta(libraryItemFacts(i)).slice(-1)), trackEncumbrance && i.weightLb ? pounds(i.weightLb) : null].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i) }))}
       action="Use"
       chosenId={chosenId}
       onPick={(id) => { onPick(fitting.find((i) => i.id === id)!); return ''; }}
@@ -638,8 +642,7 @@ export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
         <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={formId} loading={giving} disabled={!valid}>Give</Button>
       </>}
     >
-      {/* A first group head brings the whole 28 px under the window's line, as in the editors. */}
-      <form id={formId} onSubmit={(e) => void submit(e)} className="has-[>*>.group-head:first-child,>*>*:first-child>.group-head]:-mt-u16">
+      <form id={formId} onSubmit={(e) => void submit(e)}>
         <BlockStack>
           {roster.isLoading && <p className="text-sm text-ink-muted">Loading characters</p>}
           {roster.isError && <p className="text-sm text-danger-ink">{apiErrorMessage(roster.error) ?? 'Could not load the characters.'}</p>}
@@ -667,7 +670,7 @@ export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
               <EditorHead>How many</EditorHead>
               <Block>
                 <input type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)}
-                  aria-label="Quantity" aria-describedby={`${quantityField}-hint`} className={cn(NUMBER_BOX, 'w-18')} />
+                  aria-label="Quantity" aria-describedby={`${quantityField}-hint`} className={cn(NUMBER_BOX, 'w-18 self-center')} />
                 <Hint id={`${quantityField}-hint`}>The copy lands in the backpack, not equipped.</Hint>
               </Block>
               <EditorField label="Unidentified name" htmlFor={unidentifiedField} hintId={`${unidentifiedField}-hint`}

@@ -40,3 +40,18 @@ describe.each([['items', 'Add from the Item Library', 'Moth Lamp', 'Ironwood Sta
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+// Mistwarden (2026-12-26): the spell step offers the class's list, as the level-up's lessons do.
+describe("a caster's spell picker", () => {
+  it("offers the class's spells and those on no list, not another class's", async () => {
+    api.listCampaignSpells.mockResolvedValue([['Hush Bell', ['wizard']], ['Sleet Lance', ['cleric']], ['Moth Choir', []]].map(([name, classes]) => ({ id: name, name, source: 'custom', level: 0, school: 'Evocation', castingTime: '1 action', range: '60 feet', classes, updatedAt: '1' })));
+    const prog = { hitDie: 6, savingThrows: [], casterKind: 'full' as const, subclassLevel: 2, levels: [{ features: [], cantripsKnown: 3 }] };
+    const state = { ...emptyBuilderState(), cls: { name: 'Wizard', level: 1, hitDie: 6 } };
+    render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Wizard" /></QueryClientProvider>);
+    await new Promise((r) => setTimeout(r, 0));
+    fireEvent.click(await screen.findByRole('button', { name: 'From the Spell Library' }));
+    expect(await screen.findByRole('button', { name: 'Add Hush Bell' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add Moth Choir' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add Sleet Lance' })).toBeNull();
+  });
+});

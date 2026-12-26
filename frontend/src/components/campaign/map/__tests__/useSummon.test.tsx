@@ -69,11 +69,19 @@ describe('placing summoned creatures', () => {
   });
 
   it('keeps the secrecy of a hidden caster', async () => {
-    useGameStore.getState().setTokens([{ ...caster, visible: false, disposition: 'hostile' } as Token], 'm');
+    useGameStore.getState().setTokens([{ ...caster, controlledBy: null, visible: false, disposition: 'hostile' } as Token], 'm');
     const h = start();
     press(h, 6, 5);
     await act(() => h.result.current.send());
     expect(api.placeSummons.mock.calls[0][2].tokens[0]).toMatchObject({ visible: false, disposition: 'hostile', showHpBar: false });
+  });
+
+  it.each([[true, 'hostile', false], [false, 'friendly', true]])('of a caster with no disposition go by its sheet: an NPC\'s %s, %s', async (npc, disposition, showHpBar) => {
+    useGameStore.getState().setTokens([{ ...caster, controlledBy: null, disposition: null } as Token], 'm');
+    const h = start({ campaign: { ...(campaign as object), characters: [{ id: caster.characterId, npc }] } as never });
+    press(h, 6, 5);
+    await act(() => h.result.current.send());
+    expect(api.placeSummons.mock.calls[0][2].tokens[0]).toMatchObject({ disposition, showHpBar });
   });
 
   it('never takes a square twice, one off the map, or more than the spell brings', () => {

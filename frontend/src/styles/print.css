@@ -65,6 +65,11 @@
   margin: 0 0 1.5mm;
 }
 
+/* A heading inside a feature's or a spell's text takes the sheet's own font: the app's heading font is not the paper's. */
+.print-root :where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-body);
+}
+
 .print-paper {
   background: #fff;
   color: var(--pp-ink);

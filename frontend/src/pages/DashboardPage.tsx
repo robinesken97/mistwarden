@@ -15,8 +15,8 @@ import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import { Copy, Crown, Ellipsis, Eye, FileText, Gamepad2, GraduationCap, Image, LayoutGrid, Library, Mail, Map as MapIcon, Plus, RefreshCw, Shield, Upload, UserRound, Users } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
+import { Copy, Crown, Ellipsis, Eye, FileText, Gamepad2, GraduationCap, Image, LayoutGrid, Library, Mail, Map as MapIcon, Plus, RefreshCw, Shield, Swords, Trash2, Upload, UserRound, Users } from 'lucide-react';
 import { useCampaignsQuery, useCharactersQuery, usePendingInvitationsQuery, queryKeys } from '@/hooks/queries';
 import CreateCampaignModal from '@/components/CreateCampaignModal';
 import CampaignImportDialog from '@/components/campaign/CampaignImportDialog';
@@ -30,6 +30,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import { RingSymbol } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import EmptyState from '@/components/common/EmptyState';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import { Avatar } from '@/components/common/Avatar';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
@@ -153,6 +154,8 @@ export default function DashboardPage() {
       : null;
 
   const isNew = campaigns.length === 0;
+  // With no campaign the empty state holds "Create campaign"; the row would be the same button twice.
+  const emptyCampaigns = Boolean(campaignsQuery.data) && isNew && !error;
 
   return (
     <PageFrame
@@ -228,15 +231,11 @@ export default function DashboardPage() {
                 ))}
               </>
             )}
-            {campaignsQuery.data && isNew && !error && (
-              <div className="flex flex-col items-center gap-3 pb-4.5 text-center">
-                <img src={mascotUrl} alt="" className="size-24 object-contain" />
-                <p className="text-base font-bold text-ink [text-box:trim-both_cap_alphabetic]">No campaigns yet</p>
-                <p className="max-w-105 text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">
-                  Create your first campaign to begin your adventure. As its Dungeon Master (DM), you'll be able
-                  to invite players, create maps, and manage game sessions.
-                </p>
-              </div>
+            {emptyCampaigns && (
+              <EmptyState
+                title="Create a campaign to be its Dungeon Master (DM)."
+                action={<Button variant="soft-accent" icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
+              />
             )}
             {campaigns.map((campaign) => {
               const role = getUserRole(campaign);
@@ -266,7 +265,7 @@ export default function DashboardPage() {
                 />
               );
             })}
-            {campaignsQuery.data && (
+            {campaignsQuery.data && !emptyCampaigns && (
               <OpenRow
                 data-menu={isNew ? undefined : 'create'}
                 lead={<RingSymbol><Plus /></RingSymbol>}
@@ -287,9 +286,9 @@ export default function DashboardPage() {
 
           <RowGroup title="Files and sheets" icon={Library} headAs="h2">
             {([
-              ['Asset Library', 'Maps, tokens, audio and avatars.', Image, '/assets'],
+              ['Asset library', 'Maps, tokens, audio and avatars.', Image, '/assets'],
               ['Documents', 'Rulebooks and handouts.', FileText, '/documents'],
-              ['Character Templates', 'Shared starter sheets.', Copy, '/character-templates'],
+              ['Character templates', 'Shared starter sheets.', Copy, '/character-templates'],
             ] as const).map(([name, line, Icon, path]) => (
               <OpenRow key={path} lead={<RingSymbol><Icon /></RingSymbol>} title={name} line={line} label={`Open ${name}`} onOpen={() => navigate(path)} trailing={ROW_CHEVRON} />
             ))}
@@ -324,10 +323,10 @@ export default function DashboardPage() {
                 trailing={ROW_CHEVRON}
               />
             ) : (
-              <>
-                <Row lead={<RingSymbol><UserRound /></RingSymbol>} title="No characters yet." line="Create one and bring it to any campaign." />
-                <OpenRow lead={<RingSymbol><Plus /></RingSymbol>} title="Create character" label="Create character" onOpen={() => navigate('/characters')} />
-              </>
+              <EmptyState
+                title="No characters yet."
+                action={<Button variant="soft" icon={Plus} onClick={() => navigate('/characters')}>Create character</Button>}
+              />
             )}
           </RowGroup>
           {/* Kept here, played from the Atmosphere panel of any campaign you run */}
@@ -357,9 +356,11 @@ export default function DashboardPage() {
       <ConfirmDialog
         isOpen={toDelete !== null}
         title="Delete campaign"
-        message={`Are you absolutely sure you want to permanently delete “${toDelete?.name ?? ''}”? This cannot be undone.`}
+        thing={toDelete ? { symbol: <Swords aria-hidden="true" />, title: toDelete.name } : undefined}
+        icon={Trash2}
+        message="The campaign is deleted for good. This cannot be undone."
         confirmLabel="Delete forever"
-        variant="quiet"
+        variant="danger"
         isLoading={deleting}
         onConfirm={deleteCampaign}
         onCancel={() => setToDelete(null)}

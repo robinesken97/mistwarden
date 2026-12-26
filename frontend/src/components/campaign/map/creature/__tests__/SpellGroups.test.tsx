@@ -6,12 +6,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { TokenLayer, TokenType, type NpcStatBlock, type Token } from '@/types';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
-import { cancelTargets, pressTarget, useTargets } from '@/stores/targetStore';
+import { cancelTargets, pressTarget, sendTargets, useTargets } from '@/stores/targetStore';
 import type { CreatureCasting, CreatureParts } from '../../creatureParts';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import SpellGroups from '../SpellGroups';
 
-const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), updateCreature: vi.fn(), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
+const socket = vi.hoisted(() => ({ requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), updateCreature: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(), emit: vi.fn() }));
 const campaign = vi.hoisted(() => ({
   campaign: { id: 'c', gameSystem: 'FIFTH_EDITION', automation: {} as Record<string, string> },
   userRole: 'GM', isPreparing: false, viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
@@ -27,6 +27,7 @@ const library = vi.hoisted(() => [
   { id: 'cc', name: 'Cone of Cold', level: 5, school: 'Evocation', castingTime: '1 action', range: 'Self', area: { shape: 'cone', sizeFt: 60 }, saveAbility: 'constitution', damage: '8d8 cold', concentration: true },
   { id: 'ma', name: 'Mage Armor', level: 1, school: 'Abjuration', castingTime: '1 action', range: 'Touch', duration: '8 hours' },
   { id: 'sw', name: 'Spiritual Weapon', level: 2, school: 'Evocation', castingTime: '1 bonus action', range: '60 feet', attackType: 'melee' },
+  { id: 'fb', name: 'Flame Blade', level: 2, school: 'Evocation', castingTime: '1 bonus action', range: 'Self', attackType: 'melee', damage: '3d6 fire', concentration: true },
   { id: 'li', name: 'Light', level: 0, school: 'Evocation', castingTime: '1 action', range: 'Touch', duration: '1 hour' },
 ]);
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
@@ -264,6 +265,13 @@ describe('a creature\'s spells in its block', () => {
     expect(useTargets.getState().refusal?.text).toBe('Cast Fire Shield, nothing to roll.');
   });
 
+  it('makes no attack at the cast of Flame Blade: it strikes later', async () => {
+    show(list('flame blade', 2));
+    await press('Cast Flame Blade');
+    await waitFor(() => expect(useTargets.getState().refusal?.text).toBe('Cast Flame Blade, nothing to roll.'));
+    expect(onRoll).not.toHaveBeenCalled();
+  });
+
   it('rolls every entry of damage that adds up', async () => {
     show(list('ice storm', 4));
     await press('Cast Ice Storm');
@@ -300,48 +308,47 @@ describe('a creature\'s spells in its block', () => {
     expect(screen.getByText('A spell list of this stat block could not be read. Count it by hand.')).toBeTruthy();
   });
 
-  const holding = (spell: string) => useGameStore.getState().setTokens([{ ...token('mage', 1), creatureState: { concentration: { spell } } } as Token, token('orc', 2)], 'm');
-  const fogStart = { mapId: 'm', tokenId: 'mage', concentration: { start: { spell: 'Fog Cloud', librarySpellId: 'fo' } } };
+  const toldFog = expect.objectContaining({ kind: 'cast', mapId: 'm', actorTokenId: 'mage', targetTokenIds: [], spell: { name: 'Fog Cloud', slotLevel: 1, id: 'fo' } });
 
-  it('begins the concentration of a spell cast without a target', async () => {
-    useGameStore.getState().setTokens([token('mage', 1), token('orc', 2)], 'm');
+  it.each(['auto', 'suggest', 'manual'])('tells the server of a cast without a target, once, and leaves concentration and turn to it: %s', async (mode) => {
+    campaign.campaign.automation = { attackDamage: mode, concentration: mode };
+    useGameStore.getState().setTokens([{ ...token('mage', 1), creatureState: { concentration: { spell: 'Bane' } } } as Token, token('orc', 2)], 'm');
     show();
     await press('Cast Fog Cloud');
-    await waitFor(() => expect(socket.updateCreature).toHaveBeenCalledWith(fogStart));
-  });
-
-  it('starts nothing where that spell is the one held, begun by the area placed for it', async () => {
-    holding('Fog Cloud');
-    show();
-    await press('Cast Fog Cloud');
-    await waitFor(() => expect(stepSpell).toHaveBeenCalled());
-    expect(socket.updateCreature).not.toHaveBeenCalled();
-  });
-
-  it('asks first where another spell is held, and "Keep it" keeps it', async () => {
-    holding('Bane');
-    show();
-    await press('Cast Fog Cloud');
-    await screen.findByText('End concentration on Bane?');
-    expect(stepSpell).not.toHaveBeenCalled();
-    await press('Keep it');
     await waitFor(() => expect(stepSpell).toHaveBeenCalledWith('fog cloud', 1));
+    expect(socket.requestCombat.mock.calls.map((c) => (c as unknown[])[0])).toEqual([toldFog]);
+    expect(stepSpell).toHaveBeenCalledTimes(1);
     expect(socket.updateCreature).not.toHaveBeenCalled();
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+    expect(useTargets.getState().refusal?.text).toBe('Cast Fog Cloud, nothing to roll.');
   });
 
-  it('"End it" begins the new one, and by hand nothing is asked or started', async () => {
-    holding('Bane');
+  it('tells it too of a readied spell let go, whose concentration of holding it is over by then', async () => {
+    useGameStore.getState().setTokens([token('mage', 1), token('orc', 2)], 'm');
+    useGameStore.setState({ combat: { ...useGameStore.getState().combat, active: true, combatants: [{ tokenId: 'mage', economy: { action: true, reaction: true, readied: { released: true, spell: { name: 'Fog Cloud', slotLevel: 1 } } } }] as never } });
     show();
     await press('Cast Fog Cloud');
-    await screen.findByText('End concentration on Bane?');
-    await press('End it');
-    await waitFor(() => expect(socket.updateCreature).toHaveBeenCalledWith(fogStart));
-    cleanup();
-    vi.clearAllMocks();
-    campaign.campaign.automation = { concentration: 'manual' };
-    show();
-    await press('Cast Fog Cloud');
-    await waitFor(() => expect(stepSpell).toHaveBeenCalled());
+    await waitFor(() => expect(socket.requestCombat).toHaveBeenCalledTimes(1));
+    expect(socket.requestCombat).toHaveBeenCalledWith(toldFog, expect.anything());
     expect(socket.updateCreature).not.toHaveBeenCalled();
+    expect(socket.setEconomy).not.toHaveBeenCalled();
+  });
+
+  it('spends and rolls nothing where the server refuses, and "Cast anyway" does it all once', async () => {
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Concentrating on Bane', anyway: true } as never);
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(useTargets.getState().refusal).toMatchObject({ text: 'Concentrating on Bane', anyway: true }));
+    expect(stepSpell).not.toHaveBeenCalled();
+    await act(async () => { await sendTargets(true); });
+    expect(socket.requestCombat).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'cast', anyway: true }), expect.anything());
+    expect(stepSpell).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a reaction on its card: nothing is told', async () => {
+    show(first);
+    await press('Cast Shield');
+    await waitFor(() => expect(stepSlot).toHaveBeenCalledWith(1, 1));
+    expect(socket.requestCombat).not.toHaveBeenCalled();
   });
 });

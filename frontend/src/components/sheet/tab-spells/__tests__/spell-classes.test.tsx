@@ -10,6 +10,7 @@ import { queryKeys } from '@/hooks/queries';
 import { queryClient } from '@/lib/queryClient';
 import part from '@/pages/dev/sheet/spells';
 import api from '@/services/api';
+import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
@@ -234,5 +235,18 @@ describe('one casting class', () => {
     expect(row('Magic Missile').queryByTitle('Intelligence')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Faerie Fire' }));
     expect(document.querySelector('[data-cast-with]')!.textContent).toContain('CHA');
+  });
+});
+
+describe('an opened damage spell', () => {
+  it('names what a feature adds under its dice', async () => {
+    const { character } = part.cases!.find((c) => c.id === 'sp-warlock')!;
+    const data = character!.data as FifthEditionCharacterData;
+    const blasting = { ...character!, data: { ...data, featuresAndTraits: [...(data.featuresAndTraits ?? []), { name: 'Agonizing Blast', description: '', ...srdFeatureBlocks('Agonizing Blast') }] } } as Character;
+    render(<QueryClientProvider client={queryClient}><Sheet character={blasting} live={live()} /></QueryClientProvider>);
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Eldritch Blast' }));
+    const die = screen.getByRole('button', { name: /^Roll Damage .* for Eldritch Blast$/ });
+    expect(die.parentElement!.textContent).toMatch(/Force damage.*Agonizing Blast \+\d/);
   });
 });

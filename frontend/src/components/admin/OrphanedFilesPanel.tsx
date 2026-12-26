@@ -117,7 +117,7 @@ export default function OrphanedFilesPanel() {
         {report ? 'Check again' : 'Check for leftover files'}
       </Button>
       {listed > 0 && (
-        <Button onClick={() => setConfirming(true)} disabled={checking || deleting} variant="soft" icon={Trash2} className="mt-2 h-11 w-full text-danger-ink">
+        <Button onClick={() => setConfirming(true)} disabled={checking || deleting} variant="soft" icon={Trash2} className="mt-2 h-11 w-full text-danger-ink!">
           {`Delete ${plural(listed, 'file', 'files')}`}
         </Button>
       )}

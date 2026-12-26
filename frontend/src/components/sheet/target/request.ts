@@ -28,7 +28,7 @@ import type { AttackRider } from '@/utils/rules/effects';
 import type { CombatArea, CombatCasting, CombatEffectRequest, CombatHealRequest, CombatRequest, CombatSaveRequest } from '@/utils/rules/effects/combatEvent';
 import type { SaveAttackArea } from '@/utils/rules/effects/model';
 import { spellEffectFor, spellKey, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
-import { noDamageOnCast } from '@/utils/spellDice';
+import { noDamageOnCast, rollsLater } from '@/utils/spellDice';
 import { spellRangeKind } from '@/utils/spells';
 import { isDown } from '@/utils/rules/targetContext';
 import { EARLIER_COUNTED, sending } from './keptIds';
@@ -219,6 +219,7 @@ export function spellPress(ctx: RequestContext, input: SpellPressInput, situatio
   // Twinned Spell pays for a second creature, so it takes both.
   const creatures: TargetNeed = twinned ? { kind: 'several', max: 2, min: 2 } : several > 1 ? { kind: 'several', max: several } : { kind: 'one' };
   if (spellRangeKind(linked.range) === 'self' && !area) return plain('The spell is the caster\'s own', true);
+  if (rolls && rollsLater(linked.name, linked.noCastDamage)) return plain('Its attack or save comes after the cast', true);
   if (!rolls) {
     if (i.heal !== undefined) {
       const { heal, healDown = heal } = i;

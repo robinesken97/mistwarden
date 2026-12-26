@@ -21,7 +21,7 @@ describe('dayTime and expiresIn', () => {
   const now = new Date(2026, 11, 25, 12, 0);
   it('names today and yesterday and puts the time after', () => {
     const yesterday = new Date(2026, 11, 24, 20, 2).toISOString();
-    expect(dayTime(yesterday, now)).toBe(`yesterday ${formatLockTime(yesterday)}`);
+    expect(dayTime(yesterday, now)).toBe(`Yesterday ${formatLockTime(yesterday)}`);
   });
   it('counts calendar days past today, and minutes within it', () => {
     expect(expiresIn(new Date(2026, 11, 26, 1, 0).toISOString(), now)).toBe('Expires tomorrow');

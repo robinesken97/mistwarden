@@ -1,6 +1,6 @@
 import { useId, useState, useEffect } from 'react';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { AssetDeleteDialog } from '@/components/admin/AdminDialogs';
 import { Download, Trash2, Image as ImageIcon, FileAudio, ArrowRightLeft, Crop, type LucideIcon } from 'lucide-react';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
@@ -194,15 +194,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
 
   return (
     <>
-      <ConfirmDialog
-        isOpen={confirmOpen}
-        title="Delete asset"
-        message={`Are you sure you want to delete “${currentAsset.name}”? This action cannot be undone.`}
-        confirmLabel="Delete"
-        variant="quiet"
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setConfirmOpen(false)}
-      />
+      <AssetDeleteDialog asset={confirmOpen ? currentAsset : null} onConfirm={handleConfirmDelete} onCancel={() => setConfirmOpen(false)} />
       {/* The page mounts this inside AnimatePresence, which plays the exits. */}
       <SlideOver open onClose={onClose} className="flex flex-col sm:max-w-96 bg-surface p-u16 shadow-2xl">
         <Head icon={currentAsset.type === AssetType.AUDIO ? FileAudio : ImageIcon} name={currentAsset.name} parts={[currentAsset.type.charAt(0) + currentAsset.type.slice(1).toLowerCase(), assetScopeLabel(currentAsset.scope)]} />
@@ -309,14 +301,14 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
 
           <RowGroup title="Details">
             <Fact label="File size" value={formatFileSize(currentAsset.fileSize, { largest: 'MB' })} />
-            <Fact label="MIME type" value={currentAsset.mimeType} />
+            <Fact label="File type" value={currentAsset.mimeType} />
             <Fact label="Original filename" value={currentAsset.originalName} />
             <Fact label="Uploaded by" value={user?.id === currentAsset.uploadedById ? 'You' : 'Another user'} />
             <Fact label="Uploaded on" value={dayText(currentAsset.createdAt, new Date(), true)} />
           </RowGroup>
 
           <RowGroup title="Technical details">
-            <CodeFact label="Asset ID" value={currentAsset.id} />
+            <CodeFact label="File ID" value={currentAsset.id} />
             <CodeFact label="Filename" value={currentAsset.filename} />
             {currentAsset.campaignId && <CodeFact label="Campaign ID" value={currentAsset.campaignId} />}
           </RowGroup>

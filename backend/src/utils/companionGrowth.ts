@@ -61,8 +61,6 @@ export function grownStatBlock<T>(statBlock: T, owner: unknown): T {
   const grow = growers(growth, owner);
   const block = rec(printedStatBlock(statBlock));
   const next: Record<string, unknown> = { ...block };
-  // A number that is replaced needs no printed one: replacing it again is the same.
-  const starts = (key: GrowthKey) => ['add', 'atLeast'].some((word) => rec(growth[key])[word] !== undefined);
   const printed: Record<string, number | null> = {};
   for (const key of GROWN_FIELDS) {
     const to = grow[key];
@@ -70,16 +68,15 @@ export function grownStatBlock<T>(statBlock: T, owner: unknown): T {
     // A number the stat block does not have (a sentence among its traits) has nothing to add to.
     if (!to || (from === null && rec(growth[key]).add !== undefined)) continue;
     next[key] = to(from ?? 0);
-    if (starts(key) && next[key] !== from) printed[key] = from;
+    if (next[key] !== from) printed[key] = from;
   }
-  const keepsText = starts('attack') || starts('saveDc') || starts('damage');
   for (const list of GROWN_LISTS) {
     if (!Array.isArray(block[list])) continue;
     next[list] = (block[list] as unknown[]).map((entry) => {
       const { description } = rec(entry);
       if (typeof description !== 'string') return entry;
       const grown = withTextNumbers(description, grow);
-      return grown === description ? entry : { ...rec(entry), description: grown, ...(keepsText && { printed: description }) };
+      return grown === description ? entry : { ...rec(entry), description: grown, printed: description };
     });
   }
   if (Object.keys(printed).length) next.growth = { ...rec(block.growth), printed };
@@ -87,10 +84,18 @@ export function grownStatBlock<T>(statBlock: T, owner: unknown): T {
   return isDeepStrictEqual(next, statBlock) ? statBlock : (next as T);
 }
 
-/** A token's hit points with a new maximum: what it lost stays lost, and one at 0 stays there. */
-export function grownHitPoints<T extends { current: number; max: number }>(hp: T, max: number): T {
+/**
+ * A token's hit points with a new maximum: what it lost stays lost, and one at 0 stays there. A loss that no longer fits under a
+ * lower maximum is kept in `owed` while the hit points stand where it left them, so that raising the maximum again heals nobody.
+ * shortcut: healed and hurt back to exactly that number, the old loss still counts.
+ */
+export function grownHitPoints<T extends { current: number; max: number; owed?: { at: number; lost: number } }>(hp: T, max: number): T {
   if (hp.max === max) return hp;
-  return { ...hp, max, current: hp.current <= 0 ? hp.current : Math.max(1, Math.min(max, hp.current + max - hp.max)) };
+  const { owed, ...rest } = hp;
+  if (hp.current <= 0) return { ...rest, max } as T;
+  const lost = owed?.at === hp.current ? owed.lost : hp.max - hp.current;
+  const current = Math.max(1, Math.min(max, max - lost));
+  return { ...rest, max, current, ...(lost > max - current && { owed: { at: current, lost } }) } as T;
 }
 
 /** The twelve classes of the rules; a library may name more. */

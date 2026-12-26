@@ -516,6 +516,15 @@ describe('spells held until they go off', () => {
     expect(casts(l)).toEqual([expect.objectContaining({ name: 'Cure Wounds', slotLevel: 2, spend: false })]);
   });
 
+  it('asks in Suggest whether a released spell starts its effect, also where the window is the only way', async () => {
+    const l = live({ letGo: { name: 'Cure Wounds', slotLevel: 2 }, effectAsks: () => true });
+    await open(caster('sp-paladin'), { live: l });
+    await userEvent.click(button('Cast Cure Wounds'));
+    expect(l.cast).not.toHaveBeenCalled();
+    await userEvent.click(button('No effect'));
+    expect(casts(l)).toEqual([expect.objectContaining({ name: 'Cure Wounds', slotLevel: 2, spend: false, noEffect: true })]);
+  });
+
   it('begins a casting time of a minute in a fight instead of casting, and casts it once it is done', async () => {
     const spells = [...spellsOf('sp-paladin').spells, { name: 'Slow Rite', level: 2, castingTime: '1 minute', prepared: true, ritual: false, concentration: false }];
     const sheet = caster('sp-paladin', { concentration: null, spellcasting: { ...spellsOf('sp-paladin'), spells } });
@@ -530,6 +539,24 @@ describe('spells held until they go off', () => {
     await userEvent.click(button('Cast Slow Rite'));
     expect(casts(done)).toEqual([expect.objectContaining({ name: 'Slow Rite', slotLevel: 2, spend: true })]);
     expect(castLong).toHaveBeenCalledTimes(1);
+  });
+
+  it('casts a finished long casting that owes a concentration save only on the DM\'s word', async () => {
+    const spells = [...spellsOf('sp-paladin').spells, { name: 'Slow Rite', level: 2, castingTime: '1 minute', prepared: true, ritual: false, concentration: false }];
+    const concentration = { spell: 'Slow Rite', holding: 'casting', pendingSaves: [{ dc: 10, damage: 4 }] };
+    const sheet = caster('sp-paladin', { concentration, spellcasting: { ...spellsOf('sp-paladin'), spells } });
+    const mine = live({ castingDone: { name: 'Slow Rite', slotLevel: 2 } });
+    const shown = await open(sheet, { live: mine });
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(screen.getByText('Roll the concentration save first.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cast' })).toBeNull();
+    await userEvent.click(button('Cancel'));
+    const dm = live({ castingDone: { name: 'Slow Rite', slotLevel: 2, dm: true } });
+    update(shown, sheet, dm);
+    await userEvent.click(button('Cast Slow Rite'));
+    expect(screen.getByText('Roll the concentration save first. Cast anyway?')).toBeInTheDocument();
+    await userEvent.click(button('Cast'));
+    expect(casts(dm)).toHaveLength(1);
   });
 
   const withRite = (more: Record<string, unknown> = {}) => {

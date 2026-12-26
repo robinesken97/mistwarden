@@ -2074,7 +2074,7 @@ const SRD_ARMOR: Array<[RegExp, ItemArmor]> = [
   [/^chain mail$/, { kind: 'heavy', base: 16, strengthReq: 13, stealthDisadvantage: true }],
   [/^splint( armou?r)?$/, { kind: 'heavy', base: 17, strengthReq: 15, stealthDisadvantage: true }],
   [/^plate( armou?r)?$/, { kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true }],
-  [/^shield$/, { kind: 'shield', base: 2 }],
+  [/^(wooden )?shield$/, { kind: 'shield', base: 2 }],
 ];
 
 export function srdArmorByName(name: string): ItemArmor | undefined {

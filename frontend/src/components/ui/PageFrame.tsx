@@ -89,7 +89,7 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
           scrollFade(board.more, { axis: 'y' }),
         )}
       >
-        <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className="max-md:mx-4 max-md:px-0 max-md:pt-2" />
+        <PanelHeader page icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className={cn('max-md:mx-4 max-md:px-0 max-md:pt-2', !!tabs && 'max-md:border-b max-md:border-hairline')} />
         {tabs}
         <div ref={body.ref} data-page-scroll="" className={cn('px-4 md:min-h-0 md:flex-1 md:overflow-y-auto', scrollFade(body.more, { axis: 'y' }))}>
           {children}

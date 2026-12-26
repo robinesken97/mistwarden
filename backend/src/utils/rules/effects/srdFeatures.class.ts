@@ -400,6 +400,7 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Arcane Recovery: spent slots of 5th level or lower back in a short rest, their levels adding up to half the wizard level rounded up.
   'class:wizard:arcane recovery': {
+    uses: { max: 1, recharge: 'long' },
     effects: [{ name: 'Arcane Recovery', source: { kind: 'feature', name: 'Arcane Recovery' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: { class: 'wizard', divideUp: 2 }, maxLevel: 5 } }] }],
   },
   // Spell Mastery: a chosen 1st-level and a chosen 2nd-level wizard spell, cast at will at their lowest level.

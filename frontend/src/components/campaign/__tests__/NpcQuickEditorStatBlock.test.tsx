@@ -89,6 +89,7 @@ describe('editing a stat block in the token editor', () => {
   it('saves once typing stops, with what was typed last, and leaves telling the table to the server', async () => {
     render(<NpcQuickEditor token={goblin} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
     typeSpeed('40 ft., climb 20 ft.');
+    expect(screen.queryByText(/printed numbers/)).toBeNull();
 
     expect(updateToken).not.toHaveBeenCalled();
     await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 3000 });
@@ -124,6 +125,8 @@ describe('a companion whose numbers have grown', () => {
     updateToken.mockImplementation((_c: string, _m: string, _t: string, changes: { statBlock: NpcStatBlock }) => Promise.resolve({ token: { ...goblin, statBlock: grown(changes.statBlock.speed!) } }));
     render(<NpcQuickEditor token={{ ...goblin, statBlock: grown('30 ft.') }} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
     const speed = typeSpeed('25 ft.');
+    // The editor says why its numbers are not the view's.
+    expect(screen.getByText('These are the printed numbers. The table shows them grown with the owner.')).toBeInTheDocument();
     fireEvent.blur(speed);
     await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 300 });
     fireEvent.change(speed, { target: { value: '35 ft.' } });

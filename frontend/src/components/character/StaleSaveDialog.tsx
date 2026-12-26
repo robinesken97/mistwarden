@@ -14,7 +14,8 @@
  */
 
 import { useCallback, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Backpack, Coins, Footprints, Heart, ImagePlus, Pencil, RefreshCw, Shield, Zap, type LucideIcon } from 'lucide-react';
+import { RingSymbol } from '@/components/common/ChangeList';
 import { Button, Hint, Modal } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
 import RadioRow, { RadioList } from './RadioRow';
@@ -31,6 +32,10 @@ import { isStaleCharacterSave } from '@/utils/staleCharacter';
 
 /** What was saved: a character, or a template's sheet. */
 export type StaleSaveSubject = 'character' | 'template';
+
+/** The symbol of a game value (rules §5), by the sheet's own key; anything else shows the pencil. A Map, so "constructor" finds nothing. */
+const FIELD_SYMBOL: ReadonlyMap<string, LucideIcon> = new Map([['hp', Heart], ['armorClass', Shield], ['speed', Footprints], ['initiative', Zap], ['inventory', Backpack], ['currency', Coins]]);
+const symbolOf = (path: ReadonlyArray<string | number>): LucideIcon => FIELD_SYMBOL.get(String(path[0])) ?? Pencil;
 
 /** How the dialog says where the newer version came from. */
 const CHANGED_ELSEWHERE: Record<StaleSaveSubject, string> = {
@@ -94,10 +99,11 @@ export function StaleSaveDialog({
       {(applied.length > 0 || withNewPicture) && (
         <RowGroup title="Your changes">
           <div className={cn('max-h-48 overflow-y-auto', conflicts.length === 0 && '-mb-3')}>
-            {applied.map((edit) => (
-              <Row key={edit.path.join('.')} title={describePath(edit.path, merged)} line={describeValue(edit.mine)} />
-            ))}
-            {withNewPicture && <Row title="Token picture" line="The new one you chose" />}
+            {applied.map((edit) => {
+              const Symbol = symbolOf(edit.path);
+              return <Row key={edit.path.join('.')} lead={<RingSymbol><Symbol /></RingSymbol>} title={describePath(edit.path, merged)} line={describeValue(edit.mine)} />;
+            })}
+            {withNewPicture && <Row lead={<RingSymbol><ImagePlus /></RingSymbol>} title="Token picture" line="The new one you chose" />}
           </div>
         </RowGroup>
       )}
@@ -108,7 +114,7 @@ export function StaleSaveDialog({
             const key = conflict.path.join('.');
             return (
               // One group per field, named for a screen reader as the sub-header is named on screen.
-              <RowGroup key={key} role="group" title={describePath(conflict.path, merged)}>
+              <RowGroup key={key} role="group" icon={symbolOf(conflict.path)} title={describePath(conflict.path, merged)}>
                 <RadioList>
                   <RadioRow
                     name={`stale-save-${key}`}

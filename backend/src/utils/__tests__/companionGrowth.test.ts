@@ -53,8 +53,18 @@ describe('a stat block that grows with its owner', () => {
   it('keeps what a wounded companion lost, and one at 0 there', () => {
     expect(grownHitPoints({ current: 10, max: 10, temp: 0 }, 30)).toEqual({ current: 30, max: 30, temp: 0 });
     expect(grownHitPoints({ current: 4, max: 10 }, 15)).toEqual({ current: 9, max: 15 });
-    expect(grownHitPoints({ current: 2, max: 30 }, 10)).toEqual({ current: 1, max: 10 });
+    expect(grownHitPoints({ current: 2, max: 30 }, 10)).toEqual({ current: 1, max: 10, owed: { at: 1, lost: 28 } });
     expect(grownHitPoints({ current: 0, max: 10 }, 30)).toEqual({ current: 0, max: 30 });
+  });
+
+  it('heals nobody whose maximum is lowered and raised again', () => {
+    const low = grownHitPoints({ current: 3, max: 20 }, 4);
+    expect(low).toMatchObject({ current: 1, max: 4 });
+    expect(grownHitPoints(low, 20)).toEqual({ current: 3, max: 20 });
+    // Twice down, then up; and a change of its hit points in between counts from where it stands.
+    expect(grownHitPoints(grownHitPoints(low, 2), 20)).toEqual({ current: 3, max: 20 });
+    expect(grownHitPoints({ ...low, current: 4 }, 20)).toEqual({ current: 20, max: 20 });
+    expect(grownHitPoints({ ...low, current: 0 }, 20)).toEqual({ current: 0, max: 20 });
   });
 });
 
@@ -130,9 +140,11 @@ describe('a growth that adds to the printed numbers or takes the higher one', ()
     expect(grownStatBlock(grown, ranger(9, 4)).actions.map((a) => a.description)).toEqual(['+6 to hit. DC 14 Strength saving throw.', '+8 to hit. DC 16 Constitution saving throw.']);
   });
 
-  it('replaces as before without either word, and stores nothing more for it', () => {
-    const replaced = grownStatBlock(beast({ ac: { proficiency: true } }), ranger(5, 3));
-    expect([replaced.ac, replaced.growth]).toEqual([3, { ac: { proficiency: true } }]);
+  it('replaces without either word, and keeps the printed number and text for when the formula goes', () => {
+    const replaced = grownStatBlock(beast({ ac: { proficiency: true }, attack: { proficiency: true } }), ranger(5, 3));
+    expect([replaced.ac, replaced.actions[0].description]).toEqual([3, beast({}).actions[0].description.replace('+4 to hit', '+3 to hit')]);
+    const { growth: _gone, ...open } = printedStatBlock(replaced);
+    expect([open.ac, open.actions]).toEqual([13, beast({}).actions]);
   });
 
   it('names the words that are no class', () => {
@@ -235,6 +247,8 @@ describe('the damage that grows', () => {
     ['its type said once', 'Hit: 5 (1d6 + 2) or 6 (1d8 + 2) piercing damage.', 'Hit: 7 (1d6 + 4) or 8 (1d8 + 4) piercing damage.'],
     ['written in italics', '*Hit:* 5 (1d6 + 2) piercing damage plus 7 (2d6) fire damage.', '*Hit:* 7 (1d6 + 4) piercing damage plus 7 (2d6) fire damage.'],
     ['a hit with none of its own', 'Hit: The target is grappled. It takes 5 (2d4) acid damage each turn.', 'Hit: The target is grappled. It takes 5 (2d4) acid damage each turn.'],
+    ['a condition first', 'Hit: The target is knocked prone and takes 7 (2d6) bludgeoning damage.', 'Hit: The target is knocked prone and takes 9 (2d6 + 2) bludgeoning damage.'],
+    ['one of two types', 'Hit: 10 (2d6 + 3) bludgeoning or piercing damage.', 'Hit: 12 (2d6 + 5) bludgeoning or piercing damage.'],
     ['no hit, a burst', 'Each creature there takes 7 (2d6) fire damage.', 'Each creature there takes 9 (2d6 + 2) fire damage.'],
   ])('%s', (_name, text, grown) => { expect(hit(text)).toBe(grown); });
 

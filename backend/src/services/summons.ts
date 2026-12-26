@@ -54,6 +54,8 @@ import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, o
 // Cycles (each of these reaches effectConditions.ts, which imports this file), used at call time only.
 import { concentrationChange, concentrationRefusal, endConcentrationOfAreas, holdsArea } from './areaConcentration';
 import { dropStaleCrossings } from './areaTriggers';
+import { zonesAfterSides } from './areaZones';
+import { sidesOf } from './sides';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
@@ -205,6 +207,14 @@ export async function castSummons(campaignId: string, { casterCharacterId, caste
 type Summoned = Token & { summon: TokenSummon };
 const isSummoned = (t: Token): t is Summoned => !!t.summon && typeof t.summon === 'object';
 
+/** The disposition of a caster's creatures: its own side (services/sides.ts), whatever its token says or leaves out. A caster on no map goes by its sheet. */
+export async function summonDisposition(campaignId: string, { casterCharacterId, casterTokenId }: Pick<SummonCast, 'casterCharacterId' | 'casterTokenId'>): Promise<'friendly' | 'neutral' | 'hostile'> {
+  const maps = casterTokenId ? await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } }) : [];
+  const caster = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === casterTokenId) ?? ({ id: 'caster', type: 'player', characterId: casterCharacterId } as Token);
+  const side = (await sidesOf(campaignId, [caster])).get(caster.id) ?? 'neutral';
+  return side === 'party' ? 'friendly' : side;
+}
+
 /** What becomes of a summoned creature: it goes, or it stays without its caster, `hostile` or as it was. */
 type Fate = 'gone' | 'hostile' | 'uncontrolled';
 type Decide = (token: Summoned) => Fate | null;
@@ -319,6 +329,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
       for (const token of done.changed) s.emit('token:appeared', { token, mapId });
     }
   });
+  if (done.freed.length > 0) await zonesAfterSides(io, campaignId, [mapId]);
   await bestEffort('summon ended: order', async () => {
     // A turn that passed is everybody's to know, as after Next.
     if (told || passed) await resendInitiative(campaignId, { evenWhenEmpty: inOrder });

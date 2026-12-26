@@ -11,10 +11,11 @@
  * from that campaign's settings, where the GM decides.
  */
 
+import { SCOPE_SYMBOL } from '@/components/assets/assetTile';
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen, FilePlus, FileText, Upload } from 'lucide-react';
+import { BookOpen, FilePlus, FileText, Trash2, Upload } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import PageFrame from '@/components/ui/PageFrame';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -33,7 +34,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
-import { AssetScope, AssetType, type Asset } from '@/types';
+import { AssetScope, AssetType, type Asset, PlatformRole } from '@/types';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize, formatRelativeTime } from '@/utils/format';
 
@@ -49,7 +50,7 @@ const PER_PAGE = 24;
 /** One scope's documents, a page of them: the list can be asked for a scope, not sorted by it. */
 function useScope(scope: AssetScope) {
   const [page, setPage] = useState(1);
-  const query = useAssetsQuery({ page, limit: PER_PAGE, type: AssetType.DOCUMENT, scope });
+  const query = useAssetsQuery({ page, limit: PER_PAGE, type: AssetType.DOCUMENT, scope }, { keepPrevious: true });
   // The last document of the last page is gone: back to the last page there is.
   const last = Math.max(1, Math.ceil((query.data?.pagination.total ?? 0) / PER_PAGE));
   if (query.data && page > last) setPage(last);
@@ -174,7 +175,9 @@ export default function DocumentsPage() {
             if (total === 0) return null;
             const pages = Math.ceil(total / PER_PAGE);
             return (
-              <RowGroup key={scope} title={assetScopeLabel(scope)} count={total} note={note} headAs="h2">
+              <RowGroup key={scope} icon={SCOPE_SYMBOL[scope]} title={assetScopeLabel(scope)} count={total} headAs="h2"
+                // An administrator's list holds everyone's personal documents, so "Yours alone" would not be true there.
+                note={scope === AssetScope.USER && user?.platformRole === PlatformRole.ADMIN ? 'Their owner and administrators only, until a DM shares them with a campaign.' : note}>
                 {documents.map((doc) => {
                   const who = doc.uploadedById === user?.id ? 'You' : doc.uploadedBy?.displayName;
                   return (
@@ -263,10 +266,11 @@ export default function DocumentsPage() {
       <ConfirmDialog
         isOpen={toDelete !== null}
         title="Delete document"
-        message={`Delete “${toDelete?.name ?? ''}”? Any campaign it was shared with loses it. This cannot be undone.`}
+        thing={toDelete ? { symbol: <FileText aria-hidden="true" />, title: toDelete.name } : undefined}
+        icon={Trash2}
+        message="Any campaign it was shared with loses it. This cannot be undone."
         confirmLabel="Delete"
-        cancelLabel="Cancel"
-        variant="quiet"
+        variant="danger"
         onConfirm={handleDelete}
         onCancel={() => setToDelete(null)}
       />

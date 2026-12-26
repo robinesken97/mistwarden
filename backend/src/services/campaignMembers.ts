@@ -10,8 +10,9 @@
 
 import { inSerializableTransaction } from '../utils/serializable';
 import { takeOffDocumentLists } from '../utils/documentViewers';
-import { clearCampaignFromLiveSockets, announceRosterChange, broadcastPresence, type MemberLeftReason } from '../websocket/utils';
+import { bestEffort, getSocketInstance, clearCampaignFromLiveSockets, announceRosterChange, broadcastPresence, type MemberLeftReason } from '../websocket/utils';
 import { rememberDeparture } from '../websocket/memberDepartures';
+import { zonesAfterMembers } from './areaZones';
 import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
 
@@ -102,4 +103,6 @@ export async function tellTableMemberLeft(userId: string, campaignId: string, re
   await broadcastPresence(campaignId);
   announceRosterChange(userId, [campaignId], 'member.left');
   await formsLeft(forms);
+  // Their tokens stay, and no player controls them now.
+  await bestEffort('zones after a member left', () => zonesAfterMembers(getSocketInstance(), campaignId));
 }

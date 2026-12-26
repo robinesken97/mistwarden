@@ -333,6 +333,16 @@ export function classListSpells<S extends Pick<SpellSummary, 'name' | 'level' | 
 }
 
 /**
+ * The spells a class's picker offers, by id: its list, what the sheet's features add to it, and the spells on no list.
+ * Undefined, for everything, where no spell names the class (one of the player's own), whatever its features add.
+ */
+export function classPickerIds(spells: ReadonlyArray<{ id: string; name: string; level: number; classes?: string[] | null }>, className: string, sheet: unknown): Set<string> | undefined {
+  const list = spells.map((s) => ({ ...s, classes: s.classes ?? [] }));
+  if (!list.some((s) => spellOnClassList(s, className))) return undefined;
+  return new Set([...classListSpells(list, className, sheet).map((x) => x.spell.id), ...list.filter((s) => !s.classes.length).map((s) => s.id)]);
+}
+
+/**
  * How many of `kind` a spell's own text (without its higher-level paragraph) starts with: "up to three creatures" (Bless) is 3, "a humanoid"
  * (Hold Person) 1; null where the text says neither, so a count is never guessed.
  */

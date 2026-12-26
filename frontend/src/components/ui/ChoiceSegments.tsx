@@ -36,6 +36,8 @@ export const SEGMENT_BUTTON = 'flex min-h-9 pointer-coarse:min-h-11 min-w-0 item
 export interface ChoiceSegmentsProps<T extends string> {
   /** The caption above, which names the group. */
   label: string;
+  /** The game value's symbol before the caption. */
+  icon?: ReactNode;
   /** Null: nothing chosen yet (Tab reaches the first segment). */
   value: T | null;
   options: readonly (readonly [T, ReactNode])[];
@@ -58,7 +60,7 @@ export interface ChoiceSegmentsProps<T extends string> {
   className?: string;
 }
 
-export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, disabledValues, describedBy, hideLabel, suggested, fit, wraps, chosenClass, className }: ChoiceSegmentsProps<T>) {
+export default function ChoiceSegments<T extends string>({ label, value, options, onChange, disabled, disabledValues, describedBy, hideLabel, suggested, fit, wraps, chosenClass, className, icon }: ChoiceSegmentsProps<T>) {
   const labelId = useId();
   const group = useRef<HTMLDivElement>(null);
 
@@ -75,7 +77,7 @@ export default function ChoiceSegments<T extends string>({ label, value, options
 
   return (
     <div className={cn(!hideLabel && 'block-col flex flex-col gap-3', className)}>
-      {hideLabel ? <div id={labelId} className="sr-only">{label}</div> : <FieldLabel as="div" id={labelId}>{label}</FieldLabel>}
+      {hideLabel ? <div id={labelId} className="sr-only">{label}</div> : <FieldLabel as="div" id={labelId} icon={icon}>{label}</FieldLabel>}
       <div
         ref={group}
         role="radiogroup"

@@ -52,8 +52,8 @@ const items: DevCase = {
   character: sheet('Ilse', 'Wizard', 5, [10, 14, 12, 17, 12, 10], [3, 4], {
     hp: { current: 27, maximum: 27, temporary: 0 }, armorClass: 12,
     inventory: [
-      { name: 'Longsword', equipped: true, imbued: { feature: 'class:wizard:wards', option: 'keen edge', name: 'Keen Edge', bonus: 1 } },
-      { name: 'Quarterstaff' }, { name: 'Leather Armor' },
+      { name: 'Longsword', kind: 'weapon', weight: 3, equipped: true, imbued: { feature: 'class:wizard:wards', option: 'keen edge', name: 'Keen Edge', bonus: 1 } },
+      { name: 'Quarterstaff', kind: 'weapon', weight: 4 }, { name: 'Leather Armor', kind: 'armor', weight: 10 },
     ],
   }),
 };

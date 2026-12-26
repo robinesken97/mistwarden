@@ -219,7 +219,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
                 aria-describedby={`${id}-tags-hint`}
                 className={FIELD}
               />
-              <Hint id={`${id}-tags-hint`}>For every picture, comma-separated.</Hint>
+              <Hint id={`${id}-tags-hint`} className="text-center">For every picture, comma-separated.</Hint>
             </div>
 
             {/* The rows bring their own air: none over the first, none under the last. */}

@@ -10,6 +10,17 @@ import { HeadingNotFoundError } from '../statblockMarkdown';
 
 const entries = (rows: ReturnType<typeof readOptionMarkdown>) => rows.flatMap((r) => (r.status === 'entry' ? [r] : []));
 
+/** The time of the fastest of a few runs, stopping at the first under `limit`: a reader that goes over its input again and again is slow every time, a busy machine only now and then. */
+function fastestMs(limit: number, read: () => unknown): number {
+  let fastest = Infinity;
+  for (let run = 0; run < 5 && fastest >= limit; run += 1) {
+    const started = performance.now();
+    read();
+    fastest = Math.min(fastest, performance.now() - started);
+  }
+  return fastest;
+}
+
 describe('backgrounds', () => {
   const file = [
     '# Chapter 4: Origins',
@@ -531,10 +542,8 @@ describe('subraces and listed choices, the second round', () => {
   });
 
   it('stays fast over 30,000 blank lines inside a trait', () => {
-    const started = Date.now();
     // Lines of one space: the reader folds only truly empty ones.
-    readOptionMarkdown('species', `## Testfolk\n\n${block('### Testfolk Traits', ...MEDIUM, '**Test Lore.** You know the test.', Array(30_000).fill(' ').join('\n'), 'And more of it.')}`);
-    expect(Date.now() - started).toBeLessThan(200);
+    expect(fastestMs(200, () => readOptionMarkdown('species', `## Testfolk\n\n${block('### Testfolk Traits', ...MEDIUM, '**Test Lore.** You know the test.', Array(30_000).fill(' ').join('\n'), 'And more of it.')}`))).toBeLessThan(200);
   });
 
   it('keeps no list of skills that holds something else', () => {
@@ -650,9 +659,7 @@ describe('shapes that were refused or misread', () => {
     });
 
     it('a speed of a number and a long run of spaces is read in no time', () => {
-      const start = Date.now();
-      species('## Wisp', '### Traits', '**Size.** Small.', `**Speed.** 1${' '.repeat(80_000)}x`);
-      expect(Date.now() - start).toBeLessThan(1000);
+      expect(fastestMs(1000, () => species('## Wisp', '### Traits', '**Size.** Small.', `**Speed.** 1${' '.repeat(80_000)}x`))).toBeLessThan(1000);
     });
 
     it.each([['below "… Subraces"', ['## Wisp Subraces'], '###'], ['below its species\' traits', [], '####']])('are read under "Sidebar: ..." only with an ability score increase of their own, %s', (_what, over, level) => {

@@ -4,6 +4,46 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the builder, level-up and editor windows)
+- Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
+- Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.
+- A creature's "Grows with its owner": the note stands under its head, Hit points has a row of its own.
+- Small repairs: no "No new spells chosen" beside a count, the Spells step's note under its own head, air over the backstory box, the phone's builder head names species, class and background, no weapon symbol on "+ Property".
+- An effect's ring goes by what it does to its holder: disadvantage on attacks against it helps. A damage row writes its dice with the damage symbol.
+- A creature's editor says that a grown block shows its printed numbers. A replacing growth formula keeps the printed number, a lowered and raised hit point maximum heals nobody, and damage after other words of a "Hit:" grows too.
+- The builder's "Starting level", gold and sources stand centred, the gold box is as wide as its largest value, and scrolled content fades out at an editor's foot.
+
+### Changed (pages, files, admin and scene windows)
+- A window's buttons stay in view while its content scrolls, and narrow windows fill their width with them.
+- Deleting something for good looks the same everywhere: a red button and the name under the title.
+- Text fields have the dark fill of the campaign settings, empty lists show one centred sentence, and a drawn map offers the same colour swatches as the paint tool.
+- The two columns of the scene windows are parted by a line. The character sheet editor says **Species**.
+- Scene and sheet windows fade where more follows above the buttons. **Edit scene** can upload pictures, and removing the sheet form asks first.
+
+### Fixed (turns, the sheet, level-up, print and darkness)
+- A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.
+- A character attacking from inside magical darkness no longer sees a target outside it: the unseen attacker's advantage and the unseen target's disadvantage cancel out. Devil's Sight, truesight and blindsight, from a feature, an item or an effect, still see. In a Perception or passive check too, a creature standing in magical darkness sees nothing outside it without such a sense. This covers characters' attacks and Perception checks: attacks by the DM's creatures, a target standing inside the darkness, and the DM's public checks for their own creatures are judged as before.
+- The slot switch of a smite says how many slots are left, and the slot window says where a higher slot has the same effect.
+- An opened damage spell on the Spells tab names what a feature adds to its damage (Agonizing Blast).
+- A character in a form (Wild Shape, Polymorph) has the form's blindsight, darkvision and truesight in place of its own special senses, on its token, in attacks and in Perception; what a spell on it gives stays. A token placed during the form has them too, what the DM sets on the token meanwhile changes the form's, and they end with it. A token's darkvision, blindsight and truesight now keep their reach in feet where a map's scale changes or the token moves to a map with another.
+- The DM's note that a Dodge would not count against an unseen attacker reads the dodger's own senses, Devil's Sight among them.
+- A level-up shows and writes the features of a subclass the character already has, with their text, and brings an older use count of Indomitable up to the fighter's level.
+- The sheet of a character in a form lists the form's bonus actions, legendary actions and languages again.
+- On the play page, a Prone character stands up for its movement where the movement rule counts it.
+- **Attune** and **Unattune** say what they cost in a fight before they are pressed.
+- The printed sheet keeps a Spellcasting text you wrote yourself beside the Spellcasting block.
+- Two items that differ only in their effects keep them when an older open page saves.
+
+### Fixed (one answer to whose side a creature is on)
+- A villain with a character sheet and no disposition set no longer counts as the players' ally: while it is **invisible** on a map with lighting, players are not sent it.
+- Opportunity attacks, reactions to an ally's attack, **Sneak Attack**, **Pack Tactics** and flanking tell friend from foe as auras do: controlled by a player or friendly is the party's side, hostile and neutral count as set, and with nothing set a player's character is the party's while a sheet marked as an NPC, or a creature, is hostile.
+- A sheet from before the NPC mark goes by its owner: the DM's is an NPC's.
+- Creatures a villain with a sheet summons are hostile, with their hit points hidden, and no longer friendly.
+- Changing a token's disposition or controller changes at once whom an aura reaches. So does a member's new role, or a member who leaves.
+- An object without a disposition is on no side, and dragging one away from a creature offers no opportunity attack.
+- An attack turned on an obscured creature (Stand Against the Tide) no longer shows by its d20 or a critical hit what state the creature is in.
+- The party's preview no longer looks through a villain's token.
+
 ### Changed (table windows and cards)
 - The token transfer question is a dialog, the Teleport card says distance and line of sight instead of grid squares, and the docked token card, the movement count, menus, hairlines and several dialog footers follow the rest of the table. "Hidden" is the same eye-off symbol and word everywhere, a chosen target carries its token ring, and "Discard my painting" is a button.
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
@@ -22,6 +62,23 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (exhaustion and reaction cards)
 - Exhaustion slows a speed typed by hand too, on the sheet and on the map.
 - The card for an opportunity attack closes when either creature drops to 0 hit points or leaves the map.
+
+### Fixed (characters from the Character Builder and the level-up)
+- Equipment that names several things, such as a shield and a holy symbol, is one inventory row for each. Armor and a shield are worn and the Armor Class is worked out.
+- A Life cleric has the domain spells. An existing one gets them at the next level-up, once an administrator has imported the SRD classes again.
+- The builder's class step and the level-up's features step list the subclass's features, and a later level writes their texts.
+- Descriptions show as formatted text, tables included, also on the sheet.
+- The builder's spell picker offers the class's own spells.
+- The Dwarf's tool can be chosen.
+- A cleric, druid or wizard who picks no more spells than can be prepared has them prepared.
+- The level-up's hit point step shows the die's value and every feature that adds to it.
+- A new character's row in the list shows its class at once.
+- Headings inside a text on the printed sheet use the sheet's font.
+- Counted starting gear takes the item library's name ("ten torches" is Torch, 10), and stays as written where no item answers. A length of rope is one row.
+- A Bard's instruments and a Monk's tool are chosen in the builder.
+- The level-up's spell picker offers the class's own spells, what a feature adds and spells on no list.
+- A subclass feature that comes late is offered with a tick.
+- Arcane Recovery has a counter and can be used from the short rest window.
 
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
@@ -56,6 +113,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A row opened at the end of the log is scrolled into view with its details.
 - The DM's "Secret roll" window waits while a card with Apply or a waiting save is up, until the card is done or put aside with **Later**.
 - With no encounter table stored the browser console shows no error at the initiative order.
+
+### Fixed (held spells)
+- A cast without a target (Fog Cloud, Blur, Misty Step) reaches the server where its caster has a token on the map: concentration, the action, voice, **Silence** and **Counterspell** count there too. A countered one leaves no effect and no concentration, its slot stays spent. The log shows it once, with the feature it comes from, a ritual and the options chosen.
+- A spell cast from a wand, a staff or a Spell Scroll reaches the server the same way, before the charge or the scroll is spent. A scroll that asks for an ability check is told once the check is passed.
+- A creature's released readied spell begins its concentration also when it is cast without a target.
+- An area with a condition that a creature holds by concentration (Web) has the save DC of its stat block, and so has the repeated save of a spell a creature cast (Hold Person). The placed area no longer asks the DM to type it.
+- Held spells: the effect of a spell whose concentration ended meanwhile is not put on, and the end of a fight closes open reaction cards as Skip. In **Suggest** an owed concentration save comes before the held spell is cast, and a released readied spell asks about its effect. A spell whose save or attack comes later, such as Delayed Blast Fireball or Flame Blade, asks for none as it is cast. A creature's held spell cast with no target is no longer told as broken off.
+- The caster's own effect (**Blur**, **False Life**) stands at once, whether or not somebody can counter the spell, and goes with its temporary hit points on a counter. An older casting it replaced comes back.
+- A player whose character's token somebody else controls casts from the sheet again. With two tokens of one character the one in the fight casts.
 
 ### Fixed (casts, the result strip, the log and real dice)
 - A spell that stays with its caster and attacks as it is cast, such as Spiritual Weapon, works with a target: the first attack deals its damage on a hit and the weapon stays for its duration.

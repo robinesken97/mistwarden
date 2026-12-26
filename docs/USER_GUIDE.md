@@ -842,11 +842,11 @@ Mistwarden saves as you play: token positions, fog, walls, lights, drawings, cha
 
 Ending a session records it, with the DM's notes, on the **Sessions** tab of **Notes**.
 
-### Multi-Map Support
+### Several scenes
 
-A campaign can have multiple maps loaded at once. The DM can switch the active map at any time, and all players are taken to the new map immediately. Great for transitions between locations without stopping the action.
+A campaign can have several scenes, each with its own map. The DM can set another scene active at any time, and all players are taken to its map immediately. Great for transitions between locations without stopping the action.
 
-*GIF pending — DM switching maps mid-session.*
+*GIF pending — DM switching scenes mid-session.*
 
 ### The Spirit Layer
 

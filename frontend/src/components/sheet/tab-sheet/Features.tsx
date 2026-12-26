@@ -30,6 +30,7 @@ import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
 import type { DiscSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { mappingName } from '@/utils/rules/effects';
+import { hasMarkdown } from '@/utils/plainText';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { featureNotes } from '@/utils/rules/effects/evaluate';
@@ -156,7 +157,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   ];
   const description = feature.description && (pointer
     ? <PointerText campaignId={campaignId} library={pointer.library} owner={pointer.owner} feature={feature.name} sentence={feature.description} />
-    : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown terms>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap"><RuleText text={feature.description} /></p>);
+    : feature.uses || feature.foretold || hasMarkdown(feature.description) ? <div className="prose-notes"><Markdown terms>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap"><RuleText text={feature.description} /></p>);
   const spentSome = count.left < count.max;
   // Where the row's control is something else, spending stays here; giving one back always does.
   const spendHere = control && spend;

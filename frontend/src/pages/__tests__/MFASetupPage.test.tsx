@@ -82,7 +82,7 @@ describe('MFASetupPage', () => {
 
     await waitFor(() => expect(screen.getByAltText('MFA QR Code')).toBeInTheDocument());
     expect(setupMFA).toHaveBeenCalledWith('MyPassword123!');
-    expect(screen.getByText('SECRETKEY')).toBeInTheDocument();
+    expect(screen.getByText('SECR').closest('code')?.textContent).toBe('SECRETKEY');
   });
 
   // The server sends each backup code already split, as ABCD-EFGH. The page

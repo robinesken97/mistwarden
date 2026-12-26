@@ -44,6 +44,8 @@ const hero = token({ id: 'hero', name: 'Hero', type: TokenType.PLAYER, controlle
 const wizard = token({ id: 'wizard', name: 'Wizard', type: TokenType.PLAYER, characterId: 'char-bob', controlledBy: 'bob' });
 // Bound to Bob's character but controlled by nobody: not Bob's, as the server sees it.
 const orphan = token({ id: 'orphan', name: 'Orphan', type: TokenType.PLAYER, characterId: 'char-bob' });
+/** As the DM's page knows them (utils/tokenSides.ts): Bob's character is one. */
+const partySides = new Map([['orphan', 'party' as const]]);
 const goblin = token({ id: 'goblin', name: 'Goblin' });
 const ghost = token({ id: 'ghost', name: 'Ghost', layer: TokenLayer.SPIRIT });
 const chest = token({ id: 'chest', name: 'Chest', type: TokenType.OBJECT });
@@ -84,8 +86,9 @@ describe('previewOwnFor', () => {
     expect(all.filter(own).map((t) => t.id)).toEqual(['goblin']);
   });
 
-  it('the party: every player-type token, controlled or not', () => {
-    const own = previewOwnFor({ kind: 'party' }, 'material');
+  it('the party: every player-type token on its side, controlled or not, no villain\'s', () => {
+    const own = previewOwnFor({ kind: 'party' }, 'material', partySides);
+    expect(previewOwnFor({ kind: 'party' }, 'material', new Map([['orphan', 'hostile']]))(orphan)).toBe(false);
     expect(all.filter(own).map((t) => t.id)).toEqual(['hero', 'wizard', 'orphan']);
   });
 
@@ -99,7 +102,7 @@ describe('previewOwnFor', () => {
     const alice = { kind: 'player', userId: 'alice' } as const;
     expect(withUnseen.filter(previewOwnFor(alice, 'material')).map((t) => t.id)).toEqual(['hero']);
     expect(withUnseen.filter(previewOwnFor(alice, 'spirit')).map((t) => t.id)).toEqual(['monk']);
-    const party = previewOwnFor({ kind: 'party' }, 'material');
+    const party = previewOwnFor({ kind: 'party' }, 'material', partySides);
     expect(withUnseen.filter(party).map((t) => t.id)).toEqual(['hero', 'wizard', 'orphan']);
     expect(withUnseen.filter(previewOwnFor({ kind: 'token', tokenId: 'rogue' }, 'material'))).toEqual([]);
     expect(withUnseen.filter(previewOwnFor({ kind: 'token', tokenId: 'monk' }, 'material'))).toEqual([]);
@@ -323,7 +326,7 @@ describe('previewTokens', () => {
 
   it('masks every obscured token in the party view, whose sight comes from tokens nobody on the screen controls alone', () => {
     const rogue = token({ id: 'r', name: 'Disguised Rogue', imageUrl: '/api/assets/tokens/r', obscured: true, controlledBy: 'alice', type: TokenType.PLAYER });
-    const party = previewOwnFor({ kind: 'party' }, 'material');
+    const party = previewOwnFor({ kind: 'party' }, 'material', partySides);
     const controls = previewControlsFor({ kind: 'party' });
     const [seen] = previewTokens([rogue], party, controls, null, viewport, 'material');
     expect(seen.name).toBe('');

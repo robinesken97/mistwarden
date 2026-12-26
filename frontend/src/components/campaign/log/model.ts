@@ -87,6 +87,8 @@ export interface LogEntry {
   head: LogRow | null;
   /** A row per target; a plain roll or a cast without targets is one row. */
   rows: LogRow[];
+  /** A character's cast that names a slot, for "Place creatures" (useLogSummon.tsx). */
+  cast?: { characterId: string; spell: string; slotLevel: number };
 }
 
 // ── A row ──

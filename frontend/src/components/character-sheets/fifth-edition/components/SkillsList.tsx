@@ -122,7 +122,7 @@ export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon;
 };
 
 export const SkillsList: React.FC<SkillsListProps> = ({ skills, customSkills, onRoll }) => (
-  // The list is the container: two columns where it has room for them. Its air to the title and the next section: index.css .sheet-ends-in-skills.
+  // The list is the container: two columns where it has room for them.
   <div className="@container">
     <div className="columns-1 gap-x-6 @min-[28rem]:columns-2">
       {/* Alphabetical, whatever order the sheet stores them in. */}

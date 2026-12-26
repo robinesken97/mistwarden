@@ -234,8 +234,10 @@ export async function updateConcentration(io: Server, campaignId: string, mapId:
   if (change.save) refused = await (change.save === 'roll' ? rollSave : dismissSave)(io, campaignId, mapId, tokenId);
   else if (change.start) {
     const cast = { name: change.start.spell, id: change.start.librarySpellId };
-    const holding = found.creature.concentration;
-    const held = await endedByCast(await heldUp(campaignId, tokenId), !!holding && sameSpell(holding, cast));
+    const now = found.creature.concentration;
+    const again = !!now && sameSpell(now, cast);
+    // The spell it held for its casting is cast now: what was put down for it meanwhile stays.
+    const held = again && now.holding ? { effects: [], areas: [] } : await endedByCast(await heldUp(campaignId, tokenId), again);
     await endConcentrationOf(campaignId, { tokenId }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, cast), held });
   } else if (!(await endConcentrationOf(campaignId, { tokenId }, () => true)).ended) refused = { error: 'It concentrates on nothing' };
   return refused ?? readCreature(campaignId, mapId, tokenId);

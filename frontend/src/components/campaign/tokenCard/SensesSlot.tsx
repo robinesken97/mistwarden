@@ -19,6 +19,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import { strongestSense } from '@/utils/rules/effects/evaluate';
 import type { TokenSense } from '@/utils/senses';
+import { formSensed } from '@/utils/visibilityRule';
 import type { TokenCardSlotProps } from './slotProps';
 
 const SENSES: ReadonlyArray<{ sense: TokenSense; label: string; icon: StateIconName; field: 'sightRadius' | 'blindsightRadius' | 'truesightRadius' }> = [
@@ -31,10 +32,11 @@ export default function SensesSlot({ token, gmView }: TokenCardSlotProps) {
   const feetPerSquare = useOptionalCampaign()?.viewedMap?.feetPerSquare ?? 5;
   const views = useEffectsOfToken(token).filter((v) => !v.pending && (gmView || !v.hidden));
   // A viewer the token's senses are not sent to learns none of them from its effects either.
-  if (!gmView && SENSES.every(({ field }) => token[field] === undefined)) return null;
+  const sensed = formSensed(token);
+  if (!gmView && SENSES.every(({ field }) => sensed[field] === undefined)) return null;
   const applied = views.map((v) => v.effect);
   const chips = SENSES.flatMap(({ sense, label, icon, field }) => {
-    const squares = token[field];
+    const squares = sensed[field];
     const own = typeof squares === 'number' && squares > 0 ? Math.round(squares * feetPerSquare) : 0;
     const fromEffects = strongestSense(applied, sense);
     const feet = Math.max(own, fromEffects);

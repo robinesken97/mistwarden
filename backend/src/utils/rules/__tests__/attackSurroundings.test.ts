@@ -118,7 +118,7 @@ describe('unseen in magical darkness', () => {
   it.each<[string, Partial<ContextToken>, Partial<ContextToken>, ContextArea[], string[]]>([
     ['neither in it', {}, {}, [darkness(30)], []],
     ['the target in it', {}, {}, [darkness(10)], [unseen]],
-    ['the attacker in it', {}, {}, [darkness(2)], [hidden]],
+    ['the attacker in it', {}, {}, [darkness(2)], [unseen, hidden]],
     ['both in it', {}, {}, [darkness(2), darkness(10)], [unseen, hidden]],
     ['darkvision does not help', { sightRadius: 24 }, {}, [darkness(10)], [unseen]],
     ['truesight does', { truesightRadius: 24 }, {}, [darkness(10)], []],
@@ -128,8 +128,8 @@ describe('unseen in magical darkness', () => {
     // What a condition says already is not said twice.
     ['an invisible target', {}, { conditions: ['Invisible'] }, [darkness(10)], []],
     ['a blinded attacker', { conditions: ['blinded'] }, {}, [darkness(10)], []],
-    ['an invisible attacker', { conditions: ['invisible'] }, {}, [darkness(2)], []],
-    ['a blinded target', {}, { conditions: ['blinded'] }, [darkness(2)], []],
+    ['an invisible attacker', { conditions: ['invisible'] }, {}, [darkness(2)], [unseen]],
+    ['a blinded target', {}, { conditions: ['blinded'] }, [darkness(2)], [unseen]],
     // What the players are not sent.
     ['darkness only the DM knows of', {}, {}, [darkness(10, { audience: 'GM' }), darkness(2, { hiddenFromPlayers: true })], []],
     ['darkness on a token the table is sent, where the token stands', {}, {}, [darkness(40, { followTokenId: 'orc' })], [unseen]],
@@ -139,19 +139,56 @@ describe('unseen in magical darkness', () => {
     ['the DM\'s creature attacking out of it', { controlledBy: null }, {}, [darkness(2)], []],
     ['the DM\'s creature attacking into it', { controlledBy: null }, {}, [darkness(10)], []],
   ])('%s', (_name, attacker, target, areas, expected) => {
-    expect(reasons(hero(attacker), orc(10, target), LONGBOW, { areas })).toEqual(expected);
+    expect(reasons(hero(attacker), orc(10, target), LONGBOW, { areas, attackerSheet: {} })).toEqual(expected);
   });
 
   it('says the same whether or not this client holds the senses of the DM\'s target', () => {
-    const say = (extra: Partial<ContextToken>) => reasons(hero(), orc(10, extra), LONGBOW, { areas: [darkness(2)] });
+    const say = (extra: Partial<ContextToken>, x = 2) => reasons(hero(), orc(10, extra), LONGBOW, { areas: [darkness(x)], attackerSheet: {} });
     expect(say({ truesightRadius: 24 })).toEqual(say({}));
-    expect(say({ truesightRadius: 24, controlledBy: 'ben' })).toEqual([]);
+    // Nor where the DM's creature stands in the darkness itself: the public roll is the same whatever it senses there.
+    for (const own of [{ truesightRadius: 24 }, { blindsightRadius: 24 }, { sightRadius: 24, ignoresMagicalDarkness: true }]) expect(say(own, 10)).toEqual(say({}, 10));
+    // A player's creature that sees into it is not unseen to; the attacker still sees nothing from in there.
+    expect(say({ truesightRadius: 24, controlledBy: 'ben' })).toEqual([unseen]);
   });
 
   it('counts the sheet\'s and the table\'s conditions, a spell attack too', () => {
     expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)] })).toEqual([unseen]);
     expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)], attackerConditions: ['Blinded'] })).toEqual([]);
     expect(reasons(hero(), orc(10), undefined, { areas: [darkness(10)], effects: [on('orc', effect('Invisibility', [{ kind: 'condition', condition: 'invisible' }]))] })).toEqual([]);
+  });
+
+  // SRD 5.1: what the attacker's own features and the effects on it let it see counts, as what its token carries does.
+  const devils = { featuresAndTraits: [{ name: "Devil's Sight", effects: [effect("Devil's Sight", [{ kind: 'sense', sense: 'darkvision', feet: 120, normalInDark: true }])] }] };
+  const trueSeeing = on('hero', effect('True Seeing', [{ kind: 'sense', sense: 'truesight', feet: 120 }]));
+  const feeler = (feet: number) => on('hero', effect('Feelers', [{ kind: 'sense', sense: 'blindsight', feet }]));
+  const senses: Array<[string, Partial<ContextToken>, Partial<AttackSurroundings>, boolean]> = [
+    ['no special sense', {}, {}, false],
+    ["Devil's Sight on the sheet", {}, { attackerSheet: devils }, true],
+    ['truesight on the token', { truesightRadius: 24 }, {}, true],
+    ['truesight by an effect', {}, { effects: [trueSeeing] }, true],
+    ['blindsight that reaches', {}, { effects: [feeler(60)] }, true],
+    ['blindsight that does not reach', {}, { effects: [feeler(10)] }, false],
+  ];
+  it.each(senses)('the attacker inside, %s', (_name, own, around, seesOut) => {
+    const say = (areas: ContextArea[], who = hero(own)) => reasons(who, orc(10), LONGBOW, { areas, attackerSheet: {}, ...around });
+    // Inside: the target does not see in; the attacker sees out only with such a sense.
+    expect(say([darkness(2)])).toEqual(seesOut ? [hidden] : [unseen, hidden]);
+    // The target inside: the same sense sees in, and the target's side is judged as it was.
+    expect(say([darkness(10)])).toEqual(seesOut ? [] : [unseen]);
+    expect(say([darkness(2), darkness(10)])).toEqual(seesOut ? [hidden] : [unseen, hidden]);
+    // The DM's creature: nothing of sight is said in its roll, whatever it senses.
+    for (const areas of [[darkness(2)], [darkness(10)], [darkness(2), darkness(10)]]) expect(say(areas, hero({ ...own, controlledBy: null }))).toEqual([]);
+  });
+
+  // SRD 5.1, Wild Shape and Polymorph: the form's senses are the creature's while it is in it.
+  it.each([['own', 'a druid'], ['form', 'one polymorphed']])('the attacker inside as a giant bat (mind: %s, %s) sees a target its blindsight reaches', (mind) => {
+    const bat = { hp: { current: 9, maximum: 9, form: { name: 'Giant Bat', current: 22, maximum: 22, mind, creature: { statBlock: { senses: 'blindsight 60 ft., passive Perception 11' } } } } };
+    expect(reasons(hero(), orc(10), LONGBOW, { areas: [darkness(2)], attackerSheet: bat })).toEqual([hidden]);
+    expect(reasons(hero(), orc(10), LONGBOW, { areas: [darkness(10)], attackerSheet: bat })).toEqual([]);
+  });
+
+  it('blinds no creature whose sheet is not at hand: a summoned imp may see through it', () => {
+    expect(reasons(hero(), orc(10), LONGBOW, { areas: [darkness(2)] })).toEqual([hidden]);
   });
 
   it('gives a lance disadvantage within 5 feet alone, by whatever name', () => {
@@ -187,7 +224,7 @@ describe('a hostile creature beside a ranged attacker', () => {
     ['none for one an effect makes invisible', {}, {}, given('invisible', 'hero'), []],
     ['none for one invisible on the sheet', {}, {}, { attackerConditions: ['Invisible'] }, []],
     // Its advantage is said, and nothing of the neighbour.
-    ['none for an attacker in magical darkness', {}, {}, { areas: [darkness(2, { sizeFt: 2 })] }, ['Unseen by the target:adv']],
+    ['none for an attacker in magical darkness', {}, {}, { areas: [darkness(2, { sizeFt: 2 })], attackerSheet: {} }, ['Target unseen:dis', 'Unseen by the target:adv']],
     ['a player\'s neighbour that sees through it', { controlledBy: null, disposition: 'hostile' }, { disposition: 'friendly', controlledBy: 'ben', truesightRadius: 12 }, { areas: [darkness(2, { sizeFt: 2 })] }, [near]],
   ])('%s', (_name, attacker, neighbour, around, expected) => {
     expect(shoot(attacker, neighbour, around)).toEqual(expected);
@@ -292,6 +329,13 @@ describe('Dodge (SRD 5.1: only against an attacker it sees, not while incapacita
     const dms = situation(hero({ controlledBy: null }), foe, SWORD, around);
     expect(dms.reasons).toEqual([]);
     expect(dms.ignored).toEqual(['Dodge would not count: the target does not see the attacker']);
+  });
+
+  it('reads what the dodger sees from its sheet, where the DM\'s screen holds it', () => {
+    const [dm, warlock] = [hero({ controlledBy: null }), orc(3, { controlledBy: 'p1', characterId: 'c-warlock' })];
+    const told = (sheet: unknown) => situation(dm, warlock, SWORD, { areas: [darkness(2)], effects: [on('orc', dodge)], sheetOf: (id) => (id === 'c-warlock' ? sheet : undefined) }).ignored;
+    expect(told({ featuresAndTraits: [{ name: "Devil's Sight" }] })).toEqual([]);
+    expect(told({ featuresAndTraits: [] })).toEqual(['Dodge would not count: the target does not see the attacker']);
   });
 });
 
