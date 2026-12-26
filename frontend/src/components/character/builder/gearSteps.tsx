@@ -55,7 +55,8 @@ function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: Wea
     const weapons = weaponsFor(items, kind);
     if (!weapons.length) return [];
     const name = `${kind.category}${kind.reach ? ` ${kind.reach}` : ''} weapon`;
-    const label = kind.count > 1 ? `${['First', 'Second'][n] ?? n + 1} ${name}` : `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+    // The line picked above names the kind: two labels stay on one line each, so the two boxes stand side by side.
+    const label = kind.count > 1 ? `${['First', 'Second'][n] ?? n + 1} weapon` : `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
     const id = `builder-weapon-${key.replace(/\W+/g, '-')}-${n}`;
     const pick = (itemId: string) => {
       const row = weapons.find((w) => w.id === itemId);

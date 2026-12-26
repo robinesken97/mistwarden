@@ -88,4 +88,12 @@ describe('a line that names a kind of weapon', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Moth Blade' }));
     expect(state.weaponPicks).toEqual({ '0:Any martial melee weapon': [expect.objectContaining({ name: 'Moth Blade', libraryItemId: 'Moth Blade', damage: '1d6 slashing' })] });
   });
+
+  it('names two picks of one line short, so their labels stand on one line each', async () => {
+    api.listCampaignItems.mockResolvedValue([{ ...EMPTY_STRUCTURE, id: 'Moth Blade', name: 'Moth Blade', source: 'custom', kind: 'weapon', subtype: 'martial melee', rarity: null, requiresAttunement: false, costCp: 1, weightLb: 1, damage: '1d6 slashing', properties: [], armorClass: null, updatedAt: '1' }]);
+    const prog = { hitDie: 10, savingThrows: [], casterKind: 'none' as const, subclassLevel: 3, levels: [], startingEquipment: [['Two martial weapons', 'Mace']] };
+    render(<QueryClientProvider client={new QueryClient()}><EquipmentStep state={emptyBuilderState()} set={() => {}} campaignId={null} prog={prog} className="Fighter" background={undefined} /></QueryClientProvider>);
+    expect(await screen.findByRole('combobox', { name: 'First weapon' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Second weapon' })).toBeInTheDocument();
+  });
 });
