@@ -247,6 +247,19 @@ describe('the control clock', () => {
     expect(await controller()).toBeNull();
   });
 
+  it('with the round clock by hand, counts the control rounds to 0 and leaves the control', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effectClock: 'manual' } } });
+    try {
+      const id = await apply({ controlledBy: odoId, rounds: 5 }, { effect: dominate({ duration: { until: 'manual' } }) });
+      expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true });
+      await sleep(200);
+      expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).controlRounds).toBe(0);
+      expect(await controller()).toBe(odoId);
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } });
+    }
+  });
+
   it('a rest counts as long as the campaign\'s rest variant says', async () => {
     const rounds = async (restVariant: string, rest: string, given: number) => {
       await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { restVariant } } });

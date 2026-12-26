@@ -321,6 +321,66 @@ describe('time.pass', () => {
   });
 });
 
+// "Durations and round clock" by hand: the rounds count and are shown, and the DM ends what ran out.
+describe('the round clock by hand', () => {
+  type Notice = { effectId: string; ends?: string; text: string };
+  const heard = (socket: ClientSocket) => {
+    const got: Notice[] = [];
+    const on = (payload: Notice) => { got.push(payload); };
+    socket.on('effect.hook', on);
+    return { got, stop: () => socket.off('effect.hook', on) };
+  };
+  const byHand = () => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effectClock: 'manual' } } });
+  const over = (id: string, name: string) => ({ effectId: id, effect: name, ends: id, text: `${name}: its time is over.`, tokenId: 'gob' });
+
+  it('counts to 0 by turns, names the effect to the DM once, and neither ends it nor runs its turn hooks', async () => {
+    await byHand();
+    const prompt = { at: 'turnStart', of: 'target', action: { prompt: 'Still held' } };
+    const id = await apply({ effect: effect('Hold Person', { duration: { rounds: 1 }, hooks: [prompt] }), sourceCharacterId: charA });
+    const [toGm, toPlayer] = [heard(gm), heard(player)];
+    await start(); // Aria's turn starts: the last round is over
+    expect(await until(() => rounds(id), 0)).toBe(0);
+    await until(() => toGm.got.length, 1);
+    await next(); await next(); await next(); // the goblin, the ogre, Aria again
+    await sleep(200);
+    toGm.stop(); toPlayer.stop();
+    expect(await rounds(id)).toBe(0);
+    expect(toGm.got).toEqual([over(id, 'Hold Person')]);
+    expect(toPlayer.got).toEqual([]);
+  });
+
+  it('time that passes and a rest leave the effect, and name it to the DM', async () => {
+    await byHand();
+    const timed = await apply({ effect: effect('Longstrider', { duration: { rounds: 5 } }) });
+    const rest = await apply({ effect: effect('Mage Armor', { duration: { until: 'short' } }) });
+    const told = heard(gm);
+    expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true, ended: 0 });
+    await until(() => told.got.length, 1);
+    expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true, ended: 0 });
+    await sleep(200);
+    expect(told.got).toEqual([over(timed, 'Longstrider')]);
+    expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true, ended: 0 });
+    await until(() => told.got.length, 2);
+    told.stop();
+    expect(told.got[1]).toEqual(over(rest, 'Mage Armor'));
+    expect(await rounds(timed)).toBe(0);
+    expect(await prisma.activeEffect.findUnique({ where: { id: rest } })).not.toBeNull();
+  });
+
+  it('an effect that ends with its creature\'s turn stays, at 0 rounds', async () => {
+    await byHand();
+    await start(); await next(); // the goblin's turn
+    const id = await apply({ effect: effect('Dash of Speed', { duration: { rounds: 1 }, hooks: [{ at: 'turnEnd', of: 'target', action: { end: true } }] }) });
+    const told = heard(gm);
+    await next(); // it ends
+    await until(() => told.got.length, 1);
+    await sleep(200);
+    told.stop();
+    expect(await rounds(id)).toBe(0);
+    expect(told.got).toEqual([over(id, 'Dash of Speed')]);
+  });
+});
+
 describe('save hooks follow the effects automation', () => {
   const holdPerson = (dc: number, extra: Record<string, unknown> = {}) => ({
     name: 'Hold Person', source: { kind: 'spell', name: 'Hold Person' }, duration: { rounds: 10 },

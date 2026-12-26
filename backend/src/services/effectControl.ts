@@ -43,6 +43,7 @@ import { zonesAfterSides } from './areaZones';
 import { afterMaps } from './effectConditions';
 import { inForce, resendEffects, type EffectMember, type EffectOutcome } from './effects';
 import { runHook, type TurnChange } from './effectClock';
+import { clockWritesSheets } from './featureTurn';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged } from './sheetHp';
 // A cycle (turnUndead.ts deals damage), used at call time only.
 import { endTurnedOnDamage } from './turnUndead';
@@ -239,6 +240,11 @@ export async function passControlTime(campaignId: string, minutes: number): Prom
 /** Counted down in the database, so two turn changes at once cannot count one round twice; those at 0 end. */
 async function countDown(campaignId: string, ids: string[], by: number): Promise<void> {
   await prisma.activeEffect.updateMany({ where: { id: { in: ids }, controlRounds: { gt: 0 } }, data: { controlRounds: { decrement: by } } });
+  // The round clock by hand: counted to 0 and left, for the DM to end or the controller to give back.
+  if (!(await clockWritesSheets(campaignId))) {
+    await prisma.activeEffect.updateMany({ where: { id: { in: ids }, controlRounds: { lt: 0 } }, data: { controlRounds: 0 } });
+    return;
+  }
   const over = await prisma.activeEffect.findMany({ where: { id: { in: ids }, controlRounds: { lte: 0 } }, select: { id: true } });
   for (const { id } of over) await endControl(campaignId, id);
 }
