@@ -9,8 +9,9 @@
  * which closes itself: the popover's placing and closers are off there.
  */
 
+import { Select } from '@/components/ui/Select';
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Dices, X, ChevronDown } from 'lucide-react';
+import { Dices, X } from 'lucide-react';
 import type { Token } from '@/types';
 import type { RollOption, CharacterRolls } from '@/utils/characterRolls';
 import { buildNpcRolls } from '@/utils/npcRolls';
@@ -99,7 +100,6 @@ export default function NpcRollPicker({
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
 
   const [mode, setMode] = useState<RollMode>('normal');
-  const [modeOpen, setModeOpen] = useState(false);
 
   // The campaign's system decides what can be rolled from a stat block, not
   // just how the buttons are labelled. Horror d100 returns nothing and falls
@@ -175,34 +175,11 @@ export default function NpcRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && hasAnyRolls && (
-        <div className="shrink-0 px-3 py-2 border-b border-hairline bg-parchment/30">
-          <div className="text-xs text-warm-gray mb-1">Roll mode</div>
-          <div className="relative">
-            <button
-              onClick={() => setModeOpen((o) => !o)}
-              className={`w-full flex items-center justify-between px-2 py-1.5 rounded-sm border border-moss-green/30 bg-paper/60 text-sm text-ink-secondary hover:bg-paper/80 transition-colors${compact ? ' min-h-11' : ''}`}
-            >
-              <span className={mode !== 'normal' ? 'text-warning-ink font-medium' : ''}>
-                {modeLabels[mode]}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-warm-gray" />
-            </button>
-            {modeOpen && (
-              <div className="absolute left-0 right-0 mt-1 bg-paper border border-float-edge rounded-lg shadow-lg z-10">
-                {ROLL_MODES.map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => { setMode(m); setModeOpen(false); }}
-                    className={`w-full text-left px-3 py-2 text-sm hover:bg-moss-green/10 transition-colors first:rounded-t-lg last:rounded-b-lg${compact ? ' min-h-11' : ''} ${
-                      mode === m ? 'font-semibold text-brand-ink' : 'text-stone-gray'
-                    }`}
-                  >
-                    {modeLabels[m]}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
+          <span className="text-sm font-semibold text-ink">Roll mode</span>
+          <Select value={mode} onChange={(e) => setMode(e.target.value as RollMode)} className={cn('w-auto', mode !== 'normal' && 'text-warning-ink')}>
+            {ROLL_MODES.map((m) => <option key={m} value={m}>{modeLabels[m]}</option>)}
+          </Select>
         </div>
       )}
 

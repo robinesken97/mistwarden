@@ -21,12 +21,13 @@
  * which closes itself: the popover's placing and closers are off there.
  */
 
+import { Select } from '@/components/ui/Select';
 import { typedMark, useAskRoll } from '@/components/sheet/useAskRoll';
 import { useSheetView } from '@/components/sheet/useSheetView';
 import type { TypedRoll } from '@/types';
 import type { HitDieRoll } from '@/utils/hitDice';
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
-import { Dices, X, ChevronDown, Zap } from 'lucide-react';
+import { Dices, X, Zap } from 'lucide-react';
 import RollRowSymbol from '@/components/campaign/RollRowSymbol';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
@@ -200,7 +201,6 @@ export default function CharacterRollPicker({
   const [error, setError] = useState<string | null>(null);
   // 'rules': the mode the character's conditions give (conditionsOnRolls on auto); a mode picked is rolled as picked.
   const [mode, setMode] = useState<RollMode | 'rules'>('rules');
-  const [modeOpen, setModeOpen] = useState(false);
   // What the table told with one tap: the fear source in sight, a prone target's distance.
   const [situation, setSituation] = useState<RollSituation>({});
   const shown = initialCharacter ?? character;
@@ -359,34 +359,11 @@ export default function CharacterRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && !loading && hasAnyRolls && (
-        <div className="shrink-0 px-3 py-2 border-b border-hairline bg-parchment/30">
-          <div className="text-xs text-warm-gray mb-1">Roll mode</div>
-          <div className="relative">
-            <button
-              onClick={() => setModeOpen((o) => !o)}
-              className={`w-full flex items-center justify-between px-2 py-1.5 rounded-sm border border-moss-green/30 bg-paper/60 text-sm text-ink-secondary hover:bg-paper/80 transition-colors${compact ? ' min-h-11' : ''}`}
-            >
-              <span className={chosen !== 'normal' && chosen !== 'rules' ? 'text-warning-ink font-medium' : ''}>
-                {chosen === 'rules' ? RULES_LABEL : modeLabels[chosen]}
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-warm-gray" />
-            </button>
-            {modeOpen && (
-              <div className="absolute left-0 right-0 mt-1 bg-paper border border-float-edge rounded-lg shadow-lg z-10">
-                {(rulesChoice ? (['rules', ...ROLL_MODES] as const) : ROLL_MODES).map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => { setMode(m); setModeOpen(false); }}
-                    className={`w-full text-left px-3 py-2 text-sm hover:bg-moss-green/10 transition-colors first:rounded-t-lg last:rounded-b-lg${compact ? ' min-h-11' : ''} ${
-                      chosen === m ? 'font-semibold text-brand-ink' : 'text-stone-gray'
-                    }`}
-                  >
-                    {m === 'rules' ? RULES_LABEL : modeLabels[m]}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
+          <span className="text-sm font-semibold text-ink">Roll mode</span>
+          <Select value={chosen} onChange={(e) => setMode(e.target.value as RollMode | 'rules')} className={cn('w-auto', chosen !== 'normal' && chosen !== 'rules' && 'text-warning-ink')}>
+            {(rulesChoice ? (['rules', ...ROLL_MODES] as const) : ROLL_MODES).map((m) => <option key={m} value={m}>{m === 'rules' ? RULES_LABEL : modeLabels[m]}</option>)}
+          </Select>
         </div>
       )}
 
