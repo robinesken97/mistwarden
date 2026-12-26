@@ -182,7 +182,7 @@ export function SettingsGroup({ title, className, children }: { title: string; c
 }
 
 interface SettingsRowProps {
-  label: string;
+  label: React.ReactNode;
   /** A grey line under the label. */
   hint?: React.ReactNode;
   /** The grey line's id, for a control it describes. */

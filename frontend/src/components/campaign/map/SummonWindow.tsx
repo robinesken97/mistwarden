@@ -14,7 +14,7 @@ import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Hint } from '@/components/ui/Block';
 import { Select } from '@/components/ui/Input';
-import { ELEMENT_SYMBOLS } from '@/components/ui/nameSymbol';
+import { ELEMENT_SYMBOLS, slotPart } from '@/components/ui/nameSymbol';
 import { creatureParts } from '@/components/campaign/identityParts';
 import { InlineGlyph } from '@/components/campaign/OptionIcon';
 import Modal from '@/components/ui/Modal';
@@ -105,7 +105,7 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
               </Select>
             </SettingsRow>
           )}
-          <SettingsRow label="Slot" hint="The level it was cast at.">
+          <SettingsRow label={slotPart('Slot')} hint="The level it was cast at.">
             <Select aria-label="Slot" value={slotLevel} onChange={(e) => { setSlot(Number(e.target.value)); setAt(null); }} className={`${SELECT_BOX} w-40!`}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelName(level)}</option>)}
             </Select>

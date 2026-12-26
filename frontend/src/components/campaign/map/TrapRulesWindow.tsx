@@ -22,7 +22,7 @@ import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fif
 import { EFFECT_CONDITIONS, type EffectCondition } from '@/utils/rules/effects/model';
 import { DICE_BOX } from './SpellAreaCard';
 import { attackWords, conditionWords, extraWords, hasBurst, setOffWords, spellLevelMax, spellWords, trapRulesProblem, type TrapCard, type TrapRules } from './trapRules';
-import { nameOption, symbolPart } from '@/components/ui/nameSymbol';
+import { nameOption, slotPart, symbolPart } from '@/components/ui/nameSymbol';
 import DiceTerm from '@/components/ui/DiceTerm';
 import RuleText from '@/components/ui/RuleText';
 import type { Ability } from '@/utils/levelUp';
@@ -183,7 +183,7 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
           <div>
             <SettingsRow label="Spell" hint="Its card names it when it fires, for you to cast."><input type="text" aria-label="Stored spell" value={draft.spellName} onChange={(e) => set({ spellName: e.target.value })} maxLength={AREA_LIMITS.maxStoredSpellNameLength} placeholder="Hold Person" autoComplete="off" className={`${DICE_BOX} w-40!`} /></SettingsRow>
             <SettingsRow label="Spell level"><Num label="Spell level" value={draft.spellLevel} onChange={(spellLevel) => set({ spellLevel })} min={AREA_LIMITS.minStoredSpellLevel} max={spellLevelMax(draft.glyphSlot)} /></SettingsRow>
-            <SettingsRow label="Glyph slot" hint="3 to 9. Holds a spell up to this level."><Num label="Glyph slot level" value={draft.glyphSlot} onChange={(glyphSlot) => set({ glyphSlot, spellLevel: Math.min(draft.spellLevel, spellLevelMax(glyphSlot)) })} min={AREA_LIMITS.minGlyphSlotLevel} max={AREA_LIMITS.maxGlyphSlotLevel} /></SettingsRow>
+            <SettingsRow label={slotPart('Glyph slot')} hint="3 to 9. Holds a spell up to this level."><Num label="Glyph slot level" value={draft.glyphSlot} onChange={(glyphSlot) => set({ glyphSlot, spellLevel: Math.min(draft.spellLevel, spellLevelMax(glyphSlot)) })} min={AREA_LIMITS.minGlyphSlotLevel} max={AREA_LIMITS.maxGlyphSlotLevel} /></SettingsRow>
           </div>
         </FoldHead>
         {problem && <Hint role="alert" className="mt-4 text-danger-ink">{problem}</Hint>}

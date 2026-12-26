@@ -18,6 +18,7 @@ import { PartsLine } from '@/components/ui/TermParts';
 import RolledDie from '@/components/ui/RolledDie';
 import { Select } from '@/components/ui/Select';
 import SmiteIcon from '@/components/ui/SmiteIcon';
+import { slotPart } from '@/components/ui/nameSymbol';
 import { INK_ROW } from '@/components/sheet-head/types';
 import { Name } from '@/components/campaign/log/LogRow';
 import { TARGET_BAR } from '@/components/campaign/map/useTargetTool';
@@ -482,8 +483,8 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <p className={`text-base font-semibold text-ink ${CAPS}`}>{askKind ? `Is ${who} ${oneOf(versus!.types)}?` : ask.option.name}</p>
           {askKind
-            ? <PartsLine spoken parts={noSlot ? [ask.option.name] : [ask.option.name, `${nth(level ?? 1)} level slot`]} className="text-ink-muted" />
-            : <p className={QUIET}>{nth(level ?? 1)} level slot{spends ? '' : ', taken off by hand'}</p>}
+            ? <PartsLine spoken parts={noSlot ? [ask.option.name] : [ask.option.name, slotPart(`${nth(level ?? 1)} level slot`)]} className="text-ink-muted" />
+            : <p className={QUIET}>{slotPart(`${nth(level ?? 1)} level slot${spends ? '' : ', taken off by hand'}`)}</p>}
         </div>
         {!askKind && ask.option.slotLevels.length > 1 && (
           <Select aria-label="Slot level" className="w-auto" value={String(level)} onChange={(e) => setLevel(Number(e.target.value))}>
