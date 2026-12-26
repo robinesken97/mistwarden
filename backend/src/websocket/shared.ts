@@ -26,7 +26,7 @@ import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import { MAP_LIMITS, MAX_FOG_CELLS } from '../validators/maps';
 import { emitNewestState } from './outgoingQueue';
 import { withAreaWalls } from '../services/areaZones';
-import { fogCoverOf, FOG_SELECT } from '../services/fogCover';
+import { fogCoverOf } from '../services/fogCover';
 import { mapSends } from '../utils/mapTokens';
 // A cycle (mapAreas.ts imports this file), used at call time only.
 import { resendFollowingAreas } from '../services/mapAreas';
@@ -781,6 +781,9 @@ export interface HandlerContext {
   socket: import('./auth').AuthenticatedSocket;
 }
 
+/** How often a send of the map starts over because the map was written while it was made ready. */
+const MAP_READ_AGAIN = 3;
+
 /**
  * Send every connected member the map as they are allowed to see it: the GM
  * everything, each player only what their role, plane and sight permit. One
@@ -796,14 +799,14 @@ export interface HandlerContext {
 export async function broadcastMapData(
   io: Server,
   campaignId: string,
-  stored: MapRow,
+  { id: mapId }: Pick<MapRow, 'id'>,
   audience: 'everyone' | 'players' = 'everyone',
   changed?: Pick<ChangedOnly, 'passes'>,
   plane?: 'token' | 'spirit'
 ): Promise<void> {
   // In line with the map's other sends (utils/mapTokens.ts mapSends).
-  const release = await mapSends.turnFor(stored.id);
-  const sent = await (async (): Promise<number | null> => {
+  const release = await mapSends.turnFor(mapId);
+  const sent = await (async function send(again: number): Promise<number | null> {
     const members = await campaignSockets(io, campaignId);
     const visibility = await getSpiritVisibilityBatch(
       campaignId,
@@ -817,18 +820,21 @@ export async function broadcastMapData(
     // switched meanwhile counts here (its own re-send follows).
     // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
     // Read beside the campaign, so the send waits no longer than it did.
-    const [campaign, now] = await Promise.all([
+    // The map itself is read here too, never taken from the caller, whose row may be older than a send that went out since.
+    const [campaign, map] = await Promise.all([
       prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
-      // On a map with fog the tokens and what covers them as they are now: a row read before a stroke or a move would give back what they cover.
-      prisma.map.findUnique({ where: { id: stored.id }, select: { tokens: true, ...FOG_SELECT } }),
+      prisma.map.findUnique({ where: { id: mapId } }),
     ]);
-    if (campaign?.currentMapId !== stored.id || !now) return null;
-    const map = now.fogEnabled ? { ...stored, ...now } : stored;
-    const cover = await fogCoverOf(campaignId, now);
+    if (campaign?.currentMapId !== mapId || !map) return null;
+    const cover = await fogCoverOf(campaignId, map);
     const forPlayers = await withAreaWalls(map);
     const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
     // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
     const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as unknown as Token[]) : []);
+    // Written while this was made ready: read again, or what the write told the table would be undone by an older copy.
+    // A few times at most; each of those writes that sends the map has its own turn after this one.
+    const latest = await prisma.map.findUnique({ where: { id: mapId }, select: { updatedAt: true } });
+    if (again > 0 && latest?.updatedAt.getTime() !== map.updatedAt.getTime()) return send(again - 1);
     let count = 0;
     for (const s of stillInCampaign(members, campaignId)) {
       const member = s as unknown as AuthenticatedSocket;
@@ -841,12 +847,12 @@ export async function broadcastMapData(
       if (member.role !== 'GM') count += 1;
     }
     return count;
-  })().finally(release);
+  })(MAP_READ_AGAIN).finally(release);
   if (sent === null) return;
   // No member's tokens changed, so no area that follows one did.
   if (changed && sent === 0) return;
   // The tokens a player is sent may have changed (one hidden, shown, lit): an area that follows one goes with it (services/mapAreas.ts followSentTo).
-  await resendFollowingAreas(campaignId, stored.id, plane);
+  await resendFollowingAreas(campaignId, mapId, plane);
 }
 
 /**

@@ -9,6 +9,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - It appears and disappears for the players in the same moment as the fog changes over it, by the brush, a rectangle, all at once or the switch, and as it moves over the edge or changes its size.
 - An opportunity attack on a creature that has just left into the fog counts by where it stood when it left, also where another reaction was answered first.
 
+### Fixed (the map on the players' screens)
+- A slow send of the map no longer puts back an older copy over a newer one, with a token on it that the DM has hidden meanwhile.
+
 ### Fixed (creatures under the manual fog)
 - A creature under the map's manual fog now counts everywhere as one the players cannot see: reaction cards ("damages you", "leaves your reach", a spell cast), the note that a creature was hurt or fell, the names on rolls and chat lines, the source of an effect, and a spell area that follows it. Before, only combat events did. A player's own creatures stay theirs, and nothing changes on a map without that fog.
 - The DM's card for a saving throw always names who asks for it, also where the player's says "Unknown creature".

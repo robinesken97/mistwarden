@@ -400,3 +400,62 @@ describe('what names a creature by its sheet', () => {
     expect(await told()).toEqual(WHO);
   });
 });
+
+describe('an older copy of the map', () => {
+  /** Hold the answer of the `nth` read of the map from now on, as it was read then, until released. */
+  const holdRead = (nth: number) => {
+    let release!: () => void;
+    let held = false;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const real = prisma.map.findUnique.bind(prisma.map);
+    let count = 0;
+    const spy = jest.spyOn(prisma.map, 'findUnique').mockImplementation(((args: Prisma.MapFindUniqueArgs) => {
+      const read = real(args);
+      if (args.where.id !== mapId || count++ !== nth) return read;
+      return (async () => { const row = await read; held = true; await gate; return row; })();
+    }) as unknown as typeof prisma.map.findUnique);
+    return { release, waiting: () => held, restore: () => spy.mockRestore() };
+  };
+
+  it('never overtakes a newer one: a switch of the map read before a creature was hidden, or before a stroke', async () => {
+    for (const fogEnabled of [false, true]) {
+      await lay(tokens(), { ...fogOver(), fogEnabled });
+      const read = holdRead(0);
+      try {
+        sockets.gm.emit('map.change', { mapId });
+        await until(read.waiting, 'the first read');
+        if (fogEnabled) await hide([5, 1]);
+        else await after(() => rest.put(`${url}/tokens/orc`).send({ visible: false }), 'map.changed');
+        expect(holds('orc')).toEqual([]);
+        for (const who of WHO) heard[who] = [];
+        read.release();
+        await until(() => WHO.every((who) => all(who, 'map.changed').length > 0), 'the held send');
+      } finally {
+        read.release();
+        read.restore();
+      }
+      await quiet();
+      for (const who of MEMBERS) expect(all<{ mapData: { tokens: Tok[] } }>(who, 'map.changed').every((m) => !m.mapData.tokens.some((t) => t.id === 'orc'))).toBe(true);
+      await inStep();
+    }
+  });
+
+  it('is read again where the map was written while it was being made ready', async () => {
+    await lay(tokens(), { fogEnabled: false });
+    // The send's own read, after the handler's.
+    const read = holdRead(1);
+    try {
+      sockets.gm.emit('map.change', { mapId });
+      await until(read.waiting, 'the send');
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, visible: false } : t))) } });
+      read.release();
+      await until(() => all('alice', 'map.changed').length > 0, 'the map');
+    } finally {
+      read.release();
+      read.restore();
+    }
+    await quiet();
+    expect(holds('orc')).toEqual([]);
+    await inStep();
+  });
+});
