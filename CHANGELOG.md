@@ -142,7 +142,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
 
 ### Changed (sheet, spells, items, print)
-- The printed sheet keeps the carried things in one place, grouped as weapons and armor, magic items, potions and scrolls, gear and treasure. With "Room to write" (on by default) it leaves empty rows and coin lines to write on, fills the last inventory page and adds a page for notes.
+- The printed sheet keeps the carried things in one place, grouped as weapons and armor, magic items, potions and scrolls, gear and treasure. Weapon damage types and properties are symbols, named once under the weapons. With "Room to write" (on by default) it leaves empty rows, coin lines and at least two empty magic item cards to write on (a blank sheet has five weapon rows and four cards), ruled lines for the treasure, and adds a page for notes. A magic item card or a group's heading is never left alone at a page's foot.
 - A character's own page (no campaign) shows its rolls and casts in the same log as the table.
 - In the log a spell cast without a die is a row with its slot level, potions, items, class features and Hit Dice carry their own symbols, and a long dice formula wraps between its terms.
 - In the log a cast is one row: its damage and healing join it, and a total typed from your own dice shows as the cast with a "typed" mark. A sheet's cast no longer stands under another creature's turn, and a hidden creature's turn keeps "DM only".

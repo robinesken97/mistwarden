@@ -12,7 +12,7 @@ import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
-import { Ability, Circles, Damage, FactIcon, Ico, Parts, PrintPicture, symbolType } from './PrintSymbol';
+import { Ability, Circles, Damage, FactIcon, Ico, Legend, Parts, PrintPicture, symbolType } from './PrintSymbol';
 import { actionLists } from './PrintActions';
 import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
@@ -104,7 +104,7 @@ function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ 
 }
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false, items = 'a', write = true }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[]; /** The inventory's form, until one is chosen. */ items?: 'a' | 'b'; /** Empty rows, coin lines and a notes page. */ write?: boolean }) {
+export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false, write = true }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[]; /** Empty rows, coin lines and a notes page. */ write?: boolean }) {
   const data = character.data as FifthEditionCharacterData;
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
@@ -335,12 +335,7 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
                   ))}
                 </tbody>
               </table>
-              {types.length + named.length > 0 && (
-                <p className="pp-marks pp-marks-grid" aria-hidden="true">
-                  {types.map((type) => <span key={type} data-damage={type}><DamageTypeIcon type={type} size={12} />{type.replace(/^./, (letter) => letter.toUpperCase())}</span>)}
-                  {named.map((word) => <span key={word}><FactIcon word={word} />{word}</span>)}
-                </p>
-              )}
+              <Legend types={types} words={named} />
               </>
             ) : (
               <p className="pp-muted">None recorded</p>
@@ -386,7 +381,7 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
     { blocks: [actionLists(data, { extraAttack: perAction > 1, twoWeapon: mods.some(({ modifier: m }) => m.kind === 'offhandAbility'), grappleSave, casts: casting.blocks.length > 0, speed: Number.parseInt(String(fifthEditionSpeed(data, undefined, mods).value ?? data.speed), 10) || undefined })], heads: new Map() },
     section('features', 'Features & Traits', featureText),
   ]);
-  const carried = equipmentSection(character, linked, itemTexts, { variant: items, write });
+  const carried = equipmentSection(character, linked, itemTexts, write);
   const after = joinSections([
     section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),
     section('traits', 'Personality', traits.length > 0 ? [

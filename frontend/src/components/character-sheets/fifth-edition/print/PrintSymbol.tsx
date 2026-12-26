@@ -4,9 +4,11 @@
 import { Fragment, createElement, type ReactNode } from 'react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
+import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { weaponFactIcon } from '@/components/ui/TermParts';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { readDamageType } from '@/utils/rules/effects/res';
+import type { DamageType } from '@/utils/rules/effects';
 
 // The library drawings, inline: they print black and stay vectors, which a CSS mask (the screen's SymbolGlyph) or an <img> filter would not.
 const RAW = import.meta.glob(['../../../../assets/library-icons/*.svg', '../../../../assets/dice/d20-20.svg', '../../../sheet/tab-sheet/fight/sword.svg'], { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;
@@ -51,6 +53,17 @@ export function PrintPicture({ src }: { src: string | undefined }) {
   return svg ? <span className="pp-ico" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} /> : null;
 }
 
+/** On a magic item's card the parts stand centred: a hairline that would open a wrapped line is left out, its place kept. */
+export function quietLineStarts(root: ParentNode): void {
+  for (const parts of root.querySelectorAll('[data-item-card] .pp-parts')) {
+    let top: number | undefined;
+    for (const part of parts.children as HTMLCollectionOf<HTMLElement>) {
+      part.toggleAttribute('data-first', part.offsetTop !== top);
+      top = part.offsetTop;
+    }
+  }
+}
+
 /** Parts of one line, set apart by short vertical hairlines; what is false or empty is left out. */
 export function Parts({ parts }: { parts: readonly ReactNode[] }) {
   return (
@@ -81,15 +94,26 @@ export function Circles({ count, label }: { count: number; label: string }) {
 /** The type whose symbol says it all behind the dice; undefined where the word has to stand: a damage typed as words, or a type of the table's own. */
 export const symbolType = (roll?: string, type?: string) => (roll && diceExpressionProblem(roll) === null ? readDamageType(type) ?? undefined : undefined);
 
-/** The dice as the app writes them, the damage type's symbol behind them; on paper its word stays, a tooltip does not print. */
-export function Damage({ roll, type, named = false }: { roll?: string; type?: string; /** The type's word beside its symbol too, for a list with no legend. */ named?: boolean }) {
+/** The dice as the app writes them, the damage type's symbol behind them; on paper a legend names it, a tooltip does not print. */
+export function Damage({ roll, type }: { roll?: string; type?: string }) {
   const dice = !!roll && diceExpressionProblem(roll) === null;
   return (
     <span className={dice || !roll ? 'pp-one' : undefined}>
       {/* A damage typed as words ("1d8 (1d10 two-handed)") prints as it stands, and may break. */}
       {roll && (dice ? <DiceTerm groups={[{ expression: roll, type: readDamageType(type) }]} size={12} tap={false} /> : roll)}
-      {type && (named || !symbolType(roll, type)) && <>{roll && ' '}{type}</>}
+      {type && !symbolType(roll, type) && <>{roll && ' '}{type}</>}
     </span>
+  );
+}
+
+/** The line under a list that names its symbols: damage types, then weapon properties. */
+export function Legend({ types, words }: { types: readonly DamageType[]; words: readonly string[] }) {
+  if (types.length + words.length === 0) return null;
+  return (
+    <p className="pp-marks pp-marks-grid" aria-hidden="true">
+      {types.map((type) => <span key={type} data-damage={type}><DamageTypeIcon type={type} size={12} />{type.replace(/^./, (letter) => letter.toUpperCase())}</span>)}
+      {words.map((word) => <span key={word}><FactIcon word={word} />{word}</span>)}
+    </p>
   );
 }
 

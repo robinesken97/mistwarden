@@ -933,12 +933,6 @@ p.pp-marks-grid {
   gap: 2mm;
   min-width: 0;
 }
-.pp-inv-half:nth-child(2) {
-  padding-right: 2mm;
-}
-.pp-inv-half:nth-child(3) {
-  grid-column: 3 / -1;
-}
 /* The coin of a price is a background, which a browser leaves out. */
 .pp-inv i[class*='bg-coin'] {
   print-color-adjust: exact;
@@ -976,12 +970,51 @@ p.pp-marks-grid {
   padding-left: 5mm;
   font-size: 8pt;
 }
-/* A magic item's circles, values and weight, a hairline under them. */
+/* A magic item's circles, then its values, centred as the card is; a hairline under them. */
 .pp-card-facts {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   border-bottom: 0.75pt solid var(--pp-rule);
   padding-bottom: 1mm;
   margin-bottom: 1mm;
   font-size: 8pt;
+}
+[data-item-card] .pp-parts {
+  justify-content: center;
+  margin-left: 0;
+  clip-path: none;
+}
+/* A third of the page is narrow: damage, die and two-handed die stay on one line. */
+[data-item-card] .pp-parts > span {
+  padding-inline: 5px;
+}
+[data-item-card] .pp-parts > [data-first] {
+  border-left-color: transparent;
+}
+/* The Treasure's lines, 8 mm apart as the notes': the text's column and a narrow one for what it is worth, as wide as Weight's. */
+.pp-treasure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14mm;
+  column-gap: 4mm;
+  padding-inline: 1mm;
+  font-size: 9pt;
+  text-align: left;
+}
+.pp-treasure.pp-inv-head {
+  text-align: right;
+}
+.pp-treasure:not(.pp-inv-head) > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  min-height: 8mm;
+  border-bottom: 0.5pt solid #ccc;
+}
+.pp-treasure p {
+  margin: 0;
+  padding-block: 1mm 0.8mm;
 }
 /* Under an item, from the names' line: the curse and the player's note. */
 .pp-inv-about {

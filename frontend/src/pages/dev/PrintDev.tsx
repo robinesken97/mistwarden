@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-25.
-/** /dev/print/:id (small | large | caster | veteran | hoard (40 items, 30 spells) | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
+/** /dev/print/:id (blank | small | large | caster | veteran | hoard (40 items, 30 spells) | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
 
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import CharacterPrintPage from '@/pages/CharacterPrintPage';
@@ -47,11 +47,13 @@ const CHARACTERS: Record<string, Character> = {
     background: 'Soldier', alignment: 'Neutral good', armorClass: 16, hp: { current: 12, maximum: 12, temporary: 0 },
     hitDice: hitDice('d10', 1, 'Fighter'), skills: { athletics: { proficient: true }, perception: { proficient: true } },
     attacks: [attack('Longsword', 5, '1d8+3', 'slashing'), attack('Handaxe', 5, '1d6+3', 'slashing', { range: 20 })],
-    inventory: [item('Longsword', { equippable: true, equipped: true, weight: 3 }), item('Shield', { equippable: true, equipped: true, weight: 6 }), item('Rope, hempen', { weight: 10 })],
+    inventory: [item('Longsword', { kind: 'weapon', subtype: 'Martial Melee Weapons', equippable: true, equipped: true, weight: 3 }), item('Shield', { kind: 'shield', equippable: true, equipped: true, weight: 6 }), item('Rope, hempen', { kind: 'gear', weight: 10 })],
     currency: { pp: 0, gp: 10, ep: 0, sp: 0, cp: 0 },
     featuresAndTraits: [feature('Second Wind', 'Fighter', 'You have a limited well of stamina that you can draw on to protect yourself from harm.')],
     proficiencies: { armor: 'All armor, shields', weapons: 'Simple weapons, martial weapons', tools: 'Vehicles (land)', languages: 'Common, Dwarvish' },
   }),
+  // Nothing on it yet: the sheet one prints to fill in by hand.
+  blank: sheet('New Character', 'Fighter', 1, [10, 10, 10, 10, 10, 10], [], {}),
   large: sheet('Aldric', 'Paladin', 5, [18, 10, 14, 9, 12, 16], [4, 5], {
     hp: { current: 38, maximum: 44, temporary: 5 }, armorClass: 18, inspiration: true,
     spellcasting: { class: 'Paladin', ability: 'charisma', slots: { '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] },
@@ -270,7 +272,7 @@ const MAGIC_ITEMS = ([
   ['healing', 'Potion of Healing', 'potion', 'common', false, 'A character who drinks the magical red fluid in this vial regains 2d4 + 2 hit points. Drinking or administering a potion takes an action.'],
   ['amulet', 'Amulet of Health', 'wondrous', 'rare', true, 'Your Constitution score is 19 while you wear this amulet. It has no effect on you if your Constitution is already 19 or higher.'],
 ] as const).map(([id, name, kind, rarity, requiresAttunement, description]) => ({ id, name, source: 'srd', campaignId: null, baseItemId: null, kind, subtype: null, rarity, requiresAttunement, attunementNote: null, updatedAt: '2026-12-26', description,
-  damage: id === 'plus1' ? '1d8 slashing' : null, properties: id === 'plus1' ? ['versatile'] : [], bonus: id === 'plus1' ? 1 : null }));
+  damage: id === 'plus1' ? '1d8 slashing' : null, properties: id === 'plus1' ? ['Versatile (1d10)'] : [], bonus: id === 'plus1' ? 1 : null }));
 
 const answers = api as unknown as Record<string, unknown>;
 answers.listCampaignItems = async () => MAGIC_ITEMS;
