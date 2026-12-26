@@ -14,11 +14,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed
 
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
+- The print view: what to print stands in a column beside the paper (folded away on a narrow screen), the paper is as large as the room allows, and the head names the page in view.
+- The printed pages no longer depend on how wide the window was: on a phone they now come out as on a desktop.
 - The start page shows the campaign last played as a large tile. A short page ends with its content, and the night scene behind it, drawn anew, shows below and beside it.
 
 ### Fixed
 
 - The symbol of a smite spell covered the Spells list of the library.
+- A browser that had kept the old browser icon (the dark square) now loads the new one: the icon links have a new address.
 - Small flaws of look: ruled rows and clear lines in the roll windows, tighter spacing in Add token, one gap between a symbol and its label, phone windows close when their handle is pulled, readable field names when saving over newer changes, and a symbol of its own for Truesight and True Seeing.
 - The log rows of contest, Dispel Magic, reaction and scroll rolls open to show what their bonus is made of.
 - Flaming Sphere is 5 feet across on squares of 10 feet too.

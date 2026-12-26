@@ -214,6 +214,29 @@ describe('the spells a spellbook prints', () => {
   });
 });
 
+describe('the print view’s column', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  it('folds the settings away on a narrow screen and opens them on a press', async () => {
+    renderPage('?show=sheet&paper=a4');
+    const settings = await screen.findByRole('button', { name: /^Settings/ });
+    expect(settings).toHaveAttribute('aria-expanded', 'false');
+    expect(settings).toHaveTextContent('Sheet, A4, Artwork, Room to write');
+    fireEvent.click(settings);
+    expect(settings).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('print-settings')).not.toHaveClass('hidden');
+  });
+
+  it('says how to save the PDF on the device at hand', async () => {
+    renderPage('?show=sheet');
+    expect(await screen.findByText('Choose “Save as PDF” as the printer.')).toBeInTheDocument();
+    cleanup();
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X)');
+    renderPage('?show=sheet');
+    expect(await screen.findByText('Share, then Print. In the print preview, Share again to save the PDF.')).toBeInTheDocument();
+    expect(screen.queryByText(/as the printer/)).toBeNull();
+  });
+});
+
 describe('the artwork of the printed sheet', () => {
   afterEach(() => { vi.restoreAllMocks(); });
   it('packs blocks onto pages without splitting one, and takes the frame off a block taller than a page', () => {
