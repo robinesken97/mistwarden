@@ -119,6 +119,20 @@ export function packPages(heights: readonly number[], starts: readonly boolean[]
   return pages;
 }
 
+/**
+ * What a page leaves (`left`), shared between empty rows (each `row` high) and the ruled lines (each `line` high) of the
+ * block under them, which is `printed` high and has `min` lines at least: half and half over that. Where the block does
+ * not fit (`fits`), the rows take the page and the block's lines fill the next one (`page`: what that holds).
+ */
+export function shareRoom({ left, page, printed, row, line, min }: { left: number; page: number; printed: number; row: number; line: number; min: number }): { rows: number; lines: number; fits: boolean } {
+  const need = printed + min * line;
+  // Half a pixel is left for rounding.
+  const fits = need <= left - 0.5;
+  const rows = row > 0 ? Math.max(0, Math.floor((fits ? (left - need - 0.5) / 2 : left - 0.5) / row)) : 0;
+  const space = fits ? left - rows * row : page;
+  return { rows, lines: min + (line > 0 ? Math.max(0, Math.floor((space - need - 0.5) / line)) : 0), fits };
+}
+
 /** A list in two columns, read down the left and then the right: how many entries go left for the lowest end, and that height. */
 export function balanced(heights: readonly number[]): { cut: number; height: number } {
   const total = heights.reduce((sum, h) => sum + h, 0);

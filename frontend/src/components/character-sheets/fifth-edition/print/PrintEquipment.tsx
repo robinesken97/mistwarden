@@ -1,17 +1,20 @@
 // Added for Mistwarden on 2026-12-26.
 /**
- * The paper's Equipment: coins and attunement at its head, then one list of the
- * carried things over the whole width, every item built alike: a circle to tick
- * for what can be equipped, the item, what the app's Inventory says of it, a
- * circle for what needs attunement, its weight; under a magic item its text, under
- * any item the player's note. The treasure text stands after the list (styles/print.css).
+ * The paper's Equipment: one head, one line with coins, load and attunement, then
+ * the carried things in groups under one kind of head, each thing in one place with
+ * all that belongs to it: the circles to tick, its values, its weight, its text.
+ * Column heads stand once at each page's top. With room to write (on by default),
+ * each group ends with empty rows, the Treasure has ruled lines under it, the last
+ * page is filled to the frame and each coin has a line (styles/print.css).
  */
 
 import { createElement, Fragment, type ReactNode } from 'react';
-import { FlameKindling, Hand, Heart, ShieldHalf } from 'lucide-react';
+import { FlameKindling, Heart, ShieldHalf, Weight } from 'lucide-react';
 import Price, { UnitCoin } from '@/components/ui/Price';
 import { armorClassOf, attackNamed, placeFact, pounds, rowWeight, weaponFacts } from '@/components/sheet/tab-inventory/model';
-import { carriedGlyph, itemDisplayName, KIND_WORDS } from '@/utils/libraryRowContent';
+import { carriedGlyph, itemDisplayName, itemKindWord, KIND_WORDS } from '@/utils/libraryRowContent';
+import Markdown from '@/components/common/Markdown';
+import type { CardWidth } from '@/utils/printSpells';
 import { canEquip, inventoryFacts, inventoryParts, noSemicolons } from '@/utils/libraryRows';
 import { showsItemWeight } from '@/utils/encumbrance';
 import { carryingCapacity, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
@@ -20,12 +23,14 @@ import { statTerms } from '@/utils/rules/effects';
 import { standingModifiers } from '@/utils/printFeatures';
 import { entryKind } from '@/utils/inventorySort';
 import { readFeatureUses } from '@/utils/featureEntries';
+import { ammoKindOf } from '@/utils/rules/itemUse';
 import type { ItemSummary } from '@/types/items';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems';
-import { section, type Section } from './PrintPages';
-import { Circles, Damage, FactIcon, Ico, Parts, PrintPicture } from './PrintSymbol';
-import { chunks, Flow } from './PrintFlow';
+import { PrintCard } from './PrintCard';
+import type { PrintBlock, Section } from './PrintPages';
+import { Circles, Damage, FactIcon, Ico, Legend, Parts, PrintPicture, symbolType } from './PrintSymbol';
+import { WEAPON_FACTS } from '@/components/ui/TermParts';
 
 /** `struck`: the sheet has an attack of its name, which makes it something to hold as in the app. */
 type Entry = { item: FifthEditionInventoryItem; linked: ItemSummary | null; text: string | null; struck: boolean };
@@ -37,12 +42,45 @@ const potionish = (entry: Entry) => {
   const kind = entryKind(entry);
   return kind === 'potion' || kind === 'scroll' || (!kind && /\b(potion|scroll)\b/i.test(entry.item.name));
 };
-const MAGIC_KINDS = new Set(['ring', 'wondrous', 'rod', 'staff', 'wand', 'potion', 'scroll']);
-/** A thing whose library text is printed under it; a mundane one has none. */
-const magic = (entry: Entry) => !!(entry.linked?.rarity ?? entry.item.rarity) || attunes(entry) || MAGIC_KINDS.has(entryKind(entry) ?? '');
+// A kind alone says magic only of a row typed by hand: an unidentified item's row links to the plain
+// thing it looks like, and nothing may tell what it is.
+const MAGIC_KINDS = new Set(['ring', 'wondrous', 'rod', 'staff', 'wand']);
+/** A library row of these kinds has its text printed, rarity or not: a plain thing that hides a magic one is linked as gear or a weapon. */
+const TEXT_KINDS = new Set([...MAGIC_KINDS, 'potion', 'scroll']);
+const rarityOf = ({ item, linked }: Entry) => linked?.rarity ?? item.rarity;
+const magic = (entry: Entry) => !!rarityOf(entry) || attunes(entry) || (!entry.item.libraryItemId && !entry.linked && MAGIC_KINDS.has(entry.item.kind ?? ''));
+/** The sentences of a text that say more than the dice already printed beside it. */
+function beyondDice(text: string, roll: string): string | null {
+  const tight = (words: string) => words.replace(/\s/g, '');
+  const dice = tight(roll).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const plain = new RegExp(`^(?:you|thecreature)?regains?${dice}hitpoints(?:whenyoudrink(?:thispotion|it))?[.!]?$`, 'i');
+  return text.split(/\n{2,}/)
+    .map((part) => part.split(/(?<=[.!?])\s+/).filter((sentence) => !plain.test(tight(sentence))).join(' '))
+    .filter(Boolean).join('\n\n') || null;
+}
 
-/** What can be equipped first, then other magic items, potions and scrolls, gear, trade goods; inside each as the sheet has them. */
-const rank = (entry: Entry) => (wearable(entry) ? 0 : potionish(entry) ? 2 : magic(entry) ? 1 : entryKind(entry) === 'trade' ? 4 : 3);
+/** A magic thing's library text, as far as this reader may read it; a mundane one's is never printed. */
+function textOf(entry: Entry): string | null {
+  const text = entry.linked && (magic(entry) || TEXT_KINDS.has(entry.linked.kind) || (potionish(entry) && !!rarityOf(entry))) ? entry.text : null;
+  const roll = entry.item.useRoll;
+  return text && roll && potionish(entry) && rarityOf(entry) === 'common' ? beyondDice(text, roll) : text;
+}
+
+const GROUPS = ['Weapons and Armor', 'Magic Items', 'Potions and Scrolls', 'Gear'] as const;
+/** What is used up stands with the potions and scrolls, magic or not. */
+const groupOf = (entry: Entry) => (potionish(entry) || entry.item.consumable ? 2 : magic(entry) ? 1
+  : wearable(entry) || ['weapon', 'armor', 'shield'].includes(entryKind(entry) ?? '') ? 0 : 3);
+/** What goes piece by piece at the table: up to ten are circles to tick. */
+const usedUp = (entry: Entry) => potionish(entry) || !!entry.item.consumable || !!ammoKindOf(entry.item) || /\brations?\b/i.test(entry.item.name);
+
+/** "Uncommon, wondrous item", what the item demands to be attuned behind it. */
+function kindLine(entry: Entry): string {
+  const rarity = rarityOf(entry);
+  const kind = entryKind(entry);
+  const note = entry.linked?.requiresAttunement && entry.linked.attunementNote;
+  const line = [rarity, rarity && kind && itemKindWord(kind).toLowerCase(), note && `requires attunement ${note}`].filter(Boolean).join(', ');
+  return line.charAt(0).toUpperCase() + line.slice(1);
+}
 
 const ATTUNED = <span aria-hidden="true"><Ico><FlameKindling /></Ico></span>;
 
@@ -51,11 +89,11 @@ function Charges({ max }: { max: number }) {
   return max > 10 ? <span className="pp-one"><i className="pp-write" />of {max}</span> : <Circles count={max} label="charges" />;
 }
 
-const symbol = (icon: typeof Hand) => <Ico>{createElement(icon)}</Ico>;
+const symbol = (icon: typeof Heart) => <Ico>{createElement(icon)}</Ico>;
 
 /** What the app's Inventory says of an item, in its row and opened (tab-inventory facts and second line), each a part. */
-function detailsOf({ item, linked }: Entry, attacks: ReadonlyArray<{ name: string; damageRoll?: string }>): ReactNode[] {
-  const rarity = linked?.rarity ?? item.rarity;
+function detailsOf(entry: Entry, attacks: ReadonlyArray<{ name: string; damageRoll?: string }>): ReactNode[] {
+  const { item, linked } = entry;
   const weapon = weaponFacts(item, linked, attacks);
   const fact = placeFact(item, linked);
   const ac = weapon ? undefined : armorClassOf(fact);
@@ -64,93 +102,232 @@ function detailsOf({ item, linked }: Entry, attacks: ReadonlyArray<{ name: strin
   // The Inventory's second line leads with the weapon's category or the armor's weight class, where it knows it.
   // Not on a cloak or a ring: their second line says "Attuned", which changes at the table.
   const lead = ['weapon', 'armor'].includes(inventoryFacts(item, linked).kind) ? inventoryParts(item, linked)[0] : undefined;
+  // A property that is a bare word is its symbol, named under the group as under the attacks; the versatile dice stand beside theirs.
+  const words = (weapon?.properties ?? []).filter((word) => !(word === 'versatile' && weapon?.versatile));
+  const marks = words.filter(bare).map(capital);
   return [
-    rarity && <span className="pp-capital">{rarity}</span>,
     // Not the die, the AC or the bare kind word that stand there where neither is known.
     lead && !/\d/.test(lead.text) && !KIND_WORDS.includes(lead.text) && lead.text,
-    weapon?.damage && <Damage roll={weapon.damage} type={weapon.damageType} named />,
-    weapon?.versatile && <span className="pp-one">{symbol(Hand)}Versatile <Damage roll={weapon.versatile} /></span>,
-    ...(weapon?.properties ?? []).filter((word) => !(word === 'versatile' && weapon?.versatile)).map((word) => (
-      <span className="pp-one pp-capital"><FactIcon word={word} />{word}</span>
-    )),
+    weapon?.damage && <Damage roll={weapon.damage} type={weapon.damageType} />,
+    weapon?.versatile && <span className="pp-one">{facts(['Versatile'])} <Damage roll={weapon.versatile} /></span>,
+    marks.length > 0 && facts(marks),
+    ...words.filter((word) => !bare(word)).map((word) => <span className="pp-one pp-capital"><FactIcon word={word} />{word}</span>),
     ac && <span className="pp-one">{symbol(ShieldHalf)}AC {ac}</span>,
     !weapon && item.useRoll && <span className="pp-one"><Damage roll={item.useRoll} />{item.heals && <> {symbol(Heart)}healing</>}</span>,
     charges ? <span className="pp-charges">Charges <Charges max={charges.max} /></span> : inventoryFacts(item, linked).charges,
     charges && charges.recharge !== 'none' && (
       <span className="pp-one">Recharge {rolled ? <Damage roll={rolled} /> : 'all charges'} at {charges.recharge === 'dawn' ? 'dawn' : `a ${charges.recharge} rest`}</span>
     ),
-    linked?.requiresAttunement && linked.attunementNote && `Requires attunement ${linked.attunementNote}.`,
   ].filter(Boolean);
 }
 
+/** A thing's values as printed; its price stands where there is no other. */
+const valuesOf = (entry: Entry, attacks: Attacks): ReactNode[] => {
+  const details = detailsOf(entry, attacks);
+  return details.length === 0 && entry.item.value ? [<Price costCp={Math.round(entry.item.value * 100)} exact />] : details;
+};
+
 const weightOf = (item: FifthEditionInventoryItem) => (item.weight ? pounds(rowWeight(item)) : '');
 
-const nameOf = ({ item, linked }: Entry) => (
+function Count({ entry }: { entry: Entry }) {
+  const count = entry.item.quantity ?? 1;
+  if (usedUp(entry) && count >= 1 && count <= 10) return <> <Circles count={count} label="left" /></>;
+  if (count === 1) return null;
+  return <><span className="pp-muted pp-one"> x {count}</span>{usedUp(entry) && <> <i className="pp-write" /></>}</>;
+}
+
+const nameOf = (entry: Entry) => (
   <span className="pp-inv-name">
-    <span><PrintPicture src={carriedGlyph(item, linked)} /></span>
-    <span>{itemDisplayName(item.name)}{(item.quantity ?? 1) !== 1 && <span className="pp-muted pp-one"> x {item.quantity}</span>}</span>
+    <span><PrintPicture src={carriedGlyph(entry.item, entry.linked)} /></span>
+    <span>{itemDisplayName(entry.item.name)}<Count entry={entry} /></span>
   </span>
 );
 
-/** From this many on, the things with nothing to say of them stand two to a row at the list's end, or they would fill a page. */
-const PAIRED_FROM = 8;
-const bare = (entry: Entry, attacks: ReadonlyArray<{ name: string; damageRoll?: string }>) =>
-  !wearable(entry) && !attunes(entry) && !entry.item.value && !entry.item.notes && !entry.item.curse && !(entry.text && magic(entry))
-  && detailsOf(entry, attacks).length === 0;
+const capital = (word: string) => word.replace(/^./, (letter) => letter.toUpperCase());
+const bare = (word: string) => WEAPON_FACTS[word.toLowerCase()] !== undefined;
+/** Properties as their symbols alone, as the attacks table has them. */
+const facts = (words: readonly string[]) => (
+  <span className="pp-facts" role="img" aria-label={words.join(', ')}>{words.map((word) => <FactIcon key={word} word={word} />)}</span>
+);
 
-/** Two such things: the first under Item, the second from the Details' line. */
-const pairBlock = (pair: Entry[], weighs: boolean) => (
-  <div className="pp-inv-item print-keep">
+/** What the weapons' symbols stand for, each once: damage types, then properties. */
+function legendOf(entries: readonly Entry[], attacks: Attacks) {
+  const weapons = entries.map(({ item, linked }) => weaponFacts(item, linked, attacks)).filter((weapon) => weapon !== null);
+  return {
+    types: [...new Set(weapons.map((w) => symbolType(w.damage, w.damageType)).filter((type) => type !== undefined))],
+    words: [...new Set(weapons.flatMap((w) => [...(w.versatile ? ['versatile'] : []), ...w.properties.filter(bare)]).map(capital))],
+  };
+}
+
+/** The curse the sheet shows and the player's note. */
+function about({ item, linked }: Entry) {
+  const notes = item.notes ? (linked ? item.notes : noSemicolons(item.notes)) : '';
+  const curse = item.curse;
+  return (curse || notes) ? (
+    <>
+      {curse && <p className="pp-text"><strong>{curse.lifted ? 'Curse lifted.' : 'Cursed.'}</strong> {curse.text}</p>}
+      {notes && <div className="pp-muted pp-small pp-md"><Markdown>{notes}</Markdown></div>}
+    </>
+  ) : null;
+}
+
+type Attacks = ReadonlyArray<{ name: string; damageRoll?: string }>;
+
+/** One item's row: everything at its top, a magic item's text under its values. */
+function itemBlock(entry: Entry, weighs: boolean, attacks: Attacks): ReactNode {
+  const { item } = entry;
+  const details = valuesOf(entry, attacks);
+  const line = kindLine(entry);
+  const text = textOf(entry);
+  const own = about(entry);
+  return (
+    <div className="pp-inv-item print-keep">
+      <div className="pp-inv" data-weighs={weighs || undefined}>
+        <span className="pp-inv-tick">{wearable(entry) && <Circles count={1} label="equipped" />}</span>
+        <div>
+          {nameOf(entry)}
+          {line && <div className="pp-muted pp-inv-line">{line}</div>}
+        </div>
+        <div>
+          {details.length > 0 && <Parts parts={details} />}
+          {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
+        </div>
+        <span className="pp-inv-tick">{attunes(entry) && <Circles count={1} label="attuned" />}</span>
+        {weighs && <span className="pp-inv-weight">{weightOf(item)}</span>}
+      </div>
+      {own && <div className="pp-inv-about">{own}</div>}
+    </div>
+  );
+}
+
+/** An empty row of the table to write in, with the circle to equip where the group's rows have one. */
+const blankRow = (weighs: boolean, equip: boolean) => (
+  <div className="pp-inv-item pp-blank print-keep">
     <div className="pp-inv" data-weighs={weighs || undefined}>
-      <span />
-      {pair.map((entry, at) => (
-        <span className="pp-inv-half" key={at}>{nameOf(entry)}{weighs && <span className="pp-inv-weight">{weightOf(entry.item)}</span>}</span>
-      ))}
+      <span className="pp-inv-tick">{equip && <Circles count={1} label="equipped" />}</span>
     </div>
   </div>
 );
 
-/** One item: its row, and under it from the name's line the curse the sheet shows, the player's note and the text of a magic one. */
-function itemBlocks(entry: Entry, weighs: boolean, attacks: ReadonlyArray<{ name: string; damageRoll?: string }>): ReactNode[] {
-  const { item, linked, text } = entry;
-  const details = detailsOf(entry, attacks);
-  const notes = item.notes ? (linked ? item.notes : noSemicolons(item.notes)) : '';
-  const curse = item.curse;
-  const [first, ...rest] = text && magic(entry) ? chunks(text) : [];
-  const about = (curse || notes || first) && (
-    <div className="pp-inv-about">
-      {curse && <p className="pp-text"><strong>{curse.lifted ? 'Curse lifted.' : 'Cursed.'}</strong> {curse.text}</p>}
-      {notes && <div className="pp-muted pp-small"><Flow text={notes} /></div>}
-      {first && <div className="pp-inv-text"><Flow text={first} terms /></div>}
-    </div>
-  );
-  const row = (
-    <div className="pp-inv-item print-keep">
-      <div className="pp-inv" data-weighs={weighs || undefined}>
-        <span className="pp-inv-tick">{wearable(entry) && <Circles count={1} label="equipped" />}</span>
-        {nameOf(entry)}
-        {/* A price is said only where nothing else is. */}
-        <span>{details.length > 0 ? <Parts parts={details} /> : item.value ? <Price costCp={Math.round(item.value * 100)} exact /> : null}</span>
-        <span className="pp-inv-tick">{attunes(entry) && <Circles count={1} label="attuned" />}</span>
-        {weighs && <span className="pp-inv-weight">{weightOf(item)}</span>}
+/** Three things of Gear side by side: name, number, weight, under them what else there is to say; none: a row to write in. */
+const gearBlock = (three: Entry[], weighs: boolean, attacks: Attacks) => (
+  <div className={three.length ? 'pp-gear print-keep' : 'pp-gear pp-blank print-keep'}>
+    {[0, 1, 2].map((at) => {
+      const entry = three[at];
+      if (!entry) return three.length ? <span key={at} /> : <div className="pp-gear-item" key={at} />;
+      const details = valuesOf(entry, attacks);
+      const text = textOf(entry);
+      return (
+        <div className="pp-gear-item" key={at}>
+          <span className="pp-inv-half">{nameOf(entry)}{weighs && <span className="pp-inv-weight">{weightOf(entry.item)}</span>}</span>
+          <div className="pp-gear-about">
+            {details.length > 0 && <Parts parts={details} />}
+            {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
+            {about(entry)}
+          </div>
+        </div>
+      );
+    })}
+  </div>
+);
+
+const tick = (label: string, word: string) => <span className="pp-one"><Circles count={1} label={label} /> {word}</span>;
+
+/** A magic item's card: its rarity, kind and weight under the name, then the circles, the values, and its text in one column. */
+const itemCard = (entry: Entry, weighs: boolean, attacks: Attacks) => (span: CardWidth) => {
+  const text = textOf(entry);
+  const ticks = [wearable(entry) && tick('equipped', 'Equipped'), attunes(entry) && tick('attuned', 'Attuned')].filter(Boolean);
+  const values = valuesOf(entry, attacks);
+  return (
+    <PrintCard
+      data-item-card
+      span={span}
+      name={<><PrintPicture src={carriedGlyph(entry.item, entry.linked)} />{itemDisplayName(entry.item.name)}<Count entry={entry} /></>}
+      line={<Parts parts={[kindLine(entry), weighs && weightOf(entry.item)]} />}
+    >
+      {ticks.length + values.length > 0 && (
+        <div className="pp-card-facts">
+          {ticks.length > 0 && <Parts parts={ticks} />}
+          {values.length > 0 && <Parts parts={values} />}
+        </div>
+      )}
+      <div className="pp-card-text">
+        {text && <Markdown terms>{text}</Markdown>}
+        {about(entry)}
       </div>
-      {about}
-    </div>
+    </PrintCard>
   );
-  return [row, ...rest.map((part) => <div className="pp-inv-item print-keep"><div className="pp-inv-about"><div className="pp-inv-text"><Flow text={part} terms /></div></div></div>)];
+};
+
+/** Two empty cards side by side: a line for the name, the circles, lines for what it does. */
+const blankCards = (
+  <div className="pp-card-row print-keep">
+    {[0, 1].map((at) => (
+      <PrintCard key={at} data-item-card span={3} name={<i className="pp-name-space" />} line="">
+        <div className="pp-card-facts"><Parts parts={[tick('equipped', 'Equipped'), tick('attuned', 'Attuned')]} /></div>
+        {[0, 1, 2].map((line) => <i key={line} className="pp-write-line" />)}
+      </PrintCard>
+    ))}
+  </div>
+);
+
+/** The Treasure's ruled lines: the text, and at the right what it is worth. */
+export const treasureRow = (text?: string) => (
+  <div className="pp-treasure print-keep">
+    <div>{text && <p className="pp-text">{text}</p>}</div>
+    <div />
+  </div>
+);
+export const treasureHead = (title: ReactNode) => (
+  <>
+    {title}
+    <div className="pp-treasure pp-inv-head"><span /><span>Worth</span></div>
+  </>
+);
+/** The ruled lines under what is printed, at least. */
+const TREASURE_LINES = 6;
+
+/** The Equipment of the sheet to fill in by hand (BlankSheet): every group empty, Gear down to the page's foot. */
+export function BlankEquipment() {
+  const head = (title: string) => <h3 className="pp-sub print-heading">{title}</h3>;
+  const rows = (count: number, node: ReactNode) => Array.from({ length: count }, (_, i) => <Fragment key={i}>{node}</Fragment>);
+  return (
+    <>
+      <h2 className="pp-h print-heading">Equipment</h2>
+      <p className="pp-coins" data-write>
+        {(['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => (
+          <span key={coin} className="pp-coin"><span><UnitCoin coin={coin} size={24} /></span><i className="pp-write-line" /></span>
+        ))}
+        <span className="pp-coin"><span aria-hidden="true"><span><Ico><Weight /></Ico></span></span><span className="pp-weigh"><i className="pp-write-line" />lb</span></span>
+        <span className="pp-one">{ATTUNED}Up to 3 attuned</span>
+      </p>
+      <div className="pp-inv pp-inv-head" data-weighs>
+        <span className="pp-inv-tick">Equipped</span><span className="pp-inv-item-head">Item</span><span>Details</span><span className="pp-inv-tick">Attuned</span><span className="pp-inv-weight">Weight</span>
+      </div>
+      {head('Weapons and Armor')}
+      {rows(5, blankRow(true, true))}
+      {head('Magic Items')}
+      {rows(2, blankCards)}
+      {head('Potions and Scrolls')}
+      {rows(2, blankRow(true, false))}
+      {head('Gear')}
+      <div className="pp-lines"><div>{rows(30, gearBlock([], true, []))}</div></div>
+    </>
+  );
 }
 
 export function equipmentSection(
   character: Character,
   linked: ReadonlyArray<ItemSummary | null> | undefined,
   texts?: ReadonlyArray<string | null>,
-): Section<ReactNode> {
+  /** Room to write by hand. */
+  write = true,
+): Section {
   const data = character.data as FifthEditionCharacterData;
   const weighs = showsItemWeight(character.campaign);
   const attacks = data.attacks ?? [];
   const entries = (data.inventory ?? [])
-    .flatMap((item, at): Entry[] => (item && item.name && item.quantity !== 0 ? [{ item, linked: linked?.[at] ?? null, text: texts?.[at] ?? null, struck: !!attackNamed(attacks, item.name) }] : []))
-    .sort((a, b) => rank(a) - rank(b));
+    .flatMap((item, at): Entry[] => (item && item.name && item.quantity !== 0 ? [{ item, linked: linked?.[at] ?? null, text: texts?.[at] ?? null, struck: !!attackNamed(attacks, item.name) }] : []));
   const treasure = data.treasure?.trim();
   const mods = standingModifiers(data);
   const strength = data.stats?.strength?.score;
@@ -159,44 +336,114 @@ export function equipmentSection(
     ? `${Number(carriedWeight(data.inventory, tableRulesOf(character.campaign?.rules), data.currency).toFixed(2))} / ${carryingCapacity(sheetAbilityScore(data, 'strength', strength), larger).carry} lb`
     : null;
 
-  const toAttune = entries.some(attunes);
-  const money = (data.currency || toAttune) && (
-    <p className="pp-coins">
-      {data.currency && (['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => <span key={coin} className="pp-one"><UnitCoin coin={coin} size={24} />{data.currency![coin] ?? 0}</span>)}
+  const toAttune = write || entries.some(attunes);
+  const amount = (coin: 'pp' | 'gp' | 'ep' | 'sp' | 'cp') => data.currency?.[coin] ?? 0;
+  const money = (write || data.currency || toAttune || load) && (
+    <p className="pp-coins" data-write={write || undefined}>
+      {(write || data.currency) && (['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => (write ? (
+        <span key={coin} className="pp-coin">
+          <span><UnitCoin coin={coin} size={24} /><span className="pp-muted pp-small">{amount(coin)}</span></span>
+          <i className="pp-write-line" />
+        </span>
+      ) : <span key={coin} className="pp-one"><UnitCoin coin={coin} size={24} />{amount(coin)}</span>))}
+      {load && <span className="pp-one"><span aria-hidden="true"><Ico><Weight /></Ico></span>{load}</span>}
       {toAttune && <span className="pp-one">{ATTUNED}Up to {fifthEditionAttunementMax(data, mods)} attuned</span>}
     </p>
   );
-  const columns = entries.length > 0 && (
+  const columns = (write || entries.length > 0) && (
     <div className="pp-inv pp-inv-head" data-weighs={weighs || undefined}>
       <span className="pp-inv-tick">Equipped</span><span className="pp-inv-item-head">Item</span><span>Details</span><span className="pp-inv-tick">Attuned</span>
       {weighs && <span className="pp-inv-weight">Weight</span>}
     </div>
   );
-  const loose = entries.filter((entry) => bare(entry, attacks));
-  const paired = loose.length >= PAIRED_FROM ? loose : [];
-  const items = [
-    ...entries.filter((entry) => !paired.includes(entry)).flatMap((entry) => itemBlocks(entry, weighs, attacks)),
-    ...Array.from({ length: Math.ceil(paired.length / 2) }, (_, i) => pairBlock(paired.slice(2 * i, 2 * i + 2), weighs)),
-  ];
-
-  // One line stands centred as Appearance does, more stands in frames as the stories do.
-  const treasured: ReactNode[] = !treasure ? []
-    : treasure.length <= 90 && !treasure.includes('\n') ? [<p className="pp-center">{treasure}</p>]
-      : treasure.split(/\n{2,}/).map((part) => <div className="pp-box"><p className="pp-text">{part}</p></div>);
-  // The sub-head never stands without the text's first part.
-  const after = treasured.map((part, i) => (
-    <div className="print-keep pp-flowroot">{i === 0 && <h3 className="pp-sub print-heading">Treasure</h3>}{part}</div>
-  ));
-
-  const rows = entries.length > 0 || treasure ? [...items, ...after] : [<p className="pp-muted">None recorded</p>];
-  // A short plain list is never cut: a page break would leave one row of it alone on the next page.
-  const whole = entries.length <= 8 && !entries.some((entry) => entry.text && magic(entry)) && (treasure?.length ?? 0) < 300;
-  return section(
-    'equipment',
-    load ? <span>Equipment <span className="pp-muted pp-small">{load}</span></span> : 'Equipment',
-    rows.map((row, i) => <Fragment key={i}>{row}</Fragment>),
-    columns || undefined,
-    whole ? rows.length : undefined,
-    { lead: money || undefined, listed: items.length },
+  const head = (title: string) => <h3 className="pp-sub print-heading">{title}</h3>;
+  const page = (continued: boolean) => (
+    <h2 className="pp-h print-heading">{continued ? <span>Equipment <span className="pp-muted pp-small">continued</span></span> : 'Equipment'}</h2>
   );
+  // What stands over a page that goes on; over the treasure there are no columns.
+  const again = <>{page(true)}{columns}</>;
+  const after = page(true);
+
+  // Each group as rows; the cards of the magic items stand as one deck.
+  type Row = { over: ReactNode; node: ReactNode } | { over: ReactNode; block: PrintBlock };
+  const rows: Row[] = [];
+  const kept = (nodes: ReactNode) => <div className="print-keep pp-flowroot">{nodes}</div>;
+  const keyed = (nodes: ReactNode[]) => nodes.map((node, i) => <Fragment key={i}>{node}</Fragment>);
+  // The column heads stand over the groups that have those columns only: at the first of them and at a page that goes on with one.
+  let headed = false;
+  const table = () => {
+    const first = headed ? null : columns;
+    headed = true;
+    return first;
+  };
+  const group = (title: string, items: ReactNode[], room: ReactNode[], { listed = false, foot = null as ReactNode } = {}) => {
+    const over = listed ? again : after;
+    // A group's empty rows are never all that goes to a next page: its last thing goes with them.
+    const units = items.length > 0 && room.length > 0 ? [...items.slice(0, -1), keyed([items[items.length - 1], ...room])] : [...items, ...room];
+    // What names its symbols never stands alone either.
+    if (foot && units.length > 0) units[units.length - 1] = keyed([units[units.length - 1], foot]);
+    // Its head is never left at a page's foot with less than two rows.
+    // The group that carries the column heads takes no second ones with it to a next page.
+    const cols = listed ? table() : null;
+    rows.push({ over: cols ? after : over, node: kept(<>{cols}{head(title)}{keyed(units.slice(0, 2))}</>) });
+    units.slice(2).forEach((unit) => rows.push({ over, node: kept(unit) }));
+  };
+  const threes = (own: Entry[]) => Array.from({ length: Math.ceil(own.length / 3) }, (_, i) => gearBlock(own.slice(3 * i, 3 * i + 3), weighs, attacks));
+  const blanks = (count: number, node: ReactNode) => (write ? Array.from({ length: count }, () => node) : []);
+  const { types, words } = legendOf(entries, attacks);
+  const legend = types.length + words.length > 0 ? <Legend types={types} words={words} /> : null;
+  // With no row of weapons (no room to write, only magic ones) the legend stands over their cards.
+  const unlisted = !write && !entries.some((entry) => groupOf(entry) === 0);
+  GROUPS.forEach((title, at) => {
+    const own = entries.filter((entry) => groupOf(entry) === at);
+    if (own.length === 0 && !write) return;
+    if (at === 1 && own.length > 0) {
+      rows.push({ over: after, block: { head: <>{head(title)}{unlisted && legend}</>, again: after, cards: own.map((entry) => itemCard(entry, weighs, attacks)) } });
+      // Two empty cards at least, four cards in all: with fewer than two written, two rows of them.
+      // On a next page they stand under their head again, with what follows.
+      if (write) rows.push({ over: <>{after}{head(title)}</>, node: kept(own.length < 2 ? keyed([blankCards, blankCards]) : blankCards) });
+    } else if (at === 3) {
+      group(title, threes(own), blanks(3, gearBlock([], weighs, attacks)));
+    } else if (at === 1) {
+      group(title, [], blanks(2, blankCards));
+    } else {
+      // Weapons and Armor has five rows at least, two of them empty.
+      const empty = at === 0 ? Math.max(2, 5 - own.length) : 2;
+      group(title, own.map((entry) => itemBlock(entry, weighs, attacks)), blanks(empty, blankRow(weighs, at === 0)), { listed: true, foot: at === 0 ? legend : null });
+    }
+  });
+  if (write) {
+    // What the last page has left goes to more rows of Gear and to the Treasure's lines, which are never cut from their head.
+    const own = treasure ? treasure.split(/\n+/).filter((part) => part.trim()) : [];
+    rows.push({ over: after, block: { fill: gearBlock([], weighs, attacks), head: treasureHead(head('Treasure')), rows: own.map(treasureRow), line: treasureRow(), min: TREASURE_LINES } });
+  } else if (treasure) {
+    // One line stands centred as Appearance does, more stands in frames as the stories do.
+    const parts = treasure.length <= 90 && !treasure.includes('\n') ? [<p className="pp-center">{treasure}</p>]
+      : treasure.split(/\n{2,}/).map((part) => <div className="pp-box print-keep"><p className="pp-text">{part}</p></div>);
+    parts.forEach((part, i) => rows.push({ over: after, node: i === 0 ? kept(<>{head('Treasure')}{part}</>) : part }));
+  }
+  if (rows.length === 0) rows.push({ over: after, node: <p className="pp-muted">None recorded</p> });
+
+  // A short plain list is never cut: a page break would leave one row of it alone on the next page.
+  const whole = !write && entries.length <= 8 && (treasure?.length ?? 0) < 300 && rows.every((row) => 'node' in row);
+  const top = <>{page(false)}{money}</>;
+  const lead = rows[0]!;
+  // Cards that open the list take its head along, so that it never stays behind at a page's foot.
+  const opened = 'block' in lead && lead.block && typeof lead.block === 'object' && 'cards' in lead.block ? lead.block : null;
+  const first = rows.slice(0, whole ? rows.length : 1);
+  const blocks: PrintBlock[] = [
+    opened ? { ...opened, head: <>{top}{opened.head}</> } : (
+      <div key="equipment" className="print-keep pp-flowroot">
+        {top}
+        {first.map((row, i) => 'node' in row && <Fragment key={i}>{row.node}</Fragment>)}
+      </div>
+    ),
+  ];
+  const heads = new Map<PrintBlock, ReactNode>();
+  rows.slice(opened ? 1 : first.length).forEach((row, i) => {
+    const block = 'block' in row ? row.block : <Fragment key={`equipment-${i}`}>{row.node}</Fragment>;
+    blocks.push(block);
+    heads.set(block, row.over);
+  });
+  return { blocks, heads };
 }
