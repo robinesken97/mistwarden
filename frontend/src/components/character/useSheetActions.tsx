@@ -80,6 +80,7 @@ import { collectSheetFeatures } from '@/utils/featureEntries';
 import { featureHealOf, healExpression, healSpent } from '@/utils/rules/effects/heal';
 import { hitDieHealing } from '@/utils/rules/effects/rest';
 import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
+import { movementRule } from '@/utils/movementCost';
 import { equipRulesOf } from '@/utils/rules/equipCosts';
 import { castMaterials, withoutMaterials } from '@/utils/rules/effects/castMaterials';
 import { lastLongRestOf, longRestSince, longRestTooSoon } from '@/utils/rules/dayRules';
@@ -879,6 +880,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     changeItem: (index, was, edited, seen) => move((sheet) => changeItem(sheet, index, was, edited, { overrule: isGm, applied: inForce, seen }), 'The item could not be saved.'),
     removeItem: (index, name, seen = rowSeen(index)) => move((sheet) => removeItem(sheet, index, name, { overrule: isGm, seen }), 'The item could not be removed.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
+    movementCounted: movementRule(automation) === 'auto',
     toggleCondition: (condition) => void move((sheet) => toggleCondition(sheet, condition), 'The condition could not be saved.'),
     changeExhaustion: (delta) => void move((sheet) => changeExhaustion(sheet, delta), 'The exhaustion could not be saved.'),
     awardXp: isGm ? (amount) => void move((sheet) => awardXp(sheet, amount), 'The XP could not be saved.') : undefined,

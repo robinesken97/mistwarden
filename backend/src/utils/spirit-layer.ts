@@ -3,7 +3,7 @@ import { createHash } from 'crypto';
 import type { Map as MapRow, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { computeVisibility, isPointVisible, type VisibilityPolygon } from './raycasting';
-import { isSeenToken, carriedLightCounts, fogHides, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint } from './visibilityRule';
+import { isSeenToken, carriedLightCounts, darknessBlinds, fogHides, sensesOf, tierAt, type Viewer, type Lit, type InsideFn, type RulePoint } from './visibilityRule';
 import { sightTest, type AreaLight, type DarknessOutline, type FogArea } from './areaGeometry';
 import { tokenCentre, type GridFrame } from './tokenCentre';
 import type { WallSegment, LightSource } from '../types/walls';
@@ -696,9 +696,10 @@ export type PlaceSeen = 'clear' | 'dim' | 'dark' | 'blocked';
  * judged as any other: that it always counts as dim on the map is for drawing where you stand.
  *
  * `tokens` holds the viewer itself, the same object: what it carries is its own. `normalInDark` is how far, in squares, it sees
- * normally in darkness, magical too (Devil's Sight); dim light stays dim to it.
+ * normally in darkness, magical too (Devil's Sight); dim light stays dim to it. `ownDarkness`: the magical darkness it
+ * stands in keeps it from seeing out (visibilityRule.ts darknessBlinds).
  */
-export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean, normalInDark = 0): (place: RulePoint) => PlaceSeen {
+export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknown, map: SightFrame, lights: unknown, globalIllumination: boolean, normalInDark = 0, ownDarkness = true): (place: RulePoint) => PlaceSeen {
   const { viewers: [own], lits, inside, dark } = sightScene([viewer], tokens, walls, map, lights);
   const looking: Viewer = { ...own, selfPx: -1 };
   return (place) => {
@@ -709,7 +710,9 @@ export function tokenSightOnLitMap(viewer: Token, tokens: Token[], walls: unknow
     if (fogHides(looking, place, dark)) return 'dark';
     if (looking.truesightPx && away <= looking.truesightPx) return 'clear';
     const tierWith = (v: Viewer) => tierAt(place, [v], lits, globalIllumination, inside, dark);
-    if (normalInDark > 0 && away <= normalInDark * map.gridSize && tierWith({ ...looking, darkvisionPx: 0 }) === 'dark') return 'clear';
+    const inDark = normalInDark > 0 && away <= normalInDark * map.gridSize;
+    if (ownDarkness && !inDark && darknessBlinds(looking, place, dark)) return 'dark';
+    if (inDark && tierWith({ ...looking, darkvisionPx: 0 }) === 'dark') return 'clear';
     const tier = tierWith(looking);
     return tier === 'bright' ? 'clear' : tier;
   };

@@ -71,6 +71,7 @@ import { attackerModifiers } from './hitFollowUps';
 import { rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { tokenDistanceFt, type ContextMap } from '../utils/rules/targetContext';
 import { canControlToken } from './permissions';
+import { formSensed } from '../utils/visibilityRule';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
@@ -398,9 +399,10 @@ export function noticesMover(reactor: Token, mover: Token, map: ReachMap, senses
     const range = Math.max((squares ?? 0) * (map.feetPerSquare || 5), Number(new RegExp(`\\b${sense}\\s+(\\d+)`, 'i').exec(line)?.[1] ?? 0));
     return range > 0 && away <= range;
   };
-  if (by('blindsight', reactor.blindsightRadius)) return true;
+  const own = formSensed(reactor);
+  if (by('blindsight', own.blindsightRadius)) return true;
   if (!reactor.elevation && !mover.elevation && by('tremorsense')) return true;
-  return !blinded && (reactor.seesInvisible === true || by('truesight', reactor.truesightRadius));
+  return !blinded && (reactor.seesInvisible === true || by('truesight', own.truesightRadius));
 }
 
 /** Which side a token fights on: players and friendly creatures, or hostile ones; neutral takes none. */

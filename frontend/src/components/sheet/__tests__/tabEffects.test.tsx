@@ -193,6 +193,18 @@ describe('standing up from Prone', () => {
     expect((stand(panel) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  // The play page (/characters/:id/play) has the fight and the sheet's live moves, but no campaign context and no tokens.
+  it('costs the same on the play page, which has no tokens', () => {
+    seat.role = undefined;
+    fight();
+    useGameStore.setState({ tokens: {} });
+    const panel = show(lies, { viewerId: 'ann' }, { ...live(), movementCounted: true });
+    expect(row(panel, 'Prone').textContent).toContain('15 ft to stand up');
+    expect(stand(panel)).toBeTruthy();
+    expect(panel.queryByRole('button', { name: 'Remove Prone' })).toBeNull();
+    expect(offFor()).toBe(true);
+  });
+
   it('is the player\'s whom the token names, and nobody\'s Remove or menu takes it off', () => {
     seat.role = 'PLAYER';
     fight(0, { controlledBy: 'ann' });

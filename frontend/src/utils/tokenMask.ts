@@ -27,7 +27,7 @@
 // ============================================
 
 import { statBlockIcon } from './tokenIcons';
-import { sightSquares } from './visibilityRule';
+import { sightSquares, type FormSight } from './visibilityRule';
 
 /** The fields the rule and the mask read; any token shape with them will do. */
 export interface MaskableToken {
@@ -61,6 +61,7 @@ export interface MaskableToken {
   truesightRadius?: unknown;
   seesInvisible?: boolean;
   ignoresMagicalDarkness?: boolean;
+  formSight?: FormSight | null;
   light?: unknown;
   mountedOn?: string | null;
   icon?: string | null;
@@ -197,6 +198,7 @@ export const PLAYER_TOKEN_FIELDS = [
   'truesightRadius',
   'seesInvisible',
   'ignoresMagicalDarkness',
+  'formSight',
   'displayMode',
   'creatureTemplateId',
   'obscured',
@@ -283,7 +285,9 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
   else delete sent.icon;
   if (!own && token.nameHidden === true) sent.name = '';
   // The controller is sent the sight that counts: its own or its effects', whichever reaches farther (visibilityRule.ts sightSquares).
-  if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
+  // In a form it is the form's darkvision that is read (formSensed), so what an effect gives goes there.
+  if (own && sent.formSight) sent.formSight = { ...(sent.formSight as FormSight), darkvision: sightSquares(token) };
+  else if (own && sightSquares(token) > sightSquares(sent)) sent.sightRadius = sightSquares(token);
   const actions = own ? statBlockActions(token.statBlock) : [];
   if (actions.length > 0) sent.statActions = actions;
   const summon = own ? summonSent(token.summon) : null;
@@ -298,6 +302,7 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
     delete sent.truesightRadius;
     delete sent.seesInvisible;
     delete sent.ignoresMagicalDarkness;
+    delete sent.formSight;
     delete sent.visionEnabled;
     // The link resolves to a library entry, whose stat block and true name
     // the GM may have renamed the token to hide.

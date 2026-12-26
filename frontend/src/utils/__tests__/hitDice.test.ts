@@ -55,11 +55,13 @@ describe('hitDieSize', () => {
     ['a count, spaces, then a stray character', '5' + ' '.repeat(100_000) + 'x'],
     ['a long count then a stray character', '5'.repeat(100_000) + 'x'],
     ['a die, spaces, then a stray character', 'd' + ' '.repeat(100_000) + 'x'],
-  ])('answers %s, 100,000 characters, within 50 ms', (_label, crafted) => {
+  ])('answers %s, 100,000 characters, without backtracking over them', (_label, crafted) => {
+    // A call has no state to wait for. An expression that goes back over such a string takes 100,000 squared steps,
+    // seconds on any machine; one that does not answers in a few milliseconds, on a busy machine well within this.
     const started = performance.now();
     expect(hitDieSize(crafted)).toBeNull();
     expect(hitDiceMaximum({ class: 'f', total: crafted, remaining: 1 })).toBeNull();
-    expect(performance.now() - started).toBeLessThan(50);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });
 

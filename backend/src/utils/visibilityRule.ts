@@ -93,16 +93,31 @@ const DARK_STEP_PX = 4;
  * give (`effectSightRadius`, a Darkvision spell), whichever reaches farther.
  * They never add up. 0 means none.
  */
-export function sightSquares(token: { sightRadius?: unknown; effectSightRadius?: unknown }): number {
+export function sightSquares(given: { sightRadius?: unknown; effectSightRadius?: unknown; formSight?: FormSight | null }): number {
+  const token = formSensed(given);
   const own = typeof token.sightRadius === 'number' && Number.isFinite(token.sightRadius) ? token.sightRadius : 0;
   const fromEffects = typeof token.effectSightRadius === 'number' && Number.isFinite(token.effectSightRadius) ? token.effectSightRadius : 0;
   return Math.max(0, own, fromEffects);
+}
+
+/** The special senses of the form a creature is in (Wild Shape, Polymorph), in grid squares; the server writes it (services/transform.ts). */
+export interface FormSight { darkvision: number; blindsight: number; truesight: number; /** The GM's switch, set while the form lasts. */ ignoresMagicalDarkness?: boolean }
+
+/**
+ * `token` with the senses that count now. SRD 5.1, Wild Shape and Polymorph: in a form, the form's special senses stand in
+ * place of the creature's own, so the token's are kept as they are and read over. What an effect gives (`effectSightRadius`) stays.
+ */
+export function formSensed<T extends { formSight?: FormSight | null }>(token: T): T {
+  const form = token.formSight;
+  if (!form) return token;
+  return { ...token, formSight: undefined, sightRadius: form.darkvision, blindsightRadius: form.blindsight, truesightRadius: form.truesight, ignoresMagicalDarkness: form.ignoresMagicalDarkness === true };
 }
 
 /** The token fields a viewer's senses are read from. */
 export interface SenseFields {
   sightRadius?: unknown;
   effectSightRadius?: unknown;
+  formSight?: FormSight | null;
   blindsightRadius?: unknown;
   truesightRadius?: unknown;
   seesInvisible?: unknown;
@@ -112,7 +127,8 @@ export interface SenseFields {
 const squaresOf = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
 
 /** What a token senses, as the viewer fields: the one place both sides read the token's sense fields, so they cannot drift. */
-export function sensesOf(token: SenseFields, gridSize: number): Pick<Viewer, 'darkvisionPx' | 'blindsightPx' | 'truesightPx' | 'seesInvisible' | 'ignoresDark'> {
+export function sensesOf(given: SenseFields, gridSize: number): Pick<Viewer, 'darkvisionPx' | 'blindsightPx' | 'truesightPx' | 'seesInvisible' | 'ignoresDark'> {
+  const token = formSensed(given);
   return {
     darkvisionPx: sightSquares(token) * gridSize,
     blindsightPx: squaresOf(token.blindsightRadius) * gridSize,
@@ -141,6 +157,18 @@ function crossesDarkness(v: Viewer, p: RulePoint, dark: DarkFn): boolean {
     if (dark({ x: v.cx + (p.x - v.cx) * t, y: v.cy + (p.y - v.cy) * t })) return true;
   }
   return false;
+}
+
+/**
+ * Whether magical darkness around the viewer itself keeps it from seeing a point (SRD 5.1: from inside it nothing is seen,
+ * in it or out), for a judgement of who sees whom (an attack, a Perception check). Truesight and blindsight within their
+ * reach, and darkvision that ignores such darkness, see through it. Not asked by what the map draws or sends.
+ */
+export function darknessBlinds(v: Viewer, p: RulePoint, dark: DarkFn | undefined): boolean {
+  if (!dark?.({ x: v.cx, y: v.cy })) return false;
+  const d = distance(p, v);
+  if (d <= v.selfPx || (!!v.truesightPx && d <= v.truesightPx) || (!!v.blindsightPx && d <= v.blindsightPx)) return false;
+  return !(v.ignoresDark === true && d <= v.darkvisionPx);
 }
 
 /** Whether this viewer makes out a point in the dark by a sense of its own: darkvision (not through magical darkness, unless it ignores it) or truesight. */

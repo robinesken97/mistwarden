@@ -26,8 +26,8 @@
 
 import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
 import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
-import { isSeen, sensesOf, type SenseFields } from '../visibilityRule';
-import { replacedFeatures, rollReasons } from './effects/evaluate';
+import { darknessBlinds, formSensed, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
+import { liveSenses, replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
 import { allied, auraHolderOf, sideOf, type Side } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
@@ -153,7 +153,7 @@ const effectConditions = (token: ContextToken, effects: readonly ContextEffect[]
   effectsOn(token, effects).flatMap((e) => (e.modifiers ?? []).flatMap((m) => (m.kind === 'condition' && !m.sleep ? [m.condition] : [])));
 
 /** What the Dodge action puts on a creature (services/turnEconomy.ts DODGING_EFFECT). */
-const isDodge = ({ source }: Effect): boolean => source.kind === 'feature' && source.name === 'Dodge';
+export const isDodge = ({ source }: Effect): boolean => source.kind === 'feature' && source.name === 'Dodge';
 /** SRD 5.1, Dodge: only "if you can see the attacker". What the conditions the table is sent say of it: a blinded dodger, an invisible attacker (one marked as seeing the invisible sees it). */
 const dodgeBlind = (dodger: ContextToken, attacker: ContextToken, effects: readonly ContextEffect[]): boolean =>
   [...visibleConditions(dodger), ...effectConditions(dodger, effects)].includes('blinded')
@@ -416,6 +416,10 @@ export interface AttackSurroundings {
   weapon: AttackerWeapon | null;
   /** The table's effects. */
   effects?: readonly ContextEffect[];
+  /** The attacker's sheet, for the senses it gives; absent for a creature without one. */
+  attackerSheet?: unknown;
+  /** A target's sheet, where this screen holds it: what it sees, for whether its Dodge counts against the DM's creature. */
+  sheetOf?: (characterId: string) => unknown;
   /** The conditions the attacker's sheet adds to its token's. */
   attackerConditions?: readonly string[];
 }
@@ -472,14 +476,36 @@ function waterReason(attacker: ContextToken, frame: AreaFrame | null, attack: At
   return reason && { label: reason, effect: autoMiss ? 'fail' : 'dis' };
 }
 
-/** Whether one creature sees another past the magical darkness and the fog the whole table is sent, by the map's own rule (visibilityRule.ts); null where there is none. A creature's senses count only where a player holds it: no one else is sent them. */
-function sightPast(frame: AreaFrame | null, areas: readonly ContextArea[], tokens: readonly ContextToken[]): ((viewer: ContextToken, other: ContextToken) => boolean) | null {
+/** The attacker whose sheet is at hand: its features and the effects on it say what it senses beside its token. */
+interface OwnEyes { id: string; sheet: unknown; effects: readonly ContextEffect[] }
+
+/** The token with the senses its features, its form and the effects on it give (Devil's Sight, a bat's blindsight, True Seeing): each as far as the farthest. */
+function withOwnSenses(token: ContextToken, { sheet, effects }: OwnEyes, feetPerSquare: number): ContextToken {
+  const given = liveSenses(sheet, effectsOn(token, effects));
+  const own = formSensed(token);
+  const farther = (own: unknown, feet: number) => Math.max(Number(own) || 0, feet / feetPerSquare);
+  return {
+    ...own, truesightRadius: farther(own.truesightRadius, given.truesight), blindsightRadius: farther(own.blindsightRadius, given.blindsight),
+    ...(given.inDarkness > 0 && { ignoresMagicalDarkness: true, sightRadius: farther(own.sightRadius, given.inDarkness) }),
+  };
+}
+
+/**
+ * Whether one creature sees another past the magical darkness and the fog the whole table is sent, by the map's own rule
+ * (visibilityRule.ts); null where there is none. A creature's senses count only where a player holds it: no one else is
+ * sent them. Only the attacker whose sheet is at hand (`own`) is also blinded by the darkness it stands in: of anyone else
+ * the senses that see through it are not all known here.
+ */
+function sightPast(frame: AreaFrame | null, areas: readonly ContextArea[], tokens: readonly ContextToken[], own: OwnEyes | null): ((viewer: ContextToken, other: ContextToken) => boolean) | null {
   const dark = frame && areaSightTest(sightAreas(areas, tokens, frame), frame);
   if (!frame || !dark) return null;
   return (viewer, other) => {
     const at = tokenCentre(viewer, frame);
-    const senses = sensesOf(viewer.controlledBy ? viewer : {}, frame.gridSize);
-    return isSeen(tokenCentre(other, frame), [{ cx: at.x, cy: at.y, sight: { points: [] }, selfPx: 0, ...senses }], [], true, () => true, dark);
+    const mine = !!viewer.controlledBy && viewer.id === own?.id;
+    const senses = sensesOf(mine ? withOwnSenses(viewer, own!, frame.feetPerSquare) : viewer.controlledBy ? viewer : {}, frame.gridSize);
+    const eyes = { cx: at.x, cy: at.y, sight: { points: [] }, selfPx: 0, ...senses };
+    const there = tokenCentre(other, frame);
+    return !(mine && darknessBlinds(eyes, there, dark)) && isSeen(there, [eyes], [], true, () => true, dark);
   };
 }
 
@@ -524,7 +550,8 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
   const ignored: string[] = [];
   let outOfRange: string | null = null;
   const frame = around ? areaFrameOf(map, around.rules ?? TABLE_RULE_DEFAULTS) : null;
-  const sees = around ? sightPast(frame, around.areas, map.tokens) : null;
+  const seenBy = around?.attackerSheet === undefined ? null : { id: attacker.id, sheet: around.attackerSheet, effects: around.effects ?? [] };
+  const sees = around ? sightPast(frame, around.areas, map.tokens, seenBy) : null;
   const effects = around?.effects ?? [];
   const own = shownConditions(attacker, effects, around?.attackerConditions);
   const water = around && attack ? waterReason(attacker, frame, attack, { ranged, distance }, around) : null;
@@ -552,7 +579,9 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
   if (water && !outOfRange) reasons.push(water);
   if (around) reasons.push(...sightReasons(attacker, target, sees, own, shownConditions(target, effects)));
   // The DM's creature in the dark: the public roll does not say so, the DM is told that the Dodge would not count.
-  if (sees && !attacker.controlledBy && !sees(target, attacker) && effectsOn(target, effects).some(isDodge)) ignored.push('Dodge would not count: the target does not see the attacker');
+  const theirs = target.characterId ? around?.sheetOf?.(target.characterId) : undefined;
+  const dodger = around && theirs !== undefined ? sightPast(frame, around.areas, map.tokens, { id: target.id, sheet: theirs, effects }) : sees;
+  if (dodger && !attacker.controlledBy && !dodger(target, attacker) && effectsOn(target, effects).some(isDodge)) ignored.push('Dodge would not count: the target does not see the attacker');
   const creatures = map.tokens.filter(creatureOnMap);
   const cover = rules.cover ? coverFrom({ token: attacker }, target, map, map.wallSegments ?? [], creatures) : null;
   let flankedWith: ContextToken | null = null;

@@ -26,7 +26,6 @@ let gm: ClientSocket;
 
 type Answer = { ok: boolean; error?: string; applied?: string[] };
 const call = (socket: ClientSocket, event: string, payload?: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const gift = (amount: number, name = 'Rallying Speech') => ({ name, source: { kind: 'feature', name }, modifiers: [{ kind: 'tempHp', amount }] });
 const sheet = (temporary: number) => toJson({ characterName: 'X', hp: { current: 10, maximum: 20, temporary }, stats: { charisma: { score: 16 } } });
 const hpOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { temporary: number; temporaryFrom?: unknown } }).hp;
@@ -36,10 +35,13 @@ const give = async (effect: object) => {
   expect(answer).toMatchObject({ ok: true });
   return answer.applied![0];
 };
-/** End a row, and wait for the sheet's points to settle. */
-const end = async (id: string) => {
-  expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
-  await sleep(150);
+/** End a row. Its answer comes once the sheet's points have followed (services/effects.ts sendEffectsState). */
+const end = async (id: string) => expect(await call(gm, 'effect.end', { id })).toMatchObject({ ok: true });
+/** Send a hit point change, which has no answer, and wait until the sheet is written and told. */
+const changeHp = async (event: string, payload: object) => {
+  const told = waitForEvent(gm, 'character.hp.updated', 15_000);
+  gm.emit(event, payload);
+  await told;
 };
 
 beforeAll(async () => {
@@ -76,7 +78,7 @@ describe('an ended effect\'s temporary hit points', () => {
   it('go when it ends, and the sheet is told', async () => {
     const row = await give(gift(7));
     expect(await hpOf(charA)).toMatchObject({ temporary: 7, temporaryFrom: { effectId: row, amount: 7 } });
-    const told = waitForEvent<{ characterId: string; hp: { temp: number } }>(gm, 'character.hp.updated');
+    const told = waitForEvent<{ characterId: string; hp: { temp: number } }>(gm, 'character.hp.updated', 15_000);
     await end(row);
     expect(await told).toMatchObject({ characterId: charA, hp: { temp: 0 } });
     const hp = await hpOf(charA);
@@ -86,8 +88,7 @@ describe('an ended effect\'s temporary hit points', () => {
 
   it('go when damage has taken some of them', async () => {
     const row = await give(gift(7));
-    gm.emit('character.hp.update', { characterId: charA, delta: -3 });
-    await sleep(150);
+    await changeHp('character.hp.update', { characterId: charA, delta: -3 });
     expect((await hpOf(charA)).temporary).toBe(4);
     await end(row);
     expect((await hpOf(charA)).temporary).toBe(0);
@@ -95,8 +96,7 @@ describe('an ended effect\'s temporary hit points', () => {
 
   it('stay where a larger grant by hand replaced them', async () => {
     const row = await give(gift(7));
-    gm.emit('character.hp.temporary', { characterId: charA, temporary: 10 });
-    await sleep(150);
+    await changeHp('character.hp.temporary', { characterId: charA, temporary: 10 });
     expect(await hpOf(charA)).toEqual({ current: 10, maximum: 20, temporary: 10 });
     await end(row);
     expect((await hpOf(charA)).temporary).toBe(10);
@@ -122,7 +122,6 @@ describe('an ended effect\'s temporary hit points', () => {
     const row = await give({ ...gift(3), duration: { rounds: 10 } });
     expect((await hpOf(charA)).temporary).toBe(3);
     expect(await call(gm, 'time.pass', { minutes: 60 })).toMatchObject({ ok: true });
-    await sleep(150);
     expect(await prisma.activeEffect.count({ where: { id: row } })).toBe(0);
     expect((await hpOf(charA)).temporary).toBe(0);
   });

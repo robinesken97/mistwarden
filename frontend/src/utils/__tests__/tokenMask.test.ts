@@ -129,9 +129,9 @@ describe('tokenSentTo', () => {
   });
 
   it('carries blindsight, truesight and the two sense flags to the controller only', () => {
-    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true };
+    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true, formSight: { darkvision: 0, blindsight: 6, truesight: 0 } };
     expect(tokenSentTo(keen, true)).toMatchObject({ blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true });
-    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness']) {
+    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'formSight']) {
       expect(tokenSentTo(keen, false)).not.toHaveProperty(field);
       expect(tokenSentTo({ ...keen, obscured: true }, false)).not.toHaveProperty(field);
     }

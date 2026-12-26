@@ -1,6 +1,7 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
+import type { FormSight } from '@/utils/visibilityRule';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { GridType } from '@/utils/tokenCentre';
@@ -1137,6 +1138,8 @@ export interface Token {
   truesightRadius?: number;
   seesInvisible?: boolean;
   ignoresMagicalDarkness?: boolean;
+  /** In a form (Wild Shape, Polymorph): its special senses, in place of the four above (utils/visibilityRule.ts formSensed). Server-written. */
+  formSight?: FormSight;
   /** Display mode: pog (circular + border), top-down (circular, no border), full-art (rectangular, alpha). Default: pog */
   displayMode?: TokenDisplayMode;
   /** NPC stat block — populated when placing from creature library or entered manually. */

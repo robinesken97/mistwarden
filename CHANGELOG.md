@@ -20,6 +20,20 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The two columns of the scene windows are parted by a line. The character sheet editor says **Species**.
 - Scene and sheet windows fade where more follows above the buttons. **Edit scene** can upload pictures, and removing the sheet form asks first.
 
+### Fixed (turns, the sheet, level-up, print and darkness)
+- A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.
+- A character attacking from inside magical darkness no longer sees a target outside it: the unseen attacker's advantage and the unseen target's disadvantage cancel out. Devil's Sight, truesight and blindsight, from a feature, an item or an effect, still see. In a Perception or passive check too, a creature standing in magical darkness sees nothing outside it without such a sense. This covers characters' attacks and Perception checks: attacks by the DM's creatures, a target standing inside the darkness, and the DM's public checks for their own creatures are judged as before.
+- The slot switch of a smite says how many slots are left, and the slot window says where a higher slot has the same effect.
+- An opened damage spell on the Spells tab names what a feature adds to its damage (Agonizing Blast).
+- A character in a form (Wild Shape, Polymorph) has the form's blindsight, darkvision and truesight in place of its own special senses, on its token, in attacks and in Perception; what a spell on it gives stays. A token placed during the form has them too, what the DM sets on the token meanwhile changes the form's, and they end with it. A token's darkvision, blindsight and truesight now keep their reach in feet where a map's scale changes or the token moves to a map with another.
+- The DM's note that a Dodge would not count against an unseen attacker reads the dodger's own senses, Devil's Sight among them.
+- A level-up shows and writes the features of a subclass the character already has, with their text, and brings an older use count of Indomitable up to the fighter's level.
+- The sheet of a character in a form lists the form's bonus actions, legendary actions and languages again.
+- On the play page, a Prone character stands up for its movement where the movement rule counts it.
+- **Attune** and **Unattune** say what they cost in a fight before they are pressed.
+- The printed sheet keeps a Spellcasting text you wrote yourself beside the Spellcasting block.
+- Two items that differ only in their effects keep them when an older open page saves.
+
 ### Changed (table windows and cards)
 - The token transfer question is a dialog, the Teleport card says distance and line of sight instead of grid squares, and the docked token card, the movement count, menus, hairlines and several dialog footers follow the rest of the table. "Hidden" is the same eye-off symbol and word everywhere, a chosen target carries its token ring, and "Discard my painting" is a button.
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
