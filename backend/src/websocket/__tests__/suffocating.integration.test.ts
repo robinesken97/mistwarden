@@ -139,17 +139,18 @@ describe('a creature the DM marks as out of breath', () => {
     expect((await rows()).map((r) => r.remainingRounds)).toEqual('effectClock' in rules ? [0, 0] : []);
   });
 
-  it('drops a mark counted to 0 with the clock by hand once the clock is back on auto', async () => {
+  it('only says so for a mark counted to 0 with the clock by hand, once the clock is back on auto: it may have recovered since', async () => {
     await automation({ effectClock: 'manual' });
     for (const tokenId of ['guard', 'hero']) await ask('breath.out', { tokenId });
     for (let i = 0; i < 3; i++) for (const tokenId of ['guard', 'hero']) await turnOf(tokenId);
     expect((await rows()).map((r) => r.remainingRounds)).toEqual([0, 0]);
     await automation({});
+    for (const who of WHO) heard[who] = [];
     await turnOf('crate');
-    expect(await guardHp()).toMatchObject({ current: 0, temp: 0 });
-    expect((await heroNow()).hp).toMatchObject({ current: 0, temporary: 0 });
-    // Only what lying at 0 hit points put on the character is left, no mark.
-    expect((await rows()).filter((r) => (r.effect as { suffocating?: boolean }).suffocating)).toEqual([]);
+    expect(await guardHp()).toEqual({ current: 11, max: 11, temp: 3 });
+    expect((await heroNow()).hp).toMatchObject({ current: 20, temporary: 5 });
+    expect((await said('gm')).filter((t) => t.includes('The DM sets it to 0'))).toHaveLength(2);
+    expect(await rows()).toEqual([]);
   });
 
   it('breathes again as the DM ends the effect, which its player may not', async () => {

@@ -817,7 +817,7 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
       if (byHand) return { rows, ticked: ticking, counted: [] as ActiveEffect[], expired: ticking.filter((r) => r.remainingRounds === 1).map((r) => r.id), ended: [] as EndedRow[] };
       const over = await tx.activeEffect.findMany({ where: { ...inForce(campaignId), remainingRounds: { lte: 0 } }, select: ENDED_ROW_SELECT });
       if (over.length) await tx.activeEffect.deleteMany({ where: { id: { in: over.map((r) => r.id) } } });
-      // Counted to 0 by hand and ending only now: not ticked, but what its running out does is still owed.
+      // Counted to 0 by hand and ending only now: not ticked, and its creature may have recovered since.
       const counted = all.filter((r) => r.remainingRounds !== null && r.remainingRounds <= 0 && !suspended.has(r.id));
       return { rows, ticked: ticking, counted, expired: over.map((r) => r.id), ended: over };
     });
@@ -836,7 +836,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
     // What stands near the new combatant asks of it as its turn starts (Stench, a gaze: services/monsterTraits.ts).
     await onTraitTurn(io, campaignId, change);
     // A creature out of breath: its rounds left, or 0 hit points (services/suffocating.ts). After what heals at a turn's start.
-    await suffocatingTurns(io, campaignId, [...ticked, ...counted], gone);
+    await suffocatingTurns(io, campaignId, ticked, gone);
+    await suffocated(io, campaignId, counted, false);
     // The map's areas: their clocks, and the damage of a zone the new combatant starts its turn in (services/areaZones.ts).
     await onAreaTurn(io, campaignId, change);
     // Knock's 10 minutes on an Arcane Lock, a round as it wraps (services/doorLocks.ts).
