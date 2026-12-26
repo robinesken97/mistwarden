@@ -81,6 +81,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'Table', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',
       width: 10, height: 10, gridSize: 50, annotations: [],
       tokens: [
@@ -96,6 +97,7 @@ beforeAll(async () => {
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   cryptId = (await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'The Crypt', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',
       width: 10, height: 10, gridSize: 50, annotations: [], tokens: [token(LURKER, 1)],
     },
@@ -262,6 +264,7 @@ describe('on a lit map', () => {
     // pixels in, stands between the player's token and the far one.
     const litMapId = (await prisma.map.create({
       data: {
+        fogEnabled: false,
         campaignId: litCampaignId, name: 'Dark Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',
         width: 10, height: 10, gridSize: 50, annotations: [], lightingEnabled: true, globalIllumination: true,
         wallSegments: [{ id: randomUUID(), x1: 250, y1: 0, x2: 250, y2: 500, type: 'wall' }],

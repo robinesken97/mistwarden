@@ -42,11 +42,11 @@ import { actingTurn, getState, markDeathSaveRolled, unmarkDeathSaveRolled } from
 import { rollForMember } from '../../services/dice';
 import { dropProposal, holdRoll, keepRoll, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { saveTaken, type PendingConcentrationSave } from '../../utils/concentrationSaves';
-import { ABILITY_LABELS, fifthEditionSaveBreakdown, formatModifier, isInspirationDie, wearsAdamantine } from '../../utils/rules/fifthEdition';
+import { ABILITY_LABELS, abilityTermOf, fifthEditionSaveBreakdown, formatModifier, isInspirationDie, wearsAdamantine } from '../../utils/rules/fifthEdition';
 import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
-import { campaignEffectsMode, inForce } from '../../services/effects';
+import { campaignEffectsMode, inForce, termsReadBy } from '../../services/effects';
 import { endConcentrationOf } from '../../services/concentration';
 import { concentrationMode } from '../../services/creatureConcentration';
 import { secretSources } from '../../services/effectConditions';
@@ -1206,7 +1206,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const gmsAlone = socket.role === 'GM' && !(await sheetReadByAll(campaignId, character));
       const filed = { characterName: character.name, ...context, sheetId: character.id, ...(gmsAlone && { secret: true }) };
       const rolled = await rollForMember(io, roller, {
-        ...filed, expression: die.expression,
+        ...filed, expression: die.expression, terms: [abilityTermOf('constitution', con)],
         purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', ...(die.className && { label: die.className }),
       }, socket);
       if (!rolled.ok) {
@@ -1420,6 +1420,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const typed: TypedRoll | null = typeof byHand === 'number' ? { total: byHand + bonus, ...((byHand === 1 || byHand === 20) && { natural: byHand }) } : null;
       const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
         expression: typed ? typedExpression(typed) : save.expression, characterId, characterName: character.name,
+        terms: await termsReadBy(campaignId, { userId: socket.userId!, role: socket.role }, { targetCharacterId: characterId, targetTokenId: null }, save.terms),
         purpose: `Death Saving Throw${typed ? typedWords(typed) : ''}`, kind: 'save', label: 'Death Save',
         ...(secret && { secret: true }),
       }, socket);
@@ -1636,6 +1637,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
         expression: `${d20}${save?.dice ?? ''}${formatModifier(save?.bonus ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').total)}`,
         characterId, characterName: character.name,
+        terms: await termsReadBy(socket.campaignId, { userId: socket.userId!, role: socket.role }, { targetCharacterId: characterId, targetTokenId: null }, save?.terms ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').terms),
         purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
         // One roll for every reader: a hidden save's DC is said to the GM in the result alone.

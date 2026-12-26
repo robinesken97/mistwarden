@@ -105,7 +105,7 @@ beforeAll(async () => {
     ],
   });
   mapId = (await prisma.map.create({
-    data: { campaignId, name: 'Fen', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, tokens: toJson(tokens()), annotations: [] },
+    data: { fogEnabled: false, campaignId, name: 'Fen', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, tokens: toJson(tokens()), annotations: [] },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   gm = await signIn(gmUser.email);

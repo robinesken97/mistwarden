@@ -91,7 +91,7 @@ export async function visibleLog(campaignId: string, userId: string, isGM: boole
   ]);
   const cleared = campaign?.rollHistoryClearedAt;
   // The dice history's own second filter: a combat event's rolls only for who is sent the event (services/combatEvents.ts).
-  const keptFrom = await combatRollsKeptFrom(campaignId, userId, isGM ? 'GM' : 'PLAYER', rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
+  const { kept: keptFrom } = await combatRollsKeptFrom(campaignId, userId, isGM ? 'GM' : 'PLAYER', rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
   const readsSheet = await rollSheetsRead(campaignId, rolls.map((r) => r.breakdown), { userId, role: isGM ? 'GM' : 'PLAYER' });
   const lines = [
     ...messages.map((m) => ({ at: m.createdAt, text: `${m.type === 'SYSTEM' ? 'System' : m.user?.displayName ?? 'Someone'}: ${gmLineFor(m, isGM, userId).content}` })),

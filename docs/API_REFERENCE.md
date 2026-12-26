@@ -479,9 +479,12 @@ campaign's maps. It answers `creatures` (`tokenId`, `name`, `points`), `sum`,
 `unknown` (how many creatures have no points and are left out of the sum),
 `unknownTokenIds`, `share` (`each`, `rest`, `characterIds`; `null` without
 characters) and `skipped`. A creature is worth its stat block's `xp`, else what
-its challenge rating is worth. Nothing is written.
+its challenge rating is worth, and `awarded: true` marks one XP was awarded for.
+Nothing is written.
 
-`award` takes `{ requestId, characterIds }` and either `pointsEach` or `total`.
+`award` takes `{ requestId, characterIds, tokenIds? }` and either `pointsEach` or
+`total`. The creature tokens of `tokenIds` are marked as awarded, and an award
+that names one of them again is refused with `409`.
 A `total` is split equally, rounded down, among the characters that take points,
 and `rest` says what is left over. It answers `each`, `rest`, `awarded`
 (`characterId`, `name`, `experiencePoints`, and `reachesLevel`: the next level
@@ -767,7 +770,7 @@ Roll history for a campaign, newest first; rolls with the same timestamp are ord
 - `limit` — rolls to return (default: 50, max: 100)
 - `offset` — rolls to skip (default: 0)
 
-**Response `200`:** `{ rolls, pagination }`, each roll `{ id, userId, userName, characterName, expression, result, breakdown, purpose, secret, timestamp }`, and for a GM `realName`: the token's own name where the roll was made for a token whose name is kept from the table and `characterName` is "Unknown creature", else null (as for every roll from before it was kept). A player's rolls have no `realName` key. Four more keys are there only where they apply, the same as in the live `dice.rolled`, and are stored as the roll is made (no older roll has them): `attackRollId`, on a damage roll, the attack roll it belongs to; `critical: true`, on an attack roll that is a critical hit; `critMin`, for a GM and the roller, the lowest d20 that is one where a feature says less than 20; and `fight`, on a roll made in a running fight, `{ round, turn, tokenId? }`. `turn` is `{ tokenId, name }` as the turn order named it to the reader then (with `realName` for a GM), or null where it named nobody. `tokenId` is the token that rolled, for a GM and whoever the map sent it by name.
+**Response `200`:** `{ rolls, pagination }`, each roll `{ id, userId, userName, characterName, expression, result, breakdown, purpose, secret, timestamp }`, and for a GM `realName`: the token's own name where the roll was made for a token whose name is kept from the table and `characterName` is "Unknown creature", else null (as for every roll from before it was kept). A player's rolls have no `realName` key. Five more keys are there only where they apply, the same as in the live `dice.rolled`, and are stored as the roll is made (no older roll has them): `attackRollId`, on a damage roll, the attack roll it belongs to; `critical: true`, on an attack roll that is a critical hit; `critMin`, for a GM and the roller, the lowest d20 that is one where a feature says less than 20; `terms`, for a GM and the roller, what the roll's flat bonus (and an effect's dice) is made of, `[{ label, amount, kind?, key?, dice? }]`; and `fight`, on a roll made in a running fight, `{ round, turn, tokenId? }`. `turn` is `{ tokenId, name }` as the turn order named it to the reader then (with `realName` for a GM), or null where it named nobody. `tokenId` is the token that rolled, for a GM and whoever the map sent it by name.
 
 **Visibility is enforced here, not in the client.** A GM receives every roll in the campaign. Anyone else receives public rolls plus their *own* secret rolls, and never another user's — matching what the live `dice.rolled` socket event delivers. Filtering client-side would still have put the rolls on the wire, so the rule lives in the query.
 
@@ -789,7 +792,7 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as members are sent it (no file ids) |
 | `POST /api/campaigns/:campaignId/atmosphere/queue` | `{ assetId }` or `{ videoId, title? }`, and `at`: `next` or `end` (default) | `atmosphere.queue` `add` | `201 { state }`; a track the GM may not read, a bad video id, YouTube off or a full queue (50) is a `400` |
 | `POST /api/campaigns/:campaignId/youtube/lookup` | `{ url }` | | `200 { videoId, title }`; the GM, or a player while **Players may add** is on (else `403`); a link that is not one video is a `400`, a video YouTube refuses a `422`, YouTube off a `404` |
-| `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area }` as `area:add` carries it | `area:add` | `201 { id }`; an area for the GM alone reaches no player |
+| `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area, anyway? }` as `area:add` carries it | `area:add` | `201 { id }`; refused with `anyway: true` where the creature it names concentrates on another spell: sent again with `anyway: true` it ends that one; an area for the GM alone reaches no player |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas/:areaId` | | `area:remove` | `200` |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas` | | `area:clear` | `200` |
 | `POST /api/campaigns/:campaignId/maps/:id/exploration/reset` | | `exploration:reset` | `200`; every player's explored memory of the map is forgotten |

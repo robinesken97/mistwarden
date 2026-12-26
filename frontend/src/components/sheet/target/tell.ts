@@ -11,7 +11,7 @@ import type { CombatCasting, CombatCastRequest } from '@/utils/rules/effects/com
 import { secretOf, spellSent, type RequestContext } from '@/utils/combatRequests';
 import { sendPress, type PressSend } from './request';
 
-export interface ToldCast extends Pick<PressSend, 'ask' | 'turn' | 'cast' | 'agreed'> {
+export interface ToldCast extends Pick<PressSend, 'ask' | 'turn' | 'cast' | 'agreed' | 'after'> {
   ctx: Pick<RequestContext, 'mapId' | 'actorTokenId' | 'secret'>;
   source: { key: string; name: string; symbol: ReactNode; sheet: string };
   spell: { id?: string; name: string; level: number | null };

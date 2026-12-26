@@ -101,7 +101,7 @@ beforeAll(async () => {
       { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [] },
     ],
   });
-  const map = (name: string) => prisma.map.create({ data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] } });
+  const map = (name: string) => prisma.map.create({ data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } });
   mapId = (await map('Hall')).id;
   otherMapId = (await map('Prepared')).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });

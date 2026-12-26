@@ -4,7 +4,7 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import SheetRow from '@/components/sheet/SheetRow';
@@ -17,6 +17,7 @@ import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
+import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign, type SpellAoE } from '@/utils/spells';
 import { addLibrarySpells, removeSpell } from '@/utils/sheetSpells';
 import Sheet from '../../Sheet';
 
@@ -502,6 +503,32 @@ describe('Metamagic in the cast menu', () => {
     expect(screen.getByRole('menu').parentElement).toHaveTextContent('Quickened: cast as a bonus action. Costs 2 of 5 sorcery points.');
     await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /2nd level/ }));
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 2, metamagic: ['Quickened Spell'], cost: 'bonus' }));
+  });
+});
+
+describe('Place area on the map', () => {
+  it('stands in the "..." of an opened spell that has an area, casts nothing, and is missing for one without', async () => {
+    const listed = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([
+      { id: 'ball', name: 'Fireball', source: 'srd', level: 3, area: { shape: 'sphere', sizeFt: 20 }, element: 'fire' },
+    ] as SpellSummary[]);
+    const placed = vi.fn(), l = live();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SpellAreaCampaign.Provider value="c1"><Sheet character={caster('sp-wizard')} live={l} /></SpellAreaCampaign.Provider>
+      </QueryClientProvider>,
+    );
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    await userEvent.click(button('Fireball'));
+    expect(screen.queryByRole('button', { name: /Place area/ })).toBeNull();
+    await userEvent.click(await screen.findByRole('button', { name: 'More for Fireball' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: /^Place area/ }));
+    expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ spellId: 'ball', config: { shape: 'sphere', sizeFt: 20 } });
+    expect(l.cast).not.toHaveBeenCalled();
+    await userEvent.click(button('Counterspell'));
+    expect(screen.queryByRole('button', { name: 'More for Counterspell' })).toBeNull();
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    listed.mockRestore();
   });
 });
 

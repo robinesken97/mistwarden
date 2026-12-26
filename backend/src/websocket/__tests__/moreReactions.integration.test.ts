@@ -579,6 +579,37 @@ describe('Counterspell', () => {
     expect(await rowsNow()).toEqual(concentration ? [] : [expect.objectContaining({ id: older.id, remainingRounds: 3, clockTokenId: 'bob', createdAt: older.createdAt })]);
   });
 
+  it('a character another player controls attacks with a spell once the card is answered', async () => {
+    await captain(counterMage());
+    // Handed over with the Captain in place (setTokens starts from the plain board).
+    const board = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Tok[];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(board.map((t) => (t.id === 'bob' ? { ...t, controlledBy: ids.alice } : t))) } });
+    await setSheet(bobId, casts('Wizard', 'Fire Bolt', 1, { 1: { total: 2, expended: 0 } }, 'intelligence'));
+    const { eventId, ...answer } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'bob', targetTokenId: 'orc', roll: { expression: '1d1+29' }, damage: { expression: '1d1+9', parts: [{ expression: '1d1+9', type: 'fire' }] }, spell: { name: 'Fire Bolt', slotLevel: 1 } });
+    expect(answer).toMatchObject({ ok: true });
+    await until(() => offersTo('gm').length === 1, 'the card');
+    expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm')[0].id, choice: 'skip' })).toEqual({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'resolved', 'the attack');
+    expect(last('gm', eventId!)).toMatchObject({ roll: { total: 30 }, targets: [{ outcome: 'hit', damage: { amount: 10 } }] });
+  });
+
+  it.each(['use', 'skip'])('a creature\'s own effect (Spiritual Weapon) is on at once, and gone again on a counter (%s)', async (choice) => {
+    await setSheet(aliceId, counterMage());
+    const older = await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'orc', sourceTokenId: 'orc', appliedById: ids.gm, remainingRounds: 4, clockTokenId: 'orc', effect: toJson(spellEffectFor('Spiritual Weapon', [], 2)!), createdAt: new Date(Date.now() - 60_000) } });
+    const { eventId } = await orcAttack('dog', { spell: { name: 'Spiritual Weapon', slotLevel: 2 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    const put = () => ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], sourceTokenId: 'orc', effect: spellEffectFor('Spiritual Weapon', [], 2), castEventId: eventId }) as Promise<{ ok: boolean; applied?: string[] }>;
+    const { applied } = await put();
+    expect((await rowsNow()).map((r) => r.id)).toEqual(applied);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the cast over');
+    await quiet();
+    expect((await rowsNow()).map((r) => r.id)).toEqual(choice === 'use' ? [older.id] : applied);
+    // Countered before the effect came: nothing is put on.
+    if (choice === 'use') expect(await put()).toMatchObject({ ok: true, applied: [] });
+    expect((await rowsNow()).map((r) => r.id)).toEqual(choice === 'use' ? [older.id] : applied);
+  });
+
   it('brings nothing back where the effect ended before the counter', async () => {
     await olderRow('Longstrider', 1);
     const cast = await bobCasts('Longstrider', 1);
@@ -717,11 +748,24 @@ describe('Counterspell', () => {
     await quiet();
     expect(await stored(eventId!)).toBeUndefined();
     expect([...copies('gm', eventId), ...copies('alice', eventId)]).toEqual([]);
+    const moments = () => WHO.map((who) => heard[who].filter(([e]) => e === 'combat.area').length);
+    expect(moments()).toEqual(WHO.map(() => 0));
     const second = await fireball({ targetTokenIds: [], area });
     await until(() => offersTo('alice').length === 1, 'the second card');
     expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: true });
     await until(() => last('bob', second.eventId!)?.stage === 'applied', 'the countered cast told');
     expect(last('bob', second.eventId!)).toMatchObject({ kind: 'cast', targets: [], against: null });
+    // Its area went off nowhere; one that nobody counters does, once the card is closed.
+    expect(moments()).toEqual(WHO.map(() => 0));
+    expect(last('gm', second.eventId!)).not.toHaveProperty('area');
+    await setSheet(aliceId, counterMage());
+    fight();
+    const third = await fireball({ targetTokenIds: ['dog'], area });
+    await until(() => offersTo('alice').some((o) => o.eventId === third.eventId), 'the third card');
+    expect(last('gm', third.eventId!)).not.toHaveProperty('area');
+    expect(moments()).toEqual(WHO.map(() => 0));
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice').find((o) => o.eventId === third.eventId)!.id, choice: 'skip' })).toEqual({ ok: true });
+    await until(() => moments().every((n) => n === 1), 'the area on every map');
   });
 
   describe('a cast of several attacks', () => {

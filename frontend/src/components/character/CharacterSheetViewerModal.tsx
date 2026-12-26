@@ -104,6 +104,7 @@ export default function CharacterSheetViewerModal({
             onEdit={onEdit}
             onRoll={rollHandler}
             onRollForResult={host.onRollForResult}
+            rollTerms={host.rollTerms}
             {...actions.sheetProps}
             tokenId={rollToken?.tokenId}
             viewerId={user?.id}

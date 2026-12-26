@@ -65,6 +65,7 @@ beforeAll(async () => {
   });
   const map = await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'Paused Map', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',
       width: 20, height: 20, gridSize: 50, annotations: [], tokens: [token(OWN, playerId), token(NPC, null)],
     },

@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-18.
 /**
  * projectCombatEvent: the one place a combat event (utils/rules/effects/combatEvent.ts) is shaped for one viewer.
- * Pure: services/combatEvents.ts reads what the viewer is sent of the map (services/effects.ts seenBy) and whose hit
+ * Pure: services/combatEvents.ts reads what the viewer is sent of the map and shown (services/effects.ts seenBy: a creature
+ * under the manual fog is to them as one they are not sent, here and below) and whose hit
  * points they may read (sentTokenHp and services/sheetHp.ts, the L2 rule), and passes them in.
  *
  * - A GM gets the event whole, but for what an attack or a cast that waits before its roll was asked with (`announced`): it
@@ -49,10 +50,13 @@
  *   creature type only where they may know it (`knowsType`). What the roll needs (`hit`) and what was added to it with
  *   the player's word on the target (`additions`) go to the GMs only: what the server knows of it is never told.
  * - What a hit or a failed save causes besides (`followUps`: names, text, saves) and the entry that asked for a save
- *   (`action`), and what was offered to the attacker for a cost (`offered`), go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
+ *   (`action`; its name also to a viewer told the actor's name, not under the manual fog), and what was offered to the attacker for a cost (`offered`), go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
+ * - Targets whose new form is still to be chosen (`awaitsForm`) are named to the GMs, and to the actor's controller where they are sent them.
  * - A creature a feature leaves out (`leftOut`) reads as any that passed its save; that it was, and why, to GMs only.
  * - What effects on the attacker added to its roll (`roll.dice`): each die to everyone sent the event, as it stands in the roll
  *   itself; the effect's name only to who may know of it (CombatRollDice `from`), never where the actor is masked.
+ * - Where its area lies (`area`), as what the actor acts with: to none who are sent the actor masked. To nobody, a GM included, while the
+ *   event waits before its roll, nor once the area is over (combatEvent.ts shapeStands).
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
@@ -68,6 +72,7 @@ import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { SCULPT_SPELLS } from '../utils/rules/effects/castingOptions';
 import type { HitTraits } from '../utils/rules/effects/res';
 import { damageForOutcome } from '../utils/rules/combatResolve';
+import { shapeStands } from '../utils/rules/effects/combatEvent';
 import type {
   CombatConsequence,
   CombatCreature,
@@ -84,7 +89,7 @@ import type {
 /** Who looks, and what the campaign lets them know. */
 export interface CombatViewer {
   isGm: boolean;
-  /** What the map sends them (seenBy); null for a GM, or a member sent nothing. */
+  /** What the map sends them and draws (seenBy); null for a GM, or a member sent nothing. */
   seen: Seen | null;
   /** They control the actor's token: their own roll. */
   controlsActor: boolean;
@@ -226,9 +231,9 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
  */
 export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | 'shaped' | 'kept'>> = {
   id: 'plain', stage: 'plain', round: 'plain', secret: 'plain', createdAt: 'plain',
-  kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped',
-  heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped',
-  missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', action: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
+  kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
+  heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
+  missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
   opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', byPlayer: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
@@ -249,7 +254,9 @@ const withoutSpellTrait = ({ spell: _spell, ...traits }: HitTraits): HitTraits =
 export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byPlayer === true && !announced?.empty && (announced?.request as { kind?: unknown } | undefined)?.kind === 'cast';
 
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
-export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
+export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
+  const { area, ...plain } = stored;
+  const event: CombatEvent = area && !stored.announced && shapeStands(stored) ? stored : plain;
   if (event.announced) {
     const { announced, ...rest } = event;
     if (announced.empty) return null;
@@ -272,7 +279,8 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, feature, redirect, dmWindow, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess } = event;
+  const { action, breakdown, reactions, roll, feature, redirect, dmWindow, awaitsDamage, awaitsForm, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess } = event;
+  const formsLeft = viewer.controlsActor ? (awaitsForm ?? []).filter((id) => sees(viewer, id)) : [];
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
@@ -281,6 +289,8 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ? { kind: 'dc', ability: event.against.ability, ...(event.against.abilities && { abilities: event.against.abilities }) }
     : event.against;
   const reacted = reactionsFor(viewer, reactions);
+  // An action's name says what the creature is: not to who reads the creature as unknown, or has it under the fog.
+  const actionNamed = !!actor && actor.name !== UNKNOWN_CREATURE;
   return {
     ...(Object.fromEntries(Object.entries(event).filter(([key]) => PLAIN_EVENT_FIELDS.has(key))) as Pick<CombatEvent, 'id' | 'stage' | 'round' | 'secret' | 'createdAt'>),
     // Healing stays `heal`: each target they are sent shows it anyway.
@@ -289,15 +299,18 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ...(onSuccess && { onSuccess: actorMasked ? { damage: onSuccess.damage } : onSuccess }),
     ...(roll && { roll: attackRollFor(viewer, roll, actorMasked ? undefined : event.actor?.tokenId) }),
     ...(maskStage && { stage: 'rolled' as const }),
+    ...(formsLeft.length > 0 && { awaitsForm: formsLeft }),
     ...(awaitsDamage && { awaitsDamage, ...(viewer.controlsActor && { damageQuestion: questionOf(event, viewer) }) }),
     against,
     targets,
     actor,
     ...(!actorMasked && {
       ...(weapon && { weapon }),
+      ...(action && actionNamed && { action: { name: action.name } }),
       ...(feature && { feature: { name: feature.name } }),
       ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }), ...(spell.from && { from: spell.from }), ...(spell.ritual && { ritual: true as const }) } }),
       ...(options && { options }),
+      ...(shape && { area: shape }),
     }),
     ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSpellTrait(damage.traits) }) } }),
     ...(heal && { heal: { rollId: heal.rollId, total: heal.total } }),

@@ -113,7 +113,8 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   // Where nothing is sent (`aim` null) no server refuses a bonus action spent elsewhere, so the row does.
   const used = !free && !byHand && (strikes > 0 || (!aim && !othersTurn && !!combatant?.economy?.bonus));
   const pool = kiPool(data);
-  const fist = pool && !core.form && (sheetClassLevel(data, 'monk') >= 2 || hasFeature(data, FLURRY)) ? rows.findIndex((row) => isUnarmed(row.attack.name)) : -1;
+  // A sheet that rolls but is not the viewer's to change (a character they only control) has no ki of theirs to spend.
+  const fist = pool && (live || !props.onRoll) && !core.form && (sheetClassLevel(data, 'monk') >= 2 || hasFeature(data, FLURRY)) ? rows.findIndex((row) => isUnarmed(row.attack.name)) : -1;
   const flurry = fist < 0 ? undefined : {
     title: FLURRY, bonus: 'flurry' as const,
     fact: used ? 'Used' : free ? 'Second strike' : `1 ki, ${pool!.remaining} left`,

@@ -80,6 +80,7 @@ beforeAll(async () => {
 
   const map = await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId,
       name: 'Mover Map',
       imageUrl: '/api/assets/maps/none',

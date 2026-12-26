@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { api } from '@/services/api';
+import { PLACE_SPELL_AREA_EVENT, SpellAreaCampaign, type SpellAoE } from '@/utils/spells';
 import { aldric, character } from '../../__tests__/fixtures';
 import Sheet from '../../Sheet';
 
@@ -49,6 +50,32 @@ const titles = (panel: HTMLElement) => (panel.textContent ?? '').match(/Javelin|
 
 describe('Inventory tab', () => {
   beforeEach(() => localStorage.clear());
+
+  // Also for a reader who cannot change the sheet: it shows an area and spends nothing.
+  it('places an item\'s area from its "..."', async () => {
+    const listed = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([]);
+    const placed = vi.fn();
+    window.addEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SpellAreaCampaign.Provider value="c1">
+          <Sheet character={character({ inventory: [{ name: 'Ball bearings (bag of 1000)' }, { name: 'Rope, hempen' }] }, { campaignId: null })} />
+        </SpellAreaCampaign.Provider>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    open('Rope, hempen');
+    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
+    open('Ball bearings (bag of 1000)');
+    fireEvent.click(await screen.findByRole('button', { name: 'More for Ball bearings (bag of 1000)' }));
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+    // The hint ends with its own period: none is added.
+    expect(screen.getByRole('menuitem', { name: /^Place area/ }).textContent).toMatch(/filled in\.$/);
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Place area/ }));
+    window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
+    expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({ label: 'Ball bearings' });
+    listed.mockRestore();
+  });
 
   it('lists the places, attunement and the carried weight against what can be carried', () => {
     const panel = show();

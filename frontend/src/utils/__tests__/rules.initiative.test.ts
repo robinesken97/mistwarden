@@ -64,7 +64,7 @@ describe('5E initiative', () => {
   it('is d20 plus the Dexterity modifier', () => {
     expect(fifthEditionInitiativeModifier(fifthEdition(14))).toBe(2);
     const resolved = resolveCharacterInitiative('FIFTH_EDITION', fifthEdition(14));
-    expect(resolved).toEqual({ kind: 'roll', expression: '1d20+2', label: '1d20+2' });
+    expect(resolved).toMatchObject({ kind: 'roll', expression: '1d20+2', label: '1d20+2' });
   });
 
   it.each([
@@ -178,7 +178,7 @@ describe('5E advantage on initiative', () => {
     const sheet = fifthEdition(14, undefined, { initiativeAdvantage: true });
     expect(fifthEditionInitiativeAdvantage(sheet)).toBe('advantage');
     expect(resolveCharacterInitiative('FIFTH_EDITION', sheet))
-      .toEqual({ kind: 'roll', expression: '2d20kh1+2', label: '2d20kh1+2' });
+      .toMatchObject({ kind: 'roll', expression: '2d20kh1+2', label: '2d20kh1+2' });
   });
 
   it('keeps the higher die when rolled, and the modifier with it', () => {
@@ -194,7 +194,7 @@ describe('5E advantage on initiative', () => {
     const sheet = fifthEdition(14, 1, { initiativeAdvantage: false });
     expect(fifthEditionInitiativeAdvantage(sheet)).toBe('none');
     const resolved = resolveCharacterInitiative('FIFTH_EDITION', sheet);
-    expect(resolved).toEqual({ kind: 'roll', expression: '1d20+3', label: '1d20+3' });
+    expect(resolved).toMatchObject({ kind: 'roll', expression: '1d20+3', label: '1d20+3' });
     expect(rollDice((resolved as { expression: string }).expression).total).toBe(8);
   });
 
@@ -202,7 +202,7 @@ describe('5E advantage on initiative', () => {
     const stored = fifthEdition(14);
     expect('initiativeAdvantage' in stored).toBe(false);
     expect(fifthEditionInitiativeAdvantage(stored)).toBe('none');
-    expect(resolveCharacterInitiative('FIFTH_EDITION', stored)).toEqual({ kind: 'roll', expression: '1d20+2', label: '1d20+2' });
+    expect(resolveCharacterInitiative('FIFTH_EDITION', stored)).toMatchObject({ kind: 'roll', expression: '1d20+2', label: '1d20+2' });
   });
 
   it('keeps a negative modifier', () => {

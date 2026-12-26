@@ -35,7 +35,7 @@ export interface CreatureForm {
 }
 
 const plain = (text: string): string => text.replace(/[’‘]/g, "'").replace(/[*_]/g, '').replace(/\s+/g, ' ').trim();
-const traitNamed = (statBlock: unknown, name: string): string | null => {
+export const traitNamed = (statBlock: unknown, name: string): string | null => {
   const found = entriesOf(statBlock, 'traits').find((t) => baseEntryName(t.name).toLowerCase() === name);
   return found ? plain(found.description) : null;
 };

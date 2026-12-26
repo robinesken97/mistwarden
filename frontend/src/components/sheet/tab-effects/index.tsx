@@ -43,7 +43,7 @@ import { HiddenMark } from '@/components/ui/HiddenMark';
 import { conditionKey, keptConditions } from '@/utils/conditions';
 import { heldGrantedDice } from '@/utils/featureBlocks';
 import { marksTarget } from '@/utils/castEffect';
-import { effectLeft, timeSpan } from '@/utils/effectView';
+import { effectLeft, sourceNameOf, timeSpan } from '@/utils/effectView';
 import { ABILITY_NAME, mayEscape, useEscape, useOwnToken } from '@/components/character/useEscape';
 import DcPart from '@/components/ui/DcPart';
 import { effectUntil, levelName } from '@/utils/sheetMechanics';
@@ -195,7 +195,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     // Open, the facts below say from whom and how long.
     const open = openRow.key === key;
     const marked = effect.markTargetId ? actions.nameOf(effect.markTargetId) : undefined;
-    const fromName = [view.sourceCharacterId, view.sourceTokenId].filter((id) => id && id !== characterId).map((id) => actions.nameOf(id!)).find(Boolean)
+    const fromName = sourceNameOf(view, characterId, actions.nameOf)
       ?? (effect.source.name !== effect.name ? effect.source.name : undefined);
     const rounds = view.remainingRounds !== null ? timeSpan(view.remainingRounds) : undefined;
     const left = rounds ?? effectLeft(view);
@@ -326,6 +326,8 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const helpingCount = helping.length + handHelping.length + dice.length + (shownCount > 0 ? 1 : 0);
   const againstCount = against.length + handAgainst.length + conditions.length + (level > 0 ? 1 : 0);
   const form = core.held;
+  const formView = form?.effectId ? views.find((v) => v.id === form.effectId) : undefined;
+  const formFrom = formView && sourceNameOf(formView, characterId, actions.nameOf);
   // As the head has them (states/FormSwitch): a form's own page that gives no Revert means none, and the own hit points count Aid.
   const revert = props.form ? props.form.onRevert : props.onRevertForm;
   const ownHp = core.stored.hp;
@@ -367,7 +369,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
             <RowGroup as="div" className={GROUP}>
               <BlockHeader tone="sub" size={16} icon={PawPrint}>{form.source?.name ?? 'Wild Shape'}</BlockHeader>
               <SheetRow title={form.name} symbol={<PawPrint aria-hidden="true" />}
-                parts={[`Your HP ${ownHp?.current ?? 0} / ${ownMax}`, props.form?.timeLeft].filter(Boolean)}
+                parts={[`Your HP ${ownHp?.current ?? 0} / ${ownMax}`, formFrom && `from ${formFrom}`, props.form?.timeLeft].filter(Boolean)}
                 trailing={revert ? trailing('Revert', form.name, revert) : idle} />
             </RowGroup>
           )}

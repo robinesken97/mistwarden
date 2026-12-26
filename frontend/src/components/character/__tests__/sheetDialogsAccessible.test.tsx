@@ -13,6 +13,8 @@ import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
 import { fantasyD20Character } from '@/components/character-sheets/fantasy-d20/__tests__/fantasyD20Fixture';
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }),
 }));

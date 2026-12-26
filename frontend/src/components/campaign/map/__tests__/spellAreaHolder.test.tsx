@@ -63,3 +63,12 @@ describe('the save DC of a creature that holds the area', () => {
     expect(screen.getByText('Type the DC')).toBeInTheDocument();
   });
 });
+
+describe('an area of a cast (the target bar\'s Place area)', () => {
+  it('has the caster\'s concentration and save DC filled in', () => {
+    render(<QueryClientProvider client={new QueryClient()}><Card isGM={false} /></QueryClientProvider>);
+    act(() => { choices.applySpell({ element: 'none', label: 'Web', spellId: 'sp1', concentration: true, casterId: 'char-aria', zone: { rounds: 600, damage: null, damageType: null, saveAbility: null, saveDc: 15 } } as never); });
+    expect(screen.getByRole('combobox', { name: 'Concentration' })).toHaveTextContent('Aria');
+    expect(screen.getByRole('spinbutton', { name: 'Save DC' })).toHaveValue(15);
+  });
+});

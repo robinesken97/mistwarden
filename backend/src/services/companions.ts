@@ -48,7 +48,8 @@ async function ownerOf(db: Db, campaignId: string, token: Token): Promise<Owner 
  * changes. `before`: the stat block the token had, where it is saved with another (an editor saves the printed numbers).
  */
 export async function grownToken<T extends Token>(db: Db, campaignId: string, token: T, before: unknown = token.statBlock): Promise<T> {
-  if (token.characterId || !growthOf(token.statBlock)) return token;
+  // In a spell's form the stat block is another creature's (services/transform.ts turnToken).
+  if (token.characterId || token.turned || !growthOf(token.statBlock)) return token;
   const owner = await ownerOf(db, campaignId, token);
   const statBlock = owner ? grownStatBlock(token.statBlock, owner.sheet) : token.statBlock;
   if (statBlock === token.statBlock) return token;

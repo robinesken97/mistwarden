@@ -161,7 +161,8 @@ export interface AreaActor {
   opId?: string;
 }
 
-export type AreaOutcome = { ok: true; id?: string } | { ok: false; error: string };
+/** `anyway`: the refusal is a question, and the same area is placed with `anyway`. */
+export type AreaOutcome = { ok: true; id?: string } | { ok: false; error: string; anyway?: true };
 
 export const AREA_MAP_NOT_FOUND = 'Map not found';
 export const AREA_NOT_FOUND = 'Area not found';
@@ -187,8 +188,7 @@ export function areaSentTo(role: string | undefined, area: { audience: string; h
 export type FollowSight = ReadonlyMap<string, ReadonlySet<string>>;
 
 /**
- * The tokens each non-GM member is sent of the campaign's current map (effects.ts seenBy, the filter the
- * table's effects use), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
+ * The tokens each non-GM member is sent of the campaign's current map (effects.ts seenBy), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
  */
 export async function followSight(campaignId: string, rows: ReadonlyArray<{ followTokenId: string | null }>, only?: { userId: string; role: string }): Promise<FollowSight | null> {
   if (!rows.some((r) => r.followTokenId)) return null;
@@ -377,7 +377,7 @@ async function shareHeld(tx: Prisma.TransactionClient, mapId: string, share: Mar
   return tx.mapArea.count({ where: { mapId, ...inShare, ...hidden } });
 }
 
-type Locked<T> = { refused: string } | { done: T };
+type Locked<T> = { refused: string; anyway?: true } | { done: T };
 
 /**
  * Whether a player's trigger is a Glyph of Warding as its caster places it (D3): hidden from the players and gone once
@@ -405,8 +405,9 @@ const labels = (actor: AreaActor) => (actor.opId ? { opId: actor.opId } : {});
  * to each reader it may be sent to, the sender included. One cast from a
  * spell ends the areas its spell dispels where they overlap, or is refused
  * where one already there dispels it (services/spellLight.ts).
+ * `anyway`: placed though the creature it names lets go of another spell for it.
  */
-export async function addArea(actor: AreaActor, mapId: string, area: NewArea): Promise<AreaOutcome> {
+export async function addArea(actor: AreaActor, mapId: string, area: NewArea, anyway = false): Promise<AreaOutcome> {
   const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ row: MapArea; dispelled: MapArea[] }>> => {
     const map = await readableMap(tx, mapId, actor);
     if (!map) return { refused: AREA_MAP_NOT_FOUND };
@@ -420,8 +421,8 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     // Among the walls as this member is sent them: a secret door is no door to a player.
     if (area.triggerDoorId && !isDoorOn(wallsSentTo(actor.role, map.wallSegments), area.triggerDoorId)) return { refused: AREA_TRIGGER_DOOR_NOT_FOUND };
     // The caster's concentration that holds it (services/areaConcentration.ts).
-    const unheld = await concentrationRefusal(tx, actor, area, readTokens(map.tokens));
-    if (unheld) return { refused: unheld };
+    const unheld = await concentrationRefusal(tx, actor, area, readTokens(map.tokens), anyway);
+    if (unheld) return typeof unheld === 'string' ? { refused: unheld } : { refused: unheld.ask, anyway: true };
     // An area that follows a token sits on its centre (services/areaZones.ts).
     let placed = area;
     if (area.followTokenId) {
@@ -465,7 +466,7 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
     const row = await tx.mapArea.create({ data: { ...areaStored(placed), audience, mapId, authorId: actor.userId } });
     return { done: { row, dispelled } };
   });
-  if ('refused' in outcome) return { ok: false, error: outcome.refused };
+  if ('refused' in outcome) return { ok: false, error: outcome.refused, ...(outcome.anyway && { anyway: true as const }) };
   const { row, dispelled } = outcome.done;
   const sent = areaSent(row);
   const casters = await casterPlayers(prisma, [row]);
@@ -652,15 +653,25 @@ export async function resendFollowingAreas(campaignId: string, mapId: string, to
 }
 
 /**
+ * The painted fog now covers, or no more covers, creatures that areas follow (services/fogChange.ts): `areas:state` goes again, by
+ * token to the members it came or went for. Only where an area they may be sent follows it: nobody else hears that anything does.
+ */
+export async function resendAreasOf(campaignId: string, mapId: string, concerned: ReadonlyMap<string, ReadonlySet<string>>): Promise<void> {
+  const areas = await prisma.mapArea.findMany({ where: { mapId, followTokenId: { in: [...concerned.keys()] } } });
+  const members = new Set(areas.filter((a) => areaSentTo('PLAYER', a)).flatMap((a) => [...concerned.get(a.followTokenId!) ?? []]));
+  if (members.size > 0) await resendAreas(campaignId, mapId, undefined, members);
+}
+
+/**
  * Send everyone who may read a map its areas again, as each may be sent
  * them, as `areas:state`: after Edit Map has moved them, and after a role
  * change that alters which a member may have. Read and sent under the map's
  * lock; the caller must not hold it. Best-effort: the change is saved by
  * then, so a failure is logged and nothing else. `to`: only the DM is
  * sent them (`gm`), or the DM and the members who see this plane, where nobody
- * else may have the areas that changed.
+ * else may have the areas that changed. `only`: just these members.
  */
-export async function resendAreas(campaignId: string, mapId: string, to?: 'gm' | 'token' | 'spirit'): Promise<void> {
+export async function resendAreas(campaignId: string, mapId: string, to?: 'gm' | 'token' | 'spirit', only?: ReadonlySet<string>): Promise<void> {
   try {
     await withMapsLocked([mapId], async (tx) => {
       const all = await areasFor(mapId, 'GM', undefined, tx);
@@ -672,7 +683,7 @@ export async function resendAreas(campaignId: string, mapId: string, to?: 'gm' |
       const members = to && to !== 'gm' ? await tx.campaignMembership.findMany({ where: { campaignId }, select: { userId: true } }) : [];
       const spirit = members.length ? await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId)) : null;
       const reaches = (userId: string | undefined) => !to || (!!spirit && !!userId && (spirit.get(userId) ?? false) === (to === 'spirit'));
-      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => (role !== 'GM' && !reaches(userId) ? null : {
+      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => ((role !== 'GM' && !reaches(userId)) || (only && (!userId || !only.has(userId))) ? null : {
         event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters, seeNumbers)) } satisfies AreasStateBroadcast,
       }));
     });

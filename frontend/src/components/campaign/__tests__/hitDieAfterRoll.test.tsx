@@ -14,6 +14,9 @@ import CharacterRollPicker from '../CharacterRollPicker';
 import WideSheet from '@/test/wideSheet';
 import type { Character, CharacterData, GameSystem } from '@/types';
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
+
 const corvel: Character = {
   id: 'char-2',
   userId: 'bob',

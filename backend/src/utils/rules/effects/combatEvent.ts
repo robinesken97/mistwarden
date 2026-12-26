@@ -34,6 +34,7 @@ import type { BonusAttackBy } from './bonusAttacks';
 import type { ThrownFlask } from '../gearRules';
 import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
+import type { RollTerm } from './rollTerms';
 import type { AbilityKey, DamageType, Effect, EffectCondition } from './model';
 import type { DefenseLevel, HitPart, HitTraits, PartDefense } from './res';
 
@@ -272,7 +273,7 @@ export interface CombatTarget {
    */
   byTraits?: string[];
   /**
-   * GMs only: a feature's save does not ask this creature, and why (SAVE_LEFT_OUT). It reads as a success without a roll, and to
+   * GMs only: a feature's or a spell's save does not ask this creature, and why (SAVE_LEFT_OUT). It reads as a success without a roll, and to
    * everyone else as any other success (combatEventView.ts): that it was left out would tell what it is.
    */
   leftOut?: (typeof SAVE_LEFT_OUT)[number];
@@ -286,8 +287,8 @@ export interface CombatTarget {
   followUps?: CombatFollowUp[];
 }
 
-/** Why a feature's save leaves a creature out: the user's side, its creature type, that it neither sees nor hears as it would have to, that it cannot be charmed. */
-export const SAVE_LEFT_OUT = ['ally', 'type', 'senses', 'charmImmune'] as const;
+/** Why a feature's save leaves a creature out: the user's side, its creature type, that it neither sees nor hears as it would have to, that it cannot be charmed; a transforming spell's (SRD 5.1, Polymorph): a shapechanger, one at 0 hit points. */
+export const SAVE_LEFT_OUT = ['ally', 'type', 'senses', 'charmImmune', 'shapechanger', 'zeroHp'] as const;
 
 /** The `reason` of a critical hit the request asked for and the server did not find. */
 export const NOT_CONFIRMED = 'not confirmed';
@@ -328,8 +329,10 @@ export interface CombatOnSuccess {
  * the outcome and the critical stay the hit's; the target's defenses, form and hit points are read when the damage is rolled.
  */
 export interface CombatHit {
+  /** The member who asked for the attack: its damage's `terms` are for them and the GMs alone, whoever rolls it. Absent on an older hit: the GMs alone. */
+  by?: string;
   /** The attack's own damage, as the request sent it. */
-  damage: { expression: string; parts?: DamageRollPart[]; weapon?: boolean };
+  damage: { expression: string; parts?: DamageRollPart[]; weapon?: boolean; terms?: RollTerm[] };
   /** As the hit was made: with the effects on the actor then (Magic Weapon). */
   traits: HitTraits;
   weaponAttack?: CombatAttackRequest['weaponAttack'];
@@ -369,6 +372,8 @@ export interface CombatAnnounced {
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
   behind?: string;
+  /** An opportunity attack on one that has just left: where it stood then, which the attack is judged by. */
+  stood?: { tokenId: string; x: number; y: number; elevation?: number };
   /**
    * What the caster's own effect of this cast (`effect.apply` naming it) changed as it was put on, for a counter to take back:
    * its rows, the rows it took the place of, and the caster's temporary hit points from before with the grant they were (`hp.temporaryFrom`).
@@ -412,6 +417,11 @@ export interface CombatEvent {
   damage?: CombatDamageRolled;
   /** A hit whose damage is still to be rolled: it waits for `combat.damage` (CombatDamageAnswer) or the GM's `combat.resolve`. */
   awaitsDamage?: true;
+  /**
+   * The targets, by token id, an applied spell turns into a creature still to be chosen (`character.form.start` with `cast`,
+   * services/castForms.ts). To a GM, and to the actor's controller for the targets they are sent unmasked.
+   */
+  awaitsForm?: string[];
   /** Server only: what a missed attack would have dealt, kept where its attacker's sheet can turn the miss into a hit (Stroke of Luck; services/combatEvents.ts missToHit), or a reaction made a hit that waited for its damage a miss. */
   missed?: CombatHit;
   /** Server only: a reaction made a hit with rolled damage a miss, and that damage would have knocked the target out rather than killed it. */
@@ -446,6 +456,8 @@ export interface CombatEvent {
   opportunity?: true;
   /** Server only: the bonus attack it was asked for as, for what follows a hit of that one (Flurry of Blows). */
   bonusAttack?: BonusAttackBy;
+  /** The area of a save that has one, as the maps draw it while it stands (shapeStands). Gone from the event where its cast was countered or taken back. */
+  area?: CombatShape;
   /** Server only: it waits before its roll. */
   announced?: CombatAnnounced;
   /** Server only: its open reaction card is the GMs' alone (a stat block's), so no player is told that one is open. */
@@ -504,7 +516,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
 export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
-  /** GMs only. */
+  /** What a creature's save is asked with: the GMs, and a player who is told who acts. */
   action?: CombatEvent['action'];
   /** GMs only. */
   offered?: CombatEvent['offered'];
@@ -539,7 +551,7 @@ export interface CombatAttackRequest {
    * the actor add (Bless, Bane) are the server's to add: one that stands here already counts once.
    */
   roll: {
-    expression: string; settled?: true;
+    expression: string; terms?: RollTerm[]; settled?: true;
     /**
      * What of the d20's mode is the attacker's own, whoever it attacks (its conditions, its sheet's features, water): sent beside a d20
      * that is not plain where `conditionsOnRolls` is auto and the mode was not picked by hand. Read where the attack is repeated against
@@ -551,7 +563,7 @@ export interface CombatAttackRequest {
    * The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. `weapon`: a melee
    * weapon's damage (its own dice the first part), for the extra dice of a critical hit (Brutal Critical, Savage Attacks).
    */
-  damage?: { expression: string; parts?: DamageRollPart[]; weapon?: boolean };
+  damage?: { expression: string; parts?: DamageRollPart[]; weapon?: boolean; /** What its flat bonus is made of, for the roll's log row. */ terms?: RollTerm[] };
   /** What the hit is made with, for the defenses. */
   traits?: HitTraits;
   /**
@@ -626,7 +638,7 @@ export interface CombatSaveRequest {
   abilities?: AbilityKey[];
   /** GM only; a player's DC is their sheet's for the spell, read by the server. */
   dc?: number;
-  damage?: { expression: string; parts?: DamageRollPart[] };
+  damage?: { expression: string; parts?: DamageRollPart[]; terms?: RollTerm[] };
   /** GM only: what a passed save does where the spell's row does not say. */
   onSuccess?: 'half' | 'none' | 'full';
   /** The stat block entry of the actor that asks for the save, by name: what else a failed one does follows from its text. */
@@ -649,7 +661,7 @@ interface CombatPlainRequest {
 /** A client asks the server to heal: one roll, the same for each target (one at least). `spell` absent: a potion or a feature. Where the spells table has an effect for the spell too (Aid), it goes on with it. */
 export interface CombatHealRequest extends CombatPlainRequest {
   kind: 'heal';
-  heal: { expression: string };
+  heal: { expression: string; terms?: RollTerm[] };
   spell?: { id?: string; name: string; slotLevel?: number };
 }
 
@@ -693,6 +705,34 @@ export interface CombatArea {
   /** A line's width only. */
   widthFt?: number;
   exact?: boolean;
+}
+
+/** Where a cast's area lies, for the maps (`CombatEvent.area`): the request's own, on its map, and what it deals first. */
+export type CombatShape = CombatArea & { mapId: string; damageType?: DamageType };
+
+/** An area nobody ended leaves the maps after this long. */
+export const SHAPE_LONGEST_MS = 10 * 60_000;
+
+/**
+ * An event's area still stands on the maps: until its damage is applied; with none to apply, until its saves are in; never
+ * longer than SHAPE_LONGEST_MS by the server's clock. It goes by what everyone sent the event knows, so that its end says
+ * nothing of a creature kept from them.
+ */
+export const shapeStands = (event: Pick<CombatEvent, 'stage' | 'damage' | 'createdAt'>): boolean =>
+  event.stage !== 'applied' && (event.stage !== 'resolved' || !!event.damage) && Date.now() - Date.parse(event.createdAt) < SHAPE_LONGEST_MS;
+
+/**
+ * `combat.area`: the moment a save's area goes off, once and never again on a reload. To each who sees the caster (an area on
+ * its own: who is sent the event), and always the same: over nobody, or only over creatures they are not sent, it is all they hear.
+ */
+export interface CombatAreaMoment {
+  eventId: string;
+  area: CombatShape;
+  spell?: CombatEventSent['spell'];
+  feature?: CombatEventSent['feature'];
+  secret: boolean;
+  /** GMs only: the caster's token, for their preview of a player who is not sent it. */
+  actorTokenId?: string;
 }
 
 /**
@@ -739,6 +779,8 @@ export interface CombatSavePrompt {
   /** Who asks for it (a placeholder for a creature the viewer is not sent) and with what (null for a player not sent who asks). */
   by: string | null;
   spell: string | null;
+  /** The creature action that asks for it, where the viewer may know who asks. */
+  action?: string;
   /** The feature that asks for it, where one does and the viewer may know who asks. */
   feature?: string;
   /** What gives this save disadvantage (Heightened Spell; the placeholder for a player not sent who asks): for a d20 rolled at the table. */

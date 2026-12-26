@@ -18,6 +18,7 @@ import { filterTokensByRole, getSpiritVisibilityBatch } from '../utils/spirit-la
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import type { StoredFight } from '../utils/logVisibility';
 import { seenBy } from './effects';
+import { asHidden, fogCoverOf, FOG_SELECT, partyKnown } from './fogCover';
 
 /** The fight at this moment, copied: a passing turn changes the state in place. */
 export interface FightMoment {
@@ -50,22 +51,23 @@ export async function storedFight(campaignId: string, moment: FightMoment, by: F
   const own = by.characterId ? moment.combatants.filter((c) => c.characterId === by.characterId) : [];
   const rolled = by.tokenId ?? (own.length === 1 ? own[0].tokenId : undefined);
   const [campaign, members, turnMap] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMap: { select: { id: true, tokens: true } } } }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMap: { select: { id: true, tokens: true, ...FOG_SELECT } } } }),
     prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
-    moment.turn ? prisma.map.findFirst({ where: { id: moment.turn.mapId, campaignId }, select: { id: true, tokens: true } }) : null,
+    moment.turn ? prisma.map.findFirst({ where: { id: moment.turn.mapId, campaignId }, select: { id: true, tokens: true, ...FOG_SELECT } }) : null,
   ]);
 
-  const acting = readTokens(turnMap?.tokens).find((t) => t.id === moment.turn?.tokenId);
+  // One the painted fog keeps from every player reads as hidden.
+  const acting = (turnMap ? await asHidden(campaignId, turnMap, readTokens(turnMap.tokens)) : []).find((t) => t.id === moment.turn?.tokenId);
   const toldTurn: Record<string, string> = {};
   if (acting && turnMap?.id === campaign?.currentMap?.id) {
-    const spirits = await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId));
+    const [spirits, cover] = await Promise.all([getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId)), fogCoverOf(campaignId, turnMap)]);
     for (const m of members) {
-      const [sent] = filterTokensByRole([acting], m.role, spirits.get(m.userId) ?? false, m.userId);
+      const [sent] = filterTokensByRole(partyKnown(cover), [acting], m.role, spirits.get(m.userId) ?? false, m.userId);
       if (sent) toldTurn[m.userId] = tokenDisplayName(sent);
     }
   }
 
-  const token = readTokens(campaign?.currentMap?.tokens).find((t) => t.id === rolled);
+  const token = (campaign?.currentMap ? await asHidden(campaignId, campaign.currentMap, readTokens(campaign.currentMap.tokens)) : []).find((t) => t.id === rolled);
   const toldToken = new Set<string>(by.tokenId ? [by.userId] : []);
   if (token) {
     const seen = by.namedTo ? null : await seenBy(campaignId, members);

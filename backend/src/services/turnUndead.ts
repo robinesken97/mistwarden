@@ -56,7 +56,7 @@ import { creatureTypeOf } from './areaTriggers';
 import { rollRowSave, saveTags } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { replacedFeatures } from '../utils/rules/effects/evaluate';
-import { APPLY_REPEAT_MS, applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState, type EffectMember, type EffectsRecipient } from './effects';
+import { APPLY_REPEAT_MS, applyEffect, campaignEffectsMode, seenBy, endRows, inForce, sendEffectsState, type EffectMember, type EffectsRecipient } from './effects';
 import { sendInitiativeState, type Recipient } from './initiative';
 import { canControlToken, canReadMap } from './permissions';
 import { canReact } from './reactions';

@@ -111,6 +111,14 @@ describe('price', () => {
     rerender(<Price costCp={null} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('puts one minus sign before the first coin of an amount below 0, the coin still its metal', () => {
+    const { container, rerender } = render(<Price costCp={-150} named />);
+    expect(container).toHaveTextContent('\u221215 sp');
+    expect(screen.getByRole('img', { name: 'Silver' })).toBeInTheDocument();
+    rerender(<Price costCp={-520} exact around={20} />);
+    expect(container.textContent).toBe('\u22125GP2SP');
+  });
 });
 
 describe('price in a row', () => {

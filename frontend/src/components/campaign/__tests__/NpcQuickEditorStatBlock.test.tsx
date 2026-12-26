@@ -115,6 +115,23 @@ describe('editing a stat block in the token editor', () => {
     expect(savedStatBlocks()[0]?.speed).toBe('35 ft.');
     expect(updateToken.mock.calls[0][2]).toBe('goblin');
   });
+
+  it('drops what is still waiting when a spell\'s form ends under it, which would write the form over the creature', async () => {
+    const was = { statBlock, hp: null, size: goblin.size, imageUrl: '', creatureTemplateId: null, creatureState: null };
+    const wolf = { ...goblin, statBlock: { ...statBlock, ac: 13 }, creatureTemplateId: 'wolf', turned: { effectId: 'e', name: 'Wolf', source: { kind: 'spell' as const, name: 'Polymorph' }, was } };
+    const editor = (token: Token) => <NpcQuickEditor token={token} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />;
+    const { rerender, unmount } = render(editor(wolf));
+    typeSpeed('50 ft.');
+    // The row that times a lasting form is another; the creature is the same.
+    rerender(editor({ ...wolf, turned: { effectId: 'lasting', name: 'Wolf', source: { kind: 'spell' as const, name: 'True Polymorph' }, was } }));
+    expect(screen.getByDisplayValue('50 ft.')).toBeInTheDocument();
+    rerender(editor(goblin));
+    expect(screen.getByDisplayValue('30 ft.')).toBeInTheDocument();
+    act(() => unmount());
+    await act(() => Promise.resolve());
+    expect(updateToken).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('not saved'), 'warning');
+  });
 });
 
 describe('a companion whose numbers have grown', () => {

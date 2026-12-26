@@ -15,6 +15,8 @@ const h = vi.hoisted(() => ({
   logOnScreen: false,
 }));
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: h.showToast }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', platformRole: 'USER' } }) }));
 vi.mock('@/utils/diceLogOnScreen', () => ({ diceLogOnScreen: () => h.logOnScreen, useDiceLogOnScreen: () => undefined }));

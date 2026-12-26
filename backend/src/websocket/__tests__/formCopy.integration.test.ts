@@ -222,7 +222,7 @@ describe('an older form, stored before it kept a copy', () => {
     expect(await ask('owner', 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, view: { ac: 13 } });
     await prisma.creatureTemplate.delete({ where: { id: gone.id } });
     expect(await ask('owner', 'character.form.view', { characterId: druid })).toMatchObject({ ok: true, form: { current: 11 }, view: null });
-    expect(await ask('owner', 'character.form.revert', { characterId: druid })).toEqual({ ok: true });
+    expect(await ask('gm', 'character.form.revert', { characterId: druid })).toEqual({ ok: true });
     expect((await stored(druid)).hp).not.toHaveProperty('form');
   });
 });

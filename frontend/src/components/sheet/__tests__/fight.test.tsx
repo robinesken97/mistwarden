@@ -18,6 +18,7 @@
 import { useState, type FC } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { cancelTargets, useTargets } from '@/stores/targetStore';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { turnSheetKey } from '@/hooks/useSheetOf';
@@ -72,9 +73,9 @@ const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() 
 /** Saves a test holds open: each call answers one, `false` putting its sheet back as the real save does. */
 const held: ((ok: boolean) => void)[] = [];
 let picks: Record<string, { name: string; id: string }[]> = {};
-type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; form?: SheetForm; hold?: () => boolean; ammo?: SheetLive['ammoCharges'] };
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; /** Another player's character, controlled only: the sheet is not this viewer's to change. */ controlled?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; form?: SheetForm; hold?: () => boolean; ammo?: SheetLive['ammoCharges'] };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
-function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice, hold, form, ammo }: Extra & { start: FifthEditionCharacterData }) {
+function Tab({ start, part: Part = Attacks, view, refuse, controlled, rules, hit = null, crit = null, realDice, hold, form, ammo }: Extra & { start: FifthEditionCharacterData }) {
   const [sheet, setSheet] = useState(start);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
@@ -91,7 +92,7 @@ function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, cri
     return ok;
   }, takeBackRider: (id: string, pool?: number | 'pact') => setSheet((now) => takeBackRiderUse(now, id, pool)) } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: null } as unknown as TabProps['roll'];
-  return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
+  return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={controlled ? undefined : live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
 }
 const draw = (props: React.ComponentProps<typeof Tab>) => {
   // The turn's moves read the sheet through the query, as in a session.
@@ -322,6 +323,13 @@ describe('Flurry of Blows', () => {
   const whirlwind = { name: 'Whirlwind Attack', effects: [{ name: 'Whirlwind Attack', source: { kind: 'feature', name: 'Whirlwind Attack' }, modifiers: [{ kind: 'attackOption', on: 'melee', sweep: { ofSelf: 5 } }] }] };
   const monk = sheetOf({ classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: [whirlwind, { name: 'Ki', description: '', pool: { max: 5, used: 0, recharge: 'short' } }] });
 
+  it('is not offered to a player who only controls the character', () => {
+    draw({ start: monk, controlled: true });
+    const names = [...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'));
+    expect(names).toContain('Unarmed Strike');
+    expect(names).not.toContain('Flurry of Blows');
+  });
+
   it('offers no switch of an attack that takes the whole action', () => {
     draw({ start: monk });
     expect([...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'))).toContain('Flurry of Blows');
@@ -458,6 +466,31 @@ describe('Actions', () => {
     await userEvent.click(button('Use Grapple'));
     expect(socket.startContest).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith('Select the creature on the map first.', 'info');
+  });
+
+  // Robin's rule for choosing a target: the map rings who is in reach and dims the rest, which can still be pressed.
+  it('chooses whom to grapple or shove on the map shown, as an attack does', async () => {
+    table.campaign = { campaign: {}, viewedMap: { id: 'm1' } };
+    fight();
+    useGameStore.setState({ tokens: { t: { id: 't', characterId: 'c1' }, o: { id: 'o', name: 'Ogre' } } as never, selectedTokenId: 'o' });
+    draw({ start: fighter, part: Actions });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    expect(socket.startContest).not.toHaveBeenCalled();
+    const choice = useTargets.getState().choice!;
+    expect([choice.source.name, choice.actorTokenId, choice.mapId, choice.self, choice.reachFt]).toEqual(['Grapple', 't', 'm1', false, { near: 5 }]);
+    await act(() => choice.send(['o']));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'grapple' });
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/prone$/));
+    await act(() => useTargets.getState().choice!.send(['o']));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'prone' });
+    // The other way while the choice stands switches it, it does not end it.
+    await userEvent.click(button('Use Shove'));
+    await userEvent.click(button(/5 feet away$/));
+    await act(() => useTargets.getState().choice!.send(['o']));
+    expect(socket.startContest).toHaveBeenLastCalledWith({ tokenId: 't', targetTokenId: 'o', mapId: 'm1', kind: 'shove', shove: 'push' });
+    cancelTargets();
   });
 
   it('takes a readied action back: it stands open with its Active button', async () => {

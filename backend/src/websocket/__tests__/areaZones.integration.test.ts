@@ -31,7 +31,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { SRD_SPECIES_FEATURES } from '../../utils/rules/effects/srdFeatures.species';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { onAreaTurn, passAreaTime, withAreaWalls, zonesAfterAreaRule } from '../../services/areaZones';
-import { tokensSentTo } from '../../utils/spirit-layer';
+import { NO_COVER, tokensSentTo } from '../../utils/spirit-layer';
 import { onTurnChange } from '../../services/effectClock';
 import { afterTokenMoved } from '../../services/tokenMoved';
 import type { AreaDamageEvent } from '../../services/areaZones';
@@ -265,6 +265,20 @@ describe('dice on entering', () => {
     const event = await told;
     expect(event).toMatchObject({ mode: 'auto', applied: true });
     expect(await eventually(goblinHp, (hp) => hp !== 60)).toBe(60 - event.amount!);
+  });
+
+  it('ask and damage no dead creature', async () => {
+    await setMode('auto');
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(tokens).map((t) => (t.id === goblin ? { ...t, hp: { current: 0, max: 60, temp: 0 } } : t))) } });
+    await place(gm, zone());
+    const heard: unknown[] = [];
+    const hear = (event: unknown) => heard.push(event);
+    gm.on('area.damage', hear);
+    await move(goblin, 10, 10);
+    await sleep(QUIET_MS);
+    gm.off('area.damage', hear);
+    expect(heard).toEqual([]);
   });
 
   it('a zone a player placed is only proposed in auto, the hit points left alone', async () => {
@@ -527,7 +541,7 @@ describe('a wall that blocks sight', () => {
     // A wall down the map's middle, from top to bottom; the paladin on the left, the goblin on the right.
     await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true } });
     const before = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
-    const sent = async () => tokensSentTo(await withAreaWalls(await prisma.map.findUniqueOrThrow({ where: { id: mapId } })), 'PLAYER', false, playerId).map((t) => t.id);
+    const sent = async () => tokensSentTo(NO_COVER, await withAreaWalls(await prisma.map.findUniqueOrThrow({ where: { id: mapId } })), 'PLAYER', false, playerId).map((t) => t.id);
     expect(await sent()).toContain(goblin);
     // A DM-only wall is no player's.
     expect(await place(gm, { shape: 'line', widthFt: 5, anchorX: 500, anchorY: 0, angle: Math.PI / 2, sizeFt: 100, blocksSight: true, audience: 'GM' })).toMatchObject({ ok: true });

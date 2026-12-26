@@ -24,9 +24,9 @@ import { holdEarlyPress, justShown } from './justShown';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
 import { levelName, castSlots, castSlotName, spendsPact, type CastSlot, type SlotAutomation, concentratesOn, concentrationOnCast, sheetAfterSpend, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
-import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
-import { higherLevelsText, readTargetBase, readTargetScaling, spellAimTargets, withoutHigherLevels } from '@/utils/spells';
+import { higherLevelsText, readTargetBase, readTargetScaling, spellAimTargets, withoutHigherLevels, type SpellAoE } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { noDamageOnCast, damageAddsUp, damageParts, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
@@ -353,7 +353,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   /** A spell the character has not prepared: never cast on the first press, the menu says so. */
   unprepared?: boolean;
   /** Where the cast can go to targets on the map: the row it stands in the bar as, and the way there (sheet/target/useSpellAim.ts). */
-  aim?: { source: Parameters<SpellAim['start']>[0]; to: SpellAim } | null;
+  aim?: { source: Parameters<SpellAim['start']>[0]; to: SpellAim; /** A lasting spell's area, offered once the cast is taken. */ area?: SpellAoE | null } | null;
 }) {
   // The sheet as it casts this spell: with the ability of the spell's own class.
   const sheet = stored && withSpellAbility(stored, spell, linked?.classes);
@@ -496,10 +496,10 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const pressAt = (slotLevel: number | null): SpellPressInput => {
     const level = innate ? innate.level || null : slotLevel;
     // Whether they are down is asked of the creatures chosen there, not of the one selected on the map.
-    const [heal, healDown] = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? [] : [false, true].map((down) => healAt(level, down)?.expression);
+    const [healed, healedDown] = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? [] : [false, true].map((down) => healAt(level, down));
     return {
       spell, linked, slotLevel: level, characterLevel, sheet, mods, attackBonus: fifthEditionSpellAttackBonus(sheet), dc: fifthEditionSpellSaveDC(sheet), innate: !!innate,
-      ...(heal !== undefined && { heal, healDown }), targets: aimTargets,
+      ...(healed && { heal: healed.expression, healDown: healedDown?.expression, healTerms: [...(abilityKey && healed.abilityMod ? [abilityTermOf(abilityKey, healed.abilityMod)] : []), ...healed.terms] }), targets: aimTargets,
     };
   };
   /** What the cast would ask of the map; null where it is cast as without one. */
@@ -595,10 +595,14 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const decision = aim && !unaimed && !keep && linked && (linked.attackType || linked.saveAbility || linked.damage || linked.healing) ? aim.to.look(pressAt(slotLevelOf(choice))) : null;
     void casting.run('cast', async () => {
       await live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }), ...((lacks || owed) && { agreed: true }) });
+      // Not where another concentration was kept: this spell then puts nothing on the map.
+      if (!keep) offerArea();
       // After the cast, which puts away what the bar said.
       if (decision?.way === 'plain' && decision.hint) saidWithoutTarget();
     });
   };
+  /** A lasting area is offered to be placed once its cast is taken (Web). */
+  const offerArea = () => { if (aim?.area) aim.to.offer(aim.source, aim.area, fifthEditionSpellSaveDC(sheet)); };
   /** Which kind of slot goes, where the sheet has both at this level. */
   const poolOf = (choice: Choice): Pick<CastRequest, 'slotPool'> => { const pool = slotAt(choice)?.pool; return pool === undefined ? {} : { slotPool: pool }; };
   /** A ritual spends no slot, but the sorcery points and Overchannel use picked for it are spent (by hand: by the player). */
@@ -617,7 +621,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       ...(choice === 'ritual' ? { castFrom: 'ritual' as const } : innate ? { castFrom: 'feature' as const } : {}),
       press: pressAt,
       request: (level, other) => ({ ...build(level, spend ?? spendsAt(asChosen(level), picked, overchanneled), false, { metamagic: picked, overchannel: overchanneled }, { healsOther: other }), ...poolOf(asChosen(level)), ...(!effect && { noEffect: true }) }),
-      run: (request) => latest.current.live?.cast(request),
+      run: async (request) => { await latest.current.live?.cast(request); offerArea(); },
       problem: (request) => latest.current.problem(request),
       // The effect asked about before the target is not asked about again.
       today: (level) => (asked ? latest.current.finish(asChosen(level), spend, false, effect, true, true) : latest.current.advance(asChosen(level), null, spend, false, true, true)),

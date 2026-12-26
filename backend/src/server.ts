@@ -24,6 +24,7 @@ import { backgroundWork } from './utils/backgroundWork';
 import { convertStoredHorrorD100SheetsAtStart } from './legacy/storedHorrorD100Sheets';
 import { loadCombatStates } from './websocket/initiativeState';
 import { markConditionsHiddenBefore } from './services/effectConditions';
+import { endTokenFormsWithoutRow } from './services/transform';
 
 // An error nothing caught is written to the log before the process ends.
 onProcessFailure();
@@ -74,6 +75,7 @@ async function start(): Promise<void> {
   await loadCombatStates().catch((err: unknown) => logger.error('Could not read the stored initiative state at start', { err }));
   // Before anyone reads a sheet or a token; a failure is logged and the server starts all the same.
   await markConditionsHiddenBefore();
+  await endTokenFormsWithoutRow().catch((err: unknown) => logger.error('Could not end the forms left over at start', { err }));
   httpServer.listen(PORT, () => {
     logger.info(`Mistwarden Backend running on port ${PORT}`);
     logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);

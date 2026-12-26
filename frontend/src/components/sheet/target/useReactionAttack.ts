@@ -19,6 +19,7 @@ import { alwaysPicks } from '@/utils/featureBlocks';
 import type { Character, Token } from '@/types';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { sheetCore } from '../model/core';
+import { useSheetRollTerms } from '../useSheetRollTerms';
 import { riderAdds, weaponInput } from '../tab-sheet/fight/model';
 import { sendPress, weaponPress } from './request';
 import { useAimPlace } from './useWeaponAim';
@@ -38,10 +39,11 @@ export function useReactionAttack(reactor: Token | undefined, sheet: FifthEditio
     [campaign, tokenConditions, reactor?.visible],
   );
   // With its campaign, so that a form counts (sheetForm.ts heldForm): the form's page is read as the sheet reads it.
-  const character = useMemo(() => ({ id: characterId, campaignId: campaign?.id, data: sheet ?? {} }) as unknown as Character, [characterId, campaign?.id, sheet]);
+  const character = useMemo(() => ({ id: characterId, campaignId: campaign?.id, gameSystem: 'FIFTH_EDITION', data: sheet ?? {} }) as unknown as Character, [characterId, campaign?.id, sheet]);
   const { form, reading: unread, refused } = useSheetForm({ character, socket, canEdit: false, effects, reload: nothing, warn: nothing });
   const core = useMemo(() => (characterId && sheet ? sheetCore({ character, form, rollRules }, effects) : null), [characterId, sheet, character, form, rollRules, effects]);
-  const place = useAimPlace({ character: { id: characterId }, rollRules, realDice }, core);
+  const rollTerms = useSheetRollTerms(character);
+  const place = useAimPlace({ character, rollRules, rollTerms, realDice }, core);
   // In a form the creature's attacks alone, as on the sheet (useSheetAttacks); none until its page is read, never the character's own.
   const held = !!sheet && !!heldForm(character);
   const data = core?.data ?? sheet;

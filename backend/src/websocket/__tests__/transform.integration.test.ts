@@ -104,7 +104,7 @@ beforeAll(async () => {
     { userId: otherId, campaignId, role: 'PLAYER', characterIds: [wizard] },
   ] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(startTokens),
+    campaignId, name: 'Glade', fogEnabled: false, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson(startTokens),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   wolf = (await beast(`Wolf ${runId}`, '1/4', 11, '40 ft.', '/api/assets/tokens/wolf')).id;
@@ -391,6 +391,8 @@ describe('the spells', () => {
   it('Polymorph: the caster\'s concentration holds it, the mind is the form\'s, ending the row ends the form', async () => {
     const answer = await call(other, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } });
     expect(answer).toMatchObject({ ok: false, error: expect.stringMatching(/your own character/) });
+    // Nor by the word of its owner: a cast at the table says who cast it (castForms.integration.test.ts).
+    expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: druid } })).toMatchObject({ ok: false, error: expect.stringMatching(/ask the DM/) });
     const cast = await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } });
     expect(cast).toMatchObject({ ok: true, form: { mind: 'form', source: { kind: 'spell', name: 'Polymorph' } }, view: { abilities: { wis: { score: 12, from: 'form' } } } });
     const [row] = await rows();
@@ -414,7 +416,7 @@ describe('the spells', () => {
     expect(await rows()).toHaveLength(0);
   });
 
-  it.each([['reverted by its player', 'revert'], ['its hit points at 0', 'zero']] as const)('Polymorph, %s: the caster\'s concentration on it ends', async (_how, reason) => {
+  it.each([['reverted by hand', 'revert'], ['its hit points at 0', 'zero']] as const)('Polymorph, %s: the caster\'s concentration on it ends', async (_how, reason) => {
     await prisma.character.update({ where: { id: wizard }, data: { data: toJson({ characterName: 'Wren', level: 9, hp: { current: 40, maximum: 40, temporary: 0 }, concentration: { spell: 'Polymorph' } }) } });
     expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
     const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
@@ -534,12 +536,10 @@ describe('the campaign\'s own creatures', () => {
   afterAll(() => prisma.creatureTemplate.deleteMany({ where: { id: own } }));
   beforeEach(() => reset());
 
-  it('are the GM\'s to choose: a player is answered as for an id that is not there, by a feature or a spell', async () => {
+  it('are the GM\'s to choose: a player is answered as for an id that is not there', async () => {
     const unknown = await call(owner, 'character.form.start', { characterId: druid, creatureId: randomUUID(), source: { kind: 'feature' } });
     expect(unknown).toEqual({ ok: false, error: 'Creature not found' });
-    for (const source of [{ kind: 'feature' }, { kind: 'spell', name: 'Polymorph', casterCharacterId: druid }]) {
-      expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: own, source })).toEqual(unknown);
-    }
+    expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: own, source: { kind: 'feature' } })).toEqual(unknown);
     expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: own, source: { kind: 'feature' } })).ok).toBe(true);
   });
 });
@@ -750,7 +750,7 @@ describe('the hit points the bars read', () => {
 });
 
 /**
- * Death saves in a form taken at 0 (Polymorph may be: SRD 5.1 gives the form's hit points to the target): while the form
+ * Death saves in a form whose own hit points below it are at 0 (the DM set them; no spell takes hold at 0): while the form
  * has hit points, those are the ones in play, so no death save is made; a death save applied in it (a proposal from
  * before) sends the hit points with the form's beside them, so the bars keep showing the form.
  */
@@ -760,10 +760,16 @@ describe('death saves in a form', () => {
     const sheet = (await sheetOf(druid)) as unknown as Record<string, unknown>;
     await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...sheet, hp: { current: 0, maximum: 27, temporary: 0 }, deathSaves: { successes: 0, failures: 0 } }) } });
   };
+  const own = async (current: number) => {
+    const sheet = (await sheetOf(druid)) as unknown as { hp: object };
+    await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...sheet, hp: { ...sheet.hp, current } }) } });
+  };
   const polymorph = async () => {
+    await own(1);
     const started = waitForEvent(gm, 'character.form.started');
     expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph' } })).ok).toBe(true);
     await started;
+    await own(0);
   };
   afterEach(() => prisma.campaign.update({ where: { id: campaignId }, data: { automation: {} } }));
 
@@ -835,7 +841,7 @@ describe('a character that leaves its campaign in a form', () => {
     moss = (await prisma.character.create({ data: { userId: leaver, campaignId: table, name: 'Moss', gameSystem: 'FIFTH_EDITION', data: druidSheet(4) } })).id;
     await prisma.campaignMembership.createMany({ data: [{ userId: dm.id, campaignId: table, role: 'GM', characterIds: [] }, { userId: leaver, campaignId: table, role: 'PLAYER', characterIds: [moss] }] });
     glade = (await prisma.map.create({ data: {
-      campaignId: table, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+      campaignId: table, name: 'Glade', fogEnabled: false, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
       tokens: toJson([{ ...startTokens[0], id: 'moss', name: 'Moss', characterId: moss, ...mossLook }]),
     } })).id;
     [dmAgent, leaverAgent] = [request.agent(app), request.agent(app)];

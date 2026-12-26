@@ -19,6 +19,7 @@ import { carriedFlask, type AttackReach } from '@/utils/rules/effects/attacks';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 import { effectsOn } from '@/utils/rules/targetContext';
 import type { RollMode } from '@/utils/rollModes';
+import { requestWithTerms } from '@/utils/sheetRollTerms';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
 import { judgeTarget, reachFtOf, reachOfAll, spellStandsAt } from './reach';
@@ -57,7 +58,7 @@ export const drawnTable = (table: RollTable): RollTable => {
 };
 
 /** Where the sheet's character stands at the table, for a press that chooses targets; `available` false where a row does as before. */
-export function useAimPlace(props: { character: { id: string }; rollRules?: SheetProps['rollRules']; realDice?: boolean }, core: SheetCore | null) {
+export function useAimPlace(props: { character: { id: string }; rollRules?: SheetProps['rollRules']; rollTerms?: SheetProps['rollTerms']; realDice?: boolean }, core: SheetCore | null) {
   const { data, mods, heavy } = core ?? {};
   const table = useRollTable(props.character.id);
   const campaign = useOptionalCampaign();
@@ -66,6 +67,7 @@ export function useAimPlace(props: { character: { id: string }; rollRules?: Shee
   const role = campaign?.userRole ?? undefined;
   const mapId = campaign?.viewedMap?.id;
   const automation = campaign?.campaign?.automation;
+  const { rollTerms } = props;
   const { rules, secret } = props.rollRules ?? {};
   // With real dice nothing is sent for the server to roll.
   const available = !props.realDice && !!core && !!table && !!mapId && !!socket && (role === 'GM' || role === 'PLAYER') && usesCombatEvents(automation, true);
@@ -89,9 +91,9 @@ export function useAimPlace(props: { character: { id: string }; rollRules?: Shee
       /** Past the far end of `reach`, as the map says it. */
       outOf: (targetId: string, reach: AttackReach) => reachOfAll(drawnTable(table), reach).get(targetId) === 'out',
       decide: (press: Pressed | NoPress) => decidePress({ gameSystem: 'FIFTH_EDITION', role, automation, onMap: true }, press),
-      ask: (request: CombatRequest & CombatTurnFields) => socket.requestCombat(request, true),
+      ask: (request: CombatRequest & CombatTurnFields) => socket.requestCombat(rollTerms ? requestWithTerms(request, rollTerms) : request, true),
     };
-  }, [available, table, mapId, socket, role, automation, data, mods, heavy, surroundings, secret, rules]);
+  }, [available, table, mapId, socket, role, automation, data, mods, heavy, surroundings, secret, rules, rollTerms]);
 }
 
 export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: ((uses: readonly RiderSpend[]) => Promise<boolean>) | undefined): Aim | null {

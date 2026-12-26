@@ -6,6 +6,7 @@
 //   ?who=cleric (default, level 9, 25 spells), paladin (two spells), wizard (level 20), warlock (pact slots, innate spells),
 //   multi (Paladin and Warlock: ordinary and pact slots, two of them at the 2nd level; Divine Smite asks for the same slots on the Sheet tab), states (unprepared, always prepared, typed spells without data, a very long name), none (no spell at all)
 //   &reader     the read-only sheet
+//   &map        a map is open, so a spell with an area has Place area in its row's menu
 //   &spent=1,2  those slot levels used up, for the Cast menu without them
 //   &cast=Aid   that spell's Cast menu open
 //   &pact=0 | &ordinary=0  (multi) one kind of the 2nd level's slots used up
@@ -21,6 +22,7 @@ import type { SpellSummary, SpellTemplate } from '@/types/spells';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { useSheetActions } from '@/components/character/useSheetActions';
 import Sheet from '@/components/sheet/Sheet';
+import { SpellAreaCampaign } from '@/utils/spells';
 
 const CAMPAIGN = 'dev-campaign';
 const QUERY = new URLSearchParams(window.location.search);
@@ -64,7 +66,7 @@ const SPELLS: Entry[] = [
   spell('Beacon of Hope', 3, 'Abjuration', '30 feet', '1 minute', C),
   spell('Counterspell', 3, 'Abjuration', '60 feet', 'Instantaneous', R),
   spell('Dispel Magic', 3, 'Abjuration', '120 feet', 'Instantaneous'),
-  spell('Fireball', 3, 'Evocation', '150 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '8d6 fire', higherLevel: '1d6' }),
+  spell('Fireball', 3, 'Evocation', '150 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '8d6 fire', higherLevel: '1d6', area: { shape: 'sphere', sizeFt: 20 }, element: 'fire' }),
   spell('Mass Healing Word', 3, 'Evocation', '60 feet', 'Instantaneous', { ...B, healing: '1d4+mod', higherLevel: '1d4' }),
   spell('Revivify', 3, 'Necromancy', 'Touch', 'Instantaneous'),
   spell('Spirit Guardians', 3, 'Conjuration', 'Self (15-foot radius)', '10 minutes', { ...C, saveAbility: 'wisdom', damage: '3d8 radiant', higherLevel: '1d8' }),
@@ -190,7 +192,9 @@ export default function SpellsTab() {
   return (
     <main className="min-h-page bg-canvas pb-4 text-ink sm:px-4">
       <div className="mx-auto h-[calc(100dvh-5rem)] min-h-[32rem] max-w-[30rem] overflow-hidden rounded-2xl border border-float-edge">
-        <Sheet character={character} onRoll={QUERY.has('reader') ? undefined : () => {}} {...sheetProps} />
+        <SpellAreaCampaign.Provider value={QUERY.has('map') ? CAMPAIGN : null}>
+          <Sheet character={character} onRoll={QUERY.has('reader') ? undefined : () => {}} {...sheetProps} />
+        </SpellAreaCampaign.Provider>
       </div>
       {dialogs}
     </main>

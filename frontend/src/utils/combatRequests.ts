@@ -34,7 +34,11 @@ import type { CoverLevel } from '@/utils/rules/optionalRules';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { formulaValue } from '@/utils/rules/effects/formula';
+import type { DamageType, Effect } from '@/utils/rules/effects/model';
 import { extractAttackBonus } from '@/utils/npcRolls';
+import { termLabel, type RollTerm } from '@/utils/rules/effects/rollTerms';
+import { signedTerms } from '@/utils/rules/effects/damageParts';
+import { namedTerm } from '@/utils/sheetRollTerms';
 import { spellEffectFor, spellKey, spellVariantsFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import { CASTER_ONLY_SPELLS } from '@/utils/castEffect';
 import type { SpellSummary } from '@/types/spells';
@@ -95,6 +99,15 @@ function coverOf(s: AttackSituation): { cover?: 'half' | 'threeQuarters' } | { r
   if (on.blocks) return { reason: COVER_REFUSAL };
   return on.acBonus > 0 ? { cover: s.cover as 'half' | 'threeQuarters' } : {};
 }
+
+/** The number in an expression beside its dice. */
+const flatOf = (expression: string) => (signedTerms(expression) ?? []).reduce((sum, { sign, term }) => (term.includes('d') ? sum : sum + sign * Number(term)), 0);
+/** What a rider adds under its name: its flat number, and each of its dice. */
+const riderTerms = (name: string, expression: string): RollTerm[] => {
+  const source = namedTerm(termLabel(name), flatOf(expression));
+  const dice = (signedTerms(expression) ?? []).flatMap(({ sign, term }) => (term.includes('d') ? [{ ...source, amount: 0, dice: `${sign < 0 ? '-' : ''}${term}` }] : []));
+  return [...(source.amount ? [source] : []), ...dice];
+};
 
 const situationFields = (s: AttackSituation) => ({ ...(s.autoCrit && { autoCrit: true as const }), ...(s.knockOut && { knockOut: true as const }) });
 
@@ -206,7 +219,9 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const situation = o.situation ?? {};
   const onOptions = o.options ?? [];
   const toHit = attack.attackBonus + onOptions.reduce((sum, offer) => sum + offer.toHit, 0);
-  const roll = d20(toHit, situation);
+  // Only what the options and riders add: the row's own terms the sheet joins to them (sheetRollTerms.ts requestWithTerms).
+  const byOption = onOptions.filter((offer) => offer.toHit).map((offer) => namedTerm(offer.name, offer.toHit));
+  const roll = { ...d20(toHit, situation), ...(byOption.length > 0 && { terms: byOption }) };
   const cover = coverOf(situation);
   if ('reason' in cover) return refused(cover.reason);
 
@@ -220,7 +235,8 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
     const rolled = attackDamageRoll(withRiders, { on: o.on, label: line.label, added: o.added });
     if (rolled.damageParts.length > PARTS_MAX || rolled.expression.length > EXPRESSION_MAX) return refused('The damage has more parts than a request takes');
     // The weapon's own dice are the first part (attackDamage puts the riders after it): the server's extra critical dice and rerolls keep to it.
-    damage = { expression: rolled.expression, parts: rolled.damageParts, ...(!o.spell && isMelee(attack, situation) && { weapon: true }) };
+    const byRider = rolled.damageParts.slice(1).flatMap((part, i) => riderTerms(rolled.sources[i + 1]!, part.expression));
+    damage = { expression: rolled.expression, parts: rolled.damageParts, ...(byRider.length > 0 && { terms: byRider }), ...(!o.spell && isMelee(attack, situation) && { weapon: true }) };
     spent = rolled.spent;
   }
 
@@ -325,9 +341,9 @@ const abilityOf = (word: string): AbilityKey => ABILITY_KEYS.find((k) => ABILITY
  * Refused: several saves or attacks in one text, damage anywhere else, "or" damage types or alternatives, a second damage
  * part that is not plainly "plus", per-turn damage, any other word for half.
  * A save is the GM's (`ctx.gm`); an attack may be a player's with a creature they control. An attack names the action
- * (`weapon.name`) as a weapon attack names its row.
+ * (`weapon.name`) as a weapon attack names its row; the attack of a spell that runs on the creature names the `spell`.
  */
-export function creatureActionRequest(ctx: RequestContext, action: { name: string; description: string }, targetTokenIds: readonly string[], situation: AttackSituation = {}): Built<CombatAttackRequest | CombatSaveRequest> {
+export function creatureActionRequest(ctx: RequestContext, action: { name: string; description: string; spell?: string }, targetTokenIds: readonly string[], situation: AttackSituation = {}): Built<CombatAttackRequest | CombatSaveRequest> {
   const text = action.description ?? '';
   const atk = extractAttackBonus(text);
   const saves = [...text.matchAll(SAVE_DC)];
@@ -367,7 +383,7 @@ export function creatureActionRequest(ctx: RequestContext, action: { name: strin
         ...(typed.length > 0 && { damage: { expression: typed.map((p) => p.expression).join('+'), parts: typed } }),
         ...cover, ...situationFields(situation),
         // The action's name for the log ("attacks with Scimitar"), as a weapon attack names its row; the server masks it where it masks the creature.
-        ...(name && name.length <= NAME_MAX && { weapon: { name } }),
+        ...(action.spell ? { spell: { name: action.spell } } : name && name.length <= NAME_MAX && { weapon: { name } }),
         ...secretOf(ctx),
       },
     };
@@ -484,25 +500,31 @@ export const spellSent = (spell: { name: string }, linked: Pick<SpellSummary, 'i
  * several; the later ones go out in the first one's group, which castWithTargets sets). Never guessed: a spell the
  * request cannot say gives a reason and the sheet's own cast stays.
  */
+/** The damage of the attack a running spell gives a stat block's creature (Spiritual Weapon): its dice as cast, with the casting modifier. Null for an effect that gives none. */
+export function creatureSpellWeapon(effect: Pick<Effect, 'modifiers'>, abilityModifier: number): { expression: string; type: DamageType } | null {
+  const given = effect.modifiers.find((m) => m.kind === 'attack')?.attack;
+  if (!given?.die) return null;
+  const bonus = abilityModifier ? `${abilityModifier > 0 ? '+' : ''}${abilityModifier}` : '';
+  return { expression: `${formulaValue(given.die.count, undefined)}d${formulaValue(given.die.sides, undefined)}${bonus}`, type: given.damageType };
+}
+
 /**
  * The damage of the weapon a cast puts on the caster (Spiritual Weapon): its library row has no dice, so the attack made with
- * the cast rolls the weapon's, as the weapon's row does on later turns. A creature has no such row: it gets this one attack.
+ * the cast rolls the weapon's, as the weapon's row does on later turns, a creature's by creatureSpellWeapon.
  */
 function casterWeaponDamage({ spell, sheet, mods, mappings, abilityModifier }: SpellCastInput, level: number): CombatAttackRequest['damage'] {
   const effect = CASTER_ONLY_SPELLS.has(spellKey(spell.name)) ? spellEffectFor(spell.name, mappings, level) : undefined;
   if (!effect) return undefined;
   if (!sheet) {
-    const given = effect.modifiers.find((m) => m.kind === 'attack')?.attack;
-    if (abilityModifier === undefined || !given?.die) return undefined;
-    const expression = `${formulaValue(given.die.count, undefined)}d${formulaValue(given.die.sides, undefined)}${abilityModifier ? `${abilityModifier > 0 ? '+' : ''}${abilityModifier}` : ''}`;
-    return { expression, parts: [{ expression, type: given.damageType }] };
+    const weapon = abilityModifier === undefined ? null : creatureSpellWeapon(effect, abilityModifier);
+    return weapon ? { expression: weapon.expression, parts: [weapon] } : undefined;
   }
   // The new effect's modifiers first: the same weapon already in force (another slot) gives no second row. A stored row does not stand in its place here.
   const weapon = deriveAttacks({ ...sheet, attacks: [] }, [...collectModifiers({ applied: [effect] }), ...mods])
     .find((attack) => attack.derivedFrom.feature === effect.source.name);
   if (!weapon) return undefined;
   const { expression, damageParts } = attackDamageRoll(weapon);
-  return { expression, parts: damageParts };
+  return { expression, parts: damageParts, ...(weapon.damage.terms.length > 0 && { terms: weapon.damage.terms }) };
 }
 
 export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany {
@@ -529,7 +551,9 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   if (misplaced) return refused('The dice a higher slot adds would go on the wrong damage entry');
   const damageOf = (of: typeof parts) => {
     const typed = of.map((p) => ({ expression: p.expression, type: readDamageType(p.type) }));
-    return typed.length > 0 ? { expression: typed.map((p) => p.expression).join('+'), parts: typed } : undefined;
+    // A term is a number or dice, never both.
+    const terms = of.flatMap((p) => p.terms.flatMap(({ dice, once: _once, amount, ...term }): RollTerm[] => [...(amount ? [{ ...term, amount }] : []), ...(dice ? [{ ...term, amount: 0, dice }] : [])]));
+    return typed.length > 0 ? { expression: typed.map((p) => p.expression).join('+'), parts: typed, ...(terms.length > 0 && { terms }) } : undefined;
   };
   const damage = damageOf(parts) ?? (linked.attackType ? casterWeaponDamage(i, level) : undefined);
   const notCarried = [

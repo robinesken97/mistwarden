@@ -19,7 +19,7 @@ import { useGameStore } from './gameStore';
 import type { SpellArea } from '@/types/spells';
 
 /** `area`: its shape and size, for the map's area tool. */
-export type TargetNeed = { kind: 'one' } | { kind: 'several'; max: number; /** At least so many, where one is too few (Twinned Spell). */ min?: number } | { kind: 'rays'; count: number } | { kind: 'area'; area: SpellArea };
+export type TargetNeed = { kind: 'one'; /** The actor itself: nothing to choose, it is sent at once (Shapechange). */ own?: true } | { kind: 'several'; max: number; /** At least so many, where one is too few (Twinned Spell). */ min?: number } | { kind: 'rays'; count: number } | { kind: 'area'; area: SpellArea };
 
 /** How a choice is sent besides its targets. `mode`: picked by hand. `anyway`: the server's refusal that allows it was answered with yes. */
 export interface SendHow { mode?: RollMode; anyway?: true }
@@ -76,6 +76,8 @@ interface TargetState {
   /** Said in the bar, in the server's words. With `anyway` the same can be sent again. It may outlive its choice. */
   refusal: { text: string; anyway: boolean; sheet?: string } | null;
   result: TargetResult | null;
+  /** A lasting area just cast (Web), not on the map yet: the bar offers `place`. */
+  offer: (TargetChoice['source'] & { place: () => void }) | null;
   /** The one target of the last action sent, for "again". */
   last: { mapId: string; actorTokenId: string; key: string; target: string } | null;
   /** The last action no answer came for: until one does, or its turn is over, it is not rolled without a target too. */
@@ -90,7 +92,7 @@ interface TargetState {
 
 const EMPTY = { choice: null, marks: [], area: null, picked: null, sending: false, refusal: null } satisfies Partial<TargetState>;
 
-export const useTargets = create<TargetState>(() => ({ ...EMPTY, result: null, last: null, lost: null, drawn: null, sent: {}, aside: [] }));
+export const useTargets = create<TargetState>(() => ({ ...EMPTY, result: null, offer: null, last: null, lost: null, drawn: null, sent: {}, aside: [] }));
 
 const { getState: get, setState: set } = useTargets;
 
@@ -110,26 +112,27 @@ const isLost = (choice: TargetChoice): boolean => {
 export function chooseTargets(choice: TargetChoice, next = false): void {
   const now = get().choice;
   if (!next && now?.source.key === choice.source.key && now.actorTokenId === choice.actorTokenId) return cancelTargets();
-  set({ ...EMPTY, choice, result: null, aside: [] });
+  set({ ...EMPTY, choice, result: null, offer: null, aside: [] });
+  if (choice.need.kind === 'one' && choice.need.own) pressTarget(choice.actorTokenId);
 }
 
 /** Whose bar speaks (TargetChoice source.sheet); undefined for none and for a note any sheet shows. */
-export const barOf = ({ choice, result, refusal }: Pick<TargetState, 'choice' | 'result' | 'refusal'>): string | undefined =>
-  choice?.source.sheet ?? result?.source.sheet ?? refusal?.sheet;
+export const barOf = ({ choice, result, offer, refusal }: Pick<TargetState, 'choice' | 'result' | 'offer' | 'refusal'>): string | undefined =>
+  choice?.source.sheet ?? result?.source.sheet ?? offer?.sheet ?? refusal?.sheet;
 
 /** End the choice, nothing sent or spent (X, Escape). One sent already goes on. */
 export const cancelTargets = (): void => set(EMPTY);
 
-/** A hit whose damage this viewer still has to roll. */
-export const isOpenHit = (event: CombatEventSent | undefined): event is CombatEventSent => !!event?.awaitsDamage && !!event.damageQuestion;
+/** A hit whose damage this viewer still has to roll, or a cast whose new form they still have to choose (Polymorph). */
+export const isOpenHit = (event: CombatEventSent | undefined): event is CombatEventSent => !!event && ((!!event.awaitsDamage && !!event.damageQuestion) || !!event.awaitsForm?.length);
 
 /** The turn, the map or the connection has gone on: the result and what was said go, but a hit that still waits for its damage stays. */
 export const clearTargetResult = (): void => set(({ result }) => ({
-  refusal: null, result: result?.eventIds.some((id) => isOpenHit(useCombatEvents.getState().events[id])) ? result : null,
+  refusal: null, offer: null, result: result?.eventIds.some((id) => isOpenHit(useCombatEvents.getState().events[id])) ? result : null,
 }));
 
 /** Put away by hand (X, Escape): an open hit too, which comes back when the bar opens next. */
-export const closeTargetResult = (): void => set(({ result, aside }) => ({ result: null, refusal: null, aside: [...aside, ...(result?.eventIds ?? [])] }));
+export const closeTargetResult = (): void => set(({ result, aside }) => ({ result: null, offer: null, refusal: null, aside: [...aside, ...(result?.eventIds ?? [])] }));
 
 /** Who attacked, where this viewer may know it. */
 export const actorOf = ({ actor }: CombatEventSent) => (actor && !('masked' in actor) ? actor : null);
@@ -179,8 +182,8 @@ export const takesCreatures = ({ choice }: Pick<TargetState, 'choice'>): boolean
 
 /** Escape: the question or the result goes first, then the marks, then the choice. False when there was nothing to let go. */
 export function escapeTargets(): boolean {
-  const { choice, marks, sending, refusal, result } = get();
-  if (refusal || result) closeTargetResult();
+  const { choice, marks, sending, refusal, result, offer } = get();
+  if (refusal || result || offer) closeTargetResult();
   else if (marks.length > 0 && !sending) set({ marks: [] });
   else if (choice) cancelTargets();
   else return false;

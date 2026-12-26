@@ -26,9 +26,11 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { RiderOption } from '@/utils/featureBlocks';
 import type { AttackRider } from '@/utils/rules/effects';
 import type { CombatArea, CombatCasting, CombatEffectRequest, CombatHealRequest, CombatRequest, CombatSaveRequest } from '@/utils/rules/effects/combatEvent';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import type { SaveAttackArea } from '@/utils/rules/effects/model';
 import { spellEffectFor, spellKey, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import { noDamageOnCast, rollsLater } from '@/utils/spellDice';
+import { transformSpell } from '@/utils/rules/transform';
 import { spellRangeKind } from '@/utils/spells';
 import { isDown } from '@/utils/rules/targetContext';
 import { EARLIER_COUNTED, sending } from './keptIds';
@@ -49,13 +51,15 @@ export interface HealInput {
   spell?: Pick<SpellCastInput, 'spell' | 'linked' | 'slotLevel'>;
   /** The roll, as the sheet's cast has it (utils/spellHeal.ts). The server rolls it once for every target. */
   expression: string;
+  /** What its flat bonus is made of. */
+  terms?: RollTerm[];
   /** The caster may be one of them. */
   targets: readonly string[];
   casting?: CombatCasting;
 }
 
 /** Healing for the creatures named. That it does nothing for an undead or a construct is the server's to find, and the DM's to read. */
-export function healRequest(ctx: RequestContext, { spell, expression, targets, casting }: HealInput): Built<CombatHealRequest> {
+export function healRequest(ctx: RequestContext, { spell, expression, terms, targets, casting }: HealInput): Built<CombatHealRequest> {
   const problem = targetsProblem(targets);
   if (problem) return refused(problem);
   if (diceExpressionProblem(expression) !== null || expression.length > EXPRESSION_MAX) return refused('The healing is not dice the server rolls');
@@ -63,7 +67,7 @@ export function healRequest(ctx: RequestContext, { spell, expression, targets, c
   return {
     ok: true, notCarried: [],
     request: {
-      kind: 'heal', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...targets], heal: { expression },
+      kind: 'heal', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...targets], heal: { expression, ...(terms?.length && { terms }) },
       ...(spell && { spell: spellSent(spell.spell, spell.linked!, spell.slotLevel) }), ...(casting && { casting }), ...secretOf(ctx),
     },
   };
@@ -87,7 +91,8 @@ export function effectRequest(ctx: RequestContext, { spell, linked, slotLevel, c
   if (linked.saveAbility || linked.attackType) return refused('The spell makes an attack or asks for a save');
   if (linked.damage && !noDamageOnCast(linked.name, linked.noCastDamage)) return refused('The damage beside the effect is not carried');
   if (CASTER_ONLY_SPELLS.has(spellKey(spell.name))) return refused('The effect is the caster\'s own');
-  if (!spellEffectFor(spell.name, mappings, slotLevel ?? undefined)) return refused('The server has no effect for the spell');
+  // Of a transforming spell the effect is the form, which is chosen after the cast.
+  if (!transformSpell(spell.name) && !spellEffectFor(spell.name, mappings, slotLevel ?? undefined)) return refused('The server has no effect for the spell');
   const problem = targetsProblem(targets);
   if (problem) return refused(problem);
   return {
@@ -171,7 +176,7 @@ export function weaponPress(ctx: RequestContext, rowOf: WeaponRowOf, situationOf
 }
 
 /** A creature's action: its one attack, or for the DM the save it asks for, over the area its text names or the creatures picked. */
-export function actionPress(ctx: RequestContext, action: { name: string; description: string }, situationOf: SituationOf): Pressed | NoPress {
+export function actionPress(ctx: RequestContext, action: { name: string; description: string; spell?: string }, situationOf: SituationOf): Pressed | NoPress {
   const tried = creatureActionRequest(ctx, action, [STAND_IN]);
   // Text without an attack or a save is no roll at a target: it behaves as today.
   if (!tried.ok) return plain(tried.reason, !/\bto\s+hit\b|\bsaving\s+throw\b/i.test(action.description ?? ''));
@@ -194,6 +199,7 @@ export interface SpellPressInput extends Omit<SpellCastInput, 'targets' | 'situa
   heal?: string;
   /** The same for creatures at 0 hit points, where a feature counts its dice at their highest on them. */
   healDown?: string;
+  healTerms?: RollTerm[];
   /** How many it may be cast on, where its text says so (useSpellCast `targets`: Bless 3, one more a slot). */
   targets?: { base: number; per: number } | null;
   mappings?: readonly SpellMappingRow[];
@@ -218,6 +224,14 @@ export function spellPress(ctx: RequestContext, input: SpellPressInput, situatio
   const several = i.targets ? Math.min(TARGETS_MAX, i.targets.base + i.targets.per * above) : 1;
   // Twinned Spell pays for a second creature, so it takes both.
   const creatures: TargetNeed = twinned ? { kind: 'several', max: 2, min: 2 } : several > 1 ? { kind: 'several', max: several } : { kind: 'one' };
+  const turns = rolls ? null : transformSpell(spell.name);
+  if (turns) {
+    // Shapechange is its caster's own; Animal Shapes takes any number of willing creatures.
+    return {
+      need: turns.self ? { kind: 'one', own: true } : { kind: 'several', max: TARGETS_MAX }, self: true, attack: false,
+      build: (targets) => one(effectRequest(ctx, { ...i, targets: turns.self ? [ctx.actorTokenId] : targets })),
+    };
+  }
   if (spellRangeKind(linked.range) === 'self' && !area) return plain('The spell is the caster\'s own', true);
   if (rolls && rollsLater(linked.name, linked.noCastDamage)) return plain('Its attack or save comes after the cast', true);
   if (!rolls) {
@@ -228,14 +242,14 @@ export function spellPress(ctx: RequestContext, input: SpellPressInput, situatio
       // The server heals the creatures named, never those in an area; how many those may be only the text says.
       if (linked.area && !i.targets) return plain('Healing over an area is not a request');
       // One roll for all of them: its dice are at their highest only where every one is down.
-      return { need: creatures, self: true, attack: false, build: (targets) => one(healRequest(ctx, { spell: i, expression: targets.length > 0 && targets.every(downHere) ? healDown : heal, targets, casting: i.casting })) };
+      return { need: creatures, self: true, attack: false, build: (targets) => one(healRequest(ctx, { spell: i, expression: targets.length > 0 && targets.every(downHere) ? healDown : heal, terms: i.healTerms, targets, casting: i.casting })) };
     }
     if (linked.area && !i.targets) return plain('An area without a save is only placed', true);
     const tried = effectRequest(ctx, { ...i, targets: [STAND_IN] });
     if (!tried.ok) return plain(tried.reason, !linked.damage && !spellBar(spell.name, linked, i.mappings));
     return { need: creatures, self: true, attack: false, build: (targets) => one(effectRequest(ctx, { ...i, targets })) };
   }
-  const { targets: _count, heal: _heal, healDown: _healDown, ...cast } = i;
+  const { targets: _count, heal: _heal, healDown: _healDown, healTerms: _healTerms, ...cast } = i;
   if (linked.attackType) {
     const rays = linked.projectiles ? linked.projectiles + (linked.projectilesPerSlot ?? 0) * above : 1;
     const attacks = (targets: readonly string[], picked?: SendHow['mode']) => spellRequests(ctx, { ...cast, targets, situations: Object.fromEntries(targets.flatMap((id) => (id === STAND_IN ? [] : [[id, situationOf(id, picked) ?? {}]]))) });

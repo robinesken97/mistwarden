@@ -54,11 +54,32 @@ To clean up by hand:
 
 Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
 
+### Changed (creatures under the fog of war)
+- A creature under the map's fog of war no longer reaches the players' browsers at all, as one the DM has hidden. Before, it was sent and only covered on the screen. It is left out of their turn order too, and its rolls and casts show in the DM's log alone unless the DM says otherwise. A player's own creatures stay theirs.
+- On a map whose fog is on and was never revealed, players now see only their own creatures, and a spectator none, until the DM reveals something. Reveal the squares the party stands on, or switch the map's fog off where it was never meant to be used.
+- The party is known to the party: a player's character under the fog keeps its place in the turn order, its name and its open rolls for everyone. Only its token on the map is gone for those who do not see it.
+- Pages that are open during the update must be reloaded once, or they miss creatures that come out of the fog.
+- It appears and disappears for the players in the same moment as the fog changes over it, by the brush, a rectangle, all at once or the switch, and as it moves over the edge or changes its size.
+- An opportunity attack on a creature that has just left into the fog counts by where it stood when it left, also where another reaction was answered first.
+
+### Fixed (the map on the players' screens)
+- A slow send of the map no longer puts back an older copy over a newer one, with a token on it that the DM has hidden meanwhile.
+
+### Fixed (creatures under the manual fog)
+- A creature under the map's manual fog now counts everywhere as one the players cannot see: reaction cards ("damages you", "leaves your reach", a spell cast), the note that a creature was hurt or fell, the names on rolls and chat lines, the source of an effect, and a spell area that follows it. Before, only combat events did. A player's own creatures stay theirs, and nothing changes on a map without that fog.
+- The DM's card for a saving throw always names who asks for it, also where the player's says "Unknown creature".
+- The outline of a spell's area ends for a player too who only saw it after a reload or joined after the cast.
+- A creature under the manual fog no longer gives itself away through an aura that asks a saving throw (Draconic Presence), or through the DM's public roll for it while frightened. The DM's check for it counts the effects only the DM knows of.
+
 ### Fixed (what the table counts)
-- An attack roll with a weapon that has the Ammunition property now spends one piece, with or without a target, rolled or typed: on auto it is spent, on suggest a message offers it, on manual nothing happens (**Ammunition and charges**). Magic ammunition is never taken unasked: where only that is left, auto offers it too. Only the sheet's player and the DM are told about ammunition. A weapon with none left says so on its row and after the roll; the attack is rolled all the same. **Recover** on the ammunition in the inventory gets half of the spent pieces back. With real dice the same goes where the app asks for the attack's number (the roll menu of the map, initiative list or party). A sheet set to real dice sends nothing from its own attack rows: there, **Spend** stays on the ammunition.
+- An attack roll with a weapon that has the Ammunition property now spends one piece, with or without a target, rolled or typed: on auto it is spent, on suggest a message offers it, on manual nothing happens (**Ammunition and charges**). Magic ammunition is never taken unasked: where only that is left, auto offers it too. An attack by another player who controls the character spends its ammunition too. Only the sheet's player and the DM are told about ammunition and get the offer. A weapon with none left says so on its row and after the roll; the attack is rolled all the same. **Recover** on the ammunition in the inventory gets half of the spent pieces back. With real dice the same goes where the app asks for the attack's number (the roll menu of the map, initiative list or party). A sheet set to real dice sends nothing from its own attack rows: there, **Spend** stays on the ammunition.
 - With **Durations and round clock** on manual nothing ends by itself any more: rounds still count down and are shown at 0, and the DM is told of each effect or spell area whose time is over, to end it by hand. Turns, passed time and rests leave effects, control and areas as they are. (An Arcane Lock that Knock suppressed still locks again after its 10 minutes.)
 - An administrator can bring the SRD creatures up to date once they are imported (**Library**, **Creatures**, the "+" button: **Update SRD creatures**), as the spells can be. Pictures, favourites and your own creatures stay.
 - The item library's "+" button imports the SRD weapons, armor and magic items (**Import SRD items**, **Update SRD items**), for administrators. Before, only a new server got them, by itself after the setup wizard.
+
+### Added (forms by a spell)
+- Polymorph, True Polymorph, Shapechange and Animal Shapes turn their target at the table: after the cast and its saving throw whoever cast it chooses the creature, and the caster's concentration holds the form. The one affected neither chooses nor reverts it. A creature that is only a token with a stat block takes the form too: its stat block, hit points, size, senses and picture change and come back with the spell's end or at 0 hit points of the form, the damage left over going on. The one turned reads who cast it and when the form ends, and where several wait, each creature has its own row and is asked for in turn.
+- In a form the sheet shows the creature's own proficiency bonus where the form keeps none of the character's, and a long form name wraps in the switch over the sheet.
 
 ### Fixed (spells at the table)
 - A turn line from a spell such as Web or Entangle no longer names the spell twice ("Web: Web: ...").
@@ -68,6 +89,16 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
 - In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
 - Spiritual Weapon is no longer offered for an Opportunity Attack.
+- A creature's Spiritual Weapon stays with it for its minute. Its stat block offers the attack under **Bonus actions**: the spell attack bonus, 1d8 plus the spellcasting modifier by the slot's level.
+- Web or Entangle cast again by the same caster over a creature it holds keeps that creature restrained.
+- Placing a spell area for a creature that concentrates on another spell asks the DM in the same words as a cast, with **Cast anyway**.
+- An attack counts who sees whom, by walls, light, darkness and fog: disadvantage against a target the attacker cannot see, advantage from an unseen attacker, and neither where both hold. Under **Conditions on rolls** on Auto.
+- With real dice, **Undo last** on the bonus action of a Flurry of Blows gives its ki point back.
+- A light a token carries keeps its radius in feet when the map's feet per square change, or the token moves to a map of another scale.
+- A refused opportunity attack gives back whatever else of the turn it had counted.
+- A player who controls another player's character, handed over by the DM or by an effect, can attack and cast at a target with it. Flurry of Blows, a frenzy, Metamagic and the other uses of a feature stay with the character's owner and the DM; what the attack or spell itself needs, such as a thrown flask, ammunition or spell materials, is used up from the character.
+- A price below zero shows one minus sign before its first coin.
+- The damage or healing rolled for a cast stands in the cast's line for everyone who saw the cast. Who did not see it still reads the roll on its own.
 - The card for a creature that crossed a Web or Grease says that **Resolve** rolls its save, instead of saying the trigger has no dice.
 - Once resolved, that card says the creature crossed the zone (not that it set it off), and shows no empty row where there is nothing to report.
 - A die you were given (Bardic Inspiration), rolled from the roll menu after an attack at a target, now counts on that attack's card: the total goes up, and a miss it lifts to the Armor Class becomes a hit with its damage. In a fight only an attack of the current turn counts.
@@ -105,6 +136,13 @@ Going back means restoring the backup, not only checking out the older code: an 
 
 ### Fixed (finds of the smoke test)
 - A notice with an **End** button goes from every screen once its effect is over, and pressed a moment too late it says nothing.
+- Whom to **Grapple** or **Shove** is chosen on the map, with who is in reach marked, and picking the other kind of Shove switches the choice.
+- A creature's XP is awarded once: **Award XP** shows whose XP was awarded and refuses a second award. The creatures of a copied map can be awarded again.
+- A dead creature in an area or in a placed spell (Moonbeam, Web) is asked for no save and takes nothing. A character at 0 hit points still is asked.
+- A save that a creature's action asks for names both ("Adult Black Dragon's Acid Breath asks for a saving throw") to who is told the creature's name. Under the manual fog or with a hidden name a player reads "Unknown creature".
+- The DM's "Secret roll" window no longer repeats a save seen on its card, and keeps one of a card still waiting behind it.
+- A creature hidden from the table goes by its own name on the DM's grapple and secret-roll cards.
+- "Natural 1" stays on one line in the target bar, an attack your own spell makes for you (Spiritual Weapon) is listed under **Helping you**, and **Add targets** keeps **Add** beside a name without a symbol.
 - **Add to Initiative** is not offered for a token that is in the order.
 - **Upload document** in Handouts asks who sees it: everyone, as before, the players you choose, or nobody yet. One that is not for everyone goes up hidden.
 
@@ -160,6 +198,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - The party's preview no longer looks through a villain's token.
 
 ### Changed (table windows and cards)
+- An opened roll in the log lists what its bonus is made of, a row each: the symbol, the name and the amount (WIS +1, Proficiency +2, Bless +3 with what the die showed), an attack under its hit and its damage. Only the one who rolled and the DM are sent the parts. The word "bonus" under a rolled die is gone, and no line runs down an opened attack.
 - The token transfer question is a dialog, the Teleport card says distance and line of sight instead of grid squares, and the docked token card, the movement count, menus, hairlines and several dialog footers follow the rest of the table. "Hidden" is the same eye-off symbol and word everywhere, a chosen target carries its token ring, and "Discard my painting" is a button.
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
 
@@ -254,7 +293,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A log line from a character sheet is headed by that character's name, not by the player's first character. Older lines stay as they are.
 - With real dice, Grapple and Shove start the same contest as with dice on screen and ask for the typed roll. Where standard actions are kept by hand they only mark the action, as before.
 - A spell whose damage is no part of casting it, such as Flame Blade or Delayed Blast Fireball, no longer deals that damage when it is cast at a target. Its cast offers no Overchannel or Empowered Spell, as there is no damage to change.
-- A stat block creature's Spiritual Weapon deals its damage with the attack made as it is cast: 1d8 plus the spellcasting modifier, one die more for every two slot levels above 2nd. Attacks on later turns are still rolled by hand.
+- A stat block creature's Spiritual Weapon deals its damage with the attack made as it is cast: 1d8 plus the spellcasting modifier, one die more for every two slot levels above 2nd.
 - A countered spell no longer leaves its effect on the caster: Spiritual Weapon stays only once nobody has countered it, and an older one of the same spell is left alone.
 
 ### Added (rare rules at the table)
@@ -326,7 +365,6 @@ Going back means restoring the backup, not only checking out the older code: an 
 
 ### Fixed (small server points)
 - A player can choose as a target only a creature the map shows them: one under the fog of war is answered as if it were not there, for attacks, spells, effects, items, healing, Help, grapples, shoves and pushes. A Perception check at it says nothing of the light there, and the chat names a pushed creature only where every player is shown it. Their own characters stay free to choose, and so does everything for the DM.
-- The turn order shows a player no state symbols, and not who controls it, for a creature under the fog.
 - A travel day whose answer was lost survives a reload of the page and still counts once. Sent again with other hours, the window says that the day is already rolled.
 - Deleting an item no longer brings back effects that were taken off an item below it, and no longer gives one item the effects of another with the same name. Where two items differ in nothing but their effects and one is deleted by a page that does not know of effects, the other is left without any, to be set again.
 
@@ -336,6 +374,20 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A line `**Feat: Name**` with its prerequisite below is that feat, also in a file of other things. A species is read from a list of traits without a "... Traits" heading, a subrace from "... Subraces" or "have the ... traits plus the traits below", and a size from the height where none is named.
 - A species under a plural heading ("Glimmers" over "Glimmer Traits") is stored under the singular. A book imported before keeps its entry of the plural name beside it until that is deleted.
 - A species with an overlong description is no longer refused: the text next to its traits is kept, and the check says so.
+
+### Changed (how spell areas look on the map)
+- A spell area is its exact shape with one thin edge in the element's colour, its filling strongest at the edge and nearly clear in the middle, drawn under the tokens.
+- Web, Moonbeam, Darkness, Fog Cloud, Spirit Guardians, Wall of Fire, Entangle, Silence, Grease and Spike Growth have a look of their own. Darkness and Fog Cloud are opaque for players and see-through for the DM.
+- A spell or feature with an area, cast from a sheet or a stat block, shows its shape to everyone who can see its caster: it bursts once, stands as its outline, and leaves the map once its damage is applied or the cast is undone. A caster under the map's manual fog counts as one the players cannot see, in the log and on the save's card too. A template placed by hand stays until it is deleted.
+- For players, Darkness and Fog Cloud cover other creatures' tokens on the map; their own stay on top.
+- While a template is aimed, the squares it hits light up in the spell's colour, the creatures it hits get a ring, and the name plate stands where it will stand once placed. A placed area's plate keeps its side until that side is taken.
+- The weather lies on the ground, under the tokens with their names and rings.
+- On a player's screen the painted fog now also covers spell areas placed by the DM or another player; their own stay visible, and a covered one does not open on a tap.
+- A drawing's text stands on the map's label plate, the ruler has a dark hem, and the DM's light rings are visible on dark maps.
+
+### Changed (the spell area tool)
+- **Place area** stands in the "..." menu of a spell or item row (also by right click or long press), no longer beside Cast.
+- For players, **Place for everyone** is on at first where they may place areas, and the card says that it shows an area and spends nothing.
 
 ### Added (a creature's spell slots and daily spells)
 - A creature's stat block lists its spells by level under Spellcasting, with the level's slot dots. A spent "x/day" spell says "Used" and offers "Undo". "Cast" chooses the target on the map like any attack and spends the slot or use by the campaign's "Spell slots on cast". With none left the DM may still cast it. Only the DM sees them.

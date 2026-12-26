@@ -9,11 +9,12 @@ import type { Viewport } from '../layers/types';
 
 describe('drawAreaMoveTarget', () => {
   it('traces the area\'s circle at the landing point, dashed, and leaves the context as it found it', () => {
-    const ctx = { save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(), setLineDash: vi.fn(), lineWidth: 0, fillStyle: '', strokeStyle: '' };
+    const ctx = { save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), clip: vi.fn(), fill: vi.fn(), stroke: vi.fn(), setLineDash: vi.fn(), lineWidth: 0, fillStyle: '', strokeStyle: '' };
     const area = { shape: 'sphere', sizeFt: 20, anchorX: 500, anchorY: 300, angle: 0, widthFt: null, exact: false, element: 'fire' } as unknown as MapArea;
     const frame = { gridSize: 50, width: 20, height: 20, feetPerSquare: 5, coneRule: 'width-equals-distance' } as unknown as AreaFrame;
     drawAreaMoveTarget(ctx as unknown as CanvasRenderingContext2D, { area, to: { x: 425, y: 625 }, frame }, { zoom: 0.5 } as unknown as Viewport);
-    expect(ctx.arc).toHaveBeenCalledTimes(1);
+    // Its own circle, however often it is stroked: no second shape.
+    expect(new Set(ctx.arc.mock.calls.map(String)).size).toBe(1);
     const [x, y, r] = ctx.arc.mock.calls[0];
     expect([x, y]).toEqual([425, 625]);
     expect(r).toBe(200);
@@ -23,7 +24,7 @@ describe('drawAreaMoveTarget', () => {
   });
 
   it('a turnEnd area (Flaming Sphere) lands as its sphere in the middle of the square, and no 3 x 3 square of its own: that is the switch\'s (squares that are hit)', () => {
-    const ctx = { save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), fill: vi.fn(), stroke: vi.fn(), setLineDash: vi.fn(), lineWidth: 0, fillStyle: '', strokeStyle: '', globalAlpha: 1 };
+    const ctx = { save: vi.fn(), restore: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), closePath: vi.fn(), clip: vi.fn(), fill: vi.fn(), stroke: vi.fn(), setLineDash: vi.fn(), lineWidth: 0, fillStyle: '', strokeStyle: '', globalAlpha: 1 };
     const area = { shape: 'sphere', sizeFt: 5, anchorX: 500, anchorY: 300, angle: 0, widthFt: null, exact: true, element: 'fire', damageWhen: 'turnEnd' } as unknown as MapArea;
     const frame = { gridSize: 50, width: 20, height: 20, feetPerSquare: 5, coneRule: 'width-equals-distance' } as unknown as AreaFrame;
     // Dropped on a grid line, aimed at a point off the middle: it still lands in the middle of the square the point is in.

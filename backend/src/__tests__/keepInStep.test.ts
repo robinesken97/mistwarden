@@ -666,6 +666,13 @@ describe('the token centre', () => {
   });
 });
 
+// The server sends a token by the fog square the DM's Player Preview draws it by.
+describe('the fog square a token stands in', () => {
+  it('is the same file in the browser and on the server', () => {
+    expect(read('frontend/src/utils/tokenFog.ts')).toBe(read('backend/src/utils/tokenFog.ts'));
+  });
+});
+
 // The server masks a token's roll by the rule the browser names it by.
 describe('the name a token goes under in front of the table', () => {
   it('is the same file in the browser and on the server', () => {

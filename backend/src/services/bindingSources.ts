@@ -35,17 +35,16 @@ import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetConditions } from '../utils/sheetConditions';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import type { ConditionSource } from '../validators/effects';
-import { GRID_FRAME_SELECT } from '../validators/maps';
 import type { Token } from '../websocket/shared';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 // Cycles (each reaches turnEconomy.ts or bindingConditions.ts, which import this file), used at call time only.
 import { harmsItsTarget } from './combatEvents';
 import { effectConditions, secretConditions } from './effectConditions';
-import { inForce, resendEffects, seenBy } from './effects';
+import { asHiddenOn } from './fogCover';
+import { seenBy, inForce, resendEffects } from './effects';
 import { tellGms } from './falls';
 import { mappingRows } from './featureMappings';
-import { underFog } from './movement';
 import { canControlToken } from './permissions';
 import type { ReachMap } from './reactions';
 import { visibleFrom } from './spellLibrary';
@@ -97,13 +96,9 @@ async function conditionsOf(campaignId: string, creature: Pick<Token, 'character
   return (sheet ? sheetConditions('FIFTH_EDITION', sheet) : creature.conditions ?? []).filter((c): c is string => typeof c === 'string').map((c) => c.trim().toLowerCase());
 }
 
-const FOG_MAP = { tokens: true, ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true } as const;
-
-/** The tokens each of these players is shown whole: sent as more than a shape, and not under the manual fog. `shapes`: those sent as a shape too, for what stands in a place. */
-export async function shownTo(campaignId: string, mapId: string, players: ReadonlyArray<{ userId: string; role: string }>, shapes = false): Promise<Map<string, ReadonlySet<string>>> {
-  const [seen, map] = await Promise.all([seenBy(campaignId, players), prisma.map.findFirst({ where: { id: mapId, campaignId }, select: FOG_MAP })]);
-  const fogged = map ? underFog(map, readTokens(map.tokens)) : new Set<string>();
-  return new Map([...seen].map(([userId, s]) => [userId, new Set([...(shapes ? s.sent : s.tokenIds)].filter((id) => s.controlled.has(id) || !fogged.has(id)))]));
+/** The tokens each of these players is shown whole: drawn for them (effects.ts seenBy) as more than a shape. `shapes`: those drawn as a shape too, for what stands in a place. */
+export async function shownTo(campaignId: string, players: ReadonlyArray<{ userId: string; role: string }>, shapes = false): Promise<Map<string, ReadonlySet<string>>> {
+  return new Map([...await seenBy(campaignId, players)].map(([userId, s]) => [userId, shapes ? s.sent : s.tokenIds]));
 }
 
 const knownTo = (shown: ReadonlySet<string>) => (s: Source): boolean => !s.secret && !!s.token && shown.has(s.token.id);
@@ -141,7 +136,7 @@ export async function againstCharmer(actor: EconomyActor, attacker: Token, mapId
   if (met.length === 0 || (request && !(await harmful(actor.campaignId, request)))) return {};
   const said = `${tokenDisplayName(attacker)} is charmed by ${[...new Set(met.map((s) => tokenDisplayName(s.token!)))].join(', ')}: by the rules it cannot attack or harm it.`;
   if (actor.role === 'GM') return { warning: said };
-  const shown = (await shownTo(actor.campaignId, mapId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
+  const shown = (await shownTo(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
   const known = !!shown && met.some(knownTo(shown));
   if (known && mode === 'auto') return { refusal: CHARMED };
   await tellGms(actor.campaignId, 'Charmed', `Charmed: ${said}`, attacker.id);
@@ -157,7 +152,7 @@ export async function charmReason(actor: EconomyActor, mapId: string, roller: To
   const by = (await sourcesOf(actor.campaignId, tokens, target, 'charmed')).filter((s) => s.token?.id === roller.id);
   if (by.length === 0) return [];
   if (actor.role !== 'GM') {
-    const shown = (await shownTo(actor.campaignId, mapId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
+    const shown = (await shownTo(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
     if (!shown?.has(target.id) || by.every((s) => s.secret)) return [];
   }
   return [{ label: 'Charmed', effect: 'adv', conditional: 'to interact socially with the creature it charmed' }];
@@ -177,14 +172,14 @@ export async function fearInSight(campaignId: string, creature: Creature, hidden
   const map = maps.find((m) => readTokens(m.tokens).some((t) => t.id === creature.id));
   if (!map) return null;
   const tokens = readTokens(map.tokens);
-  const self = tokens.find((t) => t.id === creature.id)!;
+  const self = await asHiddenOn(campaignId, map.id, tokens.find((t) => t.id === creature.id)!);
   const sources = await sourcesOf(campaignId, tokens, self, 'frightened');
   if (sources.length === 0) return null;
   const seen: Source[] = [];
   for (const s of sources) if (s.token && (await inLineOfSight(campaignId, map.id, self.id, s.token.id))) seen.push(s);
   if (hiddenToo || seen.length === 0) return seen.length > 0;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const shown = await shownTo(campaignId, map.id, members);
+  const shown = await shownTo(campaignId, members);
   const own = members.filter((m) => m.role === 'PLAYER' && m.userId === self.controlledBy);
   const readers = own.length > 0 ? own : members.filter((m) => shown.get(m.userId)?.has(self.id));
   if (seen.some((s) => !s.secret && self.visible !== false && readers.every((m) => knownTo(shown.get(m.userId) ?? new Set())(s)))) return true;
@@ -235,7 +230,7 @@ export async function fearOnMove(actor: EconomyActor, mapId: string, moving: rea
   }
   if (found.length === 0) return null;
   const gm = actor.role === 'GM';
-  const shown = gm ? null : (await shownTo(actor.campaignId, mapId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId) ?? new Set<string>();
+  const shown = gm ? null : (await shownTo(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId) ?? new Set<string>();
   return {
     campaignId: actor.campaignId, mode, mover: gm ? null : actor.userId, map,
     creatures: found.map(({ id, sources }) => ({ id, sources: sources.map((s) => ({ id: s.token.id, known: !!shown && knownTo(shown)(s) })) })),

@@ -149,6 +149,7 @@ export function useAreaChoices() {
     setMovementCost(aoe.movementCost ?? null);
     setConcentration(!!aoe.concentration);
     if (!aoe.concentration) setConcentrationOf(null);
+    else if (aoe.casterId) setConcentrationOf(aoe.casterId);
     setDamageWhen(aoe.zone?.damageWhen ?? 'enter');
     setFromItem(aoe.fromItem ?? null);
     // A wall spell's wall: the DM's switches start as the spell's wall blocks (zone() sends them for the DM's line only).
@@ -329,6 +330,8 @@ export default function SpellAreaCard({
   };
   return (
     <BlockStack>
+      {/* The tool casts nothing and spends nothing: said before the first pick. */}
+      {!trigger && !choices.spell && !choices.fromItem && <Hint>It shows an area on the map and spends nothing.</Hint>}
       {isGM && mayDraw && (
         <Block>
           <FieldLabel as="div">Place</FieldLabel>

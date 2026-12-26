@@ -110,6 +110,30 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [gmId, aliceId] } } });
 });
 
+describe('the options of a character its player only controls', () => {
+  const REFUSED = { ok: false, error: 'You may spend feature uses of your own character only' };
+  const blast = { targetTokenIds: ['a'], damage: fire, spell: { name: BLAST, slotLevel: 3 } };
+  // The sheet is the DM's now, its token still Alice's to move.
+  beforeAll(async () => { await prisma.character.update({ where: { id: casterId }, data: { userId: gmId } }); });
+  afterAll(async () => { await prisma.character.update({ where: { id: casterId }, data: { userId: aliceId } }); });
+
+  it.each([
+    ['Metamagic', { metamagic: ['Empowered Spell'] }], ['Overchannel', { overchannel: true }], ['Sculpt Spells', { sculpt: ['a'] }],
+  ])('%s is refused before anything is made of the cast', async (_name, casting) => {
+    const events = () => prisma.combatEvent.count({ where: { campaignId } });
+    const before = await events();
+    expect(await ask({ ...blast, casting })).toEqual(REFUSED);
+    expect(await events()).toBe(before);
+  });
+
+  it('is refused for a cast only told too, and the spell without options is cast', async () => {
+    const told = { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: BLAST, slotLevel: 3 } };
+    expect(await emitPatiently<Ack>(alice, 'combat.request', { ...told, said: { options: ['Subtle Spell'] } })).toEqual(REFUSED);
+    expect(await emitPatiently<Ack>(alice, 'combat.request', told)).toMatchObject({ ok: true });
+    expect(await ask(blast)).toMatchObject({ ok: true });
+  });
+});
+
 describe('Metamagic on a save', () => {
   it('Careful Spell: the creature named passes with no roll and takes half; Empowered Spell joins it', async () => {
     const ack = await ask({ targetTokenIds: ['a', 'b'], damage: many, spell: { name: BLAST, slotLevel: 3 }, casting: { metamagic: ['Careful Spell', 'Empowered Spell'], careful: ['a'] } });

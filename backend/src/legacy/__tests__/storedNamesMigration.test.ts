@@ -325,7 +325,7 @@ describe('the migration', () => {
     ['a token on a map', `SELECT tokens -> 0 -> 'statBlock' AS block FROM "Map" WHERE id = 'map-1'`],
   ])('leaves %s placed from an SRD creature rolling initiative with its DEX modifier in a 5E campaign', async (_what, sql) => {
     const [{ block }] = await rows<{ block: unknown }>(sql);
-    expect(resolveStatBlockInitiative('FIFTH_EDITION', block)).toEqual({ kind: 'roll', expression: '1d20+2', label: '1d20+2' });
+    expect(resolveStatBlockInitiative('FIFTH_EDITION', block)).toMatchObject({ kind: 'roll', expression: '1d20+2', label: '1d20+2' });
   });
 
   it('changes nothing when it runs again', async () => {

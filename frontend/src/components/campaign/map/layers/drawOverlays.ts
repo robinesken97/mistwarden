@@ -320,6 +320,19 @@ export function drawRuler(
 
   ctx.save();
 
+  // A hem in the opposite shade, so the line reads on any map.
+  const hem = state.color === 'black' ? 'rgba(255, 255, 255, 0.55)' : 'rgba(0, 0, 0, 0.55)';
+  ctx.strokeStyle = hem;
+  ctx.lineWidth = 4 / zoom;
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.stroke();
+  ctx.fillStyle = hem;
+  ctx.beginPath();
+  ctx.arc(x0, y0, 6 / zoom, 0, Math.PI * 2);
+  ctx.fill();
+
   // Dashed line
   ctx.setLineDash([8 / zoom, 4 / zoom]);
   ctx.strokeStyle = rulerLineColor;
@@ -349,7 +362,9 @@ export function drawRuler(
   ctx.restore();
 }
 
-import { aimAngle, areaBounds, areaCellSetting, placedAreaPath, traceArea, type AreaCover, type AreaHitSetting, type AreaSpec, type ConeRule, type LineHitSetting } from '../aoeGeometry';
+import { drawEdge, drawRim, withAlpha } from './drawAreaLooks';
+import { drawMapTip } from '../mapTip';
+import { aimAngle, areaBounds, areaCellSetting, areaHitFor, areaHitsToken, placedAreaPath, pointInArea, type AreaCover, type AreaHitSetting, type AreaOutline, type AreaSpec, type ConeRule, type LineHitSetting } from '../aoeGeometry';
 import type { GridFrame } from '@/utils/tokenCentre';
 
 export type AoEShape = 'sphere' | 'cylinder' | 'cone' | 'line' | 'cube';
@@ -410,16 +425,42 @@ export interface AoEOverlayState {
   cast?: Pick<AreaSpec, 'spellId' | 'label' | 'from'>;
   /** The map's picture is a light one (mapLuma.ts): the lit squares are drawn dark on it. */
   lightMap?: boolean;
+  /** The colour of the spell or element being aimed, "r g b" (drawAreas.ts areaLook). Left out, a plain grey. */
+  rgb?: string;
+  /** Draw so that it lies under the tokens (drawAreas.ts onGround); left out, straight onto the canvas. */
+  ground?: (draw: (g: CanvasRenderingContext2D) => void) => void;
+  /** The tokens this screen draws: those the template would hit are ringed. */
+  targets?: ReadonlyArray<{ x: number; y: number; r: number; position?: { x: number; y: number }; size?: { width: number; height: number } | null }>;
+  /** Which side each plate is on (drawAreas.ts plateSides); the aim's is 'aim'. */
+  sides?: Map<string, PlateSide>;
+  /** Takes the size plate's drawing, for the caller to do once the placed areas are drawn: their edges and lit squares strike no name through. Left out, drawn at once. */
+  plates?: Array<() => void>;
 }
 
 export interface Box { x: number; y: number; w: number; h: number }
 /**
+ * Whether a plate stands on the shape's top or bottom edge (a circle, a square, and a wall lying across the map),
+ * not where the shape starts: there it would lie over what stands beside the wall's end.
+ */
+export const plateOnEdge = (shape: string, box: { minX: number; minY: number; maxX: number; maxY: number }): boolean =>
+  shape === 'sphere' || shape === 'cylinder' || shape === 'cube' || (shape === 'line' && box.maxY - box.minY < (box.maxX - box.minX) / 2);
+
+/** Where a 90-degree cone's plate stands: on its edge, the middle of the higher of its two straight sides. */
+export function sectorPlate(o: Extract<AreaOutline, { kind: 'sector' }>): { x: number; y: number } {
+  const [a, b] = [o.from, o.to].map((at) => ({ x: o.centre.x + (Math.cos(at) * o.radius) / 2, y: o.centre.y + (Math.sin(at) * o.radius) / 2 }));
+  return a.y <= b.y ? a : b;
+}
+
+/**
  * Where a circle's size plate stands, its middle in map pixels (Robin 18.12., 02a: the middle stays free): on the top edge, or on the
  * bottom edge where the plate would cover a box (a token and its name plate) or leave the map; on the top edge when both are taken.
+ * A plate already on the bottom (`side`) stays there until that is taken and the top is free (25.12.): it does not hop back.
  */
-export function areaPlateY(top: number, bottom: number, plate: Box, avoid: readonly Box[], mapHeight: number): number {
+export type PlateSide = 'top' | 'bottom';
+export function areaPlateY(top: number, bottom: number, plate: Box, avoid: readonly Box[], mapHeight: number, side?: PlateSide): number {
   const taken = (cy: number) => cy - plate.h / 2 < 0 || cy + plate.h / 2 > mapHeight
     || avoid.some((b) => plate.x < b.x + b.w && b.x < plate.x + plate.w && cy - plate.h / 2 < b.y + b.h && b.y < cy + plate.h / 2);
+  if (side === 'bottom') return taken(bottom) && !taken(top) ? top : bottom;
   return taken(top) && !taken(bottom) ? bottom : top;
 }
 
@@ -468,20 +509,38 @@ export function drawAoEOverlay(
   const { outline, origin, reach, hit } = placedAreaPath({ ...spec, ...state.cast, damageWhen: state.turnEnd ? 'turnEnd' : null }, areaFrame);
   const { x: ox, y: oy } = origin;
 
-  ctx.save();
-  ctx.fillStyle = 'rgba(147, 51, 234, 0.25)';
-  ctx.strokeStyle = 'rgba(147, 51, 234, 0.8)';
-  ctx.lineWidth = 2 / zoom;
-  traceArea(ctx, outline);
-  ctx.fill();
-  ctx.stroke();
-  if (state.hits) drawHitLoops(ctx, hitLoops(hit, areaFrame, spec.shape, areaCellSetting({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame)), 'rgba(147, 51, 234, 0.8)', zoom, state.lightMap);
+  const { rgb = '168 162 158' } = state;
+  const colour = withAlpha(rgb, 0.95);
 
-  // Size label: a circle's on its edge, else over the area's point.
+  const template = (g: CanvasRenderingContext2D) => {
+    drawRim(g, outline, rgb, viewport.gridSize, 0.7);
+    drawEdge(g, outline, rgb, zoom);
+    if (state.hits) drawHitLoops(g, hitLoops(hit, areaFrame, spec.shape, areaCellSetting({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame)), colour, zoom, state.lightMap, outline);
+  };
+  if (state.ground) state.ground(template);
+  else template(ctx);
+  ctx.save();
+
+  // A ring round each creature the template would hit, on a dark hem.
+  const counted = areaHitFor({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame);
+  for (const t of state.targets ?? []) {
+    if (!(t.position ? areaHitsToken(hit, areaFrame, { position: t.position, size: t.size }, counted) : pointInArea(hit, t))) continue;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, t.r + 3 / zoom, 0, Math.PI * 2);
+    ctx.lineWidth = 4 / zoom;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.stroke();
+    ctx.lineWidth = 2 / zoom;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.stroke();
+  }
+
+  // Size label, where the placed area's plate will stand (drawAreas.ts), so it does not jump on placing.
   const label = areaSizeLabel(spec);
   const fontSize = Math.max(10, 12 / zoom);
-  let labelY = oy - fontSize * 1.5;
-  if (outline.kind === 'circle') {
+  const round = plateOnEdge(spec.shape, areaBounds(outline));
+  let { x: labelX, y: labelY } = outline.kind === 'sector' ? sectorPlate(outline) : { x: ox, y: oy - fontSize * 1.5 };
+  if (round) {
     ctx.font = plateFont(fontSize);
     const w = ctx.measureText(label).width + fontSize * 2.45;
     const h = plateHeight(fontSize);
@@ -492,14 +551,22 @@ export function drawAoEOverlay(
       const th = (t.size?.height ?? 1) * g;
       return { x: c.x - tw / 2, y: c.y - th / 2, w: tw, h: th + NAME_PLATE_HEIGHT / zoom };
     });
-    const edge = reach ? areaBounds(reach) : null;
+    const edge = areaBounds(reach ?? outline);
     // A turnEnd area's plate stands just outside its reach.
-    const off = edge ? h / 2 + 8 / zoom : 0;
-    labelY = areaPlateY(edge ? edge.minY - off : outline.centre.y - outline.radius, edge ? edge.maxY + off : outline.centre.y + outline.radius, { x: outline.centre.x - w / 2, y: 0, w, h }, boxes, viewport.mapHeight * g);
+    const off = reach ? h / 2 + 8 / zoom : 0;
+    labelX = (edge.minX + edge.maxX) / 2;
+    const bottom = edge.maxY + off;
+    labelY = areaPlateY(edge.minY - off, bottom, { x: labelX - w / 2, y: 0, w, h }, boxes, viewport.mapHeight * g, state.sides?.get('aim'));
+    state.sides?.set('aim', labelY === bottom ? 'bottom' : 'top');
   }
-  drawLabelPlate(ctx, label, outline.kind === 'circle' ? outline.centre.x : ox, labelY, fontSize, 1 / zoom, { ink: 'rgba(216, 180, 254, 1)', accent: 'rgba(168, 85, 247, 1)' });
-
   ctx.restore();
+  const plate = () => {
+    ctx.save();
+    drawMapTip(ctx, label, labelX, labelY, fontSize, 1 / zoom, { edge: colour, dot: colour });
+    ctx.restore();
+  };
+  if (state.plates) state.plates.push(plate);
+  else plate();
 }
 
 export interface WallSelectionOverlayState {

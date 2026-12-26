@@ -50,6 +50,9 @@ export function extractAttackBonus(description: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** A dice term, or the fixed number a hit deals ("Hit: 1 piercing damage", the Poisonous Snake's Bite). */
+export const DAMAGE_TERM = String.raw`\b\d+d\d+(?:\s*[+-]\s*\d+)?\b|(?<=\bHit:\s*)\d+(?=\s+[a-z]+ damage)`;
+
 /**
  * Extract every dice expression of the form `XdY` or `XdY+Z` / `XdY-Z`
  * from a description, in source order. Skips bare numbers like "+10" that
@@ -57,7 +60,7 @@ export function extractAttackBonus(description: string): number | null {
  */
 export function extractDiceExpressions(description: string): string[] {
   if (!description) return [];
-  const matches = description.match(/\b\d+d\d+(?:\s*[+-]\s*\d+)?\b/gi);
+  const matches = description.match(new RegExp(DAMAGE_TERM, 'gi'));
   if (!matches) return [];
   return matches.map((m) => m.replace(/\s+/g, ''));
 }

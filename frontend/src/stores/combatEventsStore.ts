@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
 // The fight's combat events as this member is sent them (services/socket.ts
-// onCombatEvent, onCombatSavePrompt, onReactionOffer), for the screens that
+// onCombatEvent, onCombatArea, onCombatSavePrompt, onReactionOffer), for the screens that
 // show them: the save prompt, the event log, the reaction cards, the GM's
 // apply. Written by useCombatEventsSync (its listeners); read through the
 // selectors below.
@@ -13,19 +13,21 @@
 
 import { create } from 'zustand';
 import { COMBAT_EVENT_STAGES } from '@/utils/rules/effects/combatEvent';
-import type { CombatEventSent, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
+import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
 
 /** shortcut: the newest MAX_EVENTS events are kept, older ones dropped; page through the history if a screen ever needs more. */
 export const MAX_EVENTS = 200;
 
-interface CombatEventsState {
-  /** By id, as last sent. */
-  events: Record<string, CombatEventSent>;
+export interface CombatEventsState {
+  /** By id, as last sent; one with an area with when that first came (Date.now()). */
+  events: Record<string, CombatEventSent & { at?: number }>;
   /** The open save prompts, by `promptKey`. */
   prompts: Record<string, CombatSavePrompt>;
   /** The open reaction cards (`reaction.offer`), by id. */
   offers: Record<string, ReactionOffer>;
+  /** The areas going off right now (`combat.area`), by event id, with when they came (Date.now()). */
+  moments: Record<string, CombatAreaMoment & { at: number }>;
   /** The GM's cards put aside with Later, by `cardKey`. */
   later: ReadonlySet<string>;
   setLater: (later: ReadonlySet<string>) => void;
@@ -35,6 +37,8 @@ interface CombatEventsState {
   promptAnswered: (eventId: string, tokenId: string) => void;
   offerArrived: (offer: ReactionOffer) => void;
   offerResolved: (id: string) => void;
+  areaArrived: (moment: CombatAreaMoment) => void;
+  areaOver: (eventId: string) => void;
   /** A (re)join, a campaign switch, leaving the table: what was open is dropped, `reactions.request_state` sends what is open now. */
   reset: () => void;
   /** The fight ended: its applied events leave (a next fight counts its rounds from 1 again); what still waits stays. */
@@ -63,8 +67,8 @@ export const behind = (event: CombatEventSent, kept: CombatEventSent | undefined
   && !(event.awaitsDamage && kept.stage === 'awaitingReaction' && !kept.damage);
 
 /** `events` with `event` put in, the oldest dropped past MAX_EVENTS. */
-function withEvent(events: Record<string, CombatEventSent>, event: CombatEventSent): Record<string, CombatEventSent> {
-  const next = { ...events, [event.id]: event };
+function withEvent(events: CombatEventsState['events'], event: CombatEventSent): CombatEventsState['events'] {
+  const next = { ...events, [event.id]: event.area ? { ...event, at: events[event.id]?.at ?? Date.now() } : event };
   const ids = Object.keys(next);
   if (ids.length <= MAX_EVENTS) return next;
   const oldest = ids.sort((a, b) => next[a].createdAt.localeCompare(next[b].createdAt)).slice(0, ids.length - MAX_EVENTS);
@@ -76,6 +80,7 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
   events: {},
   prompts: {},
   offers: {},
+  moments: {},
   later: new Set(),
   setLater: (later) => set({ later }),
   eventArrived: (event) => set((s) => {
@@ -101,8 +106,14 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
     delete offers[id];
     return { offers };
   }),
+  areaArrived: (moment) => set((s) => ({ moments: { ...s.moments, [moment.eventId]: { ...moment, at: Date.now() } } })),
+  areaOver: (eventId) => set((s) => {
+    const moments = { ...s.moments };
+    delete moments[eventId];
+    return { moments };
+  }),
   // `later` stays: a card the DM put aside must not come back with every reconnect, and its ids are never used again.
-  reset: () => set({ events: {}, prompts: {}, offers: {} }),
+  reset: () => set({ events: {}, prompts: {}, offers: {}, moments: {} }),
   fightEnded: () => set((s) => ({ events: Object.fromEntries(Object.entries(s.events).filter(([, e]) => e.round === null || e.stage !== 'applied')) })),
 }));
 

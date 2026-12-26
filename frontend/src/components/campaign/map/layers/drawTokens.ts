@@ -12,7 +12,7 @@ import type { Token } from '@/types';
 import { TokenLayer, TokenType, TokenDisposition } from '@/types';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
 import { viewportFrame, type TokenAnimation, type Viewport } from './types';
-import { tokenCentre } from '@/utils/tokenCentre';
+import { tokenCentre, type GridFrame } from '@/utils/tokenCentre';
 import type { EffectView } from '@/types/effects';
 import { effectOnToken, stateBadges, tokenStates, type StateBadge } from '@/utils/tokenStates';
 import { badgeLayout, badgeReach, drawStateBadge, drawTokenMarks, markReach, stateTone, type TokenMark } from '../stateBadges';
@@ -468,6 +468,15 @@ function drawLinks(ctx: CanvasRenderingContext2D, selectedId: string | null, pla
 
 const effectiveTypeOf = (token: Token) => token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
 
+/** Where a gliding token is drawn at `now` (the clock its animation started by). */
+export function glideCentre(animation: TokenAnimation, size: Token['size'], now: number, frame: GridFrame): { x: number; y: number } {
+  const progress = Math.min((now - animation.startTime) / animation.duration, 1);
+  const eased = 1 - Math.pow(1 - progress, 3);
+  const from = tokenCentre({ position: { x: animation.fromX, y: animation.fromY }, size }, frame);
+  const to = tokenCentre({ position: { x: animation.toX, y: animation.toY }, size }, frame);
+  return { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
+}
+
 /**
  * A Tiny token's compact display (mock card 9): its hit points as a thin ring
  * round the disc, the fill clockwise from the top and temporary hit points in
@@ -590,16 +599,7 @@ export function drawTokens(
     // Grid coordinates → world coordinates: the centre of its box, or of its
     // hex (utils/tokenCentre.ts). A tween runs between the two centres, so on
     // a hex map it slides rather than passing between rows.
-    let centre = tokenCentre({ position: at, size: token.size }, frame);
-
-    if (animation) {
-      const elapsed = state.now - animation.startTime;
-      const progress = Math.min(elapsed / animation.duration, 1);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const from = tokenCentre({ position: { x: animation.fromX, y: animation.fromY }, size: token.size }, frame);
-      const to = tokenCentre({ position: { x: animation.toX, y: animation.toY }, size: token.size }, frame);
-      centre = { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
-    }
+    const centre = animation ? glideCentre(animation, token.size, state.now, frame) : tokenCentre({ position: at, size: token.size }, frame);
 
     const tokenWidth = token.size.width * gridSize;
     const tokenHeight = token.size.height * gridSize;

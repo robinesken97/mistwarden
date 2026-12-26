@@ -10,6 +10,7 @@
 // ============================================
 
 import type { Drawing } from '@/types/drawings';
+import { plateHeight, platePadX } from './namePlates';
 
 /** The fields of a drawing its shape is made from: a stored drawing or one being drawn. */
 export interface DrawingShape {
@@ -96,17 +97,20 @@ export function measuredLabelWidth(shape: object): number | undefined {
 }
 
 /**
- * The box a label takes from its point, its top-left corner: as wide as
- * the layer measured it, or, before it has been drawn, a letter-height for
- * each character, which covers the widest scripts and most emoji. The layer
- * clips what it draws to this box's height.
+ * The box a label's plate takes round its text, whose top-left corner is its
+ * point: the text as wide as the layer measured it, or, before it has been
+ * drawn, a letter-height for each character, which covers the widest scripts
+ * and most emoji. Drawing, eraser, selection and culling all use this one.
  */
 export function labelBox(shape: DrawingShape): Box {
   const [x, y] = shape.points[0] ?? [0, 0];
   const size = labelFontSize(shape.width);
   const length = [...(shape.text ?? '')].length;
   const width = measuredLabelWidth(shape) ?? Math.max(size, length * size);
-  return { minX: x, minY: y, maxX: x + width, maxY: y + size * 1.25 };
+  const pad = platePadX(size);
+  const half = plateHeight(size) / 2;
+  const cy = y + size / 2;
+  return { minX: x - pad, minY: cy - half, maxX: x + width + pad, maxY: cy + half };
 }
 
 /** The box the points cover, not counting the stroke's width. */

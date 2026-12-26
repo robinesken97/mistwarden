@@ -343,7 +343,12 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   const targetSheet = useSheetOf(targetToken?.characterId);
   const [skill, setSkill] = useState<ContestSkill>('athletics');
   const [busy, setBusy] = useState(false);
-  const { attacker, target, result } = contest;
+  const { result } = contest;
+  // The contest carries the table's names; the DM reads the creature's own.
+  const named = (side: Contest['attacker'], token?: Token) => (isGm && token?.name.trim() ? { ...side, name: token.name } : side);
+  const attacker = named(contest.attacker, attackerToken);
+  const target = named(contest.target, targetToken);
+  const shown = { attacker, target };
   const name = contest.kind === 'grapple' ? 'Grapple' : 'Shove';
   const mayRoll = (token: Token | undefined) => isGm || (!!token && token.controlledBy === userId);
   // Each side's own switch for real dice: its total is typed, the app adds what the sheet says.
@@ -379,7 +384,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
   /** The side this member rolls for: its header, the target's skill choice, the die. */
   const rollBlock = (side: 'attacker' | 'target') => {
-    const who = contest[side];
+    const who = shown[side];
     const of: ContestSkill = side === 'attacker' ? 'athletics' : skill;
     const known = bonus(side, of);
     const b = known ?? 0;
@@ -407,7 +412,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     result?.winner === side ? 'Wins' : contest[side].total !== null ? 'Rolled' : 'Waiting';
   const rolls = (side: 'attacker' | 'target', token: Token | undefined) => contest[side].total === null && !result && mayRoll(token);
   const row = (side: 'attacker' | 'target', token: Token | undefined) =>
-    <SideRow side={contest[side]} token={token} bonus={contest[side].skill ? bonus(side, contest[side].skill) : null} status={status(side)} />;
+    <SideRow side={shown[side]} token={token} bonus={contest[side].skill ? bonus(side, contest[side].skill) : null} status={status(side)} />;
   // Two rows share one list, so a hairline parts them; a side this member rolls for is a roll block instead.
   const sides = !rolls('attacker', attackerToken) && !rolls('target', targetToken)
     ? <ul className="-my-2.5">{row('attacker', attackerToken)}{row('target', targetToken)}</ul>

@@ -20,6 +20,7 @@ import { randomUUID } from 'crypto';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { CarriedLightSchema } from '../../validators/walls';
 
 const app = createTestApp();
 let gmId: string;
@@ -215,5 +216,41 @@ describe('PUT /maps/:id feetPerSquare', () => {
     expect(after[0].position).toEqual({ x: 5, y: 5 });
     // Around its centre it would stand at 1.25; the half-square grid takes it to 1.5.
     expect(after[1].position).toEqual({ x: 1.5, y: 1.5 });
+  });
+});
+
+describe('a light a token carries', () => {
+  // A torch: 20 feet bright, 40 dim.
+  const torch = { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
+
+  it('keeps its radii in feet when the map\'s feet per square change', async () => {
+    const mapId = await newMap([token({ size: { width: 1, height: 1 }, light: torch, sightRadius: 12 })]);
+    const setFeet = async (feetPerSquare: number) => expect((await gm.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ feetPerSquare })).status).toBe(200);
+
+    await setFeet(10);
+    expect((await storedTokens(mapId))[0]).toMatchObject({ sightRadius: 6, light: { ...torch, brightRadius: 2, dimRadius: 4 } });
+    await setFeet(5);
+    expect((await storedTokens(mapId))[0].light).toEqual(torch);
+  });
+
+  it('never scales below what a light may be, so that an export keeps it', async () => {
+    const candle = { ...torch, brightRadius: 0, dimRadius: 1 };
+    const mapId = await newMap([token({ size: { width: 1, height: 1 }, light: candle })]);
+    expect((await gm.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ feetPerSquare: 50 })).status).toBe(200);
+    const [{ light }] = await storedTokens(mapId);
+    expect(light).toEqual({ ...candle, dimRadius: 0.5 });
+    expect(CarriedLightSchema.safeParse(light).success).toBe(true);
+  });
+
+  it('keeps them on a map of another scale it travels to', async () => {
+    const bearer = token({ size: { width: 1, height: 1 }, light: torch });
+    const targetMapId = await newMap();
+    const mapId = await newMap([bearer]);
+    await prisma.map.update({ where: { id: targetMapId }, data: { feetPerSquare: 10 } });
+
+    const res = await gm.post(`${tokens(mapId)}/move`).send({ tokenIds: [bearer.id], targetMapId });
+
+    expect(res.status).toBe(200);
+    expect((await storedTokens(targetMapId))[0].light).toMatchObject({ brightRadius: 2, dimRadius: 4 });
   });
 });

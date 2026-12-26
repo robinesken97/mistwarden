@@ -8,6 +8,7 @@ import { ArrowRightFromLine, Check, Clock, Hand, Hourglass, RotateCcw, Ruler, Sh
 import type { NpcStatBlock } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 import api from '@/services/api';
+import { withAutomationDefaults } from '@/constants/automation';
 import { playedGameSystem } from '@/constants/game-systems';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
@@ -16,7 +17,7 @@ import { chooseTargets, useTargets, WITHOUT_TARGET } from '@/stores/targetStore'
 import { cn } from '@/utils/cn';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
-import { abilityModifier } from '@/utils/rules/fifthEdition';
+import { abilityModifier, abilityTermOf } from '@/utils/rules/fifthEdition';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { levelName, slotsOnCastMode, spendsOnCast } from '@/utils/sheetMechanics';
 import { damageAddsUp, noDamageOnCast, rollsLater, spellDamage } from '@/utils/spellDice';
@@ -47,6 +48,7 @@ import { sendPress, spellPress, withBeams, type SpellPressInput } from '@/compon
 import { tellCast } from '@/components/sheet/target/tell';
 import type { CreatureCasting, CreatureParts, CreatureSpell } from '../creatureParts';
 import { BUTTON, REACH_INK, RULER_INK, SHIELD_INK, UNDO_ICON } from './entryParts';
+import { weaponEffect } from './runningSpell';
 import { useCreaturePlace } from './useCreatureAim';
 
 /** One spell of a list: at `level` 0 a cantrip or "at will"; `uses`: its own "x/day". */
@@ -143,6 +145,15 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
   const stillLeft = (slot: number | null) => (latest.current.uses ? latest.current.uses.left : latest.current.slots.find((s) => s.level === slot)?.left ?? 0) > 0;
   const said = (text: string) => useTargets.setState({ refusal: { text, anyway: false, sheet: place?.attacker.id } });
 
+  /** A spell that goes on attacking (Spiritual Weapon) stays with the creature for its duration, as its cast stands (runningSpell.ts). */
+  const keepRunning = async (slot: number | null, castEventId: string | undefined) => {
+    const effect = place && withAutomationDefaults(campaign?.campaign?.automation).effects !== 'manual' ? weaponEffect(asCast(slot), mappings) : undefined;
+    if (!place || !effect || !castEventId) return;
+    const tokenId = place.attacker.id;
+    const answer = await place.socket.emitEffectApply({ targets: [{ tokenId }], sourceTokenId: tokenId, effect, castEventId, ...(place.secret && { hidden: true }) });
+    if (!answer.ok) said(`${title} was cast, but its effect ${answer.local ? 'may not have started' : 'did not start'}: ${answer.error.replace(/\.?$/, '.')}`);
+  };
+
   const asCast = (slot: number | null) => ({ name: title, spellLevel, slotLevel: at(slot), ritual: false, spend: true });
 
   // One cast in flight per row, and the second tap of a double tap casts nothing more.
@@ -163,6 +174,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
       const taken = await tellCast({
         ctx: place.ctx, source: { key, name: title, symbol: <SpellSymbol row={row} />, sheet: place.attacker.id }, spell: { id: linked?.id, name: title, level: at(slot) }, ask: place.ask,
         cast: { spell: () => asCast(slot), run, problem: () => (!spend || stillLeft(slot) ? null : refusal) },
+        after: (_built, [eventId]) => void keepRunning(slot, eventId),
       });
       if (taken) word();
     };
@@ -174,7 +186,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     const input: SpellPressInput = {
       spell: { name: title, level: spellLevel, school }, linked, slotLevel: at(slot), characterLevel, mods: [], mappings,
       attackBonus: casting.attackBonus ?? 0, abilityModifier: castingModifier, innate: casting.innate, ...(casting.saveDc !== null && { dc: casting.saveDc }),
-      ...(healed && { heal: healed.expression }), targets: spellAimTargets(text, casting.innate),
+      ...(healed && { heal: healed.expression, ...(healed.abilityMod && { healTerms: [abilityTermOf(casting.ability, healed.abilityMod)] }) }), targets: spellAimTargets(text, casting.innate),
     };
     const reach = spellReach(linked.range);
     const decision = place.decide(spellPress(place.ctx, input, place.situationOf(reach === 'self' ? null : reach)));
@@ -185,7 +197,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
       need: decision.pressed.need!, reachFt: reachFtOf(reach === 'self' ? null : reach), self: decision.pressed.self,
       without: () => void (spend && !stillLeft(slot) ? said(refusal) : plain()),
       send: sendPress({
-        pressed: decision.pressed, ask: request,
+        pressed: decision.pressed, ask: request, after: (_built, [eventId]) => void keepRunning(slot, eventId),
         ...(spend && { cast: { spell: () => asCast(slot), run: take, problem: () => (stillLeft(slot) ? null : refusal) } }),
       }),
     });

@@ -2326,8 +2326,8 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
 
     // A combat event's rolls only for who is sent the event, a target's save only for who is sent the target (services/combatEvents.ts).
     // shortcut: rolls kept back here still count in `total` and the page size; count them in the query if a page ever looks short.
-    const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
-    const formattedRolls = await rollsAsSent(campaignId, rolls.filter((roll) => !keptFrom.has(roll.id)), { userId, role: req.campaignMembership?.role });
+    const { kept, free } = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
+    const formattedRolls = await rollsAsSent(campaignId, rolls.filter((roll) => !kept.has(roll.id)).map((roll) => (free.has(roll.id) ? { ...roll, combatEventId: null } : roll)), { userId, role: req.campaignMembership?.role });
 
     return res.status(200).json({
       rolls: formattedRolls,

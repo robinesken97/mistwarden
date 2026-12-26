@@ -83,7 +83,7 @@ beforeAll(async () => {
   campaignId = (await prisma.campaign.create({ data: { name: `Traits ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
   heroId = (await prisma.character.create({ data: { userId: ids.player, campaignId, name: 'Hero', gameSystem: 'FIFTH_EDITION', data: {} } })).id;
   await prisma.campaignMembership.createMany({ data: [{ userId: ids.gm, campaignId, role: 'GM', characterIds: [] }, { userId: ids.player, campaignId, role: 'PLAYER', characterIds: [heroId] }, { userId: ids.other, campaignId, role: 'PLAYER', characterIds: [] }] });
-  mapId = (await prisma.map.create({ data: { campaignId, name: 'Den', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 12, gridSize: 50, annotations: [], tokens: toJson([]) } })).id;
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Den', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 12, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson([]) } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   for (const who of ['gm', 'player', 'other'] as const) {

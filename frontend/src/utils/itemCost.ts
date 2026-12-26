@@ -14,8 +14,12 @@ export interface Coins {
   cp: string;
 }
 
-/** 520 → "5 gp 2 sp"; 0 → "0 gp". */
+/** The words of an amount below 0 (a debt, a sale): those of the same amount above it, with a minus sign before the first coin. */
+const owed = (words: string) => `\u2212${words}`;
+
+/** 520 → "5 gp 2 sp"; −520 → "−5 gp 2 sp"; 0 → "0 gp". */
 export function coinsInWords(costCp: number): string {
+  if (costCp < 0) return owed(coinsInWords(-costCp));
   const parts = [
     [Math.floor(costCp / 100), 'gp'],
     [Math.floor((costCp % 100) / 10), 'sp'],
@@ -28,6 +32,7 @@ export function coinsInWords(costCp: number): string {
 /** A Library row's price, in its largest whole coin: 150000 → "1500 gp", 150 → "15 sp", 5 → "5 cp"; no cost, no price. */
 export function priceInBrief(costCp: number | null): string {
   if (costCp === null) return '';
+  if (costCp < 0) return owed(priceInBrief(-costCp));
   const [n, coin] = costCp % 100 === 0 ? [costCp / 100, 'gp'] : costCp % 10 === 0 ? [costCp / 10, 'sp'] : [costCp, 'cp'];
   return `${groupThousands(n)} ${coin}`;
 }
@@ -38,6 +43,7 @@ export function priceInBrief(costCp: number | null): string {
  */
 export function priceForRow(costCp: number | null): string {
   if (costCp === null) return '';
+  if (costCp < 0) return owed(priceForRow(-costCp));
   const gp = costCp / 100;
   if (gp < 1000) return priceInBrief(costCp);
   // Two decimals below 10k, so 1250 stays itself ("1.25k").

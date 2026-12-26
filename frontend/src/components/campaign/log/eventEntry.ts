@@ -13,7 +13,7 @@ import { rollKindLabel } from '@/utils/rollKinds';
 import { spellKind } from '@/utils/spellKinds';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRoller, LogRow, LogState } from './model';
-import { d20Middle, figureTypes, muted, naturalSave, rolledMiddle, rollEntry, rollLine, slotCaption } from './rollEntry';
+import { d20Middle, figureTypes, muted, namedIn, naturalSave, rolledMiddle, rollEntry, rollLine, slotCaption } from './rollEntry';
 
 export interface LogViewer {
   isGm: boolean;
@@ -51,7 +51,7 @@ function source(event: CombatEventSent, head: CombatEventHead): { ring: LogRing;
 }
 
 function stateOf(event: CombatEventSent, c: CombatConsequence): LogState {
-  const status = c.status === 'applied' ? 'set' : notSetOn(event.stage, c) ? 'notSet' : 'proposed';
+  const status = c.status === 'applied' ? 'set' : notSetOn(event, c) ? 'notSet' : 'proposed';
   const rest = { status, dmOnly: c.hidden === true || status !== 'set' } as const;
   switch (c.kind) {
     case 'down': case 'killed': return { kind: c.kind, text: c.kind === 'down' ? 'Down' : 'Killed', ...rest };
@@ -204,7 +204,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
       const line = lineOf(rolls, head.roll, state);
       // The effects whose dice the server added, those this viewer is told of: "Bless +3".
       const dice = (event.roll?.dice ?? []).flatMap((d) => (d.name ? [{ text: `${d.name} ${d.total < 0 ? '-' : '+'}${Math.abs(d.total)}`, tone: 'brand' as const }] : []));
-      const toHit = line && { ...line, added: [...line.added, ...dice] };
+      const toHit = line && { ...line, added: [...line.added, ...dice.filter((d) => !namedIn(line.parts, d.text))] };
       const damage = lineOf(rolls, head.damage);
       return {
         ...common,

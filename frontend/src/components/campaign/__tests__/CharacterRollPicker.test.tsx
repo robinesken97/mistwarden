@@ -17,6 +17,8 @@ import type { Character, CharacterData, GameSystem } from '@/types';
 
 // The campaign the picker reads its rules from; none set is the Rules tab's defaults (auto).
 const campaign = vi.hoisted(() => ({ automation: undefined as unknown }));
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => ({ campaign }) }));
 
 const maren: Character = {
