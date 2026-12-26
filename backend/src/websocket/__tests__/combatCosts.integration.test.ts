@@ -588,6 +588,24 @@ describe('a cast', () => {
     expect((await on()).ok).toBe(true);
   });
 
+  it('gone on with works in a form with a mind of its own (Wild Shape), but casts nothing new and not after Polymorph', async () => {
+    const formed = (mind: 'own' | 'form') => setSheet({
+      ...classes('Druid', 5),
+      hp: { maximum: 40, current: 40, temporary: 0, form: { creatureId: 'wolf', name: 'Wolf', current: 11, maximum: 11, source: mind === 'own' ? { kind: 'feature', name: 'Wild Shape' } : { kind: 'spell', name: 'Polymorph' }, mind, looks: [] } },
+    });
+    const weapon = { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [], duration: { rounds: 10 } };
+    const on = (extra: Extra = {}) => swing({ weapon: undefined, weaponAttack: undefined, spell: { name: 'Spiritual Weapon' }, goesOn: {}, ...extra });
+    const refused = 'A creature in a form cannot cast spells';
+    await formed('own');
+    expect((await on()).error).toBe(refused); // nothing runs yet
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, sourceTokenId: 'brann', effect: weapon } });
+    expect((await on({ goesOn: undefined })).error).toBe(refused);
+    expect((await on()).ok).toBe(true);
+    fight();
+    await formed('form');
+    expect((await on()).error).toBe(refused);
+  });
+
   it('that makes one attack has no second one in its group, but for Twinned Spell and the beams of Eldritch Blast', async () => {
     const shot = (name: string, extra: Extra = {}) => swing({ weapon: undefined, weaponAttack: undefined, spell: { name }, ...extra });
     const first = await shot(`Bolt ${runId}`);

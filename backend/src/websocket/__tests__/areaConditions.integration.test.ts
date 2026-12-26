@@ -403,6 +403,60 @@ describe('a row and the creature', () => {
   });
 });
 
+/** SRD 5.1: Web and Entangle ask a Strength check to get free, Black Tentacles a Strength or Dexterity check, all against the caster's spell save DC. */
+describe('getting out of a spell\'s area', () => {
+  const rowOn = async () => (await eventually(() => rowsOn('goblin'), (rows) => rows.length === 1))[0];
+  const escapeOf = (row: { effect: unknown }) => (row.effect as { escape?: { dc: number; ability?: string } }).escape;
+  const tryEscape = (effectId: string) => call(gm, 'effect.escape', { effectId, tokenId: 'goblin', requestId: randomUUID() });
+  /** No d20 misses it. */
+  const easier = async (row: { id: string; effect: unknown }) => prisma.activeEffect.update({
+    where: { id: row.id }, data: { effect: toJson({ ...(row.effect as object), escape: { ...escapeOf(row), dc: 1 } }) },
+  });
+
+  it('frees from Web with a Strength check against its DC, until its rule asks again', async () => {
+    await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    await move('goblin', 10, 10);
+    await has('goblin', 'Restrained');
+    const row = await rowOn();
+    expect(escapeOf(row)).toMatchObject({ dc: HARD, ability: 'str' });
+    expect(await tryEscape(row.id)).toMatchObject({ ok: true, free: false, dc: HARD });
+    await easier(row);
+    expect(await tryEscape(row.id)).toMatchObject({ ok: true, free: true });
+    await lacks('goblin', 'Restrained');
+    // Still inside: nothing catches it again until it starts a turn there.
+    await sleep(QUIET_MS);
+    expect(await rowsOn('goblin')).toEqual([]);
+    await onAreaTurn(server.io, campaignId, { prev: null, next: 'goblin', roundWrapped: false });
+    await has('goblin', 'Restrained');
+  });
+
+  it('gives Entangle the same check, and Grease none', async () => {
+    await move('goblin', 10, 10);
+    await place({ spellId: spells.Entangle, label: 'Entangle', saveDc: HARD });
+    await has('goblin', 'Restrained');
+    expect(escapeOf(await rowOn())).toMatchObject({ dc: HARD, ability: 'str' });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await setConditions('goblin', []);
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await place({ spellId: spells.Grease, label: 'Grease', saveDc: HARD });
+    await has('goblin', 'Prone');
+    expect(escapeOf(await rowOn())).toBeUndefined();
+  });
+
+  it('frees from Black Tentacles with the better of Strength and Dexterity', async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (t.id === 'goblin' ? { ...t, statBlock: { abilities: { str: 10, dex: 16, con: 10 } } } : t))) } });
+    await place({ spellId: spells['Black Tentacles'], label: 'Black Tentacles', saveDc: HARD });
+    await move('goblin', 10, 10);
+    await has('goblin', 'Restrained');
+    const row = await rowOn();
+    expect(escapeOf(row)).toMatchObject({ dc: HARD });
+    expect(escapeOf(row)).not.toHaveProperty('ability');
+    expect(await tryEscape(row.id)).toMatchObject({ ok: true, free: false });
+    expect(await prisma.diceRoll.count({ where: { campaignId, purpose: { contains: 'Escape (Dexterity)' } } })).toBe(1);
+  });
+});
+
 describe('who ends what', () => {
   it('lets the DM free a creature from a condition, and no player', async () => {
     await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });

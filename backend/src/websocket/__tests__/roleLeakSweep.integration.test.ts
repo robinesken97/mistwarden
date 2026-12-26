@@ -2109,6 +2109,44 @@ describe('a shown trap whose darts hit a creature the players see and a hidden o
   });
 });
 
+/** A spell area's check to get free is against its save DC, which the table is told only with the target numbers. */
+describe('a player character held by a spell\'s area', () => {
+  const SAVE_DC = 29;
+  const got = (who: Who) => JSON.stringify(heard[who]);
+  let before: { playersSeeTargetNumbers: boolean; automation: unknown };
+  let areaId = '';
+  beforeAll(async () => {
+    before = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true, automation: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto' }, playersSeeTargetNumbers: false } });
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens()) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const { x, y } = tokenCentre(tokens().find((t) => t.id === 'pc')!, FRAME);
+    const placed = await ask('gm', 'area:add', { mapId, area: { kind: 'area', shape: 'cube', sizeFt: 5, anchorX: x, anchorY: y, label: 'Entangle', saveAbility: 'str', saveDc: SAVE_DC, condition: 'restrained', conditionLasts: 'area', damageWhen: 'appear' } });
+    expect(placed).toMatchObject({ ok: true });
+    areaId = placed.id!;
+    await until(() => JSON.stringify(heard.alice.filter(([e]) => e === 'effects.state')).includes('"canEscape":true'), 'the roots on her');
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: before.playersSeeTargetNumbers, automation: toJson(before.automation) } });
+    await prisma.mapArea.deleteMany({ where: { id: areaId } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId, effect: { path: ['name'], equals: 'Entangle' } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells its DC to no player, and Alice alone that she may try to get free', async () => {
+    const effect = await prisma.activeEffect.findFirstOrThrow({ where: { campaignId, targetCharacterId: wizardId, effect: { path: ['name'], equals: 'Entangle' } } });
+    const answer = await ask('alice', 'effect.escape', { effectId: effect.id, tokenId: 'pc', requestId: `web-${runId}` });
+    expect(answer).toMatchObject({ ok: true, free: false });
+    expect(answer).not.toHaveProperty('dc');
+    await barrier();
+    expect(got('gm')).toContain(`"escape":{"dc":${SAVE_DC}`);
+    for (const who of MEMBERS) expect(got(who)).not.toMatch(new RegExp(`"(dc|saveDc|escapeDc)":${SAVE_DC}\\b|DC ${SAVE_DC}|"escape":`));
+    for (const who of MEMBERS.filter((m) => m !== 'alice')) expect(got(who)).not.toContain('"canEscape"');
+  });
+});
+
 /**
  * A locked secret door beside a plain wall of the same length (utils/spirit-layer.ts playersWall): Alice loads the map, tries to open
  * each, drags her wizard across each by socket and REST, casts Knock on each and names each as a glyph's door. All she gets of the

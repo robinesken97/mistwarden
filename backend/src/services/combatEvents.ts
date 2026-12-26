@@ -185,7 +185,7 @@ import { againstCharmer, attackInFear, shownTo } from './bindingSources';
 import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
-import { endHelp, entryList, helpStands, objectSlot, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
+import { endHelp, entryList, helpStands, objectSlot, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { isArchdruid } from '../utils/rules/transform';
 import { castsInBeastShape, ignoresComponents } from '../utils/rules/effects/castMaterials';
@@ -286,9 +286,12 @@ const damageOf = (request: CombatRequest) => (request.kind === 'attack' || reque
  */
 const creatures = (n: number) => `${n} creature${n === 1 ? '' : 's'}`;
 
-async function castingOf(campaignId: string, request: CombatRequest, sheet: unknown, rayOfThisTurn = false): Promise<Casting | string | null> {
+async function castingOf(campaignId: string, request: CombatRequest, actor: Token | null, sheet: unknown, rayOfThisTurn = false): Promise<Casting | string | null> {
   const form = request.spell && sheet !== null ? formOf(sheet) : null;
-  if (form) {
+  // SRD 5.1, Wild Shape: a form does not stop what a spell already cast lets its caster do (Spiritual Weapon's attack).
+  const goingOn = form?.mind === 'own' && !!actor && 'goesOn' in request && !!request.goesOn
+    && await spellRuns(campaignId, actor, sheet, (await spellRowOf(campaignId, request.spell!)) ?? request.spell!);
+  if (form && !goingOn) {
     const refused = await castInFormRefusal(campaignId, request.spell!, sheet, form.mind, rayOfThisTurn);
     if (refused) return refused;
   }
@@ -990,7 +993,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // The slot goes to every player who is sent the creature: a DM's secret attack or cast marks nothing.
   const unseen = member.role === 'GM' && request.secret === true;
   if (claim && unseen) { claim.cost = null; claim.hooks = []; claim.endsWalk = false; claim.frenzy = false; }
-  const cast = await castingOf(campaignId, request, actorSheet?.data ?? null, groupThisTurn);
+  const cast = await castingOf(campaignId, request, actor, actorSheet?.data ?? null, groupThisTurn);
   if (typeof cast === 'string') return refuse(cast);
   if (cast) {
     event.options = cast.names;

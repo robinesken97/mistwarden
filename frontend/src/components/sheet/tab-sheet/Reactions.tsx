@@ -22,7 +22,7 @@ import { useSheetAttacks } from './fight/useSheetAttacks';
 const Reactions: FC<TabProps> = ({ core, props, roll, openRow }) => {
   const { list, derived, inventory, linked } = useSheetAttacks({ core, props });
   // Own attacks out of use in a form make no Opportunity Attack.
-  const names = core.onOwnPage ? [] : attackOrder([...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10 && d.derivedFrom.feature !== OFF_HAND).map((d) => d.name)], (name) => name, list);
+  const names = core.onOwnPage ? [] : attackOrder([...opportunityAttacks(list, inventory), ...derived.filter((d) => d.range <= 10 && !d.spellAttack && d.derivedFrom.feature !== OFF_HAND).map((d) => d.name)], (name) => name, list);
   const form = core.formView ? formStatBlock(core.formView).reactions ?? [] : [];
   if (!names.length && !form.length) return null;
   // The first name's roll, built as its own row builds it.
