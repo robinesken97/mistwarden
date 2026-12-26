@@ -334,6 +334,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     ]),
   }).strict(),
   z.object({ kind: z.literal('offhandAbility') }),
+  z.object({ kind: z.literal('offhandAnyMelee') }).strict(),
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
   z.object({ kind: z.literal('critRange'), min: whole(2, 19), when: stateWhen }).strict(),
   // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.

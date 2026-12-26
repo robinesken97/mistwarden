@@ -230,6 +230,8 @@ export type Modifier =
   | { kind: 'noReactions' }
   /** The ability modifier counts in the damage of the off-hand attack (Two-Weapon Fighting); without it only a negative one does. */
   | { kind: 'offhandAbility' }
+  /** Two-weapon fighting with any one-handed melee weapons, light or not. */
+  | { kind: 'offhandAnyMelee' }
   /** What the feature does to a spell its owner casts (spellMods.ts). */
   | { kind: 'spellMod'; mod: SpellMod; when?: StateTag[] }
   /** Hit points the feature gives when its holder uses it (heal.ts; the server heals, services/featureHeal.ts). */
@@ -368,7 +370,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee'];
 
 /**
  * A spell modifier, by what it does:

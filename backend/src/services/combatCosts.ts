@@ -350,8 +350,9 @@ export async function turnClaim(
 
   const from = entryList(block, request.weapon?.name);
   if (from === 'legendaryActions' || from === 'reactions') return claim;
-  const facts = weaponFacts(request);
   const held = await effectsKnownOn(campaignId, actor);
+  const facts = weaponFacts(request);
+  if (facts.melee && !facts.twoHanded && !facts.unarmed && !facts.improvised) facts.light ||= modifiersOf(sheet, held).some(({ modifier: m }) => m.kind === 'offhandAnyMelee');
   const loadsFreely = () => /\bcrossbow\b/i.test(facts.name) && attackIgnores(request.weaponAttack ?? {}, modifiersOf(sheet, held)).some((i) => i.ignore === 'crossbowLoading');
   const loading = !!sheet && !block && facts.properties.some((p) => p.startsWith('loading')) && !loadsFreely() ? { loading: { weapon: lower(facts.name), shots: carriedCount(sheet, facts.name) } } : {};
   if (request.sweep) {

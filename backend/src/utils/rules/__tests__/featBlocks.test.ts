@@ -1,5 +1,6 @@
 // Added for Mistwarden on 2026-12-26.
 /** Blocks that wait on what a creature wears and holds: the sheet tags for them, and a bonus attack settled by them. */
+import { deriveAttacks } from '../effects/attacks';
 import { bonusHooks } from '../effects/bonusAttacks';
 import { collectModifiers, sheetTags } from '../effects/evaluate';
 import type { Modifier } from '../effects/model';
@@ -91,4 +92,17 @@ it('the first dice rolled twice keep the higher total', () => {
   expect([higher.total, higher.rolls[0].results, higher.rolls[0].rerolls]).toEqual([9, [2, 6], [{ index: 1, from: 3, to: 6, reason: 'Test Drill' }]]);
   const kept = rollDice('2d6', faces(5, 5, 6, 1), undefined, undefined, 'Test Drill');
   expect([kept.total, kept.rolls[0].rerolls]).toEqual([10, undefined]);
+});
+
+it('a second weapon that need not be light gets its off-hand row, no two-handed or ranged one does', () => {
+  const rows = (inventory: unknown[], ...mods: Modifier[]) => {
+    const data = sheet(inventory, ...mods);
+    return deriveAttacks(data, collectModifiers({ sheet: data })).filter((a) => /Off-hand/.test(a.name)).length;
+  };
+  const any: Modifier = { kind: 'offhandAnyMelee' };
+  const both = [weapon('Longsword'), weapon('Battleaxe', { hand: 'off' })];
+  expect([rows(both), rows(both, any), rows([...both, shield], any)]).toEqual([0, 1, 0]);
+  expect(rows([weapon('Longsword', { hands: 2 }), weapon('Battleaxe', { hand: 'off' })], any)).toBe(0);
+  expect(rows([weapon('Greataxe'), weapon('Dagger', { hand: 'off' })], any)).toBe(0);
+  expect(rows([weapon('Longsword'), weapon('Hand crossbow', { hand: 'off' })], any)).toBe(0);
 });

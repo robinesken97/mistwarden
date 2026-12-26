@@ -862,9 +862,11 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
   // A linked weapon whose row keeps no data of its own (from before rows did) takes its hand as its library item says.
   const { main, off: inOff } = equipPlaces(list(data.inventory).map((raw, i) => (library?.[i]?.kind === 'weapon' ? { ...itemRowData(library[i]), ...rec(raw) } : raw)));
   const marks = markedWeapons(sheet);
+  const anyMelee = mods.some(({ modifier: m }) => m.kind === 'offhandAnyMelee');
   const light = (index: number | null) => {
-    const stats = index === null ? undefined : weapons[index]?.stats;
-    return !!stats && !stats.ranged && stats.properties.includes('light');
+    const weapon = index === null ? undefined : weapons[index];
+    if (!weapon || weapon.stats.ranged) return false;
+    return weapon.stats.properties.includes('light') || (anyMelee && weapon.row.hands !== 2 && !weapon.stats.properties.includes('two-handed'));
   };
   const offHand = !shield && light(main) && light(inOff) ? inOff : null;
   weapons.forEach((weapon, index) => {

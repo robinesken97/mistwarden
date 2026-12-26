@@ -426,6 +426,17 @@ describe('bonus attacks', () => {
     expect((await swing(off)).error).toBe('The bonus action is used this turn');
   });
 
+  it('a feature lets the second weapon be any one-handed melee one', async () => {
+    await setSheet({ featuresAndTraits: [{ name: 'Test Paired Blades', effects: [{ name: 'Test Paired Blades', source: { kind: 'feature', name: 'Test Paired Blades' }, modifiers: [{ kind: 'offhandAnyMelee' }] }] }] });
+    const off = (name: string, properties: string[] = []) => swing({ weapon: { name: `${name} (Off-hand)` }, weaponAttack: { range: 5, properties } });
+    expect((await swing({ weapon: { name: 'Unarmed Strike' } })).ok).toBe(true);
+    expect((await off('Battleaxe')).ok).toBe(false);
+    fight();
+    expect((await swing()).ok).toBe(true);
+    expect((await off('Greataxe', ['Two-handed'])).ok).toBe(false);
+    expect((await off('Battleaxe')).ok).toBe(true);
+  });
+
   it('a monk has one unarmed strike with Martial Arts, two with Flurry of Blows', async () => {
     const fist = { weapon: { name: 'Unarmed Strike' }, weaponAttack: { range: 5 } };
     expect((await swing({ ...fist, bonus: 'martialArts' })).error).toBe('This character does not have Martial Arts');
