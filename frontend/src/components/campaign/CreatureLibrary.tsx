@@ -273,15 +273,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 
     try {
       const result = await api.seedSrdCreatures(campaign.id);
-      const updatedNote = result.updated ? `, ${result.updated} updated with hit points` : '';
-      setSeedResult(
-        `Seeded ${result.created} SRD creatures${updatedNote} (${result.skipped} already existed).`
-      );
+      setSeedResult(`Imported the SRD creatures: ${result.created} new, ${result.updated} brought up to date.`);
       setSrdCount((result.alreadyExisted || 0) + result.created);
       // Refresh the list
       fetchCreatures(true);
     } catch (err) {
-      setSeedError(apiErrorMessage(err) || 'Failed to seed SRD creatures. Check that the server can reach api.open5e.com.');
+      setSeedError(apiErrorMessage(err) || 'Failed to import the SRD creatures. Check that the server can reach api.open5e.com.');
     } finally {
       setIsSeeding(false);
     }
@@ -451,10 +448,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const hasMore = creatures.length < total;
   const ofType = (list: CreatureTemplate[]) => (typeFilter === '' ? list : list.filter((c) => creatureKind(c) === typeFilter));
 
-  // The search row's import: an administrator's. The SRD import's label
-  // names the system it seeds, whatever the campaign's.
+  // The search row's import: an administrator's.
   const imports: MenuAction[] = [
-    ...(srdCount === 0 && canSeed ? [{ kind: 'command' as const, id: 'srd', label: `Import ${SRD_SYSTEM_LABEL} SRD`, icon: BookOpen, run: () => void handleSeedSrd(), busy: { active: isSeeding, label: 'Seeding.' } }] : []),
+    ...(canSeed ? [{ kind: 'command' as const, id: 'srd', label: (srdCount ?? 0) > 0 ? 'Update SRD creatures' : 'Import SRD creatures', icon: BookOpen, run: () => void handleSeedSrd(), busy: { active: isSeeding, label: 'Importing.' } }] : []),
     ...(canSeed ? [{ kind: 'command' as const, id: 'pictures', label: 'Match token pictures', icon: Image, run: () => void handleMatchPictures(), busy: { active: isSeeding, label: 'Matching.' } }] : []),
   ];
 

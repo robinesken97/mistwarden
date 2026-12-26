@@ -1521,7 +1521,7 @@ Check whether SRD creatures have been seeded, and whether you may run the import
 
 Seed SRD creatures from Open5e. Administrators only: anyone else, a campaign's GM included, gets `403` with "Only an administrator can import the SRD creatures, because every campaign on this server shares them. Ask an administrator to import them." The campaign in the address plays no part, and the creatures appear in every campaign's library. Safe to call multiple times; existing SRD creatures are not duplicated. Returns `409` if seeding is already in progress, and `502`, having written nothing, when Open5e cannot be read, does not answer a page within 15 seconds, or answers something the import will not follow; the `message` says which. A creature whose stat block the Creature Library would refuse is left out and counted in `rejected`.
 
-SRD creatures stored before hit points were tracked are updated in place with `hpMax` and `hitDice`; only those missing keys are added, and custom creatures are never modified.
+Run again, it rewrites each stored SRD creature that differs from Open5e (challenge rating, type, alignment, stat block and size) and counts it in `updated`; one already up to date is left untouched and counts in `skipped`. Its id, picture, placement defaults and favourites stay, and custom creatures are never modified.
 
 **Response:**
 ```json
@@ -1529,8 +1529,8 @@ SRD creatures stored before hit points were tracked are updated in place with `h
   "message": "SRD creature seeding complete",
   "fetched": 322,
   "created": 0,
-  "updated": 322,
-  "skipped": 0,
+  "updated": 12,
+  "skipped": 310,
   "alreadyExisted": 322,
   "rejected": 0
 }
