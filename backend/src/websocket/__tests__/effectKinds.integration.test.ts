@@ -155,6 +155,17 @@ describe('effect.dispel', () => {
     expect((await rowsOn({ targetTokenId: goblin })).length).toBe(answer.ended ? 0 : 1);
   });
 
+  it('rolls it as every ability check: conditions and exhaustion, asked for alike', async () => {
+    const id = await put(castSpellEffect(srdSpellEffect('Barkskin')!, 5));
+    await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson({ ...wizardSheet(), conditions: ['poisoned'] }) } });
+    expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar, ask: true })).toEqual({ ok: true, expression: '2d20kl1+4' });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { exhaustion: '2024-stacking' } } });
+    await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson({ ...wizardSheet(), exhaustionLevel: 2 }) } });
+    expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar, ask: true })).toEqual({ ok: true, expression: '1d20+4-4' });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+    await sleep(1100); // effect.dispel is capped at 10 a second per socket
+  });
+
   it('lets the GM name the check\'s bonus without a caster, and the level the effect does not say', async () => {
     const id = await put(srdSpellEffect('Barkskin'));
     expect(await call(gm, 'effect.dispel', { id, slotLevel: 3 })).toMatchObject({ ok: false, error: 'Name the level the spell was cast at' });

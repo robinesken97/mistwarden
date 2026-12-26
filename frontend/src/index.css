@@ -1486,8 +1486,6 @@ select:not([multiple], [size]) {
 :is(.row-line, .parts-line) > .library-row-parts { margin-block: -.25rem; }
 /* A symbol (a die, a damage type, an item's) reaches about 1.1 px below the baseline: the last line of parts keeps 12 px of ink to what follows (rules §1). shortcut: any symbol in the parts counts, not only the last line's: a last line with none reads 0.9 px too much (cast sample, opened Longsword), upgrade to measuring the line. */
 .parts-line.parts-ink > .library-row-parts:has(svg, [style*="mask-image"]) { margin-bottom: calc(-.25rem + .0688rem); }
-/* A sheet row taller than its ring (ui SheetRow marks it): 12 px of ink under its last line's 18 px symbols as above its name, not 8. shortcut: any symbol in the parts counts. */
-.row-line > .library-row-parts[data-tall]:last-child:has(svg, [style*="mask-image"]) { margin-bottom: 0; }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
   display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: calc(1rem + 1px); overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }

@@ -105,18 +105,4 @@ describe('SheetRow', () => {
     expect(container.querySelector('[data-open]')).toContainElement(roll);
     expect(roll.compareDocumentPosition(screen.getByText('Source:')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-
-  // jsdom lays nothing out: the heights the observer reads are given.
-  it('marks a second line whose text block is taller than the ring, so its symbols keep 12 px of ink', () => {
-    const seen: (() => void)[] = [];
-    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { seen.push(cb); } observe() {} disconnect() {} });
-    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
-      .mockImplementation(function (this: HTMLElement) { return this.classList.contains('row-ring') ? 40 : this.textContent?.includes('Fireball') ? 56 : 33; });
-    render(<><SheetRow symbol="*" title="Fireball" parts={['150 ft']} /><SheetRow symbol="*" title="Light" parts={['1 hour']} /></>);
-    seen.forEach((cb) => cb());
-    expect(screen.getByText('150 ft').parentElement).toHaveAttribute('data-tall');
-    expect(screen.getByText('1 hour').parentElement).not.toHaveAttribute('data-tall');
-    height.mockRestore();
-    vi.unstubAllGlobals();
-  });
 });

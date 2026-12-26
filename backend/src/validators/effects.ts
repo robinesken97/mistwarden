@@ -512,6 +512,8 @@ export const EffectApplySchema = z.object({
   sourceTokenId: id.optional(),
   /** The GM's pick of whose turn start ticks a round-counted effect; the caster's where left out. */
   clockTokenId: id.optional(),
+  /** The cast (`combat.request`'s eventId) this is the caster's own effect of: it waits for that cast to stand, and a countered one puts nothing on. */
+  castEventId: id.optional(),
   /** Held by the source's concentration: ended with it. */
   concentration: z.boolean().optional(),
   /** GM only: never sent to a player. */
@@ -571,7 +573,8 @@ export const TIME_PASS_MINUTES_MAX = 1440;
 /** `time.pass`: minutes, or a rest (as long as the campaign's rest variant says, rules/tableRules.ts). */
 export const TimePassSchema = z.union([
   z.object({ minutes: whole(1, TIME_PASS_MINUTES_MAX) }).strict(),
-  z.object({ rest: z.enum(['short', 'long']) }).strict(),
+  /** `anyway`: also where a character finished a long rest within 24 hours. */
+  z.object({ rest: z.enum(['short', 'long']), anyway: z.literal(true).optional() }).strict(),
 ]);
 export type TimePass = z.infer<typeof TimePassSchema>;
 

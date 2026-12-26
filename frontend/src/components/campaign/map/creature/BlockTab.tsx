@@ -135,7 +135,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
       reach.range && <span><Ruler aria-hidden="true" {...RULER_INK} className={INLINE} />{reach.range}</span>,
       !onRoll && rolls.attack && <span>{rolls.attack.expression.slice(4)} to hit</span>,
       !onRoll && groups.length > 0 && <DiceTerm groups={groups} size={14} tap={false} />,
-      counted?.count && <Pips {...counted.count} word="today" />,
+      counted?.count && <Pips left={counted.count.left} max={counted.count.max} word="today" />,
       quiet && mark && <span>{mark}</span>,
       counted?.note,
     ].filter(Boolean) as ReactNode[];

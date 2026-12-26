@@ -381,7 +381,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
                 <Fragment key={type}>
                   {i > 0 && ' '}
                 <span className={cn(SMALL_WORD, i > 0 && 'ml-1', kindInk)}>
-                  <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
+                  <DamageTypeIcon type={type} size={14} className="ink-gap mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
                   {damageTypeName(type)}
                 </span>
                 </Fragment>
@@ -713,7 +713,7 @@ export function Formula({ text, types }: { text: string; types?: ReadonlyArray<D
         const type = typed?.[(i - 1) / 2];
         return (
           <span key={i} className="whitespace-nowrap">
-            <DieIcon face={face} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
+            <DieIcon face={face} size={14} className="ink-gap mr-1 inline-block [vertical-align:calc(.35em-.4375rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />
             {piece}
             {type && (
               <>

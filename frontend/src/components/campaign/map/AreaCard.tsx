@@ -45,7 +45,7 @@ import { NO_COVER, type MapCover } from '@/stores/tableChromeStore';
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 /** A symbol in the line of parts, 18 px on the capitals of its 14 px words (the same as the party overview's conditions line). */
-const SYMBOL = 'mr-1.5 inline-block shrink-0 [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
+const SYMBOL = 'ink-gap mr-1.5 inline-block shrink-0 [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
 
 type AreaFacts = Pick<MapArea, 'label' | 'shape' | 'sizeFt' | 'widthFt' | 'element' | 'damage' | 'damageType' | 'audience'>;
 
