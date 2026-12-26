@@ -153,7 +153,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
   return (
     <div className="min-h-page flex items-center justify-center px-4 py-6">
       {/* The dialogs' own card and head (approved sketch anmelden-sicherheit 4 to 6). */}
-      <div className={cn(DIALOG_CARD, 'w-full max-w-md border-float-edge bg-surface p-u16')}>
+      <div data-narrow="" className={cn(DIALOG_CARD, 'w-full max-w-md border-float-edge bg-surface p-u16')}>
         <div data-modal-head-box="" className={DIALOG_HEAD_LINE}>
           <DialogHeading
             icon={ShieldCheck}
@@ -219,7 +219,10 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
             <Block>
               <FieldLabel as="div">Manual entry key</FieldLabel>
               <div className={cn('input-field flex items-center gap-2 py-0! pr-1!', FIELD)}>
-                <code className={cn('min-w-0 flex-1 break-all py-2 font-mono text-base text-ink', CAP)}>{secret}</code>
+                <code className={cn('flex min-w-0 flex-1 flex-wrap gap-x-2 py-2 font-mono text-base text-ink', CAP)}>
+                  {/* Groups of four that wrap whole, to be typed by hand. The copy button takes the key without the gaps. */}
+                  {secret.match(/.{1,4}/g)?.map((group, i) => <span key={i} className="whitespace-nowrap">{group}</span>)}
+                </code>
                 <Button
                   type="button"
                   variant="ghost"

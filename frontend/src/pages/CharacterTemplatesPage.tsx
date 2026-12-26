@@ -9,7 +9,7 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Copy, Plus, RefreshCw, Search, Upload } from 'lucide-react';
+import { Copy, Plus, RefreshCw, Search, Trash2, Upload, FileText } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCharacterTemplatesQuery, storeCharacterInList } from '@/hooks/queries';
@@ -135,14 +135,14 @@ export default function CharacterTemplatesPage() {
   return (
     <PageFrame
       icon={Copy}
-      title="Character Templates"
+      title="Character templates"
       subtitle="Starter sheets shared across this instance. Copy one, or publish your own."
       name="Dashboard"
       back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
     >
       <div className="flex flex-wrap gap-2 pt-4">
         <div className="flex min-w-0 flex-1 items-center gap-2 max-md:basis-full">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search templates" aria-label="Search templates" />
+          <SearchBox well value={search} onChange={setSearch} placeholder="Search templates" aria-label="Search templates" />
           <Select value={systemFilter} onChange={(e) => setSystemFilter(e.target.value)} aria-label="Filter by game system" className="w-auto! shrink-0">
             <option value="">All systems</option>
             {GAME_SYSTEM_OPTIONS.map((opt) => (
@@ -179,11 +179,7 @@ export default function CharacterTemplatesPage() {
       ) : templates.length === 0 ? (
         <EmptyState
           icon={filtered ? <Search className="size-10 text-ink-muted" aria-hidden="true" /> : undefined}
-          title={filtered ? 'No templates match your filters.' : 'No templates yet'}
-          description={filtered
-            ? 'Try clearing the search or filters.'
-            : 'Publish a starter sheet so others can build a character from it. Useful for players who are new to the system, or who have not joined your campaign yet.'}
-          action={!filtered && <Button variant="soft-accent" icon={Plus} onClick={() => setShowCreate(true)}>New template</Button>}
+          title={filtered ? 'No templates match your filters.' : 'No templates yet.'}
         />
       ) : (
         groups.map((group) => (
@@ -272,14 +268,12 @@ export default function CharacterTemplatesPage() {
 
       <ConfirmDialog
         isOpen={deleting !== null}
-        title="Delete this template?"
-        message={
-          deleting
-            ? `“${deleting.name}” will be removed for everyone. Characters already created from it are unaffected.`
-            : ''
-        }
+        title="Delete template"
+        thing={deleting ? { symbol: <FileText aria-hidden="true" />, title: deleting.name } : undefined}
+        icon={Trash2}
+        message="It is removed for everyone. Characters already created from it are unaffected."
         confirmLabel="Delete"
-        variant="quiet"
+        variant="danger"
         isLoading={isDeleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleting(null)}

@@ -61,7 +61,7 @@ export default function MapGridPreview({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('Select a map image', PREVIEW_PX / 2, PREVIEW_PX / 2 - 10);
-      ctx.fillText('to preview the grid', PREVIEW_PX / 2, PREVIEW_PX / 2 + 10);
+      ctx.fillText('to preview the grid.', PREVIEW_PX / 2, PREVIEW_PX / 2 + 10);
       return;
     }
 

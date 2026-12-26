@@ -170,7 +170,9 @@ export default function AdminLibraryTab() {
   );
 
   /** The grid of counts from 1024 px: ring, name, one column per kind, "...". */
-  const columns = { gridTemplateColumns: `40px minmax(0,1fr) repeat(${kinds.length}, ${kinds.length > 8 ? 72 : 80}px) 44px` };
+  // "Backgrounds" is wider than a narrow column, so its own is wider and it never runs into its neighbour.
+  const counts = kinds.map((k) => `${k === 'backgrounds' ? 92 : kinds.length > 8 ? 72 : 80}px`).join(' ');
+  const columns = { gridTemplateColumns: `40px minmax(0,1fr) ${counts} 44px` };
   const gridRow = 'grid min-h-16 items-center border-t border-hairline py-3';
   const cells = (counts: LibrarySource['counts'], bold?: boolean) => kinds.map((k) => (
     <span key={k} role="cell" className={`text-center text-sm tabular-nums text-ink ${bold ? 'font-semibold' : ''}`}>{count(counts, k)}</span>
@@ -322,7 +324,8 @@ export default function AdminLibraryTab() {
       {iconFor && <ClassIconDialog key={iconFor.row.id} kind={iconFor.kind} row={iconFor.row} onClose={() => setIconFor(null)} onSaved={() => void refresh()} />}
       <ConfirmDialog
         isOpen={deleting !== null}
-        title={deleting ? `Delete ${sourceName(deleting)}` : 'Delete book'}
+        title="Delete book"
+        subtitle={deleting ? sourceName(deleting) : undefined}
         icon={Trash2}
         message={deleting ? `Deletes the book ${tagLabel(deleting.tag)} and everything it brought. This cannot be undone.` : ''}
         confirmLabel="Delete"

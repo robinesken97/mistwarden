@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 vi.mock('@/services/api', () => {
   const client = { getAssetUrl: (id: string) => `/api/assets/maps/${id}`, getAssetThumbnailUrl: (id: string) => `/api/assets/maps/${id}/thumbnail`, listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: {} }) };
@@ -34,6 +34,8 @@ beforeAll(() => {
 describe('Create Map → Upload New', () => {
   it('offers the map picture, the spirit layer picture and the night picture a choice of Personal or this campaign', () => {
     render(<CreateMapModal isOpen campaignId="campaign-1" onClose={vi.fn()} onCreated={vi.fn()} />);
+    // Each picker's Upload window is mounted only while it is open.
+    for (const button of screen.getAllByRole('button', { name: /^Upload:/ })) fireEvent.click(button);
     const targets = screen.getAllByTestId('upload-target').map((t) => t.textContent);
     expect(targets).toEqual([
       'scope not locked|campaign not locked|campaign-1',
