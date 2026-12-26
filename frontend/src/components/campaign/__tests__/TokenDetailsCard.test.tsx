@@ -78,10 +78,11 @@ describe('TokenDetailsCard', () => {
     expect(line).toContainElement(screen.getByText('Carried 10 ft'));
     expect(screen.queryByText('(4, 19)')).toBeNull();
 
-    // Docked, the square is shown under the name.
+    // Docked, the same head: the name over its hit points, and no map coordinates either.
     cleanup();
-    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove docked />);
-    expect(screen.getByText('(4, 19)')).toBeInTheDocument();
+    render(<TokenDetailsCard token={wolf} square={wolf.position} hp={{ current: 7, max: 12, temp: 0 }} mayMove docked />);
+    expect(screen.getByText('HP').closest('div')).toHaveTextContent('HP 7 / 12');
+    expect(screen.queryByText('(4, 19)')).toBeNull();
   });
 });
 

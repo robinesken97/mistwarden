@@ -52,7 +52,7 @@ export const CONDITION_PILL = 'px-1.5 py-0.5 rounded-ui bg-warm-amber/20 border 
 
 interface TokenDetailsCardProps {
   token: Token;
-  /** The square named under the token's name, in the compact layout's dock. */
+  /** The token's square. The card writes no map coordinates; MapCanvas still passes it. */
   square: Position;
   /**
    * The hit points this viewer may see, as `visibleTokenHp` decides: a
@@ -104,17 +104,7 @@ interface TokenDetailsCardProps {
 }
 
 /** The card's box in the compact layout's dock. */
-const DOCKED_BOX = `relative ${TABLE_CARD} px-4 py-3 w-full sm:w-88`;
-
-/** One labelled row: the label, then its value right after it. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-baseline gap-2">
-      <span className="shrink-0 text-sm font-semibold text-ink">{label}</span>
-      <span className="min-w-0 text-sm text-ink">{children}</span>
-    </div>
-  );
-}
+const DOCKED_BOX = `relative ${TABLE_CARD} p-4 w-full sm:w-88`;
 
 /**
  * The sections under the card's head, each under its group head: in the corner 24rem wide
@@ -143,7 +133,7 @@ function Sections({ slot, className, onEnd, onAccept, onHide }: { slot: TokenCar
   );
 }
 
-export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove, formSpeeds, onClose, docked = false, above, terrain, onRoll, onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
+export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpeeds, onClose, docked = false, above, terrain, onRoll, onEndEffect, onAcceptEffect, onHideEffect, gmView = false }: TokenDetailsCardProps) {
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
@@ -193,43 +183,48 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
     <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className={size} />
   );
 
+  // The head, one for both layouts: the symbol, the name over its hit points and state, Close.
+  const head = (size: string) => (
+    <div className="flex items-center gap-3">
+      {symbol(size)}
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-base leading-5 font-semibold text-ink">{tokenDisplayName(token)}</div>
+        <div className="mt-0.75 flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
+          {hp && (
+            <span className="whitespace-nowrap">
+              HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
+              {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
+            </span>
+          )}
+          {hp?.form && <span className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current}</b></span>}
+          {down && downPill}
+          {bloodied && bloodiedPill}
+          {inTurnOrder && (
+            <span className="whitespace-nowrap">
+              Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
+            </span>
+          )}
+          {!docked && above}
+          {terrain && <span>{terrain}</span>}
+          {!mayMove && <span>Not yours to move</span>}
+        </div>
+      </div>
+      {onClose && (
+        // The modal's ghost X (rules §3): its glyph 16 px from the card's edge, as far as the symbol's on the other side, centred on the symbol's row.
+        <button type="button" onClick={onClose} aria-label="Close details" title="Close details" className={cn(CLOSE_BUTTON, 'pointer-events-auto')}>
+          <X className="size-[1.125rem]" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+
   // The wide layout: at the map's bottom left, as wide as it needs: a row
   // of the symbol, the name over its hit points (and initiative, Carried
   // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
       <div data-token-card={onClose ? '' : undefined} className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD} pointer-events-none`}>
-        <div className="flex items-center gap-3">
-          {symbol('w-11 h-11')}
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-base leading-5 font-semibold text-ink">{tokenDisplayName(token)}</div>
-            <div className="mt-0.75 flex flex-wrap items-baseline gap-x-3 text-[0.8125rem] leading-5 text-ink-muted">
-              {hp && (
-                <span className="whitespace-nowrap">
-                  HP <b className="text-[1rem] font-semibold text-ink tabular-nums">{(hp.form ?? hp).current} / {(hp.form ?? hp).max}</b>
-                  {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
-                </span>
-              )}
-              {hp?.form && <span className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current}</b></span>}
-              {down && downPill}
-              {bloodied && bloodiedPill}
-              {inTurnOrder && (
-                <span className="whitespace-nowrap">
-                  Initiative <b className="text-[1rem] font-semibold text-ink tabular-nums">{initiative === null ? '—' : initiative}</b>
-                </span>
-              )}
-              {above}
-              {terrain && <span>{terrain}</span>}
-              {!mayMove && <span>Not yours to move</span>}
-            </div>
-          </div>
-          {onClose && (
-            // The modal's ghost X (rules §3): its glyph 16 px from the card's edge, as far as the symbol's on the other side, centred on the symbol's row.
-            <button type="button" onClick={onClose} aria-label="Close details" title="Close details" className={cn(CLOSE_BUTTON, 'pointer-events-auto')}>
-              <X className="size-[1.125rem]" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        {head('w-11 h-11')}
         {actions}
         {sections('w-[24rem] min-w-[calc(100%+1.25rem)] max-w-[calc(100%+1.25rem)]')}
         {dialog}
@@ -241,64 +236,8 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
     <>
       {above && <div className="self-start">{above}</div>}
       <div className={`${DOCKED_BOX} pointer-events-none`}>
-        <div className="flex items-start gap-3">
-          {/* Large enough to actually recognise the art. On the map a token
-              is often only a few dozen pixels at play zoom, which is what
-              made "token images are hard to see" a real complaint. */}
-          {symbol('w-18 h-18')}
-
-          <div className="min-w-0 flex-1">
-            {/* The square under the name, so it does not stand apart in the row. */}
-            <div className="mb-1.5">
-              <span className="block text-sm font-semibold text-ink truncate">
-                {tokenDisplayName(token)}
-              </span>
-              <span className="block text-xs text-stone-gray font-mono">
-                ({square.x}, {square.y})
-              </span>
-            </div>
-
-            <div className="space-y-1">
-              {hp && (
-                <Row label="HP">
-                  <span className="font-mono">
-                    {(hp.form ?? hp).current}/{(hp.form ?? hp).max}
-                    {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
-                  </span>
-                </Row>
-              )}
-              {hp?.form && (
-                <Row label="Own HP"><span className="font-mono">{hp.current}/{hp.max}</span></Row>
-              )}
-
-              {down && <Row label="Status">{downPill}</Row>}
-              {bloodied && <Row label="Status">{bloodiedPill}</Row>}
-
-              {inTurnOrder && (
-                <Row label="Initiative">
-                  <span className="font-mono">
-                    {initiative === null ? '—' : initiative}
-                  </span>
-                </Row>
-              )}
-            </div>
-
-            {terrain && <div className="mt-1.5 text-xs text-warm-gray">{terrain}</div>}
-            {!mayMove && (
-              <div className="mt-1.5 text-xs text-warm-gray">
-                Not yours to move
-              </div>
-            )}
-          </div>
-
-          {onClose && (
-            // As the floating card's, pulled up so the glyph stands on the first line of the name.
-            <button type="button" onClick={onClose} aria-label="Close details" title="Close details" className={cn(CLOSE_BUTTON, 'pointer-events-auto -mt-3')}>
-              <X className="size-[1.125rem]" aria-hidden="true" />
-            </button>
-          )}
-
-        </div>
+        {/* The symbol large enough to recognise the art: on the map a token is often only a few dozen pixels at play zoom. */}
+        {head('w-18 h-18')}
         {actions}
         {sections('')}
         {dialog}
