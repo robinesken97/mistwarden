@@ -170,6 +170,8 @@ export function useSheetRolls(
   dice?: { rows: (purpose: string, expression: string) => DieRow[]; use?: (use: DieUse, expression: string, purpose: string) => void; drop?: (die: HeldDie) => void }
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
+  // Whether the menu that is up has a target picked (RollPanel's `onTargeted`).
+  const [targeted, setTargeted] = useState(false);
   // The parts of a roll under a resting mouse or a keyboard focus (RollPartsTip).
   const { tip, hideTip, tipProps } = useRollPartsTip();
 
@@ -233,7 +235,7 @@ export function useSheetRolls(
   })();
 
   const dieRows = open && dice ? dice.rows(open.purpose, open.expression) : [];
-  const mayRoll = () => open!.from.dispatchEvent(new CustomEvent(MENU_ROLL, { bubbles: true, cancelable: true }));
+  const mayRoll = () => open!.from.dispatchEvent(new CustomEvent(MENU_ROLL, { bubbles: true, cancelable: true, detail: { targeted } }));
   const menu = open && onRoll ? (
     <SheetRollPopup
       at={open.at}
@@ -246,6 +248,7 @@ export function useSheetRolls(
       onRoll={(expression, purpose) => { if (mayRoll()) void roll(expression, purpose); }}
       rules={rules}
       dice={dieRows}
+      onTargeted={setTargeted}
       onDie={dice?.use && ((key) => { const row = dieRows.find((r) => r.key === key); if (row && mayRoll()) { setOpen(null); dice.use!(row.use, open.expression, open.purpose); } })}
       onDropDie={dice?.drop && ((key) => { const row = dieRows.find((r) => r.key === key); if (row?.use.type === 'granted') dice.drop!(row.use.die); })}
       foretold={foretold && foretold.values.length > 0 && FORETOLD_D20.test(open.expression.trim()) ? foretold.values : undefined}
