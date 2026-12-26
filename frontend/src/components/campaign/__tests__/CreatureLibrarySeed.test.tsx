@@ -56,6 +56,17 @@ describe('the SRD import in an empty library', () => {
     expect(await screen.findByText('api.open5e.com did not answer within 15 seconds.')).toBeInTheDocument();
   });
 
+  it.each([[0, 'Import SRD creatures'], [320, 'Update SRD creatures']])('offers an administrator, with %i SRD creatures there, "%s" in the menu, and says what it did', async (srdCount, label) => {
+    api.getSeedStatus.mockResolvedValue({ srdCount, customCount: 0, seedInProgress: false, canSeed: true });
+    api.seedSrdCreatures.mockResolvedValue({ fetched: 320, created: 1, updated: 4, skipped: 315, alreadyExisted: 319, rejected: 0 });
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add or import' }));
+    await userEvent.click(await screen.findByRole('menuitem', { name: label }));
+
+    expect(await screen.findByText('Imported the SRD creatures: 1 new, 4 brought up to date.')).toBeInTheDocument();
+  });
+
   it('keeps the server\'s reason on screen when the list reloads after it', async () => {
     // Every list load clears the list's error box, so a failed import's reason
     // has a box of its own: a search typed afterwards reloads the list and

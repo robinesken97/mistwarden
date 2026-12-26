@@ -700,7 +700,7 @@ Choose **Library › Creatures** (on a phone **⋯ › Creatures**) to open the 
 
 ### SRD Creature Seeding
 
-The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD creatures** in the empty list, or **+** beside the search and then **Import 5E SRD**, to fetch the full 5E SRD bestiary from Open5e. This is a one-time operation that populates the library with hundreds of ready-to-use creatures, for every campaign on the server.
+The first time you open the Creature Library on a new server, it may be empty. An administrator clicks **Import 5E SRD creatures** in the empty list, or **+** beside the search and then **Import SRD creatures**, to fetch the full 5E SRD bestiary from Open5e. This populates the library with hundreds of ready-to-use creatures, for every campaign on the server. Once they are in, the same menu offers **Update SRD creatures**.
 
 **Only an administrator can run the import**, because every campaign on the server shares what it adds. If you are a DM but not an administrator, the empty library says so instead of offering the button: ask your server's administrator to open the Creature Library in any campaign of theirs and import the creatures, and they appear in yours too.
 
@@ -708,7 +708,7 @@ The first time you open the Creature Library on a new server, it may be empty. A
 - Seeding takes a few seconds, and the button says so while it runs. If Open5e cannot be reached, or takes more than 15 seconds over a page, the import stops, says why, and adds nothing; try again later
 - SRD creatures are **global** (shared across all campaigns on the instance) and **read-only**
 - You can duplicate any SRD creature to create an editable custom version
-- The button is offered only while no SRD creatures have been imported, so it disappears once they are in. An import that runs again adds no creature twice, and on a library seeded before CozyVTT 1.1.1 it fills in each SRD creature's hit points; custom creatures are never modified
+- **Update SRD creatures** rewrites the SRD entries from Open5e. Pictures, favourites and links from tokens stay, and custom creatures and imported books are never modified. Creatures already on maps, and your own copies, keep their old stat block: place them again
 
 ### Importing Stat Blocks from Markdown
 
@@ -729,7 +729,7 @@ A text can also say what the app is to do with the feature. Write a paragraph of
 |---|---|
 | `**Always prepared:** Bless, Aid; 5th level: Haste` | These spells are always prepared, from the level named |
 | `**Added to the spell list:** Light; 5th level: Fly` | These spells can be learned or prepared with the class's own |
-| `**Uses:** PB per long rest` | A count of uses. A number, `PB`, `level`, `2 x druid level`, `Wisdom modifier`, or a sum with `+` |
+| `**Uses:** PB per long rest` | A count of uses. A number, `PB`, `level`, `2 x Druid level`, `Wisdom modifier`, or a sum with `+` |
 | `**Die:** add d6 to your checks; 5th level: d8` | A die for attacks, checks, saves or damage. `take d6 off another's attacks` lowers a roll |
 | `**Heals:** 2d6 + Wisdom modifier, one creature, 30 feet, bonus action` | Healing with **Use** on the sheet |
 | `**Once per creature:** until a long rest` | The healing in the same text works once on each creature until it rests |
@@ -737,7 +737,7 @@ A text can also say what the app is to do with the feature. Write a paragraph of
 | `**In items at once:** 2; 6th level: 3` | The chosen options go into items, so many at once |
 | `**In an item:** weapon or armor, +1, attunement, resistance to cold` | In the text of such an option: what the item gains |
 
-In the text of a magic weapon, `**On a natural 1:** 1d4 fire damage` hurts the one who attacks with it; any other words are shown when it happens. A companion whose numbers grow with its owner has a trait `**Grows with Its Owner.** Armor Class + PB; hit points at least 4 x ranger level; attack bonus + PB; save DC + PB; damage + PB`. A number such as `11 + PB` replaces the printed one, `+ PB` is added to it (each attack and damage keeps its own number), and `at least 20` takes the higher of the two. Damage is the hit's own: `1 piercing damage` grows too, and so does the damage with two hands, extra damage after it does not. The editor refuses a class that neither the rules nor your library has. The import keeps it and warns, and the number counts 0 until the library has the class. Its token takes the numbers of the character that summoned it, or of the only character of the player who controls it, and follows when that character gains a level. The editor of a grown stat block shows the printed numbers: a number typed there is the printed one and grows from there.
+In the text of a magic weapon, `**On a Natural 1:** 1d4 fire damage` hurts the one who attacks with it; any other words are shown when it happens. A companion whose numbers grow with its owner has a trait `**Grows with Its Owner.** Armor Class + PB; hit points at least 4 x Ranger level; attack bonus + PB; save DC + PB; damage + PB`. A number such as `11 + PB` replaces the printed one, `+ PB` is added to it (each attack and damage keeps its own number), and `at least 20` takes the higher of the two. Damage is the hit's own: `1 piercing damage` grows too, and so does the damage with two hands, extra damage after it does not. The editor refuses a class that neither the rules nor your library has. The import keeps it and warns, and the number counts 0 until the library has the class. Its token takes the numbers of the character that summoned it, or of the only character of the player who controls it, and follows when that character gains a level. The editor of a grown stat block shows the printed numbers: a number typed there is the printed one and grows from there.
 
 What you or an administrator set for a feature before is never written over, and rules set by an import stay when the book is deleted. Players' sheets take them with **Update features**.
 
@@ -1532,7 +1532,7 @@ What waits for you comes up as a card over the map. The newest stands open, the 
 - **Legendary actions left**: one line after each turn, for the creatures that still have some.
 - **Turn Undead** and **Turn the Unholy**: every creature near enough is checked. Take the check off one that neither sees nor hears it, then press **Roll saves**. The result says who was turned or destroyed; players are told of the creatures they see.
 
-- **A creature's concentration**: a creature with a stat block that takes damage while it concentrates has a card with its name, the damage and the DC. **Roll CON save** rolls it in secret with the creature's own bonus; **Dismiss** closes it for a save rolled by hand. After a failure **End concentration** ends the spell. With **Concentration saves** on Auto the roll and the end come by themselves.
+- **A creature's concentration**: a creature with a stat block that takes damage while it concentrates has a card with its name, the damage and the DC. **Roll CON save** rolls it in secret with the creature's own bonus; **Dismiss** closes it for a save rolled by hand. After a failure the card offers **End concentration** or **Keep concentration**, and stays until one is pressed, after a reload too; a character's card does the same for its player. With **Concentration saves** on Auto the roll and the end come by themselves.
 
 A creature with a stat block starts to concentrate when a concentration spell is cast with it on the map, or when you place a spell area and choose the creature under **Concentration**. If it already concentrates on another spell, you are asked before the cast or the placed area ends that one; on Auto the old spell ends at once. The **Effects** tab of its stat block shows what it concentrates on, and **End concentration** there ends the spell with every effect and area it holds up. It also ends with a long rest and when the creature's token is removed. Players are never told what a creature concentrates on beyond the effects they already see.
 

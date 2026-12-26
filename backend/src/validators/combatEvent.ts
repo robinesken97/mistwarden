@@ -317,7 +317,7 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
-  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }) }).strict().optional(),
+  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }), ammo: z.literal(true).optional() }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
   castEffect: z.object({ rows: z.array(id), replaced: z.array(z.looseObject({ id })), temporary: whole(0, 1_000_000), grant: z.object({ effectId: id, amount: whole(0, 1_000_000) }).strict().optional() }).strict().optional(),

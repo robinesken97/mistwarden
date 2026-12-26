@@ -19,11 +19,13 @@ docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js
 
 2. As an administrator, in a campaign under **Library**, **Spells**, the "+" button: **Update SRD spells**. Without it Haste and Heroes' Feast keep asking for a saving throw, and Flame Strike and Ice Storm grow wrongly in a higher slot.
 3. In the same menu: **Import SRD character options** (**Update SRD character options** where they are there already). A Life cleric's domain spells and the subraces' darkvision come with it.
+4. Under **Library**, **Creatures**, the "+" button: **Import SRD creatures** (**Update SRD creatures** where they are there already). Creatures imported earlier get the sentence that heads their legendary actions; their pictures and favourites stay. Creatures already on maps, and your own copies, keep their old stat block: place them again.
+5. Under **Library**, **Items**, the "+" button: **Import SRD items** (**Update SRD items** where they are there already). A server updated from 1.2.0 has no SRD weapons, armor or magic items until then. Items of the same name from another source stay beside the SRD ones, and so does a campaign's changed version of an SRD item.
 
-Steps 2 and 3 need the server to reach `api.open5e.com`, and overwrite SRD entries you changed by hand. Symbols, short lines and your own books stay. SRD creatures have no update: only a first import brings the sentence that heads their legendary actions.
+Steps 2 to 5 need the server to reach `api.open5e.com`, and overwrite SRD entries you changed by hand. Symbols, short lines and your own books stay.
 
-4. Import your own books again (**Administration**, **Library**, **Import book**) with **Replace entries this tag already holds** on. This overwrites what you corrected by hand in those entries.
-5. Fill what the libraries and sheets stored before lacks: what a passed save leaves (without it a successful save can halve damage that should be none), item details, and the rolls and charges of healing potions, staffs and wands. Only missing values are written (an Acid Arrow stored with its later damage joined to the first is the one exception). Run each with `--dry-run` added first: it writes nothing.
+6. Import your own books again (**Administration**, **Library**, **Import book**) with **Replace entries this tag already holds** on. This overwrites what you corrected by hand in those entries.
+7. Fill what the libraries and sheets stored before lacks: what a passed save leaves (without it a successful save can halve damage that should be none), item details, and the rolls and charges of healing potions, staffs and wands. Only missing values are written (an Acid Arrow stored with its later damage joined to the first is the one exception). Run each with `--dry-run` added first: it writes nothing.
 
 ```bash
 docker compose exec -u appuser backend node dist/scripts/backfillSpellMechanics.js
@@ -32,8 +34,8 @@ docker compose exec -u appuser backend node dist/scripts/backfillInventoryLibrar
 docker compose exec -u appuser backend node dist/scripts/backfillChargedItems.js
 ```
 
-6. On each character sheet: "..." menu, **Update features**.
-7. Everyone reloads open Mistwarden pages. If you use the MCP server, run `npm ci` in `mcp/` and restart it.
+8. On each character sheet: "..." menu, **Update features**.
+9. Everyone reloads open Mistwarden pages. If you use the MCP server, run `npm ci` in `mcp/` and restart it.
 
 What changes in existing campaigns:
 
@@ -52,7 +54,16 @@ To clean up by hand:
 
 Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
 
+### Fixed (what the table counts)
+- An attack roll with a weapon that has the Ammunition property now spends one piece, with or without a target, rolled or typed: on auto it is spent, on suggest a message offers it, on manual nothing happens (**Ammunition and charges**). Magic ammunition is never taken unasked: where only that is left, auto offers it too. Only the sheet's player and the DM are told about ammunition. A weapon with none left says so on its row and after the roll; the attack is rolled all the same. **Recover** on the ammunition in the inventory gets half of the spent pieces back. With real dice the same goes where the app asks for the attack's number (the roll menu of the map, initiative list or party). A sheet set to real dice sends nothing from its own attack rows: there, **Spend** stays on the ammunition.
+- With **Durations and round clock** on manual nothing ends by itself any more: rounds still count down and are shown at 0, and the DM is told of each effect or spell area whose time is over, to end it by hand. Turns, passed time and rests leave effects, control and areas as they are. (An Arcane Lock that Knock suppressed still locks again after its 10 minutes.)
+- An administrator can bring the SRD creatures up to date once they are imported (**Library**, **Creatures**, the "+" button: **Update SRD creatures**), as the spells can be. Pictures, favourites and your own creatures stay.
+- The item library's "+" button imports the SRD weapons, armor and magic items (**Import SRD items**, **Update SRD items**), for administrators. Before, only a new server got them, by itself after the setup wizard.
+
 ### Fixed (spells at the table)
+- A turn line from a spell such as Web or Entangle no longer names the spell twice ("Web: Web: ...").
+- A failed concentration save that leaves the spell running (**Concentration saves** not on Auto) is kept: the offer to end it or to keep it is still there after a reload, for the player and the DM, on characters and creatures. Keeping it in two places at once takes no save that is still owed, and it stays an offer after the saves are set to Auto.
+- The result of a concentration save goes once the character concentrates on something new, so its **End concentration** button can no longer end the later spell. That holds on the DM's card for a creature too, also where the same spell is cast again, and the result does not come back when the later spell ends.
 - The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.
 - A creature held by Web, Entangle or Black Tentacles can escape, for players and the DM, with a button named for the area ("Escape the web"): a Strength check (Black Tentacles: Strength or Dexterity) against the area's save DC, as an action in a fight. A player learns that DC only where the campaign shows target numbers.
 - In Wild Shape a running Spiritual Weapon goes on attacking: its row stays on the form's page.
@@ -67,6 +78,13 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A player who controls another player's character, handed over by the DM or by an effect, can attack and cast at a target with it. Flurry of Blows, a frenzy, Metamagic and the other uses of a feature stay with the character's owner and the DM; what the attack or spell itself needs, such as a thrown flask or spell materials, is used up from the character.
 - A price below zero shows one minus sign before its first coin.
 - The damage or healing rolled for a cast stands in the cast's line for everyone who saw the cast. Who did not see it still reads the roll on its own.
+- The card for a creature that crossed a Web or Grease says that **Resolve** rolls its save, instead of saying the trigger has no dice.
+- Once resolved, that card says the creature crossed the zone (not that it set it off), and shows no empty row where there is nothing to report.
+- A die you were given (Bardic Inspiration), rolled from the roll menu after an attack at a target, now counts on that attack's card: the total goes up, and a miss it lifts to the Armor Class becomes a hit with its damage. In a fight only an attack of the current turn counts.
+- A creature held by a Web (or another area that gave it a condition) has one effect from it, not two: the row that only says it stands in the area goes while the condition is on it. The token card says on the condition what the zone does.
+- The card with a death save's outcome ("Rolled 7 by hand: 1 failure") goes by itself once the character is back up.
+- A creature whose last round without air was counted with the round clock by hand is named to the DM once the clock is back on automatic, to set to 0 hit points unless it can breathe again, instead of the mark going without a word.
+- The character builder waits for the spell library before it creates, so domain and oath spells are not written as bare names when Create is pressed early.
 
 ### Fixed (before the update)
 
@@ -101,9 +119,11 @@ Going back means restoring the backup, not only checking out the older code: an 
 - **Upload document** in Handouts asks who sees it: everyone, as before, the players you choose, or nobody yet. One that is not for everyone goes up hidden.
 
 ### Fixed (hidden effects)
-- A condition that only hidden effects give a character or a creature is the DM's alone, like a condition marked "DM only": players see it on no token, sheet, roll or log line until the effect is shown, and it goes from their view when the effect is hidden again. The sheet's Effects tab marks it **Hidden** for the DM, and looking through a player leaves it out.
+- A condition that only hidden effects give a character or a creature is the DM's alone, like a condition marked "DM only": players see it on no token, sheet, roll or log line until the effect is shown, and it goes from their view when the effect is hidden again. Neither the speed left in a fight, a refused move nor the end of a rage tells a player of it, a sheet imported or published as a template leaves it out, and effects hidden before the update are covered at its first start. The sheet's Effects tab marks it **Hidden** for the DM, and looking through a player leaves it out.
 
 ### Changed (the builder, level-up and editor windows)
+- Classes and "Natural 1" or "Natural 20" are written with a capital in our own texts, short lines, messages and guides; a growth reads "5 x Ranger level".
+- The jumps behind the movement field look like the menu's rows: a "Jump" group head, a symbol, the distance at the right.
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
 - Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.
 - A creature's "Grows with its owner": the note stands under its head, Hit points has a row of its own.
@@ -122,6 +142,8 @@ Going back means restoring the backup, not only checking out the older code: an 
 ### Fixed (character builder)
 - Starting equipment that names several things (**Shield and a holy symbol**) is written as one row for each, without the note **(if proficient)**, so the armor, shield and weapons in it count.
 - A druid's **Wooden shield** is read as a shield and counts in the Armor Class.
+- A new character's Domain Spells and Oath Spells are linked to the Spell Library, so **Bless** holds concentration like a picked spell.
+- A class line that offers **any other musical instrument** has a pick among the SRD's instruments, so the sheet gets the instrument by name. Left unpicked, the words stay as before.
 
 ### Fixed (turns, the sheet, level-up, print and darkness)
 - A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.
@@ -152,6 +174,10 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.
 
 ### Changed (sheet, spells, items, print)
+- The print page offers **Blank**, a sheet to fill in by hand: six pages with no character's figures, with lines to write on, boxes for the scores and circles to tick, on A4 or Letter, with or without the artwork.
+- Symbols, circles and coins on the printed sheet stand on the middle of their words. The browser rounded each of them by itself, up to 1.7 px off.
+- Versatile shows the two arrows in the Inventory tab, the symbol of the printed sheet, not a hand.
+- The printed sheet keeps the carried things in one place, grouped as weapons and armor, magic items, potions and scrolls, gear and treasure. Weapon damage types and properties are symbols, named once under the weapons. With "Room to write" (on by default) it leaves empty rows, coin lines and at least two empty magic item cards to write on (a blank sheet has five weapon rows and four cards), ruled lines for the treasure, and adds a page for notes. A magic item card or a group's heading is never left alone at a page's foot.
 - A character's own page (no campaign) shows its rolls and casts in the same log as the table.
 - In the log a spell cast without a die is a row with its slot level, potions, items, class features and Hit Dice carry their own symbols, and a long dice formula wraps between its terms.
 - In the log a cast is one row: its damage and healing join it, and a total typed from your own dice shows as the cast with a "typed" mark. A sheet's cast no longer stands under another creature's turn, and a hidden creature's turn keeps "DM only".

@@ -72,16 +72,16 @@ const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() 
 /** Saves a test holds open: each call answers one, `false` putting its sheet back as the real save does. */
 const held: ((ok: boolean) => void)[] = [];
 let picks: Record<string, { name: string; id: string }[]> = {};
-type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; /** Another player's character, controlled only: the sheet is not this viewer's to change. */ controlled?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; form?: SheetForm; hold?: () => boolean };
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; /** Another player's character, controlled only: the sheet is not this viewer's to change. */ controlled?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; form?: SheetForm; hold?: () => boolean; ammo?: SheetLive['ammoCharges'] };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
-function Tab({ start, part: Part = Attacks, view, refuse, controlled, rules, hit = null, crit = null, realDice, hold, form }: Extra & { start: FifthEditionCharacterData }) {
+function Tab({ start, part: Part = Attacks, view, refuse, controlled, rules, hit = null, crit = null, realDice, hold, form, ammo }: Extra & { start: FifthEditionCharacterData }) {
   const [sheet, setSheet] = useState(start);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
   picks = riderPicks[0];
   const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules, realDice, form };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const live = { slotsOnCast: 'auto', cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => {
+  const live = { slotsOnCast: 'auto', ammoCharges: ammo, cast: roll.cast, recordRiders: async (uses: RiderSpend[]) => {
     roll.record(uses);
     if (refuse) return false;
     setSheet((now) => recordRiderUses(now, uses));
@@ -109,6 +109,18 @@ beforeEach(() => {
 });
 
 describe('Attacks', () => {
+  it('says on a row that its ammunition is gone, unless the table counts none', () => {
+    const archer = (arrows: number) => sheetOf({ inventory: [{ name: 'Longbow', equipped: true }, { name: 'Arrows', quantity: arrows }, { name: 'Greatsword', equipped: true }] });
+    draw({ start: archer(0), ammo: 'suggest' });
+    expect(screen.getAllByText('No arrows left for Longbow')).toHaveLength(1);
+    cleanup();
+    draw({ start: archer(3), ammo: 'auto' });
+    expect(screen.queryByText(/No arrows/)).toBeNull();
+    cleanup();
+    draw({ start: archer(0), ammo: 'manual' });
+    expect(screen.queryByText(/No arrows/)).toBeNull();
+  });
+
   it('lists the weapons first and Unarmed Strike last, unless the stored rows say their own order', () => {
     const titles = () => [...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'));
     draw({ start: fighter });

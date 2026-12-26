@@ -20,11 +20,11 @@ const api = vi.hoisted(() => ({
   getStarterSheet: vi.fn(),
   createCharacter: vi.fn(),
   listFeatureMappings: vi.fn().mockResolvedValue([]),
-  listCampaignItems: vi.fn().mockResolvedValue({ items: [] }),
-  listCampaignSpells: vi.fn().mockResolvedValue({ spells: [] }),
+  listCampaignItems: vi.fn().mockResolvedValue([]),
+  listCampaignSpells: vi.fn().mockResolvedValue([]),
   getAiHelpStatus: vi.fn().mockResolvedValue({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 }),
 }));
-vi.mock('@/services/api', () => ({ default: api }));
+vi.mock('@/services/api', () => ({ default: api, api }));
 vi.mock('@/components/character-sheets/fifth-edition/components/LibraryPicker', async (original) => ({ ...(await original<object>()), ItemPicker: () => null, SpellPicker: () => null }));
 
 const CAMPAIGN = { id: 'c1', name: 'Practice table', gameSystem: GameSystem.FIFTH_EDITION } as unknown as Campaign;
@@ -173,5 +173,27 @@ describe('what the builder saves', () => {
     await within(dialog).findByText('Elf');
     await draft(dialog);
     expect(await saved()).toMatchSnapshot();
+  });
+
+  it('waits for the spell library, so that a domain’s spells are written as it holds them', async () => {
+    const cleric = {
+      ...WIZARD, id: 'clr', name: 'Cleric',
+      progression: { hitDie: 8, savingThrows: ['wisdom', 'charisma'], casterKind: 'full', spellcastingAbility: 'wisdom', subclassLevel: 1, levels: levels({ 1: ['Spellcasting'] }) },
+    };
+    const life = { ...EVOCATION, id: 'life', className: 'Cleric', name: 'Life Domain', progression: { features: [{ level: 1, name: 'Domain Spells' }] } };
+    let answer = (_spells: unknown[]) => {};
+    api.listCampaignClasses.mockResolvedValueOnce({ classes: [cleric], subclasses: [life] });
+    api.getCampaignClass.mockResolvedValueOnce({ ...cleric, description: null, featureTexts: {}, subclasses: [{ ...life, description: null, featureTexts: {} }] });
+    api.listCampaignSpells.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    const dialog = open();
+    await within(dialog).findByText('Elf');
+    await goTo(dialog, 'Class');
+    await click(within(dialog).getByText('Cleric'));
+    pick(dialog, 'Subclass', 'Life Domain');
+    await draft(dialog);
+    await vi.waitFor(() => expect(api.getStarterSheet).toHaveBeenCalled());
+    expect(api.createCharacter).not.toHaveBeenCalled();
+    answer([{ id: 'bless-id', name: 'Bless', level: 1, concentration: true }]);
+    expect((await saved()).data.spellcasting.spells).toContainEqual(expect.objectContaining({ name: 'Bless', librarySpellId: 'bless-id', concentration: true }));
   });
 });

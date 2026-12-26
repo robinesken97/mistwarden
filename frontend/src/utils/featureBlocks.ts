@@ -330,7 +330,7 @@ const sorcererLevel = (sheet: Sheet) => (sheet.classes ?? []).filter((c) => /^so
 export function createSlotFromPoints(sheet: Sheet, index: number, name: string, level: number, edition?: string): Sheet {
   if (!Number.isInteger(level) || level < 1 || level > 5) throw new Error('A created spell slot is of 1st to 5th level.');
   const cost = CREATED_SLOT_COST[level - 1];
-  if (slotEditionOf(edition) === '2024' && sorcererLevel(sheet) < CREATED_SLOT_MIN_LEVEL_2024[level - 1]) throw new Error(`A level ${level} slot needs sorcerer level ${CREATED_SLOT_MIN_LEVEL_2024[level - 1]}.`);
+  if (slotEditionOf(edition) === '2024' && sorcererLevel(sheet) < CREATED_SLOT_MIN_LEVEL_2024[level - 1]) throw new Error(`A level ${level} slot needs Sorcerer level ${CREATED_SLOT_MIN_LEVEL_2024[level - 1]}.`);
   if (poolRemaining(poolAt(sheet, index, name), sheet) < cost) throw new Error(`A level ${level} slot costs ${cost} ${name.toLowerCase()}.`);
   const key = String(level) as CreatedLevel;
   const slot = sheet.spellcasting?.slots?.[key] ?? { total: 0, expended: 0 };

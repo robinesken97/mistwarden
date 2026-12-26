@@ -151,7 +151,7 @@ describe('the sheet model', () => {
     expect(cast().castRefused).toBe(true);
     expect(cast().castOutOfUse).toEqual({ off: true, note: 'You cannot cast spells as Brown Bear. Concentration on a spell goes on.' });
     const druid = { ...aldric, class: 'Druid', level: 18, classes: [{ name: 'Druid', level: 18 }], features: [{ name: 'Beast Spells' }] };
-    expect(cast({}, true, druid).castOutOfUse).toEqual({ off: false, note: 'As Brown Bear you can cast druid spells that need no material component.' });
+    expect(cast({}, true, druid).castOutOfUse).toEqual({ off: false, note: 'As Brown Bear you can cast Druid spells that need no material component.' });
     expect(cast({ castInForm: true }).castOutOfUse).toBeUndefined();
     // The form's own page says nothing of it.
     expect(cast({}, false)).toMatchObject({ castRefused: false, castOutOfUse: undefined });

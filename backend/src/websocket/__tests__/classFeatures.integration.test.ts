@@ -162,6 +162,15 @@ describe('Countercharm', () => {
     expect(await stateRows('countercharm')).toEqual([]);
     await eventually(auraOnFriend, (r) => r.length === 0);
   });
+
+  it('is over for its player without the reason where the Silence is hidden', async () => {
+    const said: Array<[string, string]> = [];
+    const on = ([['gm', gm], ['player', player]] as const).map(([who, socket]) => { const hear = (p: { text: string }) => { said.push([who, p.text]); }; socket.on('effect.hook', hear); return () => socket.off('effect.hook', hear); });
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: heroId }], hidden: true, effect: { name: 'Silence', source: { kind: 'spell', name: 'Silence' }, modifiers: [] } })).toMatchObject({ ok: true });
+    await eventually(async () => said, (r) => r.length >= 2);
+    on.forEach((off) => off());
+    expect(Object.fromEntries(said)).toEqual({ gm: 'Countercharm: is over: its holder is silenced', player: 'Countercharm: is over' });
+  });
 });
 
 describe('Sacred Weapon', () => {
@@ -385,6 +394,71 @@ describe('Stroke of Luck', () => {
     await eventually(() => last(asked.eventId!), (e) => e?.targets[0].outcome === 'miss');
     expect(await luck()).toMatchObject({ ok: false });
     expect(await used()).toBe(0);
+  });
+
+  describe('with a die rolled alone', () => {
+    const inspired = { ...sheet('Rogue', 3), grantedDice: [{ die: 6, from: 'Lio', featureName: 'Bardic Inspiration', on: ['attack'] }] };
+    const inspire = async (secret = false) => {
+      jest.spyOn(Math, 'random').mockReturnValue(0.99);
+      const answer = await call(player, 'dice.roll', { expression: '1d6', kind: 'attack', purpose: 'Rapier Attack', characterId: heroId, ...(secret && { secret: true }), grantedDie: { characterId: heroId, index: 0, die: 6, from: 'Lio', featureName: 'Bardic Inspiration', alone: true } });
+      jest.restoreAllMocks();
+      expect(answer).toMatchObject({ ok: true });
+    };
+
+    it("counts on the attack's card, and turns a miss it lifts to the Armor Class into a hit with its damage", async () => {
+      await store(inspired);
+      const missed = await attack(12);
+      expect(missed.targets[0]).toMatchObject({ outcome: 'miss' });
+      await inspire();
+      const hit = (await eventually(() => last(missed.id), (e) => !!e?.damage))!;
+      expect(hit.roll).toMatchObject({ total: 18, dice: [{ name: 'Bardic Inspiration', dice: '1d6', total: 6 }] });
+      expect(hit.targets[0]).toMatchObject({ outcome: 'hit', damage: { amount: 7 } });
+    });
+
+    it('adds to the total of a miss it does not save, and leaves a public card alone where the die is secret', async () => {
+      await store(inspired);
+      const missed = await attack(5);
+      await inspire();
+      const added = await eventually(() => last(missed.id), (e) => e?.roll?.total === 11);
+      expect(added!.targets[0].outcome).toBe('miss');
+
+      await store(inspired);
+      const next = await attack(12);
+      await inspire(true);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(last(next.id)).toMatchObject({ roll: { total: 12 }, targets: [{ outcome: 'miss' }] });
+    });
+
+    const turnOfFight = (turnId: string, currentTokenId: string) => setState(campaignId, { active: true, round: 1, currentTokenId, turnId, combatants: ['hero', 'orc'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type: 'npc' as const, disposition: null, characterId: tokenId === 'hero' ? heroId : null })) } as never);
+
+    it('counts in a fight on an attack of the current turn only, a miss or a hit', async () => {
+      for (const total of [12, 20]) {
+        await store(inspired);
+        turnOfFight('t1', 'hero');
+        const earlier = await attack(total);
+        turnOfFight('t2', 'orc');
+        await inspire();
+        await new Promise((r) => setTimeout(r, 200));
+        expect(last(earlier.id)!.roll).toMatchObject({ total });
+      }
+      await store(inspired);
+      turnOfFight('t3', 'hero');
+      const now = await attack(12);
+      await inspire();
+      const hit = await eventually(() => last(now.id), (e) => e?.targets[0].outcome === 'hit');
+      expect(hit!.roll!.total).toBe(18);
+    });
+
+    it('keeps a card within its twenty dice, the total still counted', async () => {
+      await store(inspired);
+      const missed = await attack(12);
+      const row = await prisma.combatEvent.findUniqueOrThrow({ where: { id: missed.id } });
+      const data = row.data as unknown as CombatEvent;
+      await prisma.combatEvent.update({ where: { id: missed.id }, data: { data: toJson({ ...data, roll: { ...data.roll!, dice: Array.from({ length: 20 }, () => ({ dice: '1d4', total: 1 })) } }) } });
+      await inspire();
+      const hit = await eventually(() => last(missed.id), (e) => e?.targets[0].outcome === 'hit');
+      expect([hit!.roll!.total, hit!.roll!.dice!.length]).toEqual([18, 20]);
+    });
   });
 
   describe('after a Shield', () => {

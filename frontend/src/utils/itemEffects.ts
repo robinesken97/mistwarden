@@ -18,7 +18,7 @@ type Sense = (typeof SENSES)[number];
 export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense' | 'natural1';
 /** What the window's first field offers, in the drawing's order. */
 export const EFFECT_KINDS: ReadonlyArray<[EffectKind, string]> = [
-  ['bonus', 'Bonus'], ['set', 'Set a value'], ['roll', 'Advantage or disadvantage'], ['resist', 'Damage resistance'], ['conditionImmunity', 'Condition immunity'], ['sense', 'Sense'], ['natural1', 'On a natural 1'],
+  ['bonus', 'Bonus'], ['set', 'Set a value'], ['roll', 'Advantage or disadvantage'], ['resist', 'Damage resistance'], ['conditionImmunity', 'Condition immunity'], ['sense', 'Sense'], ['natural1', 'On a Natural 1'],
 ];
 
 export type Option = [value: string, label: string];
@@ -146,7 +146,7 @@ export function draftModifier(d: EffectDraft, was?: Modifier): Modifier | string
   const { when: _when, ...rest } = (kept ?? {}) as Record<string, unknown>;
   const tags = JSON.parse(d.when) as When;
   const when = tags.length > 0 ? { when: tags } : {};
-  if (d.what === 'natural1') return 'A natural 1 is no modifier.'; // draftNatural1
+  if (d.what === 'natural1') return 'A Natural 1 is no modifier.'; // draftNatural1
   switch (d.what) {
     case 'bonus': {
       const dice = takesDice(d.stat) && d.die ? { count: Number(d.dice || 1), sides: Number(d.die.slice(1)) } : null;
@@ -276,7 +276,7 @@ export const effectLines = (effects: readonly Effect[]): EffectLine[] => effects
     const d = natural1Draft(effect);
     const does = d && (d.does === 'text' ? d.text : d.does === 'condition' ? capital(d.conditions.join(', ')) : `${d.dice}${d.die} ${d.type} damage`);
     const damage = d?.does === 'damage' ? { expression: `${d.dice}${d.die}`, type: d.type } : undefined;
-    return [{ effect: i, modifier: null, m: null, ring: effectRing(null, effect), ...(d ? { natural1: d, title: does!, damage, line: 'On a natural 1' } : other) }];
+    return [{ effect: i, modifier: null, m: null, ring: effectRing(null, effect), ...(d ? { natural1: d, title: does!, damage, line: 'On a Natural 1' } : other) }];
   }
   return effect.modifiers.map((m, j) => {
     const title = modifierTitle(m);

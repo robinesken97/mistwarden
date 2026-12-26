@@ -74,7 +74,7 @@ import { frameOf } from './areaZones';
 import { economyOf, getState, type CombatState, type StraightWalk, type TurnEconomy } from '../websocket/initiativeState';
 import { onCharacterUpdated } from '../websocket/utils';
 import { inBackground } from '../utils/backgroundWork';
-import { moveKinds, readMovers, turnSpeed } from './creatureSpeeds';
+import { moveKinds, readMovers, turnSpeed, type Mover } from './creatureSpeeds';
 import { changeEconomy, surpriseRefusal } from './turnEconomy';
 import { resendInitiative } from './initiative';
 import { overlaps } from './forcedMove';
@@ -242,6 +242,8 @@ function cellsOf(t: Token): string[] {
 export interface MoveNotice { tokenId: string; text: string }
 
 export const SPACE_TAKEN = 'Another creature stands there: a move cannot end in its space';
+/** What a player reads where only something the DM keeps to themselves stops the move (as services/turnEconomy.ts `It cannot act now`). */
+const MOVE_STOPPED = 'It cannot move there now';
 
 /**
  * Check the acting combatant's move against its budget and count it, in one
@@ -292,7 +294,8 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     });
     return kept.ok && own ? { reserved: { campaignId, tokenId: token.id, feet: 0, turn: turnOf(getState(campaignId)), kind: 'walk', ...(was && { was }) } } : free;
   }
-  const { speeds, strides } = (await readMovers(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
+  const mover = (await readMovers(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
+  const { strides } = mover;
   const feetPerSquare = map.feetPerSquare || 5;
   const hex = isHexGrid(map);
 
@@ -350,19 +353,25 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
     const state = getState(campaignId);
     // The turn passed while this read: the move is no longer its own.
     if (state.currentTokenId !== token.id) return null;
-    const kinds = moveKinds(speeds, e.moving, token.conditions).map((k) => {
-      const left = k.speed === null ? Infinity : Math.max(0, movementBudgetFt(k.speed, e) - e.movementFt);
-      return { ...k, feet: moveCost(k.slowed), left };
-    });
-    // The first that reaches; where none does, the one that comes nearest is the one refused.
-    const used = kinds.find((k) => k.feet <= k.left) ?? kinds.reduce((best, k) => (k.left - k.feet > best.left - best.feet ? k : best));
+    const usedOf = ({ speeds, conditions }: Pick<Mover, 'speeds' | 'conditions'>) => {
+      const kinds = moveKinds(speeds, e.moving, conditions).map((k) => {
+        const left = k.speed === null ? Infinity : Math.max(0, movementBudgetFt(k.speed, e) - e.movementFt);
+        return { ...k, feet: moveCost(k.slowed), left };
+      });
+      // The first that reaches; where none does, the one that comes nearest is the one refused.
+      return kinds.find((k) => k.feet <= k.left) ?? kinds.reduce((best, k) => (k.left - k.feet > best.left - best.feet ? k : best));
+    };
+    const used = usedOf(mover);
     ({ feet, kind } = used);
     if (feet <= 0) return null;
     turn = turnOf(state);
     if (feet > used.left) {
+      // A player reads the feet they know of; where only something the DM hides stops the move, no more than that.
+      const said = sight?.mover ? usedOf(mover.told) : used;
+      if (said.feet <= said.left) return MOVE_STOPPED;
       const dragging = times > 1 ? '. Dragging a creature costs double' : '';
-      const around = feet > cost(used.slowed, new Set(), new Map()) * times ? '. Difficult terrain on the straight line costs double, shorter steps can go around it' : '';
-      return `That is ${feet} ft, ${used.left} ft left this turn${dragging}${around}`;
+      const around = said.feet > cost(said.slowed, new Set(), new Map()) * times ? '. Difficult terrain on the straight line costs double, shorter steps can go around it' : '';
+      return `That is ${said.feet} ft, ${said.left} ft left this turn${dragging}${around}`;
     }
     was = e.straight;
     return withWalk({ ...e, movementFt: Math.min(10000, e.movementFt + feet) }, walk(e));
@@ -382,8 +391,10 @@ export function releaseMove(move: ReservedMove | null): void {
   changeEconomy(move.campaignId, move.tokenId, (e) => withWalk({ ...e, movementFt: Math.max(0, e.movementFt - move.feet) }, move.was));
 }
 
-/** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed. Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */
-export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>> | undefined> {
+type Budgets = Map<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>>;
+
+/** Each of these combatants' budget this turn and its walking speed by token id, null for an unknown speed: `gm` the true ones, `told` without what only the DM knows (Mover). Undefined while the campaign's movement rule is off. A flyer that cannot stay up is told of here (services/falls.ts). */
+export async function budgetsOf(campaignId: string, state: CombatState, tokens: readonly Token[], settings: { automation?: unknown; rules?: unknown } | null): Promise<{ gm: Budgets; told: Budgets } | undefined> {
   if (!state.active || movementRule(settings?.automation) === 'manual') {
     forgetFlyers(campaignId);
     return undefined;
@@ -392,11 +403,13 @@ export async function budgetsOf(campaignId: string, state: CombatState, tokens: 
   const fighting = tokens.filter((t) => entries.has(t.id));
   const movers = await readMovers(prisma, campaignId, fighting, settings?.rules);
   noticeFalls(campaignId, fighting, movers);
-  return new Map([...movers].map(([id, { speeds: s, strides }]) => {
+  const budgets = (of: (mover: Mover) => Pick<Mover, 'speeds' | 'strides'>): Budgets => new Map([...movers].map(([id, mover]) => {
+    const { speeds: s, strides } = of(mover);
     const economy = economyOf(entries.get(id)!);
     const speed = turnSpeed(s, economy.moving);
     return [id, { budgetFt: speed === null ? null : movementBudgetFt(speed, economy), walkFt: s.walk, ...(strides && { strides: true as const }) }];
   }));
+  return { gm: budgets((m) => m), told: budgets((m) => m.told) };
 }
 
 let unhook: (() => void) | null = null;

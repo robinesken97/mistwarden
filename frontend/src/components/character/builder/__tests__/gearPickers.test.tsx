@@ -4,7 +4,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { emptyBuilderState, type BuilderState } from '@/utils/characterBuilder';
+import { emptyBuilderState, startingItems, type BuilderState } from '@/utils/characterBuilder';
+import type { LibraryClass } from '@/utils/levelUp';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import { EquipmentStep, SpellsStep } from '../gearSteps';
 
@@ -95,5 +96,27 @@ describe('a line that names a kind of weapon', () => {
     render(<QueryClientProvider client={new QueryClient()}><EquipmentStep state={emptyBuilderState()} set={() => {}} campaignId={null} prog={prog} className="Fighter" background={undefined} /></QueryClientProvider>);
     expect(await screen.findByRole('combobox', { name: 'First weapon' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Second weapon' })).toBeInTheDocument();
+  });
+});
+
+describe('a line with "Any other musical instrument"', () => {
+  it("offers the SRD's instruments and writes the picked one, with the library's item where it has it", async () => {
+    api.listCampaignItems.mockResolvedValue([{ ...EMPTY_STRUCTURE, id: 'lib-flute', name: 'Flute', source: 'custom', kind: 'gear', rarity: null, requiresAttunement: false, costCp: 200, weightLb: 1, damage: null, properties: [], armorClass: null, updatedAt: '1' }]);
+    const cls = { name: 'Bard', progression: { hitDie: 8, savingThrows: [], casterKind: 'full', subclassLevel: 3, levels: [], startingEquipment: [['Lute', 'Any other musical instrument']] } } as unknown as LibraryClass;
+    let state = { ...emptyBuilderState(), equipmentChoices: [1] };
+    function Lines() {
+      const [s, setS] = useState(state);
+      state = s;
+      return <QueryClientProvider client={new QueryClient()}><EquipmentStep state={s} set={(patch) => setS((x) => ({ ...x, ...patch }))} campaignId={null} prog={cls.progression} className="Bard" background={undefined} /></QueryClientProvider>;
+    }
+    render(<Lines />);
+    const choose = async (name: string) => {
+      fireEvent.click(await screen.findByRole('combobox', { name: 'Musical instrument' }));
+      fireEvent.click(await screen.findByRole('option', { name }));
+    };
+    await choose('Drum');
+    expect(startingItems(state, cls, undefined)).toEqual([{ name: 'Drum', quantity: 1 }]);
+    await choose('Flute');
+    expect(startingItems(state, cls, undefined)).toEqual([expect.objectContaining({ name: 'Flute', quantity: 1, libraryItemId: 'lib-flute' })]);
   });
 });

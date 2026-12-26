@@ -194,6 +194,12 @@ describe('lineFromText', () => {
     expect((lineFromText(text) ?? '').length).toBeLessThanOrEqual(TEXT_LINE_MAX);
   });
 
+  it('writes the class of a spellcasting line with a capital', () => {
+    for (const owner of ['Bard', 'Cleric', 'Druid', 'Paladin', 'Ranger', 'Sorcerer', 'Wizard']) {
+      expect(featureLine('Spellcasting', { origin: { kind: 'class', owner }, level: 2 })).toContain(`Cast ${owner} spells with `);
+    }
+  });
+
   it('gives nothing without a text', () => {
     expect([lineFromText(undefined), lineFromText(null), lineFromText('')]).toEqual([null, null, null]);
   });

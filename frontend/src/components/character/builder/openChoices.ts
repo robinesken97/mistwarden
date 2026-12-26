@@ -1,6 +1,6 @@
 /** The choices still open on a step, for the count on the step rail: what the class, species and background ask for and have not got. */
 import { lessonSpells, weaponSlots, type BuilderState, type Lesson, type speciesNumbers } from '@/utils/characterBuilder';
-import { weaponsFor } from '@/utils/startingGear';
+import { picksFor } from '@/utils/startingGear';
 import type { ItemSummary } from '@/types/items';
 import type { ClassProgression } from '@/utils/levelUp';
 import type { GrantOffer } from '@/utils/profGrants';
@@ -23,7 +23,7 @@ export function openChoices(state: BuilderState, numbers: ReturnType<typeof spec
   const taken = new Set([...own.map(low), ...outside]);
   const within = new Set(names(true).filter((n) => !taken.has(n))).size;
   const spells = left(row?.cantripsKnown, cantrips) + left(row?.spellsKnown, own.length - cantrips + within);
-  // A weapon still to pick, where the library has one to choose.
-  const gear = weaponSlots(prog?.startingEquipment ?? [], state.equipmentChoices).filter((s) => !state.weaponPicks?.[s.key]?.[s.n] && weaponsFor(items, s.kind).length).length;
+  // A weapon or instrument still to pick, where there is one to choose.
+  const gear = weaponSlots(prog?.startingEquipment ?? [], state.equipmentChoices).filter((s) => !state.weaponPicks?.[s.key]?.[s.n] && picksFor(items, s.kind).length).length;
   return { skills, spells, gear };
 }

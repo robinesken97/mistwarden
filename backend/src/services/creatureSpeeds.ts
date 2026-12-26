@@ -29,13 +29,14 @@ import { moveIsSlowed, standUpSpeedFt, type MoveMode } from '../utils/movementCo
 import { conditionSpeed, exhaustionRuleOf, fifthEditionOtherSpeeds, fifthEditionSpeed, sheetAbilityScore, sheetSpeedLoad, typedSpeed } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { formOf } from './transform';
+import { hiddenSheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { collectModifiers, npcSpeedOf, npcWalkSpeed, readEffects, type Effect, type SourcedModifier } from '../utils/rules/effects';
 
 export type SpeedKind = MoveMode;
 export type CreatureSpeeds = Record<SpeedKind, number | null>;
 const OTHER_KINDS = ['fly', 'burrow', 'climb', 'swim'] as const;
 
-type SpeedToken = Pick<Token, 'id' | 'characterId' | 'conditions' | 'statBlock'>;
+type SpeedToken = Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions' | 'statBlock'>;
 type Db = Prisma.TransactionClient | typeof prisma;
 
 const feetOf = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null);
@@ -105,8 +106,13 @@ export async function speedsOfTokens(db: Db, campaignId: string, tokens: readonl
   return new Map([...await readMovers(db, campaignId, tokens, rules)].map(([id, m]) => [id, m.speeds]));
 }
 
-/** The speeds of these tokens, what keeps them in the air, and whether nonmagical difficult terrain costs them nothing more (`strides`: Land's Stride, in a Wild Shape too), by token id. */
-export async function readMovers(db: Db, campaignId: string, tokens: readonly SpeedToken[], rules: unknown): Promise<Map<string, { speeds: CreatureSpeeds; flight: Flight; strides: boolean }>> {
+/** `speeds`, what keeps the creature in the air, and whether nonmagical difficult terrain costs it nothing more (`strides`: Land's Stride, in a Wild Shape too). */
+interface MoverFacts { speeds: CreatureSpeeds; flight: Flight; strides: boolean; conditions: readonly string[] }
+/** `told`: the same without what only the DM knows, the hidden effects on it and the conditions marked as theirs: one everybody sees counts, though a hidden effect gives it too. What a player is sent or told of it. */
+export type Mover = MoverFacts & { told: MoverFacts };
+
+/** What these tokens move with, by token id. */
+export async function readMovers(db: Db, campaignId: string, tokens: readonly SpeedToken[], rules: unknown): Promise<Map<string, Mover>> {
   const characterIds = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
   const characters = characterIds.length
     ? await db.character.findMany({ where: { id: { in: characterIds }, campaignId }, select: { id: true, gameSystem: true, data: true } })
@@ -114,7 +120,7 @@ export async function readMovers(db: Db, campaignId: string, tokens: readonly Sp
   const rows = tokens.length
     ? await db.activeEffect.findMany({
       where: { campaignId, pending: false, OR: [{ targetTokenId: { in: tokens.map((t) => t.id) } }, { targetCharacterId: { in: characterIds } }] },
-      select: { effect: true, targetTokenId: true, targetCharacterId: true },
+      select: { effect: true, hidden: true, targetTokenId: true, targetCharacterId: true },
     })
     : [];
   const byId = new Map(characters.map((c) => [c.id, c]));
@@ -131,22 +137,35 @@ export async function readMovers(db: Db, campaignId: string, tokens: readonly Sp
     const on = rows.filter((r) => r.targetTokenId === token.id || (!!token.characterId && r.targetCharacterId === token.characterId));
     const formId = (character?.data as { hp?: { form?: { creatureId?: unknown } } } | null)?.hp?.form?.creatureId;
     const form = typeof formId === 'string' ? forms.get(formId) : undefined;
-    const effects = on.flatMap((r) => readEffects([r.effect]) ?? []);
+    const held = on.flatMap((r) => (readEffects([r.effect]) ?? []).map((effect) => ({ effect, hidden: r.hidden })));
     // A stored form whose creature is gone from the library keeps the sheet's speeds but no load: in a form there is no gear.
     const body = form ? { ...token, statBlock: form as Record<string, unknown> } : token;
-    const own = form ? null : character;
-    const speedsWith = (conditions: string[]) => speedsOf({ ...body, conditions }, own, effects, rules, form ? tracks : tracks && typeof formId !== 'string');
-    const line = own ? null : (body.statBlock as { speed?: unknown } | null | undefined)?.speed;
-    const sheet = own?.gameSystem === 'FIFTH_EDITION' ? sheetAsRead(own.gameSystem, own.data) : undefined;
-    return [token.id, {
-      speeds: speedsWith(token.conditions ?? []),
-      strides: collectModifiers({ ...(character?.gameSystem === 'FIFTH_EDITION' && { sheet: sheetAsRead(character.gameSystem, character.data) }), applied: effects, mind: formOf(character?.data)?.mind }).some(({ modifier }) => modifier.kind === 'terrain'),
-      flight: {
-        flyFt: speedsWith([]).fly,
-        hovers: typeof line === 'string' && /\bhover/i.test(line),
-        byMagic: fliesByMagic(collectModifiers({ ...(sheet !== undefined && { sheet }), applied: effects })),
-      },
-    }];
+    const line = character && !form ? null : (body.statBlock as { speed?: unknown } | null | undefined)?.speed;
+    const facts = (character: (typeof characters)[number] | null, effects: Effect[], conditions: string[]): MoverFacts => {
+      const own = form ? null : character;
+      const sheet = own?.gameSystem === 'FIFTH_EDITION' ? sheetAsRead(own.gameSystem, own.data) : undefined;
+      const speedsWith = (holding: string[]) => speedsOf({ ...body, conditions: holding }, own, effects, rules, form ? tracks : tracks && typeof formId !== 'string');
+      return {
+        conditions,
+        speeds: speedsWith(conditions),
+        strides: collectModifiers({ ...(character?.gameSystem === 'FIFTH_EDITION' && { sheet: sheetAsRead(character.gameSystem, character.data) }), applied: effects, mind: formOf(character?.data)?.mind }).some(({ modifier }) => modifier.kind === 'terrain'),
+        flight: {
+          flyFt: speedsWith([]).fly,
+          hovers: typeof line === 'string' && /\bhover/i.test(line),
+          byMagic: fliesByMagic(collectModifiers({ ...(sheet !== undefined && { sheet }), applied: effects })),
+        },
+      };
+    };
+    const conditions = token.conditions ?? [];
+    const all = facts(character, held.map((h) => h.effect), conditions);
+    const fifth = character?.gameSystem === 'FIFTH_EDITION' ? character : null;
+    const secret = new Set([...(token.hiddenConditions ?? []).map((c) => c.trim().toLowerCase()), ...hiddenSheetConditions(fifth?.data)]);
+    // A 5E sheet's own conditions count for its speed as well as the token's.
+    const known = fifth ? { ...fifth, data: sheetWithoutHiddenConditions(fifth.data) } : character;
+    const told = secret.size || held.some((h) => h.hidden)
+      ? facts(known, held.filter((h) => !h.hidden).map((h) => h.effect), conditions.filter((c) => !secret.has(c.trim().toLowerCase())))
+      : all;
+    return [token.id, { ...all, told }];
   }));
 }
 
