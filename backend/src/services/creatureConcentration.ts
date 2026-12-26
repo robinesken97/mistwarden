@@ -22,6 +22,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
 import { saveTaken, type PendingConcentrationSave } from '../utils/concentrationSaves';
 import { readCreatureState, storedCreatureState, type CreatureConcentration } from '../utils/creatureState';
+import { transformSpell } from '../utils/rules/transform';
 import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import type { Effect } from '../utils/rules/effects/model';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -93,7 +94,7 @@ export async function castConcentration(
   },
 ): Promise<CastConcentration> {
   const mode = concentrationModeOf(automation);
-  if (!isStatBlockCreature(actor) || mode === 'manual' || !(holding || row?.concentration || spellEffectFor(spell.name, await mappingRows())?.concentration)) return null;
+  if (!isStatBlockCreature(actor) || mode === 'manual' || !(holding || row?.concentration || transformSpell(spell.name)?.concentration || spellEffectFor(spell.name, await mappingRows())?.concentration)) return null;
   const cast: Spell = row ?? spell;
   const held = heldBy(actor);
   // Held anew is no cast again: what the spell held up before ends.

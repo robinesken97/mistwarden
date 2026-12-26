@@ -1,0 +1,174 @@
+// Added for Mistwarden on 2026-12-26.
+/**
+ * A transforming spell cast at the table (SRD 5.1: Polymorph, True Polymorph,
+ * Shapechange, Animal Shapes; rules/transform.ts SRD_TRANSFORM_SPELLS). The
+ * cast is a combat event as any other: its saves, its reactions, the GM's
+ * apply. What it takes hold of then waits for its new form (`awaitsForm` of the
+ * applied event), which is chosen here and started through
+ * services/transform.ts turnCharacter.
+ *
+ * Who chooses: the GM, or whoever controls the caster's token, for a target
+ * they are sent. Never the one affected. Everyone else, and every wrong or
+ * past cast, gets the one answer NOT_YOURS: it does not say what stands
+ * there. A chooser who does not read the target's sheet is not told what the
+ * list is limited to, nor why a creature is refused; the list itself is the
+ * server's.
+ *
+ * The form is held by the caster's concentration, a sheet's or a stat
+ * block's, so a cast whose concentration is over, or that was cast again
+ * since, turns nobody any more.
+ */
+
+import type { Prisma } from '@prisma/client';
+import type { Server } from 'socket.io';
+import { prisma } from '../config/database';
+import type { CombatConsequence, CombatEvent, CombatTarget } from '../utils/rules/effects/combatEvent';
+import { formRefusal, spellRule, transformSpell, type TransformRule, type TransformSpell } from '../utils/rules/transform';
+import { objectOf } from '../utils/rules/worldRules';
+import { mappingName } from '../utils/rules/effects/resync';
+import { toJson } from '../utils/prisma-json';
+import { traitNamed } from '../utils/creatureForms';
+import type { Token } from '../websocket/shared';
+// Cycles (combatEvents.ts reaches this file), used at call time only.
+import { castAgainSince, concentratesOn, creatureStillHolds, eventTokens, hitPointsOf, oneAtATime, readEvent, sendCombatEvent, sheetOf } from './combatEvents';
+import { mapOfToken } from './creatureCombat';
+import { concentrationModeOf } from './creatureConcentration';
+import { seenBy } from './effects';
+import { tellGms } from './falls';
+import { canControlToken } from './permissions';
+import { sheetReadRule } from './sheetHp';
+import { libraryCreature, optionsFor, titleOf, turnCharacter, type FormLimit, type FormMember, type FormOption, type FormOutcome } from './transform';
+import { campaignSettings } from './turnEconomy';
+
+export interface WaitingCast { eventId: string; tokenId: string }
+
+const NOT_YOURS = 'That form is not yours to choose';
+const refuse = (error: string): { ok: false; error: string } => ({ ok: false, error });
+const rec = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+const isOpen = (c: CombatConsequence) => c.kind === 'effect' && c.status === 'proposed';
+
+/** Why a spell that "has no effect on a shapechanger or a creature with 0 hit points" asks no save of this creature; null where it does. */
+export async function transformLeftOut(campaignId: string, token: Token): Promise<CombatTarget['leftOut'] | null> {
+  const sheet = rec((await sheetOf(campaignId, token))?.data);
+  const listed = Array.isArray(sheet.featuresAndTraits) ? sheet.featuresAndTraits : [];
+  if (traitNamed(token.statBlock, 'shapechanger') || /\bshapechanger\b/i.test(String(rec(token.statBlock).creatureType ?? ''))
+    || listed.some((e) => mappingName(String(typeof e === 'string' ? e : rec(e).name ?? '')) === 'shapechanger')) return 'shapechanger';
+  const now = await hitPointsOf(campaignId, token);
+  return now && now.hp.current <= 0 ? 'zeroHp' : null;
+}
+
+/** Which of the targets a transforming spell takes hold of can be given a form: each sheet once, never an object. */
+export async function transformable(campaignId: string, event: CombatEvent, caught: CombatTarget[]): Promise<CombatTarget[]> {
+  const tokens = await eventTokens(campaignId, event);
+  const sheets = new Set<string>();
+  const out: CombatTarget[] = [];
+  for (const target of caught) {
+    const token = tokens.find((t) => t.id === target.creature.tokenId);
+    if (!token || objectOf(token)) continue;
+    const sheet = await sheetOf(campaignId, token);
+    if (!sheet) {
+      await tellGms(campaignId, event.spell!.name, `${event.spell!.name}: ${token.name} has no character sheet to take a form: change its token by hand.`, token.id);
+    } else if (!sheets.has(sheet.id)) {
+      sheets.add(sheet.id);
+      out.push(target);
+    }
+  }
+  return out;
+}
+
+interface Asked { event: CombatEvent; spell: TransformSpell; target: Token; caster: Token | null; sheet: NonNullable<Awaited<ReturnType<typeof sheetOf>>>; rule: TransformRule; /** The member reads the target's sheet whole. */ whole: boolean }
+
+/** The waiting cast, where this member may choose its form. */
+async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | null> {
+  const { campaignId } = member;
+  const gm = member.role === 'GM';
+  const event = await readEvent(campaignId, cast.eventId);
+  const spell = transformSpell(event?.spell?.name);
+  if (!event || !spell || !event.awaitsForm?.includes(cast.tokenId)) return null;
+  const caster = event.actor ? (await mapOfToken(campaignId, event.actor.tokenId))?.token ?? null : null;
+  if (!canControlToken(member.role, caster?.controlledBy, member.userId)) return null;
+  if (!gm && !(await seenBy(campaignId, [{ userId: member.userId, role: 'PLAYER' }])).get(member.userId)?.tokenIds.has(cast.tokenId)) return null;
+  const target = (await mapOfToken(campaignId, cast.tokenId))?.token;
+  const sheet = target && (await sheetOf(campaignId, target));
+  if (!target || !sheet) return null;
+  const { level } = rec(sheet.data);
+  const reader = { userId: member.userId, role: member.role };
+  const whole = gm || (await sheetReadRule(campaignId, [sheet], [reader])).whole(reader, sheet);
+  return { event, spell, target, caster, sheet, rule: spellRule(spell, typeof level === 'number' ? level : 1), whole };
+}
+
+/** Whether the cast can still turn anyone: its caster still concentrates on it, by this cast (as services/combatEvents.ts puts on a spell's effect). */
+async function stillHeld(campaignId: string, { event, caster }: Asked): Promise<boolean> {
+  if (!(await creatureStillHolds(campaignId, event))) return false;
+  if (!event.byPlayer || concentrationModeOf((await campaignSettings(campaignId)).automation) === 'manual') return true;
+  const held = caster && (await sheetOf(campaignId, caster));
+  return !(held && !concentratesOn(held.data, event.spell!)) && !(await castAgainSince(campaignId, event));
+}
+
+/** Write into the stored event that `tokenIds` wait no more: `effectId` the row that times the form, absent where nothing came of it. False where one did not wait. */
+async function closeWaiting(tx: Prisma.TransactionClient, eventId: string, tokenIds: readonly string[], effectId?: string): Promise<boolean> {
+  const [row] = await tx.$queryRaw<Array<{ data: unknown }>>`SELECT data FROM "CombatEvent" WHERE id = ${eventId} FOR UPDATE`;
+  const stored = row?.data as CombatEvent | undefined;
+  if (!stored || !tokenIds.every((id) => stored.awaitsForm?.includes(id))) return false;
+  const left = stored.awaitsForm!.filter((id) => !tokenIds.includes(id));
+  if (left.length > 0) stored.awaitsForm = left;
+  else delete stored.awaitsForm;
+  for (const target of stored.targets.filter((t) => tokenIds.includes(t.creature.tokenId))) {
+    target.consequences = (target.consequences ?? []).flatMap((c): CombatConsequence[] => (!isOpen(c) ? [c] : effectId ? [{ ...c, status: 'applied', effectId } as CombatConsequence] : []));
+    if (target.consequences.length === 0) delete target.consequences;
+  }
+  await tx.combatEvent.update({ where: { id: eventId }, data: { data: toJson(stored) } });
+  return true;
+}
+
+async function sendAgain(io: Server, campaignId: string, eventId: string): Promise<void> {
+  const event = await readEvent(campaignId, eventId);
+  if (event) await sendCombatEvent(io, campaignId, event);
+}
+
+/** The asked cast once it is known to hold still; one that is over stops waiting. */
+async function heldCast(io: Server, member: FormMember, cast: WaitingCast): Promise<Asked | { ok: false; error: string }> {
+  const asked = await askedOf(member, cast);
+  if (!asked) return refuse(NOT_YOURS);
+  if (await stillHeld(member.campaignId, asked)) return asked;
+  await prisma.$transaction((tx) => closeWaiting(tx, cast.eventId, asked.event.awaitsForm!));
+  await sendAgain(io, member.campaignId, cast.eventId);
+  return refuse('The spell has ended');
+}
+
+/** The creatures the cast can make of this target. */
+export async function castFormOptions(io: Server, member: FormMember, cast: WaitingCast): Promise<FormOutcome<{ options: FormOption[]; limit: Partial<FormLimit> }>> {
+  return oneAtATime(cast.eventId, async () => {
+    const asked = await heldCast(io, member, cast);
+    if ('ok' in asked) return asked;
+    const { maxCr, types, noSpeeds } = asked.rule;
+    return { ok: true, limit: { ...(asked.whole && { maxCr }), types, noSpeeds }, options: await optionsFor(member, asked.rule) };
+  });
+}
+
+/** Turn the cast's target into `creatureId`, once. */
+export async function startCastForm(io: Server, member: FormMember, cast: WaitingCast, creatureId: string): Promise<FormOutcome> {
+  return oneAtATime(cast.eventId, async () => {
+    const asked = await heldCast(io, member, cast);
+    if ('ok' in asked) return asked;
+    const { event, spell, target, caster, sheet, rule, whole } = asked;
+    const creature = await libraryCreature(member, creatureId);
+    if (!creature) return refuse('Creature not found');
+    const why = formRefusal(creature, rule);
+    if (why) return refuse(whole ? why : `${creature.name} is not on the list`);
+    const by = caster && (await sheetOf(member.campaignId, caster));
+    const name = titleOf(event.spell!.name);
+    const done = await turnCharacter(io, member, sheet, creature, {
+      rule, source: { kind: 'spell', name }, spellLevel: event.spell!.slotLevel ?? spell.level, hidden: event.secret,
+      caster: by ? { characterId: by.id } : caster ? { tokenId: caster.id } : null,
+      within: async (tx, effectId) => ((await closeWaiting(tx, event.id, [cast.tokenId], effectId)) ? null : NOT_YOURS),
+    });
+    if (!done.ok) {
+      if (whole) return done;
+      await tellGms(member.campaignId, name, `${name}: ${target.name}: ${done.error}.`, target.id);
+      return refuse('It cannot take a form now');
+    }
+    await sendAgain(io, member.campaignId, event.id);
+    return { ok: true };
+  });
+}

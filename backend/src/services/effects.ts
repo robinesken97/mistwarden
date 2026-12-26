@@ -40,6 +40,8 @@
  * the state is sent, a proposal is made or one is accepted (no timer).
  */
 
+// A cycle (transform.ts reaches this file), used at call time only.
+import { isSpellForm } from './transform';
 import { randomUUID } from 'crypto';
 import { isDeepStrictEqual } from 'util';
 import type { Server } from 'socket.io';
@@ -363,7 +365,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const grappler = owns(row.sourceCharacterId) || (!!row.sourceTokenId && seen.controlled.has(row.sourceTokenId));
     const theirCreature = owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId));
     const heldSide = mine || theirCreature;
-    const canEnd = player && !byArea && !isSuffocating(row) && (isHold(row, effect) ? grappler || (heldSide && heldEnds(row)) : owns(row.sourceCharacterId) || heldSide);
+    const canEnd = player && !byArea && !isSuffocating(row) && (isSpellForm(row) ? grappler : isHold(row, effect) ? grappler || (heldSide && heldEnds(row)) : owns(row.sourceCharacterId) || heldSide);
     const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = sourceKnown ? effect : unnamedAura(effect);
     if (!sourceKnown && auraHolderOf(effect) && shown.modifiers.length === 0 && tellsOnly(effect)) continue;
     // The DC of an escape: their own creature's, else as any target number; a spell's save DC only as one.
@@ -376,12 +378,15 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const sourceSheet = sourceKnown && row.sourceCharacterId ? row.sourceCharacterId : null;
     const besideName = !!sourceSheet && !!row.sourceTokenId && named(sourceSheet) && nameKept(seen, row.sourceTokenId);
     const sourceToken = sourceKnown && !besideName ? row.sourceTokenId ?? (sourceSheet && !named(sourceSheet) ? boundTokenOf(sourceSheet) : undefined) : undefined;
+    // What a spell made of a creature whose name is hidden is as hidden.
+    const boundToken = row.targetTokenId ?? (row.targetCharacterId ? boundTokenOf(row.targetCharacterId) : undefined);
+    const formNameKept = isSpellForm(row) && !theirCreature && !!boundToken && nameKept(seen, boundToken);
     // A target sheet they are not named goes as its token they are sent.
     const target = row.targetCharacterId && !named(row.targetCharacterId) ? { targetTokenId: boundTokenOf(row.targetCharacterId) ?? '' } : stored;
     out.push({
       ...base, ...target, canEnd, canAccept: false, ...(owns(row.targetCharacterId) && undo),
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(escapeTold && { escape }), ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
+      effect: { ...shown, ...(escapeTold && { escape }), ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), ...(formNameKept && { name: effect.source.name }), source: !sourceKnown ? { kind: shown.source.kind, name: 'Unknown' } : allyHidden ? { kind: shown.source.kind, name: shown.source.name } : playerSource(shown.source), ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
@@ -964,10 +969,19 @@ export async function markEffect(io: Server, member: EffectMember, id: string, t
 
 // ── End ──
 
+/** Whether the row is this player's own doing: their character's, or a creature's whose token they control. */
+export async function isSource(member: EffectMember, row: Pick<ActiveEffect, 'sourceCharacterId' | 'sourceTokenId'>): Promise<boolean> {
+  if (member.role !== 'PLAYER') return false;
+  return (!!row.sourceCharacterId && !!(await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId: member.campaignId, userId: member.userId }, select: { id: true } })))
+    || (!!row.sourceTokenId && (await campaignTokens(member.campaignId)).get(row.sourceTokenId)?.controlledBy === member.userId);
+}
+
 /** Whether `member` may end (decline, for a pending one) this row. */
 export async function mayEnd(member: EffectMember, row: ActiveEffect): Promise<boolean> {
   if (member.role === 'SPECTATOR') return false;
-  if (member.role === 'GM' || row.appliedById === member.userId) return true;
+  if (member.role === 'GM') return true;
+  if (isSpellForm(row)) return isSource(member, row);
+  if (row.appliedById === member.userId) return true;
   const characterIds = [row.sourceCharacterId, row.targetCharacterId].filter((id): id is string => !!id);
   if (characterIds.length && (await prisma.character.findFirst({ where: { id: { in: characterIds }, campaignId: row.campaignId, userId: member.userId }, select: { id: true } }))) return true;
   if (row.targetTokenId) return (await campaignTokens(row.campaignId)).get(row.targetTokenId)?.controlledBy === member.userId;
@@ -982,8 +996,7 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
   if (effect?.source.kind === 'area' && !(member.role === 'GM' && readConditionSource(effect.source.id))) return refuse('It ends when the creature leaves the area, or the area ends');
   // The clock of a summoned creature takes its token with it (services/summons.ts): the DM's alone, whoever controls the creature. So is who can breathe (services/suffocating.ts).
   const hold = member.role === 'PLAYER' && isHold(row, effect);
-  const grappler = hold && ((!!row.sourceCharacterId && !!(await prisma.character.findFirst({ where: { id: row.sourceCharacterId, campaignId: member.campaignId, userId: member.userId }, select: { id: true } })))
-    || (!!row.sourceTokenId && (await campaignTokens(member.campaignId)).get(row.sourceTokenId)?.controlledBy === member.userId));
+  const grappler = hold && (await isSource(member, row));
   if (!grappler) {
     if (!(await mayEnd(member, row)) || (member.role !== 'GM' && (isSummonClock(row) || isSuffocating(row)))) return refuse('You cannot end that effect');
     if (hold && !(await heldSideEnds(member.campaignId))(row)) return refuse('Only the one who grapples can let go.');

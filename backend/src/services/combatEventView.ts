@@ -50,6 +50,7 @@
  *   the player's word on the target (`additions`) go to the GMs only: what the server knows of it is never told.
  * - What a hit or a failed save causes besides (`followUps`: names, text, saves) and the entry that asked for a save
  *   (`action`), and what was offered to the attacker for a cost (`offered`), go to GMs only; of a follow-up that took hold the others read the condition, as of a spell's.
+ * - Targets whose new form is still to be chosen (`awaitsForm`) are named to the GMs, and to the actor's controller where they are sent them.
  * - A creature a feature leaves out (`leftOut`) reads as any that passed its save; that it was, and why, to GMs only.
  * - What effects on the attacker added to its roll (`roll.dice`): each die to everyone sent the event, as it stands in the roll
  *   itself; the effect's name only to who may know of it (CombatRollDice `from`), never where the actor is masked.
@@ -259,7 +260,8 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, missed: _missed, missedDown: _missedDown, flask: _flask, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, bonusAttack: _bonusAttack, announced: _announced, redirect, redirected: _redirected, dmWindow, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, missed: _missed, missedDown: _missedDown, flask: _flask, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, bonusAttack: _bonusAttack, announced: _announced, redirect, redirected: _redirected, dmWindow, awaitsDamage, awaitsForm, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const formsLeft = viewer.controlsActor ? (awaitsForm ?? []).filter((id) => sees(viewer, id)) : [];
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
@@ -276,6 +278,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ...(onSuccess && { onSuccess: actorMasked ? { damage: onSuccess.damage } : onSuccess }),
     ...(roll && { roll: attackRollFor(viewer, roll, actorMasked ? undefined : event.actor?.tokenId) }),
     ...(maskStage && { stage: 'rolled' as const }),
+    ...(formsLeft.length > 0 && { awaitsForm: formsLeft }),
     ...(awaitsDamage && { awaitsDamage, ...(viewer.controlsActor && { damageQuestion: questionOf(event, viewer) }) }),
     against,
     targets,
