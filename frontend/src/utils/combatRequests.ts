@@ -162,9 +162,9 @@ export interface WeaponAttackOptions {
   spell?: string;
 }
 
-/** The label of a versatile weapon's two-handed line, as a worked-out row (attacks.ts build) and the sheet's templates write it. */
-export const TWO_HANDED_LINE = /^\s*two[-\s]?hand(?:ed|s)?\s*$/i;
-const GRIP_LINE = /^\s*(?:one|two)[-\s]?hand(?:ed|s)?\s*$/i;
+/** The label of a versatile weapon's two-handed line, as a worked-out row (attacks.ts build) and the sheet's templates write it, or typed by hand ("Versatile", "2H"). */
+export const TWO_HANDED_LINE = /^\s*(?:two[-\s]?hand(?:ed|s)?|versatile|2h)\s*$/i;
+const ONE_HANDED_LINE = /^\s*one[-\s]?hand(?:ed|s)?\s*$/i;
 
 /** A damage typed with its type word ("1d8 + 3 slashing", as old sheets have it): the dice roll and the word is the symbol. A word that is not
  *  the stored type, and a slash before dice ("1d8/1d10", two grips and no division), stay text: they would roll something else. */
@@ -199,7 +199,7 @@ function linesNotRolled(attack: WeaponAttackInput, rolled: { roll: string; type:
     const { roll, type } = typedDamage(e.damageRoll ?? '', e.damageType);
     // By value: the sheet may have made this line the row's own (fight/model.ts weaponInput).
     const isRolled = roll === rolled?.roll && (type || readDamageType(label) || attack.damageType || '') === rolled.type;
-    return !roll || isRolled || GRIP_LINE.test(label) ? [] : [[roll, type, label && `(${label})`].filter(Boolean).join(' ')];
+    return !roll || isRolled || TWO_HANDED_LINE.test(label) || ONE_HANDED_LINE.test(label) ? [] : [[roll, type, label && `(${label})`].filter(Boolean).join(' ')];
   });
   return others.length ? [`Not rolled: ${others.join(', ')}`] : [];
 }

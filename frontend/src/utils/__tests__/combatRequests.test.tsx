@@ -342,6 +342,18 @@ describe('a versatile weapon\'s damage line is the one for the sheet\'s hand use
     expect(notes({ ...longsword, damageRoll: '1d6', damageType: 'cold', additionalDamage: more })).toEqual(['Not rolled: 2d6 fire, two dice (by the table)']);
   });
 
+  it('a line typed "Versatile" or "2H" is the two-handed grip: rolled in both hands, never named as not rolled', () => {
+    for (const label of ['Versatile', '2H']) {
+      const attack = { ...longsword, additionalDamage: [{ ...longsword.additionalDamage[0]!, label }] };
+      for (const hands of [1, 2] as const) {
+        const built = weaponAttackRequest(ctx, 't', { ...attack, hands });
+        if (!built.ok) throw new Error(built.reason);
+        expect(built.notCarried).toEqual([]);
+        expect(built.request.damage?.expression).toBe(hands === 2 ? '1d10+3' : '1d8+3');
+      }
+    }
+  });
+
   it('a versatile weapon thrown from both hands is a ranged attack: the one-handed dice, no grip', () => {
     const spear = { ...longsword, name: 'Spear', damageRoll: '1d6+3', damageType: 'piercing', properties: ['thrown (20/60)', 'versatile (1d8)'], additionalDamage: [{ label: 'Two-handed', damageRoll: '1d8+3', damageType: 'piercing' }], hands: 2 as const };
     const request = sent(spear, { situation: { thrownRange: 20 } });

@@ -568,7 +568,7 @@ function Glyph({ name }: { name: string }) {
   if (Smite) return createElement(Smite, { className: 'size-4.5' });
   const owner = featureSourceOf(name)?.replace(/^class:/, '');
   const picture = owner && classPicture({ name: owner });
-  return picture ? <img src={picture} alt="" className="size-full! max-h-none! max-w-none! rounded-full" /> : <SymbolGlyph src={spellSymbol({ name }).src!} />;
+  return picture ? <img src={picture} alt="" className="size-full! max-h-none! max-w-none! rounded-full" /> : <SpellMark name={name} size="block size-5" />;
 }
 
 /** A spell's or effect's own symbol by name, as the Spells tab draws it. */

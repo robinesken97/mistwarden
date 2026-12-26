@@ -153,9 +153,9 @@ describe('the bar at the sheet\'s foot', () => {
     expect(screen.getByText('Is Orc undead or a fiend?')).toBeInTheDocument();
     await userEvent.click(button(/^Yes, \+1d8/));
     expect(socket.answerDamage).toHaveBeenCalledWith({
-      eventId: 'e1', additions: [expect.objectContaining({ name: 'Divine Smite', expression: '3d8', type: 'radiant', versus: { types: ['undead', 'fiend'], answer: true } })],
+      eventId: 'e1', additions: [expect.objectContaining({ name: 'Divine Smite', expression: '3d8', type: 'radiant', versus: { types: ['undead', 'fiend'], answer: true }, spend: 1 })],
     });
-    expect(spent).toEqual([expect.objectContaining({ name: 'Divine Smite', spend: 1 })]);
+    expect(spent).toEqual([]); // the server takes the slot with the damage
   });
 
   it('says a refusal in the server\'s words and casts anyway only when pressed again', async () => {
@@ -727,16 +727,17 @@ describe('what a hit may use, and only a hit', () => {
   });
 
   it.each([
-    ['No', /^No$/, 0],
-    ['Yes', /^Yes, \+2d8/, 1],
-  ])('a smite of the row goes off once the damage is rolled: %s', async (_, answer, slotsTaken) => {
+    ['No', /^No$/, []],
+    ['Yes', /^Yes, \+2d8/, [1]],
+  ])('a smite of the row goes off once the damage is rolled: %s', async (_, answer, levels) => {
     draw();
     await smiteInRow();
     await attackOrc();
     arrives(hit({ damageQuestion: { targetType: 'humanoid' } }));
     await userEvent.click(button(answer));
     expect(socket.answerDamage).toHaveBeenCalledTimes(1);
-    expect(spent).toHaveLength(slotsTaken);
+    expect((socket.answerDamage.mock.lastCall as unknown as [{ additions: { spend?: number }[] }])[0].additions.flatMap((x) => x.spend ?? [])).toEqual(levels);
+    expect(spent).toEqual([]);
     expect(smiteOn()).toBe(false);
   });
 

@@ -4309,6 +4309,73 @@ describe('an area over a hidden creature, over nobody, and by a hidden caster', 
   });
 });
 
+/** An area with nobody in it to be told of answers its caster so (`nobody`), the same whether it held only a hidden creature or none. */
+describe('a player\'s area over a hidden creature, over nobody and over a creature they see', () => {
+  const RUNS = ['hidden', 'none', 'seen'] as const;
+  type Run = (typeof RUNS)[number];
+  const answered = { alone: {}, countered: {} } as Record<'alone' | 'countered', Record<Run, Record<string, unknown>>>;
+  const offered: boolean[] = [];
+  let before: Prisma.MapUpdateInput;
+  let holderSheet: Prisma.InputJsonValue;
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lightingEnabled: true, wallSegments: true, fogEnabled: true } })) as Prisma.MapUpdateInput;
+    holderSheet = (await prisma.character.findUniqueOrThrow({ where: { id: npcId } })).data as Prisma.InputJsonValue;
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 1], orc: [1, 4], warden: [9, 1], [HIDDEN_TOKEN]: [6, 6] };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, position: { x: at[t.id][0], y: at[t.id][1] } }))), lightingEnabled: false, wallSegments: toJson([]), fogEnabled: false } });
+    const order = getState(campaignId);
+    const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+    const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+    const spots = { hidden: at[HIDDEN_TOKEN], none: [4, 8], seen: at.orc };
+    for (const holder of ['alone', 'countered'] as const) {
+      if (holder === 'countered') await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet('Warden', {
+        classes: [{ name: 'Wizard', level: 9 }],
+        spellcasting: { ability: 'intelligence', slots: { 3: { total: 2, expended: 0 } }, spells: [{ name: 'Counterspell', level: 3, prepared: true, ritual: false, concentration: false }] },
+      })) } });
+      for (const run of RUNS) {
+        const [x, y] = spots[run];
+        const c = tokenCentre({ position: { x, y }, size: { width: 1, height: 1 } }, FRAME);
+        clearOffers();
+        clearState(campaignId);
+        setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: [entry('pc', 'player'), entry('bob', 'player'), entry('orc', 'npc'), entry('warden', 'npc')] });
+        await barrier();
+        for (const who of WHO) heard[who] = [];
+        answered[holder][run] = await ask('alice', 'combat.request', {
+          kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: [], ability: 'dex', spell: { name: 'Fireball', slotLevel: 3 }, secret: false,
+          area: { shape: 'sphere', anchorX: c.x, anchorY: c.y, sizeFt: 5 }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] },
+        });
+        await barrier();
+        if (holder === 'countered') offered.push(of('gm', 'reaction.offer').length > 0);
+      }
+    }
+    clearOffers();
+    clearState(campaignId);
+    setState(campaignId, order);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
+  });
+  afterAll(async () => {
+    const ids = Object.values(answered).flatMap((runs) => Object.values(runs)).flatMap((a) => (a.eventId as string | undefined) ?? []);
+    await prisma.combatEvent.deleteMany({ where: { id: { in: ids } } });
+    await prisma.map.update({ where: { id: mapId }, data: before });
+    await prisma.character.update({ where: { id: npcId }, data: { data: holderSheet } });
+    await barrier();
+  });
+
+  const plain = ({ eventId: _id, ...rest }: Record<string, unknown>) => rest;
+
+  it.each(['alone', 'countered'] as const)('answers the hidden creature as nobody, and a seen one not (%s)', (holder) => {
+    expect(plain(answered[holder].hidden)).toMatchObject({ ok: true, groupId: null, nobody: true });
+    expect(plain(answered[holder].none)).toEqual(plain(answered[holder].hidden));
+    expect(answered[holder].seen).toMatchObject({ ok: true });
+    expect(answered[holder].seen.nobody).toBeUndefined();
+  });
+
+  it('answers the same whether somebody can counter the spell or not', () => {
+    expect(offered).toEqual([true, true, true]);
+    for (const run of RUNS) expect(plain(answered.countered[run])).toEqual(plain(answered.alone[run]));
+  });
+});
+
 /**
  * The orc under the map's manual fog (services/effects.ts seenBy), beside Alice's wizard who holds a reaction spell: it attacks her,
  * casts over nobody, moves past her, is hurt and drops to 0. Once under the fog, once hidden by hand, once with the fog lifted.

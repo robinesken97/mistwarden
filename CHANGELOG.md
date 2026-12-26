@@ -7,6 +7,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A forgotten session ends by itself after 24 hours without play (set in the Session tab: 12, 24, 48 hours or off), at the time of the last activity, and the last ended session can be reopened; the time in between does not count toward its length.
 - The **Sessions** tab of Notes has no Refresh button any more: the list loads by itself, and offers **Try again** when it could not.
 
+### Fixed
+
+- An attack's damage line typed "Versatile" or "2H" is its two-handed grip: it is rolled when the weapon is held in both hands, and the attack no longer says it was not rolled.
+- A row under an attack, and a saved roll, named like a spell with its own symbol show that symbol, not the symbol of its school.
+- An area that affects nobody its caster can see (an empty place, only dead or hidden creatures) ends the target bar with "Nobody you can see is affected." instead of waiting for a result for ever.
+- A spell readied, or with its casting under way, before Wild Shape goes off in the form, and its effect is put on with it.
+- With Effects on Suggest or Manual, a damage aura a player made only says what it would deal to a creature that is no player's. The SRD's auras (Holy Nimbus) and the DM's own act as before.
+- Divine Smite at a hit takes its spell slot on the server, together with the damage, so a slot can no longer be left unspent or be taken twice. With no slot of that level left, the damage is refused.
+
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0

@@ -150,20 +150,19 @@ describe('damageWithAdditions', () => {
     { name: 'Hunter\'s Mark', expression: '+1d6', type: null },
   ];
 
-  it('sends the dice without their leading plus, then records the slot and the once-per-turn use in the turn of the hit', async () => {
+  it('sends the dice without their leading plus and the slot for the server to take, then records the once-per-turn use in the turn of the hit', async () => {
     const send = vi.fn(async () => ({ ok: true as const }));
     const record = vi.fn(async () => true);
     expect(await damageWithAdditions(send, record, hit, added)).toEqual({ ok: true, spent: true });
     expect(send).toHaveBeenCalledWith({
       eventId: hit.id,
       additions: [
-        { name: 'Divine Smite', expression: '2d8', type: 'radiant', versus: { types: ['undead', 'fiend'], answer: false } },
+        { name: 'Divine Smite', expression: '2d8', type: 'radiant', versus: { types: ['undead', 'fiend'], answer: false }, spend: 1 },
         { name: 'Sneak Attack', expression: '3d6', type: null },
         { name: 'Hunter\'s Mark', expression: '1d6', type: null },
       ],
     });
     expect(record.mock.calls).toEqual([[[
-      { id: `${hit.id}:0:Divine Smite`, name: 'Divine Smite', spend: 1 },
       { id: `${hit.id}:1:Sneak Attack`, name: 'Sneak Attack', turn: 'turn-of-the-hit' },
     ]]]);
   });
@@ -175,17 +174,16 @@ describe('damageWithAdditions', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
-  it('gives a second save the same ids, each its own and at most 64 characters, so the sheet spends a slot once', async () => {
-    const long = [added[0], { ...added[0], name: 'Divine Smite against the undead of the old barrow' }, { ...added[0], name: 'Divine Smite against the undead of the old keep' }];
+  it('gives a second save the same ids, each its own and at most 64 characters, so a use counts once', async () => {
+    const long = ['Sneak Attack', 'Sneak Attack against the undead of the old barrow', 'Sneak Attack against the undead of the old keep'].map((name) => ({ ...added[1], name }));
     const record = vi.fn(async () => false);
     expect(await damageWithAdditions(async () => ({ ok: true }), record, hit, long)).toEqual({ ok: true, spent: false });
     const uses = additionSpends(hit, long);
     expect(record).toHaveBeenCalledWith(uses);
     expect(new Set(uses.map((u) => u.id)).size).toBe(3);
     expect(Math.max(...uses.map((u) => u.id.length))).toBeLessThanOrEqual(64);
-    const sheet = { spellcasting: { slots: { 1: { total: 4, expended: 0 } } } } as unknown as Parameters<typeof recordRiderUses>[0];
-    const once = recordRiderUses(sheet, uses);
-    expect(once.spellcasting?.slots?.[1]?.expended).toBe(3);
+    const once = recordRiderUses({} as Parameters<typeof recordRiderUses>[0], uses);
+    expect(once.riderUses).toHaveLength(3);
     expect(recordRiderUses(once, uses)).toEqual(once);
   });
 });

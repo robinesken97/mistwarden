@@ -466,7 +466,7 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
     setSending(false);
     if (!sent.ok) return;
     kept?.answered?.();
-    if (!sent.spent) warnResult('The slot could not be saved. Take it off by hand.');
+    if (!sent.spent) warnResult('The use could not be saved on the sheet.');
   };
 
   // With no slot to list and the kind known to this viewer, nothing is left to ask.
