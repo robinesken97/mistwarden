@@ -32,7 +32,7 @@ const NO_SAVE_OR_ATTACK = [
   'protection from energy', 'enhance ability', 'fire shield', 'false life', 'mind blank', 'protection from poison', 'stoneskin', 'heroism', 'blink',
   'regenerate', 'time stop', 'aid', 'bless', 'darkvision', 'haste', 'barkskin', 'longstrider', 'mage armor', 'hunter\'s mark', 'divine favor', 'branding smite',
   'shield of faith', 'shield', 'invisibility', 'greater invisibility', 'blur', 'sanctuary', 'spider climb', 'true seeing', 'fly', 'foresight', 'beacon of hope',
-  'warding bond', 'mislead', 'gaseous form', 'pass without trace', 'heroes\' feast', 'holy aura', 'water breathing', 'water walk',
+  'protection from evil and good', 'warding bond', 'mislead', 'gaseous form', 'pass without trace', 'heroes\' feast', 'holy aura', 'water breathing', 'water walk',
 ];
 
 const BASE_NAMES = [...new Set(SRD_SPELL_EFFECT_NAMES.map((n) => n.replace(/ \(.*\)$/, '')))];

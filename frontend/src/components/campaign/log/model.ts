@@ -240,7 +240,7 @@ export type LogDetails =
 
 export type LogNote =
   /** What a passed save does to the damage. */
-  | { kind: 'onSuccess'; damage: 'half' | 'none'; abilities: AbilityKey[] }
+  | { kind: 'onSuccess'; damage: 'half' | 'none' | 'full'; abilities: AbilityKey[] }
   /** A condition or effect decided it without the dice. `dmOnly`: the players are not told. */
   | { kind: 'automatic'; result: 'fail' | 'critical'; reason: string; dmOnly: boolean }
   /**

@@ -62,6 +62,8 @@ export interface AttackSituation {
   mode?: RollMode;
   /** The mode stands: an advantage and a disadvantage cancelled in it, or the roller picked it. Without it the server adds a stat block trait's advantage (combatEvent.ts CombatAttackRequest `roll`). */
   settled?: boolean;
+  /** What of the mode is the attacker's own, whoever it attacks (combatEvent.ts CombatAttackRequest `roll.own`); absent for a plain d20, and for a mode picked by hand. */
+  own?: { adv?: true; dis?: true };
   /** A number the rules add to the d20 (the 2024 exhaustion's -2 a level). */
   modifier?: number;
   cover?: CoverLevel;
@@ -84,7 +86,7 @@ export const refused = (reason: string): { ok: false; reason: string } => ({ ok:
 export const COVER_REFUSAL = 'Total cover: it cannot be targeted';
 
 /** The d20 as the roll menu rolls it in the mode it ended on. */
-const d20 = (toHit: number, s: AttackSituation): CombatAttackRequest['roll'] => ({ expression: applyRollMode(`1d20${bonus(toHit + (s.modifier ?? 0))}`, '', s.mode ?? 'normal', 'FIFTH_EDITION').expression, ...(s.settled && { settled: true as const }) });
+const d20 = (toHit: number, s: AttackSituation): CombatAttackRequest['roll'] => ({ expression: applyRollMode(`1d20${bonus(toHit + (s.modifier ?? 0))}`, '', s.mode ?? 'normal', 'FIFTH_EDITION').expression, ...(s.settled && { settled: true as const }), ...(s.own && { own: s.own }) });
 
 /** The request's cover: half or three-quarters only (the server adds its AC); total cover is no attack. */
 function coverOf(s: AttackSituation): { cover?: 'half' | 'threeQuarters' } | { reason: string } {
@@ -226,15 +228,18 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   ];
   const range = situation.thrownRange ?? attack.range;
   const name = attack.name.trim();
+  const sweep = onOptions.find((offer) => offer.sweep);
   const request: CombatAttackRequest = {
     kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll,
     ...(damage && { damage }),
     ...(Object.keys(traits).length > 0 && { traits }),
     ...cover, ...situationFields(situation),
-    ...(damage && typeof range === 'number' && {
+    // Without damage too: the server reads its reach and that it is a melee attack.
+    ...(typeof range === 'number' && {
       weaponAttack: { range, ...(properties.length > 0 && { properties }), ...(attack.ability && { ability: attack.ability }), ...(twoHandedMelee(attack, situation) && { twoHanded: true }), ...(situation.thrownRange !== undefined && { thrown: true }) },
     }),
     ...(name && name.length <= NAME_MAX && { weapon: { name } }),
+    ...(sweep && { sweep: sweep.name }),
     ...(o.reaction && { reaction: true as const }),
     ...(damage && o.stopAfterHit && { stopAfterHit: true as const }),
     ...secretOf(ctx),

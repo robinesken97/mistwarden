@@ -60,6 +60,18 @@ describe('the mode', () => {
     expect(judge(table([token('orc', 5)]), 'orc').situation).toEqual({ mode: 'normal' });
   });
 
+  it('says what of the mode is the attacker\'s own, for an attack repeated against another creature', () => {
+    const own = { sheet: {}, mods: [], conditions: ['Poisoned'] };
+    const [restrained, plain] = [token('orc', 1, { conditions: ['Restrained'] }), token('orc', 1)];
+    const ownOf = (t: Token, more: Partial<JudgeInput> = {}) => judge(table([t]), 'orc', { reach: { reach: 5 }, ...more }).situation.own;
+    // All of it the target's; all of it the attacker's; one of each.
+    expect([ownOf(restrained), ownOf(plain, { own }), ownOf(restrained, { own })]).toEqual([{}, { dis: true }, { dis: true }]);
+    // The attacker's token shows the condition too.
+    expect(judge({ ...table([plain]), attacker: { ...pc, conditions: ['Restrained'] } as Token }, 'orc', { reach: { reach: 5 } }).situation).toEqual({ mode: 'disadvantage', own: { dis: true } });
+    // A plain d20, a mode picked by hand, and a campaign that does not count conditions send none.
+    expect([ownOf(plain), ownOf(restrained, { picked: 'advantage' }), ownOf(restrained, { automation: { conditionsOnRolls: 'suggest' } })]).toEqual([undefined, undefined, undefined]);
+  });
+
   it('only suggests, or only tells, where the campaign says so', () => {
     const t = table([token('orc', 5, { conditions: ['Restrained'] })]);
     expect(judge(t, 'orc', { automation: { conditionsOnRolls: 'suggest' } })).toMatchObject({ mode: 'normal', highlight: 'advantage' });

@@ -169,7 +169,8 @@ function featureClass(sheet: Record<string, unknown>, kind: FeatureKind, owner: 
     const classLevel = sheetClassLevel(sheet, owner);
     return classLevel >= (level ?? 1) ? { className: owner, classLevel } : undefined;
   }
-  if (kind === 'subclass') {
+  // One of any subclass name (The Fiend, whose name books write in two ways) is had by being listed, below.
+  if (kind === 'subclass' && owner !== '*') {
     const row = (Array.isArray(sheet.classes) ? sheet.classes : []).map(rec).find((c) => lower(c.subclass) === owner);
     const classLevel = row && typeof row.level === 'number' ? row.level : 0;
     return row && classLevel >= (level ?? 1) ? { className: lower(row.name), classLevel } : undefined;

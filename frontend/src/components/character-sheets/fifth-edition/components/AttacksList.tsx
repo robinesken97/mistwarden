@@ -35,7 +35,7 @@ import {
 import { TWO_HANDED_LINE, twoHandedMelee } from '@/utils/combatRequests';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { castTurnKey } from '@/utils/spellTurn';
-import { attackDamageRoll, attackFacts, attackRollDice, sheetDerivedAttacks, sheetRiders } from '@/utils/sheetAttacks';
+import { attackDamageRoll, attackFacts, attackRollDice, sheetDerivedAttacks, sheetRiders, sweepParts } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
 import { ArmorNoCasting, DamageTypeName, castBlockOf, useSpellCast, type CastBlock } from './useSpellCast';
@@ -390,6 +390,7 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
     // Each part fits one line at 360 px.
     ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
+    ...(offer.sweep ? sweepParts(offer.sweep) : []),
     ...(off ? [<span key="off" className="text-warning-ink">{off}</span>] : []),
   ];
   return (
