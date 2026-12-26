@@ -32,7 +32,8 @@ export interface ItemActions {
   /** What needs the server: absent without a joined table. */
   table?: {
     read: (index: number, name: string) => void;
-    cast: (index: number, name: string, spell: string, spend?: boolean) => void;
+    /** `charges`: how many go into a spell that grows with them; its cost where unset. */
+    cast: (index: number, name: string, spell: string, spend?: boolean, charges?: number) => void;
     recover: () => void;
     /** Why there is no search for ammunition now, or null. */
     noSearch: string | null;
@@ -147,9 +148,9 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
     );
   };
 
-  const cast = (index: number, name: string, spell: string, spend?: boolean) => ask(
+  const cast = (index: number, name: string, spell: string, spend?: boolean, charges?: number) => ask(
     `cast ${index} ${spell}`, name, WandSparkles, head(spell),
-    () => socket!.castFromItem({ characterId, itemIndex: index, itemName: name, spell, ...(spend === false && { spend }) }),
+    () => socket!.castFromItem({ characterId, itemIndex: index, itemName: name, spell, ...(charges !== undefined && { charges }), ...(spend === false && { spend }) }),
     (a) => {
       const left = a.left === null ? '' : `, ${a.left} left`;
       return {
@@ -162,7 +163,7 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
       };
     },
     async () => {
-      const made = itemSpellCast(sheet.inventory?.[index] ?? { name }, spell, { saveDc: 0, attackBonus: 0, abilityModifier: 0 });
+      const made = itemSpellCast(sheet.inventory?.[index] ?? { name }, spell, { saveDc: 0, attackBonus: 0, abilityModifier: 0 }, charges);
       return made.ok ? { item: name, spell: { name: made.spell, level: made.level }, castFrom: 'item' } : null;
     },
   );

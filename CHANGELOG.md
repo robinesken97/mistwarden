@@ -82,6 +82,17 @@ Going back means restoring the backup, not only checking out the older code: an 
 - When a player leaves a campaign or is removed, or a character is deleted, what the character had going ends, as it did when it was unassigned: effects it cast, grapples and control it had taken. Now also, each time: the spell areas and summoned creatures its concentration held, a readied spell, and its open reaction cards.
 - Asking the DM about the same item again sends no second notice while the first question is open.
 
+### Fixed (items at the table)
+- A wand whose spell grows with its charges (Magic Missiles, Fireballs, Lightning Bolts) and the Staff of Healing's Cure Wounds have **Cast** like every other item's spell, with the charges and the level to choose: the cast is told to the table before the charges are spent. At a table their bare roll is gone.
+
+### Fixed (finds of the smoke test)
+- A notice with an **End** button goes from every screen once its effect is over, and pressed a moment too late it says nothing.
+- **Add to Initiative** is not offered for a token that is in the order.
+- **Upload document** in Handouts asks who sees it: everyone, as before, the players you choose, or nobody yet. One that is not for everyone goes up hidden.
+
+### Fixed (hidden effects)
+- A condition that only hidden effects give a character or a creature is the DM's alone, like a condition marked "DM only": players see it on no token, sheet, roll or log line until the effect is shown, and it goes from their view when the effect is hidden again. The sheet's Effects tab marks it **Hidden** for the DM, and looking through a player leaves it out.
+
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
 - Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.
@@ -199,6 +210,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A row opened at the end of the log is scrolled into view with its details.
 - The DM's "Secret roll" window waits while a card with Apply or a waiting save is up, until the card is done or put aside with **Later**.
 - With no encounter table stored the browser console shows no error at the initiative order.
+- A druid built with the character builder counts as proficient with shields: no more "Cast anyway?" or disadvantage for holding a wooden shield.
 
 ### Fixed (held spells)
 - A cast without a target (Fog Cloud, Blur, Misty Step) reaches the server where its caster has a token on the map: concentration, the action, voice, **Silence** and **Counterspell** count there too. A countered one leaves no effect and no concentration, its slot stays spent. The log shows it once, with the feature it comes from, a ritual and the options chosen.

@@ -82,7 +82,7 @@ export interface Token {
   visionEnabled?: boolean;
   /** Players who see this obscured token unmasked; sent to nobody but the GM. See utils/tokenMask.ts. GM-only on write. */
   revealedTo?: string[];
-  /** The conditions of `conditions` only the GM sees, never on a token bound to a character; see utils/tokenMask.ts. GM-only on write. */
+  /** The conditions of `conditions` only the GM sees; on a token bound to a character those its sheet marks (utils/sheetConditions.ts); see utils/tokenMask.ts. GM-only on write. */
   hiddenConditions?: string[];
   /** How high the token flies, in feet; absent or 0 on the ground. */
   elevation?: number;

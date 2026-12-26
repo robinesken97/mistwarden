@@ -700,7 +700,7 @@ class SocketClient {
     return this.askFor<{ ok: true; repeated?: true; warning?: string }>('undead.turn', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
-  castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; spend?: boolean }): Promise<ItemCastAck> {
+  castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; charges?: number; spend?: boolean }): Promise<ItemCastAck> {
     return this.askFor<ItemCastAck>('item.charges.cast', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
@@ -1005,8 +1005,8 @@ class SocketClient {
   }
 
   /** End an effect, or decline a proposal; the new state comes as `effects.state`. Resolves once the server answered, so a button can wait. */
-  emitEffectEnd(id: string, /** Take a feature's state back, with its use and its action. */ undo?: true): Promise<DoneAck | { ok: false; error: string }> {
-    return this.askAndSayRefusal<DoneAck>('effect.end', { id, ...(undo && { undo }) });
+  emitEffectEnd(id: string, /** Take a feature's state back, with its use and its action. */ undo?: true, /** The caller says a refusal itself. */ quiet = false): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.end', { id, ...(undo && { undo }) }, quiet);
   }
 
   /** End the rage a character's sheet keeps by hand; it has no effect at the table. */

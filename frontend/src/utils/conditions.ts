@@ -176,6 +176,9 @@ export function conditionKey(name: string): string {
   return name.trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'");
 }
 
+/** The conditions of a 5E sheet that only hidden effects give, as conditionKey: the server's marks, sent to the DM alone. No field of the sheet's type, since no save takes them. */
+export const keptConditions = (sheet: object): Set<string> => new Set(((sheet as { hiddenConditions?: string[] }).hiddenConditions ?? []).map(conditionKey));
+
 /**
  * The badge text for a condition.
  *

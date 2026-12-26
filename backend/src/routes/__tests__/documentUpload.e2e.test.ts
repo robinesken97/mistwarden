@@ -29,7 +29,7 @@ const UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'cozyvtt-docupload-test
 process.env.UPLOAD_DIR = UPLOAD_DIR;
 
 import { createTestApp } from '../../__tests__/helpers/test-app';
-import { prisma, createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 
 const app = createTestApp();
 
@@ -219,6 +219,41 @@ describe('POST /api/assets/upload with type DOCUMENT', () => {
       expect(res.status).toBe(403);
       expect(res.body.message).toBe('You do not have access to this campaign');
     });
+  });
+
+  it('keeps a campaign\'s document uploaded hidden from its players until the DM shows it, and takes the word for nothing else', async () => {
+    const player = await createTestUser({ displayName: 'Document Reader' });
+    const campaign = await createTestCampaign(userId);
+    try {
+      await prisma.campaignMembership.createMany({ data: [{ userId, campaignId: campaign.id, role: 'GM' }, { userId: player.id, campaignId: campaign.id, role: 'PLAYER' }] });
+      const theirs = request.agent(app);
+      await theirs.post('/api/auth/login').send({ email: player.email, password: TEST_PASSWORD });
+      const send = (fields: Record<string, string>) => {
+        const form = agent.post('/api/assets/upload');
+        for (const [key, value] of Object.entries(fields)) form.field(key, value);
+        return form.attach('file', TEXT, { filename: 'letter.txt', contentType: 'text/plain' });
+      };
+      const own = { type: 'DOCUMENT', scope: 'CAMPAIGN', campaignId: campaign.id };
+      const open = await send(own);
+      const hidden = await send({ ...own, hidden: 'true' });
+      expect([open.status, hidden.status]).toEqual([201, 201]);
+      const seen = async (who: typeof agent) => (await who.get(`/api/campaigns/${campaign.id}/documents`)).body.documents.map((d: { id: string }) => d.id).sort();
+      const [first, second] = [open.body.asset.id, hidden.body.asset.id];
+      expect(await seen(agent)).toEqual([first, second].sort());
+      expect(await seen(theirs)).toEqual([first]);
+      expect((await theirs.get(`/api/assets/${second}`)).status).toBe(404);
+      expect((await agent.patch(`/api/campaigns/${campaign.id}/documents/${second}`).send({ hidden: false })).status).toBe(200);
+      expect(await seen(theirs)).toEqual([first, second].sort());
+
+      for (const fields of [{ type: 'DOCUMENT', scope: 'USER', hidden: 'true' }, { ...own, hidden: 'perhaps' }] as Array<Record<string, string>>) {
+        const refused = await send(fields);
+        expect([refused.status, refused.body.error]).toEqual([400, 'Validation Error']);
+      }
+    } finally {
+      await prisma.asset.deleteMany({ where: { campaignId: campaign.id } });
+      await cleanupCampaigns([campaign.id]);
+      await cleanupUsers([player.id]);
+    }
   });
 
   it('cleans the temp directory after every refusal above', () => {

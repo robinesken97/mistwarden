@@ -351,8 +351,12 @@ describe('a character at 0 hit points copied, or gone from its campaign', () => 
     await changeCharacterHitPoints(getSocketInstance(), doomed, traveller, 10);
     await changeCharacterHitPoints(getSocketInstance(), doomed, traveller, -10);
     expect(await conditions(traveller)).toEqual(DOWN);
+    // Nor with a condition its hidden effects gave, however the sheet spells it.
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: traveller } });
+    await prisma.character.update({ where: { id: traveller }, data: { data: { ...(data as object), conditions: ['Poisoned', ...DOWN], hiddenConditions: ['poisoned'] } } });
     expect((await gmWeb.delete(`/api/campaigns/${doomed}`)).status).toBe(200);
     expect(await conditions(traveller)).toEqual(['prone']);
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: traveller } })).data).not.toHaveProperty('hiddenConditions');
   });
 });
 

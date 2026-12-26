@@ -4,7 +4,7 @@
  */
 import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, renderHook, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { socketClient } from '@/services/socket';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
@@ -249,6 +249,18 @@ describe('a cast from an item where the character has a token on the map', () =>
     expect(tell.mock.invocationCallOrder[0]).toBeLessThan(socket.castFromItem.mock.invocationCallOrder[0]);
     expect(socket.castFromItem).toHaveBeenCalledTimes(1);
     expect(said).not.toHaveBeenCalled();
+  });
+
+  it('is told at the level its charges give, and the server is asked for as many', async () => {
+    socket.castFromItem.mockResolvedValue({ ok: true, spell: 'Magic Missile', level: 3, charges: 3, spent: true, left: 4, lastChargeD20: false });
+    const tell = taken();
+    const cast = renderHook(() => useItemActions({
+      socket: socket as unknown as typeof socketClient, characterId: 's1', campaignId: 'c1', isGm: false, inFight: false, rollMode: 'normal', onRoll: rolled, tell, say: said, reload: () => {},
+      sheet: { inventory: [{ name: 'Wand of Magic Missiles', charges: { max: 7, used: 0, recharge: 'dawn' } }] } as unknown as FifthEditionCharacterData, move: () => Promise.resolve(true),
+    })).result.current.items!.table!.cast;
+    act(() => cast(0, 'Wand of Magic Missiles', 'Magic Missile', undefined, 3));
+    await waitFor(() => expect(socket.castFromItem).toHaveBeenCalledWith({ characterId: 's1', itemIndex: 0, itemName: 'Wand of Magic Missiles', spell: 'Magic Missile', charges: 3 }));
+    expect(tell).toHaveBeenCalledWith(expect.objectContaining({ item: 'Wand of Magic Missiles', spell: { name: 'Magic Missile', level: 3 }, castFrom: 'item' }));
   });
 
   it('spends nothing where the server refuses it, and what is pressed later in the bar still casts', async () => {
