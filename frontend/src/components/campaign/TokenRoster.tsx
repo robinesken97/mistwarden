@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
-import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
+import { useCharacterDead, useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
 import api from '@/services/api';
 import { setTokenFlag } from '@/utils/tokenFlags';
 import type { CampaignMap, Token } from '@/types';
@@ -208,6 +208,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuC
     { kind: 'command', id: 'remove', label: 'Remove from map', icon: Trash2, tone: 'danger', run: () => setConfirmingRemove(true), busy: { active: busy === 'remove', label: 'Removing.' } },
   ];
 
+  const dead = useCharacterDead(token.characterId);
   const down = !!token.hp && token.hp.max > 0 && token.hp.current <= 0;
   const controller = tokenControllerStanding(token.controlledBy, memberships);
   // What the row says under the name: hit points, conditions, who cannot see it, its plane, and a player who moves another's token.
@@ -238,7 +239,7 @@ function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuC
         title={(
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span className={cn(!token.visible && 'text-ink-muted')}>{token.name}</span>
-            {down && <span className="text-sm font-semibold text-danger-ink">Down</span>}
+            {dead ? <span className="text-sm font-semibold text-ink-muted">Dead</span> : down && <span className="text-sm font-semibold text-danger-ink">Down</span>}
           </span>
         )}
         line={parts.length > 0 ? <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span> : undefined}

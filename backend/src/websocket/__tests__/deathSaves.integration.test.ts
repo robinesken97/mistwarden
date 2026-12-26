@@ -199,6 +199,15 @@ describe('deathSave.roll', () => {
     expect(await stored()).toMatchObject({ hp: { current: hp }, deathSaves: saves });
   });
 
+  it('tells the death with the hit points on the third failure', async () => {
+    const owner = await connect('owner');
+    for (const dead of [undefined, true]) {
+      const updated = waitForEvent<HpUpdated>(owner, 'character.hp.updated');
+      owner.emit('deathSave.roll', { characterId, result: 1 });
+      expect(((await updated).hp as { dead?: boolean }).dead).toBe(dead);
+    }
+  });
+
   it.each([[1, 'Death Saving Throw (typed, natural 1)'], [12, 'Death Saving Throw (typed)']])('writes a %i rolled by hand into the log as a rolled one, marked typed', async (result, purpose) => {
     const gm = await connect('gm');
     const owner = await connect('owner');
