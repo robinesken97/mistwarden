@@ -36,10 +36,7 @@ import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
 import { useHiding } from './hiding';
 import { useOwnToken } from './ownToken';
-import type { EffectView } from '@/types/effects';
-import type { StatTarget } from '@/utils/rules/effects';
-import { checkTerms } from '@/utils/rules/effects/evaluate';
-import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, fifthEditionSkillBreakdown, formatModifier, sheetAbilityModifier, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { fifthEditionSkillBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
 import type { SheetCore } from '../model/core';
 
 /** The buttons of the sketch; every other action is behind More. */
@@ -48,31 +45,10 @@ const isFront = (key: TurnRowKey) => (FRONT as readonly string[]).includes(key);
 /** The sketch's `.btn`: 44 px, radius 10, 600, a 20 px symbol 8 px before the word. */
 const BUTTON = 'h-11 w-full rounded-[0.625rem] px-3 text-sm font-semibold';
 
-/** What the player rolls with real dice for a contest, and to get free of an effect. */
-interface ByHand { contest: string; escape: (view: EffectView) => string }
-
-/** The terms of `ByHand` off the sheet; to get free of a grapple the better of the two skills, as the server takes it (backend services/escape.ts). */
-function byHandTerms({ data, mods }: SheetCore): ByHand {
-  const d20 = (bonus: number, ...targets: StatTarget[]) => `d20 ${formatModifier(bonus)}${mods.bonusDice(...targets).replace(/([+-])/g, ' $1 ')}`;
-  const skill = (key: 'athletics' | 'acrobatics', ability: AbilityKey, name: string) => {
-    const bonus = fifthEditionSkillBreakdown(data, key, mods.rolled).total;
-    return { bonus, said: `${name} ${d20(bonus, `skill.${key}`, `check.${ability}`, 'check.all')}` };
-  };
-  const athletics = skill('athletics', 'str', 'Athletics');
-  return {
-    contest: `${d20(athletics.bonus, 'skill.athletics', 'check.str', 'check.all')} against Athletics or Acrobatics`,
-    escape: ({ effect }) => {
-      const { ability, dc } = effect.escape ?? {};
-      const against = dc !== undefined ? `DC ${dc}` : effect.escape ? 'the DC your DM knows' : 'Athletics';
-      if (ability) {
-        const name = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(ability)]!;
-        const bonus = sheetAbilityModifier(data, name) + checkTerms(data, ability, mods.rolled).reduce((sum, term) => sum + term.amount, 0);
-        return `${name} ${d20(bonus, `check.${ability}`, 'check.all')} against ${against}`;
-      }
-      const acrobatics = skill('acrobatics', 'dex', 'Acrobatics');
-      return `${(acrobatics.bonus > athletics.bonus ? acrobatics : athletics).said} against ${against}`;
-    },
-  };
+/** What the player rolls with real dice for a contest (backend services/turnEconomy.ts). */
+function contestTerm({ data, mods }: SheetCore): string {
+  const bonus = fifthEditionSkillBreakdown(data, 'athletics', mods.rolled).total;
+  return `Athletics d20 ${formatModifier(bonus)}${mods.bonusDice('skill.athletics', 'check.str', 'check.all').replace(/([+-])/g, ' $1 ')} against Athletics or Acrobatics`;
 }
 
 /** At 0 hit points the symbol steps back and the word is muted; the button's fill stays (sketch bogen-zustaende). */
@@ -91,11 +67,11 @@ const Actions: FC<TabProps> = ({ props, core }) => {
   return (
     <RowGroup title="Actions" data-sheet-actions="">
       {combatant && socket && props.onRoll
-        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? byHandTerms(core) : undefined} />
+        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} rollMode={props.rollMode} byHand={props.realDice ? contestTerm(core) : undefined} />
         : (
           <>
             <StandardActionParts dim={!!core.down} />
-            {own && socket && props.onRoll && !props.realDice && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} />}
+            {own && socket && props.onRoll && <HideRow key={own.tokenId} {...own} socket={socket} dim={!!core.down} rollMode={props.rollMode} />}
           </>
         )}
     </RowGroup>
@@ -112,6 +88,7 @@ function HideRow({ tokenId, mapId, socket, dim, rollMode }: { tokenId: string; m
   const hiding = useHiding({ tokenId, mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
   return (
     <div data-turn-action="hide" className="mt-3 border-t border-hairline">
+      {hiding.dialog}
       <SheetRow symbol={<ActionIcon name="hide" size={20} />} title={HIDE.name} dim={dim} parts={[hideLine(hiding.total)]}
         trailing={hiding.total === null ? <SheetRowButton aria-label="Use Hide" onClick={() => void hiding.roll()}>Use</SheetRowButton> : <StopHiding onStop={() => void hiding.stop()} />} />
     </div>
@@ -119,7 +96,7 @@ function HideRow({ tokenId, mapId, socket, dim, rollMode }: { tokenId: string; m
 }
 
 /** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
-function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }: { byHand?: ByHand | undefined; characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
+function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }: { byHand?: string | undefined; characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim?: boolean; rollMode?: RollMode }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const previewing = useTableChrome((s) => s.playerPreview);
@@ -144,7 +121,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
     const slot = bonus ? 'bonus' : 'action';
     const before = economy[slot];
     const after = await turn.take(action, bonus);
-    if (after && action === 'hide' && !byHand && !await hiding.roll() && !before && after[slot]) said(await socket.setEconomy({ tokenId, patch: { [slot]: false } }));
+    if (after && action === 'hide' && !await hiding.roll() && !before && after[slot]) said(await socket.setEconomy({ tokenId, patch: { [slot]: false } }));
   };
   // In By hand the server never marks the slot, so a used action does not lock the buttons there.
   const actionGone = economy.action && mode !== 'manual';
@@ -208,15 +185,11 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
   const open = more ?? (hiding.total !== null || rest.some((row) => activeUntil(row.key, economy, false)));
   return (
     <div data-turn-actions="">
+      {hiding.dialog}{escape.dialog}
       <div className="grid grid-cols-2 gap-2">
         {effects.filter(escape.can).map((view) => (
           <div key={view.id} className="col-span-2" data-turn-action="escape">
-            {byHand
-              ? (
-                <SheetRow symbol={<StateIcon name={effectState(view).icon} size={20} />} title={escapeWords(view)} dim={dim} parts={[byHand.escape(view), 'The DM ends it']}
-                  trailing={<SheetRowButton aria-label={`Use ${escapeWords(view)}`} disabled={actionGone} onClick={() => void socket.setEconomy({ tokenId, patch: { action: true } }).then(said)}>Use</SheetRowButton>} />
-              )
-              : <Button variant="soft" disabled={actionGone || escape.pending} onClick={() => escape.escape(view)} className={BUTTON}>{face(<StateIcon name={effectState(view).icon} size={20} />, escapeWords(view), dim)}</Button>}
+            <Button variant="soft" disabled={actionGone || escape.pending} onClick={() => escape.escape(view)} className={BUTTON}>{face(<StateIcon name={effectState(view).icon} size={20} />, escapeWords(view), dim)}</Button>
           </div>
         ))}
         {FRONT.map((key) => {
@@ -234,7 +207,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
           // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
           <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0! [div:not([data-turn-action])+&]:mt-3">
             <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim}
-              parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total) : byHand && (key === 'grapple' || key === 'shove') ? byHand.contest : meta]} trailing={button(key, name)} />
+              parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total) : byHand && (key === 'grapple' || key === 'shove') ? byHand : meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
               <form className="flex gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim() }); }}>
                 <Input aria-label="Trigger" placeholder="When the door opens" maxLength={200} value={trigger} onChange={(e) => setTrigger(e.target.value)} className="min-h-11 min-w-0 flex-1" autoFocus />

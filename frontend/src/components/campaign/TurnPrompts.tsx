@@ -27,9 +27,14 @@
  * (`reactions.request_state`); useCombatEventsSync empties the store on each join.
  */
 
+import { askedRoll, ruledD20 } from '@/components/sheet/askedRoll';
+import { typedMark, useAskRoll } from '@/components/sheet/useAskRoll';
+import { readSheetView, useSheetView } from '@/components/sheet/useSheetView';
+import { useEffectsOfToken } from '@/stores/gameStore';
+import type { TypedRoll } from '@/types';
 import { formatFormula } from '@/utils/rollFormula';
 import { useEffect, useState } from 'react';
-import { Footprints, Hand, Hourglass, Sword, WandSparkles } from 'lucide-react';
+import { Footprints, Hand, Hourglass, Sword, WandSparkles, Dices } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -122,6 +127,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const reactor = useGameStore((s) => s.tokens[offer.reactorTokenId]) as Token | undefined;
   const sheet = useSheetOf(reactor?.characterId);
   const aim = useCreatureAim(offer.reactorTokenId);
+  const asked = useAskRoll();
   const left = useSecondsLeft(offer.expiresAt);
   // The one who answers sees it open in auto; in suggest, and for the DM where a player answers, it waits folded.
   const answersHere = !isGm || !reactor?.controlledBy;
@@ -143,6 +149,13 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const slots = option?.slotLevels ?? [];
   const slot = slotPicked !== null && slots.includes(slotPicked) ? slotPicked : slots[0];
 
+  // The card can close while the number is typed (the time runs out, the DM skips it): its window goes with it, so say what was in it.
+  const { typing } = asked;
+  useEffect(() => () => {
+    const typed = typing();
+    if (typed !== null) showToast(`The reaction closed before Done was pressed.${typed && ` You had typed ${typed}.`}`, 'info');
+  }, [typing, showToast]);
+
   if (!open) {
     return (
       <Button variant="soft" className="w-full" onClick={() => setOpen(true)} aria-label={`Open the ${title.toLowerCase()} card of ${offer.reactorName}`}>
@@ -156,17 +169,23 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
   const weapon = attacks ? meleeWeapon(sheet, reactor?.statBlock, option?.name) : null;
   const answer = async (choice: 'use' | 'skip') => {
     if (!socket) return;
+    // With the character's switch for real dice its attack is typed, and asked before the reaction is spent.
+    const attack = choice === 'use' && weapon && weapon.bonus !== null ? `1d20${formatModifier(weapon.bonus)}` : null;
+    let typed: TypedRoll | null = null;
+    if (attack && weapon && reactor?.characterId && readSheetView(reactor.characterId).realDice) {
+      typed = await asked.typedRoll(attack, attackPurpose(weapon.name), { icon: <Sword aria-hidden="true" className="size-5" /> });
+      if (!typed) return;
+    }
     setBusy(true);
     const done = await (choice === 'use' && option
       ? socket.resolveReaction(offer.id, choice, { option: option.key, ...(slot !== undefined && { slotLevel: slot }) })
       : socket.resolveReaction(offer.id, choice));
     setBusy(false);
-    if (!done.ok) { showToast(done.error, 'error'); return; }
+    if (!done.ok) { showToast(typed ? `${done.error} Your roll came to ${typed.total}.` : done.error, 'error'); return; }
     // The attack is rolled as any attack is: from here, for the reactor's token.
-    if (choice === 'use' && weapon && weapon.bonus !== null) {
-      const expression = `1d20${formatModifier(weapon.bonus)}`;
+    if (attack && weapon) {
       const roll = () => void tableRoll({
-        expression, purpose: attackPurpose(weapon.name), characterName: offer.reactorName,
+        expression: typed ? String(typed.total) : attack, purpose: `${attackPurpose(weapon.name)}${typed ? typedMark(typed) : ''}`, characterName: offer.reactorName,
         ...tokenRollFields(offer.reactorTokenId, offer.mapId), ...(reactor?.characterId && { characterId: reactor.characterId }),
       });
       // A creature's attack goes through the target choice, the mover chosen already: the server takes it for the opportunity attack.
@@ -243,6 +262,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       secondary={{ label: 'Skip', onClick: () => void answer('skip'), disabled: busy }}
     >
       <AutomationHint ruleKey={opportunity ? 'opportunityAttacks' : hit ? 'reactions' : 'standardActions'}>Asked by the app.</AutomationHint>
+      {asked.dialog}
     </PromptCard>
   );
 }
@@ -297,6 +317,13 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
   const { attacker, target, result } = contest;
   const name = contest.kind === 'grapple' ? 'Grapple' : 'Shove';
   const mayRoll = (token: Token | undefined) => isGm || (!!token && token.controlledBy === userId);
+  // Each side's own switch for real dice: its total is typed, the app adds what the sheet says.
+  const views = { attacker: useSheetView(attackerToken?.characterId ?? ''), target: useSheetView(targetToken?.characterId ?? '') };
+  const applied = {
+    attacker: useEffectsOfToken({ id: contest.attacker.tokenId, characterId: attackerToken?.characterId }),
+    target: useEffectsOfToken({ id: contest.target.tokenId, characterId: targetToken?.characterId }),
+  };
+  const asked = useAskRoll();
   // A character's bonus waits for its sheet (null until then), so a roll never goes out with a +0 it does not have.
   const bonus = (side: 'attacker' | 'target', of: ContestSkill) => {
     const [token, sheet] = side === 'attacker' ? [attackerToken, attackerSheet] : [targetToken, targetSheet];
@@ -305,8 +332,16 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
   const roll = async (side: 'attacker' | 'target', of: ContestSkill) => {
     if (!socket) return;
+    let rolled: { expression: string } | { typed: TypedRoll } = { expression: checkExpression(bonus(side, of)!) };
+    if (views[side].realDice) {
+      const sheet = side === 'attacker' ? attackerSheet : targetSheet;
+      const known = sheet && askedRoll(sheet, { kind: 'ability', ability: of === 'athletics' ? 'str' : 'dex', skill: of }, applied[side].filter((e) => !e.pending && !e.effect.off).map((e) => e.effect));
+      const typed = await asked.typedRoll(ruledD20(known?.expression ?? rolled.expression, contest[side].d20?.[of]), skillLabel(of), { icon: <Dices aria-hidden="true" className="size-5" /> }, known?.floor);
+      if (!typed) return;
+      rolled = { typed };
+    }
     setBusy(true);
-    const answer = await socket.rollContest({ contestId: contest.id, side, skill: of, expression: checkExpression(bonus(side, of)!) });
+    const answer = await socket.rollContest({ contestId: contest.id, side, skill: of, ...rolled });
     setBusy(false);
     if (!answer.ok) showToast(answer.error, 'error');
   };
@@ -330,7 +365,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
         <div className={side === 'target' ? 'mt-1' : undefined}>
           <RollEntry expression={checkExpression(b)} headline={formatFormula(`1d20${formatModifier(b)}`)} at={skillLabel(of)} label={`Roll ${skillLabel(of)} for ${who.name}`}
             onRoll={busy || known === null ? undefined : () => void roll(side, of)}>
-            {known === null ? `Reading the bonus of ${who.name}` : `Tap the die to roll for ${who.name}`}
+            {known === null ? `Reading the bonus of ${who.name}` : views[side].realDice ? `Tap the die to type the roll of ${who.name}` : `Tap the die to roll for ${who.name}`}
           </RollEntry>
         </div>
       </Block>
@@ -368,6 +403,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
   return (
     <FoldingNotice title={name} icon={Hand} lead={`${attacker.name} ${contest.kind === 'grapple' ? 'grapples' : 'shoves'} ${target.name}.`}>
+      {asked.dialog}
       <section aria-label={name} data-contest={contest.id}
         className="flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]">
         <div className="flex h-11 items-center">

@@ -44,7 +44,7 @@ import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
 import { rollForMember } from './dice';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { typedExpression, typedRefusal, typedWords } from './typedRolls';
+import { typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
@@ -238,8 +238,6 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   const scroll = scrollSpellOf(at.row);
   if (!scroll) return refuse(`${at.row.name} is no Spell Scroll`);
   if (!scroll.spell) return refuse('The scroll names no spell: name its spell first');
-  const inApp = data.typed ? await typedRefusal(actor.campaignId) : null;
-  if (inApp) return refuse(inApp);
   const spellName = scroll.spell;
   const library = await librarySpell(actor.campaignId, spellName);
   const level = scroll.level ?? library?.level ?? null;
@@ -254,6 +252,7 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   let reading = readScroll(input);
   let check: { total: number; dc: number } | undefined;
   if (reading.outcome === 'check') {
+    if (data.byHand && !data.typed) return { ok: true, ...reading, spell: spellName, level, usedUp: false, ...warning };
     const dc = reading.dc;
     const d20 = data.mode === 'advantage' ? '2d20kh1' : data.mode === 'disadvantage' ? '2d20kl1' : '1d20';
     // Filed as the page files its rolls. The GM's from a sheet not everybody reads (an NPC's: the spell and the DC are the

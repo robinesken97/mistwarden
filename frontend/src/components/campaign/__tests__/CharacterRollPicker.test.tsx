@@ -180,12 +180,24 @@ describe('a 5E character\'s worked-out attacks', () => {
     } as unknown as CharacterData,
   };
 
+  afterEach(() => localStorage.clear());
+
   it('offers the equipped weapons, the second light one also as its off-hand attack', () => {
     const onRoll = vi.fn();
     render(<CharacterRollPicker character={brann} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
     expect(screen.getByRole('button', { name: /^Shortsword \(Attack \+6\)/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /^Dagger \(Off-hand\) \(Damage 1d4\)/ }));
     expect(onRoll).toHaveBeenLastCalledWith('1d4', 'Dagger (Off-hand) Damage (piercing)', 'Brann', [{ expression: '1d4', type: 'piercing' }]);
+  });
+
+  it('keeps the damage type of a total typed with real dice', async () => {
+    localStorage.setItem('sheet-view:char-1', JSON.stringify({ realDice: true }));
+    const onRoll = vi.fn();
+    render(<CharacterRollPicker character={brann} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Dagger \(Off-hand\) \(Damage 1d4\)/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Total rolled' }), { target: { value: '3' } });
+    await act(async () => { fireEvent.submit(screen.getByRole('textbox', { name: 'Total rolled' }).closest('form')!); });
+    expect(onRoll).toHaveBeenLastCalledWith('3', 'Dagger (Off-hand) Damage (piercing) (typed)', 'Brann', [{ expression: '3', type: 'piercing' }]);
   });
 });
 
@@ -389,5 +401,40 @@ describe('the effects the table put on the character', () => {
     expect(rolls({ pending: true })).toEqual(plain);
     expect(rolls({ hidden: true })).toEqual(plain);
     expect(rolls({ targetCharacterId: 'other' })).toEqual(plain);
+  });
+});
+
+describe('with the character\'s switch for real dice', () => {
+  afterEach(() => localStorage.clear());
+  const open = (props: Partial<React.ComponentProps<typeof CharacterRollPicker>> = {}) => {
+    localStorage.setItem('sheet-view:char-1', JSON.stringify({ realDice: true }));
+    const onRoll = vi.fn();
+    const onClose = vi.fn();
+    render(<CharacterRollPicker character={maren} onRoll={onRoll} onClose={onClose} anchorX={0} anchorY={0} {...props} />);
+    return { onRoll, onClose };
+  };
+  const type = (value: string) => {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Total rolled' }), { target: { value } });
+    return act(async () => { fireEvent.submit(screen.getByRole('textbox', { name: 'Total rolled' }).closest('form')!); });
+  };
+
+  it('asks what the die shows and logs the total as typed', async () => {
+    const { onRoll, onClose } = open();
+    fireEvent.click(screen.getByRole('button', { name: /^STR / }));
+    expect(onRoll).not.toHaveBeenCalled();
+    await type('12');
+    expect(onRoll).toHaveBeenCalledExactlyOnceWith('16', expect.stringMatching(/ \(typed\)$/), 'Maren');
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('asks for initiative too and hands the typed total on', async () => {
+    const onRollInitiative = vi.fn();
+    const { onRoll } = open({ onRollInitiative });
+    fireEvent.click(screen.getByRole('button', { name: /Roll Initiative/ }));
+    expect(onRollInitiative).not.toHaveBeenCalled();
+    await type('20');
+    expect(onRollInitiative).toHaveBeenCalledTimes(1);
+    expect(onRollInitiative.mock.calls[0]![0]).toMatchObject({ natural: 20 });
+    expect(onRoll).not.toHaveBeenCalled();
   });
 });

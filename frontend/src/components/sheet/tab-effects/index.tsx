@@ -77,7 +77,8 @@ const summaryParts = (summary: Summary[]): ReactNode[] => summary.map(({ heart, 
 
 /** Escape for one effect that holds the character: `say` is told what came of it, on the effect's row. */
 function Escaping({ characterId, say, children }: { characterId: string; say: (view: EffectView, text: string) => void; children: (escape: ReturnType<typeof useEscape>) => ReactNode }) {
-  return children(useEscape(useOwnToken(characterId), ({ text }, view) => say(view, text)));
+  const escape = useEscape(useOwnToken(characterId), ({ text }, view) => say(view, text));
+  return <>{children(escape)}{escape.dialog}</>;
 }
 
 const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) => {
@@ -198,16 +199,14 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const said = marked ? [marked] : [...summaryParts(effectSummary(effect)), ...(fromName && !open ? [`from ${fromName}`] : [])];
     // The clock is always in sight; only "until ended" says nothing beside another fact.
     const clock = open ? undefined : marked ? rounds : (left !== effectUntil({ until: 'manual' }) || !said.length) && left;
-    // Escape rolls at the server: with real dice it is the turn row's, which shows the term (tab-sheet/Actions.tsx).
-    const free = !props.realDice && escape?.can(view) ? escape : undefined;
+    const free = escape?.can(view) ? escape : undefined;
     // What frees from it comes first: the DC, with its ability where only that one does.
     const dc = effect.escape && <DcPart key="escape" dc={effect.escape.dc} ability={effect.escape.ability && ABILITY_NAME[effect.escape.ability]} />;
     const parts = view.pending ? [`Waiting for the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`] : [dc, ...said, clock, previewing && view.canGiveBack && PREVIEW_OFF].filter(Boolean);
     const connected = actions.connected;
     const move = movable(view);
     const step = gm && connected && !view.pending ? afflictionStep(effect.source.id) : null;
-    // The server rolls a dispel's check and takes no typed one: with real dice the DM ends the effect.
-    const canDispel = !props.realDice && connected && dispel.can(view);
+    const canDispel = connected && dispel.can(view);
     const endLabel = view.pending ? 'Decline' : ring === 'harms' ? 'Remove' : 'End';
     const dispelButton = (block: boolean) => (
       <Button type="button" variant="soft" size="sm" className={block ? undefined : cn(slot, 'px-0! text-sm')} disabled={!!dispel.whyNot} loading={actions.pending('dispel', view.id)}
@@ -337,6 +336,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
         const symbolOf = (name: string): SpellSymbolSpec => sheetSymbol(name) ?? spellSymbol({ name });
         return (
         <>
+          {actions.dialog}
           {spellName && (() => {
             const ring = effectRingKind({ kind: 'spell', name: spellName }, self ? effectState(self) : { name: spellName, kind: 'neutral' });
             const left = concentrationLeft(self ? [self] : [], data.concentration?.duration);

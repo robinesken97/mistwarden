@@ -21,6 +21,9 @@
  * which closes itself: the popover's placing and closers are off there.
  */
 
+import { typedMark, useAskRoll } from '@/components/sheet/useAskRoll';
+import { useSheetView } from '@/components/sheet/useSheetView';
+import type { TypedRoll } from '@/types';
 import type { HitDieRoll } from '@/utils/hitDice';
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Dices, X, ChevronDown, Zap } from 'lucide-react';
@@ -99,7 +102,7 @@ interface CharacterRollPickerProps {
    * case the section is not rendered at all. Whether a roll is permitted is
    * decided by the server; this only controls what is shown.
    */
-  onRollInitiative?: () => void;
+  onRollInitiative?: (typed?: TypedRoll) => void;
   onClose: () => void;
   /** Position (from mouse event) — picker will flip if it would overflow viewport */
   anchorX: number;
@@ -187,6 +190,10 @@ export default function CharacterRollPicker({
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
 
   const [character, setCharacter] = useState<Character | null>(initialCharacter ?? null);
+  // With the character's switch for real dice nothing here is rolled by the app: the number window asks, the total is logged as typed.
+  const { realDice } = useSheetView((initialCharacter ?? character)?.id ?? '');
+  const asked = useAskRoll();
+  const asking = !!asked.dialog;
   // The worked-out attacks join the stored ones in the list, as the sheet's Actions list has them; a weapon linked to the library is read through it.
   const [libraryAttacks, setLibraryAttacks] = useState<DerivedAttack[] | null>(null);
   const [loading, setLoading] = useState(!initialCharacter);
@@ -260,13 +267,13 @@ export default function CharacterRollPicker({
   useEffect(() => {
     if (compact) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || asking) return;
       e.preventDefault();
       onClose();
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [onClose, compact]);
+  }, [onClose, compact, asking]);
 
   // The character's conditions, its tokens' too, and the campaign's rules on them (rollModes.ts).
   const campaign = useOptionalCampaign()?.campaign;
@@ -297,8 +304,17 @@ export default function CharacterRollPicker({
     const failed = autoFailRoll(opt.purpose, rolled.reasons ?? []);
     return { reason, fail: () => { onRoll(failed.expression, failed.purpose, publicName ?? character?.name); onClose(); } };
   };
-  const handleRollOption = (opt: RollOption) => {
+  const look = { icon: <Dices aria-hidden="true" className="size-5" /> };
+  const handleRollOption = async (opt: RollOption) => {
     const { expression, purpose } = rolledFor(opt);
+    if (realDice) {
+      const typed = await asked.typedRoll(expression, purpose, look);
+      if (!typed) return;
+      // One total has one type: where the parts have several, how much is of which is not known.
+      const types = [...new Set(opt.damageParts?.map((p) => p.type))];
+      onRoll(String(typed.total), `${purpose}${typedMark(typed)}`, publicName ?? character?.name, ...(types.length === 1 ? [[{ expression: String(typed.total), type: types[0]! }]] : []));
+      return onClose();
+    }
 
     // A hit die is rolled by its spend, once (character.hitdice.spend with heal).
     const hitDiceIndex = opt.hitDiceIndex;
@@ -316,6 +332,18 @@ export default function CharacterRollPicker({
   // works the same thing out from the same shared rules when the roll is
   // actually made — this never decides the outcome.
   const initiative = resolveCharacterInitiative(gameSystem, character?.data);
+
+  const rollInitiative = async () => {
+    if (realDice && initiative?.kind !== 'fixed') {
+      const sheet = character?.data as { hp?: { form?: unknown } } | undefined;
+      // In another form, or not readable: the whole total is typed.
+      const known = sheet && !sheet.hp?.form ? resolveCharacterInitiative(gameSystem, character?.data, campaign ? { automation: campaign.automation, rules: campaign.rules, tokenConditions, trackEncumbrance: campaign.trackEncumbrance } : undefined) : null;
+      const typed = await asked.typedRoll(known && 'expression' in known ? known.expression : null, 'Initiative', { icon: <Zap aria-hidden="true" className="size-5" /> });
+      if (!typed) return;
+      onRollInitiative?.(typed);
+    } else onRollInitiative?.();
+    onClose();
+  };
 
   const characterName = character?.name ?? 'Character';
   const hasAnyRolls = rolls && (
@@ -391,7 +419,7 @@ export default function CharacterRollPicker({
           <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
             <BlockHeader tone="sub" as="h4" icon={Zap} className={cn('px-3', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>Initiative</BlockHeader>
             <button
-              onClick={() => { onRollInitiative(); onClose(); }}
+              onClick={() => void rollInitiative()}
               className={rollRow(compact)}
             >
               <span aria-hidden="true" className="grid size-4.5 shrink-0 place-items-center text-brand-ink"><Zap className="size-4.5" strokeWidth={1.6} /></span>
@@ -425,7 +453,8 @@ export default function CharacterRollPicker({
               <Section title="Saving throws" rolls={rolls.savingThrows} mode={mode} onRoll={handleRollOption} compact={compact} failsFor={failsFor} />
             )}
             <Section title="Combat" rolls={rolls.combat} inventory={fifth?.inventory} mode={mode} onRoll={handleRollOption} compact={compact} />
-            <Section title="Hit dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />
+            {/* A hit die is rolled by its spend on the server: with real dice it is spent on the sheet, where the number window saves it. */}
+            {!realDice && <Section title="Hit dice" rolls={rolls.hitDice} mode={mode} onRoll={handleRollOption} compact={compact} />}
           </div>
         )}
       </div>
@@ -444,6 +473,9 @@ export default function CharacterRollPicker({
       )}
     </>
   );
+
+  // The number window stands alone, so no list lies over it.
+  if (asked.dialog) return <>{asked.dialog}</>;
 
   if (compact) {
     return (

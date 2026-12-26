@@ -398,7 +398,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     // The form's own traits count, as its Evasion does (services/combatEvents.ts evadesSave).
     const byTrait = inForm ? traitReasons((await formCreatureOf(sheet))?.statBlock, sel, tags, given) : [];
     const mode = rollModeFor({
-      kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
+      kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
       // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
       heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0, sheet?.currency),
       extra: [...given, ...byTrait],
@@ -471,8 +471,9 @@ export async function deathSaveRoller(campaignId: string, character: { id: strin
  * and load, together with the mode the player picked. Everybody at the table reads the roll, so effects and conditions only the GM knows of do not count,
  * unless `hiddenToo`: a roll the GMs alone read. `floor` is the least its d20 counts as (Reliable Talent), for rollForMember.
  * `more`: reasons only the caller knows of (the light on what is looked at), weighed with the others; `ruled` is what came of them all, absent where nothing counts.
+ * `rolling` false: only asked what would count (d20Ruling), nothing is told to anyone.
  */
-export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false, more: readonly RollModeReason[] = []): Promise<{ expression: string; floor?: D20Floor; ruled?: RollModeResult }> {
+export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions' | 'hiddenConditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false, more: readonly RollModeReason[] = [], rolling = true): Promise<{ expression: string; floor?: D20Floor; ruled?: RollModeResult }> {
   const [, picked, bonus] = /^\s*(1d20|2d20k[hl]1)(.*)$/i.exec(expression) ?? [];
   if (!picked) return { expression };
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }) : null;
@@ -493,7 +494,7 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   const held = (Array.isArray(conditions) ? conditions : []).filter((c): c is string => typeof c === 'string');
   const afraid = (c: string) => c.trim().toLowerCase() === 'frightened';
   // Frightened counts while its source is in sight; one out of sight gives no reason, one not known the conditional one.
-  const fear = held.some(afraid) ? await fearInSight(campaignId, token, hiddenToo) : null;
+  const fear = held.some(afraid) ? await fearInSight(campaignId, token, hiddenToo, rolling) : null;
   const ruled = rollModeInSituation({
     kind: 'check', ability: abilityName(ability), conditions: fear === false ? held.filter((c) => !afraid(c)) : held, exhaustion: sheet?.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
     chosenMode: /kh/i.test(picked) ? 'advantage' : /kl/i.test(picked) ? 'disadvantage' : 'normal',
@@ -503,6 +504,14 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   const { mode, modifier } = ruled;
   return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor, ruled };
 }
+
+/** What changes a d20 its roller throws by hand: kept high or low, and a flat number. No reason: one could tell of something hidden. */
+export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number }
+/** Absent for a plain d20. */
+export const d20Ruling = (ruled?: Pick<RollModeResult, 'mode' | 'modifier'>): D20Ruling | undefined =>
+  (ruled && (ruled.mode !== 'normal' || ruled.modifier)
+    ? { ...(ruled.mode !== 'normal' && { mode: ruled.mode }), ...(ruled.modifier && { modifier: ruled.modifier }) }
+    : undefined);
 
 /**
  * Of `abilities`, the one the row's target saves best with, for a save the server rolls where the target may choose

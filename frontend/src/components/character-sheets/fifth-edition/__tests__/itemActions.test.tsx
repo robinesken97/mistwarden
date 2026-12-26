@@ -31,15 +31,15 @@ const rolled = vi.fn();
 const socket = { readScroll: vi.fn(), castFromItem: vi.fn(), recoverAmmo: vi.fn() };
 const said = vi.fn(async () => {});
 
-interface Setup { table?: boolean; campaign?: boolean; isGm?: boolean; inFight?: boolean; readOnly?: boolean; charges?: 'auto' | 'suggest'; rows?: FifthEditionInventoryItem[]; slow?: boolean; filed?: { characterName: string } }
+interface Setup { table?: boolean; campaign?: boolean; isGm?: boolean; inFight?: boolean; readOnly?: boolean; charges?: 'auto' | 'suggest'; rows?: FifthEditionInventoryItem[]; slow?: boolean; filed?: { characterName: string }; typedRoll?: () => Promise<{ total: number } | null> }
 
-function Sheet({ table = true, campaign = true, isGm = false, inFight = false, readOnly, charges = 'auto', rows = ROWS, slow, filed }: Setup) {
+function Sheet({ table = true, campaign = true, isGm = false, inFight = false, readOnly, charges = 'auto', rows = ROWS, slow, filed, typedRoll }: Setup) {
   const [data, setData] = useState({ inventory: rows } as unknown as FifthEditionCharacterData);
   const campaignId = campaign ? 'c1' : null;
   const actions = useItemActions({
     socket: table ? (socket as unknown as typeof socketClient) : null, characterId: 's1', campaignId, isGm, inFight, rollMode: 'normal',
     // `slow`: shown at once as the sheet shows it, the save never answering.
-    sheet: { ...data, level: 5, spellcasting: { ability: 'intelligence' } } as unknown as FifthEditionCharacterData, filed, onRoll: rolled,
+    sheet: { ...data, level: 5, spellcasting: { ability: 'intelligence' } } as unknown as FifthEditionCharacterData, filed, typedRoll, onRoll: rolled,
     move: (change) => { setData((sheet) => change(sheet)); return slow ? new Promise<boolean>(() => {}) : Promise.resolve(true); }, say: said, reload: () => {},
   });
   const live = readOnly ? undefined : { items: actions.items, ammoCharges: charges, useItem: vi.fn(), drinkItem: vi.fn(), setCharges: vi.fn() } as unknown as SheetLive;
@@ -82,6 +82,29 @@ describe('a Spell Scroll', () => {
     expect(socket.readScroll).toHaveBeenCalledTimes(1);
     expect(socket.readScroll).toHaveBeenCalledWith({ characterId: 's1', itemIndex: 0, itemName: 'Spell Scroll (Fireball)' });
     expect(said).toHaveBeenCalledTimes(1);
+  });
+
+  const check = { ok: true, outcome: 'check', dc: 13, spell: 'Fireball', level: 3, usedUp: false };
+
+  it('with real dice has the server roll nothing, asks for the d20 and sends the total', async () => {
+    socket.readScroll.mockResolvedValueOnce(check).mockResolvedValueOnce({ ok: true, outcome: 'failed', dc: 13, spell: 'Fireball', level: 3, usedUp: true, check: { total: 9, dc: 13 } });
+    const typedRoll = vi.fn(async () => ({ total: 9 }));
+    show({ typedRoll });
+    open('Spell Scroll (Fireball)');
+    fireEvent.click(button('Read Spell Scroll (Fireball)'));
+    await dialog();
+    expect(typedRoll).toHaveBeenCalledWith(expect.stringMatching(/^1d20[+-]?\d*$/), 'Reading check, DC 13', expect.anything());
+    expect(socket.readScroll.mock.calls.map(([sent]) => [sent.byHand, sent.typed])).toEqual([[true, undefined], [undefined, { total: 9 }]]);
+  });
+
+  it('leaves the scroll where the window for the check is closed', async () => {
+    socket.readScroll.mockResolvedValue(check);
+    show({ typedRoll: vi.fn(async () => null) });
+    open('Spell Scroll (Fireball)');
+    fireEvent.click(button('Read Spell Scroll (Fireball)'));
+    await waitFor(() => expect(button('Read Spell Scroll (Fireball)')).toBeEnabled());
+    expect(socket.readScroll).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('sends how the page files its rolls', async () => {

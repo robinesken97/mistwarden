@@ -5,11 +5,15 @@
 // turnUndead.ts, itemCurses.ts, itemSecrets.ts, deathNotice.ts).
 // ============================================
 
+import type { TypedRoll } from '.';
 import type { AbilityKey } from '@/utils/rules/effects/model';
 import type { CreatureRef } from './effects';
 
 /** What a request asks: `skill` with a skill check. */
 export interface AskedCheck { kind: 'ability' | 'skill' | 'save'; ability: AbilityKey; skill?: string }
+
+/** For real dice, what the server would do to the d20: kept high or low, and a flat number (2024 exhaustion). No reason is sent. */
+export interface D20Ruling { mode?: 'advantage' | 'disadvantage'; modifier?: number }
 
 /** `check.prompt`: one creature's prompt, to its players. `dc` only where the DM shows it. */
 export interface CheckPrompt {
@@ -23,6 +27,7 @@ export interface CheckPrompt {
   /** "Strength (Athletics) Check", "Dexterity Save". */
   label: string;
   dc?: number;
+  d20?: D20Ruling;
 }
 
 /** `total` null: a condition decided a save without a roll (`automatic`). `success` null: no DC. */
@@ -45,7 +50,7 @@ export interface CheckState {
 }
 
 /** `check.answer`. `bonus` is the DM's alone, for a creature whose bonus the server cannot read. */
-export interface CheckAnswer { requestId: string; creatureId: string; face?: number; bonus?: number }
+export interface CheckAnswer { requestId: string; creatureId: string; face?: number; /** Rolled with real dice (the sheet's switch). */ typed?: TypedRoll; bonus?: number }
 /** A player is told `success` only with the DC shown, or where a condition decided the save. */
 export type CheckAnswerAck = { ok: true; creatureId: string; total: number | null; success?: boolean | null; automatic?: true; rollId?: string } | { ok: false; error: string };
 /** `check.request`: the DM asks up to 20 creatures for one roll each. */
