@@ -45,6 +45,7 @@ import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { getState, markDeathSaveRolled } from '../websocket/initiativeState';
 import { emitCharacterUpdated } from '../websocket/utils';
+import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { creatureTypeOf } from './areaTriggers';
 import { rolledToken, rollForMember } from './dice';
 import { answeredOnce, type Repeated } from './answeredOnce';
@@ -59,6 +60,7 @@ import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefu
 import { objectSlot, slotClaim, takeClaim } from './combatCosts';
 import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { hasFeature } from '../utils/rules/effects/castingOptions';
+import { collectModifiers, hasKnack } from '../utils/rules/effects/evaluate';
 import type { Effect } from '../utils/rules/effects/model';
 import { ANTITOXIN } from '../utils/rules/gearRules';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
@@ -84,13 +86,13 @@ const sheetOf = (data: Prisma.JsonValue): Sheet => (data && typeof data === 'obj
 const inventoryOf = (sheet: Sheet): UseRow[] => (Array.isArray(sheet.inventory) ? sheet.inventory : []);
 
 /** The `ammoCharges` mode: `auto` where the campaign never set it, as the Rules tab's default is. */
-async function ammoChargesMode(campaignId: string): Promise<'auto' | 'suggest' | 'manual'> {
+export async function ammoChargesMode(campaignId: string): Promise<'auto' | 'suggest' | 'manual'> {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } });
   const automation = campaign?.automation as Record<string, unknown> | null | undefined;
   const mode = automation && typeof automation === 'object' ? automation.ammoCharges : undefined;
   return mode === 'suggest' || mode === 'manual' ? mode : 'auto';
 }
-const spends = (mode: 'auto' | 'suggest' | 'manual', spend: boolean | undefined) => mode === 'auto' || (mode === 'suggest' && spend !== false);
+export const spends = (mode: 'auto' | 'suggest' | 'manual', spend: boolean | undefined) => mode === 'auto' || (mode === 'suggest' && spend !== false);
 
 type Changed<T extends object> = Outcome<T & { inventory: UseRow[] | null; sheet?: object }>;
 
@@ -471,6 +473,8 @@ async function useHealersKit(io: Server, actor: ItemActor, character: Character,
   const marked = markDeathSaveRolled(actor.campaignId, targetId!);
   if (marked === 'marked' || marked === 'owed') await resendInitiativeState(io, actor.campaignId);
   if (helped) await emitCharacterUpdated(actor.campaignId, helped as Character, { characterId: targetId, userId: actor.userId, tokensChanged: false });
+  // A healer's feature: the creature made stable regains 1 hit point besides.
+  if (hasKnack(collectModifiers({ sheet: character.data }), 'kitHeals')) await changeCharacterHitPoints(io, actor.campaignId, targetId!, 1);
   return answer;
 }
 

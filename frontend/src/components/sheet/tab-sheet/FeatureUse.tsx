@@ -23,6 +23,7 @@ import Modal from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
@@ -41,6 +42,7 @@ import type { CreatureRef, EffectView } from '@/types/effects';
 import { featureChanceOf } from '@/utils/rules/effects/chance';
 import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
 import type { FeatureHeal } from '@/utils/rules/effects/model';
+import { gearLeft, usedGearOf } from '@/utils/rules/itemUse';
 import { costAmount, costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
 import { chooseTargets } from '@/stores/targetStore';
 import { SheetRowButton } from '../SheetRow';
@@ -131,7 +133,8 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     if (heal.dice && table.realDice) return undefined;
     const left = heal.cost ? namedLeft(collectSheetFeatures(sheet), costPayerNames(heal.cost), sheet) : heal.points === 'pool' ? healPointsLeft(heal, feature, sheet) : undefined;
     const off = left === 0 || (left === undefined && (!healsNothing(heal) || heal.cure === 'spell') && spent);
-    return { node: <HealUse {...props} heal={heal} off={off} />, part: off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
+    const noKit = !!heal.kit && !(sheet.inventory ?? []).some((row) => usedGearOf(row) === 'healersKit' && gearLeft(row) > 0);
+    return { node: <HealUse {...props} heal={heal} off={off || noKit} />, part: noKit ? 'No healer\'s kit' : off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
   }
   if (use.kind === 'chance') return { node: <ChanceUse {...props} off={spent} /> };
   if (use.kind === 'state') {
@@ -303,9 +306,9 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
   const [problem, setProblem] = useState<string | null>(null);
   // Only on its user, and nothing to choose: Second Wind, Stillness of Mind.
   const plain = heal.to === 'self' && heal.points === undefined;
-  // One creature is chosen on the map; `listed` is "Without target", the window's own list.
+  // One creature is chosen on the map, or the several an amount reaches; `listed` is "Without target", the window's own list.
   const [listed, setListed] = useState(false);
-  const onMap = heal.to === 'one' && !!place && !listed;
+  const onMap = (heal.to === 'one' || !!heal.atMost) && !!place && !listed;
   const close = () => { setChoosing(false); setQuestion(null); setProblem(null); setListed(false); };
   const heals = async (targets?: FeatureHealTarget[], anyway?: true, spell?: string) => {
     // Sent again after no answer came, the same use has the same id: the server gives its first answer.
@@ -324,10 +327,10 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
     close();
     chooseTargets({
       ...place!.ctx, source: { key: `feature:${index}:${feature.name}`, name: feature.name, symbol: icon, sheet: table.characterId },
-      need: { kind: 'one' }, self: true, reachFt: { near: heal.feet ?? 5 }, anywayWord: 'Use anyway',
+      need: heal.atMost ? { kind: 'several', max: heal.atMost } : { kind: 'one' }, self: true, reachFt: { near: heal.feet ?? 5 }, anywayWord: 'Use anyway',
       without: () => { setListed(true); setChoosing(true); },
-      send: async ([tokenId], _area, how) => {
-        const targets = [{ ...given, tokenId }];
+      send: async (tokenIds, _area, how) => {
+        const targets = tokenIds.map((tokenId) => ({ ...given, tokenId }));
         const { answer, lost } = await heals(targets, how?.anyway);
         // The creature is chosen; which of its spells ends is asked in the window.
         if (!answer.ok && answer.ask === 'spell') {
@@ -405,15 +408,17 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
   const [spell, setSpell] = useState<string | null>(null);
   const ending = question?.spells?.find((s) => s.id === spell) ?? question?.spells?.[0];
   const [points, setPoints] = useState<Record<string, string>>({});
+  /** Who gets an amount that reaches several (`atMost`). */
+  const [among, setAmong] = useState<readonly string[]>([]);
   const [cure, setCure] = useState(false);
 
   const left = healPointsLeft(heal, feature, sheet);
   const cureCost = typeof heal.cure === 'number' ? heal.cure : null;
   const cured = cure && cureCost !== null;
-  const given = several ? choices.map((c) => ({ ...c, points: pointsIn(points[c.id]) })) : [{ ...chosen, points: pointsIn(points.one) }];
+  const given = heal.atMost ? choices.filter((c) => among.includes(c.id)).map((c) => ({ ...c, points: 0 })) : several ? choices.map((c) => ({ ...c, points: pointsIn(points[c.id]) })) : [{ ...chosen, points: pointsIn(points.one) }];
   const total = given.reduce((sum, c) => sum + (c.points ?? 0), 0) + (cured ? cureCost : 0);
-  const wrong = given.some((c) => c.points === null) ? 'Enter whole numbers.' : left !== null && total > left ? `Only ${left} left.` : null;
-  const ready = !wrong && (left === null || total > 0);
+  const wrong = given.some((c) => c.points === null) ? 'Enter whole numbers.' : heal.atMost && given.length > heal.atMost ? `Choose at most ${heal.atMost}.` : left !== null && total > left ? `Only ${left} left.` : null;
+  const ready = !wrong && (heal.atMost ? given.length > 0 : left === null || total > 0);
   const submit = () => {
     if (!ready || busy) return;
     onSend(given.filter((c) => left === null || c.points! > 0 || cured).map((c) => ({ ...c.target, ...(c.points! > 0 && { points: c.points! }), ...(cured && { cures: 1 }) })));
@@ -438,7 +443,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
       ) : (
         <>
           <Button type="button" variant="soft" disabled={busy} onClick={onClose}>Cancel</Button>
-          <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>{onMap ? 'Choose target' : healsNothing(heal) ? 'Use' : 'Heal'}</Button>
+          <Button type="submit" form={formId} variant="soft-accent" disabled={!ready || busy}>{onMap ? 'Choose target' : healsNothing(heal) || heal.temp ? 'Use' : 'Heal'}</Button>
         </>
       )}>
       {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem}</p>}
@@ -453,12 +458,14 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
       {/* Stays under a question, so that Back finds what was chosen. */}
       {choosing && (
         <form id={formId} hidden={!!question} onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <RowGroup as="div" title={several ? 'Creatures' : heal.cure === 'spell' ? 'End a spell' : 'Healing'} count={left === null ? undefined : `${total} of ${left} points`} note={notes.length > 0 ? notes : undefined}>
+          <RowGroup as="div" title={several ? 'Creatures' : heal.cure === 'spell' ? 'End a spell' : 'Healing'} count={heal.atMost ? `${given.length} of ${heal.atMost}` : left === null ? undefined : `${total} of ${left} points`} note={notes.length > 0 ? notes : undefined}>
             {several ? (
               <ul aria-label="Creatures">
                 {choices.map((c) => (
                   <li key={c.id} data-row-item="">
-                    <Row lead={<CombatantPicture entry={c.picture} token={c.token} down={false} slot decorative />} title={c.name} trailing={field(c.id, `Points for ${c.name}`)} />
+                    <Row lead={<CombatantPicture entry={c.picture} token={c.token} down={false} slot decorative />} title={c.name} trailing={heal.atMost
+                      ? <OnOff label={c.name} checked={among.includes(c.id)} onChange={(on) => setAmong((now) => (on ? [...now, c.id] : now.filter((id) => id !== c.id)))} />
+                      : field(c.id, `Points for ${c.name}`)} />
                   </li>
                 ))}
               </ul>

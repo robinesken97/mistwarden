@@ -18,6 +18,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestUser } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
+import { changeEconomy } from '../../services/turnEconomy';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
@@ -581,6 +582,22 @@ describe('one more d20 against an attack', () => {
     await settled((await orcAttack('pc')).eventId!);
     expect(offersTo('gm')).toEqual([]);
   });
+});
+
+it('one more d20 that is no reaction costs its use alone, and is offered with the reaction used', async () => {
+  const free = ward([reaction({ on: 'attacked', do: 'd20', free: true })], plain(), { entry: { uses: { max: 3, used: 0, recharge: 'long' } } });
+  await setSheet(aliceId, free);
+  for (const reaction of [false, true]) {
+    changeEconomy(campaignId, 'pc', (e) => ({ ...e, reaction }));
+    clear();
+    const { eventId } = await orcAttack('pc', {}, '1d20+5');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await use('alice', 'feature:test ward:lower')).toEqual({ ok: true });
+    await until(() => last('gm', eventId!)?.stage === 'applied', 'the attack');
+    expect(economy('pc')?.reaction ?? false).toBe(reaction);
+  }
+  const sheet = (await prisma.character.findUniqueOrThrow({ where: { id: aliceId } })).data as unknown as { featuresAndTraits: Array<{ uses: { used: number } }> };
+  expect(sheet.featuresAndTraits[0].uses.used).toBe(2);
 });
 
 describe('several cards at once', () => {

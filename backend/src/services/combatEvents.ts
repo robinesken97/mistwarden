@@ -2405,13 +2405,18 @@ function blockReactions(token: Token, on: ReactionMoment): ReactionOption[] {
   return parry ? [parry] : [];
 }
 
+/** Whether it costs a use alone and no reaction. */
+const isFree = ({ hook }: ReactionOption): boolean => hook.do === 'd20' && hook.free === true;
+
 /** The reactions a creature can take at this moment: none where it is out of the fight, its reaction is used, it is surprised, incapacitated, at 0 hit points or under an effect that takes its reactions. */
 async function reactionsOf(campaignId: string, token: Token, on: ReactionMoment, rules: Record<string, unknown>, rows: Awaited<ReturnType<typeof mappingRows>>): Promise<ReactionOption[]> {
   const fight = getCombatState(campaignId);
   const entry = fight.active ? fight.combatants.find((c) => c.tokenId === token.id) : undefined;
-  if (!entry || economyOf(entry).reaction || surpriseRefusal(entry, rules, 'react') || !canReact(token)) return [];
+  if (!entry || !canReact(token)) return [];
+  // What costs no reaction (`free`) stays when that is used, or not there yet.
+  const without = economyOf(entry).reaction || !!surpriseRefusal(entry, rules, 'react');
   const sheet = await sheetOf(campaignId, token);
-  const options = sheet ? sheetReactions(sheet.data, on, rows) : blockReactions(token, on);
+  const options = (sheet ? sheetReactions(sheet.data, on, rows) : blockReactions(token, on)).filter((o) => !without || isFree(o));
   if (options.length === 0 || (await reactionsBarred(campaignId, [token])).has(token.id)) return [];
   return !sheet || (await ableToReact(campaignId, token, sheet)) ? sayable(campaignId, entry.mapId, token, sheet, options) : [];
 }
@@ -2625,7 +2630,7 @@ async function answerersOf(campaignId: string, event: CombatEvent, on: (typeof A
   if (!by || (on !== 'castSpell' && event.against?.kind !== 'ac')) return [];
   // Who is asked: of an attack on it, the creature attacked alone; else every other one in the fight but the two.
   const own = on === 'attacked';
-  const here = getCombatState(campaignId).combatants.filter((c) => c.mapId === by.mapId && c.tokenId !== by.tokenId && (c.tokenId === target) === own && !economyOf(c).reaction);
+  const here = getCombatState(campaignId).combatants.filter((c) => c.mapId === by.mapId && c.tokenId !== by.tokenId && (c.tokenId === target) === own && (own || !economyOf(c).reaction));
   if (here.length === 0) return [];
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === by.tokenId);
@@ -3106,7 +3111,7 @@ async function readyToReact(campaignId: string, card: ReactionOffer, on: Reactio
   const slotLevel = option.slotLevels ? answer.slotLevel ?? option.slotLevels[0] : undefined;
   if (slotLevel !== undefined && !option.slotLevels!.includes(slotLevel)) return refuse(`No level ${slotLevel} slot left for ${option.name}`);
   const surprised = surpriseRefusal(getCombatState(campaignId).combatants.find((c) => c.tokenId === token.id), rules, 'react');
-  if (surprised) return refuse(surprised);
+  if (surprised && !isFree(option)) return refuse(surprised);
   if (!canReact(token) || (sheet && !(await ableToReact(campaignId, token, sheet)))) return refuse('It cannot react now: incapacitated or at 0 hit points');
   const barred = (await reactionsBarred(campaignId, [token])).get(token.id);
   if (barred) return refuse(barred);
@@ -3120,7 +3125,8 @@ async function readyToReact(campaignId: string, card: ReactionOffer, on: Reactio
  */
 async function payReaction(io: Server, campaignId: string, card: ReactionOffer, { token, sheet, slotLevel, option }: Reacting, actor?: EconomyActor): Promise<CombatOutcomeOf> {
   const { automation } = await campaignSettings(campaignId);
-  const late = offerLate(card.id);
+  // Nothing to mark of a card from before its turn, nor of what costs no reaction.
+  const late = offerLate(card.id) || isFree(option);
   const marked = late ? { ok: true as const } : changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
   if (!marked.ok) return marked;
   const { payer } = option;
@@ -3132,7 +3138,7 @@ async function payReaction(io: Server, campaignId: string, card: ReactionOffer, 
     }
     await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, userId: actor?.userId ?? taken.character.userId, tokensChanged: false });
   }
-  void skipEventCardsOf(campaignId, token.id, { late, exceptId: card.id });
+  if (!isFree(option)) void skipEventCardsOf(campaignId, token.id, { late, exceptId: card.id });
   await resendInitiativeState(io, campaignId);
   return { ok: true };
 }

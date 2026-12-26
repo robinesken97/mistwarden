@@ -69,6 +69,11 @@ describe('the validator', () => {
     expect(ok({ points: 'pool', amount: 3 })).toBe(false);
     expect(ok({ amount: 3, to: 'several' })).toBe(false);
     expect(ok({ amount: 3, cure: 5 })).toBe(false);
+    expect(ok({ amount: 3, to: 'several', atMost: 6, temp: true, oncePerTarget: 'short' })).toBe(true);
+    expect(ok({ amount: 3, atMost: 6 })).toBe(false);
+    expect(ok({ points: 'pool', to: 'several', oncePerTarget: 'short' })).toBe(false);
+    expect(ok({ amount: 3, hitDice: true, kit: true, oncePerTarget: 'short' })).toBe(true);
+    expect(ok({ points: 'pool', hitDice: true })).toBe(false);
     expect(ok({ amount: 3, notOn: ['humanoid'] })).toBe(false);
     expect(ok({ amount: 3, action: 'reaction' })).toBe(false);
     expect(ok({ amount: 3, cost: { from: '' } })).toBe(false);

@@ -273,11 +273,13 @@ const modifierUnion = z.discriminatedUnion('kind', [
     to: z.enum(HEAL_TARGETS), feet: whole(5, 1000).optional(), atMostHalf: z.literal(true).optional(),
     notOn: z.array(z.enum(HEAL_NOT_ON)).min(1).max(HEAL_NOT_ON.length).optional(), temp: z.literal(true).optional(), action: z.enum(['action', 'bonus']),
     cost: fromReader(readFeatureCost, 'cost').optional(), cure: z.union([whole(1, 100), z.literal('spell'), z.array(z.enum(CURE_CONDITIONS)).min(1).max(CURE_CONDITIONS.length)]).optional(),
-    oncePerTarget: z.enum(ONCE_PER).optional(),
+    oncePerTarget: z.enum(ONCE_PER).optional(), atMost: whole(2, 20).optional(), hitDice: z.literal(true).optional(), kit: z.literal(true).optional(),
   }).strict()
     .refine((m) => (m.points === undefined) !== (m.dice === undefined && m.amount === undefined) || ((Array.isArray(m.cure) || m.cure === 'spell') && m.points === undefined), { message: 'A healing is an amount, dice, or points to choose from' })
-    .refine((m) => m.points !== undefined || (m.to !== 'several' && typeof m.cure !== 'number'), { message: 'Only chosen points are shared out or end a disease' })
-    .refine((m) => !m.oncePerTarget || m.to !== 'several', { path: ['oncePerTarget'], message: 'Only a healing of one creature is once per creature' }),
+    .refine((m) => m.points !== undefined || typeof m.cure !== 'number', { message: 'Only chosen points end a disease' })
+    .refine((m) => (m.to === 'several' && m.points === undefined) === (m.atMost !== undefined), { path: ['atMost'], message: 'An amount for several creatures says for how many, and nothing else does' })
+    .refine((m) => !m.hitDice || m.points === undefined, { path: ['hitDice'], message: 'Hit Dice go on top of an amount, not of chosen points' })
+    .refine((m) => !m.oncePerTarget || m.to !== 'several' || m.points === undefined, { path: ['oncePerTarget'], message: 'Points shared out are not once per creature' }),
   saveAttack,
   // A rest hook (effects/rest.ts): extra healing, points back, slots back by an action, a Hit Die's least.
   z.object({
@@ -321,7 +323,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     reaction: z.discriminatedUnion('do', [
       z.object({ on: z.enum(['castSpell', 'allyAttacked', 'damaged']), do: z.literal('attack'), ...reactionNeeds, ...unlessShared }).strict()
         .refine((r) => !r.unlessShared || r.on === 'allyAttacked', { error: 'unlessShared is for an attack on another creature' }),
-      z.object({ on: z.literal('attacked'), do: z.literal('d20'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('attacked'), do: z.literal('d20'), free: z.literal(true).optional(), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('missed'), do: z.literal('redirect'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }), rounds: whole(1, 10).optional(), ...reactionNeeds }).strict(),

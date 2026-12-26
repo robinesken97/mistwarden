@@ -315,7 +315,7 @@ export type Modifier =
  * - `missKeepsHidden`: a ranged weapon attack that misses does not end its hiding (services/stealth.ts endHiding);
  * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -428,7 +428,9 @@ export const HEAL_NOT_ON = ['undead', 'construct'] as const;
  * given (Channel Divinity), else the points drawn from the pool, else one of the feature's own uses. `cure`: that many
  * points end one disease or one poison instead; a list of conditions: the use ends one effect that gives one of them
  * (Stillness of Mind), and costs nothing but its action where it heals nothing; `'spell'`: it ends one spell on the creature
- * (Cleansing Touch), for a use. `oncePerTarget`, for one creature: once until it rests.
+ * (Cleansing Touch), for a use. `oncePerTarget`: once per creature until it rests, and the price of a feature that counts no uses.
+ * `atMost`: how many creatures an amount (not `points`) reaches at once. `hitDice`: the healed creature's own number of Hit Dice
+ * more. `kit`: a use needs one of a healer's kit and takes it from the user's inventory.
  */
 export interface FeatureHeal {
   dice?: DiceFormula;
@@ -443,6 +445,9 @@ export interface FeatureHeal {
   cost?: FeatureCost;
   cure?: number | CureCondition[] | 'spell';
   oncePerTarget?: OncePer;
+  atMost?: number;
+  hitDice?: true;
+  kit?: true;
 }
 
 /**
@@ -590,7 +595,8 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `castSpell` and `allyAttacked` too: `attack`, the holder may make a melee weapon attack against who set it off, rolled as an
  *   opportunity attack is, and what set it off goes on;
  * - `attacked`, the holder itself is, before the roll: `d20`, one more d20 is rolled for that attack and the higher or the lower
- *   of the two counts, as the holder says beforehand. It costs one of the feature's uses besides the reaction;
+ *   of the two counts, as the holder says beforehand. It costs one of the feature's uses besides the reaction, or with `free`
+ *   that use alone: it is offered, too, where the reaction is used;
  * - `missed`, an attack missed it: `redirect`, the attacker repeats that attack against another creature of the holder's choice
  *   (Stand Against the Tide), at no cost of the attacker's;
  * - `saved`, the holder made a Dexterity save that halves the damage: `evade`, it takes none;
@@ -605,7 +611,7 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
   | { on: 'castSpell' | 'allyAttacked' | 'damaged'; do: 'attack' }
-  | { on: 'attacked'; do: 'd20' }
+  | { on: 'attacked'; do: 'd20'; free?: true }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }
   | { on: 'damaged'; do: 'save'; ability: AbilityKey; dice: DiceFormula; type: DamageType; perSlot?: number; half?: true }
