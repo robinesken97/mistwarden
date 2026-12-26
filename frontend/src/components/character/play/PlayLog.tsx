@@ -59,6 +59,10 @@ function rollName(roll: DiceRolledEvent): string {
   return [kind && kind !== 'custom' ? KIND_WORD[kind] : '', label].filter(Boolean).join(' ') || roll.expression;
 }
 
+/** The stored " · " before a roll, and between two rolls of one line: drawn as the short hairline that sets facts apart. */
+const ROLL_MARK = ' · ';
+const Mark = () => <><span className="sr-only">, </span><span aria-hidden="true" className="mx-2 inline-block h-3 w-px bg-hairline [vertical-align:calc(.5cap-0.375rem)]" /></>;
+
 /** A sheet line in parts (utils/logLine.ts): who in the accent, what in ink and bold, the filler muted. Older or foreign text shows plain. */
 function LineText({ text, who, short = false }: { text: string; who?: string; /** Without the name, for the one-line bar. */ short?: boolean }) {
   const parts = logParts(text, who);
@@ -69,6 +73,8 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
         <Fragment key={i}>
           {(() => {
             const text = short && i === 1 ? part.text.trimStart() : part.text;
+            if (text === ROLL_MARK) return <Mark />;
+            if (parts[parts.indexOf(part) - 1]?.text === ROLL_MARK) return <What>{text.split(ROLL_MARK).map((roll, n) => <Fragment key={n}>{n > 0 && <Mark />}{roll}</Fragment>)}</What>;
             return part.kind === 'who' ? <Who log>{text}</Who> : part.kind === 'what' ? <What>{text}</What> : <span className="text-ink-muted">{text}</span>;
           })()}
         </Fragment>
