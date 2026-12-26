@@ -4309,6 +4309,40 @@ describe('an area over a hidden creature, over nobody, and by a hidden caster', 
   });
 });
 
+/** An area with nobody in it to be told of answers its caster so (`nobody`), the same whether it held only a hidden creature or none. */
+describe('a player\'s area over a hidden creature, over nobody and over a creature they see', () => {
+  const answered = {} as Record<'hidden' | 'none' | 'seen', Record<string, unknown>>;
+  let before: Prisma.InputJsonValue;
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens as Prisma.InputJsonValue;
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 1], orc: [1, 4], warden: [9, 1], [HIDDEN_TOKEN]: [6, 6] };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, position: { x: at[t.id][0], y: at[t.id][1] } }))) } });
+    await barrier();
+    const spots = { hidden: at[HIDDEN_TOKEN], none: [4, 8], seen: at.orc };
+    for (const [run, [x, y]] of Object.entries(spots) as Array<[keyof typeof answered, [number, number]]>) {
+      const c = tokenCentre({ position: { x, y }, size: { width: 1, height: 1 } }, FRAME);
+      answered[run] = await ask('alice', 'combat.request', {
+        kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: [], ability: 'dex', spell: { name: 'Fireball', slotLevel: 3 }, secret: false,
+        area: { shape: 'sphere', anchorX: c.x, anchorY: c.y, sizeFt: 5 }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] },
+      });
+    }
+    await barrier();
+  });
+  afterAll(async () => {
+    await prisma.combatEvent.deleteMany({ where: { id: { in: Object.values(answered).flatMap((a) => (a.eventId as string | undefined) ?? []) } } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: before } });
+    await barrier();
+  });
+
+  it('answers the hidden creature as nobody, and a seen one not', () => {
+    const plain = ({ eventId: _id, ...rest }: Record<string, unknown>) => rest;
+    expect(plain(answered.hidden)).toEqual({ ok: true, groupId: null, nobody: true });
+    expect(plain(answered.none)).toEqual(plain(answered.hidden));
+    expect(answered.seen).toMatchObject({ ok: true });
+    expect(answered.seen.nobody).toBeUndefined();
+  });
+});
+
 /**
  * The orc under the map's manual fog (services/effects.ts seenBy), beside Alice's wizard who holds a reaction spell: it attacks her,
  * casts over nobody, moves past her, is hurt and drops to 0. Once under the fog, once hidden by hand, once with the fog lifted.

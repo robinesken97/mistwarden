@@ -8,6 +8,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - An attack's damage line typed "Versatile" or "2H" is its two-handed grip: it is rolled when the weapon is held in both hands, and the attack no longer says it was not rolled.
 - A row under an attack, and a saved roll, named like a spell with its own symbol show that symbol, not the symbol of its school.
+- An area that affects nobody its caster can see (an empty place, only dead or hidden creatures) ends the target bar with "Nobody you can see is affected." instead of waiting for a result for ever.
 
 ## [2.0.0] - 2026-12-27
 

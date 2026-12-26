@@ -927,7 +927,7 @@ const putsOn = (c: CombatConsequence) => c.kind === 'condition' || c.kind === 'e
 const ofSpell = (c: CombatConsequence) => putsOn(c) && c.followUp === undefined;
 
 /** `ki`: a Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */
-type RequestAnswer = CombatOutcomeOf<{ eventId: string; groupId: string | null; warning?: string; ki?: boolean }>;
+type RequestAnswer = CombatOutcomeOf<{ eventId: string; groupId: string | null; warning?: string; ki?: boolean; /** An area save that holds no creature the asker is sent: no result comes. */ nobody?: true }>;
 
 const once = answeredOnce<RequestAnswer>();
 
@@ -1252,7 +1252,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (!waits) await sendShape(io, campaignId, event);
     await spoken();
     await letGo();
-    return { ok: true, eventId: event.id, groupId: null, ...told };
+    return { ok: true, eventId: event.id, groupId: null, ...told, nobody: true };
   }
   if (asReaction) {
     const spent = await asReaction.pay();
@@ -1299,7 +1299,11 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     }
 
     await concentrate();
-    const done = { ok: true as const, eventId: event.id, groupId: groupOf };
+    // The same answer for an area over only creatures the asker is not sent as for one over none (above).
+    const seesNobody = request.kind === 'save' && !!request.area && !(await viewersFor(campaignId, event, [member])
+      .then((viewerOf) => projectCombatEvent(event, viewerOf(member))?.targets.length)
+      .catch((err) => { logger.warn('combat event: who the asker sees in the area not read', { err, campaignId, eventId: event.id }); return 1; }));
+    const done = { ok: true as const, eventId: event.id, groupId: groupOf, ...(seesNobody && { nobody: true as const }) };
     if (!readsSheet && piece?.offer) void bestEffort('ammo.offer', () => offerShot(io, campaignId, piece.offer!));
     await spoken(!waits && request.kind === 'attack');
     if (!waits && request.kind === 'attack' && actor) {

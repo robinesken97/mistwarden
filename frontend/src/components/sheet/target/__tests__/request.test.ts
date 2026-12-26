@@ -241,6 +241,11 @@ describe('sending', () => {
     expect(await sendPress({ pressed, ask: async () => ({ ...ok(), warning: 'Long range' }) })(['orc'])).toMatchObject({ warning: 'Long range. Not rolled: 1d6 cold (underwater).' });
   });
 
+  it('an area that holds nobody to be told of waits for no result: the bar says so', async () => {
+    const pressed = weaponPress(ctx, () => ({ attack: club }), () => undefined);
+    expect(await sendPress({ pressed, ask: async () => ({ ...ok(), nobody: true }) })(['orc'])).toEqual({ ok: true, eventIds: [], warning: 'Nobody you can see is affected.' });
+  });
+
   it('a refusal of another target does not forget the id of the one that was not answered', async () => {
     const answers: CombatRequestAck[] = [{ ok: false, error: 'No answer from the server.', local: true }, { ok: false, error: 'Out of sight' }, ok()];
     const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
