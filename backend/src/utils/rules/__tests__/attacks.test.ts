@@ -233,7 +233,7 @@ describe('deriveAttacks', () => {
     });
     it('a die of one side is a flat number, by level too', () => {
       const touch: Effect[] = [{ name: 'Touch', source: { kind: 'feature', name: 'Touch' }, modifiers: [{ kind: 'attack', attack: { name: 'Touch', abilities: ['str'], die: { count: 1, sides: 1 }, damageType: 'necrotic' } }] }];
-      expect(deriveAll(sheet([], { stats: scores(16) }), touch)[0]).toMatchObject({ name: 'Touch', attackBonus: 6, damageRoll: '4' });
+      expect(deriveAll(sheet([], { stats: scores(16, 10) }), touch)[0]).toMatchObject({ name: 'Touch', attackBonus: 6, damageRoll: '4' });
     });
     it('a feature the sheet stores with its own effects gives the same row, properties and condition kept', () => {
       const stored = (inventory: unknown[] = []) => ({ ...fighter(4), inventory, featuresAndTraits: [{ name: 'Fangs', effects: fangs.map((e) => ({ ...e, modifiers: e.modifiers.map((m) => (m.kind === 'attack' ? { ...m, attack: { ...m.attack, when: ['noShield'] } } : m)) })) }] });

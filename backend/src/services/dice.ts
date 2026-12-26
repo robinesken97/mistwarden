@@ -538,9 +538,9 @@ export async function rollForMember(
   // A roll for a token bound to a sheet is that character's, where the roller may use its rules: the server's saves and contests, the roll pickers.
   const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await ruleRefusal(token.characterId)) ? token.characterId : null;
   const ruled = dieAlone || rerollRefusal ? null : rerollsBy ?? tokenSheet;
-  let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   // The damage of a spell the sheet told it casts: what its features do to those dice.
   const casts = combat?.spellOf ?? zoneOf ?? (ruled && kind === 'damage' && parsed.data.castEventId ? await attackerModifiers(roller.campaignId, { id: token?.id ?? '', characterId: ruled }) : undefined);
+  let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true, !!casts).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads (asked here
   // where the roll names no character), keeps it.
   const plainReason = (rerolls.length > 0 || !!combat?.reroll || !!floor || !!casts?.length || !!combat?.twice) && (masked || !!sheet || !namedAll || !!audience?.shapeOnly.length || (!!ruled && ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled))));

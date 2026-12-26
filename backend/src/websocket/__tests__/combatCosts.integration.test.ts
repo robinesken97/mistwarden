@@ -746,6 +746,16 @@ describe('the damage or healing of a told cast', () => {
     expect(await rolled(eventId, { purpose: 'Blast healing (1st level)', kind: 'heal' })).toBe(eventId);
   });
 
+  it('is rolled again by a rule for spells alone, and no other damage is', async () => {
+    await setSheet({ featuresAndTraits: [{ name: 'Test Ember', description: '', reroll: { type: 'reroll', on: ['damage'], atMost: 19, damageType: 'fire', spellOnly: true } }] });
+    const dice = async (extra: Extra) => {
+      const answer = await call(player, 'dice.roll', { expression: '8d6', purpose: 'Fire damage', kind: 'damage', sheetId: charId, characterId: charId, damageParts: [{ expression: '8d6', type: 'fire' }], ...extra });
+      const { breakdown } = await prisma.diceRoll.findUniqueOrThrow({ where: { id: answer.id! } });
+      return (breakdown as unknown as { rolls: Array<{ rerolls?: unknown[] }> }).rolls[0].rerolls?.length ?? 0;
+    };
+    expect([await dice({ castEventId: await told() }), await dice({}), await dice({ weapon: true })]).toEqual([8, 0, 0]);
+  });
+
   it('stands alone for anyone but the caster, for another sheet, and for no damage or healing', async () => {
     const eventId = await told();
     expect(await rolled(eventId, {}, other)).toBeNull();

@@ -2816,7 +2816,7 @@ export function readRollKinds(raw: unknown): RerollRollKind[] | undefined {
  * roll stands even if it is as low (once: a rerolled die is not rerolled).
  * On an attack, check or save it is the d20 that is rerolled; on damage every
  * die of the roll, with `weaponOnly` only on a weapon's damage roll, and with
- * `damageType` only the dice of that type.
+ * `damageType` only the dice of that type, with `spellOnly` only on the damage of a spell its holder casts.
  *   The halfling's Lucky trait: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 }
  *   Great Weapon Fighting:      { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true }
  *
@@ -2828,6 +2828,7 @@ export interface RerollRule {
   on: RerollRollKind[];
   atMost?: number;
   weaponOnly?: boolean;
+  spellOnly?: true;
   damageType?: DamageType;
 }
 
@@ -2839,7 +2840,7 @@ export function readRerollRule(raw: unknown): RerollRule | undefined {
   if (!on.length || (r.atMost !== undefined && !wholeIn(r.atMost, 1, 19))) return undefined;
   if (r.damageType !== undefined && !(DAMAGE_TYPES as readonly unknown[]).includes(r.damageType)) return undefined;
   // What the rule does not use is kept as stored, so a save writes back what it read.
-  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }), ...(r.damageType !== undefined && { damageType: r.damageType as DamageType }) };
+  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }), ...(r.spellOnly === true && { spellOnly: true as const }), ...(r.damageType !== undefined && { damageType: r.damageType as DamageType }) };
   if (r.type === 'extraD20') return on.includes('damage') ? undefined : { type: 'extraD20', on, ...kept };
   return r.atMost === undefined ? undefined : { type: 'reroll', on, ...kept };
 }
@@ -2854,14 +2855,14 @@ export interface ApplicableReroll {
 
 /**
  * The `reroll` rules of `features` (name and rule) that apply to a roll of
- * `kind`; `weapon` says a damage roll is a weapon's. `extraD20` rules are
+ * `kind`; `weapon` says a damage roll is a weapon's, `spell` a cast spell's. `extraD20` rules are
  * spent, not applied, and are left out.
  */
-export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: RerollRule }>, kind: string | null | undefined, weapon = false): ApplicableReroll[] {
+export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: RerollRule }>, kind: string | null | undefined, weapon = false, spell = false): ApplicableReroll[] {
   return features.flatMap(({ name, reroll }): ApplicableReroll[] => {
     // An initiative roll is a Dexterity check (SRD 5.1).
     if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes((kind === 'initiative' ? 'check' : kind) as RerollRollKind)) return [];
-    if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name, ...(reroll.damageType && { damageType: reroll.damageType }) }];
+    if (kind === 'damage') return (reroll.weaponOnly && !weapon) || (reroll.spellOnly && !spell) ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name, ...(reroll.damageType && { damageType: reroll.damageType }) }];
     return [{ sides: 20, atMost: reroll.atMost, reason: name }];
   });
 }
