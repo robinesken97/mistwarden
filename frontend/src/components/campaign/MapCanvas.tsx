@@ -881,17 +881,18 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The cells the viewer's own tokens stand on, by the same rule the token
   // layer and hit testing use to decide which cell a token is in. Player fog
   // on the overlay leaves these clear, so you can always see where you stand.
-  // A player's page holds no token under the fog but those that are theirs,
-  // a character of theirs that somebody else moves among them.
+  // A character of theirs that somebody else moves is sent them under the
+  // fog too (backend services/fogCover.ts), so its square is clear as well.
   const ownTokenCells = useMemo<Set<number>>(() => {
     const cells = new Set<number>();
     if (!currentMap || !viewerRevealed) return cells;
     for (const t of tokens) {
-      const cell = previewing && !viewerOwn(t) ? null : tokenFogCell(t, gridFrame(currentMap));
+      const theirs = viewerOwn(t) || (!previewing && !!t.characterId && campaign?.characters?.some((c) => c.id === t.characterId && c.userId === user?.id));
+      const cell = theirs ? tokenFogCell(t, gridFrame(currentMap)) : null;
       if (cell !== null) cells.add(cell);
     }
     return cells;
-  }, [currentMap, viewerRevealed, tokens, previewing, viewerOwn]);
+  }, [currentMap, viewerRevealed, tokens, previewing, viewerOwn, campaign?.characters, user?.id]);
 
   // Light source state
   const [lightSources, setLightSources] = useState<LightSource[]>([]);
