@@ -158,6 +158,8 @@ export default function AssetPicker({
         )}>
           {selectedAssetId ? (
             <FramedPicture
+              // A new element per picture: one that failed to load stays hidden.
+              key={selectedAssetId}
               src={api.getAssetThumbnailUrl(selectedAssetId, round ? 'tokens' : 'maps')}
               framingOf={round ? selectedAssetId : null}
               alt={name}

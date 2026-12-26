@@ -22,7 +22,12 @@ vi.mock('framer-motion', () => {
     AnimatePresence: ({ children }: { children?: unknown }) => <>{children as never}</>,
   };
 });
-vi.mock('@/components/assets/AssetUploadModal', () => ({ default: () => null }));
+const upload = vi.hoisted(() => ({ asset: null as unknown }));
+vi.mock('@/components/assets/AssetUploadModal', () => ({
+  default: ({ onSuccess }: { onSuccess: (a: unknown) => void }) => (
+    <button type="button" onClick={() => onSuccess(upload.asset)}>Finish upload</button>
+  ),
+}));
 const listAssets = vi.hoisted(() => vi.fn());
 vi.mock('@/services/api', () => {
   const api = {
@@ -68,4 +73,20 @@ it('shows the thumbnail, never the full picture, and offers Upload, Browse asset
   expect(screen.getByRole('button', { name: 'Browse assets: Map image' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Remove: Map image' }));
   expect(onSelect).toHaveBeenCalledWith(null);
+});
+
+it('chooses an uploaded picture, and shows it after one that failed to load', () => {
+  listAssets.mockResolvedValue({ assets: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 0 } });
+  upload.asset = picture('m9', 'Harbour');
+  let chosen: string | null = 'broken';
+  const view = () => <AssetPicker label="Map picture" type={AssetType.MAP} selectedAssetId={chosen} onSelect={(a) => { chosen = a?.id ?? null; }} />;
+  const { rerender } = render(view());
+  fireEvent.error(screen.getByRole('img'));
+  fireEvent.click(screen.getByRole('button', { name: 'Upload' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Finish upload' }));
+  expect(chosen).toBe('m9');
+  rerender(view());
+  expect(screen.getByRole('img')).toHaveAttribute('src', '/api/assets/maps/m9/thumbnail');
+  expect(screen.getByRole('img')).toBeVisible();
+  expect(screen.getByText('Harbour')).toBeInTheDocument();
 });

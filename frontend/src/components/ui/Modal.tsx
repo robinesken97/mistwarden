@@ -93,6 +93,8 @@ export interface ModalProps {
   panelClassName?: string;
   /** The backdrop's tint, as SlideOver's. Default 'bg-black/50'; a shown handout picture darkens to 70 (Robin, 2026-12-25). */
   backdropClassName?: string;
+  /** More classes on the footer's row (New character: its form ends in a button, 8 px over the row). */
+  footClassName?: string;
   children: React.ReactNode;
 }
 
@@ -275,6 +277,7 @@ export default function Modal({
   subtitle,
   titleCentred,
   mid = false,
+  footClassName,
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
@@ -463,7 +466,7 @@ export default function Modal({
               {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : footer ? <BodyScroll>{children}</BodyScroll> : children}
 
               {/* Footer */}
-              {footer && <div data-modal-foot="" className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0')}>{footer}</div>}
+              {footer && <div data-modal-foot="" className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0', footClassName)}>{footer}</div>}
             </motion.div>
           </div>
         </>

@@ -49,6 +49,8 @@ export default function ProfileDev() {
     (OPENS[QUERY.get('open') ?? ''] ?? []).forEach((words, i) => setTimeout(() => {
       [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === words)?.click();
     }, 300 + i * 300));
+    // The delete form stands at the foot: in view, so a picture shows it.
+    if (QUERY.get('open') === 'delete') setTimeout(() => document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight; }), 900);
   }, []);
   return (
     <AuthContext.Provider value={CONTEXT}>

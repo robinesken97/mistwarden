@@ -372,7 +372,8 @@ export default function EditMapModal({
               />
             )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
-            <div className={aligning ? 'hidden' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6'}>
+            {/* To the card's edges, so no ring of a swatch or a field is cut at the sides. */}
+            <div className={aligning ? 'hidden' : '-mx-u16 flex-1 min-h-0 overflow-y-auto overscroll-contain px-u16 space-y-6'}>
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
                   {error}
@@ -380,7 +381,7 @@ export default function EditMapModal({
               )}
 
               <Block>
-                <BlockHeader tone="sub" className="mt-3!">Pictures</BlockHeader>
+                <BlockHeader tone="sub">Pictures</BlockHeader>
                 <div className="grid items-start gap-x-3 gap-y-6 sm:grid-cols-3">
               <AssetPicker
                 tile

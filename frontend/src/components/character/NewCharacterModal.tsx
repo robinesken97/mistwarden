@@ -379,7 +379,7 @@ export default function NewCharacterModal({
     </RadioList>
   );
   const note = (
-    <Hint>
+    <Hint className="text-center">
       After
       creation, the character appears in your list. Choose Edit
       Character from its card&apos;s menu to fill in the rest of
@@ -395,6 +395,8 @@ export default function NewCharacterModal({
       icon={User}
       size="md"
       closeDisabled={loading}
+      // The last button of the form belongs to the footer's row: 8 px between them, as between two buttons.
+      footClassName="pt-u8!"
       footer={
         <>
           <Button type="button" onClick={handleClose} disabled={loading} variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed">
@@ -423,8 +425,7 @@ export default function NewCharacterModal({
               )}
 
               {/* Form */}
-              {/* 8 px more under the note, so the footer's 16 makes 24 px of ink from the note to the buttons (Robin 18.12.). */}
-              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6 pb-2">
+              <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
                 {/* Two groups under accent sub-headers with a hairline between (Robin 19.12., decided B). The name and the system fields share one head: a head over a single setting repeats its label (rules §1). */}
                 <BlockStack>
                   <Block>

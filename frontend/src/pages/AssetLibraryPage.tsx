@@ -160,7 +160,7 @@ export default function AssetLibraryPage() {
   return (
     <PageFrame
       icon={ImageIcon}
-      title="Asset Library"
+      title="Asset library"
       subtitle="Manage your maps, tokens, audio, and avatars."
       name="Dashboard"
       back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
@@ -202,7 +202,7 @@ export default function AssetLibraryPage() {
           ))}
         </div>
 
-        <div className="border-b border-hairline pt-2 pb-3">
+        <div className="border-b border-hairline pt-3 pb-3">
           <LibraryFilterRow>
             <FilterSelect aria-label="Type" short={TYPES.find(([value]) => value === selectedType)![1]} widest={TYPES.map(([, label]) => label)} value={selectedType === 'all' ? '' : selectedType} onChange={(e) => setSelectedType((e.target.value || 'all') as AssetType | 'all')}>
               {TYPES.map(([value, label]) => <option key={value} value={value === 'all' ? '' : value}>{label}</option>)}

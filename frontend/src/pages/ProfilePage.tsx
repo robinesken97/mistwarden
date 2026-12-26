@@ -921,10 +921,9 @@ export default function ProfilePage() {
                   </Button>
                   <Button
                     type="submit"
-                    variant="soft"
+                    variant="danger"
                     loading={deleting}
                     disabled={deleteConfirmText !== 'DELETE' || !deletePassword}
-                    className={deleteConfirmText === 'DELETE' && deletePassword ? 'text-danger-ink!' : ''}
                   >
                     {deleting ? 'Deleting' : 'Delete my account'}
                   </Button>

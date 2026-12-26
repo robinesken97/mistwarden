@@ -142,7 +142,7 @@ export default function CharacterTemplatesPage() {
     >
       <div className="flex flex-wrap gap-2 pt-4">
         <div className="flex min-w-0 flex-1 items-center gap-2 max-md:basis-full">
-          <SearchBox value={search} onChange={setSearch} placeholder="Search templates" aria-label="Search templates" />
+          <SearchBox well value={search} onChange={setSearch} placeholder="Search templates" aria-label="Search templates" />
           <Select value={systemFilter} onChange={(e) => setSystemFilter(e.target.value)} aria-label="Filter by game system" className="w-auto! shrink-0">
             <option value="">All systems</option>
             {GAME_SYSTEM_OPTIONS.map((opt) => (

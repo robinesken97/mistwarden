@@ -225,8 +225,9 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
             />
             <Hint id="import-book-edition-help">Decides which campaigns allow it by default. Required.</Hint>
           </Block>
-          {/* -my-3 takes back the row's own 12 px of air each side: the BlockStack's 24 between fields counts from the row's ink. */}
-          <div className="-my-3">
+          {/* -my-3 takes back the row's own 12 px of air each side: the BlockStack's 24 between fields counts from the row's ink.
+              As the last content it keeps 4 px, so the scroll area does not cut the second line's descenders. */}
+          <div className="-my-3 last:-mb-2">
             <Row
               title="Replace entries this tag already holds"
               line="Off: they stay as stored, only a missing description is added."

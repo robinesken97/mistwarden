@@ -258,7 +258,7 @@ export default function AssetsTab({ active, headSlot }: { active: boolean; headS
   return (
     <>
       <HeadRefresh slot={headSlot} onRefresh={() => void reload()} busy={adminAssetsLoading} />
-      <SearchBox value={adminAssetsSearch} onChange={setAdminAssetsSearch} placeholder="Search by name" aria-label="Search assets by name" />
+      <SearchBox well value={adminAssetsSearch} onChange={setAdminAssetsSearch} placeholder="Search by name" aria-label="Search assets by name" />
       {/* The selects' 44 px reach 16 px under their words: the group head's 28 count from the words. */}
       <div className="mt-2 -mb-4">
         <LibraryFilterRow inline>

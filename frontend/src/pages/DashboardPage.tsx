@@ -281,7 +281,7 @@ export default function DashboardPage() {
 
           <RowGroup title="Files and sheets" icon={Library} headAs="h2">
             {([
-              ['Asset Library', 'Maps, tokens, audio and avatars.', Image, '/assets'],
+              ['Asset library', 'Maps, tokens, audio and avatars.', Image, '/assets'],
               ['Documents', 'Rulebooks and handouts.', FileText, '/documents'],
               ['Character templates', 'Shared starter sheets.', Copy, '/character-templates'],
             ] as const).map(([name, line, Icon, path]) => (

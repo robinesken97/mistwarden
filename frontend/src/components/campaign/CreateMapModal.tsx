@@ -350,7 +350,8 @@ export default function CreateMapModal({
               />
             )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
-            <div className={aligning ? 'hidden' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6'}>
+            {/* To the card's edges, so no ring of a swatch or a field is cut at the sides. */}
+            <div className={aligning ? 'hidden' : '-mx-u16 flex-1 min-h-0 overflow-y-auto overscroll-contain px-u16 space-y-6'}>
               {/* Error */}
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
@@ -376,7 +377,7 @@ export default function CreateMapModal({
                   campaign picture stays with the table if the DM leaves. */}
               {!drawing && (
               <Block>
-                <BlockHeader tone="sub" className={start ? 'mt-3!' : '[--sub-above:1.5rem]'}>Pictures</BlockHeader>
+                <BlockHeader tone="sub" className={start ? undefined : '[--sub-above:1.5rem]'}>Pictures</BlockHeader>
                 <div className="grid items-start gap-x-3 gap-y-6 sm:grid-cols-3">
               <AssetPicker
                 tile
