@@ -214,6 +214,9 @@ describe('Attacks', () => {
     draw({ start: cleaver, kill: 'Greatsword' });
     expect(screen.getByText('Bonus action: one melee weapon attack (Heavy Swing)')).toBeInTheDocument();
     cleanup();
+    draw({ start: cleaver, crit: 'Greatsword' });
+    expect(screen.getByText('Bonus action: one melee weapon attack (Heavy Swing)')).toBeInTheDocument();
+    cleanup();
     draw({ start: cleaver, kill: 'Longbow' });
     expect(screen.queryByText('Bonus action: one melee weapon attack (Heavy Swing)')).toBeNull();
     await userEvent.click(button('Greatsword'));
