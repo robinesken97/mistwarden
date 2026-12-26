@@ -4,6 +4,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (buttons for rules the server already has)
+- **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes.
+- **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.
+- An option can be put into an item and taken out again from the inventory's menu (**Put an option in**).
+- A creature's concentration spell cast without a target starts its concentration, and asks before it ends another.
+- Initiative names the form a creature or character has taken, and the party list shows class and level.
+- **Gagged** is in the condition list.
+- An effect that lasts a day or more says its days, not rounds.
+- The ruler outside a fight knows **Land's Stride**.
+
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
 

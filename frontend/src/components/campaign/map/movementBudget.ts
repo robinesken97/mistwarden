@@ -11,11 +11,13 @@
 // (utils/movementCost.ts movementRule): the table moves by feel.
 // ============================================
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
 import type { CampaignMap, Token } from '@/types';
 import { difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
+import { collectModifiers } from '@/utils/rules/effects/evaluate';
 
 /** The feet a combatant moved this turn and whether it took Dash; null outside an active fight or for a token not in it. */
 export interface TurnMovement {
@@ -79,6 +81,24 @@ const NO_COSTS: ReadonlyMap<string, number> = new Map();
 const NO_MAGIC = { cells: NO_CELLS, costs: NO_COSTS };
 
 /**
+ * Land's Stride where no turn economy says it (outside a fight): read off the sheet of the token's character, the
+ * server's rule in a fight (services/creatureSpeeds.ts). Who may not read the sheet gets false, the plain ruler.
+ */
+function useSheetStrides(characterId: string | null | undefined): boolean {
+  const [strider, setStrider] = useState<string | null>(null);
+  useEffect(() => {
+    if (!characterId) return;
+    let stale = false;
+    void api.getCharacter(characterId).then(({ character }) => {
+      const strides = character.gameSystem === 'FIFTH_EDITION' && collectModifiers({ sheet: character.data }).some(({ modifier }) => modifier.kind === 'terrain');
+      if (!stale) setStrider(strides ? characterId : null);
+    }).catch(() => undefined);
+    return () => { stale = true; };
+  }, [characterId]);
+  return !!characterId && strider === characterId;
+}
+
+/**
  * The measured path's token and its budget: the token on the ruler's start
  * square (the selected one first where several stand there), on a square
  * grid. Null for a ruler started on an empty square, which stays the plain ruler. With the movement rule off it has no
@@ -106,7 +126,8 @@ export function useMovePath(
   const fighting = useTurnMovement(token?.id);
   const moved = counted ? fighting : null;
   const cells = map?.difficultCells;
-  const strides = moved?.strides === true;
+  const sheetStrides = useSheetStrides(moved ? null : token?.characterId);
+  const strides = moved ? moved.strides === true : sheetStrides;
   const difficult = useMemo(() => (strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells])), [strides, magic.cells, cells, areaCells]);
   const ground = strides ? magic.costs : costly;
   // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.
