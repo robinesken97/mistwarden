@@ -648,7 +648,7 @@ function radiant(ctx: Ctx, e: Entry, a: FxArgs): void {
   const c = e.gs;
   ctx.lineCap = 'round';
   slots(e, a, 8, 14, 0.9, 1.8, (s, fade) => {
-    const p = randIn(e, s.rand), d = dirAt(e, p), r = rnd(s.rand, 0.06, 0.11) * c, al = Math.sin(s.k * Math.PI) * fade;
+    const p = randIn(e, s.rand, 1, 0.5), d = dirAt(e, p), r = rnd(s.rand, 0.06, 0.11) * c, al = Math.sin(s.k * Math.PI) * fade; // well in, so its cross stays whole
     const x = p.x + d.x * c * 0.15 * s.age, y = p.y + d.y * c * 0.15 * s.age;
     blob(ctx, '250,204,21', x, y, r * 3 * (0.6 + s.k * 0.6), al * 0.5);
     blob(ctx, '255,251,235', x, y, r * (0.6 + s.k * 0.6), al, true);
