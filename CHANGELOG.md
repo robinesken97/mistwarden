@@ -66,7 +66,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 #### Character sheet
 
 - A new sheet for 5E characters that opens beside the map or on a page of its own, on phone, tablet and desktop.
-- Armor Class, speed, initiative, attacks, spell slots and prepared spells are worked out from the character, and each value can show where it comes from.
+- Armor Class, speed, initiative, attacks, spell slots and how many spells can be prepared are worked out from the character. Armor Class, speed, initiative, attacks and spell DCs show where they come from.
 - Features keep count of their uses and have Use buttons; items, charges and active effects work from the sheet.
 - A character in another form (Wild Shape, Polymorph) has that form's sheet.
 
@@ -75,7 +75,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - A guided character builder, and a level-up assistant that can be undone, with DM approval if the campaign wants it.
 - Multiclassing and feats; choices are asked where a feature is gained, and a known spell can be swapped.
 - Classes, species, backgrounds and feats from the SRD, and from books an administrator imports.
-- With an AI provider set up, players can ask for a backstory or a session summary.
+- With an AI provider set up and **Players may use AI writing help** switched on, players can ask for a backstory while building a character, or for a session summary in their notes.
 
 #### Combat and the log
 
@@ -95,7 +95,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 #### Creatures and forms
 
-- Stat blocks with roll buttons, spell slots and daily spells, legendary and recharge actions, lair actions and traits that act by themselves.
+- Stat blocks with roll buttons, spell slots and daily spells, legendary, lair and recharge actions, and traits that act by themselves.
 - Wild Shape, Polymorph, True Polymorph, Shapechange and shapechangers.
 - Conjured and raised creatures are placed for the caster, companions grow with their owner, and creatures can be ridden or dragged along.
 
@@ -127,9 +127,9 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 #### Playing at the table
 
-- Choose how much the app does: Digital, Hybrid, Table or your own mix, rule by rule.
+- Choose how much the app does: Digital, Hybrid, Table or Custom, rule by rule.
 - At a table with real dice, players type what they rolled.
-- Invite players and spectators, hand the DM seat to someone else, or leave a campaign.
+- Invite players, make any of them a spectator, hand the DM seat to someone else, or leave a campaign.
 - Music, playlists, weather and time of day for the scene.
 - A guided tour and a practice campaign to try the tools.
 
