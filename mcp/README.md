@@ -292,10 +292,12 @@ stores it, or shape and size given), `list_areas`, `remove_area`,
 `clear_areas`. Exploration: `reset_exploration`.
 Difficult terrain: `get_difficult_terrain`, `paint_difficult_terrain`,
 `clear_difficult_terrain` (rectangles and single cells, x from the left and y
-from the bottom, on square and hex maps).
+from the bottom; square maps only, as a hex map counts none). The grid tools
+refuse to move the grid under painted terrain unless `keepTerrain: true`.
 Traps and triggers: `list_triggers`, `add_trigger` (one square, hidden and once
 only unless said otherwise, with everything the app's editor offers),
-`update_trigger` (places it anew: the answer carries a new `areaId`),
+`update_trigger` (places it anew: the answer carries a new `areaId`; another
+person's only with `takeOver: true`),
 `delete_trigger` (with a recent backup). Players are sent nothing of a hidden
 one until it fires, and of a shown one only its square, label and look.
 Playlists and moods: `list_audio`, `list_playlists`, `create_playlist`,

@@ -721,6 +721,24 @@ describe('the grid on the picture', () => {
     }
     expect(h.sent(PUT)).toHaveLength(2);
   });
+
+  it('does not move the grid under painted terrain unless told to', async () => {
+    const h = harness({ playerVisible: true }, {
+      ...route,
+      [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, difficultCells: [{ x: 1, y: 1 }] } }),
+    });
+    await (await Manifest.load(dir, C)).add('map', [MAP]);
+    const settings = { campaignId: C, mapId: MAP };
+    for (const [tool, args] of [['align_grid', line], ['update_map_settings', { ...settings, gridOffsetX: 5 }], ['update_map_settings', { ...settings, width: 12 }]] as const) {
+      expect((await h.call(tool, args)).text).toMatch(/1 squares of difficult terrain.*keepTerrain: true/);
+    }
+    expect(h.sent(PUT)).toEqual([]);
+    // What the map already has moves nothing.
+    expect((await h.call('update_map_settings', { ...settings, gridSize: 50, gridOffsetX: 0, gridType: 'square' })).isError).toBe(false);
+    expect((await h.call('update_map_settings', { ...settings, gridSize: 60, keepTerrain: true })).isError).toBe(false);
+    expect((await h.call('align_grid', { ...line, keepTerrain: true })).isError).toBe(false);
+    expect(h.sent(PUT).map((c) => c.body?.keepTerrain)).toEqual([undefined, undefined, undefined]);
+  });
 });
 
 describe('traps and triggers', () => {
@@ -732,6 +750,7 @@ describe('traps and triggers', () => {
     [`GET ${AREAS_PATH}`]: () => ({ areas: [stored, { id: NEW, kind: 'area' }] }),
     [`POST ${AREAS_PATH}`]: () => ({ id: NEW }),
     [`DELETE ${AREAS_PATH}/${OLD}`]: () => ({}),
+    'GET /api/auth/me': () => ({ user: { id: 'gm' } }),
   };
   const base = { campaignId: C, mapId: MAP };
   const made = async () => {
@@ -757,6 +776,15 @@ describe('traps and triggers', () => {
     expect(JSON.parse(r.text)).toEqual({ areaId: NEW, replaced: OLD });
     expect(h.sent(`POST ${AREAS_PATH}`)[0].body?.area).toMatchObject({ damage: '2d6', saveDc: 15, anchorX: 75 });
     expect(h.sent(`DELETE ${AREAS_PATH}/${OLD}`)).toHaveLength(1);
+  });
+
+  it('changes another person\'s trigger only when told to take it over', async () => {
+    const h = harness({ playerVisible: true }, { ...routes, 'GET /api/auth/me': () => ({ user: { id: 'other' } }) });
+    await made();
+    expect((await h.call('update_trigger', { ...base, areaId: OLD, saveDc: 15 })).text).toMatch(/another person made this trigger/i);
+    expect(h.sent(`POST ${AREAS_PATH}`)).toEqual([]);
+    expect((await h.call('update_trigger', { ...base, areaId: OLD, saveDc: 15, takeOver: true })).isError).toBe(false);
+    expect(h.sent(`POST ${AREAS_PATH}`)[0].body?.area).not.toHaveProperty('takeOver');
   });
 
   it('keeps the old one when the server refuses the changed one', async () => {
@@ -793,13 +821,13 @@ describe('traps and triggers', () => {
 describe('difficult terrain', () => {
   const PUT = `PUT /api/campaigns/${C}/maps/${MAP}`;
   const map = (difficultCells: unknown) => ({
-    [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 8, gridSize: 50, gridType: 'hexFlat', difficultCells } }),
+    [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 8, gridSize: 50, gridType: 'square', difficultCells } }),
     [PUT]: () => ({ map: { id: MAP } }),
   });
   const base = { campaignId: C, mapId: MAP };
   const made = async () => (await Manifest.load(dir, C)).add('map', [MAP]);
 
-  it('paints rectangles and cells onto what is there, and clears them, on a hex map too', async () => {
+  it('paints rectangles and cells onto what is there, and clears them', async () => {
     const h = harness({ playerVisible: true }, map([{ x: 0, y: 0 }]));
     await made();
     const r = await h.call('paint_difficult_terrain', { ...base, rects: [{ x: 1, y: 0, width: 2, height: 2 }], cells: [{ x: 9, y: 7 }] });
@@ -826,6 +854,31 @@ describe('difficult terrain', () => {
     expect((await h.call('paint_difficult_terrain', { ...base, rects: [{ x: 8, y: 0, width: 3, height: 1 }] })).text).toMatch(/10 wide and 8 high/);
     expect(() => h.parsed('paint_difficult_terrain', { ...base, cells: [{ x: -1, y: 0 }] })).toThrow();
     expect(h.sent(PUT)).toEqual([]);
+  });
+
+  it('paints nothing on a hex map, which counts none, but still clears', async () => {
+    const h = harness({ playerVisible: true }, {
+      ...map([]),
+      [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 8, gridSize: 50, gridType: 'hexFlat', difficultCells: [{ x: 1, y: 1 }] } }),
+    });
+    await made();
+    expect((await h.call('paint_difficult_terrain', { ...base, cells: [{ x: 2, y: 2 }] })).text).toMatch(/hex map counts no difficult terrain/);
+    expect(h.sent(PUT)).toEqual([]);
+    expect((await h.call('clear_difficult_terrain', { ...base, all: true })).isError).toBe(false);
+  });
+
+  it('drops squares left off the map, and runs two edits of a map one after the other', async () => {
+    let stored = [{ x: 0, y: 0 }, { x: 20, y: 0 }];
+    const h = harness({ playerVisible: true }, {
+      [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 8, gridSize: 50, difficultCells: stored } }),
+      [PUT]: (b) => {
+        stored = b?.difficultCells as typeof stored;
+        return { map: { id: MAP } };
+      },
+    });
+    await made();
+    await Promise.all([1, 2].map((x) => h.call('paint_difficult_terrain', { ...base, cells: [{ x, y: 0 }] })));
+    expect(stored).toEqual([{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }]);
   });
 });
 
@@ -940,12 +993,14 @@ describe('set_creature_picture', () => {
   const ASSET = 'dddddddd-0000-4000-8000-000000000002';
   const PUT_OWN = `PUT /api/campaigns/${C}/creatures/${CREATURE}`;
   const PUT_IMPORTED = `PUT /api/creatures/imported/${CREATURE}/picture`;
-  const set = async (creature: Record<string, unknown>, args: Record<string, unknown> = {}, file: Buffer | string = gridPng(50, 50)) => {
+  const set = async (creature: Record<string, unknown>, args: Record<string, unknown> = {}, file: Buffer | string = gridPng(50, 50), extra: Record<string, Route> = {}) => {
     const h = harness({}, {
+      'GET /api/auth/me': () => ({ user: { id: 'gm', platformRole: 'ADMIN' } }),
       [`GET /api/campaigns/${C}/creatures/${CREATURE}`]: () => ({ id: CREATURE, name: 'Ogre', imageUrl: null, ...creature }),
       'POST /api/assets/upload': () => ({ asset: { id: ASSET } }),
       [PUT_OWN]: (b) => ({ id: CREATURE, imageUrl: b?.imageUrl }),
       [PUT_IMPORTED]: (b) => ({ id: CREATURE, imageUrl: b?.assetId }),
+      ...extra,
     });
     await mkdir(path.join(dir, 'files'), { recursive: true });
     await writeFile(path.join(dir, 'files', 'ogre.png'), file);
@@ -974,6 +1029,17 @@ describe('set_creature_picture', () => {
     const replaced = await set({ source: 'custom:marsh', campaignId: null, imageUrl: '/api/assets/tokens/old' }, { replace: true });
     expect(replaced.result.isError).toBe(false);
     expect(replaced.result.text).toContain('/api/assets/tokens/old');
+  });
+
+  it('uploads nothing for an imported creature without an admin account, and names what it uploaded when the creature refuses it', async () => {
+    const imported = { source: 'custom:marsh', campaignId: null };
+    const gm = await set(imported, {}, gridPng(50, 50), { 'GET /api/auth/me': () => ({ user: { id: 'gm', platformRole: 'USER' } }) });
+    expect(gm.result.text).toMatch(/only a platform admin/);
+    expect(gm.h.sent('POST /api/assets/upload')).toEqual([]);
+    const refused = () => new Response(JSON.stringify({ message: 'No' }), { status: 404, headers: { 'content-type': 'application/json' } });
+    const { result } = await set(imported, {}, gridPng(50, 50), { [PUT_IMPORTED]: refused });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain(`global asset ${ASSET}`);
   });
 
   it('refuses a file that is no picture, and one outside the file root', async () => {

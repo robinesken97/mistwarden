@@ -434,7 +434,19 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return { mapId: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, walls: body.wallCount, doors: body.portalCount, lights: body.lightCount };
   });
 
-  tool('update_map_settings', `Change a map's name, size, grid or settings, or pin it to the top of the Scenes panel. Only maps this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1), and not the map the players currently see (unless MISTWARDEN_MCP_PLAYER_VISIBLE=1). Turning fog on starts with everything hidden. Changing width, height or gridSize changes the map-pixel frame that walls, lights and fog use.`, {
+  const GRID_KEYS = ['gridType', 'width', 'height', 'gridSize', 'gridOffsetX', 'gridOffsetY', 'pictureWidth', 'pictureHeight'] as const;
+  const keepTerrain = z.boolean().optional().describe('Change the grid although difficult terrain is painted; its squares are not moved along.');
+  /** The server never moves painted squares with the grid, so a change of it takes the caller's word while any are painted. */
+  const assertTerrainStays = async (campaignId: string, mapId: string, next: Partial<Pick<MapRow, (typeof GRID_KEYS)[number]>>) => {
+    if (!GRID_KEYS.some((k) => next[k] !== undefined)) return;
+    const map = await getMap(ctx, campaignId, mapId);
+    const now = { gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, pictureWidth: null, pictureHeight: null, ...map };
+    const painted = map.difficultCells?.length ?? 0;
+    if (!painted || !GRID_KEYS.some((k) => next[k] !== undefined && next[k] !== now[k])) return;
+    throw new GuardError(`Refused: ${painted} squares of difficult terrain are painted, and they are not moved along with the grid, so they would lie on other ground or off the map. Clear them (clear_difficult_terrain, all: true) and paint anew afterwards, or pass keepTerrain: true.`);
+  };
+
+  tool('update_map_settings', `Change a map's name, size, grid or settings, or pin it to the top of the Scenes panel. Only maps this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1), and not the map the players currently see (unless MISTWARDEN_MCP_PLAYER_VISIBLE=1). Turning fog on starts with everything hidden. Changing width, height or gridSize changes the map-pixel frame that walls, lights and fog use. While difficult terrain is painted, a change of the grid, the size or the picture size is refused unless keepTerrain: true, as the painted squares are not moved along.`, {
     campaignId: campaignIdArg, mapId: mapIdArg,
     name: z.string().min(1).max(200).optional(),
     feetPerSquare: z.number().int().min(1).max(100).optional(),
@@ -458,13 +470,15 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     gridLinesHidden: z.boolean().optional().describe('Hide the drawn grid lines for everyone, for a picture that has its own grid. Snapping, measuring and fog squares keep using the grid.'),
     pinned: z.boolean().optional().describe('Pin the scene to the top of the GM\'s Scenes panel (true) or unpin it (false). At most 6 pinned per campaign; a template cannot be pinned.'),
     nightPicturePath: z.string().nullable().optional().describe('A local picture under MISTWARDEN_MCP_FILE_ROOT to show instead of the map\'s picture while the time of day is a night period, exactly as many pixels wide and high as the map\'s stored picture; null removes the night picture.'),
+    keepTerrain,
     ...folderArgs,
-  }, async ({ campaignId, mapId, nightPicturePath, ...changes }) => {
+  }, async ({ campaignId, mapId, nightPicturePath, keepTerrain: kept, ...changes }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
     assertNotLive(ctx.settings, campaign.currentMapId, mapId);
     // number, null and undefined each have their own typeof.
     if (typeof changes.pictureWidth !== typeof changes.pictureHeight) throw new GuardError('Give pictureWidth and pictureHeight together: both numbers, or both null.');
+    if (!kept) await assertTerrainStays(campaignId, mapId, changes);
     let nightImageUrl: string | null | undefined = nightPicturePath === null ? null : undefined;
     if (nightPicturePath) {
       const { file, bytes } = await readLocal(ctx, nightPicturePath);
@@ -483,7 +497,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
 
   const picturePoint = (what: string) => z.object({ x: z.number().finite(), y: z.number().finite() }).describe(`${what}, in pixels of the picture (origin top-left).`);
 
-  tool('align_grid', `Fit a map's grid to the grid printed on its picture, as the app's own alignment does: give the centres of two cells on the picture, in a straight line of cells, and how many cells lie between them. Sets gridType, width, height, gridSize, the grid offset and the picture's own size; walls, lights, areas, tokens and fog follow the picture. The farther apart the two cells, the better the fit. Same guards as update_map_settings.`, {
+  tool('align_grid', `Fit a map's grid to the grid printed on its picture, as the app's own alignment does: give the centres of two cells on the picture, in a straight line of cells, and how many cells lie between them. Sets gridType, width, height, gridSize, the grid offset and the picture's own size; walls, lights, areas, tokens and fog follow the picture. The farther apart the two cells, the better the fit. Refused while difficult terrain is painted unless keepTerrain: true, as the painted squares are not moved along. Same guards as update_map_settings.`, {
     campaignId: campaignIdArg, mapId: mapIdArg,
     gridType: z.enum(['square', 'hexPointy', 'hexFlat']),
     imageWidth: z.number().positive().describe('Width of the picture the two points are measured on, in its pixels (any copy of the map\'s picture; only ratios matter).'),
@@ -491,7 +505,8 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     first: picturePoint('Centre of one cell'),
     second: picturePoint('Centre of another cell along the same row (or other line of cells)'),
     cells: z.number().int().min(1).max(500).describe('Cells from the first centre to the second: neighbours are 1 apart.'),
-  }, async ({ campaignId, mapId, ...line }) => {
+    keepTerrain,
+  }, async ({ campaignId, mapId, keepTerrain: kept, ...line }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
     assertNotLive(ctx.settings, campaign.currentMapId, mapId);
@@ -500,6 +515,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const { pitch, offAxis, ...fields } = fit;
     // The app warns from 5 degrees on (map editor, grid alignment).
     if (offAxis > 5) throw new RangeError(`The second point is ${Math.round(offAxis * 10) / 10} degrees off a line of cells of a ${line.gridType} grid: pick a cell straight along a row, or check gridType.`);
+    if (!kept) await assertTerrainStays(campaignId, mapId, { gridType: line.gridType, ...fields });
     await ctx.api.json('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { gridType: line.gridType, ...fields } });
     return { mapId, gridType: line.gridType, ...fields, pixelsPerCellOnPicture: Math.round(pitch * 100) / 100, offAxisDegrees: Math.round(offAxis * 10) / 10 };
   });
@@ -1004,7 +1020,7 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return tokenDetail(token, map, manifest);
   });
 
-  tool('set_creature_picture', `Upload a picture under MISTWARDEN_MCP_FILE_ROOT (PNG, JPEG, WebP) and set it as a creature's token picture, which place_creature gives new tokens; tokens already on a map keep theirs (change those with update_token imagePath). For the campaign's own creatures and imported ones; SRD creatures take none. An imported creature is listed in every campaign, so its picture is uploaded as a global token picture the whole instance sees, which needs a platform admin account. A creature that has a picture is only changed with replace: true.`, {
+  tool('set_creature_picture', `Upload a picture under MISTWARDEN_MCP_FILE_ROOT (PNG, JPEG, WebP) and set it as a creature's token picture, which place_creature gives new tokens; tokens already on a map keep theirs (change those with update_token imagePath). For the campaign's own creatures and imported ones; SRD creatures take none. An imported creature is listed in every campaign, so its picture is uploaded as a global token picture the whole instance sees, which needs a platform admin account (checked before anything is uploaded). A creature that has a picture is only changed with replace: true.`, {
     campaignId: campaignIdArg, creatureId: id('Creature id (from search_creatures).'),
     imagePath: z.string().max(1000),
     replace: z.boolean().optional().describe('Default false.'),
@@ -1016,15 +1032,22 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       throw new GuardError(`Refused: ${c.name} is neither this campaign's own creature nor an imported one, so its picture stays. A token of it takes one with update_token imagePath.`);
     }
     if (c.imageUrl && !a.replace) throw new GuardError(`Refused: ${c.name} already has a picture (${c.imageUrl}). Pass replace: true to change it.`);
-    let saved: { imageUrl: string | null };
-    if (own) {
-      const assetId = await uploadTokenPicture(manifest, a.campaignId, c.name, a.imagePath);
-      saved = await ctx.api.json('PUT', `/api/campaigns/${a.campaignId}/creatures/${a.creatureId}`, { json: { imageUrl: assetId } });
-    } else {
-      const { file, bytes } = await readLocal(ctx, a.imagePath);
-      const asset = await uploadPicture(ctx, null, 'TOKEN', c.name, file, bytes, pictureInfo(bytes).mime);
-      saved = await ctx.api.json('PUT', `/api/creatures/imported/${a.creatureId}/picture`, { json: { assetId: asset.id } });
+    if (!own) {
+      const { user } = await once('me', () => ctx.api.json<{ user: { id: string; platformRole: string } }>('GET', '/api/auth/me'));
+      if (user.platformRole !== 'ADMIN') throw new GuardError(`Refused: ${c.name} is an imported creature, listed in every campaign, so only a platform admin account may give it a picture.`);
     }
+    let assetId: string;
+    if (own) assetId = await uploadTokenPicture(manifest, a.campaignId, c.name, a.imagePath);
+    else {
+      const { file, bytes } = await readLocal(ctx, a.imagePath);
+      assetId = (await uploadPicture(ctx, null, 'TOKEN', c.name, file, bytes, pictureInfo(bytes).mime)).id;
+    }
+    const saved = await (own
+      ? ctx.api.json<{ imageUrl: string | null }>('PUT', `/api/campaigns/${a.campaignId}/creatures/${a.creatureId}`, { json: { imageUrl: assetId } })
+      : ctx.api.json<{ imageUrl: string | null }>('PUT', `/api/creatures/imported/${a.creatureId}/picture`, { json: { assetId } })
+    ).catch((err: unknown) => {
+      throw new GuardError(`The picture was uploaded as ${own ? 'campaign' : 'global'} asset ${assetId}, but the creature did not take it: remove that asset in Mistwarden if it is not wanted. ${err instanceof Error ? err.message : String(err)}`);
+    });
     return { creatureId: a.creatureId, name: c.name, imageUrl: saved.imageUrl, previousImageUrl: c.imageUrl ?? null };
   });
 
@@ -1217,7 +1240,8 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
       .describe('Rectangles of cells: x, y the bottom-left cell, width to the right, height upward.'),
     cells: z.array(z.object({ x: cellIndex, y: cellIndex })).max(2000).optional().describe('Single cells.'),
   };
-  const CELLS = 'Cells count as token positions do: x from the left, y from the BOTTOM; on a hex map x and y name a hex, as get_map gives token positions.';
+  const CELLS = 'Cells count as token positions do: x from the left, y from the BOTTOM. Square maps only: a hex map counts no difficult terrain.';
+  const WHOLE_LIST = 'The list is saved whole, so terrain painted in the app at the same moment can be lost.';
   /** The cells as runs along each row, bottom row first: short to read. */
   const terrainSummary = (mapId: string, cells: readonly Cell[]) => {
     const runs: Array<{ x: number; y: number; width: number }> = [];
@@ -1234,11 +1258,27 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
     assertNotLive(ctx.settings, campaign.currentMapId, mapId);
     if (!all && rects.length + cells.length === 0) throw new GuardError('Give rects or cells.');
+    // One edit of a map after another: each reads the list the one before wrote.
+    return oneAtATime(mapId, () => writeTerrain(campaignId, mapId, rects, cells, difficult, all));
+  };
+
+  const terrainQueue = new Map<string, Promise<unknown>>();
+  const oneAtATime = <T>(key: string, work: () => Promise<T>): Promise<T> => {
+    const run = (terrainQueue.get(key) ?? Promise.resolve()).then(work, work);
+    terrainQueue.set(key, run);
+    return run;
+  };
+
+  const writeTerrain = async (campaignId: string, mapId: string, rects: Array<Cell & { width: number; height: number }>, cells: Cell[], difficult: boolean, all: boolean) => {
     const map = await getMap(ctx, campaignId, mapId);
+    if (difficult && isHexMap(map)) {
+      throw new GuardError('Refused: a hex map counts no difficult terrain (a hex costs the feet per hex) and draws none, so painting would change nothing. Clearing still works.');
+    }
     const boxes = [...rects, ...cells.map((c) => ({ ...c, width: 1, height: 1 }))];
     const outside = boxes.find((b) => b.x + b.width > map.width || b.y + b.height > map.height);
     if (outside) throw new GuardError(`Cells must be on the map: it is ${map.width} wide and ${map.height} high (x 0-${map.width - 1}, y 0-${map.height - 1}).`);
-    const next = new Map((all ? [] : (map.difficultCells ?? [])).map((c) => [`${c.x},${c.y}`, c]));
+    // Cells a smaller grid left off the map are dropped: the server refuses a list that holds any.
+    const next = new Map((all ? [] : (map.difficultCells ?? []).filter((c) => c.x < map.width && c.y < map.height)).map((c) => [`${c.x},${c.y}`, c]));
     for (const box of boxes) {
       for (let x = box.x; x < box.x + box.width; x++) {
         for (let y = box.y; y < box.y + box.height; y++) {
@@ -1257,10 +1297,10 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return terrainSummary(mapId, (await getMap(ctx, campaignId, mapId)).difficultCells ?? []);
   }, true);
 
-  tool('paint_difficult_terrain', `Paint cells of a map as difficult terrain (moving costs double). ${CELLS} Same guards as update_map_settings.`, terrainArgs,
+  tool('paint_difficult_terrain', `Paint cells of a map as difficult terrain (moving costs double). ${CELLS} ${WHOLE_LIST} Same guards as update_map_settings.`, terrainArgs,
     async (a) => editTerrain(a, true));
 
-  tool('clear_difficult_terrain', `Clear difficult terrain from cells of a map, or from all of it (all: true). ${CELLS} Same guards as update_map_settings.`, {
+  tool('clear_difficult_terrain', `Clear difficult terrain from cells of a map, or from all of it (all: true). ${CELLS} ${WHOLE_LIST} Same guards as update_map_settings.`, {
     ...terrainArgs, all: z.boolean().optional().describe('Clear the whole map; rects and cells are then not needed.'),
   }, async ({ all, ...a }) => editTerrain(all ? { campaignId: a.campaignId, mapId: a.mapId } : a, false, all === true));
 
@@ -1358,15 +1398,20 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return { areaId: await postTrigger(manifest, campaignId, mapId, area), ...area };
   });
 
-  tool('update_trigger', `Change a trap or trigger: only the fields given change, null clears one (clear what depends on it too, as saveDc with saveAbility). The server has no change in place, so the trigger is placed anew and THE ANSWER'S areaId REPLACES THE OLD ONE. ${TRIGGER_NOTICE} ${AREAS}`, {
+  tool('update_trigger', `Change a trap or trigger: only the fields given change, null clears one (clear what depends on it too, as saveDc with saveAbility). The server has no change in place, so the trigger is placed anew: it gets a new id, THE ANSWER'S areaId REPLACES THE OLD ONE, and this account becomes its maker. One another person made (a player's glyph) is therefore refused unless takeOver: true. ${TRIGGER_NOTICE} ${AREAS}`, {
     campaignId: campaignIdArg, mapId: mapIdArg, areaId: id('Trigger id (from list_triggers).'),
     anchorX: pixel('x of the centre of its square').optional(), anchorY: pixel('y of it').optional(),
     ...triggerArgs,
-  }, async ({ campaignId, mapId, areaId, ...changes }) => {
+    takeOver: z.boolean().optional().describe('Change a trigger another person made, which then counts as this account\'s.'),
+  }, async ({ campaignId, mapId, areaId, takeOver, ...changes }) => {
     const { manifest } = await mapStateGuard(campaignId, mapId);
     assertPlayable(manifest, 'area', inMap(mapId, areaId), ctx.settings);
     const old = (await triggersOn(campaignId, mapId)).find((a) => a.id === areaId);
     if (!old) throw new GuardError(`No trigger ${areaId} on this map. Find it with list_triggers.`);
+    if (!takeOver && old.authorId) {
+      const { user } = await once('me', () => ctx.api.json<{ user: { id: string } }>('GET', '/api/auth/me'));
+      if (old.authorId !== user.id) throw new GuardError('Refused: another person made this trigger (a player\'s glyph, say), and changing it makes it yours, so they lose it. Pass takeOver: true if that is meant.');
+    }
     // The server drops the keys it does not take (id, authorId, createdAt). New first: a refusal leaves the old one.
     const next = await postTrigger(manifest, campaignId, mapId, { ...old, ...changes });
     await ctx.api.json('DELETE', `/api/campaigns/${campaignId}/maps/${mapId}/areas/${areaId}`).catch((err: unknown) => {
