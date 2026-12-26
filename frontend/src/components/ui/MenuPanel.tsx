@@ -23,7 +23,7 @@ import { MAX_REM, placeByAnchor } from '@/components/ui/anchorPanel';
 
 import { cn } from '@/utils/cn';
 import { BlockHeader } from '@/components/ui/Block';
-import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { useScrollMore, type ScrollMore } from '@/components/ui/ScrollCue';
 
 /** A tight menu (the saved rolls) carries a name and a formula in one line: wider than the others. */
 const TIGHT_MAX_REM = 32;
@@ -148,6 +148,40 @@ const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp
 /** The chosen row's check, 16 px. Its ink runs from 5 to 18 of the icon's 24: the drawing area moved by the half it is off, so its ink is centred on the words. */
 const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="true" viewBox="0 -0.5 24 24" className={cn('size-4 shrink-0 text-brand-ink', className)} />;
 
+/**
+ * "There is more" on a floating menu: the surface fading in over the rows at a cut end. A mask on the panel (scrollFade) would fade its
+ * own surface too, and the page behind would read through the last row. Laid over the panel from outside, so it stays put while the rows scroll.
+ */
+function MenuFade({ panel, more }: { panel: React.RefObject<HTMLDivElement | null>; more: ScrollMore }) {
+  const start = useRef<HTMLDivElement>(null);
+  const end = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const place = () => {
+      const r = panel.current?.getBoundingClientRect();
+      if (!r) return;
+      for (const [el, atEnd] of [[start.current, false], [end.current, true]] as const) {
+        if (!el) continue;
+        // Inside the panel's 1 px border.
+        Object.assign(el.style, { left: `${r.left + 1}px`, width: `${r.width - 2}px`, top: atEnd ? `${r.bottom - 1 - el.offsetHeight}px` : `${r.top + 1}px` });
+      }
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  });
+  const fade = 'pointer-events-none fixed z-100 h-12 from-surface to-transparent';
+  return (
+    <>
+      {(more === 'start' || more === 'both') && <div ref={start} aria-hidden="true" data-menu-fade="start" className={cn(fade, 'rounded-t-[11px] bg-linear-to-b')} />}
+      {(more === 'end' || more === 'both') && <div ref={end} aria-hidden="true" data-menu-fade="end" className={cn(fade, 'rounded-b-[11px] bg-linear-to-t')} />}
+    </>
+  );
+}
+
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
   { id, anchor, items, active, onActive, onChoose, onKeyDown, columns, footer, note, fit, look, ...label },
   ref
@@ -200,7 +234,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
             e.stopPropagation();
           }}
           onClick={(e) => e.stopPropagation()}
-          className={cn('fixed left-0 top-0 z-100 grid scroll-py-12 grid-cols-2 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface p-1 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', scrollFade(more, { axis: 'y' }))}
+          className={cn('fixed left-0 top-0 z-100 grid scroll-py-12 grid-cols-2 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface p-1 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]')}
         >
           {items.map((it, i) => (
             <div
@@ -225,6 +259,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           ))}
           {footer && <div className="col-span-full">{footer}</div>}
         </div>
+        <MenuFade panel={panelRef} more={more} />
       </FloatingLayer>
     );
   }
@@ -284,8 +319,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-base text-ink',
           look?.captions ? 'w-58 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : tight ? cn(items.some((it) => it.icon) ? 'w-max min-w-72!' : 'w-60', 'p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]') : cn('shadow-[0_12px_32px_rgba(0,0,0,.45)]', inset ? 'p-3' : 'p-1.5'),
           // Clear of the 48 px fade a floating menu draws at an end with more past it.
-          inline ? (inset ? 'scroll-py-3' : 'scroll-py-1.5') : 'scroll-py-12',
-          !inline && scrollFade(more, { axis: 'y' })
+          inline ? (inset ? 'scroll-py-3' : 'scroll-py-1.5') : 'scroll-py-12'
         )}
       >
         {search && (
@@ -343,7 +377,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
                   // Several chosen: only the active row is filled, so it stays visible among chosen ones and two fills never meet.
                   (i === active || (it.selected && !label['aria-multiselectable'])) && 'bg-ink/[.08]',
-                  it.head && 'font-semibold text-brand-ink',
+                  it.head && 'font-semibold text-ink-secondary',
                   it.disabled && 'cursor-not-allowed opacity-50'
                 )}
               >
@@ -386,5 +420,5 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         {note && <div aria-hidden="true" className="col-span-full px-3 pt-4 pb-2.5 text-[13px] leading-[18px] text-ink-muted"><span className={CAP}>{note}</span></div>}
       </div>
   );
-  return inline ? panel : <FloatingLayer>{panel}</FloatingLayer>;
+  return inline ? panel : <FloatingLayer>{panel}<MenuFade panel={panelRef} more={more} /></FloatingLayer>;
 });

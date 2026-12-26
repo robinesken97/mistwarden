@@ -105,7 +105,9 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
       <AuthPage icon={TriangleAlert} title="Invalid link">
         <div className={AUTH_BODY}>
           <AuthLead role="alert">{error}</AuthLead>
-          {!invite && <Link to="/auth/forgot-password" className={AUTH_LINK_BUTTON}>Request a new reset link</Link>}
+          {invite
+            ? <Link to="/auth/login" className={AUTH_LINK_BUTTON}>Sign in</Link>
+            : <Link to="/auth/forgot-password" className={AUTH_LINK_BUTTON}>Request a new reset link</Link>}
         </div>
       </AuthPage>
     );

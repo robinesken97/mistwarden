@@ -3,10 +3,13 @@
 
 import { isValidElement } from 'react';
 import { createPortal } from 'react-dom';
-import { RefreshCw } from 'lucide-react';
+import { FileAudio, FileText, Map as MapIcon, RefreshCw, User as UserIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
 import { dayText, type FileSizeOptions } from '@/utils/format';
+
+/** An asset type's symbol: the rows of the Assets tab and of the dashboard's count by type. */
+export const TYPE_ICONS = { MAP: MapIcon, TOKEN: UserIcon, AUDIO: FileAudio, AVATAR: UserIcon, DOCUMENT: FileText } as const;
 
 /** How the Admin page writes a size: "512.0 B", "1.5 KB", up to TB. */
 export const ADMIN_SIZES: FileSizeOptions = { byteDecimals: 1, largest: 'TB' };
@@ -33,7 +36,7 @@ export function formatLockTime(dateStr: string): string {
 /** A moment in a row's second line: "today 09:14", "yesterday 20:02", "20 Dec 18:40". */
 export function dayTime(dateStr: string, now: Date = new Date()): string {
   const ago = daysAgo(dateStr, now);
-  const day = ago === 'today' ? 'Today' : ago === 'yesterday' ? 'Yesterday' : shortDay(dateStr, now);
+  const day = ago === 'today' || ago === 'yesterday' ? ago : shortDay(dateStr, now);
   return `${day} ${formatLockTime(dateStr)}`;
 }
 

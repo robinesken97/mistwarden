@@ -24,6 +24,9 @@ const LEVELS: Record<string, { word: string; icon: typeof Info; ring: string }> 
 const roleWord = (role: PlatformRole) => (role === PlatformRole.ADMIN ? 'Admin' : 'User');
 const person = (name: string) => <span className="size-10"><Avatar name={name} /></span>;
 
+/** "today 09:14" where it opens a line: "Today 09:14". */
+const startOfLine = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
 export default function ActivityTab({ active, headSlot }: { active: boolean; headSlot: HTMLElement | null }) {
   const [activity, setActivity] = useState<AdminActivityData | null>(null);
   const [activityLoading, setActivityLoading] = useState(false);
@@ -65,7 +68,7 @@ export default function ActivityTab({ active, headSlot }: { active: boolean; hea
         title={log.message}
         line={(
           <>
-            {facts(dayTime(log.createdAt), who)}
+            {facts(startOfLine(dayTime(log.createdAt)), who)}
             {open && (
               <span className="mt-3 block">
                 {log.actor && <span className="block break-all">{log.actor.email}</span>}

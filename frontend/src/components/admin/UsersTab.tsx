@@ -397,8 +397,6 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
   }, [users, debouncedUserSearch]);
 
   const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
-  // On a phone a row's press shows the facts its closed line leaves out.
-  const [openId, setOpenId] = useState<string | null>(null);
   const menuUser = users.find((u) => u.id === menu?.key);
 
   const openRoleChange = (u: User) => setRoleChangeTarget(u);
@@ -438,15 +436,10 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
   const userRow = (u: AdminListedUser) => {
     const isSelf = u.id === userId;
     const isPending = u.isApproved === false;
-    const open = openId === u.id;
-    const wide = open ? undefined : 'max-sm:hidden!';
-    const fact = (words: string) => <span className={wide}>{words}</span>;
     return (
       <Row
         key={u.id}
         data-menu={u.id}
-        className="relative"
-        fill={open ? 'max-sm:before:bg-fill max-sm:before:ring-1 max-sm:before:ring-inset max-sm:before:ring-brand/50' : undefined}
         lead={<span className="size-10"><Avatar name={u.displayName} /></span>}
         title={
           <>
@@ -459,11 +452,11 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
         }
         line={facts(
           u.email,
-          isPending ? `Signed up ${daysAgo(u.createdAt)}` : fact(`Joined ${shortDay(u.createdAt)}`),
+          isPending ? `Signed up ${daysAgo(u.createdAt)}` : `Joined ${shortDay(u.createdAt)}`,
           !isPending && (u.lastLoginAt ? `Last login ${daysAgo(u.lastLoginAt)}` : 'Never signed in'),
-          !isPending && fact(u.mfaEnabled ? 'MFA on' : 'MFA off'),
-          u.templateEditor && fact('Templates'),
-          u.globalAssetManager && fact('Global assets'),
+          !isPending && u.mfaEnabled ? 'MFA on' : 'MFA off',
+          u.templateEditor && 'Templates',
+          u.globalAssetManager && 'Global assets',
           resendInviteResult?.id === u.id && <span role="status">{resendInviteResult.message}</span>,
         )}
         trailing={
@@ -489,9 +482,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
             <span className={MORE_SLOT}><span className="-mr-3.5"><RowMore name={u.displayName} menuKey={u.id} open={menu?.key === u.id} onPress={toggleMenu} /></span></span>
           </>
         }
-      >
-        <button type="button" aria-expanded={open} aria-label={`Details of ${u.displayName}`} onClick={() => setOpenId(open ? null : u.id)} className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand sm:hidden" />
-      </Row>
+      />
     );
   };
 

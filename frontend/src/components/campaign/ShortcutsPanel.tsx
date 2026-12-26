@@ -6,7 +6,7 @@
 
 import { Fragment } from 'react';
 import { Keyboard } from 'lucide-react';
-import Modal, { ModalLead } from '@/components/ui/Modal';
+import Modal, { ModalLead, ScrollBody } from '@/components/ui/Modal';
 import { shortcutsFor, type MapShortcut } from './map/keyboard';
 import { BlockHeader } from '@/components/ui/Block';
 import { cn } from '@/utils/cn';
@@ -64,7 +64,9 @@ export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelPr
   const mapmaker = shown.filter(forMapmaker);
 
   return (
-    <Modal open={open} onClose={onClose} title="Keyboard shortcuts" icon={Keyboard} size="md">
+    <Modal open={open} onClose={onClose} title="Keyboard shortcuts" icon={Keyboard} size="md" fitContent>
+      {/* Head stays, the list scrolls under it and fades where there is more. */}
+      <ScrollBody className="-mx-u16 -mb-u16 min-h-0 flex-1 overflow-y-auto px-u16 pb-u16">
       <ModalLead>
         Click the map first, so the keys go to it. Shift+Tab leaves it. None of them act while you type. On a Mac, use Cmd where it says Ctrl.
       </ModalLead>
@@ -80,6 +82,7 @@ export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelPr
         {walls.length > 0 && <ShortcutGroup caption="Walls and undo, yours alone" shortcuts={walls} />}
         {mapmaker.length > 0 && <ShortcutGroup caption="Mapmaker, yours alone" shortcuts={mapmaker} />}
       </table>
+      </ScrollBody>
     </Modal>
   );
 }

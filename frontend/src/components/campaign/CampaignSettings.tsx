@@ -49,6 +49,7 @@ import { CampaignRole } from '@/types';
 import type { MenuItem } from '@/components/ui/menu';
 import type { AccessRevoked, AssignableCampaignRole, CampaignMembership, CampaignInvitationSummary, UpdateCampaignRequest } from '@/types';
 import Button from '@/components/ui/Button';
+import { RingSymbol } from '@/components/common/ChangeList';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
 import IconButton from '@/components/ui/IconButton';
 import { Input, Select, Textarea } from '@/components/ui/Input';
@@ -705,7 +706,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
             {isGmViewer && (
               <RowGroup title="Invitations" icon={Mail}>
                 {invitations.length === 0 ? (
-                  <Row title="No open invitations." off />
+                  <Row lead={<RingSymbol grey><Mail aria-hidden="true" /></RingSymbol>} title="No open invitations." off />
                 ) : (
                   <ul>
                     {invitations.map((invitation) => (

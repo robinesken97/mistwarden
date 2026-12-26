@@ -160,7 +160,7 @@ export function speciesEntries(options: CharacterOptions | undefined, sources: r
     return {
       id: main.id, name: main.name.trim(), from: main, species: main, picture: originSymbol('species', main).src, readable: main.description !== null,
       speciesBase: [main, ...all.filter((r) => r.name.trim().toLowerCase() === main.name.trim().toLowerCase())].find((r) => r.data.abilityBonuses?.length),
-      line: { value: g.size, facts: [g.speed ? `${g.speed} ft` : '', subraces.length ? `${subraces.length} ${subraces.length === 1 ? 'subrace' : 'subraces'}` : speciesSpecial(main.data, main.featureTexts)] },
+      line: { value: g.size, facts: [g.speed ? `${g.speed} ft` : '', subraces.length ? `${subraces.length} subspecies` : speciesSpecial(main.data, main.featureTexts)] },
       text: () => <OptionText description={main.description} featureTexts={main.featureTexts} omit={subraceKeys(main)} />,
       subraces,
     };
@@ -360,7 +360,7 @@ function ClassText({ campaignId, row }: { campaignId: string; row: ClassListRow 
 function SubraceList({ subraces, species, name, picture, sourceOf }: { subraces: Subrace[]; species?: SpeciesRow; name: string; picture?: string; sourceOf: (from: OptionEntry['from']) => string }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <RowGroup as="div" headAs="h4" title="Subraces" count={subraces.length}>
+    <RowGroup as="div" headAs="h4" title="Subspecies" count={subraces.length}>
       {subraces.map((r) => {
         const key = `${r.row.id}:${r.sub.name}`;
         // The bonuses a character of this subrace gets in all (species plus subrace); one that changes nothing says so.
