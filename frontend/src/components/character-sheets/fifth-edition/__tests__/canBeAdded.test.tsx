@@ -4,15 +4,9 @@
  * of itself, a feature the roll menu adds (Sneak Attack) puts its dice on the weapon's next damage roll once, a spell not running has Cast.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as React from 'react';
 import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import Attacks from '@/components/sheet/tab-sheet/Attacks';
-import { sheetCore } from '@/components/sheet/model/core';
-import { character as sheetCharacter } from '@/components/sheet/__tests__/fixtures';
-import type { TabProps } from '@/components/sheet/types';
-import { ToastProvider } from '@/contexts/ToastContext';
+import { drawAttacks as draw, redrawAttacks as redraw } from '@/test/attacksTab';
 import WideSheet from '@/test/wideSheet';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
@@ -20,7 +14,7 @@ import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { rollKindLabel, rollParts } from '@/utils/rollKinds';
 import { sheetSpellSymbol } from '@/utils/sheetAttacks';
-import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
+import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -39,29 +33,6 @@ const mark: EffectView = {
   id: 'fx-mark', remainingRounds: 8, pending: false, concentration: true, canEnd: true, canAccept: false, targetCharacterId: 'char-1',
   effect: { ...srdSpellEffect("Hunter's Mark")! },
 };
-type View = { sheet: FifthEditionCharacterData; applied?: EffectView[]; live?: SheetLive; onRoll?: () => void; critFor?: string };
-let update: (next: Partial<View>) => void;
-/** The sheet's Attacks as Sheet.tsx draws them. */
-function Tab(first: View) {
-  const [view, setView] = React.useState(first);
-  const [openRow, setOpenRow] = React.useState<string | null>(null);
-  const riderPicks = React.useState({});
-  update = (next) => setView((now) => ({ ...now, ...next }));
-  const onRoll = view.onRoll ?? (() => {});
-  const props = { character: sheetCharacter(view.sheet), onRoll };
-  const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const roll = { rollAttack: vi.fn(), roll: onRoll, riderPicks, hitFor: null, critFor: view.critFor ?? null, killFor: null } as unknown as TabProps['roll'];
-  return <Attacks data={core.data} mods={core.mods} core={core} roll={roll} live={view.live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
-}
-const onCharacter = (applied: EffectView[] = []) => useGameStore.setState({ effects: applied.map((view) => ({ ...view, targetCharacterId: 'c1' })) });
-const draw = (view: View) => {
-  cleanup();
-  onCharacter(view.applied);
-  return render(<Tab {...view} />, { wrapper: ({ children }) => <QueryClientProvider client={new QueryClient()}><ToastProvider>{children}</ToastProvider></QueryClientProvider> });
-};
-/** The same sheet, read again with something else on it. */
-const redraw = (next: Partial<View>) => act(() => { if (next.applied) onCharacter(next.applied); update(next); });
-
 /** The attack's own block. */
 const entry = (weapon: string) => within(document.querySelector(`[data-attack-entry="${weapon}"]`) as HTMLElement);
 /** What can be added to it, by name, in the order drawn. */
