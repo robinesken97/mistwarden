@@ -6926,7 +6926,7 @@ describe('the effects whose dice are in a creature\'s attack', () => {
   const diceIn = (who: Who, id: string) => (combatEvents(got[who], id).at(-1) as CombatEventSent | undefined)?.roll?.dice?.map((d) => d.name);
 
   it('names them all to the DM, so their absence below is meaningful', () => {
-    expect([made.orc, made.warden, made.secret].map((id) => diceIn('gm', id))).toEqual([['Bane'], [SHEET_EFFECT], ['Bane', HIDDEN_EFFECT]]);
+    expect([made.orc, made.warden, made.secret].map((id) => diceIn('gm', id)?.sort())).toEqual([['Bane'], [SHEET_EFFECT], ['Bane', HIDDEN_EFFECT]]);
   });
 
   it.each(MEMBERS)('%s is named the open one alone, and receives no field outside their allowlist but the dice', (who) => {

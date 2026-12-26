@@ -15,6 +15,7 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import { emitToSheetHpReaders } from '../../services/sheetHp';
 import type { EffectView } from '../../services/effects';
 
 jest.setTimeout(40000);
@@ -385,8 +386,17 @@ describe('what names a creature by its sheet', () => {
     const hurt = () => after(() => sockets.gm.emit('character.hp.update', { characterId: wardenId, delta: -1 }), 'character.hp.updated');
     await hurt();
     for (const who of MEMBERS) expect(JSON.stringify(heard[who])).not.toContain(wardenId);
+    // A death save's result and a form's end go the same way.
+    const told = async () => {
+      for (const who of WHO) heard[who] = [];
+      for (const event of ['deathSave.result', 'character.form.ended']) await emitToSheetHpReaders(server.io, campaignId, wardenId, event, () => ({ characterId: wardenId }));
+      await quiet();
+      return WHO.filter((who) => heard[who].length === 2);
+    };
+    expect(await told()).toEqual(['gm']);
     await reveal([5, 5]);
     await hurt();
     for (const who of MEMBERS) expect(all(who, 'character.hp.updated')).toHaveLength(1);
+    expect(await told()).toEqual(WHO);
   });
 });

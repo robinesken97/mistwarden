@@ -2284,7 +2284,8 @@ async function openAnnounced(io: Server, campaignId: string, event: CombatEvent,
   if (mode === 'manual') return false;
   const { turnsBegun } = fight;
   for (const on of ANNOUNCED_MOMENTS.slice(ANNOUNCED_MOMENTS.indexOf(from))) {
-    const answerers = await answerersOf(campaignId, event, on, rules);
+    // Read as the event waits: one that set off an opportunity attack where it stood then.
+    const answerers = await answerersOf(campaignId, { ...event, announced: { ...ask, at: on } }, on, rules);
     if (answerers.length === 0) continue;
     const stage = event.stage;
     event.stage = 'awaitingReaction';
@@ -2831,7 +2832,7 @@ export async function redamage(campaignId: string, event: CombatEvent, target: C
 
 export async function eventTokens(campaignId: string, event: CombatEvent): Promise<Token[]> {
   const mapId = event.targets[0]?.creature.mapId ?? event.actor?.mapId;
-  return mapId ? (await tableMap(campaignId, mapId))?.tokens ?? [] : [];
+  return mapId ? (await tableMap(campaignId, mapId, event.announced?.stood))?.tokens ?? [] : [];
 }
 
 /** A pending save answered by its creature's player or the GM. */

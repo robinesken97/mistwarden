@@ -56,6 +56,7 @@ beforeAll(async () => {
   const base = { imageUrl: '', size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {} };
   const map = await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'Init Map', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',
       width: 10, height: 10, gridSize: 50, annotations: [],
       tokens: [
@@ -74,6 +75,7 @@ beforeAll(async () => {
   // A map the GM has prepared, with a visible creature waiting on it.
   cryptId = (await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'The Crypt', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',
       width: 10, height: 10, gridSize: 50, annotations: [],
       tokens: [{ ...base, id: LURKER, name: 'Crypt Lurker', position: { x: 1, y: 1 }, visible: true, controlledBy: null, hp: hp(9, 9), showHpBar: true }],

@@ -372,6 +372,32 @@ describe('a move out of a reach and into one', () => {
   });
 });
 
+describe('the attack of an opportunity on one that has left into the fog', () => {
+  const PACK = { name: 'Pack Tactics', description: 'The wolf has advantage on an attack roll against a creature if at least one of its allies is within 5 feet of the creature and the ally isn\'t incapacitated.' };
+  // Bob's hound stands beside the orc, and so does Aldra, its ally; the warden, the orc's, may shield it where `guarded`.
+  it.each([['at once', false], ['after another reaction was asked about first', true]] as const)('%s: judged where it stood when it left', async (_, guarded) => {
+    await setTokens({ orc: { position: { x: 2, y: 1 } }, hound: { position: { x: 3, y: 1 }, statBlock: { ac: 12, traits: [PACK] } }, warden: { position: { x: 2, y: 2 } } });
+    if (guarded) await setSheet(wardenId, { ...plain(), featuresAndTraits: [{ name: 'Fighting Style: Protection' }], inventory: [{ id: 'shield', name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } }] });
+    await fogOver([12, 1]);
+    sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+    sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 12, y: 1 });
+    const card = () => all<ReactionOffer>('bob', 'reaction.offer').find((o) => o.reactorTokenId === 'hound');
+    await until(() => !!card(), 'the card');
+    expect((await seenBy(campaignId, members())).get(ids.bob)!.tokenIds.has('orc')).toBe(false);
+    expect(await ask('bob', 'reaction.resolve', { id: card()!.id, choice: 'use' })).toMatchObject({ ok: true });
+    const { ok, eventId, error } = await ask('bob', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hound', targetTokenId: 'orc', roll: { expression: '1d20+5' }, damage: { expression: '1d4' } });
+    expect({ ok, error }).toEqual({ ok: true, error: undefined });
+    if (guarded) {
+      const guard = () => all<ReactionOffer>('gm', 'reaction.offer').find((o) => o.reactorTokenId === 'warden' && o.kind === 'event');
+      await until(() => !!guard(), 'the other card');
+      expect(last('gm', eventId!)?.roll ?? null).toBeNull();
+      expect(await ask('gm', 'reaction.resolve', { id: guard()!.id, choice: 'skip' })).toMatchObject({ ok: true });
+    }
+    await until(() => !!last('gm', eventId!)?.roll, 'the roll');
+    expect(last('gm', eventId!)!.roll!.mode).toBe('advantage');
+  });
+});
+
 describe('an area that follows a creature, as the fog over it changes', () => {
   const cellOf = (x: number, y: number) => (19 - y) * 20 + x;
   const paint = (op: 'hide' | 'reveal', x: number, y: number) => { sockets.gm.emit('fog:operation', { mapId, operation: { op, cells: [cellOf(x, y)] } }); };

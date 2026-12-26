@@ -79,6 +79,7 @@ beforeAll(async () => {
   });
   const map = await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'Mounted Map', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none',
       width: 10, height: 10, gridSize: 50, tokens: toJson(pair()), annotations: [], wallSegments: toJson([]), lights: toJson([]),
     },
