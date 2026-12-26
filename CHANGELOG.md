@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed
 
 - An attack's damage line typed "Versatile" or "2H" is its two-handed grip: it is rolled when the weapon is held in both hands, and the attack no longer says it was not rolled.
+- A row under an attack, and a saved roll, named like a spell with its own symbol show that symbol, not the symbol of its school.
 
 ## [2.0.0] - 2026-12-27
 

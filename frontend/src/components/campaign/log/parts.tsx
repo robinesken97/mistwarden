@@ -142,7 +142,11 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
 /** What a roll is, as a bare 18 px symbol before its name in a menu: the drawings of LogRing without their ring. A die is its own drawing. */
 export function RollSymbol({ symbol }: { symbol: LogSymbol }) {
   if (symbol.kind === 'item') return <SymbolGlyph src={symbol.src} className="size-4.5" />;
-  if (symbol.kind === 'spell') return <SymbolGlyph src={spellSymbol({ name: symbol.name }).src!} className="size-4.5" />;
+  if (symbol.kind === 'spell') {
+    // A mark and a damage type come as `icon`, in place of the school's glyph.
+    const { icon: Spell, src } = spellSymbol({ name: symbol.name });
+    return Spell ? <Spell aria-hidden="true" strokeWidth={1.6} className="size-4.5 shrink-0" /> : <SymbolGlyph src={src!} className="size-4.5" />;
+  }
   if (symbol.kind === 'weapon') return <SymbolGlyph src={creatureGlyph(symbol.name) ?? itemSymbol('weapon', { name: symbol.name }).src} className="size-4.5" />;
   if (symbol.kind === 'damage' && symbol.type) return <DamageTypeIcon type={symbol.type} size={18} />;
   const ability = symbol.kind === 'ability' ? symbol.ability : symbol.kind === 'skill' ? FIFTH_EDITION_SKILLS.find((skill) => skill.label === symbol.name)?.ability : undefined;
