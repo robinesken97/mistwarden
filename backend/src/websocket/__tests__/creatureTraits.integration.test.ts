@@ -237,9 +237,10 @@ describe('Pack Tactics', () => {
 
   it('is a character\'s in the form of a stat block with it, and not counted for an ally its player is not sent', async () => {
     const druid = { characterId: druidId, controlledBy: aliceId, type: 'player', hp: null, statBlock: undefined };
-    await place({ wolf: druid });
+    // Alice's druid is the party's, so its ally is too.
+    await place({ wolf: druid, packmate: { disposition: 'friendly' } });
     expect((await bite('1d20+4', { who: alice })).d20).toBe('2d20kh1');
-    await place({ wolf: druid, packmate: { visible: false } });
+    await place({ wolf: druid, packmate: { disposition: 'friendly', visible: false } });
     expect((await bite('1d20+4', { who: alice })).d20).toBe('1d20');
   });
 

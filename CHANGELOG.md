@@ -34,6 +34,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The printed sheet keeps a Spellcasting text you wrote yourself beside the Spellcasting block.
 - Two items that differ only in their effects keep them when an older open page saves.
 
+### Fixed (one answer to whose side a creature is on)
+- A villain with a character sheet and no disposition set no longer counts as the players' ally: while it is **invisible** on a map with lighting, players are not sent it.
+- Opportunity attacks, reactions to an ally's attack, **Sneak Attack**, **Pack Tactics** and flanking tell friend from foe as auras do: controlled by a player or friendly is the party's side, hostile and neutral count as set, and with nothing set a player's character is the party's while a sheet marked as an NPC, or a creature, is hostile.
+- A sheet from before the NPC mark goes by its owner: the DM's is an NPC's.
+- Creatures a villain with a sheet summons are hostile, with their hit points hidden, and no longer friendly.
+- Changing a token's disposition or controller changes at once whom an aura reaches. So does a member's new role, or a member who leaves.
+- An object without a disposition is on no side, and dragging one away from a creature offers no opportunity attack.
+- An attack turned on an obscured creature (Stand Against the Tide) no longer shows by its d20 or a critical hit what state the creature is in.
+- The party's preview no longer looks through a villain's token.
+
 ### Changed (table windows and cards)
 - The token transfer question is a dialog, the Teleport card says distance and line of sight instead of grid squares, and the docked token card, the movement count, menus, hairlines and several dialog footers follow the rest of the table. "Hidden" is the same eye-off symbol and word everywhere, a chosen target carries its token ring, and "Discard my painting" is a button.
 - A card's hint is no longer cut off (Mapmaker), a card fades only where there is more to scroll to, the check mark of a ticked group in the token question shows, and a dialog that ends in a list keeps even space over its buttons.

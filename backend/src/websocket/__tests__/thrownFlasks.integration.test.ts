@@ -200,7 +200,7 @@ describe('a flask thrown', () => {
     const effects = [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage' } }] }];
     const guard = await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Mira', featuresAndTraits: [{ name: 'Test Guard', description: '', effects }] })) } });
     await setSheet({ inventory: [{ name: 'acid (vial)', notes: 'from the cellar' }] });
-    await place({ mira: { characterId: guard.id, hp: null, statBlock: null, disposition: 'hostile' } });
+    await place({ mira: { characterId: guard.id, hp: null, statBlock: null, controlledBy: null, disposition: 'hostile' } });
     const card = new Promise<{ id: string }>((resolve) => { gm.once('reaction.offer', resolve); });
     const { ok, eventId } = await lob('Acid (vial)');
     expect(ok).toBe(true);

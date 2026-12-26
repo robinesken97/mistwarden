@@ -454,15 +454,15 @@ describe('opportunity attacks', () => {
   });
 
   it('counts the height: flying up out of reach is leaving it, passing high above is not', async () => {
-    await stage([tok('hawk', 6, 5, { controlledBy: playerId, statBlock: { speed: '10 ft., fly 60 ft.' } }), brann(5, 5)]);
+    await stage([tok('hawk', 6, 5, { controlledBy: playerId, statBlock: { speed: '10 ft., fly 60 ft.' } }), tok('ogre', 5, 5)]);
     expect(await cards(() => put('p', 'hawk', { elevation: 5 }))).toEqual([]);
-    expect(await cards(() => put('p', 'hawk', { elevation: 15 }))).toEqual(['brann']);
+    expect(await cards(() => put('p', 'hawk', { elevation: 15 }))).toEqual(['ogre']);
     clearOffers();
     expect(await cards(() => drop(gm, 'hawk', { x: 8, y: 5 }))).toEqual([]);
   });
 
   it('a height the DM puts right by hand provokes none', async () => {
-    await stage([tok('hawk', 6, 5, { controlledBy: playerId, statBlock: { speed: '10 ft., fly 60 ft.' } }), brann(5, 5)]);
+    await stage([tok('hawk', 6, 5, { controlledBy: playerId, statBlock: { speed: '10 ft., fly 60 ft.' } }), tok('ogre', 5, 5)]);
     expect(await cards(() => put('gm', 'hawk', { elevation: 15 }))).toEqual([]);
   });
 

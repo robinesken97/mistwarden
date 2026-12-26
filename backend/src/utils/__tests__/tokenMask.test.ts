@@ -160,7 +160,12 @@ describe('tokenSentTo', () => {
     const inv = { conditions: ['Invisible'] };
     expect(hiddenByInvisibility({ ...inv, controlledBy: 'user-b' })).toBe(false);
     expect(hiddenByInvisibility({ ...inv, disposition: 'friendly' })).toBe(false);
-    expect(hiddenByInvisibility({ ...inv, type: 'player' })).toBe(false);
+    // Whose sheet a player's kind of token has decides, and where that is not known it is hidden (rules/effects/aura.ts sideKnown).
+    expect(hiddenByInvisibility({ ...inv, type: 'player' })).toBe(true);
+    const sheet = { ...inv, id: 't', type: 'player', disposition: null };
+    expect((['party', 'hostile'] as const).map((side) => hiddenByInvisibility(sheet, new Map([['t', side]])))).toEqual([false, true]);
+    const bound = { ...token, id: 't', type: 'player' as const, controlledBy: null, disposition: null, conditions: ['Invisible'] };
+    expect((['party', 'hostile'] as const).map((side) => hiddenByInvisibility(tokenSentTo(bound, false, false, false, false, new Map([['t', side]]))))).toEqual([false, true]);
     expect(hiddenByInvisibility({ ...inv, type: 'player', disposition: 'hostile' })).toBe(true);
     expect(hiddenByInvisibility({ ...inv, disposition: 'hostile' })).toBe(true);
     expect(hiddenByInvisibility({ ...inv, disposition: 'neutral' })).toBe(true);

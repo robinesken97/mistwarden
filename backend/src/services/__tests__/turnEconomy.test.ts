@@ -7,7 +7,7 @@
 
 import type { Server } from 'socket.io';
 import { contestWinner, modeOf, spendsSlot } from '../turnEconomy';
-import { canReact, clearOffers, offerReaction, reachFt, resolveReaction, reachesLeft, reactionTimeoutMs, sideOf, weaponReachFt, withinReach } from '../reactions';
+import { canReact, clearOffers, offerReaction, reachFt, resolveReaction, reachesLeft, reactionTimeoutMs, weaponReachFt, withinReach } from '../reactions';
 import { clearState, freshEconomy, getState, projectCombatState, setState, startTurn, withoutCombatants, type CombatState, type CombatantEntry } from '../../websocket/initiativeState';
 import { CHECK_EXPRESSION, EconomyUseSchema } from '../../validators/economy';
 import { AutomationSchema } from '../../validators/campaigns';
@@ -113,7 +113,7 @@ describe('reach', () => {
   });
 
   it('left offers a foe that can react, on the other side, the move out of its reach', () => {
-    const hero = token('hero', 4, { type: 'player', disposition: null });
+    const hero = token('hero', 4, { type: 'player', disposition: null, controlledBy: 'u1' });
     const foes = [
       token('near', 2),
       token('far', 0, { statBlock: { actions: 'reach 10 ft.' } }),
@@ -128,7 +128,9 @@ describe('reach', () => {
     expect(reachesLeft(hero, { x: 3, y: 0 }, [token('ghost', 2, { layer: 'spirit' }), token('near', 2)], GRID).map((t) => t.id)).toEqual(['near']);
     // From x 1 (inside every reach) to x 4: the reach-10 foe too.
     expect(reachesLeft(hero, { x: 1, y: 0 }, foes, GRID).map((t) => t.id)).toEqual(['near', 'far']);
-    expect(sideOf(token('x', 0, { disposition: 'neutral' }))).toBeNull();
+    // A sheet marked an NPC's is a foe, whatever its kind of token (services/sides.ts tells).
+    const villain = token('villain', 2, { type: 'player', disposition: null });
+    expect([undefined, new Map([['hero', 'party'], ['villain', 'hostile']] as const)].map((sides) => reachesLeft(hero, { x: 3, y: 0 }, [villain], GRID, undefined, null, sides).length)).toEqual([0, 1]);
     expect(canReact(token('x', 0, { conditions: ['incapacitated'] }))).toBe(false);
   });
 });

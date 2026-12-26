@@ -32,7 +32,7 @@ const far = tok('far', 10, 2, { disposition: 'friendly' });
 const foe = tok('foe', 2, 3, { disposition: 'hostile' });
 const tokens = [priest, near, far, foe];
 const applied = (effect: Effect) => new Map([['t:priest', [effect]]]);
-const sidesOf = (all: typeof tokens) => new Map(all.map((t) => [t.id, sideOf(t, { played: !!t.controlledBy, npc: false })]));
+const sidesOf = (all: typeof tokens) => new Map(all.flatMap((t) => { const side = sideOf(t, { played: !!t.controlledBy, npc: false }); return side ? [[t.id, side] as const] : []; }));
 const reached = (areas: AuraArea[]) => zoneTargets(areas, tokens, frame, new Set(), sidesOf(tokens)).map((t) => t.tokenId).sort();
 
 describe('a generic aura on its holder\'s token', () => {

@@ -77,7 +77,7 @@ import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleArea
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { grownToken } from '../services/companions';
-import { afterSummonMarked, castSummons, isStoredSummon, planSummon, writeSummonClock, type SummonPlan } from '../services/summons';
+import { afterSummonMarked, castSummons, isStoredSummon, planSummon, summonDisposition, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
 import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
@@ -2373,10 +2373,12 @@ router.post('/:id/summons', campaignGM, gmActionLimiter, async (req: Authenticat
     const allowed = await castSummons(campaignId, cast.data);
     if ('refused' in allowed) return res.status(400).json({ error: 'Validation Error', message: allowed.refused });
 
+    // On its caster's side: who asks may not know it. One found hostile keeps its hit points to itself, as any hostile token placed.
+    const disposition = await summonDisposition(campaignId, cast.data);
     const prepared: TokenToAdd[] = [];
     for (const body of cast.data.tokens) {
       // The spell's mark is this route's to set, whatever a body says.
-      const one = await tokenToAdd(campaignId, userId, { ...body, summon: allowed.summon });
+      const one = await tokenToAdd(campaignId, userId, { ...body, disposition, ...(disposition === 'hostile' && body.disposition !== 'hostile' && { showHpBar: false }), summon: allowed.summon });
       if ('status' in one) return sendRefusal(res, one);
       prepared.push(one);
     }
@@ -2864,6 +2866,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     if ((updatedToken.visible !== false) !== (existingToken.visible !== false) || (updatedToken.obscured === true) !== (existingToken.obscured === true)) {
       await bestEffort('auras after a token was hidden or shown', () => aurasAfterShown(getSocketInstance(), campaignId, mapId, tokenId));
     }
+
+    // Whose side it is on decides whom its auras reach, and whose reach it.
+    const sided = (t: Token) => JSON.stringify([t.type ?? null, t.disposition ?? null, t.controlledBy ?? null, t.characterId ?? null]);
+    if (sided(existingToken) !== sided(updatedToken)) await bestEffort('zones after a changed side', async () => { await syncZones(getSocketInstance(), campaignId, mapId); });
 
     // Who is sent a bound token's hit points may have changed: the sheet's go again to whoever may now read them (services/sheetHp.ts).
     const reach = (t: Token) => JSON.stringify([t.nameHidden === true, t.showHpBar === true, t.controlledBy ?? null, t.visible, t.layer, t.obscured === true, t.revealedTo ?? []]);

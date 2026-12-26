@@ -471,6 +471,8 @@ Click **New token** above the list, or **+** (**New token**) on the **Tokens** t
 - **Carries a light** — A torch or lantern the token carries (see [Carried Lights](#carried-lights))
 - **Controlled by** — Which player may move it
 
+**Whose side a creature is on** decides whom auras reach, who gets opportunity attacks, who counts as an ally beside a target and whether players see an invisible creature. A token a player controls, or a friendly one, is on the party's side; hostile and neutral count as set. With no disposition, a player's character is on the party's side and any other creature is hostile. Your own character sheets count as NPCs: set the token of one that travels with the party to **Friendly**.
+
 *Screenshot pending — Token creation form.*
 
 ### Token Roster

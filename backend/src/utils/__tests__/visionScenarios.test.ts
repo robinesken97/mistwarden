@@ -7,6 +7,7 @@
  * or there. That is what keeps "what is sent" and "what is drawn" the same.
  */
 
+import type { Side } from '../rules/effects/aura';
 import { readFileSync } from 'fs';
 import path from 'path';
 import { filterTokensByLighting, filterTokensByRole } from '../spirit-layer';
@@ -22,6 +23,7 @@ interface ScenarioToken {
   size?: { width: number; height: number }; visible?: boolean; light?: CarriedLight;
 }
 interface Scenario {
+  sides?: Record<string, string>;
   name: string;
   globalIllumination: boolean;
   walls: Array<{ id: string; x1: number; y1: number; x2: number; y2: number; type: string }>;
@@ -48,11 +50,14 @@ function toToken(t: ScenarioToken): Token {
   } as unknown as Token;
 }
 
+/** The sides told besides the tokens (services/sides.ts sidesForSight). */
+const sidesIn = (s: { sides?: Record<string, string> }) => new Map(Object.entries(s.sides ?? {}) as Array<[string, Side]>);
+
 describe('vision scenarios (server: which tokens are sent)', () => {
   it.each(fixture.scenarios.map((s) => [s.name, s] as const))('%s', (_name, s) => {
     const map: GridFrame = { ...fixture.map, ...s.grid };
     // As the map fetch does: the role filter first (a hidden token), then sight.
-    const forRole = filterTokensByRole(s.tokens.map(toToken), 'PLAYER', false, fixture.viewer);
+    const forRole = filterTokensByRole(s.tokens.map(toToken), 'PLAYER', false, fixture.viewer, undefined, sidesIn(s));
     // The areas as services/areaZones.ts withMagicalDarkness reads them off the map.
     const frame: AreaFrame = { ...map, feetPerSquare: 5, coneRule: 'width-equals-distance' };
     const sight = s.areas ? { ...map, magicalDarkness: darknessOutlines(s.areas, frame), heavilyObscured: fogAreas(s.areas, frame), areaLights: areaLights(s.areas, frame) } : map;

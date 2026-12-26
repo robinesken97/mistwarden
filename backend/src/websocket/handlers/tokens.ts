@@ -10,7 +10,7 @@ import { prisma } from '../../config/database';
 import { DOOR_LOCKED, lockedDoorCrossed, storedWalls, wayIsClear } from '../../services/doorLocks';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
-  TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor, type SheetIdSent,
+  TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor, type SheetIdSent, type SightFrame,
 } from '../../utils/spirit-layer';
 import { effectiveGlobalIllumination, type TimeOfDay } from '../../utils/lightsDecide';
 import type { Map as MapRow } from '@prisma/client';
@@ -184,7 +184,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
    */
   function frameRecipient(
     member: AuthenticatedSocket,
-    map: MapRow & { campaign: { currentMapId: string | null } & TimeOfDay },
+    map: MapRow & Pick<SightFrame, 'sides'> & { campaign: { currentMapId: string | null } & TimeOfDay },
     tokens: Token[],
     tokenId: string,
     spiritVisibility: Map<string, boolean>,
@@ -193,10 +193,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     if (!canReadMap(member.role, map.id, map.campaign.currentMapId)) return null;
     if (member.role === 'GM') return { sees: () => true, shown: (t) => t };
     if (!member.userId) return null;
-    const forRole = filterTokensByRole(tokens, member.role ?? 'PLAYER', spiritVisibility.get(member.userId) ?? false, member.userId);
+    const forRole = filterTokensByRole(tokens, member.role ?? 'PLAYER', spiritVisibility.get(member.userId) ?? false, member.userId, undefined, map.sides);
     if (!forRole.some((t) => t.id === tokenId)) return null;
     const viewer = viewerIdFor(member.role, member.userId);
-    const shown = (t: Token) => tokenForRecipient(t, viewer, false, sheetIdSent);
+    const shown = (t: Token) => tokenForRecipient(t, viewer, false, sheetIdSent, map.sides);
     if (!map.lightingEnabled) return { sees: () => true, shown };
     const sight = playerSightOnLitMap(
       forRole, viewer, map.wallSegments as unknown as WallSegment[],
@@ -878,7 +878,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             authedSocket.role ?? 'PLAYER',
             spiritVisibility.get(authedSocket.userId) ?? false,
             authedSocket.userId,
-            sheetIdsOf(authedSocket)
+            sheetIdsOf(authedSocket),
+            sightMap.sides
           );
           const inSight = (list: Token[], on = sightMap) => filterTokensByLighting(
             list,
@@ -897,7 +898,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             // The drag's last frame that reached them says it, where one did.
             const audience = dragged.get(id);
             if (audience?.recipients.has(s.id)) return audience.holding.has(s.id);
-            hadBefore ??= new Set(inSight(filterTokensByRole(before, authedSocket.role ?? 'PLAYER', spiritVisibility.get(authedSocket.userId!) ?? false, authedSocket.userId), sightMapWith(before)).map((t) => t.id));
+            hadBefore ??= new Set(inSight(filterTokensByRole(before, authedSocket.role ?? 'PLAYER', spiritVisibility.get(authedSocket.userId!) ?? false, authedSocket.userId, undefined, sightMap.sides), sightMapWith(before)).map((t) => t.id));
             return hadBefore.has(id);
           };
           const visibleById = new Map(visible.map((t) => [t.id, t]));

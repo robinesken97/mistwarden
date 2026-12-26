@@ -63,7 +63,7 @@ describe('a zone effect', () => {
 });
 
 /** The sides as services/sides.ts reads them, no sheet an NPC's. */
-const sidesOf = (tokens: readonly Token[]) => new Map(tokens.map((t) => [t.id, sideOf(t, { played: !!t.controlledBy, npc: false })]));
+const sidesOf = (tokens: readonly Token[]) => new Map(tokens.flatMap((t) => { const side = sideOf(t, { played: !!t.controlledBy, npc: false }); return side ? [[t.id, side] as const] : []; }));
 
 describe('who a zone touches', () => {
   const cleric = tok('cleric', 5, 5, { type: 'player', characterId: 'c1' });

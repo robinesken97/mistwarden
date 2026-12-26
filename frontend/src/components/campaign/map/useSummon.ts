@@ -33,6 +33,7 @@ import { summonSpell, type SummonCast } from '@/utils/summoning';
 import { cellOnMap, hexDistance, isHexGrid, tokenCentre } from '@/utils/tokenCentre';
 import { clampTokenPosition, copyController } from '@/utils/tokenCopy';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
+import { pageSides } from '@/utils/tokenSides';
 import { sizeOnMap } from '@/utils/tokenSize';
 import type { SummonOverlayState } from './layers/drawSummon';
 import { gridFrame } from './layers/types';
@@ -73,7 +74,7 @@ export function spotProblem(spot: Cell, size: Size, { caster, rangeFt, tokens, w
 }
 
 export function useSummon({ campaign, map, isGM, shown, walls, say }: {
-  campaign: Pick<Campaign, 'id' | 'memberships' | 'useCreatureSize' | 'currentMapId'> | null | undefined;
+  campaign: Pick<Campaign, 'id' | 'memberships' | 'characters' | 'useCreatureSize' | 'currentMapId'> | null | undefined;
   map: SummonMap | null | undefined;
   isGM: boolean;
   /** False while the DM looks through a player's eyes: the choice waits. */
@@ -141,7 +142,10 @@ export function useSummon({ campaign, map, isGM, shown, walls, say }: {
     const mine = round.current;
     const { creature } = pick;
     const hp = creature.statBlock?.hpMax ?? 10;
-    const disposition = casterToken?.disposition ?? 'friendly';
+    // Its caster's side, as the server settles it; the hit point bar follows it.
+    const caster = casterToken ?? ({ id: 'caster', type: TokenType.PLAYER, characterId: cast.casterCharacterId } as Token);
+    const side = pageSides([caster], campaign, true).get(caster.id);
+    const disposition = side === 'party' || !side ? 'friendly' : side;
     const token = (position: Cell): CreateTokenRequest => ({
       name: creature.name, imageUrl: creature.imageUrl || '', position, size, type: TokenType.NPC,
       displayMode: creature.displayMode || 'pog', disposition: disposition as CreateTokenRequest['disposition'],
