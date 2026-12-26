@@ -16,10 +16,11 @@ import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import NumberField from '@/components/ui/NumberField';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import FoldHead from '@/components/campaign/npcEditor/FoldHead';
-import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { AREA_LIMITS } from '@/constants/areaLimits';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { EFFECT_CONDITIONS, type EffectCondition } from '@/utils/rules/effects/model';
+import { GHOST_IN_ROW } from './cardParts';
 import { DICE_BOX } from './SpellAreaCard';
 import { attackWords, conditionWords, extraWords, hasBurst, setOffWords, spellLevelMax, spellWords, trapRulesProblem, type TrapCard, type TrapRules } from './trapRules';
 import { nameOption, slotPart, symbolPart } from '@/components/ui/nameSymbol';
@@ -30,8 +31,8 @@ import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const ON_SAVE = [['half', 'Half'], ['none', 'None'], ['full', 'Full']] as const;
-const WIDE = `${SELECT_BOX} w-40!`;
-const SHORT = `${SELECT_BOX} w-22!`;
+/** Names of any length (a door's label) are cut inside the row. */
+const WIDE = `${GHOST_IN_ROW} max-w-44`;
 
 /** A number box with its unit or sign beside it, so that every figure says what it is. */
 function Num({ label, value, onChange, unit, before, min = 0, max }: { label: string; value: number; onChange: (n: number) => void; unit?: ReactNode; before?: ReactNode; min?: number; max?: number }) {
@@ -46,7 +47,7 @@ function Num({ label, value, onChange, unit, before, min = 0, max }: { label: st
 
 function AbilitySelect({ label, value, onChange, none }: { label: string; value: AbilityKey | null; onChange: (ability: AbilityKey | null) => void; none?: boolean }) {
   return (
-    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={SHORT}>
+    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={GHOST_IN_ROW}>
       {none && <option value="">None</option>}
       {ABILITY_KEYS.map((a) => <option key={a} value={a} data-hint={ABILITY_LABELS[a]}>{a.toUpperCase()}</option>)}
     </Select>
@@ -115,7 +116,7 @@ export default function TrapRulesWindow({ rules, card, doors, onDone, onClose }:
         <Button type="button" variant="soft-accent" disabled={problem !== null} onClick={() => { onDone(draft); onClose(); }}>Done</Button>
       </>}
     >
-      <div className="min-h-0 overflow-y-auto pb-1.5">
+      <div className="-mx-4 min-h-0 overflow-y-auto px-4 pb-1.5">
         <ChoiceSegments label="Damage on a made save" value={draft.onSave} options={ON_SAVE} onChange={(onSave) => set({ onSave })} className="fields-mid" />
         <FoldHead title="Attack" value={draft.attacks ? <><Crosshair {...SYMBOL} />{attackWords(draft)}</> : attackWords(draft)}>
           <div>

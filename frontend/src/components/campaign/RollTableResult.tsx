@@ -14,7 +14,7 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { ListBody, ListGroup, RingSymbol, Value } from '@/components/common/ChangeList';
 import { listed } from '@/components/campaign/combat/CombatCards';
-import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { GHOST_IN_ROW } from './map/cardParts';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
 import { usePending } from '@/hooks/usePending';
@@ -171,7 +171,7 @@ function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
           symbol: item.value === undefined ? <Package className="size-5" aria-hidden="true" /> : <Coins className="size-5" aria-hidden="true" />,
           parts: [`× ${item.count}`, ...(item.value === undefined ? [] : [`${formatCount(item.value)} gp each`])],
           trailing: (
-            <Select aria-label={`Who gets ${item.name}`} value={who[i] ?? ''} onChange={(e) => setWho({ ...who, [i]: e.target.value })} className={`${SELECT_BOX} w-32!`}>
+            <Select aria-label={`Who gets ${item.name}`} value={who[i] ?? ''} onChange={(e) => setWho({ ...who, [i]: e.target.value })} className={`${GHOST_IN_ROW} max-w-40`}>
               <option value="">Nobody</option>
               {characters.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>

@@ -1250,6 +1250,9 @@ select:not([multiple], [size]) {
 .fields-mid [role=combobox] > * { grid-row: 1; justify-self: start; }
 .fields-mid [role=combobox] > :nth-last-child(2) { grid-column: 2; text-align: center; }
 .fields-mid [role=combobox] > :last-child { grid-column: 3; justify-self: end; margin-inline-end: -.25rem; }
+/* A closed select without a box at a row's end (cardParts GHOST_IN_ROW) has no middle to stand on. */
+.fields-mid .ghost-in-row { display: flex; }
+.fields-mid .ghost-in-row > :last-child { margin-inline-end: 0; }
 /* Over a slider: its 4 px track sits in the middle of the 40 px hit area, 12 px of ink under the label. */
 .field-label.field-label-slider { margin-bottom: -1.125rem; }
 /* A rail card's body (cardParts RailCard): one column, 12 px of ink between its parts. A row there brings its own 12 px of

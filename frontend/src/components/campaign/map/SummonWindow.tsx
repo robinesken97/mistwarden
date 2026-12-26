@@ -20,7 +20,7 @@ import { InlineGlyph } from '@/components/campaign/OptionIcon';
 import Modal from '@/components/ui/Modal';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { SettingsRow } from '@/components/ui/SettingsBlocks';
-import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
+import { GHOST_IN_ROW } from './cardParts';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { useSheetOf } from '@/hooks/useSheetOf';
 import { api } from '@/services/api';
@@ -96,17 +96,17 @@ export default function SummonWindow({ campaignId, cast, onPlace, onClose }: Sum
           </Button>
         </>
       )}>
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto pb-1.5">
+      <div className="-mx-4 flex min-h-0 flex-col gap-4 overflow-y-auto px-4 pb-1.5">
         <div>
           {cast.spell === null && (
             <SettingsRow label="Spell" hint="The one that was cast.">
-              <Select aria-label="Spell" value={spell.name} onChange={(e) => { setAsked(e.target.value); setAt(null); }} optionIcon={(name, closed) => selectSymbol(symbolOf({ kind: 'spell', label: name, amount: 0 }), closed)} className={`${SELECT_BOX} w-40!`}>
+              <Select aria-label="Spell" value={spell.name} onChange={(e) => { setAsked(e.target.value); setAt(null); }} optionIcon={(name, closed) => selectSymbol(symbolOf({ kind: 'spell', label: name, amount: 0 }), closed)} className={GHOST_IN_ROW}>
                 {SUMMON_SPELLS.map(({ name }) => <option key={name} value={name}>{name}</option>)}
               </Select>
             </SettingsRow>
           )}
           <SettingsRow label={slotPart('Slot')} hint="The level it was cast at.">
-            <Select aria-label="Slot" value={slotLevel} onChange={(e) => { setSlot(Number(e.target.value)); setAt(null); }} className={`${SELECT_BOX} w-40!`}>
+            <Select aria-label="Slot" value={slotLevel} onChange={(e) => { setSlot(Number(e.target.value)); setAt(null); }} className={GHOST_IN_ROW}>
               {Array.from({ length: 10 - spell.level }, (_, i) => spell.level + i).map((level) => <option key={level} value={level}>{levelName(level)}</option>)}
             </Select>
           </SettingsRow>
