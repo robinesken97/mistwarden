@@ -14,6 +14,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { RestKind } from '@/utils/featureUses';
 import { carriedSymbol, classSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import type { RestRow } from '@/utils/restRows';
+import { levelName } from '@/utils/sheetMechanics';
 import type { DieFace } from '@/utils/rollFormula';
 
 interface RestWindowProps {
@@ -29,6 +30,39 @@ interface RestWindowProps {
   busy: boolean;
   onCancel: () => void;
   onConfirm: () => void;
+  /** Spent slots a feature gives back with this rest (Arcane Recovery), for the player to choose; absent where none does. */
+  recovery?: RestRecovery;
+}
+
+export interface RestRecovery {
+  name: string;
+  /** Slot levels in all. */
+  budget: number;
+  spent: Array<{ level: number; expended: number }>;
+  /** One entry for each slot chosen, by its level. */
+  chosen: number[];
+  onChange: (chosen: number[]) => void;
+}
+
+function Recovery({ name, budget, spent, chosen, onChange }: RestRecovery) {
+  const picked = chosen.reduce((sum, level) => sum + level, 0);
+  return (
+    <div role="group" aria-label={name} className="mt-4 flex flex-col gap-2">
+      <p className="text-sm text-ink-secondary">{name}: {picked} of {budget} slot levels chosen</p>
+      <div className="flex flex-wrap gap-2">
+        {spent.map(({ level, expended }) => {
+          const count = chosen.filter((c) => c === level).length;
+          return (
+            <Button key={level} type="button" variant="soft" disabled={count >= expended || picked + level > budget} onClick={() => onChange([...chosen, level])}
+              aria-label={`Recover a level ${level} slot, ${count} of ${expended} spent chosen`}>
+              {levelName(level)} {count}/{expended}
+            </Button>
+          );
+        })}
+        <Button type="button" variant="soft" disabled={!chosen.length} onClick={() => onChange([])}>Clear</Button>
+      </div>
+    </div>
+  );
 }
 
 function symbolOf(row: RestRow, sheet: FifthEditionCharacterData): ReactNode {
@@ -54,7 +88,7 @@ function symbolOf(row: RestRow, sheet: FifthEditionCharacterData): ReactNode {
   }
 }
 
-export default function RestWindow({ kind, lead, rows, notes, sheet, problem, busy, onCancel, onConfirm }: RestWindowProps) {
+export default function RestWindow({ kind, lead, rows, notes, sheet, problem, busy, onCancel, onConfirm, recovery }: RestWindowProps) {
   const title = kind === 'short' ? 'Short rest' : 'Long rest';
   const listed = (list: RestRow[]): ListRow[] => list.map((row) => ({
     id: row.id, symbol: symbolOf(row, sheet), tone: row.tone === 'plain' ? undefined : row.tone, title: row.title, parts: row.sub ? [row.sub] : undefined,
@@ -82,6 +116,7 @@ export default function RestWindow({ kind, lead, rows, notes, sheet, problem, bu
       <ListBody lead={lead} problem={problem}>
         <ListGroup name="Comes back" rows={listed(rows.back)} />
         <ListGroup name="Ends" rows={listed(rows.ends)} />
+        {recovery && <Recovery {...recovery} />}
         {!!notes.length && (
           <ul className="mt-4 space-y-2 text-sm text-ink-secondary">
             {notes.map((note) => <li key={note}>{note}</li>)}

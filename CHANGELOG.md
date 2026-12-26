@@ -23,6 +23,23 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Exhaustion slows a speed typed by hand too, on the sheet and on the map.
 - The card for an opportunity attack closes when either creature drops to 0 hit points or leaves the map.
 
+### Fixed (characters from the Character Builder and the level-up)
+- Equipment that names several things, such as a shield and a holy symbol, is one inventory row for each. Armor and a shield are worn and the Armor Class is worked out.
+- A Life cleric has the domain spells. An existing one gets them at the next level-up, once an administrator has imported the SRD classes again.
+- The builder's class step and the level-up's features step list the subclass's features, and a later level writes their texts.
+- Descriptions show as formatted text, tables included, also on the sheet.
+- The builder's spell picker offers the class's own spells.
+- The Dwarf's tool can be chosen.
+- A cleric, druid or wizard who picks no more spells than can be prepared has them prepared.
+- The level-up's hit point step shows the die's value and every feature that adds to it.
+- A new character's row in the list shows its class at once.
+- Headings inside a text on the printed sheet use the sheet's font.
+- Counted starting gear takes the item library's name ("ten torches" is Torch, 10), and stays as written where no item answers. A length of rope is one row.
+- A Bard's instruments and a Monk's tool are chosen in the builder.
+- The level-up's spell picker offers the class's own spells, what a feature adds and spells on no list.
+- A subclass feature that comes late is offered with a tick.
+- Arcane Recovery has a counter and can be used from the short rest window.
+
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
 - **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.

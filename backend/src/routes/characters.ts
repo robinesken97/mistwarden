@@ -423,7 +423,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 
     return res.status(201).json({
       message: 'Character created successfully',
-      character: characterForReader(character, isGm),
+      // With its classes, as the list gives each row, so the list is right without reading again.
+      character: { ...characterForReader(character, isGm), ...classesOf(character.gameSystem, character.data) },
     });
   } catch (error) {
     if (error instanceof CharacterLimitReached) {

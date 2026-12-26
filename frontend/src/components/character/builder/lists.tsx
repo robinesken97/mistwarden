@@ -2,6 +2,8 @@
  * The builder's lists (sketch nacht/skizzen/bauen): ruled rows to choose from on the shared Row, the row that adds
  * one of the player's own, and the head of what is chosen.
  */
+import Markdown from '@/components/common/Markdown';
+import '@/styles/note-markdown.css';
 import { useState, type ReactNode } from 'react';
 import { Check, Languages, Plus, type LucideIcon } from 'lucide-react';
 import { PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -128,13 +130,18 @@ export function OwnEntry({ label, field = label, placeholder = field, submit = '
 }
 
 /** The head of what is chosen: its ring, its name and one line on it. */
+/** A library row's description, its Markdown shown as the library shows it, tables included. */
+export function LibraryText({ text, className }: { text: string; className?: string }) {
+  return <div className={cn('prose-notes min-w-0 overflow-x-auto text-sm leading-5', className)} style={{ color: 'inherit' }}><Markdown terms>{text}</Markdown></div>;
+}
+
 export function DetailHead({ ring, title, intro }: { ring: ReactNode; title: string; intro?: string | null }) {
   return (
     <div className="flex items-start gap-3">
       {ring}
       <div className="flex min-w-0 flex-1 flex-col gap-3 pt-1.5">
         <h3 className={cn(CAP, 'font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>
-        {intro && <p className={cn(CAP, 'text-sm leading-5 text-ink-muted')}>{intro}</p>}
+        {intro && <LibraryText text={intro} className="text-ink-muted" />}
       </div>
     </div>
   );

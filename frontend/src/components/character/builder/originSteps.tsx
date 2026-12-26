@@ -29,7 +29,8 @@ import { MULTICLASS_PREREQUISITES } from '@/utils/rules/tableRules';
 import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
-import { ChoiceList, ChoiceRow, DetailHead, Marks, OwnEntry, TwoUp } from './lists';
+import { plainLine } from '@/utils/plainText';
+import { ChoiceList, ChoiceRow, DetailHead, LibraryText, Marks, OwnEntry, TwoUp } from './lists';
 import { withoutPicksOf } from '@/utils/featureChoices';
 import RuleText from '@/components/ui/RuleText';
 
@@ -38,7 +39,7 @@ export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX
 const terms = (text: string) => text ? <RuleText text={text} /> : undefined;
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
-export const firstSentence = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
+export const firstSentence = (text: string | null | undefined) => plainLine(text).match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 const COUNT_WORDS = ['', 'one', 'two', 'three', 'four'];
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -177,7 +178,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
 
   const opened = row && (
     <>
-      {row.description && <p className={PROSE}>{row.description}</p>}
+      {row.description && <LibraryText text={row.description} className="text-ink-secondary" />}
       {facts}
       {pick}
       <Marks>{marks}</Marks>
@@ -275,15 +276,23 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
       {prog?.subclassTitle && level < prog.subclassLevel && <p className={PROSE}>{prog.subclassTitle}, chosen from level {prog.subclassLevel}.</p>}
     </>
   );
-  const features = (prog?.levels.slice(0, level) ?? []).map((l, i) => ({ level: i + 1, names: l.features })).filter((l) => l.names.length > 0);
+  // The class's features by level, the chosen subclass's among them.
+  const subclass = detail?.id === row?.id ? detail?.subclasses.find((s) => s.name === state.cls?.subclass) : undefined;
+  const features = (prog?.levels.slice(0, level) ?? []).map((l, i) => ({
+    level: i + 1,
+    rows: [
+      ...l.features.map((name) => ({ name, text: featureText(texts, name) })),
+      ...(subclass?.progression.features.filter((f) => f.level === i + 1).map((f) => ({ name: f.name, text: featureText(subclass.featureTexts, f.name) })) ?? []),
+    ],
+  })).filter((l) => l.rows.length > 0);
   const proficient = prog && [prog.proficiencies?.armor, prog.proficiencies?.weapons, skills ? `${skills.count} skills from ${skills.from.length || 'any'}` : ''].filter(Boolean).join(', ');
 
   const opened = row && (
     <>
-      {intro && <p className={PROSE}>{intro}</p>}
+      {intro && <LibraryText text={intro} className="text-ink-secondary" />}
       {facts}
       {picks}
-      {features.flatMap((l) => l.names.map((f) => <p key={`${l.level}${f}`} className={PROSE}><b className="font-semibold text-ink">{f}.</b> <RuleText text={firstSentence(featureText(texts, f))} /></p>))}
+      {features.flatMap((l) => l.rows.map((f) => <p key={`${l.level}${f.name}`} className={PROSE}><b className="font-semibold text-ink">{f.name}.</b> <RuleText text={firstSentence(f.text)} /></p>))}
       {proficient && <p className={PROSE}><b className="font-semibold text-ink">Proficient with:</b> {proficient}</p>}
     </>
   );
@@ -299,7 +308,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
             {features.map((l) => (
               <RowGroup key={l.level} title="Features" count={`Level ${l.level}`} as="div">
                 <BlockRows>
-                  {l.names.map((f) => <Row key={f} lead={<ClassRing name={state.cls!.name} plain />} title={f} line={terms(firstSentence(featureText(texts, f)))} />)}
+                  {l.rows.map((f) => <Row key={f.name} lead={<ClassRing name={state.cls!.name} plain />} title={f.name} line={terms(firstSentence(f.text))} />)}
                 </BlockRows>
               </RowGroup>
             ))}
@@ -361,7 +370,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
 
   const opened = d && (
     <>
-      {row?.description && <p className={PROSE}>{row.description}</p>}
+      {row?.description && <LibraryText text={row.description} className="text-ink-secondary" />}
       {facts}
       {proficient && proficient.length > 0 && <Marks>{proficient}</Marks>}
       {selects}
