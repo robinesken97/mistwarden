@@ -46,7 +46,7 @@ export function concentrationCheckOf(held: { spell: string; pendingSaves?: Array
   const save = held?.pendingSaves?.find((s) => s.total !== undefined) ?? held?.pendingSaves?.[0];
   if (!held || !save) return null;
   const { dc, damage, total } = save;
-  return { ...(dc !== undefined && { dc }), ...(damage !== undefined && { damage }), spell: held.spell, ...(total !== undefined && { result: { total, passed: false } }) };
+  return { ...(dc !== undefined && { dc }), ...(damage !== undefined && { damage }), spell: held.spell, ...(total !== undefined && { result: { total, passed: false }, offer: true }) };
 }
 
 export interface ConcentrationSave {

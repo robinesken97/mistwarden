@@ -52,6 +52,14 @@ describe('a creature that owes a save', () => {
     expect(card()).toBeNull();
   });
 
+  it('keeps a stored failure an offer with the saves on auto', () => {
+    mode = 'auto';
+    put({ spell: 'Bless', pendingSaves: [{ dc: 13, damage: 26, total: 7 }] });
+    expect(card()).not.toHaveTextContent('concentration ended');
+    press('Keep concentration');
+    expect(sent()).toEqual([{ save: 'dismiss', offer: true }]);
+  });
+
   it('closes a success without asking the server anything', () => {
     put({ spell: 'Bless' });
     result({ passed: true, total: 19 });

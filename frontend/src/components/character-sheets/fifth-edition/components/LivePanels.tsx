@@ -80,7 +80,7 @@ export function HitPointPanel({ max, current, live, onClose }: { /** Absent, the
  * Damage came in while concentrating: the save that keeps it (SRD 5.1, DC 10
  * or half the damage), the roll button, and once rolled how it went. A failed
  * save only offers to end the concentration, unless the campaign's rule is
- * auto, which has already ended it. Added for Mistwarden on 2026-12-11.
+ * auto, which has already ended it (a stored offer, left from before auto, stays one). Added for Mistwarden on 2026-12-11.
  */
 export function ConcentrationHint({ check, live, holding, byHand, name }: {
   check: ConcentrationCheck;
@@ -94,7 +94,7 @@ export function ConcentrationHint({ check, live, holding, byHand, name }: {
 }) {
   const { result, dc, damage } = check;
   // A failed save that left the spell running: dismissing it is the word to keep it.
-  const offer = !!result && !result.passed && holding && live.concentrationMode !== 'auto';
+  const offer = !!result && !result.passed && holding && (!!check.offer || live.concentrationMode !== 'auto');
   return (
     <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3 py-3 text-sm text-ink shadow-lg">
       <p className="min-w-0 flex-1 basis-60">
@@ -102,7 +102,7 @@ export function ConcentrationHint({ check, live, holding, byHand, name }: {
         {result
           ? <span className={result.passed ? undefined : 'text-danger-ink'}>
             <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b>. Constitution save{result.total !== null && ` ${result.total}`}{dc !== undefined && <> against <DcPart save dc={dc} /></>}
-            {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
+            {!result.passed && !offer && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
           : <span className="text-ink-secondary">{dc !== undefined ? <DcPart save dc={dc} ability="constitution" /> : <AbilityWord ability="constitution" />} save.{byHand && dc === undefined && ' Tell the DM your total.'}</span>}
       </p>

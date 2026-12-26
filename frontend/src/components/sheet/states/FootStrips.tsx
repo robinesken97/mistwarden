@@ -28,6 +28,8 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
   if (!check && !heal && !pending) return null;
   const holding = !!core.data.concentration;
   const failed = check?.result && !check.result.passed;
+  // The table ended it, unless the failure is still stored as an offer.
+  const ended = failed && !check.offer && live.concentrationMode === 'auto';
   // What the button rolls: the save's bonus and the dice the effects add.
   const conBonus = check && !check.result && live.rollConSave
     ? `${formatModifier(fifthEditionSaveBreakdown(core.data, 'constitution', core.mods.rolled).total)}${core.mods.bonusDice('save.con', 'save.all').replace(/([+-])/g, ' $1 ')}`
@@ -37,7 +39,7 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
       {check && (
         <Ask ring="border-spirit-ink text-spirit-ink" symbol={<AbilityIcon ability="constitution" size={20} />} title="CON save"
           parts={check.result
-            ? [check.result.passed ? 'Held' : 'Broken', ...(check.dc && check.result.total !== null ? [<span key="vs">{check.result.total} against <DcPart save dc={check.dc} /></span>] : []), ...(failed && live.concentrationMode === 'auto' ? ['concentration ended'] : [])]
+            ? [check.result.passed ? 'Held' : 'Broken', ...(check.dc && check.result.total !== null ? [<span key="vs">{check.result.total} against <DcPart save dc={check.dc} /></span>] : []), ...(ended ? ['concentration ended'] : [])]
             : [check.dc ? <span key="dc"><ShieldCheck aria-hidden="true" className={cn('-ml-[2.5px] mr-[3px] inline-block size-4.5 [&>*]:[vector-effect:non-scaling-stroke]', ICON_ON_CAPS_18)} strokeWidth={1.6} />{`DC ${check.dc} to keep ${check.spell}`}</span> : `Concentrating on ${check.spell}`, ...(check.damage ? [`${check.damage} damage taken`] : [])]}
           // Real dice against a hidden DC: the page cannot judge the total.
           line={props.realDice && !check.result && check.dc === undefined ? 'Tell the DM your total.' : undefined}
@@ -49,7 +51,7 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
           {!check.result && holding && (
             <Button variant="soft" className="bg-fill-on!" onClick={() => { live.endConcentration(); live.dismissConcentrationCheck(); }}>Let it end</Button>
           )}
-          {failed && holding && live.concentrationMode !== 'auto' && (
+          {failed && holding && !ended && (
             <>
               <Button variant="soft-accent" onClick={live.endConcentration}>End concentration</Button>
               <Button variant="soft" className="bg-fill-on!" onClick={live.dismissConcentrationCheck}>Keep it</Button>

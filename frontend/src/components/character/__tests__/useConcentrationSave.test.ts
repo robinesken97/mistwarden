@@ -28,7 +28,7 @@ describe('useConcentrationSave', () => {
     const socket = { on: () => {}, off: () => {}, emitConcentrationRoll: () => {}, emitConcentrationDismiss: vi.fn() };
     const offered = { ...web('a'), pendingSaves: [{ dc: 10, damage: 10, total: 3 }, { dc: 11, damage: 22 }] };
     const { result } = renderHook(() => useConcentrationSave({ socket: socket as never, characterId: 'c1', concentration: offered, mayRoll: true, ownsCharacter: true, mode: 'suggest' }));
-    expect(result.current.check).toEqual({ spell: 'Web', dc: 10, damage: 10, result: { total: 3, passed: false } });
+    expect(result.current.check).toEqual({ spell: 'Web', dc: 10, damage: 10, result: { total: 3, passed: false }, offer: true });
     expect(result.current.roll).toBeUndefined(); // the offer is answered before the next save
     result.current.dismiss();
     expect(socket.emitConcentrationDismiss).toHaveBeenCalledWith({ characterId: 'c1', offer: true });
