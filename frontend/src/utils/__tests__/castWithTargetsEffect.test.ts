@@ -56,6 +56,6 @@ describe('the damage of the first attack', () => {
   });
 
   it('is the row\'s own dice where it has some', () => {
-    expect(requestsFor('Flame Blade', 2, { attackType: 'melee', damage: '3d6 fire' })).toEqual([expect.objectContaining({ damage: { expression: '3d6', parts: [{ expression: '3d6', type: 'fire' }] } })]);
+    expect(requestsFor('Spiritual Weapon', 2, { attackType: 'melee', damage: '3d6 fire' })).toEqual([expect.objectContaining({ damage: { expression: '3d6', parts: [{ expression: '3d6', type: 'fire' }] } })]);
   });
 });
