@@ -239,4 +239,12 @@ describe('half a Flurry of Blows the sheet noted itself', () => {
     await until(async () => (await left())?.length === 1);
     expect(await left()).toEqual([marks[1]]);
   });
+
+  it('ends with a rest the DM passes for the table, not with minutes', async () => {
+    await setSheet({ riderUses: marks });
+    expect(await call(gm, 'time.pass', { minutes: 10 })).toMatchObject({ ok: true });
+    expect(await left()).toEqual(marks);
+    expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true });
+    expect(await left()).toEqual([marks[1]]);
+  });
 });

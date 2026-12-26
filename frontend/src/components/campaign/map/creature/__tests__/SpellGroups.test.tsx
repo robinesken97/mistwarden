@@ -299,11 +299,12 @@ describe('a creature\'s spells in its block', () => {
     await waitFor(() => expect(socket.updateCreature).toHaveBeenCalledWith(fogStart));
   });
 
-  it('begins the spell held already anew: the server ends the older casting and keeps the area just placed', async () => {
+  it('starts nothing where that spell is the one held, begun by the area placed for it', async () => {
     holding('Fog Cloud');
     show();
     await press('Cast Fog Cloud');
-    await waitFor(() => expect(socket.updateCreature).toHaveBeenCalledWith(fogStart));
+    await waitFor(() => expect(stepSpell).toHaveBeenCalled());
+    expect(socket.updateCreature).not.toHaveBeenCalled();
   });
 
   it('asks first where another spell is held, and "Keep it" keeps it', async () => {

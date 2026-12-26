@@ -8,7 +8,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
 - **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.
 - An option can be put into an item and taken out again from the inventory's menu (**Put an option in**). Over the limit, the item that lost its option is named.
-- A creature's concentration spell cast without a target starts its concentration, and asks before it ends another. Cast again, the older casting ends.
+- A creature's concentration spell cast without a target starts its concentration, and asks before it ends another.
 - Initiative names the form a creature or character has taken, and the party list shows class and level.
 - **Gagged** is in the condition list.
 - An effect that lasts an hour or more says its hours, a day or more its days, not rounds.

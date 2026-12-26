@@ -158,8 +158,8 @@ function SpellRow({ spell, level, uses, slotted, list, tokenId, casting, linked,
         return;
       }
       if (!(await take())) return;
-      // Held already too: the server ends the older casting and keeps the area just placed for this one.
-      if ((holds === 'start' || end) && tokensMapId) socket?.updateCreature({ mapId: tokensMapId, tokenId, concentration: { start: { spell: title, librarySpellId: linked!.id } } });
+      // Held already (the area placed for it a moment ago began it): a start would end that area with the rest.
+      if (((holds === 'start' && latest.current.held?.spell !== title) || end) && tokensMapId) socket?.updateCreature({ mapId: tokensMapId, tokenId, concentration: { start: { spell: title, librarySpellId: linked!.id } } });
       if (!roll(slot)) said(`Cast ${title}, nothing to roll.`);
       else if (hint) said(WITHOUT_TARGET);
     };
