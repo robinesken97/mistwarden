@@ -316,6 +316,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the other themes in the new look)
 - Warm Earth (now with moss green buttons), Midnight Court and Slate Modern take the default theme's new surfaces, inks, rings and symbols. A Custom theme needs only its primary colour: the others may stay automatic, you choose light or dark, and a pick that would not read is nudged and named under Readability. A stored custom background is held between the lightness where every step still reads. The map's tokens stay dark on a light theme.
+- The class rings of the character builder and the level-up are darkened on a light theme like the other symbols.
 
 ### Added (traps at the table)
 - The trigger editor has a closed fold **Detection and disarming**: the DC to notice, to disarm and to dispel, the kind of trap and how far it drops a creature. A trap's card on the map shows, hides, disables and arms it, says who notices it and takes the total of a check to disarm it. The DM is told when a character comes near a trap it notices, and **Sense traps** in the token menu answers for Find Traps. A fired trap with several attacks or two kinds of damage lists them with an **Apply** each. Players are told nothing of a trap before it is shown to them.
