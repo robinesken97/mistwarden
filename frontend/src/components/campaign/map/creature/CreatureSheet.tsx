@@ -2,14 +2,13 @@
 // A 5E creature's block in the sheet's look: the sheet's own head, the turn line during a fight and three tabs.
 // The GM's alone (StatBlockCards).
 
-import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
+import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import { Footprints, Info, ScrollText, Shield, Sparkles, Undo2, Zap } from 'lucide-react';
 import type { GameSystem, NpcStatBlock, Token } from '@/types';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
-import { useLongPress } from '@/hooks/useLongPress';
 import { cn } from '@/utils/cn';
 import { movementRule } from '@/utils/movementCost';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
@@ -19,7 +18,7 @@ import ActionIcon from '@/components/ui/ActionIcon';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
-import { useRollPartsTip } from '@/components/character-sheets/useRollPartsTip';
+import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import HeadName from '@/components/sheet-head/HeadName';
@@ -113,20 +112,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.tokenId === token.id) : undefined));
   const { ref: panel, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
 
-  const { tip, hideTip, show, tipProps } = useRollPartsTip();
-  // A tooltip a finger opened has no pointer leaving it: the next tap or a scroll closes it.
-  const [touched, setTouched] = useState(false);
-  const press = useLongPress((_, on) => { show(on as HTMLElement); setTouched(true); }, { within: '[data-roll-parts]' });
-  useEffect(() => {
-    if (!touched) return;
-    const close = () => { setTouched(false); hideTip(); };
-    document.addEventListener('pointerdown', close, true);
-    window.addEventListener('scroll', close, true);
-    return () => {
-      document.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('scroll', close, true);
-    };
-  }, [touched, hideTip]);
+  const { tip, props: tipProps } = usePartsTipByHand();
 
   const name = tokenDisplayName(token);
   const id = `creature-${token.id}`;
@@ -174,8 +160,6 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
       data-creature-sheet=""
       className={cn('flex min-h-0 flex-col select-text', !!grip && 'overflow-y-auto overscroll-contain')}
       {...tipProps}
-      {...press}
-      onPointerDown={(e) => { hideTip(); press.onPointerDown(e); }}
     >
       <div {...grip} title={grip ? 'Drag to move' : undefined} className={cn('shrink-0 px-4 pt-3', grip && 'cursor-grab touch-none select-none active:cursor-grabbing', !combatant && 'pb-1')}>
         <HeadName

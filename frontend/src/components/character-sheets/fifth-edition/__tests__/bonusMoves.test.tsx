@@ -284,6 +284,24 @@ describe('the turn card', () => {
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('No answer from the server. Check the ki left.', 'error'));
   });
 
+  it('takes a Dodge back through the turn, with Patient Defense\'s ki, and only ends the effect where none is on record', async () => {
+    sheets.current = monk(1);
+    useGameStore.setState({ effects: [{ id: 'dodging', targetCharacterId: 'char', pending: false, canEnd: true, effect: { name: 'Dodging', modifiers: [] } }] } as never);
+    fight({ bonus: true, taken: [{ action: 'dodge', bonus: true, spent: true, ki: true }] });
+    socket.setEconomy.mockResolvedValue({ ok: true, ki: true });
+    socket.emitEffectEnd.mockReset();
+    card();
+    await userEvent.click(await screen.findByRole('button', { name: 'Dodge is active. Take it back' }));
+    await waitFor(() => expect(used()).toBe(0));
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { undo: { action: 'dodge', of: 1 } } });
+    expect(socket.emitEffectEnd).not.toHaveBeenCalled();
+    cleanup();
+    fight();
+    card();
+    await userEvent.click(await screen.findByRole('button', { name: 'Dodge is active. Take it back' }));
+    expect(socket.emitEffectEnd).toHaveBeenCalledWith('dodging');
+  });
+
   it('still offers the action for a second Dash after a bonus one', async () => {
     sheets.current = rogue;
     fight({ bonus: true, dashed: true, dashes: 1, taken: [{ action: 'dash', bonus: true, spent: true }] });

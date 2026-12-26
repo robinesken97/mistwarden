@@ -2,6 +2,7 @@
 import { it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { CampaignRole, CampaignStatus, type DiceMacro, type DiceRollAck, type DiceRollEvent, type DiceRolledEvent } from '@/types';
+import { cardKey, useCombatEvents } from '@/stores/combatEventsStore';
 import LogFoot from '../LogFoot';
 
 // One stable component: a new one per render would remount the dialog under the test's hands.
@@ -68,6 +69,7 @@ beforeAll(() => {
 });
 beforeEach(() => {
   vi.clearAllMocks();
+  useCombatEvents.getState().reset();
   listeners.clear();
   rollDice.mockResolvedValue({ ok: true, id: 'x' });
 });
@@ -244,6 +246,37 @@ it('opens the result window for your own secret roll only, until the foot goes',
   expect(listeners.size).toBe(1);
   unmount();
   expect(listeners.size).toBe(0);
+});
+
+it.each([
+  ['a result to apply', { id: 'e1', stage: 'resolved', targets: [] }],
+  ['saves to come', { id: 'e1', stage: 'rolled', targets: [{ pending: true }] }],
+])('holds the result window back while the DM\'s card with %s stands', (_what, event) => {
+  foot({ role: CampaignRole.GM });
+  const cards = (events: object) => act(() => useCombatEvents.setState({ events: events as never }));
+  const dialog = () => screen.queryByRole('dialog');
+  arrive(rolled({}));
+  expect(dialog()).toBeInTheDocument();
+  cards({ e1: event });
+  expect(dialog()).not.toBeInTheDocument();
+  arrive(rolled({ result: 4, breakdown: { ...rolled({}).breakdown, total: 4 } }));
+  expect(dialog()).not.toBeInTheDocument();
+  // Put aside with Later the card is out of the way; brought back it is not.
+  act(() => useCombatEvents.getState().setLater(new Set([cardKey(event as never)])));
+  expect(within(screen.getByRole('dialog')).getByText('4')).toBeInTheDocument();
+  act(() => useCombatEvents.getState().setLater(new Set()));
+  expect(dialog()).not.toBeInTheDocument();
+  cards({});
+  expect(dialog()).toBeInTheDocument();
+  // Another roll of one's own since, another member's aside: the one that waited is not shown.
+  cards({ e1: event });
+  arrive(rolled({ userId: 'gm', secret: false }));
+  cards({});
+  expect(dialog()).toBeInTheDocument();
+  cards({ e1: event });
+  arrive(rolled({ secret: false }));
+  cards({});
+  expect(dialog()).not.toBeInTheDocument();
 });
 
 it('rolls a saved roll under its name, and an ability score as 4d6 drop lowest', async () => {

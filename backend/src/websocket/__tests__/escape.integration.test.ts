@@ -9,7 +9,7 @@
 import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
-import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import * as dice from '../../services/dice';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
@@ -297,5 +297,57 @@ describe('who may ask', () => {
     expect(await escape(player, await net(10, { pending: true }))).toEqual(gone);
     expect(await escape(player, await held({}))).toMatchObject({ ok: false, error: 'Nothing says how to get free of that' });
     expect((await call(player, 'effect.escape', { effectId: 'x', tokenId: 'brann' })).ok).toBe(false);
+  });
+});
+
+describe('letting go of a grapple', () => {
+  const end = (socket: ClientSocket, id: string) => call(socket, 'effect.end', { id });
+  const letGo = { ok: false, error: 'Only the one who grapples can let go.' };
+  const notTheirs = { ok: false, error: 'You cannot end that effect' };
+  /** What `socket` is told it may end of `id` after the table is sent the effects again. */
+  const told = async (socket: ClientSocket, id: string) => {
+    const sent = waitForEvent<{ effects: Array<{ id: string; canEnd: boolean }> }>(socket, 'effects.state');
+    await end(gm, await net(10));
+    return (await sent).effects.find((e) => e.id === id)?.canEnd;
+  };
+
+  it('is for who grapples and the DM: the one held escapes, whoever applied the row', async () => {
+    await place({}, { controlledBy: otherId });
+    const id = await grapple({ sourceTokenId: 'ogre', appliedById: playerId });
+    expect(await told(player, id)).toBe(false);
+    expect(await told(other, id)).toBe(true);
+    expect(await end(player, id)).toEqual(letGo);
+    expect((await end(other, id)).ok).toBe(true);
+    expect(await stands(id)).toBe(false);
+  });
+
+  it('says no more of a grappler the player is not sent', async () => {
+    await place({}, { visible: false });
+    const id = await grapple();
+    expect(await end(player, id)).toEqual(letGo);
+    expect(await end(other, id)).toEqual(notTheirs);
+    expect((await end(gm, id)).ok).toBe(true);
+  });
+
+  it("holds for a character that grapples a creature another player controls", async () => {
+    await place({}, { controlledBy: otherId });
+    const id = await grapple({ sourceCharacterId: charId, targetCharacterId: null, targetTokenId: 'ogre' });
+    expect(await told(other, id)).toBe(false);
+    expect(await end(other, id)).toEqual(letGo);
+    expect((await end(player, id)).ok).toBe(true);
+  });
+
+  it('leaves the side held free to end it once the grappler is on no map', async () => {
+    const id = await grapple({ sourceTokenId: 'long-gone' });
+    expect(await told(player, id)).toBe(true);
+    expect((await end(player, id)).ok).toBe(true);
+    expect(await stands(id)).toBe(false);
+  });
+
+  it('leaves the side held free to end it where standard actions are kept by hand', async () => {
+    await settings({ automation: { standardActions: 'manual' } });
+    const id = await grapple();
+    expect(await told(player, id)).toBe(true);
+    expect((await end(player, id)).ok).toBe(true);
   });
 });
