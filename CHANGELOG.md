@@ -140,7 +140,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A creature's XP is awarded once: **Award XP** shows whose XP was awarded and refuses a second award. The creatures of a copied map can be awarded again.
 - A dead creature in an area or in a placed spell (Moonbeam, Web) is asked for no save and takes nothing. A character at 0 hit points still is asked.
 - A save that a creature's action asks for names both ("Adult Black Dragon's Acid Breath asks for a saving throw") to who is told the creature's name. Under the manual fog or with a hidden name a player reads "Unknown creature".
-- The DM's "Secret roll" window no longer repeats a save seen on its card, and keeps one of a card still waiting behind it.
+- The DM's "Secret roll" window no longer repeats a save seen on its card, and keeps one of a card still waiting behind it, also behind a card that says what was not set.
 - A creature hidden from the table goes by its own name on the DM's grapple and secret-roll cards.
 - "Natural 1" stays on one line in the target bar, an attack your own spell makes for you (Spiritual Weapon) is listed under **Helping you**, and **Add targets** keeps **Add** beside a name without a symbol.
 - **Add to Initiative** is not offered for a token that is in the order.

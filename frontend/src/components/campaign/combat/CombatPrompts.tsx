@@ -11,14 +11,13 @@
 import { useState } from 'react';
 import { ChevronUp } from 'lucide-react';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
-import { eventTitle, notSet, ResultCard, SavePromptCard, SavesCard, WaitingHitCard } from '@/components/campaign/combat/CombatCards';
+import { eventTitle, notSetCards, ResultCard, SavePromptCard, SavesCard, WaitingHitCard } from '@/components/campaign/combat/CombatCards';
 import Button from '@/components/ui/Button';
 import { useSheetOf } from '@/hooks/useSheetOf';
-import { allEvents, cardKey, eventsAwaitingApply, eventsInProgress, promptKey, targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
+import { cardKey, eventsAwaitingApply, eventsInProgress, promptKey, targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import type { DoneAck, Token } from '@/types';
 import type { CampaignAutomation } from '@/types/librarySources';
-import { optionalSessionStorage } from '@/utils/optionalStorage';
 import { collectModifiers, npcStatValue } from '@/utils/rules/effects';
 import { ABILITY_LABELS, fifthEditionSaveBreakdown } from '@/utils/rules/fifthEdition';
 import type { CombatEventSent, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
@@ -84,19 +83,15 @@ export function CombatSavePrompts({ socket, automation, onRefused }: Props & { o
   );
 }
 
-/** The events whose "not set" card this tab closed: an applied event comes again after a reload while its round runs. */
-const CLOSED_KEY = 'mistwarden.combat.notSetClosed';
-const readClosed = (): string[] => { try { const list: unknown = JSON.parse(optionalSessionStorage.getItem(CLOSED_KEY) ?? '[]'); return Array.isArray(list) ? list.filter((id) => typeof id === 'string') : []; } catch { return []; } };
-
 export function GmCombatCards({ socket, automation }: Props) {
   const events = useCombatEvents((s) => s.events);
   const later = useCombatEvents((s) => s.later);
   const setLater = useCombatEvents((s) => s.setLater);
-  const [closed, setClosed] = useState<readonly string[]>(readClosed);
+  const closed = useCombatEvents((s) => s.closed);
   const [busy, setBusy] = useState(false);
   const slice = { events, prompts: {}, offers: {} };
   const results = eventsAwaitingApply(slice);
-  const refused = allEvents(slice).filter((e) => e.stage === 'applied' && !closed.includes(e.id) && notSet(e).size > 0);
+  const refused = notSetCards({ events, closed });
   // shortcut: an attack whose reaction cards a server restart dropped has no card here (it would flash before each reaction card), and nothing else resolves it: the GM's Next does not skip it either (it only sees the cards in memory). Resolving such an event on the GM's reload is not built.
   const saving = eventsInProgress(slice).filter((e) => e.targets.some((t) => t.pending));
   const waiting = eventsInProgress(slice).filter((e) => e.awaitsDamage && e.stage === 'rolled' && !saving.includes(e));
@@ -115,11 +110,7 @@ export function GmCombatCards({ socket, automation }: Props) {
     return <TableNotice data-combat-waiting><Button variant="soft" className="w-full justify-between" onClick={() => setLater(new Set())}>{words}<ChevronUp aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button></TableNotice>;
   }
   const putAway = () => setLater(new Set(later).add(cardKey(event)));
-  const close = () => {
-    const ids = [...closed, event.id].slice(-50);
-    setClosed(ids);
-    optionalSessionStorage.setItem(CLOSED_KEY, JSON.stringify(ids));
-  };
+  const close = () => useCombatEvents.getState().close(event.id);
   return (
     <TableNotice key={cardKey(event)} data-combat-card>
       {event.stage === 'resolved' || event.stage === 'applied'
