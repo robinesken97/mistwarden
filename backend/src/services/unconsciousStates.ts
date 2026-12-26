@@ -22,6 +22,7 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { toJson } from '../utils/prisma-json';
+import { spendRefusal, type TableMember } from '../utils/featureSpend';
 import { readEffects, type Effect, type StateEnd } from '../utils/rules/effects/model';
 import { switchableStates } from '../utils/rules/effects/evaluate';
 import { endsUnconscious, isRageName } from '../utils/rules/effects/states';
@@ -48,6 +49,26 @@ function withoutStates(sheet: unknown, come: Come): { sheet: Record<string, unkn
   const over = list.filter((e) => !!e && plain(e) && (rage(e) || states.has(key(e.name))));
   const kept = list.filter((e) => !!e && rage(e) && !plain(e)).map((e) => String(e!.name));
   return over.length === 0 && kept.length === 0 ? null : { kept, sheet: { ...data, activeEffects: list.filter((e) => !over.includes(e)) }, names: over.map((e) => String(e!.name)) };
+}
+
+/** What `effect.end` names a rage by that a character's sheet keeps by hand, with its `characterId`: no row has it. */
+export const SHEET_RAGE = 'sheet:rage';
+/** Whether the sheet keeps a rage by hand that can be taken off it: one with numbers of its own stays for its player to end. */
+export const sheetRageEnds = (sheet: unknown): boolean => (withoutStates(sheet, 'idle')?.names.length ?? 0) > 0;
+
+/** `effect.end` of SHEET_RAGE: the marks go off the sheet, for its player or the DM. Anybody else is answered as if there were none. */
+export async function endSheetRage(member: TableMember, characterId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const gone = { ok: false, error: 'Effect not found' } as const;
+  if (await spendRefusal(member, characterId, 'the features')) return gone;
+  const written = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const fresh = await tx.character.findFirst({ where: { id: characterId, campaignId: member.campaignId } });
+    const over = fresh && withoutStates(sheetAsRead(fresh.gameSystem, fresh.data), 'idle');
+    return over && over.names.length > 0 ? tx.character.update({ where: { id: characterId }, data: { data: toJson(over.sheet) } }) : null;
+  });
+  if (!written) return gone;
+  await emitCharacterUpdated(member.campaignId, written, { characterId, userId: member.userId, tokensChanged: false });
+  return { ok: true };
 }
 
 export const endStatesOfUnconscious = (io: Server, campaignId: string, creature: { characterId: string } | { tokenId: string }): Promise<void> => endStates(io, campaignId, creature, 'unconscious');

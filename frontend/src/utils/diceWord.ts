@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-26.
 /**
  * Where the player of a character rolls, as this browser knows it (useSheetView.ts `realDice`): told to the server with what is
- * asked for on a turn, so that it takes no turn for idle whose attack was rolled by hand (backend services/idleTurn.ts).
+ * asked for on a turn, so that it takes no turn for idle whose attack was rolled by hand (backend services/idleTurn.ts). "screen" is no proof there: many never touch the switch.
  */
 
 import { readSheetView } from '@/components/sheet/useSheetView';

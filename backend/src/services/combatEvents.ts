@@ -179,7 +179,7 @@ import { attackerModifiers, isMeleeAttack, offerFollowUps, onNaturalOne, propose
 import { canControlToken, canReadMap } from './permissions';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
-import { stirred } from './idleTurn';
+import { attackMade } from './idleTurn';
 import { giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear, shownTo } from './bindingSources';
 import { dropToZero } from './suffocating';
@@ -1078,7 +1078,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   if (forDm) void bestEffort('combat.goesOn', async () => { const text = await forDm(); if (text) await tellGms(campaignId, request.spell!.name, text, actor!.id); });
   if (counted.undo || reacting) await resendInitiativeState(io, campaignId);
   // Whoever is attacked: a player knows whom they mean (services/idleTurn.ts).
-  if (request.kind === 'attack' && actor) stirred(campaignId, { tokenId: actor.id });
+  if (request.kind === 'attack' && actor) attackMade(campaignId, { tokenId: actor.id }, request.roll.expression);
   /** The concentration of holding it is over once the cast stands (one given back is still held), and the spell's own begins; a creature's does with `concentrate`. */
   const letGo = async () => {
     if (!claim?.uses) return;
