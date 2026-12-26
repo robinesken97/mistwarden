@@ -176,7 +176,7 @@ export default function NpcRollPicker({
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && hasAnyRolls && (
         <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
-          <span className="text-sm font-semibold text-ink">Roll mode</span>
+          <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Roll mode</span>
           <Select value={mode} onChange={(e) => setMode(e.target.value as RollMode)} className={cn('w-auto', mode !== 'normal' && 'text-warning-ink')}>
             {ROLL_MODES.map((m) => <option key={m} value={m}>{modeLabels[m]}</option>)}
           </Select>

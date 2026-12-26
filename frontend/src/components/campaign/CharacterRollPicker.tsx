@@ -360,7 +360,7 @@ export default function CharacterRollPicker({
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && !loading && hasAnyRolls && (
         <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
-          <span className="text-sm font-semibold text-ink">Roll mode</span>
+          <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Roll mode</span>
           <Select value={chosen} onChange={(e) => setMode(e.target.value as RollMode | 'rules')} className={cn('w-auto', chosen !== 'normal' && chosen !== 'rules' && 'text-warning-ink')}>
             {(rulesChoice ? (['rules', ...ROLL_MODES] as const) : ROLL_MODES).map((m) => <option key={m} value={m}>{m === 'rules' ? RULES_LABEL : modeLabels[m]}</option>)}
           </Select>
