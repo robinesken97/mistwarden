@@ -71,7 +71,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - The card for a creature that crossed a Web or Grease says that **Resolve** rolls its save, instead of saying the trigger has no dice.
 - Once resolved, that card says the creature crossed the zone (not that it set it off), and shows no empty row where there is nothing to report.
 - A die you were given (Bardic Inspiration), rolled from the roll menu after an attack at a target, now counts on that attack's card: the total goes up, and a miss it lifts to the Armor Class becomes a hit with its damage. In a fight only an attack of the current turn counts.
-- A creature held by a Web (or another area that gave it a condition) has one effect from it, not two: the row that only says it stands in the area goes while the condition is on it.
+- A creature held by a Web (or another area that gave it a condition) has one effect from it, not two: the row that only says it stands in the area goes while the condition is on it. The token card says on the condition what the zone does.
 - The card with a death save's outcome ("Rolled 7 by hand: 1 failure") goes by itself once the character is back up.
 - A creature whose last round without air was counted with the round clock by hand is named to the DM once the clock is back on automatic, to set to 0 hit points unless it can breathe again, instead of the mark going without a word.
 - The character builder waits for the spell library before it creates, so domain and oath spells are not written as bare names when Create is pressed early.
