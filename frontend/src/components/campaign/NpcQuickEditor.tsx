@@ -274,6 +274,19 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
     pendingStatBlock.current = null;
   }, []);
 
+  // A spell's form begun or ended while an edit waited: the edit was of the other creature, and its save would write that one over this.
+  const form = current.turned ? current.creatureTemplateId ?? 'form' : null;
+  const editedForm = useRef({ token: token.id, form });
+  useEffect(() => {
+    const before = editedForm.current;
+    editedForm.current = { token: token.id, form };
+    if (before.token !== token.id || before.form === form) return;
+    if (pendingStatBlock.current) showToast('The creature changed its form, so the last edit was not saved.', 'warning');
+    dropPendingStatBlock();
+    statBlockEdits.current += 1;
+    setStatBlockDraft(null);
+  }, [token.id, form, dropPendingStatBlock, showToast]);
+
   const handleStatBlockChange = useCallback((updated: NpcStatBlock) => {
     setStatBlockDraft({ value: updated });
     statBlockEdits.current += 1;
