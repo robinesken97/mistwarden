@@ -59,6 +59,7 @@ import { endStates } from './unconsciousStates';
 import { isSilence } from '../utils/rules/effects/states';
 import { readConditionSource } from './areaConditions';
 import type { EffectApply } from '../validators/effects';
+import type { CombatAnnounced } from '../utils/rules/effects/combatEvent';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
 import { playerSource } from '../utils/afflictions';
@@ -708,12 +709,15 @@ const sendKept = (campaignId: string, sheets: readonly Character[]): Promise<voi
     for (const sheet of sheets) await emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id, tokensChanged: false });
   });
 
+/** What runs in the transaction that puts an effect on: with the ids in force, those this call made (none for the same request again) and the rows they took the place of. */
+export type WithinApply = (tx: Prisma.TransactionClient, applied: readonly string[], created: readonly string[], replaced: readonly ActiveEffect[]) => Promise<void>;
+
 /**
  * Put an effect on its targets. Answers the ids of the rows in force and of
  * those held for the GM. Who may is in the file's head; a refusal changes
  * nothing, and the rows of one call are created together.
  */
-export async function applyEffect(io: Server, member: EffectMember, data: EffectApply, /** Run last in the transaction that creates the rows, with the ids in force: a throw takes them back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, applied: readonly string[], /** Those this call made: none for the same request again. */ created: readonly string[]) => Promise<void>, /** As sendEffectsState's. */ changed?: ChangedOnly): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
+export async function applyEffect(io: Server, member: EffectMember, data: EffectApply, /** Run last in the transaction that creates the rows, with the ids in force: a throw takes them back (services/combatEvents.ts landed). */ within?: WithinApply, /** As sendEffectsState's. */ changed?: ChangedOnly): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
   const gm = member.role === 'GM';
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot apply effects');
   if (!gm && data.hidden) return refuse('Only the DM can apply a hidden effect');
@@ -803,7 +807,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     for (const r of repeats) (r.pending ? pending : applied).push(r.id);
     const targets = resolved.targets.filter((t) => !repeatOf(t));
     if (targets.length === 0) {
-      await within?.(tx, applied, created);
+      await within?.(tx, applied, created, []);
       return { ok: true } as const;
     }
     const replaced = await sameSpellRows(tx, member.campaignId, { sourceCharacterId, sourceTokenId }, effect, targets.filter((t) => !pendingFor(t)).map(onTargetOf));
@@ -845,7 +849,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     kept = await keepTempHp(tx, replaced, (old) => rows.find((r) => r.targetCharacterId === old.targetCharacterId)!.id as string);
     await tx.activeEffect.createMany({ data: rows });
     if (replaced.length > 0) await endRows(tx, { id: { in: replaced.map((r) => r.id) } }, ended);
-    await within?.(tx, applied, created);
+    await within?.(tx, applied, created, replaced);
     return { ok: true } as const;
   });
   // A refusal commits the drop too: tell the campaign.
@@ -874,6 +878,48 @@ const startAuras = (io: Server, campaignId: string, ids: readonly string[]): Pro
 
 /** What only the replaced rows had put on their targets comes off; no end hook runs (Haste's lethargy), as the spell goes on. */
 const clearReplaced = (ended: readonly EndedRow[]): Promise<void> => (ended.length > 0 ? clearEffectConditions(ended, { endHooks: false, concentration: false }) : Promise.resolve());
+
+/**
+ * The caster's own effect of a countered cast goes, as if it had never been put on: the rows it took the place of come back,
+ * fewer the rounds gone by, and the caster keeps the lower of the temporary hit points it has now and had before. Nothing
+ * comes back for a row that ended meanwhile (its concentration lost, taken off, cast again). `concentrates`: the caster still
+ * concentrates on the spell, which this cast began anew, so what the older concentration held stays gone.
+ */
+export async function takeBackCastEffect(io: Server, campaignId: string, characterId: string, cast: NonNullable<CombatAnnounced['castEffect']>, concentrates: boolean): Promise<void> {
+  const ended: EndedRow[] = [];
+  const back: string[] = [];
+  const sheet = await prisma.$transaction(async (tx) => {
+    await holdOwnerCreates(tx, 'activeEffect', campaignId);
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
+    const data = (await tx.character.findUnique({ where: { id: characterId }, select: { data: true } }))?.data as { hp?: { temporary?: unknown; temporaryFrom?: unknown } } | undefined;
+    const own = cast.rows.includes(tempHpGrantOf(data?.hp)?.effectId ?? '');
+    const { temporaryFrom: _mark, ...hp } = data?.hp ?? {};
+    const written = own && (await tx.character.update({
+      where: { id: characterId },
+      data: { data: toJson({ ...data, hp: { ...hp, temporary: Math.min(Number(hp.temporary) || 0, cast.temporary), ...(cast.grant && { temporaryFrom: cast.grant }) } }) },
+    }));
+    const standing = await tx.activeEffect.findMany({ where: { campaignId, id: { in: cast.rows } } });
+    for (const { control: _control, ...old } of cast.replaced as unknown as ActiveEffect[]) {
+      const now = standing.find((r) => r.targetCharacterId === old.targetCharacterId && r.targetTokenId === old.targetTokenId);
+      if (!now || (concentrates && old.concentrationOf)) continue;
+      const { duration } = now.effect as unknown as Effect;
+      const gone = duration && 'rounds' in duration ? duration.rounds - (now.remainingRounds ?? duration.rounds) : 0;
+      if (old.remainingRounds !== null && old.remainingRounds <= gone) continue;
+      await tx.activeEffect.create({ data: { ...old, effect: old.effect as Prisma.InputJsonValue, setConditions: [], remainingRounds: old.remainingRounds === null ? null : old.remainingRounds - gone } });
+      back.push(old.id);
+    }
+    await endRows(tx, { campaignId, id: { in: cast.rows } }, ended);
+    return written || null;
+  });
+  if (sheet) {
+    await sendKept(campaignId, [sheet]);
+    await emitHitPoints(io, campaignId, characterId);
+  }
+  await resendEffects(campaignId, io);
+  await clearReplaced(ended);
+  await setEffectConditions(io, campaignId, back);
+  await startAuras(io, campaignId, back);
+}
 
 // ── Mark ──
 

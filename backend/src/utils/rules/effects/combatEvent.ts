@@ -369,8 +369,11 @@ export interface CombatAnnounced {
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
   behind?: string;
-  /** The caster's own effect of this cast (`effect.apply` naming it), put on once the cast stands; a countered cast drops it. */
-  castEffect?: { request: unknown; by: CombatAnnounced['by']; concentrating?: true };
+  /**
+   * What the caster's own effect of this cast (`effect.apply` naming it) changed as it was put on, for a counter to take back:
+   * its rows, the rows it took the place of, and the caster's temporary hit points from before with the grant they were (`hp.temporaryFrom`).
+   */
+  castEffect?: { rows: string[]; replaced: Array<{ id: string }>; temporary: number; grant?: { effectId: string; amount: number } };
   /** As CombatHit's. */
   turnId?: string;
   turnsBegun: number;

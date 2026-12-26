@@ -21,7 +21,7 @@ import { switchableStates } from '../utils/rules/effects/evaluate';
 import type { EffectApply } from '../validators/effects';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { applyEffect, endRows, resendEffects, type EffectMember } from './effects';
+import { applyEffect, endRows, resendEffects, type EffectMember, type WithinApply } from './effects';
 
 /** The cost cannot be met: thrown in the transaction, so the effect goes back with it. */
 class NotPaid extends Error {}
@@ -35,11 +35,11 @@ async function holderOf(campaignId: string, [target, more]: EffectApply['targets
 }
 
 /** `applyEffect` for a request of a member: with what a state of a feature costs its holder, as the head of this file says. */
-export async function switchOn(io: Server, member: EffectMember, data: EffectApply): ReturnType<typeof applyEffect> {
+export async function switchOn(io: Server, member: EffectMember, data: EffectApply, /** As applyEffect's, for an effect that is no such state. */ within?: WithinApply): ReturnType<typeof applyEffect> {
   const key = data.effect.inState?.key;
   const holder = key ? await holderOf(member.campaignId, data.targets) : null;
   const state = holder && switchableStates(sheetAsRead(holder.gameSystem, holder.data)).find((s) => s.key === key);
-  if (!holder || !state || (!state.cost && !state.effect.concentration)) return applyEffect(io, member, data);
+  if (!holder || !state || (!state.cost && !state.effect.concentration)) return applyEffect(io, member, data, within);
   const { campaignId } = member;
   const gm = member.role === 'GM';
   // Only somebody who may spend from the sheet: the state is its holder's own, whoever put the same name on it.

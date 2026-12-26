@@ -128,6 +128,7 @@ import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
 import { critDiceOf, critExpression, critRangeOf, isHeavy, srdWeaponByName } from '../utils/rules/effects/attacks';
 import { formulaValue } from '../utils/rules/effects/formula';
+import { tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType, MAX_PARTS } from '../utils/rules/effects/damageParts';
 import { COVER_BONUS, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
@@ -159,7 +160,7 @@ import { baseEntryName, entriesOf } from '../utils/creatureActions';
 import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER } from '../utils/spirit-layer';
-import { EFFECT_TARGETS_MAX, EffectApplySchema, type EffectApply } from '../validators/effects';
+import { EFFECT_TARGETS_MAX, type EffectApply } from '../validators/effects';
 import { castHeld, SAVE_FIRST, saveOwed, settleHeldSpell } from './heldSpells';
 import { immersedNow } from './immersion';
 import { coveredFrame, frameOf } from './areaZones';
@@ -167,8 +168,7 @@ import { creatureTypeOf, knownTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
-import { applyEffect, campaignEffectsMode, drawnFor, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type EffectMember, type Seen } from './effects';
-import { grantEffectTempHp } from './effectTempHp';
+import { applyEffect, campaignEffectsMode, drawnFor, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, takeBackCastEffect, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -2477,51 +2477,41 @@ async function openAnnounced(io: Server, campaignId: string, event: CombatEvent,
 const isDecided = (event: CombatEvent): boolean => isCountered(event) || (event.announced?.at === 'allyAttacked' && event.targets[0]?.reactions?.some((r) => r.disadvantage) === true);
 
 /**
- * `effect.apply` naming a cast (`castEventId`, the caster's own effect: Blur, Spiritual Weapon): while that cast can still be
- * countered the effect is held on it. True where nothing is to be put on now: held, or the cast was countered.
+ * `effect.apply` naming a cast (`castEventId`, the caster's own effect: Blur, Spiritual Weapon) puts it on at once, `put`, as
+ * where nobody can counter it: a wait would say that somebody can. While the cast can still be countered the event keeps what
+ * that changed, written with the rows, for failCast to take back. Null where the cast was countered already: nothing is put on.
  */
-export async function holdCastEffect(member: EffectMember, data: EffectApply): Promise<boolean> {
+export async function putOnWithCast<T>(member: EffectMember, data: EffectApply, put: (within?: WithinApply) => Promise<T>): Promise<T | null> {
   const { castEventId } = data;
-  if (!castEventId) return false;
+  if (!castEventId) return put();
   return oneAtATime(castEventId, async () => {
     const event = await readEvent(member.campaignId, castEventId);
     const characterId = event?.actor?.characterId;
-    if (!event || !characterId || characterId !== data.sourceCharacterId) return false;
+    if (!event || !characterId || characterId !== data.sourceCharacterId) return put();
     // Only its caster's player, or the GM, speaks for a cast.
-    if (member.role !== 'GM' && !(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))) return false;
-    if (isCountered(event)) return true;
-    if (event.announced?.at !== 'castSpell') return false;
-    event.announced.castEffect = {
-      request: data, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' },
-      // Read now, after the sheet's cast began it: what the caster kept, or keeps by hand, holds nothing here.
-      ...((await characterConcentrates(member.campaignId, characterId, event)) && { concentrating: true as const }),
-    };
-    await storeEvent(member.campaignId, event);
-    return true;
-  });
-}
-
-const characterConcentrates = async (campaignId: string, characterId: string, event: CombatEvent): Promise<boolean> =>
-  concentratesOn((await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true } }))?.data, event.spell!);
-
-/** What holdCastEffect held, put on now that the cast stands: as `effect.apply` does it, without the mark where that was what was refused. */
-async function putCastEffect(io: Server, campaignId: string, held: NonNullable<CombatAnnounced['castEffect']>, event: CombatEvent): Promise<void> {
-  await bestEffort('combat.castEffect', async () => {
-    // Ended while it waited: a row put on now would be held by nothing.
-    if (held.concentrating && !((await characterConcentrates(campaignId, event.actor!.characterId!, event)) && !(await castAgainSince(campaignId, event)))) return;
-    const data = EffectApplySchema.parse(held.request);
-    const member = { campaignId, ...held.by };
-    let outcome = await applyEffect(io, member, data);
-    if (!outcome.ok && data.markTarget) outcome = await applyEffect(io, member, { ...data, markTarget: undefined });
-    // shortcut: a refusal this late is only logged (a full list of effects); tell the caster if one is ever seen.
-    if (!outcome.ok) return void logger.warn('the effect of a cast that stands was refused', { campaignId, error: outcome.error });
-    await grantEffectTempHp(io, campaignId, outcome.created);
+    if (member.role !== 'GM' && !(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))) return put();
+    if (isCountered(event)) return null;
+    const { announced } = event;
+    if (announced?.at !== 'castSpell') return put();
+    return put(async (tx, _applied, created, replaced) => {
+      if (created.length === 0) return;
+      const had = announced.castEffect;
+      const hp = ((await tx.character.findUnique({ where: { id: characterId }, select: { data: true } }))?.data as { hp?: { temporary?: unknown } } | null)?.hp;
+      const grant = tempHpGrantOf(hp);
+      // The mark of a replaced row's grant names the new row already (keepTempHp).
+      const older = grant && created.includes(grant.effectId) ? replaced.find((r) => r.targetCharacterId === characterId)?.id : undefined;
+      announced.castEffect = {
+        ...(had ?? { temporary: Number(hp?.temporary) || 0, ...(grant && { grant: { ...grant, ...(older && { effectId: older }) } }) }),
+        rows: [...(had?.rows ?? []), ...created], replaced: [...(had?.replaced ?? []), ...replaced],
+      };
+      await storeEvent(member.campaignId, event, tx);
+    });
   });
 }
 
 /** A card of an announced event closed: the window stays open while another waits that can still do something; then the next window, or the event goes on. */
 async function afterAnnounced(io: Server, campaignId: string, event: CombatEvent, atOnce = false): Promise<void> {
-  const { at, castEffect, ...ask } = event.announced!;
+  const { at, castEffect: _castEffect, ...ask } = event.announced!;
   // Decided, nothing is left to answer but by an attack: a second disadvantage adds nothing, a spell fails once. Those reactions are kept.
   const decided = isDecided(event);
   for (const card of eventOffers(campaignId, event.id)) if (atOnce || (decided && !offersAttack(card.id))) await endOffer(io, card.id, 'skip', 'dm');
@@ -2531,11 +2521,7 @@ async function afterAnnounced(io: Server, campaignId: string, event: CombatEvent
   }
   const next = ANNOUNCED_MOMENTS[ANNOUNCED_MOMENTS.indexOf(at) + 1];
   if (isCountered(event)) await failCast(io, campaignId, event);
-  else {
-    // Only a `castSpell` window holds one, and nothing countered it: the cast stands.
-    if (castEffect) await putCastEffect(io, campaignId, castEffect, event);
-    if (atOnce || !next || !(await openAnnounced(io, campaignId, event, ask, next))) await goOn(io, campaignId, event, ask, atOnce);
-  }
+  else if (atOnce || !next || !(await openAnnounced(io, campaignId, event, ask, next))) await goOn(io, campaignId, event, ask, atOnce);
   // The cast's later attacks waited for this window alone.
   if (at === 'castSpell' && !ask.behind && event.groupId) await releaseGroup(io, campaignId, event);
 }
@@ -2589,6 +2575,7 @@ async function releaseGroup(io: Server, campaignId: string, first: CombatEvent):
  * left out of it: that they were there would tell the table, and an area that caught nobody looks the same.
  */
 async function failCast(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
+  const castEffect = event.announced?.castEffect;
   delete event.announced;
   event.stage = 'applied';
   event.targets = event.targets.filter((t) => !t.added);
@@ -2602,6 +2589,12 @@ async function failCast(io: Server, campaignId: string, event: CombatEvent): Pro
   await sendCombatEvent(io, campaignId, event);
   if (!event.actor || !event.spell) return;
   const { actor: { characterId, tokenId }, spell } = event;
+  if (characterId && castEffect) {
+    await bestEffort('combat.castEffect', async () => {
+      const sheet = await prisma.character.findUnique({ where: { id: characterId }, select: { data: true } });
+      await takeBackCastEffect(io, campaignId, characterId, castEffect, concentratesOn(sheet?.data, spell));
+    });
+  }
   await bestEffort('combat.countered', async () => {
     if (!characterId) return void (await endConcentrationOf(campaignId, { tokenId }, (creature) => concentratesOn(creature, spell)));
     const { character, ended } = await endConcentrationOf(campaignId, { characterId }, (sheet) => concentratesOn(sheet, spell));

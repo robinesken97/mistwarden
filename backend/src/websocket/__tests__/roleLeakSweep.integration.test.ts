@@ -47,6 +47,7 @@ import { tokenCentre } from '../../utils/tokenCentre';
 import { DROW, MAGE, VAMPIRE_FORMS } from '../../__tests__/helpers/srdCreatures';
 import { clearState, getState, setState as putState } from '../initiativeState';
 import { forgetSentOrders, rollInitiative } from '../../services/initiative';
+import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, pastCombatEvents, openSavePrompts } from '../../services/combatEvents';
@@ -3155,7 +3156,7 @@ describe('initiative rolled for a group with a hidden and an obscured member', (
 
   it.each(MEMBERS)('%s is sent the order and one row under the open wolf\'s name, the same as without the hidden one', async (who) => {
     const plain = (list: Array<[string, unknown]>) => JSON.stringify(list)
-      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'time');
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'time').replace(/barrier [0-9a-f]+/g, 'barrier');
     expect(scenes.with[who].map(([e]) => e)).toEqual(['dice.rolled', 'initiative.state']);
     expect(scenes.with[who][0][1]).toMatchObject({ characterName: KIND, purpose: `${KIND} Initiative`, result: 12, secret: false });
     expect(plain(scenes.with[who])).toBe(plain(scenes.without[who]));
@@ -6377,6 +6378,70 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
       expect(found(text, AC_FORMS)).toEqual([]);
       expect(text).not.toMatch(/Parry|dmWindow|announced|attackKind/);
     }
+  });
+});
+
+/**
+ * The caster's own effect of a cast (`effect.apply` naming it), with the temporary hit points it gives: put on at once, so that
+ * Alice and the table are sent the same messages in the same order whether a hidden creature could counter the cast or not.
+ */
+describe('a caster\'s own effect while a hidden creature could counter the cast', () => {
+  const streams = {} as Record<'free' | 'counterable', Record<Who, string[]>>;
+  const answers: unknown[] = [];
+  /** A message without what differs from cast to cast: ids, times and this file's own barrier. */
+  const plain = (entry: unknown) => JSON.stringify(entry).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'time').replace(/barrier [0-9a-f]+/g, 'barrier');
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    const kept = (await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } })).data;
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME, {
+      classes: [{ name: 'Wizard', level: 9 }],
+      spellcasting: { ability: 'intelligence', slots: { 3: { total: 2, expended: 0 } }, spells: [{ name: 'Counterspell', level: 3, prepared: true, ritual: false, concentration: false }] },
+    })) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    const before = getState(campaignId);
+    const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      for (const way of ['free', 'counterable'] as const) {
+        await prisma.activeEffect.deleteMany({ where: { campaignId } });
+        await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+        clearOffers();
+        clearState(campaignId);
+        // Its reaction spent, the hidden creature can answer nothing.
+        setState(campaignId, { active: true, round: 1, currentTokenId: 'pc', combatants: [entry('pc', 'player'), { ...entry(HIDDEN_TOKEN, 'npc'), ...(way === 'free' && { economy: { reaction: true } }) }] } as Parameters<typeof setState>[1]);
+        await barrier();
+        for (const who of WHO) heard[who] = [];
+        const cast = await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'False Life', slotLevel: 1 } });
+        expect(cast).toMatchObject({ ok: true });
+        await until(() => last('gm', cast.eventId!) !== undefined, 'the cast');
+        const answer = await ask('alice', 'effect.apply', { targets: [{ characterId: wizardId }], sourceCharacterId: wizardId, effect: spellEffectFor('False Life', [], 1), castEventId: cast.eventId });
+        answers.push(JSON.parse(plain(answer)));
+        await barrier();
+        const offered = (of('gm', 'reaction.offer') as ReactionOffer[]).find((o) => o.eventId === cast.eventId);
+        expect(!!offered).toBe(way === 'counterable');
+        if (offered) expect(await ask('gm', 'reaction.resolve', { id: offered.id, choice: 'skip' })).toMatchObject({ ok: true });
+        await until(() => last('gm', cast.eventId!)?.stage === 'applied', 'the cast that stands');
+        await barrier();
+        streams[way] = Object.fromEntries(WHO.map((who) => [who, heard[who].map(plain)])) as Record<Who, string[]>;
+      }
+    } finally { dice.mockRestore(); }
+    clearOffers();
+    clearState(campaignId);
+    setState(campaignId, before);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const [id, data] of [[hiddenSheetId, kept], [wizardId, wizard()]] as const) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+  });
+
+  it('answers the caster alike, and sends the effect and its hit points', () => {
+    expect(answers).toEqual([{ ok: true, applied: ['id'], pending: [] }, { ok: true, applied: ['id'], pending: [] }]);
+    expect(streams.free.alice.some((m) => m.startsWith('["effects.state"') && m.includes('False Life'))).toBe(true);
+    expect(streams.free.alice.some((m) => m.startsWith('["character.hp.updated"'))).toBe(true);
+  });
+
+  it.each(MEMBERS)('%s is sent the same messages in the same order', (who) => {
+    expect(streams.counterable[who]).toEqual(streams.free[who]);
+    for (const text of streams.counterable[who]) expect(found(text, HIDDEN_FORMS)).toEqual([]);
   });
 });
 

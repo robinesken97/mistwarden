@@ -503,59 +503,100 @@ describe('Counterspell', () => {
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
   });
 
-  /** bob casts False Life on himself through a countable event; `early`: his sheet's `effect.apply` arrives before the answer to the card. */
-  it.each([
-    { early: true, choice: 'use' }, { early: false, choice: 'use' }, { early: true, choice: 'skip' }, { early: false, choice: 'skip' },
-  ])('puts the caster\'s own effect on only where the cast stands (apply before the card is answered: $early, answer: $choice)', async ({ early, choice }) => {
+  /** What bob is asked to have ready: he can be countered by alice, casts `spell` on himself and holds `temporary` hit points of an older cast of it. */
+  const bobCasts = async (spell: string, level: number, sheet: object = {}) => {
     await setSheet(aliceId, counterMage());
-    await setSheet(bobId, casts('Wizard', 'False Life', 1, { 1: { total: 2, expended: 0 } }, 'intelligence'));
+    await setSheet(bobId, { ...casts('Wizard', spell, level, { [level]: { total: 2, expended: 0 } }, 'intelligence'), ...sheet });
     await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
-    const effect = spellEffectFor('False Life', [], 1)!;
-    const older = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: bobId, sourceCharacterId: bobId, effect: toJson(effect), createdAt: new Date(Date.now() - 60_000) } });
-    const rows = () => prisma.activeEffect.findMany({ where: { campaignId }, select: { id: true } });
-    const tempOf = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: bobId } })).data as typeof base5e).hp.temporary;
-    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'False Life', slotLevel: 1 } });
+    const effect = spellEffectFor(spell, [], level)!;
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: spell, slotLevel: level } });
     await until(() => offersTo('alice').length === 1, 'the card');
-    const apply = async () => expect(await ask('bob', 'effect.apply', { targets: [{ characterId: bobId }], sourceCharacterId: bobId, effect, castEventId: eventId })).toMatchObject({ ok: true });
-    if (early) {
-      await apply();
-      expect(await rows()).toEqual([{ id: older.id }]);
-      expect(await tempOf()).toBe(0);
-    }
-    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice })).toEqual({ ok: true });
-    await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
-    if (!early) await apply();
-    await quiet();
-    if (choice === 'use') {
-      expect(await rows()).toEqual([{ id: older.id }]);
-      expect(await tempOf()).toBe(0);
-    } else {
-      expect(await rows()).not.toEqual([{ id: older.id }]);
-      expect(await rows()).toHaveLength(1);
-      expect(await tempOf()).toBeGreaterThan(0);
-    }
+    return {
+      eventId: eventId!,
+      apply: () => ask('bob', 'effect.apply', { targets: [{ characterId: bobId }], sourceCharacterId: bobId, effect, castEventId: eventId }) as Promise<{ ok: boolean; applied?: string[] }>,
+      answer: async (choice: string) => {
+        expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice })).toEqual({ ok: true });
+        await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
+        await quiet();
+      },
+    };
+  };
+  const olderRow = (spell: string, level: number, over: object = {}) => prisma.activeEffect.create({
+    data: { campaignId, targetCharacterId: bobId, sourceCharacterId: bobId, appliedById: ids.bob, effect: toJson(spellEffectFor(spell, [], level)!), createdAt: new Date(Date.now() - 60_000), ...over },
+  });
+  const rowsNow = () => prisma.activeEffect.findMany({ where: { campaignId } });
+  const pointsOf = async () => {
+    const { temporary, temporaryFrom } = ((await prisma.character.findUniqueOrThrow({ where: { id: bobId } })).data as { hp: { temporary: number; temporaryFrom?: { effectId: string } } }).hp;
+    return { temporary, from: temporaryFrom?.effectId };
+  };
+
+  it.each(['use', 'skip'])('puts the caster\'s own effect on at once, and takes it off with its temporary hit points on a counter (%s)', async (choice) => {
+    const older = await olderRow('False Life', 1);
+    const cast = await bobCasts('False Life', 1, { hp: { maximum: 300, current: 300, temporary: 2, temporaryFrom: { effectId: older.id, amount: 5 } } });
+    const answer = await cast.apply();
+    expect(answer).toEqual({ ok: true, applied: [expect.any(String)], pending: [] });
+    const [id] = answer.applied!;
+    expect((await rowsNow()).map((r) => r.id)).toEqual([id]);
+    expect(id).not.toBe(older.id);
+    const { temporary } = await pointsOf();
+    expect(temporary).toBeGreaterThan(4);
+    await cast.answer(choice);
+    expect((await rowsNow()).map((r) => r.id)).toEqual([choice === 'use' ? older.id : id]);
+    expect(await pointsOf()).toEqual(choice === 'use' ? { temporary: 2, from: older.id } : { temporary, from: id });
   });
 
-  it.each([
-    { meanwhile: 'ends', now: undefined, on: 0 }, { meanwhile: 'goes to another spell', now: { spell: 'Fly' }, on: 0 }, { meanwhile: 'stays', now: { spell: 'Blur' }, on: 1 },
-  ])('puts a held effect on only while its caster still concentrates on the spell (the concentration $meanwhile)', async ({ now, on }) => {
-    const sheet = casts('Wizard', 'Blur', 2, { 2: { total: 2, expended: 0 } }, 'intelligence');
-    await setSheet(aliceId, counterMage());
-    await setSheet(bobId, sheet);
-    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
-    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } });
-    await until(() => offersTo('alice').length === 1, 'the card');
-    // As the sheet's cast does: the concentration first, then the effect.
-    await setSheet(bobId, { ...sheet, concentration: { spell: 'Blur' } });
-    expect(await ask('bob', 'effect.apply', { targets: [{ characterId: bobId }], sourceCharacterId: bobId, effect: spellEffectFor('Blur', [], 2)!, castEventId: eventId })).toMatchObject({ ok: true });
-    await setSheet(bobId, { ...sheet, ...(now && { concentration: now }) });
-    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: true });
-    await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
-    await quiet();
-    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(on);
+  it('puts nothing on where the counter came first', async () => {
+    const cast = await bobCasts('False Life', 1);
+    await cast.answer('use');
+    expect(await cast.apply()).toEqual({ ok: true, applied: [], pending: [] });
+    expect([await rowsNow(), await pointsOf()]).toEqual([[], { temporary: 0, from: undefined }]);
   });
 
-  it('closes an open card as Skip when the fight ends, and puts on what waited for it', async () => {
+  it('gives back no temporary hit points lost while the card was open', async () => {
+    const cast = await bobCasts('False Life', 1, { hp: { maximum: 300, current: 300, temporary: 3 } });
+    await cast.apply();
+    const { temporary } = await pointsOf();
+    expect(await ask('gm', 'character.hp.update', { characterId: bobId, delta: -(temporary - 1) })).toMatchObject({ ok: true });
+    expect(await pointsOf()).toMatchObject({ temporary: 1 });
+    await cast.answer('use');
+    expect([await rowsNow(), await pointsOf()]).toEqual([[], { temporary: 1, from: undefined }]);
+  });
+
+  it.each([['Longstrider', 1, false], ['Blur', 2, true]] as const)('a countered recast of %s: the older one comes back unless the new concentration ended it (level %s, concentration %s)', async (spell, level, concentration) => {
+    const older = await olderRow(spell, level, { remainingRounds: 4, clockTokenId: 'bob', ...(concentration && { concentrationOf: bobId }) });
+    const cast = await bobCasts(spell, level, concentration ? { concentration: { spell } } : {});
+    await cast.apply();
+    expect((await rowsNow()).map((r) => r.id)).not.toContain(older.id);
+    // A round goes by on the new one while the card is open.
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { remainingRounds: { decrement: 1 } } });
+    await cast.answer('use');
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: bobId } });
+    expect((data as { concentration?: unknown }).concentration ?? null).toBeNull();
+    expect(await rowsNow()).toEqual(concentration ? [] : [expect.objectContaining({ id: older.id, remainingRounds: 3, clockTokenId: 'bob', createdAt: older.createdAt })]);
+  });
+
+  it('brings nothing back where the effect ended before the counter', async () => {
+    await olderRow('Longstrider', 1);
+    const cast = await bobCasts('Longstrider', 1);
+    const { applied } = await cast.apply();
+    expect(await ask('bob', 'effect.end', { id: applied![0] })).toEqual({ ok: true });
+    await cast.answer('use');
+    expect(await rowsNow()).toEqual([]);
+  });
+
+  it('ends a one-round effect when it should, though its card was open as the turn passed', async () => {
+    fight('bob');
+    const cast = await bobCasts('Blur', 2);
+    const { applied } = await cast.apply();
+    await prisma.activeEffect.updateMany({ where: { id: applied![0] }, data: { remainingRounds: 1, clockTokenId: 'bob' } });
+    // Round the table to bob's next turn, past the open card.
+    for (const _turn of getState(campaignId).combatants) expect(await ask('gm', 'initiative.next', { skipCards: true })).toMatchObject({ ok: true });
+    await quiet();
+    expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'bob' });
+    expect(await rowsNow()).toEqual([]);
+  });
+
+  it('closes an open card as Skip when the fight ends, and the caster\'s own effect stays', async () => {
     await setSheet(aliceId, counterMage());
     await setSheet(bobId, casts('Wizard', 'False Life', 1, { 1: { total: 2, expended: 0 } }, 'intelligence'));
     await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));

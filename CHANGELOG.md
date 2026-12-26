@@ -43,6 +43,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A creature's released readied spell begins its concentration also when it is cast without a target.
 - An area with a condition that a creature holds by concentration (Web) has the save DC of its stat block.
 - Held spells: the effect of a spell whose concentration ended meanwhile is not put on, and the end of a fight closes open reaction cards as Skip. In **Suggest** an owed concentration save comes before the held spell is cast, and a released readied spell asks about its effect. A spell whose save or attack comes later, such as Delayed Blast Fireball or Flame Blade, asks for none as it is cast. A creature's held spell cast with no target is no longer told as broken off.
+- The caster's own effect (**Blur**, **False Life**) stands at once, whether or not somebody can counter the spell, and goes with its temporary hit points on a counter. An older casting it replaced comes back.
+- A player whose character's token somebody else controls casts from the sheet again. With two tokens of one character the one in the fight casts.
 
 ### Fixed (casts, the result strip, the log and real dice)
 - A spell that stays with its caster and attacks as it is cast, such as Spiritual Weapon, works with a target: the first attack deals its damage on a hit and the weapon stays for its duration.
