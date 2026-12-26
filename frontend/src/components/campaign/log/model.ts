@@ -47,7 +47,8 @@ export interface LogMessage {
 }
 
 /** A line the app wrote ("Session paused", older versions' "joined the campaign"). */
-export interface LogSystemLine { kind: 'system'; key: string; at: string; text: string }
+/** `inkNumbers`: the figures and dice terms of the text stand in ink (the play page's lines without a die). */
+export interface LogSystemLine { kind: 'system'; key: string; at: string; text: string; inkNumbers?: true }
 
 export type LogSaid = LogMessage | LogSystemLine;
 export type LogBlock = LogRoundHead | LogGroup | LogSaid;

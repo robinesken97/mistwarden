@@ -10,7 +10,7 @@
 // ============================================
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
-import { useCallback, useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -38,7 +38,7 @@ import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { CharacterSheetErrorBoundary } from '@/components/character-sheets/ErrorBoundary';
 import { usePlayRolls } from '@/components/character/play/usePlayRolls';
-import { PlayRollLog } from '@/components/character/play/PlayRollLog';
+import { PlayLog } from '@/components/character/play/PlayLog';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 export default function CharacterPlayPage() {
@@ -187,7 +187,6 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   const { showToast } = useToast();
   const { sheetProps } = host.actions;
   const data = character.data as FifthEditionCharacterData;
-  const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
   const where = campaignId
     ? rolls.atTable ? `Rolls go to the table of ${campaign?.name ?? 'the campaign'}.`
       : paused ? 'The session is paused. Rolls stay on this page.'
@@ -204,7 +203,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       <FrameTop className="relative z-20" name={phone ? null : 'Characters'} back={{ label: 'Characters', onClick: () => navigate('/characters') }}
         end={
           <div className="min-w-0 flex-1 sm:relative sm:max-w-96">
-            <PlayRollLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={role === 'GM'} userId={me.id} sheetName={character.name} gmUserIds={gmUserIds} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
+            <PlayLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={!campaignId || role === 'GM'} userId={me.id} sheetName={character.name} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
           </div>
         } />
       <main id="main-content" className={cn('flex min-h-0 flex-1 flex-col max-md:pt-2', wide ? 'px-2 pb-2' : 'sm:pb-2')}>
