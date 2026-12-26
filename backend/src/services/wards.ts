@@ -23,7 +23,7 @@
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
-import { areFoes } from '../utils/rules/effects/aura';
+import { opposed } from '../utils/rules/effects/aura';
 import { collectModifiers } from '../utils/rules/effects/evaluate';
 import { formulaValue } from '../utils/rules/effects/formula';
 import type { CombatRequest } from '../utils/rules/effects/combatEvent';
@@ -42,6 +42,7 @@ import { campaignEffectsMode, inForce } from './effects';
 import { tellGms } from './falls';
 import { markSafe } from './oncePerTarget';
 import { sheetReadByAll } from './sheetHp';
+import { sidesOf } from './sides';
 import { formOf } from './transform';
 import { endStates } from './unconsciousStates';
 
@@ -164,7 +165,8 @@ export function wardsAnswered(campaignId: string, tokenId: string): void {
  * beyond those are enemies, the end of the ward would tell of them, so the DM decides.
  */
 export async function endWardOf(io: Server, campaignId: string, actor: Token, affected: readonly Token[] | 'attack', sent: ReadonlySet<string> | null): Promise<void> {
-  const enemies = affected === 'attack' ? null : affected.filter((t) => t.id !== actor.id && areFoes(t, actor));
+  const sides = affected === 'attack' ? null : await sidesOf(campaignId, [actor, ...affected]);
+  const enemies = affected === 'attack' ? null : affected.filter((t) => t.id !== actor.id && opposed(sides!.get(t.id), sides!.get(actor.id)));
   if (enemies && enemies.length === 0) return;
   const sheet = await sheetOf(campaignId, actor);
   const creature = sheet ? { characterId: sheet.id } : { tokenId: actor.id };

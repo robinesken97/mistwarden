@@ -23,7 +23,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Sanctuary**: whoever attacks the warded creature, or casts a harmful spell at it, makes the Wisdom save first. After a failure it takes a new target or loses the attack. The spell ends when the warded creature attacks or casts at an enemy. **Tranquility** and **Nature's Sanctuary** work the same way.
 - **Quivering Palm** is offered for 3 ki on an unarmed hit, and used later from its row: 0 hit points on a failed save, 10d10 necrotic damage on a success.
 - **Draconic Presence** has **Awe** and **Fear**: 5 sorcery points, concentration, and a Wisdom save for each enemy that starts its turn within 60 feet.
-- Auras tell friend from foe by the token's **disposition**. A creature of the DM's with a sheet of its own is no longer on the party's side for that alone, and a neutral creature is reached only by an aura that reaches every creature.
+- Auras tell friend from foe by the token's **disposition**. With none set, a player's character is on the party's side, also while its player is away, and a sheet marked as an NPC is hostile. A neutral creature is reached only by an aura that reaches every creature.
 - **Stand Against the Tide**: a melee attack that misses the hunter can be turned on another creature in reach.
 - **Hurl Through Hell** is offered on a hit in a fight, with its damage at the end of the warlock's next turn. **Fiendish Resilience** is resistance to the type chosen on the sheet.
 - **Cleansing Touch** has **Use** and ends one spell, a harmful one or the one you choose. A thief with **Use Magic Device** reads scrolls of any class.

@@ -687,8 +687,9 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   let over: string | null = null;
   let pushFt: 5 | 10 = 5;
   let ended = false;
-  const before = combatantOf(actor.campaignId, data.tokenId)?.economy;
   let sends = false;
+  /** Gives back what this contest took of the turn, and nothing that happened since. */
+  let undo: (e: TurnEconomy) => TurnEconomy | null = (e) => giveBack(e, contestId);
   if (getState(actor.campaignId).combatants.some((c) => c.tokenId === data.tokenId) && getState(actor.campaignId).active) {
     const mode = modeOf(automation, 'standardActions');
     const spend = spendsSlot(mode, data.spend);
@@ -707,12 +708,16 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
         return problems.length > 0 ? used(economy, `${problems[0]}.`) : economy;
       }
       // Off its own turn no attacks are counted: the slot alone, as any standard action's.
-      if (getState(actor.campaignId).currentTokenId !== data.tokenId) return spend && e.action ? used(e) : { ...e, ...(spend && { action: true }) };
+      if (getState(actor.campaignId).currentTokenId !== data.tokenId) {
+        if (spend && !e.action) undo = (now) => ({ ...now, action: false });
+        return spend && e.action ? used(e) : { ...e, ...(spend && { action: true }) };
+      }
       if (mode === 'manual') {
         // Nothing is counted, but a shove or grapple ends the straight walk before it, as an attack does.
         if (!e.straight) return null;
-        const { straight: _straight, ...rest } = e;
+        const { straight, ...rest } = e;
         ended = true;
+        undo = (now) => (now.straight ? null : { ...now, straight });
         return rest;
       }
       const { economy, problems } = takeTurn(e, contestId, { kind: 'attack', count, contest: true }, spend);
@@ -721,10 +726,10 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
     if (!changed.ok) return changed;
     sends = spend || !!data.slot || ended;
   }
-  // SRD 5.1, Sanctuary: once nothing else can refuse it, and with the turn as it was where the save fails (services/wards.ts).
+  // SRD 5.1, Sanctuary: once nothing else can refuse it; what it took goes back where the save fails (services/wards.ts).
   const ward = await againstWard(io, actor, attacker, [target]);
   if (ward.refusal) {
-    changeEconomy(actor.campaignId, data.tokenId, () => before ?? freshEconomy());
+    changeEconomy(actor.campaignId, data.tokenId, undo);
     return refuse(ward.refusal);
   }
   if (sends) await resendInitiativeState(io, actor.campaignId);

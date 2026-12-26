@@ -23,29 +23,33 @@ const worked = (value: DiceFormula, holder: unknown): DiceFormula => ({ count: M
 const isDice = (value: Formula | DiceFormula): value is DiceFormula => typeof value === 'object' && 'sides' in value && 'count' in value;
 const some = (value: number | DiceFormula): boolean => (typeof value === 'number' ? value : (value.count as number)) > 0;
 
+export type Side = 'party' | 'hostile' | 'neutral';
 /** What of a token says whose side it is on. */
-export interface Sided { type?: string; disposition?: string | null; controlledBy?: string | null }
+export interface Sided { type?: string; disposition?: string | null; characterId?: string | null }
 /**
- * A token's side, for every aura: a player's own token is the party's, else its disposition decides (friendly, hostile, neutral). With
- * none set, one a player controls is the party's and any other hostile. A sheet says nothing: the DM's villains have one too.
+ * A token's side, the one rule for auras, features, hiding and surprise: the party's where a player controls it (`played`), else as
+ * its disposition says. With none set (a character's token carries none) a player's kind of token is the party's, unless its sheet is
+ * marked an NPC's (`npc`): the app places every sheet as that kind, a villain's too. Any other creature is hostile.
  */
-export function sideOf({ type, disposition, controlledBy }: Sided): 'party' | 'hostile' | 'neutral' {
-  if (type === 'player' || disposition === 'friendly') return 'party';
-  if (disposition === 'hostile' || disposition === 'neutral') return disposition;
-  return controlledBy ? 'party' : 'hostile';
+export function sideOf(token: Sided, by: { played: boolean; npc: boolean }): Side {
+  if (by.played) return 'party';
+  if (token.disposition) return token.disposition === 'friendly' ? 'party' : (token.disposition as Side);
+  // An older token carries no type: one with a sheet is a player's.
+  const type = token.type ?? (token.characterId ? 'player' : 'npc');
+  return type === 'player' && !by.npc ? 'party' : 'hostile';
 }
-/** Whether two creatures are on one side, and whether on opposite ones. A neutral creature is nobody's ally and nobody's enemy. */
-export const areAllies = (a: Sided, b: Sided): boolean => sideOf(a) !== 'neutral' && sideOf(a) === sideOf(b);
-export const areFoes = (a: Sided, b: Sided): boolean => sideOf(a) !== 'neutral' && sideOf(b) !== 'neutral' && sideOf(a) !== sideOf(b);
+/** Whether two sides are a threat to each other, and whether they are one: a neutral creature is nobody's enemy and nobody's ally. */
+export const opposed = (a: Side | undefined, b: Side | undefined): boolean => !!a && !!b && a !== b && a !== 'neutral' && b !== 'neutral';
+export const allied = (a: Side | undefined, b: Side | undefined): boolean => !!a && a === b && a !== 'neutral';
 
 /**
  * Whether a generic aura reaches a creature: its holder unless it reaches enemies only, a neutral creature where it reaches all,
  * and else by side. Allies where `reach` is absent.
  */
-export function auraReaches(reach: AuraReach | undefined, creature: Sided, holder: Sided, isHolder: boolean): boolean {
+export function auraReaches(reach: AuraReach | undefined, creature: Side | undefined, holder: Side | undefined, isHolder: boolean): boolean {
   if (isHolder) return reach !== 'enemies';
   if (reach === 'all') return true;
-  return reach === 'enemies' ? areFoes(creature, holder) : areAllies(creature, holder);
+  return reach === 'enemies' ? opposed(creature, holder) : allied(creature, holder);
 }
 
 /**

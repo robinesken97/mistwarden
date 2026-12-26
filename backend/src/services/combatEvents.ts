@@ -121,7 +121,8 @@ import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheet
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
-import { areFoes } from '../utils/rules/effects/aura';
+import { opposed } from '../utils/rules/effects/aura';
+import { sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
@@ -2239,7 +2240,7 @@ const redirectKey = (option: ReactionOption, token: Token) => `${option.key}>${t
 async function openMissedWindow(io: Server, asked: Asked, event: CombatEvent, request: CombatAttackRequest, token: Token, at: CardMoment): Promise<boolean> {
   const { member: { campaignId }, table, actor } = asked;
   const [target] = event.targets;
-  if (target.outcome !== 'miss' || !actor || event.attackKind !== 'melee' || event.redirected || !getCombatState(campaignId).active || !areFoes(actor, token)) return false;
+  if (target.outcome !== 'miss' || !actor || event.attackKind !== 'melee' || event.redirected || !getCombatState(campaignId).active) return false;
   if (event.secret && token.controlledBy) return false;
   const { automation, rules } = await campaignSettings(campaignId);
   const mode = modeOf(automation, 'reactions');
@@ -2247,6 +2248,8 @@ async function openMissedWindow(io: Server, asked: Asked, event: CombatEvent, re
   const open = (await reactionsOf(campaignId, token, 'missed', rules, await mappingRows())).filter((o) => o.hook.do === 'redirect');
   const [option] = open.length > 0 ? await neededHold(campaignId, event, 'missed', token, open, actor) : [];
   if (!option) return false;
+  const sides = await sidesOf(campaignId, [actor, token]);
+  if (!opposed(sides.get(actor.id), sides.get(token.id))) return false;
   const others = await redirectTargets(campaignId, table.map, table.tokens, actor, token, await meleeReachOf(request, actor, (await sheetOf(campaignId, actor))?.data));
   if (others.length === 0) return false;
   event.stage = 'awaitingReaction';
@@ -2265,25 +2268,29 @@ async function openMissedWindow(io: Server, asked: Asked, event: CombatEvent, re
 }
 
 /**
- * The d20 of a repeated attack, for its new target: the attacker's own part of the mode (`roll.own`) with what the new target gives
- * (its conditions, the effects on it, flanking, sight), as the attacker's client judges a target (sheet/target/reach.ts judgeTarget). A stat
+ * The d20 of a repeated attack for its new target, and whether a hit on that one is a critical hit by itself. The d20: the attacker's
+ * own part of the mode (`roll.own`) with what the new target gives (its conditions, the effects on it, flanking, sight), as the attacker's client judges a target (sheet/target/reach.ts judgeTarget). A stat
  * block's traits, fear and a heavy weapon are the server's to add as for any attack (resolveAttack). Where the campaign does not count
  * conditions on rolls, or the mode was picked by hand or comes from an older client, the d20 stands as it was sent, and the DM reads so.
  */
-async function rollAgainst(campaignId: string, request: CombatAttackRequest, userId: string | null): Promise<{ roll: CombatAttackRequest['roll']; note?: string }> {
+async function rollAgainst(campaignId: string, request: CombatAttackRequest, userId: string | null): Promise<{ roll: CombatAttackRequest['roll']; autoCrit?: true; note?: string }> {
   const { roll } = request;
   const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(roll.expression) ?? [];
   const plain = d20?.toLowerCase() === '1d20' && !roll.settled;
   const table = await tableMap(campaignId, request.mapId);
   const [actor, token] = [request.actorTokenId, request.targetTokenId].map((id) => table?.tokens.find((t) => t.id === id));
   const own = roll.own ?? (plain ? {} : null);
-  if (!d20 || !own || !table || !actor || !token || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return { roll, ...(!plain && { note: SENT_FOR_FIRST }) };
+  const sent = { roll, ...(!plain && { note: SENT_FOR_FIRST }) };
+  if (!table || !actor || !token) return sent;
   const seen = userId ? (await seenBy(campaignId, [{ userId, role: 'PLAYER' }])).get(userId) : null;
   const tokens = table.tokens.filter((t) => t.visible !== false && (!seen || seen.tokenIds.has(t.id) || t.id === actor.id));
   const effects = (await Promise.all([actor, token].map(async (t) => (await heldOn(campaignId, t)).map((h) => ({ effect: h.effect, targetTokenId: t.id, ...(h.hidden && { hidden: true as const }) }))))).flat();
-  const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens };
+  const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens, sides: await sidesOf(campaignId, tokens) };
   const attacker = { ...actor, statBlock: undefined };
   const ctx = targetContext(attacker, token, map, effects);
+  // A hit on a paralyzed or unconscious creature within 5 feet, as the client of one who is sent it finds it; autoCritOf looks again.
+  const autoCrit = tokens.includes(token) && autoCritReason(ctx) ? { autoCrit: true as const } : {};
+  if (!d20 || !own || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return { ...sent, ...autoCrit };
   const areas = await prisma.mapArea.findMany({ where: { mapId: request.mapId, kind: 'area' } });
   const placed = attackSituation(attacker, token, map, { reach: 5 }, optionalRulesOf(table.map.campaign.rules), { areas, effects, weapon: null, rules: tableRulesOf(table.map.campaign.rules) });
   // A feature of the attacker's that asks for something of the target ("an ally beside it"): only what holds here and not everywhere.
@@ -2298,7 +2305,7 @@ async function rollAgainst(campaignId: string, request: CombatAttackRequest, use
     ...counts(Object.fromEntries(ctx.tags.map((t) => [t, true]))).filter((r) => !everywhere.has(r.label)),
   ] });
   const both = mode === 'normal' && (['adv', 'dis'] as const).every((e) => reasons.some((r) => !r.conditional && r.effect === e));
-  return { roll: { expression: `${{ advantage: '2d20kh1', disadvantage: '2d20kl1', normal: '1d20' }[mode]}${rest}`, ...(both && { settled: true as const }), own } };
+  return { roll: { expression: `${{ advantage: '2d20kh1', disadvantage: '2d20kl1', normal: '1d20' }[mode]}${rest}`, ...(both && { settled: true as const }), own }, ...autoCrit };
 }
 /** Said to the DM of a repeated attack whose mode could not be worked out for its new target. */
 const SENT_FOR_FIRST = 'The d20 is as it was rolled against the first target';
@@ -2310,7 +2317,7 @@ async function redirectAttack(io: Server, campaignId: string, { redirect, id }: 
   const { cover: _cover, autoCrit: _crit, requestId: _id, groupId: _group, reaction: _reaction, bonus: _bonus, feature: _feature, haste: _haste, ...request } = parsed.data as CombatAttackRequest & TurnFields;
   const { userId, role } = redirect!.by;
   const again = await rollAgainst(campaignId, { ...request, targetTokenId }, role === 'GM' ? null : userId);
-  const done = await resolveRequest(io, { campaignId, userId, role }, { ...request, targetTokenId, roll: again.roll }, { pay: async () => ({ ok: true }), onSuccess: 'none', redirected: { ...(again.note && { note: again.note }) } });
+  const done = await resolveRequest(io, { campaignId, userId, role }, { ...request, targetTokenId, roll: again.roll, ...(again.autoCrit && { autoCrit: true }) }, { pay: async () => ({ ok: true }), onSuccess: 'none', redirected: { ...(again.note && { note: again.note }) } });
   if (!done.ok) await tellGms(campaignId, name, `${name}: the attack could not be repeated: ${done.error}. Make it by hand.`, targetTokenId);
   logger.debug('an attack was turned on another creature', { campaignId, eventId: id });
 }
