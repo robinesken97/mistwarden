@@ -131,7 +131,7 @@ export default function CharacterContextMenu({
         // 44-pixel items a long menu scrolls inside, where it would run off the
         // bottom. A mouse's menu fits, and keeps the sides of a keyboard's
         // focus ring, which a scrolling box would cut off.
-        className={cn('fixed z-50 flex w-[12.5rem] flex-col rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain', className)}
+        className={cn('fixed z-50 flex w-max min-w-[12.5rem] max-w-80 flex-col rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain', className)}
         style={{
           left: pos ? pos.x : x,
           top: pos ? pos.y : y,

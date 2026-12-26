@@ -18,6 +18,8 @@ import { useEffect, useId, useState } from 'react';
 import Button from '@/components/ui/Button';
 import { NUMBER_BOX } from './npcEditor/shared';
 import { Block, Hint } from '@/components/ui/Block';
+import StateIcon from '@/components/ui/StateIcon';
+import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { api } from '@/services/api';
 import { GameSystem } from '@/types';
@@ -71,6 +73,9 @@ const SENSE_TEXT: Record<TokenSense, { label: string; example: number; note: str
   blindsight: { label: 'Blindsight', example: 2, note: 'How far it senses without sight, through walls too.' },
   truesight: { label: 'Truesight', example: 6, note: 'How far it sees in the dark, sees invisible things and sees through illusions.' },
 };
+
+/** Each sense's symbol, one wherever a token's senses stand. */
+export const SENSE_ICON: Record<TokenSense, StateIconName> = { darkvision: 'eye', blindsight: 'waves', truesight: 'sun' };
 
 interface TokenVisionFieldProps {
   /** Which sense the field holds; darkvision when not given. */
@@ -171,7 +176,7 @@ export default function TokenVisionField({ sense = 'darkvision', value, feetPerS
 
   return (
     <Block>
-      <FieldLabel htmlFor={id}>{text.label} (squares)</FieldLabel>
+      <FieldLabel htmlFor={id} icon={<StateIcon name={SENSE_ICON[sense]} size={14} />}>{text.label} (squares)</FieldLabel>
       {row}
       <Hint>{note}</Hint>
     </Block>

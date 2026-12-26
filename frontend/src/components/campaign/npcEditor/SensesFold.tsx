@@ -2,10 +2,13 @@
 /** The token's senses, folded: a row per radius in squares, the linked sheet's values beside them, and the three switches. */
 
 import { useEffect, useState } from 'react';
-import { squaresForFeet, MAX_SIGHT_RADIUS, useLinkedSheet } from '@/components/campaign/TokenVisionField';
+import { squaresForFeet, MAX_SIGHT_RADIUS, SENSE_ICON, useLinkedSheet } from '@/components/campaign/TokenVisionField';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
+import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import { Row } from '@/components/ui/Row';
+import StateIcon from '@/components/ui/StateIcon';
+import { cn } from '@/utils/cn';
 import { sheetSenseFeet, type TokenSense } from '@/utils/senses';
 import { formSensed } from '@/utils/visibilityRule';
 import type { Token, UpdateTokenRequest } from '@/types';
@@ -69,7 +72,7 @@ export default function SensesFold({ token, feetPerSquare, save }: { token: Toke
           {rows.map((r) => (
             <Row
               key={r.sense}
-              title={r.label}
+              title={<><span aria-hidden="true" className={cn('mr-1.5 inline-block', ICON_ON_CAPS_16)}><StateIcon name={SENSE_ICON[r.sense]} size={16} /></span>{r.label}</>}
               line={<>{r.note}{r.feet !== undefined && <span className="block">Sheet: {r.squares === undefined ? 'none' : inSquares(r.squares)}</span>}</>}
               trailing={<RadiusBox label={r.label} value={r.value} onCommit={(n) => save({ [r.field]: n })} />}
             />
