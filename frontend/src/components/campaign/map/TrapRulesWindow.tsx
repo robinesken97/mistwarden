@@ -31,7 +31,7 @@ import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 const ON_SAVE = [['half', 'Half'], ['none', 'None'], ['full', 'Full']] as const;
-/** Names of any length (a door's label) are cut inside the row. */
+/** Names of any length (a door's label) wrap inside the row. */
 const WIDE = `${GHOST_IN_ROW} max-w-44`;
 
 /** A number box with its unit or sign beside it, so that every figure says what it is. */
@@ -47,7 +47,7 @@ function Num({ label, value, onChange, unit, before, min = 0, max }: { label: st
 
 function AbilitySelect({ label, value, onChange, none }: { label: string; value: AbilityKey | null; onChange: (ability: AbilityKey | null) => void; none?: boolean }) {
   return (
-    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={GHOST_IN_ROW}>
+    <Select aria-label={label} value={value ?? ''} onChange={(e) => onChange((e.target.value || null) as AbilityKey | null)} optionIcon={nameOption('ability')} className={`${GHOST_IN_ROW} not-last:mr-0!`}>
       {none && <option value="">None</option>}
       {ABILITY_KEYS.map((a) => <option key={a} value={a} data-hint={ABILITY_LABELS[a]}>{a.toUpperCase()}</option>)}
     </Select>
