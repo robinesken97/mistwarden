@@ -1111,6 +1111,130 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return { reset: mapId };
   });
 
+  // ---- Traps and triggers (map areas of kind 'trigger') ----
+
+  const trapAbility = z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']);
+  const trapDamageType = z.enum(['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder']);
+  const trapCondition = z.enum(['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious']);
+  const trapDice = z.string().regex(/^([1-9]\d?d(4|6|8|10|12|20)([+-]\d{1,2})?|[1-9]\d?)$/);
+  const trapDc = z.number().int().min(1).max(30);
+  const rounds = z.number().int().min(1).max(14_400);
+  const feet = z.number().int().min(5).max(500);
+  const onSave = z.enum(['half', 'none', 'full']);
+  // Every field the app's trigger editor sets, with the server's limits (backend validators/areas.ts). null clears.
+  const triggerArgs = {
+    label: z.string().max(60).nullable().optional().describe('Name of the trap. Players see it only on a trigger that is shown to them.'),
+    hiddenFromPlayers: z.boolean().optional().describe('Default true: players are sent nothing of it until it fires.'),
+    onceOnly: z.boolean().optional().describe('Default true: it is gone once it fires. false: it stays, and players see it from then on.'),
+    triggerFiresOn: z.enum(['any', 'kind']).optional().describe('Default any creature; kind: only triggerCreatureType.'),
+    triggerCreatureType: z.string().nullable().optional().describe('aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant or undead.'),
+    triggerOn: z.enum(['enter', 'door', 'manual']).optional().describe('What sets it off: a creature moving in (default), the door triggerDoorId opened, or the DM by hand.'),
+    triggerDoorId: z.string().uuid().nullable().optional().describe('With triggerOn door only: the door\'s wall id (from get_map).'),
+    damage: trapDice.nullable().optional().describe('Dice such as 3d8, or a whole number 1-99. Needs damageType.'),
+    damageType: trapDamageType.nullable().optional(),
+    saveAbility: trapAbility.nullable().optional(),
+    saveDc: trapDc.nullable().optional().describe('Needed with saveAbility.'),
+    damageOnSave: onSave.nullable().optional().describe('What a passed save leaves of the damage (default half).'),
+    extraDamage: trapDice.nullable().optional(),
+    extraDamageType: trapDamageType.nullable().optional(),
+    extraDamageOnSave: onSave.nullable().optional(),
+    condition: trapCondition.nullable().optional().describe('Given on a failed save (needs saveAbility and saveDc) together with conditionLasts.'),
+    conditionLasts: z.enum(['inside', 'area', 'rounds', 'save', 'removed']).nullable().optional(),
+    conditionRounds: rounds.nullable().optional().describe('With conditionLasts rounds (or save, as a cap).'),
+    conditionSave: trapAbility.nullable().optional().describe('With conditionLasts save: the repeated save.'),
+    conditionAlways: trapCondition.nullable().optional().describe('Given whether the save is passed or not.'),
+    escapeDc: trapDc.nullable().optional().describe('DC to get free of the condition, with escapeAbility.'),
+    escapeAbility: trapAbility.nullable().optional(),
+    attack: z.object({
+      bonus: z.number().int().min(-5).max(20), count: z.number().int().min(1).max(10),
+      targets: z.enum(['trigger', 'random']).describe('The creature that set it off, or one at random within rangeFt for each roll.'),
+      rangeFt: feet.optional(),
+    }).nullable().optional().describe('Attack rolls against Armor Class before the damage.'),
+    fallFt: z.number().int().min(10).max(200).nullable().optional().describe('A pit: feet fallen. Not with attack.'),
+    burstFt: feet.nullable().optional().describe('Everyone in this radius is dealt it, round corners too (Glyph of Warding\'s explosive runes: 20).'),
+    storedSpellName: z.string().max(60).nullable().optional().describe('A spell glyph: the spell it holds, cast by the DM when it fires.'),
+    storedSpellId: z.string().max(64).nullable().optional(),
+    storedSpellLevel: z.number().int().min(1).max(9).nullable().optional().describe('At most 3, or glyphSlotLevel.'),
+    glyphSlotLevel: z.number().int().min(3).max(9).nullable().optional(),
+    spellId: z.string().max(64).nullable().optional().describe('The spell the trigger came from (from list_spells).'),
+    remainingRounds: rounds.nullable().optional().describe('How long it lasts; null until removed.'),
+    detectDc: trapDc.nullable().optional().describe('Passive Perception that notices it (only the DM is told).'),
+    disableDc: trapDc.nullable().optional(),
+    magical: z.boolean().nullable().optional(),
+    dispelDc: trapDc.nullable().optional().describe('With magical true only.'),
+    disabled: z.boolean().optional().describe('true: it does not fire.'),
+  };
+  const TRIGGER_NOTICE = 'Hidden (the default) players are sent nothing of it until it fires. Shown, they are sent its square, label and look, never what it does, its DCs or conditions. A character passing near a hidden one with detectDc is reported to the DM alone. When it fires only the DM gets a card, to resolve or skip; players notice what resolving does to their tokens, and one that stays is shown to them from then on.';
+  type TriggerRow = Record<string, unknown> & { id: string; kind: string };
+
+  const triggersOn = async (campaignId: string, mapId: string) =>
+    (await ctx.api.json<{ areas: TriggerRow[] }>('GET', `/api/campaigns/${campaignId}/maps/${mapId}/areas`)).areas.filter((a) => a.kind === 'trigger');
+
+  /** What the app's editor refuses and the server takes (frontend SpellAreaCard.tsx triggerFields). */
+  const checkTrigger = (t: Record<string, unknown>) => {
+    if (t.damage && !t.damageType) throw new GuardError('Give damageType with damage.');
+    if (t.extraDamage && !t.extraDamageType) throw new GuardError('Give extraDamageType with extraDamage.');
+    if (t.saveAbility && !t.saveDc && (t.damage || t.extraDamage || t.condition)) throw new GuardError('Give saveDc with saveAbility.');
+    if (t.condition && !t.conditionLasts) throw new GuardError('Give conditionLasts with condition.');
+  };
+
+  const postTrigger = async (manifest: Manifest, campaignId: string, mapId: string, area: Record<string, unknown>) => {
+    checkTrigger(area);
+    const { id: areaId } = await ctx.api.json<{ id: string }>('POST', `/api/campaigns/${campaignId}/maps/${mapId}/areas`, { json: { area } });
+    await manifest.add('area', [inMap(mapId, areaId)]);
+    return areaId;
+  };
+
+  tool('list_triggers', 'The traps and triggers on a map, as the DM has them, with their ids.', { campaignId: campaignIdArg, mapId: mapIdArg }, async ({ campaignId, mapId }) => {
+    const { manifest } = await campaignAsGm(ctx, campaignId);
+    return (await triggersOn(campaignId, mapId)).map((a) => ({ ...a, createdByThisServer: manifest.has('area', inMap(mapId, a.id)) }));
+  }, true);
+
+  tool('add_trigger', `Put a trap or trigger on a map: it covers the one square (or hex) at its anchor. ${TRIGGER_NOTICE} ${AREAS}`, {
+    campaignId: campaignIdArg, mapId: mapIdArg,
+    anchorX: pixel('x of the centre of the trap\'s square'), anchorY: pixel('y of it'),
+    ...triggerArgs,
+  }, async ({ campaignId, mapId, ...given }) => {
+    const { manifest } = await mapStateGuard(campaignId, mapId);
+    const map = await getMap(ctx, campaignId, mapId);
+    // As the app places one (frontend MapCanvas.tsx): a cube of one square, hidden, once only.
+    const area = {
+      shape: 'cube', sizeFt: Math.max(5, map.feetPerSquare ?? 5), exact: isHexMap(map), kind: 'trigger', audience: 'ALL', element: 'none',
+      hiddenFromPlayers: true, onceOnly: true, triggerFiresOn: 'any', ...given,
+    };
+    return { areaId: await postTrigger(manifest, campaignId, mapId, area), ...area };
+  });
+
+  tool('update_trigger', `Change a trap or trigger: only the fields given change, null clears one (clear what depends on it too, as saveDc with saveAbility). The server has no change in place, so the trigger is placed anew and THE ANSWER'S areaId REPLACES THE OLD ONE. ${TRIGGER_NOTICE} ${AREAS}`, {
+    campaignId: campaignIdArg, mapId: mapIdArg, areaId: id('Trigger id (from list_triggers).'),
+    anchorX: pixel('x of the centre of its square').optional(), anchorY: pixel('y of it').optional(),
+    ...triggerArgs,
+  }, async ({ campaignId, mapId, areaId, ...changes }) => {
+    const { manifest } = await mapStateGuard(campaignId, mapId);
+    assertPlayable(manifest, 'area', inMap(mapId, areaId), ctx.settings);
+    const old = (await triggersOn(campaignId, mapId)).find((a) => a.id === areaId);
+    if (!old) throw new GuardError(`No trigger ${areaId} on this map. Find it with list_triggers.`);
+    // The server drops the keys it does not take (id, authorId, createdAt). New first: a refusal leaves the old one.
+    const next = await postTrigger(manifest, campaignId, mapId, { ...old, ...changes });
+    await ctx.api.json('DELETE', `/api/campaigns/${campaignId}/maps/${mapId}/areas/${areaId}`).catch((err: unknown) => {
+      throw new GuardError(`The changed trigger is ${next}, but the old one (${areaId}) could not be removed: remove one with delete_trigger. ${err instanceof Error ? err.message : String(err)}`);
+    });
+    await manifest.remove('area', [inMap(mapId, areaId)]);
+    return { areaId: next, replaced: areaId };
+  });
+
+  tool('delete_trigger', `Delete a trap or trigger. Cannot be undone. ${BACKUP_NEEDED} ${AREAS}`, {
+    campaignId: campaignIdArg, mapId: mapIdArg, areaId: id('Trigger id (from list_triggers).'),
+  }, async ({ campaignId, mapId, areaId }) => {
+    const { manifest } = await mapStateGuard(campaignId, mapId);
+    assertPlayable(manifest, 'area', inMap(mapId, areaId), ctx.settings);
+    assertBackedUp(manifest, ctx.settings.backupMaxAgeHours);
+    if (!(await triggersOn(campaignId, mapId)).some((a) => a.id === areaId)) throw new GuardError(`No trigger ${areaId} on this map. An area that is no trigger goes with remove_area.`);
+    await ctx.api.json('DELETE', `/api/campaigns/${campaignId}/maps/${mapId}/areas/${areaId}`);
+    await manifest.remove('area', [inMap(mapId, areaId)]);
+    return { deleted: areaId };
+  });
+
   // ---- Table: chat, dice, initiative, sessions, time of day ----
 
   const TABLE = 'Seen by the whole table: only with MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.';

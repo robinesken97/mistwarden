@@ -722,3 +722,70 @@ describe('the grid on the picture', () => {
     expect(h.sent(PUT)).toHaveLength(2);
   });
 });
+
+describe('traps and triggers', () => {
+  const AREAS_PATH = `/api/campaigns/${C}/maps/${MAP}/areas`;
+  const OLD = 'eeeeeeee-0000-4000-8000-000000000001';
+  const NEW = 'eeeeeeee-0000-4000-8000-000000000002';
+  const stored = { id: OLD, authorId: 'gm', kind: 'trigger', shape: 'cube', anchorX: 75, anchorY: 75, sizeFt: 5, onceOnly: true, hiddenFromPlayers: true, damage: '2d6', damageType: 'piercing', saveAbility: 'dex', saveDc: 12 };
+  const routes = {
+    [`GET ${AREAS_PATH}`]: () => ({ areas: [stored, { id: NEW, kind: 'area' }] }),
+    [`POST ${AREAS_PATH}`]: () => ({ id: NEW }),
+    [`DELETE ${AREAS_PATH}/${OLD}`]: () => ({}),
+  };
+  const base = { campaignId: C, mapId: MAP };
+  const made = async () => {
+    const m = await Manifest.load(dir, C);
+    await m.add('map', [MAP]);
+    await m.add('area', [inMap(MAP, OLD)]);
+    return m;
+  };
+
+  it('adds one as the app places it: one square, hidden, once only', async () => {
+    const h = harness({ playerVisible: true }, routes);
+    await made();
+    const r = await h.call('add_trigger', { ...base, anchorX: 75, anchorY: 75, damage: '2d6', damageType: 'piercing', saveAbility: 'dex', saveDc: 12 });
+    expect(r.isError).toBe(false);
+    expect(h.sent(`POST ${AREAS_PATH}`)[0].body?.area).toMatchObject({ shape: 'cube', sizeFt: 5, exact: false, kind: 'trigger', hiddenFromPlayers: true, onceOnly: true, triggerFiresOn: 'any', damage: '2d6' });
+  });
+
+  it('lists triggers alone, and changes one by placing it anew before removing the old', async () => {
+    const h = harness({ playerVisible: true }, routes);
+    await made();
+    expect(JSON.parse((await h.call('list_triggers', base)).text).map((a: { id: string }) => a.id)).toEqual([OLD]);
+    const r = await h.call('update_trigger', { ...base, areaId: OLD, saveDc: 15 });
+    expect(JSON.parse(r.text)).toEqual({ areaId: NEW, replaced: OLD });
+    expect(h.sent(`POST ${AREAS_PATH}`)[0].body?.area).toMatchObject({ damage: '2d6', saveDc: 15, anchorX: 75 });
+    expect(h.sent(`DELETE ${AREAS_PATH}/${OLD}`)).toHaveLength(1);
+  });
+
+  it('keeps the old one when the server refuses the changed one', async () => {
+    const h = harness({ playerVisible: true }, { ...routes, [`POST ${AREAS_PATH}`]: () => new Response(JSON.stringify({ message: 'Invalid area' }), { status: 400, headers: { 'content-type': 'application/json' } }) });
+    await made();
+    expect((await h.call('update_trigger', { ...base, areaId: OLD, saveDc: 15 })).isError).toBe(true);
+    expect(h.sent(`DELETE ${AREAS_PATH}/${OLD}`)).toEqual([]);
+  });
+
+  it('keeps off the map the players see and others\' triggers, and deletes only with a backup', async () => {
+    const live = harness({}, routes);
+    const manifest = await made();
+    expect((await live.call('add_trigger', { ...base, anchorX: 1, anchorY: 1 })).text).toMatch(/players currently see/);
+    const h = harness({ playerVisible: true }, routes);
+    expect((await h.call('update_trigger', { ...base, areaId: NEW })).text).toMatch(/not created by this MCP server/);
+    expect((await h.call('delete_trigger', { ...base, areaId: OLD })).text).toMatch(/backup/);
+    await manifest.recordBackup();
+    expect((await h.call('delete_trigger', { ...base, areaId: OLD })).isError).toBe(false);
+    expect(live.sent(`POST ${AREAS_PATH}`)).toEqual([]);
+  });
+
+  it('refuses what the app\'s editor would not send', async () => {
+    const h = harness({ playerVisible: true }, routes);
+    await made();
+    for (const bad of [{ damage: '2d6' }, { saveAbility: 'dex', condition: 'prone', conditionLasts: 'removed' }]) {
+      expect((await h.call('add_trigger', { ...base, anchorX: 1, anchorY: 1, ...bad })).isError).toBe(true);
+    }
+    expect(() => h.parsed('add_trigger', { ...base, anchorX: 1, anchorY: 1, saveDc: 31 })).toThrow();
+    expect(() => h.parsed('add_trigger', { ...base, anchorX: 1, anchorY: 1, damage: '2d7' })).toThrow();
+    expect(h.sent(`POST ${AREAS_PATH}`)).toEqual([]);
+  });
+});

@@ -287,6 +287,11 @@ needs `MISTWARDEN_MCP_COGM=1`).
 Spell areas: `place_area`, `place_spell_area` (the spell's area as the server
 stores it, or shape and size given), `list_areas`, `remove_area`,
 `clear_areas`. Exploration: `reset_exploration`.
+Traps and triggers: `list_triggers`, `add_trigger` (one square, hidden and once
+only unless said otherwise, with everything the app's editor offers),
+`update_trigger` (places it anew: the answer carries a new `areaId`),
+`delete_trigger` (with a recent backup). Players are sent nothing of a hidden
+one until it fires, and of a shown one only its square, label and look.
 Walls and lights: `add_walls`, `update_wall` (type only), `delete_walls`,
 `add_light`, `update_light`, `delete_light`.
 Fog: `fog_reveal_rect`, `fog_hide_rect`, `fog_reveal_all`, `fog_hide_all`.
