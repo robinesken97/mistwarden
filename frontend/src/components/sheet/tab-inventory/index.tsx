@@ -9,7 +9,7 @@
  */
 
 import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
-import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode, useId } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Coins, FlameKindling, Hand, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Weight } from 'lucide-react';
@@ -47,7 +47,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 import { equipProficiency } from '@/utils/equipProficiency';
-import { equipKindOf } from '@/utils/equipChange';
+import { equipChangeOf, equipKindOf } from '@/utils/equipChange';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
@@ -65,7 +65,7 @@ import { useAimPlace, useWeaponAim } from '../target/useWeaponAim';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
 import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
-import { chargesHint, chargeSpendChoice, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
+import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import { useTabFoot } from '../SheetFrame';
@@ -102,7 +102,7 @@ const INK_END = 'last:mb-[calc((1cap-2.75rem)/2)] pointer-fine:last:[&_[role=com
 /** The buttons an opened row shows; the others stand behind its "...". */
 const BUTTONS_SHOWN = 3;
 /** One thing to do with a row: a button of its own, or a line of its menu. */
-interface RowAct { id: string; word: string; /** The whole of it, for a screen reader and the menu. */ label: string; run: () => void; disabled?: boolean; loading?: boolean; /** A mark that is on or off. */ on?: boolean; /** It asks something in the opened row. */ asks?: boolean }
+interface RowAct { id: string; word: string; /** The whole of it, for a screen reader and the menu. */ label: string; run: () => void; disabled?: boolean; loading?: boolean; /** A mark that is on or off. */ on?: boolean; /** It asks something in the opened row. */ asks?: boolean; /** What it costs in a fight, said beside it. */ note?: string }
 
 /** What the DM is asked before it is done. */
 interface SecretQuestion { title: string; message: string; confirm: string; work: () => Promise<void>; said: string }
@@ -247,6 +247,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const [askingGear, setAskingGear] = useState<{ index: number; was: string } | null>(null);
   const placeBar = useRef<HTMLDivElement>(null);
   const dm = kit?.isDm ? kit : undefined;
+  const noteId = useId();
   const [identifying, setIdentifying] = useState<{ entry: ItemSecretEntry; row: RowRef | null } | null>(null);
   const [cursing, setCursing] = useState<{ name: string; target: CurseRef; start: ItemCurse | null; shown: boolean } | null>(null);
   const [question, setQuestion] = useState<SecretQuestion | null>(null);
@@ -421,8 +422,15 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     if (thrown) acts.push({ id: 'throw', word: 'Throw', label: `Throw ${name}`, run: () => throwIt(index, thrown, () => onAttack(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name))) });
     else if (onAttack && attack && row.equipped) acts.push({ id: 'attack', word: 'Attack', label: `Attack with ${name}`, run: () => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name)) });
     if (live.markWeapon) for (const mark of weaponMarksOf(data)) if (canCarryMark(row, link, mark)) acts.push({ id: mark, word: MARK_NAMES[mark], label: `${MARK_NAMES[mark]}: ${name}`, on: !!row[mark], run: () => live.markWeapon!(index, name, mark, !row[mark]) });
-    if (row.attuned) acts.push({ id: 'unattune', word: 'Unattune', label: `Unattune ${name}`, run: () => { answered(name, true); live.pickEquipment('attuned', { index, name }, null); } });
-    if (row.requiresAttunement && !row.attuned) acts.push({ id: 'attune', word: 'Attune', label: `Attune to ${name}`, run: () => { answered(name, true); live.pickEquipment('attuned', null, { index, name }); } });
+    // Attuning may put the item on and giving it up may take it off: in a fight that is charged as any change of equipment.
+    const attuneCost = (from: ItemRef | null, pick: ItemRef | null) => {
+      try {
+        const change = equipChangeOf(inventory, pickAttuned(data, from, pick, { overrule: true }).inventory ?? []);
+        return change ? live.equipFoot?.([change]) : undefined;
+      } catch { return undefined; }
+    };
+    if (row.attuned) acts.push({ id: 'unattune', word: 'Unattune', label: `Unattune ${name}`, note: attuneCost({ index, name }, null), run: () => { answered(name, true); live.pickEquipment('attuned', { index, name }, null); } });
+    if (row.requiresAttunement && !row.attuned) acts.push({ id: 'attune', word: 'Attune', label: `Attune to ${name}`, note: attuneCost(null, { index, name }), run: () => { answered(name, true); live.pickEquipment('attuned', null, { index, name }); } });
     return acts;
   };
 
@@ -542,8 +550,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const acts = actsOf(index);
     // Without the row's menu (a sheet whose rows are not changed) every button stands here.
     const buttons: ReactNode[] = (canChange ? acts.slice(0, BUTTONS_SHOWN) : acts).map((a) => (
-      <Button key={a.id} variant={a.on ? 'primary' : 'soft'} aria-pressed={a.on} aria-label={a.label} disabled={a.disabled} loading={a.loading} onClick={a.run}>{a.word}</Button>
+      <Button key={a.id} variant={a.on ? 'primary' : 'soft'} aria-pressed={a.on} aria-label={a.label} aria-describedby={a.note ? `${noteId}-${a.id}` : undefined} disabled={a.disabled} loading={a.loading} onClick={a.run}>{a.word}</Button>
     ));
+    const costs = (canChange ? acts.slice(0, BUTTONS_SHOWN) : acts).filter((a) => a.note);
 
     const choose = (value: string) => {
       const picked = (opened.current?.spots ?? spots).find((s) => s.value === value);
@@ -569,6 +578,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       ),
       // Over the quantity's tap area, which reaches up to it on touch.
       buttons.length > 0 && !usesAsk && !gearAsk && <div key="buttons" className="relative z-10 flex flex-wrap gap-2">{buttons}</div>,
+      !usesAsk && !gearAsk && costs.length > 0 && <Fragment key="costs">{costs.map((a) => <Hint key={a.id} id={`${noteId}-${a.id}`}>{a.note}</Hint>)}</Fragment>,
       spells.length > 0 && !castAsk && (
         <ul key="spells" aria-label={`Spells of ${name}`}>
           {spells.map((spell) => (
@@ -678,7 +688,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const menuRow = menuList.rows[menuIndex];
   // Only while the row is the one the menu was opened on: what they do goes by the list as it is now.
   const menuActs = menu && menuRow && inventory[menuIndex]?.name === menuRow.name ? [
-    ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, disabled: a.disabled || a.loading, checked: a.on, run: () => { if (a.asks && openRow.key !== menu.key) openRow.toggle(menu.key); a.run(); } })),
+    ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, note: a.note, disabled: a.disabled || a.loading, checked: a.on, run: () => { if (a.asks && openRow.key !== menu.key) openRow.toggle(menu.key); a.run(); } })),
     ...menuActsOf(menuIndex),
   ] : [];
   const isDanger = (item: MenuItem) => item.kind === 'command' && item.tone === 'danger';
