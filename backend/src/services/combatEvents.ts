@@ -143,7 +143,7 @@ import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../ut
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { dieChoices } from '../utils/rules/effects/dice';
 import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, type ReactionOption } from '../utils/rules/effects/reactions';
-import { featuresOf, slotsOnCastMode, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
+import { featuresOf, slotsOnCastMode, spendRefusal, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, formatModifier, rollModeFor, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import type {
   CombatAnnounced, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatEvent, CombatEventSent, CombatHit,
@@ -858,12 +858,24 @@ export const requestCombat = (io: Server, member: CombatMember, request: CombatR
 /** A request that is itself a reaction already chosen on a card: `pay` spends it, in place of anything of the turn, once nothing else refuses it. */
 interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none'; /** An attack its target turned on another creature: it is not turned again. */ redirected?: { note?: string } }
 
+/** Whether a request spends a use of a feature: Flurry of Blows, a frenzy, an option of a cast (Metamagic, Overchannel, Sculpt Spells), also one only told. */
+function usesFeature(request: CombatRequest & TurnFields): boolean {
+  if (request.kind === 'attack' && (request.bonus === 'frenzy' || request.bonus === 'flurry')) return true;
+  if (request.kind === 'cast' && request.said?.options?.length) return true;
+  return Object.values(request.casting ?? {}).some((option) => (Array.isArray(option) ? option.length > 0 : !!option));
+}
+
 /** Resolve an attack or a save request: refused, or the event as stored (the asker's ack carries only its id and group). */
 async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequest & TurnFields, asReaction?: AsReaction): Promise<RequestAnswer> {
   let request = sent;
   const checked = await checkAsker(member, request, !!asReaction);
   if (!checked.ok) return checked;
   const { table, actor } = checked;
+  // Who only controls the character attacks and casts with it; its feature uses are its owner's and the DM's.
+  if (member.role !== 'GM' && actor?.characterId && usesFeature(request)) {
+    const barred = await spendRefusal(member, actor.characterId, 'feature uses');
+    if (barred) return refuse(barred.error);
+  }
   const campaignId = member.campaignId;
   const mapId = table.map.id;
   const mode = attackDamageMode(table.map.campaign.automation);

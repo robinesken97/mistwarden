@@ -464,6 +464,27 @@ describe('bonus attacks', () => {
     expect((await flurry()).ki).toBe(true);
   });
 
+  it.each([['flurry', 'Monk'], ['frenzy', 'Barbarian']])('refuses %s to a player who only controls the character, with nothing taken', async (bonus, name) => {
+    const rage = { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [], inState: { key: 'rage' } };
+    const ready = async (controlledBy: string) => {
+      await setSheet(classes(name, 5, { subclass: 'Berserker' }));
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      if (bonus === 'frenzy') await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, effect: rage } });
+      await place({ brann: { controlledBy } });
+      fight();
+      expect((await swing(fist, gm)).ok).toBe(true);
+    };
+    await ready(otherId);
+    const before = economy();
+    // An attack without a use is theirs to make.
+    expect(await swing({ ...fist, bonus }, other)).toEqual({ ok: false, error: 'You may spend feature uses of your own character only' });
+    expect(economy()).toEqual(before);
+    expect((await swing(fist, other)).ok).toBe(true);
+    expect((await swing({ ...fist, bonus }, gm)).ok).toBe(true);
+    await ready(playerId);
+    expect((await swing({ ...fist, bonus })).ok).toBe(true);
+  });
+
   it('refuses a player\'s Flurry off the monk\'s turn, and keeps its count from everyone else', async () => {
     await monk();
     orders.player.length = 0;
