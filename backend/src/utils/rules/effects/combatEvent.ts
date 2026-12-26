@@ -434,6 +434,8 @@ export interface CombatEvent {
   opportunity?: true;
   /** Server only: the bonus attack it was asked for as, for what follows a hit of that one (Flurry of Blows). */
   bonusAttack?: BonusAttackBy;
+  /** The area of a save that has one, as the maps draw it while it stands (shapeStands). Gone from the event where its cast was countered or taken back. */
+  area?: CombatShape;
   /** Server only: it waits before its roll. */
   announced?: CombatAnnounced;
   /** Server only: its open reaction card is the GMs' alone (a stat block's), so no player is told that one is open. */
@@ -666,6 +668,34 @@ export interface CombatArea {
   /** A line's width only. */
   widthFt?: number;
   exact?: boolean;
+}
+
+/** Where a cast's area lies, for the maps (`CombatEvent.area`): the request's own, on its map, and what it deals first. */
+export type CombatShape = CombatArea & { mapId: string; damageType?: DamageType };
+
+/** An area nobody ended leaves the maps after this long. */
+export const SHAPE_LONGEST_MS = 10 * 60_000;
+
+/**
+ * An event's area still stands on the maps: until its damage is applied; with none to apply, until its saves are in; never
+ * longer than SHAPE_LONGEST_MS by the server's clock. It goes by what everyone sent the event knows, so that its end says
+ * nothing of a creature kept from them.
+ */
+export const shapeStands = (event: Pick<CombatEvent, 'stage' | 'damage' | 'createdAt'>): boolean =>
+  event.stage !== 'applied' && (event.stage !== 'resolved' || !!event.damage) && Date.now() - Date.parse(event.createdAt) < SHAPE_LONGEST_MS;
+
+/**
+ * `combat.area`: the moment a save's area goes off, once and never again on a reload. To each who sees the caster (an area on
+ * its own: who is sent the event), and always the same: over nobody, or only over creatures they are not sent, it is all they hear.
+ */
+export interface CombatAreaMoment {
+  eventId: string;
+  area: CombatShape;
+  spell?: CombatEventSent['spell'];
+  feature?: CombatEventSent['feature'];
+  secret: boolean;
+  /** GMs only: the caster's token, for their preview of a player who is not sent it. */
+  actorTokenId?: string;
 }
 
 /**

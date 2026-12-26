@@ -1,0 +1,176 @@
+import { describe, it, expect, vi } from 'vitest';
+import { createAreaFxCache } from '../layers/drawAreaFx';
+import { areaLook, areasAnimate, areasInView, drawAreas, onGround, plateSides } from '../layers/drawAreas';
+import { recordingContext } from '@/test/recordingCanvas';
+import { hidesSight, lookOf, LOOK_RGB } from '../layers/drawAreaLooks';
+import { areaPlateY, drawAoEOverlay, plateOnEdge } from '../layers/drawOverlays';
+import type { MapArea } from '@/types/areas';
+import type { AreaFrame } from '../aoeGeometry';
+
+const area = (over: Partial<MapArea> = {}) => ({
+  id: 'a', audience: 'ALL', shape: 'sphere', sizeFt: 10, anchorX: 100, anchorY: 100, angle: 0, widthFt: null, exact: false,
+  spellId: null, label: null, element: 'fire', animated: true, ...over,
+}) as unknown as MapArea;
+const frame = { gridSize: 50, width: 20, height: 20, feetPerSquare: 5, coneRule: 'width-equals-distance' } as unknown as AreaFrame;
+
+describe('spell area looks', () => {
+  it('gives the ten spells their own look, by the spell or the label, and every other area its element\'s colour', () => {
+    expect(lookOf(' Web ')).toBe('web');
+    expect(lookOf('Fireball')).toBeNull();
+    expect(areaLook(area({ label: 'Moonbeam' }))).toEqual({ look: 'moonbeam', rgb: LOOK_RGB.moonbeam });
+    const spells = new Map([['s1', { name: 'Fog Cloud', instant: false }]]);
+    expect(areaLook(area({ spellId: 's1', label: 'the mist' }), spells).look).toBe('fogCloud');
+    expect(areaLook(area({ label: 'Fireball' })).rgb).toBe('249 115 22');
+    expect(areaLook(area({ element: 'none' })).rgb).toBe('168 162 158');
+  });
+
+  it('hides sight under darkness, fog and whatever is heavily obscured, under nothing else', () => {
+    expect(hidesSight(area(), 'darkness')).toBe(true);
+    expect(hidesSight(area(), 'fogCloud')).toBe(true);
+    expect(hidesSight(area({ effect: 'heavilyObscured' } as Partial<MapArea>), null)).toBe(true);
+    expect(hidesSight(area(), 'web')).toBe(false);
+  });
+
+  it('keeps no timer for an instant spell\'s outline, which only bursts once', () => {
+    const spells = new Map([['s1', { name: 'Fireball', instant: true }]]);
+    expect(areasAnimate([area()], frame, false, null)).toBe(true);
+    expect(areasAnimate([area({ spellId: 's1' })], frame, false, null, spells)).toBe(false);
+  });
+
+  it('keeps a name plate on the side it is on until that side is taken', () => {
+    const plate = { x: 0, y: 0, w: 100, h: 20 };
+    expect(areaPlateY(100, 300, plate, [], 1000, 'bottom')).toBe(300);
+    expect(areaPlateY(100, 300, plate, [{ x: 0, y: 290, w: 50, h: 50 }], 1000, 'bottom')).toBe(100);
+    expect(areaPlateY(100, 300, plate, [], 1000, 'top')).toBe(100);
+    expect(areaPlateY(100, 300, plate, [{ x: 0, y: 90, w: 50, h: 50 }], 1000, 'top')).toBe(300);
+  });
+
+  it('puts a wall\'s plate on its edge when it lies across the map, where it starts when it stands or slants', () => {
+    expect(plateOnEdge('line', { minX: 0, minY: 0, maxX: 200, maxY: 50 })).toBe(true);
+    expect(plateOnEdge('line', { minX: 0, minY: 0, maxX: 50, maxY: 200 })).toBe(false);
+    expect(plateOnEdge('cone', { minX: 0, minY: 0, maxX: 200, maxY: 50 })).toBe(false);
+    expect(plateOnEdge('sphere', { minX: 0, minY: 0, maxX: 50, maxY: 50 })).toBe(true);
+  });
+});
+
+const viewport = { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: 50, mapWidth: 20, mapHeight: 20 };
+
+describe('what hides sight, over the tokens', () => {
+  /** What is cut out of the ground buffer around each token, left edge first, and the tokens with a state dot. */
+  const draw = (showGmOnly: boolean) => {
+    const rects: number[] = [];
+    const g = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (t, p) => (p === 'canvas' ? (t.canvas ??= { width: 0, height: 0 }) : p === 'rect' ? (x: number) => rects.push(x)
+        : p === 'createRadialGradient' || p === 'createLinearGradient' ? () => ({ addColorStop() {} }) : (t[p] ?? (() => {}))),
+      set: (t, p, v) => { t[p] = v; return true; },
+    });
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(g as never);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 10;
+    const { ctx, calls } = recordingContext(canvas);
+    const token = (x: number, mine = false) => ({ x, y: 100, r: 25, mine });
+    drawAreas(ctx, {
+      areas: [area({ label: 'Darkness', element: 'none', exact: true })], frame, showGmOnly, now: null, selectedId: null, highlighted: [{ x: 60, y: 100, r: 25 }], visible: null,
+      cache: createAreaFxCache(), show: { auras: true, zones: true, names: false, dots: true, hits: false },
+      tokenLayer: { width: 10, height: 10 } as HTMLCanvasElement, dotTokens: [token(150, true), token(60), token(400)],
+    }, viewport);
+    spy.mockRestore();
+    return { rects, arcs: calls.filter((c) => c.method === 'arc').map((c) => [c.args[0], c.args[2]]) };
+  };
+
+  it('covers the tokens of others for a player, with their dots and rings, and leaves their own on top', () => {
+    const { rects, arcs } = draw(false);
+    // The first pass cuts all of the token layer; the darkness itself only around the viewer's own, at its own width beside another.
+    expect(rects).toEqual([125]);
+    expect(arcs).toEqual([[172.5, 6.25]]);
+  });
+
+  it('covers nothing for the DM, who sees through it', () => {
+    const { rects, arcs } = draw(true);
+    expect(rects).toEqual([]);
+    expect(arcs).toEqual([[172.5, 6.25], [82.5, 6.25], [60, 25]]);
+  });
+});
+
+describe('name plates', () => {
+  it('hands the template\'s plate to the caller, to be drawn over the placed areas', () => {
+    const { ctx, calls } = recordingContext(document.createElement('canvas'));
+    const plates: Array<() => void> = [];
+    drawAoEOverlay(ctx, {
+      config: { shape: 'sphere', sizeFt: 20 }, anchor: null, hoverMapPx: { x: 500, y: 500 }, aimMapPx: null, hoverExact: true, feetPerSquare: 5, coneRule: 'width-equals-distance', plates,
+    }, viewport);
+    const texts = () => calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]);
+    expect(texts()).toEqual([]);
+    plates.forEach((plate) => plate());
+    expect(texts()).toEqual(['20 ft']);
+  });
+
+  it('gives the aim\'s side to the area just placed, not to one that has its own', () => {
+    const cache = createAreaFxCache();
+    const { ctx } = recordingContext(document.createElement('canvas'));
+    const draw = (...areas: MapArea[]) => drawAreas(ctx, {
+      areas, frame, showGmOnly: true, now: null, selectedId: null, highlighted: [], visible: null, cache, holdPlates: true,
+      dotTokens: [{ x: 900, y: 900, r: 25 }], show: { auras: true, zones: true, names: true, dots: false, hits: false },
+    }, viewport);
+    const old = area({ id: 'old', anchorX: 500, anchorY: 500 });
+    draw(old);
+    expect(plateSides(cache).get('old')).toBe('top');
+    plateSides(cache).set('aim', 'bottom');
+    draw(old);
+    expect(plateSides(cache).get('aim')).toBe('bottom');
+    draw(old, area({ id: 'new', anchorX: 700, anchorY: 500 }));
+    expect([...plateSides(cache)]).toEqual([['old', 'top'], ['new', 'bottom']]);
+  });
+});
+
+describe('areasInView', () => {
+  it('is true only for an area this viewer is shown, on the screen', () => {
+    const box = { minX: 0, minY: 0, maxX: 300, maxY: 300 };
+    expect(areasInView([area()], frame, false, box)).toBe(true);
+    expect(areasInView([area({ audience: 'GM' })], frame, false, box)).toBe(false);
+    expect(areasInView([area({ anchorX: 900 })], frame, false, box)).toBe(false);
+  });
+});
+
+describe('onGround', () => {
+  it('cuts out of a player lit map only their own, the seen and the carried tokens', () => {
+    const rects: number[] = [];
+    const g = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (t, p) => (p === 'canvas' ? (t.canvas ??= { width: 0, height: 0 }) : p === 'rect' ? (x: number) => rects.push(x) : p === 'getTransform' ? () => ({}) : (t[p] ?? (() => {}))),
+      set: (t, p, v) => { t[p] = v; return true; },
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(g as never);
+    const token = (x: number, mine = false) => ({ x, y: 0, r: 25, mine });
+    const main = { canvas: { width: 10, height: 10 }, getTransform: () => ({}), save() {}, restore() {}, setTransform() {}, drawImage() {} };
+    onGround(main as never, createAreaFxCache(), {
+      tokenLayer: { width: 10, height: 10 } as HTMLCanvasElement,
+      dotTokens: [token(100, true), token(200), token(300)], carried: token(400, true), sees: (x) => x === 200,
+    }, 1, () => {});
+    // Each cut rect starts two radii left of its token: the unseen one at 300 is not among them.
+    expect(rects).toEqual([50, 150, 350]);
+    // While it glides, a token is cut out where it is drawn, not where it goes.
+    rects.length = 0;
+    onGround(main as never, createAreaFxCache(), {
+      tokenLayer: { width: 10, height: 10 } as HTMLCanvasElement, dotTokens: [{ ...token(100, true), drawn: { x: 160, y: 0 } }], sees: () => false,
+    }, 1, () => {});
+    expect(rects).toEqual([110]);
+    vi.restoreAllMocks();
+  });
+});
+
+describe('the burst of an instant spell', () => {
+  const burst = (motion: boolean) => {
+    const again = vi.fn();
+    const { ctx } = recordingContext(document.createElement('canvas'));
+    drawAreas(ctx, {
+      areas: [area({ spellId: 'fb', createdAt: new Date().toISOString() })], frame, showGmOnly: true, now: null, motion,
+      selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(), spells: new Map([['fb', { name: 'Fireball', instant: true }]]), again,
+    }, { zoom: 1, panOffset: { x: 0, y: 0 }, gridSize: 50, mapWidth: 20, mapHeight: 20 });
+    return again.mock.calls.length > 0;
+  };
+
+  it('plays though nothing else on the map moves, and not where motion is off', () => {
+    expect(burst(true)).toBe(true);
+    expect(burst(false)).toBe(false);
+  });
+});

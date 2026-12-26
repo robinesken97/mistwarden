@@ -60,7 +60,6 @@ import { prisma } from '../config/database';
 import { hexDistance, isHexGrid, squareOrigin, straightDirection, tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { targetContext } from '../utils/rules/targetContext';
 import type { FogState } from '../types/walls';
-import { GRID_FRAME_SELECT } from '../validators/maps';
 import { cellKey, cheapestCostFt, difficultCellSet, movementBudgetFt, movementRule, pathCostFt, straightPath, type MoveMode, type MoveRules } from '../utils/movementCost';
 import { readTokens } from '../utils/prisma-json';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
@@ -80,7 +79,7 @@ import { resendInitiative } from './initiative';
 import { overlaps } from './forcedMove';
 import { formCreatureOf } from './transform';
 import { forgetFlyers, noticeFalls, tellGms } from './falls';
-import { seenBy } from './effects';
+import { sentAndDrawn } from './effects';
 import type { ReachMap } from './reactions';
 
 /** Feet counted for a move that is about to be written; releaseMove gives them back. */
@@ -142,6 +141,8 @@ export function underFog(map: GridFrame & { fogEnabled: boolean; fogData: unknow
     if (!(error instanceof FogTooLargeError)) throw error;
   }
   return new Set(tokens.filter((t) => {
+    // Stored without a place: nothing says it stands in the open.
+    if (!t.position) return true;
     if (isHexGrid(map)) {
       const [at, o] = [tokenCentre(t, map), squareOrigin(map)];
       const cell = (px: number, count: number) => Math.min(Math.max(Math.floor(px / map.gridSize), 0), count - 1);
@@ -151,15 +152,6 @@ export function underFog(map: GridFrame & { fogEnabled: boolean; fogData: unknow
     const [col, up] = [Math.ceil(t.position.x + width / 2) - 1, Math.ceil(t.position.y + height / 2) - 1];
     return !revealed[(map.height - 1 - up) * map.width + col];
   }).map((t) => t.id));
-}
-
-/** `underFog` of the map the campaign is showing, the only one a player is sent. */
-export async function underFogNow(campaignId: string): Promise<Set<string>> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
-  const map = campaign?.currentMapId
-    ? await prisma.map.findFirst({ where: { id: campaign.currentMapId, campaignId }, select: { tokens: true, ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true } })
-    : null;
-  return map ? underFog(map, readTokens(map.tokens)) : new Set();
 }
 
 type Sheets = ReadonlyMap<string, { hp?: unknown } | null>;
@@ -191,15 +183,14 @@ export const deadTokens = async (campaignId: string, tokens: readonly Token[]): 
 export async function moveSight(campaignId: string, mapId: string, by: { userId?: string; role?: string }, moving: readonly string[]): Promise<MoveSight | null> {
   const state = getState(campaignId);
   if (!state.active || !state.currentTokenId) return null;
-  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true, campaign: { select: { automation: true } } } });
+  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, campaign: { select: { automation: true } } } });
   const tokens = readTokens(map?.tokens);
   const acting = tokens.find((t) => t.id === state.currentTokenId);
   if (!map || !acting || !moving.some((id) => coupledIds(tokens, id).includes(acting.id)) || movementRule(map.campaign.automation) === 'manual') return null;
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const [seen, sheets] = await Promise.all([seenBy(campaignId, members), sheetsOf(campaignId, tokens)]);
+  const [{ seen, drawn }, sheets] = await Promise.all([sentAndDrawn(campaignId, members), sheetsOf(campaignId, tokens)]);
   const own = acting.characterId ? sheets.get(acting.characterId) : undefined;
-  const fogged = underFog(map, tokens);
-  const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, { sent: s.sent, shown: new Set([...s.sent].filter((id) => s.controlled.has(id) || !fogged.has(id))) }]));
+  const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, { sent: s.sent, shown: drawn.get(userId)!.sent }]));
   return {
     mover: by.role === 'GM' ? null : shown.get(by.userId ?? '') ?? { sent: new Set(), shown: new Set() },
     players: [...shown.values()],

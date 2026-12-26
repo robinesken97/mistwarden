@@ -129,7 +129,7 @@ import { getState as getCombatState, type CombatState } from '../websocket/initi
 import { AREA_LIMITS, type DamageOnSave } from '../validators/areaLimits';
 import { areaSpellName, conditionBond, conditionHeld, giveAreaCondition, readConditionSource, spellAreaCondition, trapEscape, type ConditionBond } from './areaConditions';
 import { movedInto, proposeCrossing } from './areaTriggers';
-import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, seenBy, type EndedRow, type Seen } from './effects';
+import { campaignEffectsMode, clearEffectConditions, drawnBy, endRows, resendEffects, type EndedRow, type Seen } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
@@ -589,7 +589,7 @@ async function tellGms(io: Server, campaignId: string, event: AreaDamageEvent): 
 /**
  * The caster of a zone (its author, where a player: the GMs have `area.damage`) is told whether a creature saved,
  * by the outcome word alone: no total, bonus, DC or roll. Told by the `effect.hook` line (a toast), only of a creature
- * they are sent whole, by the name they are sent it under, and never of a hidden row (the zone's name is the GM's then).
+ * they are sent whole and drawn, by the name they are sent it under, and never of a hidden row (the zone's name is the GM's then).
  * A player's glyph is always hidden (services/mapAreas.ts playersGlyph), so its caster is told nothing. A creature of
  * theirs own has the roll itself, and a save rolled in public (a player character's) is told to everyone as it is.
  */
@@ -599,7 +599,7 @@ async function tellCaster(io: Server, campaignId: string, area: MapArea, row: Zo
   const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: casterId, campaignId } }, select: { role: true } });
   if (member?.role !== 'PLAYER') return;
   // The sight pass zoneDamage made already, where it made one.
-  const seen = (read ?? await seenBy(campaignId, [{ userId: casterId, role: 'PLAYER' }])).get(casterId);
+  const seen = (read ?? await drawnBy(campaignId, [{ userId: casterId, role: 'PLAYER' }])).get(casterId);
   const raw = seen?.raw.get(token.id);
   if (!seen || !raw || !seen.tokenIds.has(token.id) || seen.controlled.has(token.id)) return;
   const payload = { effect: name, text: `${name}: ${tokenDisplayName(tokenSentTo(raw, false, false, true))} ${saved.passed ? 'Success' : 'Fail'}`, tokenId: token.id };

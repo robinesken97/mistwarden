@@ -80,7 +80,7 @@ import { againstCharmer } from './bindingSources';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
-import { applyEffect, drawnFor, endRows, mayName, seenBy, sendEffectsState, type EffectMember } from './effects';
+import { applyEffect, drawnBy, endRows, mayName, sendEffectsState, type EffectMember } from './effects';
 import { secretConditions, takeOffCondition } from './effectConditions';
 import { incapacitating, sheetAtZero } from './bindingConditions';
 import { formOfToken } from '../utils/creatureState';
@@ -264,9 +264,8 @@ export const HELPED = 'Helped';
 async function helpEffect(actor: EconomyActor, data: EconomyUse, mapId: string): Promise<Outcome<{ targetTokenId: string; effect: EffectApply['effect'] }>> {
   const map = await mapTokens(actor.campaignId, mapId);
   // A player names and measures only what they are sent whole and is drawn for them; the answer is the same for a token that is not there.
-  const seen = actor.role === 'GM' ? null : (await seenBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
-  const drawn = actor.role === 'GM' ? () => true : await drawnFor(actor, seen);
-  const named = (tokenId: string) => (actor.role === 'GM' || (seen?.tokenIds.has(tokenId) && drawn(tokenId)) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
+  const seen = actor.role === 'GM' ? null : (await drawnBy(actor.campaignId, [{ userId: actor.userId, role: actor.role ?? 'PLAYER' }])).get(actor.userId);
+  const named = (tokenId: string) => (actor.role === 'GM' || seen?.tokenIds.has(tokenId) ? map?.tokens.find((t) => t.id === tokenId) : undefined);
   const helper = map?.tokens.find((t) => t.id === data.tokenId);
   const target = named(data.targetTokenId!);
   const ally = data.allyTokenId ? named(data.allyTokenId) : undefined;

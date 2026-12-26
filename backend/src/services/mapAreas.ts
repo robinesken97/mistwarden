@@ -24,7 +24,9 @@ import { SIGHT_EFFECTS, appearSaves, burningSideOf, endAreas, followAnchor, fram
 import { dropStaleCrossings } from './areaTriggers';
 import { areaSpellName, withSpellCondition } from './areaConditions';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
-import { seenBy } from './effects';
+import { drawnBy, sentAndDrawn } from './effects';
+// As above.
+import { underFog } from './movement';
 import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas, spellOfArea } from './areaConcentration';
 import { areaConcentration } from './creatureConcentration';
 import { readTokens } from '../utils/prisma-json';
@@ -183,25 +185,24 @@ export function areaSentTo(role: string | undefined, area: { audience: string; h
   return drawingSentTo(role, area) && (role === 'GM' || !area.hiddenFromPlayers);
 }
 
-/** The tokens each non-GM member is sent of the campaign's current map, by user id (followSight). */
+/** The tokens drawn for each non-GM member of the campaign's current map, by user id (followSight). */
 export type FollowSight = ReadonlyMap<string, ReadonlySet<string>>;
 
 /**
- * The tokens each non-GM member is sent of the campaign's current map (effects.ts seenBy, the filter the
- * table's effects use), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
+ * The tokens drawn for each non-GM member of the campaign's current map (effects.ts drawnBy), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
  */
 export async function followSight(campaignId: string, rows: ReadonlyArray<{ followTokenId: string | null }>, only?: { userId: string; role: string }): Promise<FollowSight | null> {
   if (!rows.some((r) => r.followTokenId)) return null;
   const members = only
     ? [only]
     : (await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })).map((m) => ({ userId: m.userId, role: String(m.role) }));
-  const seen = await seenBy(campaignId, members.filter((m) => m.role !== 'GM'));
+  const seen = await drawnBy(campaignId, members.filter((m) => m.role !== 'GM'));
   return new Map([...seen].map(([userId, s]) => [userId, s.tokenIds]));
 }
 
 /**
- * Whether a reader is sent an area for the token it follows: the GM always, anyone else only where they are sent that
- * token (followSight), so an area never shows where a token is that they are not sent. With areaSentTo on every path that
+ * Whether a reader is sent an area for the token it follows: the GM always, anyone else only where that token is
+ * drawn for them (followSight), so an area, drawn over the fog, never shows where a token is that their map does not. With areaSentTo on every path that
  * sends an area itself; an area's removal still goes to everyone areaSentTo names, so nobody keeps one that is gone.
  */
 export function followSentTo(role: string | undefined, userId: string | undefined, area: { followTokenId: string | null }, sight: FollowSight | null): boolean {
@@ -651,6 +652,36 @@ export async function resendFollowingAreas(campaignId: string, mapId: string, to
   await resendAreas(campaignId, mapId, to);
 }
 
+type FoggedMap = Parameters<typeof underFog>[0];
+
+/** The tokens an area follows that the manual fog covers on one of these two states of the map and not on the other. Read under the map's lock. */
+export async function followedAcrossFog(db: typeof prisma | Prisma.TransactionClient, mapId: string, before: FoggedMap, after: FoggedMap): Promise<string[]> {
+  const followed = new Set((await db.mapArea.findMany({ where: { mapId, followTokenId: { not: null } }, select: { followTokenId: true } })).map((a) => a.followTokenId));
+  if (followed.size === 0) return [];
+  const tokens = readTokens((await db.map.findUnique({ where: { id: mapId }, select: { tokens: true } }))?.tokens).filter((t) => followed.has(t.id));
+  const [was, is] = [underFog(before, tokens), underFog(after, tokens)];
+  return tokens.map((t) => t.id).filter((id) => was.has(id) !== is.has(id));
+}
+
+/**
+ * The manual fog now covers, or no more covers, these creatures an area follows (followedAcrossFog): the areas are sent again
+ * (`areas:state`), as for a creature that comes into a player's sight or leaves it. Only to the members whose own list that
+ * changes; nobody else hears that anything follows a creature there. A failure is logged and nothing else.
+ */
+export async function resendAreasAcrossFog(campaignId: string, mapId: string, tokenIds: readonly string[]): Promise<void> {
+  if (tokenIds.length === 0) return;
+  try {
+    const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
+    const { seen, exempt } = await sentAndDrawn(campaignId, members);
+    const areas = await prisma.mapArea.findMany({ where: { mapId, followTokenId: { in: [...tokenIds] } } });
+    const concerned = members.filter(({ userId, role }) => areas.some((a) =>
+      areaSentTo(role, a) && seen.get(userId)?.tokenIds.has(a.followTokenId!) && !exempt(userId, a.followTokenId!)));
+    if (concerned.length > 0) await resendAreas(campaignId, mapId, undefined, new Set(concerned.map((m) => m.userId)));
+  } catch (error) {
+    logger.warn('Areas not sent again after the fog changed; the change stands', { err: error, mapId });
+  }
+}
+
 /**
  * Send everyone who may read a map its areas again, as each may be sent
  * them, as `areas:state`: after Edit Map has moved them, and after a role
@@ -658,9 +689,9 @@ export async function resendFollowingAreas(campaignId: string, mapId: string, to
  * lock; the caller must not hold it. Best-effort: the change is saved by
  * then, so a failure is logged and nothing else. `to`: only the DM is
  * sent them (`gm`), or the DM and the members who see this plane, where nobody
- * else may have the areas that changed.
+ * else may have the areas that changed. `only`: just these members.
  */
-export async function resendAreas(campaignId: string, mapId: string, to?: 'gm' | 'token' | 'spirit'): Promise<void> {
+export async function resendAreas(campaignId: string, mapId: string, to?: 'gm' | 'token' | 'spirit', only?: ReadonlySet<string>): Promise<void> {
   try {
     await withMapsLocked([mapId], async (tx) => {
       const all = await areasFor(mapId, 'GM', undefined, tx);
@@ -672,7 +703,7 @@ export async function resendAreas(campaignId: string, mapId: string, to?: 'gm' |
       const members = to && to !== 'gm' ? await tx.campaignMembership.findMany({ where: { campaignId }, select: { userId: true } }) : [];
       const spirit = members.length ? await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId)) : null;
       const reaches = (userId: string | undefined) => !to || (!!spirit && !!userId && (spirit.get(userId) ?? false) === (to === 'spirit'));
-      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => (role !== 'GM' && !reaches(userId) ? null : {
+      await emitToMapReadersAs(io, campaignId, mapId, 'areas:state', (role, userId) => ((role !== 'GM' && !reaches(userId)) || (only && (!userId || !only.has(userId))) ? null : {
         event: 'areas:state', data: { mapId, areas: all.filter((a) => areaSentTo(role, a) && followSentTo(role, userId, a, sight)).map((a) => areaForReader(a, role, userId, casters, seeNumbers)) } satisfies AreasStateBroadcast,
       }));
     });

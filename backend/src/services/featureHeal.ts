@@ -49,7 +49,7 @@ import { hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { endRows, inForce, resolveTargets, seenBy, sendEffectsState } from './effects';
+import { drawnBy, endRows, inForce, resolveTargets, sendEffectsState } from './effects';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
@@ -271,7 +271,7 @@ async function patientsOf(member: HealMember, healerId: string, feature: Feature
   if (feature.to !== 'several' && targets.length > 1) return refuse('That heals one creature');
   if (feature.points === undefined && targets.some((t) => t.points !== undefined)) return refuse('That heals what its dice give: there are no points to choose');
   if (targets.some((t) => t.cures) && !feature.cure) return refuse('That ends no disease or poison');
-  const sent = member.role === 'GM' ? null : (await seenBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId)?.tokenIds ?? new Set<string>();
+  const sent = member.role === 'GM' ? null : (await drawnBy(member.campaignId, [{ userId: member.userId, role: member.role ?? 'PLAYER' }])).get(member.userId)?.tokenIds ?? new Set<string>();
   const patients = new Map<string, Patient>();
   for (const { tokenId, characterId, points = 0, cures = 0 } of targets) {
     const resolved = await resolveTargets(member, [tokenId ? { tokenId } : { characterId: characterId! }]);

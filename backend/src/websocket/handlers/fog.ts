@@ -14,6 +14,8 @@ import { toJson } from '../../utils/prisma-json';
 import { canReadMap } from '../../services/permissions';
 import { bestEffort } from '../utils';
 import { withMapsLocked } from '../../utils/mapTokens';
+import { GRID_FRAME_SELECT } from '../../validators/maps';
+import { followedAcrossFog, resendAreasAcrossFog } from '../../services/mapAreas';
 
 export function registerFogHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
@@ -49,19 +51,21 @@ export function registerFogHandlers(io: Server, socket: AuthenticatedSocket): vo
       // writing the earlier one's cells away.
       const campaignId = socket.campaignId;
       const op = parsed.data;
-      const outcome = await withMapsLocked([mapId], async (tx): Promise<{ refused: string } | { fog: FogState }> => {
+      const outcome = await withMapsLocked([mapId], async (tx): Promise<{ refused: string } | { fog: FogState; crossed: string[] }> => {
         const map = await tx.map.findUnique({
           where: { id: mapId },
-          select: { campaignId: true, fogData: true, fogEnabled: true, width: true, height: true, gridSize: true },
+          select: { campaignId: true, ...GRID_FRAME_SELECT, fogData: true, fogEnabled: true },
         });
         if (!map || map.campaignId !== campaignId) return { refused: 'Map not found' };
         // The map's flag is the single source of truth for whether fog applies.
         if (!map.fogEnabled) return { refused: 'Fog of war is off for this map' };
 
         const fog: FogState = loadFogState(map, map.fogData as FogState | null);
+        const before = { ...map, fogData: { ...fog, revealed: [...fog.revealed] } };
         applyWsFogOperation(fog, op);
+        const crossed = await followedAcrossFog(tx, mapId, before, { ...map, fogData: fog });
         await tx.map.update({ where: { id: mapId }, data: { fogData: toJson(fog) } });
-        return { fog };
+        return { fog, crossed };
       });
       if ('refused' in outcome) {
         socket.emit('error', { message: outcome.refused });
@@ -70,6 +74,7 @@ export function registerFogHandlers(io: Server, socket: AuthenticatedSocket): vo
 
       // Saved: failing to tell the table is logged, not reported as failed.
       await bestEffort('fog:cells', () => broadcastFogState(io, campaignId, mapId, outcome.fog));
+      await resendAreasAcrossFog(campaignId, mapId, outcome.crossed);
     } catch (error) {
       if (error instanceof FogTooLargeError) {
         socket.emit('error', { message: error.message });

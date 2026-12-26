@@ -17,7 +17,7 @@ import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibilityBatch } from '../utils/spirit-layer';
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import type { StoredFight } from '../utils/logVisibility';
-import { seenBy } from './effects';
+import { drawnBy } from './effects';
 
 /** The fight at this moment, copied: a passing turn changes the state in place. */
 export interface FightMoment {
@@ -68,7 +68,7 @@ export async function storedFight(campaignId: string, moment: FightMoment, by: F
   const token = readTokens(campaign?.currentMap?.tokens).find((t) => t.id === rolled);
   const toldToken = new Set<string>(by.tokenId ? [by.userId] : []);
   if (token) {
-    const seen = by.namedTo ? null : await seenBy(campaignId, members);
+    const seen = by.namedTo ? null : await drawnBy(campaignId, members);
     const named = (userId: string) => (by.namedTo ? by.namedTo.includes(userId) : !!seen?.get(userId)?.tokenIds.has(token.id));
     const inPublic = tokenPublicName(token) !== UNKNOWN_CREATURE;
     for (const m of members) if ((inPublic || token.controlledBy === m.userId) && named(m.userId)) toldToken.add(m.userId);

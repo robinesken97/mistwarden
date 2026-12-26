@@ -67,7 +67,7 @@ beforeAll(async () => {
   // Lit, with Global light on: the players see every token through their own, and a move takes the lit path.
   mapId = (await prisma.map.create({ data: {
     campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50,
-    annotations: [], lightingEnabled: true, globalIllumination: true, tokens: tokens(),
+    fogEnabled: false, annotations: [], lightingEnabled: true, globalIllumination: true, tokens: tokens(),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   await prisma.campaignMembership.createMany({ data: [

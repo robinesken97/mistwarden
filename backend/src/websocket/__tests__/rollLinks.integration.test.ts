@@ -115,7 +115,7 @@ beforeAll(async () => {
     ],
   });
   const map = (name: string, tokens: object[]) => prisma.map.create({
-    data: { campaignId, name, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 12, height: 12, gridSize: 50, annotations: [], tokens: toJson(tokens) },
+    data: { campaignId, name, imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 12, height: 12, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens) },
   });
   mapId = (await map('Hall', [
     { ...base, id: 'pc', name: 'Aldra', position: { x: 1, y: 1 }, characterId: aliceSheet, controlledBy: ids.alice, type: 'player', hp: null },

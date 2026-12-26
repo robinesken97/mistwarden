@@ -70,7 +70,7 @@ import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
 import { aurasAfterShown, endOrphanedConditions, syncZones, withAreaWalls, zonesAfterWalls } from '../services/areaZones';
-import { areasFor, areaStored, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
+import { areasFor, areaStored, followSentTo, followSight, resendAreas, followedAcrossFog, resendAreasAcrossFog, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, resendEffects, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
 import { grownToken } from '../services/companions';
@@ -1631,6 +1631,8 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         await tellMapReaders(campaignId, id, 'map:settings:updated', mapSettingsSent(updatedMap));
       } catch { /* non-fatal */ }
     }
+    // An area that follows a creature goes and comes with the fog over it.
+    if (updatedMap.fogEnabled !== before.fogEnabled) await resendAreasAcrossFog(campaignId, id, await followedAcrossFog(prisma, id, { ...updatedMap, fogEnabled: before.fogEnabled }, updatedMap));
 
     // Fog switched on: push the fog state at once. A client asks for it when
     // its flag flips, but the flip it sees first is its own optimistic one,
@@ -3836,26 +3838,29 @@ router.post('/:id/fog/operation', campaignGM, async (req: AuthenticatedRequest, 
     }
 
     const op = parsed.data;
-    const outcome = await withMapsLocked([id], async (tx): Promise<LockedEdit<FogState>> => {
-      const fresh = await tx.map.findUnique({ where: { id }, select: { ...GEOMETRY, fogEnabled: true, fogData: true } });
+    const outcome = await withMapsLocked([id], async (tx): Promise<LockedEdit<{ fog: FogState; crossed: string[] }>> => {
+      const fresh = await tx.map.findUnique({ where: { id }, select: { ...GRID_FRAME_SELECT, fogEnabled: true, fogData: true } });
       if (!fresh) return MAP_GONE;
       // The map's flag is the single source of truth, here as on the socket.
       if (!fresh.fogEnabled) {
         return { status: 409, error: 'Conflict', message: 'Fog of war is off for this map' };
       }
       const fog: FogState = loadFogState(fresh, fresh.fogData as FogState | null);
+      const before = { ...fresh, fogData: { ...fog, revealed: [...fog.revealed] } };
       applyWsFogOperation(fog, op);
+      const crossed = await followedAcrossFog(tx, id, before, { ...fresh, fogData: fog });
       await tx.map.update({ where: { id }, data: { fogData: toJson(fog) } });
-      return { done: fog };
+      return { done: { fog, crossed } };
     });
     if (!('done' in outcome)) return sendRefusal(res, outcome);
-    const fog = outcome.done;
+    const { fog, crossed } = outcome.done;
 
     // Same broadcast as the socket path, so a reveal made here reaches the
     // table at once. No socket server (some tests) means nobody to tell.
     try {
       await broadcastFogState(getSocketInstance(), campaignId, id, fog);
     } catch { /* non-fatal */ }
+    await resendAreasAcrossFog(campaignId, id, crossed);
 
     return res.status(200).json({ fogState: fog });
   } catch (error) {

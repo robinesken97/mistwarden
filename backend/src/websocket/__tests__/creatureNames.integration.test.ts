@@ -101,7 +101,7 @@ beforeAll(async () => {
       { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [] },
     ],
   });
-  const map = (name: string) => prisma.map.create({ data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] } });
+  const map = (name: string) => prisma.map.create({ data: { campaignId, name, imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } });
   mapId = (await map('Hall')).id;
   otherMapId = (await map('Prepared')).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -458,7 +458,7 @@ it('the ability check of a Spell Scroll a player\'s companion reads names it to 
 
 it('counts the players\' sight once for a GM\'s roll from an NPC sheet', async () => {
   await place([warden()]);
-  const seen = jest.spyOn(effects, 'seenBy');
+  const seen = jest.spyOn(effects, 'drawnBy');
   await rollForMember(server.io, { campaignId, userId: ids.gm, role: 'GM' }, { expression: '1d20', characterName: NPC, tokenId: 'npc', mapId });
   expect(seen).toHaveBeenCalledTimes(1);
   seen.mockRestore();

@@ -27,7 +27,7 @@ import { objectHit, objectOf } from '../../utils/rules/worldRules';
 import { fortitudeDc } from '../../utils/rules/creatureTraits';
 import type { DamageType } from '../../utils/rules/effects/model';
 import { campaignItem, type ItemReader } from '../../services/itemLinks';
-import { campaignEffectsMode, seenBy, sentTokenHp } from '../../services/effects';
+import { campaignEffectsMode, drawnBy, sentTokenHp } from '../../services/effects';
 import { secretSources } from '../../services/effectConditions';
 import { settleIncapacitated } from '../../services/bindingConditions';
 import { controlSavesOnDamage } from '../../services/effectControl';
@@ -71,7 +71,7 @@ export interface TokenDefense { parts: PartDefense[]; lines: string[]; unread: s
 
 /**
  * `token.damaged`: who is told of a hit on a token. The GM, whole. A player
- * or spectator only where the map sends them the token, with the damage
+ * or spectator only where the map sends them the token and draws it (effects.ts drawnBy), with the damage
  * taken; its defenses (`defense`) only where the campaign's
  * `playersSeeDefenses` is on and no DM-only effect is among their sources.
  * Where the token's hit points are kept back from them (sentTokenHp, the
@@ -84,7 +84,7 @@ async function sendTokenDamaged(io: Server, campaignId: string, payload: { token
   const others = sockets.filter((s) => (s as unknown as AuthenticatedFields).role !== 'GM');
   const open = !secret && (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeDefenses: true } }))?.playersSeeDefenses === true;
   const members = new Map(others.map((s) => (s as unknown as AuthenticatedFields)).flatMap(({ userId, role }) => (userId ? [[userId, { userId, role: role ?? 'PLAYER' }] as const] : [])));
-  const seen = await seenBy(campaignId, [...members.values()]);
+  const seen = await drawnBy(campaignId, [...members.values()]);
   // The stat block text the rules could not read is the GM's note alone.
   const told = { parts: defense.parts, lines: defense.lines };
   for (const s of sockets) {
