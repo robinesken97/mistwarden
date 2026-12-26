@@ -60,8 +60,7 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
         <form ref={bodyRef} id={formId} noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit(); }} className={
           // The 4 px at the foot keep a last note's descenders in sight: its box ends at the baseline.
           cn('fields-mid -mb-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1', SCROLL_TO_EDGE,
-          // A first group head brings the whole 28 px under the window's line.
-          'has-[>*>.group-head:first-child]:-mt-u16', scrollFade(more, { axis: 'y' }))}>
+          scrollFade(more, { axis: 'y' }))}>
           <BlockStack>{children}</BlockStack>
         </form>
         {/* Outside the scroll area, so the fade never dims it. */}

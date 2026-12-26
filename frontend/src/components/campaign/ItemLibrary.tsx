@@ -639,8 +639,7 @@ export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
         <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={formId} loading={giving} disabled={!valid}>Give</Button>
       </>}
     >
-      {/* A first group head brings the whole 28 px under the window's line, as in the editors. */}
-      <form id={formId} onSubmit={(e) => void submit(e)} className="has-[>*>.group-head:first-child,>*>*:first-child>.group-head]:-mt-u16">
+      <form id={formId} onSubmit={(e) => void submit(e)}>
         <BlockStack>
           {roster.isLoading && <p className="text-sm text-ink-muted">Loading characters</p>}
           {roster.isError && <p className="text-sm text-danger-ink">{apiErrorMessage(roster.error) ?? 'Could not load the characters.'}</p>}
