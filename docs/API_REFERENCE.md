@@ -315,8 +315,10 @@ List all campaigns the authenticated user is a member of.
 **Response:** an object with a `campaigns` list. Each campaign carries its own
 fields, its `owner` and every member in `memberships`, and two fields about the
 caller: `userRole` (`GM`, `PLAYER` or `SPECTATOR`; there is no `role` here) and
-`characterIds`, the characters they bring to it. Emails are never included. The
-example is shortened; the OpenAPI file has the full shapes.
+`characterIds`, the characters they bring to it. To the GM alone a campaign with a
+current scene also carries `currentMapImageUrl`, that scene's picture (its
+thumbnail where it has one). Emails are never included. The example is
+shortened; the OpenAPI file has the full shapes.
 
 ```json
 {
