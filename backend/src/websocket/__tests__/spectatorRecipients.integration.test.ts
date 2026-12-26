@@ -18,6 +18,7 @@ import { prisma } from '../../config/database';
 import { toJson } from '../../utils/prisma-json';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { setState, clearState } from '../initiativeState';
+import { partsIn, sees, type SeenState } from '../../__tests__/helpers/exploredParts';
 
 jest.setTimeout(30000);
 
@@ -129,15 +130,15 @@ it("never tells a spectator a hidden creature's initiative roll", async () => {
 
 it("answers a spectator who names another member with their own explored memory, not that member's", async () => {
   await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true } });
-  const echoed = waitForEvent<{ cells: number[] }>(player, 'exploration:state');
-  player.emit('exploration:reveal', { mapId, cells: [1, 2, 3] });
-  expect((await echoed).cells).toEqual([1, 2, 3]);
+  const echoed = waitForEvent<SeenState>(player, 'exploration:state');
+  player.emit('exploration:reveal', { mapId, ...sees({ width: 10, height: 10 }, [1, 2, 3]) });
+  expect(partsIn(await echoed)).toEqual([1, 2, 3]);
 
-  const answer = waitForEvent<{ userId: string; cells: number[] }>(spectator, 'exploration:state');
+  const answer = waitForEvent<SeenState>(spectator, 'exploration:state');
   spectator.emit('exploration:request', { mapId, userId: playerId });
   const got = await answer;
   expect(got.userId).toBe(spectatorId);
-  expect(got.cells).toEqual([]);
+  expect(partsIn(got)).toEqual([]);
 });
 
 it('sends the initiative order again when the spirit layer is revealed to everyone', async () => {

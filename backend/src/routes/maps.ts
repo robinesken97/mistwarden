@@ -36,6 +36,8 @@ import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSo
 import { SummonCastSchema, validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, OBJECT_ON_A_CREATURE_MESSAGE, type TokenHpChange } from '../validators/tokens';
 import { applyTokenHpChange } from '../utils/rules/hitPoints';
 import { remapFog } from '../utils/remapFog';
+import { remapMemory, sentMemory, storedMemory, type SentMemory } from '../utils/exploredMemory';
+import { partRaster } from '../utils/exploredParts';
 import { withMapsLocked, writeThenSend, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
 import { moveCoupled, untangleMounts, uncouple, mountRefusal, mount } from '../utils/mounts';
 import type { WallSegment, FogState, LightSource, SkippedWall, WallsAdded } from '../types/walls';
@@ -87,7 +89,7 @@ import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
 import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, freed, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
-import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
+import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
 import { DifficultCellsSchema } from '../validators/movement';
 import { echoedOpId } from '../websocket/opId';
@@ -1510,7 +1512,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
     // is that row, for what this edit changed; existingMap stays the check
     // of what was sent.
     // What the lock moved of the fog and of each player's explored ground, to tell the table once it is saved.
-    const fogMoved: { fog: boolean; explored: Array<{ userId: string; cells: number[] }> } = { fog: false, explored: [] };
+    const fogMoved: { fog: boolean; explored: Array<{ userId: string; memory: SentMemory }> } = { fog: false, explored: [] };
     const { updatedMap, before, moved } = await withMapsLocked([id], async (tx) => {
       fogMoved.fog = false;
       fogMoved.explored = [];
@@ -1568,9 +1570,10 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         if ((snapTurnedOn || feetChanged) && snap && !isHexGrid(grid)) tokens = snapTokenPositions(tokens, grid);
         updateData.tokens = toJson(tokens);
       }
-      // Fog and each player's explored ground are one flag per square: where
-      // a change moves the squares over the picture, each new square takes the
-      // flag of the old one under it (utils/remapFog.ts).
+      // Fog is one flag per square, each player's explored ground one per
+      // part of a square: where a change moves them over the picture, each
+      // new one takes the flag of the old one under it (utils/remapFog.ts,
+      // remapMemory).
       if (gridChanged || kx !== 1 || ky !== 1 || changed(['width', 'height'])) {
         const { fogData } = await tx.map.findUniqueOrThrow({ where: { id }, select: { fogData: true } });
         if (fogFits(grid)) {
@@ -1579,14 +1582,9 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
           fogMoved.fog = true;
           const explored = await tx.mapExploration.findMany({ where: { mapId: id }, select: { id: true, userId: true, explored: true } });
           for (const row of explored) {
-            const next = remapFog(row.explored, current, grid, kx, ky);
-            if (next) {
-              await tx.mapExploration.update({ where: { id: row.id }, data: { explored: toJson(next) } });
-              fogMoved.explored.push({ userId: row.userId, cells: revealedCellIndices(next) });
-            } else {
-              await tx.mapExploration.delete({ where: { id: row.id } });
-              fogMoved.explored.push({ userId: row.userId, cells: [] });
-            }
+            const next = remapMemory(row.explored, current, grid, kx, ky);
+            await tx.mapExploration.update({ where: { id: row.id }, data: { explored: toJson(storedMemory(grid, next)) } });
+            fogMoved.explored.push({ userId: row.userId, memory: sentMemory(partRaster(grid), next, true) });
           }
         }
       }
@@ -1666,9 +1664,9 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         await broadcastFogState(getSocketInstance(), campaignId, id, loadFogState(updatedMap, updatedMap.fogData as FogState | null));
       } catch { /* non-fatal */ }
     }
-    for (const { userId, cells } of fogMoved.explored) {
+    for (const { userId, memory } of fogMoved.explored) {
       try {
-        await broadcastExplorationState(getSocketInstance(), campaignId, id, userId, cells);
+        await broadcastExplorationState(getSocketInstance(), campaignId, id, userId, memory);
       } catch { /* non-fatal */ }
     }
 

@@ -1,8 +1,8 @@
 /**
  * Explored memory over the socket: what each player has seen of a map.
  *
- * Per user, per map, in the fog grid's shape. A reveal is stored, bounds
- * checked and echoed to that user; another player's memory is their own; the
+ * Per user, per map, in parts of the grid's squares. A reveal is stored,
+ * bounds checked and what was new in it echoed to that user; another player's memory is their own; the
  * GM can read a player's (for Player Preview) and can forget everyone's. The
  * server never consults this table when deciding which tokens to send, so a
  * forged reveal shows a player nothing they were not already given.
@@ -18,6 +18,8 @@ import {
   waitForEvent,
   WsTestServer,
 } from '../../__tests__/helpers/websocket-test-server';
+import { partsHeld, partsIn, sees, type SeenState } from '../../__tests__/helpers/exploredParts';
+import { readMemory } from '../../utils/exploredMemory';
 
 jest.setTimeout(20000);
 
@@ -36,7 +38,10 @@ let p1Cookie: string;
 let p2Cookie: string;
 let specCookie: string;
 
-type StateEvent = { mapId: string; cells: number[] };
+type StateEvent = SeenState;
+/** The map is 10 by 10 squares, so 80 by 80 parts. */
+const MAP = { width: 10, height: 10 };
+
 
 beforeAll(async () => {
   const [gm, p1, p2, spec] = await Promise.all(
@@ -85,27 +90,31 @@ beforeEach(async () => {
 });
 
 describe('exploration:reveal', () => {
-  it('stores the cells, unions later reveals, and echoes the user\'s whole memory', async () => {
+  it('stores the parts, unions later reveals, and echoes only what was new', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
 
     const first = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [0, 1, 2] });
-    expect((await first).cells).toEqual([0, 1, 2]);
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [0, 1, 2]) });
+    expect(partsIn(await first)).toEqual([0, 1, 2]);
 
     const second = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [5] });
-    expect((await second).cells).toEqual([0, 1, 2, 5]);
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [2, 5]) });
+    const echoed = await second;
+    expect(partsIn(echoed)).toEqual([5]);
+    expect(echoed.whole).toBe(false);
 
     const row = await prisma.mapExploration.findUniqueOrThrow({ where: { mapId_userId: { mapId, userId: p1Id } } });
-    expect((row.explored as { revealed: boolean[] }).revealed[5]).toBe(true);
+    expect(row.explored).toEqual({ cols: 80, rows: 80, bits: expect.any(String) });
+    expect(partsHeld(readMemory({ ...MAP, gridSize: 50, gridOffsetX: 0, gridOffsetY: 0 }, row.explored))).toEqual([0, 1, 2, 5]);
     p1.disconnect();
   });
 
-  it('ignores cells outside the map', async () => {
+  it('ignores parts outside the map, and a report of another raster', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const state = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [3, 999999] });
-    expect((await state).cells).toEqual([3]);
+    p1.emit('exploration:reveal', { mapId, ...sees({ width: 11, height: 10 }, [7]) });
+    p1.emit('exploration:reveal', { mapId, cols: 80, rows: 80, runs: [3, 1, 6000, 3000] });
+    expect(partsIn(await state)).toEqual([3, ...Array.from({ length: 6400 - 6004 }, (_, i) => 6004 + i)]);
     p1.disconnect();
   });
 
@@ -115,7 +124,7 @@ describe('exploration:reveal', () => {
     await prisma.map.update({ where: { id: mapId }, data: { explorationEnabled: false } });
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const quiet = expectNoEvent(p1, 'error', 500);
-    p1.emit('exploration:reveal', { mapId, cells: [0] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [0]) });
     await quiet;
     expect(await prisma.mapExploration.count({ where: { mapId } })).toBe(0);
     p1.disconnect();
@@ -125,7 +134,7 @@ describe('exploration:reveal', () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const states: StateEvent[] = [];
     p1.on('exploration:state', (d: StateEvent) => states.push(d));
-    for (let i = 0; i < 15; i++) p1.emit('exploration:reveal', { mapId, cells: [i] });
+    for (let i = 0; i < 15; i++) p1.emit('exploration:reveal', { mapId, ...sees(MAP, [i]) });
     await new Promise((r) => setTimeout(r, 700));
     expect(states.length).toBeGreaterThan(0);
     expect(states.length).toBeLessThanOrEqual(10);
@@ -135,14 +144,15 @@ describe('exploration:reveal', () => {
     await new Promise((resolve) => setTimeout(resolve, 1100));
   });
 
-  it('never makes the server send a token: exploring the cell an unseen token stands on shows nothing', async () => {
+  it('never makes the server send a token: exploring the square an unseen token stands on shows nothing', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
-    // The npc at (8,8) is dark to p1 (no light, no darkvision). Its fog cell:
-    // top-origin row (10 - 1 - 8) = 1, col 8 → index 1 * 10 + 8 = 18.
+    // The npc at (8,8) is dark to p1 (no light, no darkvision). Its square is
+    // in column 8 of the second row from the top: 8 by 8 parts from (64, 8).
+    const square = Array.from({ length: 64 }, (_, i) => (8 + (i >> 3)) * 80 + 64 + (i & 7));
     const nothing = expectNoEvent(p1, 'token:appeared', 500);
     const state = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [18] });
-    expect((await state).cells).toEqual([18]);
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, square) });
+    expect(partsIn(await state)).toEqual(square);
     await nothing;
     p1.disconnect();
   });
@@ -153,16 +163,16 @@ describe('exploration:reveal, seen by the DM and on a player\'s behalf', () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     // The preview asks for the player's memory by name when it starts.
-    const opened = waitForEvent<StateEvent & { userId: string | null }>(gm, 'exploration:state');
+    const opened = waitForEvent<StateEvent>(gm, 'exploration:state');
     gm.emit('exploration:request', { mapId, userId: p1Id });
     await opened;
-    const seenByGm = waitForEvent<StateEvent & { userId: string | null }>(gm, 'exploration:state');
+    const seenByGm = waitForEvent<StateEvent>(gm, 'exploration:state');
     const echoed = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [2, 3] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [2, 3]) });
     await echoed;
     const got = await seenByGm;
     expect(got.userId).toBe(p1Id);
-    expect(got.cells).toEqual([2, 3]);
+    expect(partsIn(got)).toEqual([2, 3]);
     p1.disconnect();
     gm.disconnect();
   });
@@ -181,7 +191,7 @@ describe('exploration:reveal, seen by the DM and on a player\'s behalf', () => {
 
     const quiet = expectNoEvent(gm, 'exploration:state', 600);
     const echoed = waitForEvent(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [5] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [5]) });
     await echoed;
     await quiet;
     p1.disconnect();
@@ -196,45 +206,43 @@ describe('exploration:reveal, seen by the DM and on a player\'s behalf', () => {
     await new Promise((resolve) => setTimeout(resolve, 1100));
     const p2 = await server.connectAndAuth(p2Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
-    const states: Array<StateEvent & { userId: string | null }> = [];
-    gm.on('exploration:state', (d: StateEvent & { userId: string | null }) => states.push(d));
+    const states: Array<StateEvent> = [];
+    gm.on('exploration:state', (d: StateEvent) => states.push(d));
     for (let i = 0; i < 5; i++) gm.emit('exploration:request', { mapId, userId: p1Id });
     gm.emit('exploration:request', { mapId, userId: p2Id });
     await new Promise((resolve) => setTimeout(resolve, 300));
 
     const echoed = waitForEvent<StateEvent>(p2, 'exploration:state');
-    p2.emit('exploration:reveal', { mapId, cells: [4] });
+    p2.emit('exploration:reveal', { mapId, ...sees(MAP, [4]) });
     await echoed;
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(states.some((d) => d.userId === p2Id && d.cells.includes(4))).toBe(true);
+    expect(states.some((d) => d.userId === p2Id && partsIn(d).includes(4))).toBe(true);
     p2.disconnect();
     gm.disconnect();
   });
 
-  // Each reveal carries the player's whole memory, a few times a second while
-  // they move. A GM who is not previewing that player throws it away, so it
-  // is not sent: before, every GM received every player's memory.
+  // A GM who is not previewing that player would throw it away.
   it("reaches no DM socket that is not previewing that player", async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const quiet = expectNoEvent(gm, 'exploration:state', 800);
     const echoed = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [4] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [4]) });
     await echoed;
     await quiet;
     p1.disconnect();
     gm.disconnect();
   });
 
-  it('lets the DM record cells for a named player, who receives them', async () => {
+  it('lets the DM record parts for a named player, who receives them', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
-    const theirs = waitForEvent<StateEvent & { userId: string | null }>(p1, 'exploration:state');
-    gm.emit('exploration:reveal', { mapId, cells: [4], userId: p1Id });
+    const theirs = waitForEvent<StateEvent>(p1, 'exploration:state');
+    gm.emit('exploration:reveal', { mapId, ...sees(MAP, [4]), userId: p1Id });
     const got = await theirs;
     expect(got.userId).toBe(p1Id);
-    expect(got.cells).toEqual([4]);
+    expect(partsIn(got)).toEqual([4]);
     expect(await prisma.mapExploration.count({ where: { mapId, userId: p1Id } })).toBe(1);
     expect(await prisma.mapExploration.count({ where: { mapId, userId: gmId } })).toBe(0);
     p1.disconnect();
@@ -247,8 +255,8 @@ describe('exploration:reveal, seen by the DM and on a player\'s behalf', () => {
   it("takes no report of the DM's own memory, named or not, and sends nothing for it", async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const quiet = expectNoEvent(gm, 'exploration:state', 1500);
-    gm.emit('exploration:reveal', { mapId, cells: [1, 2] });
-    gm.emit('exploration:reveal', { mapId, cells: [3], userId: gmId });
+    gm.emit('exploration:reveal', { mapId, ...sees(MAP, [1, 2]) });
+    gm.emit('exploration:reveal', { mapId, ...sees(MAP, [3]), userId: gmId });
     await quiet;
     expect(await prisma.mapExploration.count({ where: { mapId, userId: gmId } })).toBe(0);
     gm.disconnect();
@@ -257,7 +265,7 @@ describe('exploration:reveal, seen by the DM and on a player\'s behalf', () => {
   it('refuses a player naming another user, and stores nothing', async () => {
     const p2 = await server.connectAndAuth(p2Cookie, campaignId);
     const denial = waitForEvent<{ message: string }>(p2, 'error');
-    p2.emit('exploration:reveal', { mapId, cells: [1], userId: p1Id });
+    p2.emit('exploration:reveal', { mapId, ...sees(MAP, [1]), userId: p1Id });
     expect((await denial).message).toMatch(/own/);
     expect(await prisma.mapExploration.count({ where: { mapId } })).toBe(0);
     p2.disconnect();
@@ -266,7 +274,7 @@ describe('exploration:reveal, seen by the DM and on a player\'s behalf', () => {
   it('refuses the DM naming someone who is not a member', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const denial = waitForEvent<{ message: string }>(gm, 'error');
-    gm.emit('exploration:reveal', { mapId, cells: [1], userId: randomUUID() });
+    gm.emit('exploration:reveal', { mapId, ...sees(MAP, [1]), userId: randomUUID() });
     expect((await denial).message).toMatch(/member/);
     expect(await prisma.mapExploration.count({ where: { mapId } })).toBe(0);
     gm.disconnect();
@@ -278,13 +286,13 @@ describe('exploration:reveal, seen by the DM and on a player\'s behalf', () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const spectator = await server.connectAndAuth(specCookie, campaignId);
     const denial = waitForEvent<{ message: string }>(spectator, 'error');
-    spectator.emit('exploration:reveal', { mapId, cells: [1], userId: p1Id });
+    spectator.emit('exploration:reveal', { mapId, ...sees(MAP, [1]), userId: p1Id });
     expect((await denial).message).toMatch(/own/);
     expect(await prisma.mapExploration.count({ where: { mapId, userId: p1Id } })).toBe(0);
 
     const nothing = expectNoEvent(spectator, 'exploration:state', 400);
     const echoed = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [6] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [6]) });
     await echoed;
     await nothing;
     p1.disconnect();
@@ -296,7 +304,7 @@ describe('exploration:reveal, seen by the DM and on a player\'s behalf', () => {
     const p2 = await server.connectAndAuth(p2Cookie, campaignId);
     const nothing = expectNoEvent(p2, 'exploration:state', 400);
     const echoed = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [6] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [6]) });
     await echoed;
     await nothing;
     p1.disconnect();
@@ -309,12 +317,12 @@ describe('exploration:request', () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const p2 = await server.connectAndAuth(p2Cookie, campaignId);
     const stored = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [7] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [7]) });
     await stored;
 
     const own = waitForEvent<StateEvent>(p2, 'exploration:state');
     p2.emit('exploration:request', { mapId, userId: p1Id }); // naming another user is ignored for a player
-    expect((await own).cells).toEqual([]);
+    expect(partsIn(await own)).toEqual([]);
     p1.disconnect();
     p2.disconnect();
   });
@@ -323,14 +331,14 @@ describe('exploration:request', () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const stored = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [7, 8] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [7, 8]) });
     await stored;
 
-    const theirs = waitForEvent<StateEvent & { userId: string }>(gm, 'exploration:state');
+    const theirs = waitForEvent<StateEvent>(gm, 'exploration:state');
     gm.emit('exploration:request', { mapId, userId: p1Id });
     const got = await theirs;
     expect(got.userId).toBe(p1Id);
-    expect(got.cells).toEqual([7, 8]);
+    expect(partsIn(got)).toEqual([7, 8]);
     p1.disconnect();
     gm.disconnect();
   });
@@ -345,17 +353,43 @@ describe('exploration:request', () => {
   });
 });
 
+describe('memory stored before the raster', () => {
+  it('is answered as its squares seen whole, and kept when more is seen', async () => {
+    const revealed = Array.from({ length: 100 }, (_, i) => i === 11);
+    await prisma.mapExploration.create({ data: { mapId, userId: p1Id, explored: { fogCols: 10, fogRows: 10, cellPx: 50, revealed } } });
+    const square = Array.from({ length: 64 }, (_, i) => (8 + (i >> 3)) * 80 + 8 + (i & 7));
+    const p1 = await server.connectAndAuth(p1Cookie, campaignId);
+    let state = waitForEvent<StateEvent>(p1, 'exploration:state');
+    p1.emit('exploration:request', { mapId });
+    const answer = await state;
+    expect(answer.whole).toBe(true);
+    expect(partsIn(answer)).toEqual(square);
+
+    state = waitForEvent<StateEvent>(p1, 'exploration:state');
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [0]) });
+    expect(partsIn(await state)).toEqual([0]);
+    p1.disconnect();
+
+    // Asked again after a rejoin: both.
+    const again = await server.connectAndAuth(p1Cookie, campaignId);
+    state = waitForEvent<StateEvent>(again, 'exploration:state');
+    again.emit('exploration:request', { mapId });
+    expect(partsIn(await state)).toEqual([0, ...square]);
+    again.disconnect();
+  });
+});
+
 describe('exploration:reset', () => {
   it('lets the DM forget every player\'s memory, and tells the room', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const stored = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [1] });
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [1]) });
     await stored;
 
     const cleared = waitForEvent<StateEvent>(p1, 'exploration:state');
     gm.emit('exploration:reset', { mapId });
-    expect((await cleared).cells).toEqual([]);
+    expect(partsIn(await cleared)).toEqual([]);
     expect(await prisma.mapExploration.count({ where: { mapId } })).toBe(0);
     p1.disconnect();
     gm.disconnect();
@@ -384,8 +418,8 @@ describe('fog hidden again', () => {
     gm.emit('fog:operation', { mapId, operation: { op: 'reveal', cells: [3, 4] } });
     expect((await fog).revealedCells).toEqual([3, 4]);
     const seen = waitForEvent<StateEvent>(p1, 'exploration:state');
-    p1.emit('exploration:reveal', { mapId, cells: [3, 4] });
-    expect((await seen).cells).toEqual([3, 4]);
+    p1.emit('exploration:reveal', { mapId, ...sees(MAP, [3, 4]) });
+    expect(partsIn(await seen)).toEqual([3, 4]);
 
     fog = waitForEvent<Cells>(p1, 'fog:cells');
     gm.emit('fog:operation', { mapId, operation: { op: 'hide', cells: [3, 4] } });
@@ -393,7 +427,7 @@ describe('fog hidden again', () => {
 
     const asked = waitForEvent<StateEvent>(p1, 'exploration:state');
     p1.emit('exploration:request', { mapId });
-    expect((await asked).cells).toEqual([3, 4]);
+    expect(partsIn(await asked)).toEqual([3, 4]);
     gm.disconnect();
     p1.disconnect();
   });

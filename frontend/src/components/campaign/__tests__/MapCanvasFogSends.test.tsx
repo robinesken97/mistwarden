@@ -4,11 +4,10 @@
  *
  * The server reads no message longer than MAX_SOCKET_MESSAGE_BYTES, so a fog
  * box of more than about 142,000 squares sent as one operation never reached
- * it; and it refuses a report of more than MAX_EXPLORATION_REPORT_CELLS
- * explored squares whole, which a player's sight on a large open map passes
- * at once. A box over the whole map is now one reveal_all or hide_all, any
+ * it; and it refuses a report of explored ground of more than
+ * MAX_EXPLORATION_REPORT_NUMBERS numbers whole. A box over the whole map is now one reveal_all or hide_all, any
  * other box goes in parts each under the message limit, and explored ground
- * goes in reports of at most that many squares.
+ * goes as runs, in reports of at most that many numbers.
  *
  * The stand-ins are those of MapCanvasResolution.test.tsx. The view starts at
  * 100% with no pan, so page pixel (x + 100, y + 50) is map pixel (x, y).
@@ -20,7 +19,8 @@ import type { CampaignMap, Token } from '@/types';
 import type { FogOperation } from '@/types/walls';
 import { mouse } from '@/test/pointer';
 import { recordDrawing, nextFrame, pictures } from '@/test/recordingCanvas';
-import { MAP_LIMITS, MAX_EXPLORATION_REPORT_CELLS, MAX_SOCKET_MESSAGE_BYTES } from '@/constants/mapLimits';
+import { addParts, addRuns, emptyParts, newParts, runsOf } from '@/utils/exploredParts';
+import { MAP_LIMITS, MAX_EXPLORATION_REPORT_NUMBERS, MAX_SOCKET_MESSAGE_BYTES } from '@/constants/mapLimits';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -132,7 +132,16 @@ import { useGameStore } from '@/stores/gameStore';
 const SIDE = MAP_LIMITS.maxSide;
 const GRID = MAP_LIMITS.minGridSize;
 const CELLS = SIDE * SIDE;
+/** The raster of remembered ground: 4 by 4 parts a square on a map this large. */
+const RASTER = { cols: SIDE * 4, rows: SIDE * 4 };
 const MAP_ID = '7d0f6c1e-5b8a-4c39-9d8e-2f1a3b4c5d6e';
+
+/** The parts one report names. */
+function partsOf({ runs }: { runs: number[] }): Uint8Array {
+  const parts = emptyParts(RASTER);
+  addRuns(parts, runs, RASTER.cols * RASTER.rows);
+  return parts;
+}
 
 function largestMap(extra: Partial<CampaignMap> = {}): CampaignMap {
   return {
@@ -282,7 +291,7 @@ describe("a player's explored ground on the largest map", () => {
     });
   });
 
-  it('reports everything the player sees in parts the server takes, together naming each square once', async () => {
+  it('reports everything the player sees in reports the server takes, together naming each part once', async () => {
     h.set({
       userRole: 'PLAYER',
       currentMap: largestMap({ fogEnabled: false, lightingEnabled: true, explorationEnabled: true }),
@@ -294,20 +303,21 @@ describe("a player's explored ground on the largest map", () => {
         layer: 'token', visible: true, type: 'player', conditions: [], controlledBy: 'me',
       } as unknown as Token]);
     });
-    fire('exploration:state', { mapId: MAP_ID, userId: 'me', cells: [] });
+    fire('exploration:state', { mapId: MAP_ID, userId: 'me', ...RASTER, whole: true, runs: [] });
     pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
 
-    const reports = sentOf('exploration:reveal') as Array<{ mapId: string; cells: number[]; userId: string }>;
+    const reports = sentOf('exploration:reveal') as Array<{ runs: number[] }>;
     expect(reports.length).toBeGreaterThan(0);
-    let named: number[] = [];
+    const named = emptyParts(RASTER);
     for (const report of reports) {
-      expect(report.cells.length).toBeLessThanOrEqual(MAX_EXPLORATION_REPORT_CELLS);
+      expect(report.runs.length).toBeLessThanOrEqual(MAX_EXPLORATION_REPORT_NUMBERS);
       expect(messageBytes('exploration:reveal', report)).toBeLessThanOrEqual(MAX_SOCKET_MESSAGE_BYTES);
-      expect(report).toMatchObject({ mapId: MAP_ID, userId: 'me' });
-      named = named.concat(report.cells);
+      expect(report).toMatchObject({ mapId: MAP_ID, ...RASTER, userId: 'me' });
+      expect(newParts(partsOf(report), named)).toEqual(partsOf(report));
+      addParts(named, partsOf(report));
     }
-    expect(named).toEqual(Array.from({ length: CELLS }, (_, i) => i));
+    expect(runsOf(named)).toEqual([0, RASTER.cols * RASTER.rows]);
   });
 });
 
@@ -316,8 +326,8 @@ describe("a player's explored ground on the largest map", () => {
 describe('a carried light following a drag', () => {
   recordDrawing();
   const torch = { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true };
-  // How many squares the coverage mask shows as seen, from the first.
-  let seenSquares = 0;
+  // How many parts the coverage mask shows as seen, from the first.
+  let seenParts = 0;
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -333,7 +343,7 @@ describe('a carried light following a drag', () => {
             if (prop === 'getImageData') {
               return (_x: number, _y: number, w: number, hgt: number) => {
                 const data = new Uint8ClampedArray(w * hgt * 4);
-                data.fill(255, 0, seenSquares * 4);
+                data.fill(255, 0, seenParts * 4);
                 return { width: w, height: hgt, data };
               };
             }
@@ -361,15 +371,15 @@ describe('a carried light following a drag', () => {
             layer: 'token', visible: true, type: 'player', conditions: [], controlledBy: 'someone', light: torch },
         ] as unknown as Token[]);
       });
-      seenSquares = 100;
-      fire('exploration:state', { mapId: MAP_ID, userId: 'me', cells: [] });
+      seenParts = 100;
+      fire('exploration:state', { mapId: MAP_ID, userId: 'me', ...RASTER, whole: true, runs: [] });
       pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
       await nextFrame();
       expect(sentOf('exploration:reveal').length).toBeGreaterThan(0);
 
       // Someone carries the bearer; this screen draws its light where it is held.
       h.sent.length = 0;
-      seenSquares = 200;
+      seenParts = 200;
       now += 1000;
       act(() => { useGameStore.getState().receiveTokenMove('bearer', { x: 262, y: 250 }, true); });
       await nextFrame();
@@ -381,8 +391,7 @@ describe('a carried light following a drag', () => {
       act(() => { useGameStore.getState().receiveTokenMove('bearer', { x: 262, y: 250 }, false); });
       await nextFrame();
       await nextFrame();
-      const reported = (sentOf('exploration:reveal') as Array<{ cells: number[] }>).flatMap((r) => r.cells);
-      expect(reported).toEqual(Array.from({ length: 100 }, (_, i) => 100 + i));
+      expect((sentOf('exploration:reveal') as Array<{ runs: number[] }>).map((r) => r.runs)).toEqual([[100, 100]]);
     } finally {
       clock.mockRestore();
     }

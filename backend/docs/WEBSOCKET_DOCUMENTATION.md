@@ -1699,7 +1699,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `event.prompt.close` | GM only | the GM is done with a card, `{ id }`: it goes from every GM's page. |
 | `exploration:request` | Any member | what this user has explored on a map. |
 | `exploration:reset` | GM only | GM forgets every player's explored areas on a map. |
-| `exploration:reveal` | Any member | a player's vision covered these cells; remember them (a GM names a player with userId to record theirs). |
+| `exploration:reveal` | Any member | a player's vision covered these parts of the map's raster (utils/exploredParts.ts), as runs; remember them (a GM names a player with userId to record theirs). |
 | `feature.chance` | Any member | use a feature that works by chance (Divine Intervention: percentile dice at or below the cleric level) (FeatureChanceSchema); the server rolls, spends the use and its action, and after a success holds the feature back for its days; answered with `success`, `rolled` and `atMost`. |
 | `feature.heal` | Any member | use a feature that heals (Lay on Hands, Preserve Life, Second Wind, Wholeness of Body) on the character or creatures it is sent (FeatureHealSchema); its points or use and its action are spent and the healing given at once; answered with what was spent and, where the sender may know it, what each creature gained. |
 | `fog:operation` | GM only | GM applies a fog operation (reveal/hide cells). |

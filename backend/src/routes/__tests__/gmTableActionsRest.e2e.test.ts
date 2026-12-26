@@ -337,7 +337,7 @@ describe('explored memory', () => {
     const state = waitForEvent<Payload>(p1, 'exploration:state');
     const res = await gmRest.post(`${base()}/maps/${mapId}/exploration/reset`);
     expect(res.status).toBe(200);
-    expect(await state).toEqual({ mapId, userId: null, cells: [] });
+    expect(await state).toEqual({ mapId, userId: null, cols: expect.any(Number), rows: expect.any(Number), whole: true, runs: [] });
     expect(await prisma.mapExploration.count({ where: { mapId } })).toBe(0);
 
     expect((await gmRest.post(`${base()}/maps/${randomUUID()}/exploration/reset`)).status).toBe(404);

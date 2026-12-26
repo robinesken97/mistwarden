@@ -4,10 +4,10 @@
  *
  * The server reads no message longer than MAX_SOCKET_MESSAGE_BYTES, which
  * the web client sends a fog box longer than one message in parts under,
- * and takes a report of at most MAX_EXPLORATION_REPORT_CELLS explored
- * squares, which it sends a larger sight in. Here a message of exactly the
+ * and takes a report of at most MAX_EXPLORATION_REPORT_NUMBERS numbers of
+ * explored ground, which it sends a larger sight in. Here a message of exactly the
  * limit is read and one byte longer is not, and the whole map's explored
- * ground, in reports of the most squares one may name, is all remembered.
+ * ground, in reports of the most numbers one may hold, is all remembered.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -15,8 +15,9 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { MAP_LIMITS, MAX_EXPLORATION_REPORT_CELLS, MAX_FOG_CELLS, MAX_SOCKET_MESSAGE_BYTES } from '../../validators/mapLimits';
-import { REVEALS_PER_SECOND } from '../handlers/exploration';
+import { MAP_LIMITS, MAX_EXPLORATION_REPORT_NUMBERS, MAX_SOCKET_MESSAGE_BYTES } from '../../validators/mapLimits';
+import { partsIn, type SeenState } from '../../__tests__/helpers/exploredParts';
+import { partRaster } from '../../utils/exploredParts';
 
 jest.setTimeout(30000);
 
@@ -122,42 +123,48 @@ describe('a fog operation on the largest map', () => {
 });
 
 describe("a player's explored ground on the largest map", () => {
-  it('is all remembered when every square is reported, in reports of the most squares one may name', async () => {
+  // Every 40th part of the map, so that saying so takes ten full reports.
+  it('is all remembered from reports of the most numbers one may hold', async () => {
     const player = await server.connectAndAuth(playerCookie, campaignId);
-    const every = Array.from({ length: MAX_FOG_CELLS }, (_, i) => i);
-    const whole = new Promise<number[]>((resolve) => {
-      player.on('exploration:state', (state: { cells: number[] }) => {
-        if (state.cells.length === MAX_FOG_CELLS) resolve(state.cells);
+    const raster = partRaster({ width: MAP_LIMITS.maxSide, height: MAP_LIMITS.maxSide });
+    const every = Array.from({ length: (raster.cols * raster.rows) / 40 }, (_, i) => i * 40);
+    const seen = new Set<number>();
+    const whole = new Promise<void>((resolve) => {
+      player.on('exploration:state', (state: SeenState) => {
+        for (const part of partsIn(state)) seen.add(part);
+        if (seen.size === every.length) resolve();
       });
     });
 
-    for (let start = 0; start < every.length; start += MAX_EXPLORATION_REPORT_CELLS) {
-      const report = { mapId, cells: every.slice(start, start + MAX_EXPLORATION_REPORT_CELLS) };
+    const each = MAX_EXPLORATION_REPORT_NUMBERS / 2;
+    for (let start = 0; start < every.length; start += each) {
+      const report = { mapId, ...raster, runs: every.slice(start, start + each).flatMap((part, i) => [i === 0 ? part : 39, 1]) };
       expect(messageBytes('exploration:reveal', report)).toBeLessThanOrEqual(MAX_SOCKET_MESSAGE_BYTES);
       player.emit('exploration:reveal', report);
     }
 
-    expect(await whole).toEqual(every);
+    await whole;
+    expect([...seen].sort((x, y) => x - y)).toEqual(every);
     player.disconnect();
   });
 
-  // One sight of the whole map is 13 reports, and the ceiling counts every
-  // tab of a player together: four tabs or devices seeing at once, as when
-  // the GM turns Global Illumination on, send 52 in a second. A dropped
-  // report's squares are never sent again. Each tab's parts here name squares
-  // of their own, smaller than a page's, so that a dropped one shows.
-  it("remembers every part of four tabs' sights reported in the same second", async () => {
+  // The ceiling counts every tab of a player together: four tabs or devices
+  // seeing the whole map at once in 13 reports each, as when the GM turns
+  // Global Illumination on over many small rooms, send 52 in a second. A
+  // dropped report's ground is never sent again. Each report here names
+  // ground of its own, so that a dropped one shows.
+  it("remembers every report of four tabs' sights sent in the same second", async () => {
     await new Promise((resolve) => setTimeout(resolve, 1100)); // a fresh second for the ceiling
     await prisma.mapExploration.deleteMany({ where: { mapId } });
     const tabs = await Promise.all(Array.from({ length: 4 }, () => server.connectAndAuth(playerCookie, campaignId)));
-    const parts = Math.ceil(MAX_FOG_CELLS / MAX_EXPLORATION_REPORT_CELLS);
+    const parts = 13;
     const PART = 1000;
     const total = tabs.length * parts * PART;
     let latest = 0;
     const settled = new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, 4000);
-      tabs[0].on('exploration:state', (state: { cells: number[] }) => {
-        latest = state.cells.length;
+      tabs[0].on('exploration:state', (state: SeenState) => {
+        latest += partsIn(state).length;
         if (latest === total) { clearTimeout(timer); resolve(); }
       });
     });
@@ -165,16 +172,12 @@ describe("a player's explored ground on the largest map", () => {
     tabs.forEach((tab, t) => {
       for (let part = 0; part < parts; part += 1) {
         const from = (t * parts + part) * PART;
-        tab.emit('exploration:reveal', { mapId, cells: Array.from({ length: PART }, (_, i) => from + i) });
+        tab.emit('exploration:reveal', { mapId, ...partRaster({ width: MAP_LIMITS.maxSide, height: MAP_LIMITS.maxSide }), runs: [from, PART] });
       }
     });
 
     await settled;
     expect(latest).toBe(total);
     for (const tab of tabs) tab.disconnect();
-  });
-
-  it('takes the whole map from four tabs in one second of reports', () => {
-    expect(4 * Math.ceil(MAX_FOG_CELLS / MAX_EXPLORATION_REPORT_CELLS)).toBeLessThanOrEqual(REVEALS_PER_SECOND);
   });
 });

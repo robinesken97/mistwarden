@@ -13,7 +13,6 @@ import type { Token } from '@/types';
 import type { LightSource } from '@/types/walls';
 import type { LightToolMode } from '@/components/campaign/GmLightControls';
 import { mapSizePx, viewportFrame, type Viewport } from './types';
-import { fogOrigin } from '../coords';
 import { GRID_TYPES, tokenCentre, type GridType } from '@/utils/tokenCentre';
 import type { VisionSource } from '../vision';
 import { applyViewport, withinBackingLimit } from '../layerCanvas';
@@ -61,8 +60,8 @@ export interface LightingDrawState {
   coverageCanvas: CanvasHolder;
   lightCanvas: CanvasHolder;
   /**
-   * Explored memory: one pixel per grid cell, alpha 1 where the viewer has
-   * been, or null when there is nothing to remember. Remembered ground shows
+   * Explored memory: one pixel per part of the raster (utils/exploredParts.ts),
+   * which spans the map, alpha 1 where the viewer has seen it, or null when there is nothing to remember. Remembered ground shows
    * as a grey, darker copy of the terrain until it is in sight again.
    */
   explored: HTMLCanvasElement | null;
@@ -90,6 +89,10 @@ export interface LightingDrawState {
   gmPreview?: boolean;
 }
 
+/** What decides the ground a viewer sees, and the canvases it is worked out on. */
+type CoverageState = Pick<LightingDrawState, 'myTokens' | 'enabledLights' | 'tokenVision' | 'tokenSight' | 'lightVision' | 'globalIllumination' | 'darkness' | 'fog'
+  | 'lightingCanvas' | 'coverageCanvas' | 'lightCanvas'>;
+
 /** How dark the GM's lighting preview draws unlit ground: lit and dark tell apart, and both show. */
 export const GM_PREVIEW_DARKNESS_ALPHA = 0.6;
 
@@ -114,7 +117,7 @@ export interface LightingComposite {
   darkness: readonly AreaOutline[] | undefined;
   /** The fog, by identity. */
   fog: readonly AreaOutline[] | undefined;
-  /** The explored raster, by identity: it is made again when the cells change. */
+  /** The explored memory's picture, by identity: it is made again when the memory changes. */
   explored: HTMLCanvasElement | null;
   /** The map's width and height in squares, its grid size, and its grid type (0 square, 1 pointy, 2 flat) and offset. */
   map: readonly number[];
@@ -292,7 +295,7 @@ export function drawDynamicLighting(
   let blank = false;
   for (const canvas of composite.canvases) if (blanked.delete(canvas)) blank = true;
   if (blank || !sameComposite(state.compositeCache.current, composite)) {
-    drawComposite(state, viewport, { offscreen, coverage, lightLayer }, size.width / mapWidthPx, size.height / mapHeightPx);
+    drawComposite(state, viewport, size);
     state.compositeCache.current = { ...composite, glowing: glowingLights(state) };
   }
 
@@ -313,12 +316,7 @@ export function drawDynamicLighting(
     maskCtx.clearRect(0, 0, sw, sh);
     maskCtx.imageSmoothingEnabled = false;
     applyViewport(maskCtx, viewport, state.dpr);
-    // One pixel a fog cell, so from the cells' origin (map/coords.ts fogOrigin).
-    // shortcut: the strips under half a square wide that an offset leaves at
-    // the frame's edges are not remembered; draw the edge cells stretched if
-    // that shows at the table.
-    const exploredAt = fogOrigin(viewportFrame(viewport));
-    maskCtx.drawImage(state.explored, exploredAt.originX, exploredAt.originY, mapWidthPx, mapHeightPx);
+    maskCtx.drawImage(state.explored, 0, 0, mapWidthPx, mapHeightPx);
     // What is in sight now is not memory. Dim areas are 0.5 alpha, so three
     // subtractions leave 12.5%, visually nothing.
     maskCtx.globalCompositeOperation = 'destination-out';
@@ -463,19 +461,16 @@ export function drawDynamicLighting(
 }
 
 /**
- * The map-space composite, in map pixels through each canvas's scale: the
- * light the viewer can see, the coverage mask, and the darkness with the
- * coverage and the remembered ground out of sight cut from it.
+ * The light the viewer can see and the coverage mask, `size` pixels for the
+ * whole map: how well lit each point is that the viewer makes out.
  */
-function drawComposite(
-  state: LightingDrawState,
-  viewport: Viewport,
-  canvases: { offscreen: HTMLCanvasElement; coverage: HTMLCanvasElement; lightLayer: HTMLCanvasElement },
-  scaleX: number,
-  scaleY: number
-): void {
+export function drawCoverage(state: CoverageState, viewport: Viewport, size: { width: number; height: number }): HTMLCanvasElement {
   const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
-  const { offscreen, coverage, lightLayer } = canvases;
+  const offscreen = ensureCanvas(state.lightingCanvas, size.width, size.height);
+  const coverage = ensureCanvas(state.coverageCanvas, size.width, size.height);
+  const lightLayer = ensureCanvas(state.lightCanvas, size.width, size.height);
+  const scaleX = size.width / mapWidthPx;
+  const scaleY = size.height / mapHeightPx;
 
   const offCtx = offscreen.getContext('2d')!;
   offCtx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
@@ -705,6 +700,19 @@ function drawComposite(
   // ...then the light the viewer can see, added on top, but not in darkness.
   outsideDarkness(() => covCtx.drawImage(lightLayer, 0, 0, mapWidthPx, mapHeightPx));
   covCtx.globalCompositeOperation = 'source-over';
+  return coverage;
+}
+
+/**
+ * The map-space composite, in map pixels through each canvas's scale: the
+ * darkness with the coverage and the remembered ground out of sight cut from it.
+ */
+function drawComposite(state: LightingDrawState, viewport: Viewport, size: { width: number; height: number }): void {
+  const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
+  const coverage = drawCoverage(state, viewport, size);
+  const lightLayer = state.lightCanvas.current!;
+  const lightCtx = lightLayer.getContext('2d')!;
+  const offCtx = state.lightingCanvas.current!.getContext('2d')!;
 
   // ── Build fog with coverage subtracted ──────────────────────────
   offCtx.fillStyle = 'rgba(15, 12, 25, 1)';
@@ -720,8 +728,7 @@ function drawComposite(
     lightCtx.globalCompositeOperation = 'source-over';
     lightCtx.clearRect(0, 0, mapWidthPx, mapHeightPx);
     lightCtx.imageSmoothingEnabled = false;
-    const exploredAt = fogOrigin(viewportFrame(viewport));
-    lightCtx.drawImage(state.explored, exploredAt.originX, exploredAt.originY, mapWidthPx, mapHeightPx);
+    lightCtx.drawImage(state.explored, 0, 0, mapWidthPx, mapHeightPx);
     lightCtx.imageSmoothingEnabled = true;
     lightCtx.globalCompositeOperation = 'destination-out';
     for (let i = 0; i < 3; i++) lightCtx.drawImage(coverage, 0, 0, mapWidthPx, mapHeightPx);

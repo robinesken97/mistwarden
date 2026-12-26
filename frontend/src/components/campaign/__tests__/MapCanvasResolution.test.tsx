@@ -440,12 +440,12 @@ describe('each layer at ratio 2', () => {
     });
     render(<MapCanvas />);
     act(() => { useGameStore.getState().setTokens([{ ...token('tok-me', 'Me', 5, 13), controlledBy: 'me' } as Token]); });
-    fire('exploration:state', { mapId: 'map-a', userId: 'me', cells: [0, 1, 2, 21] });
+    fire('exploration:state', { mapId: 'map-a', userId: 'me', cols: 160, rows: 160, whole: true, runs: [0, 24] });
     pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
 
     // The remembered squares, one pixel each, drawn onto a screen-sized mask.
-    const isExplored = (src: unknown) => src instanceof HTMLCanvasElement && src.width === 20 && src.height === 20;
+    const isExplored = (src: unknown) => src instanceof HTMLCanvasElement && src.width === 160 && src.height === 160;
     const mask = [...drawing.recorded].find(([canvas, calls]) =>
       !canvas.isConnected && canvas.width === 1600 && canvas.height === 1200
       && calls.some((c) => c.method === 'drawImage' && isExplored(c.args[0])))?.[0];
