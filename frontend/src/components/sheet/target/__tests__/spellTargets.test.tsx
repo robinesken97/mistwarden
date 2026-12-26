@@ -707,6 +707,9 @@ describe('a lasting area just cast is offered to be placed', () => {
     await press('Web');
     expect(cast).toHaveBeenCalledOnce();
     expect(offered()).toBeNull();
+    // Taken after all ("Cast anyway"): offered then.
+    act(() => cast.mock.calls[0]![0].takenLater());
+    expect(offered()).not.toBeNull();
     cleanup();
     await openOnMap(lasting(1));
     await press('Grease');
@@ -757,6 +760,19 @@ describe('a lasting area just cast is offered to be placed', () => {
     await userEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
     expect(offered()).toBeNull();
     expect(useTargets.getState().result?.source.name).toBe('Dagger');
+  });
+
+  it('a cast only told shows its warning in place of the wait, with its offer in the same block', async () => {
+    await openOnMap(lasting(2));
+    await press('Web');
+    await waitFor(() => button('Place area'));
+    act(() => useTargets.setState({ result: { source: { key: 'cast:Web', name: 'Web', symbol: null, sheet: 'c1' }, actorTokenId: 'pc', targets: [], eventIds: [], warning: 'Silence may stop it.' } }));
+    expect(screen.getByText('Silence may stop it.')).toBeTruthy();
+    expect(screen.queryByText('Waiting for the result.')).toBeNull();
+    expect(screen.queryByText('Its area is not on the map yet.')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Place area' })).toHaveLength(1);
+    await userEvent.click(button('Close'));
+    expect(useTargets.getState().result).toBeNull();
   });
 
   it('not for an instant area (Fireball)', async () => {

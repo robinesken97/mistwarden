@@ -225,7 +225,7 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   const mine = result.eventIds.flatMap((id) => (events[id] ? [events[id]] : []));
   const offer = useTargets((s) => s.offer);
   // The spell just cast is named by its result; under another attack's or spell's, its offer says which spell it is.
-  const own = offer?.key === result.source.key;
+  const own = offer?.key === result.source.key || (!result.eventIds.length && offer?.name === result.source.name);
   const other = offer && !own && (
     // Its X puts the offer away alone: the result over it stays.
     <Ask ring={offer.ring ?? PLAIN_RING} symbol={offer.symbol} title={offer.name} line="Its area is not on the map yet." onClose={() => useTargets.setState({ offer: null })} inResultColumn={!!mine.length}>
@@ -236,7 +236,8 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   if (!mine.length) {
     return (
       <>
-        <Ask ring={result.source.ring ?? PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line="Waiting for the result." onClose={closeTargetResult} closeLabel="Close">
+        {/* With no event to come (a cast only told, `tellCast`) its warning is all there is. */}
+        <Ask ring={result.source.ring ?? PLAIN_RING} symbol={result.source.symbol} title={result.source.name} line={(!result.eventIds.length && result.warning) || 'Waiting for the result.'} onClose={closeTargetResult} closeLabel="Close">
           {own && <PlaceOffer core={core} />}
         </Ask>
         {other}

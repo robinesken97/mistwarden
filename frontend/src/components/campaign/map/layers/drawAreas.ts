@@ -494,13 +494,14 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     }
     const { area, path, rgb, plate } = o;
     onGround(ctx, fx, state, zoom, (g) => {
+      // Clipped, not punched: without a buffer this is the overlay, and a punch there would cut the player's fog.
+      clipFog(g, area);
       g.globalAlpha = left;
       drawEdge(g, path.outline, rgb, zoom, { dash: area.audience === 'GM' ? [6, 4] : undefined });
       if (state.show?.hits) drawHitLoops(g, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap, path.outline);
-      // The fog takes out all of it, not the faded share.
-      g.globalAlpha = 1;
-      if (fogged(area)) state.fog!.punch(g);
     });
+    // It was in the buffer: whatever is drawn there next clears it first.
+    laid = true;
     // Its dots and its name go with it.
     if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, box: areaBounds(path.hit), hit: areaHitFor(area, state.frame), colour: withAlpha(rgb, 0.95), alpha: left });
     if (plate && state.show?.names !== false) {

@@ -292,6 +292,32 @@ describe('the area layer', () => {
     vi.restoreAllMocks();
   });
 
+  it('cuts a fading outline out of the fog by a clip, and clears the buffer before what is drawn after it', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const { ctx, buffers } = overlay();
+    const punch = vi.fn(), clip = vi.fn();
+    const dark = area('none', { id: 'dark', label: 'Darkness', exact: true });
+    const state = {
+      areas: [area('fire', { id: 'cast:e1', spellId: 'f' }), dark], frame: frame(), showGmOnly: false, now: null, motion: true, selectedId: null, highlighted: [], visible: null,
+      tokenLayer: { width: 10, height: 10 } as HTMLCanvasElement, fog: { lies: (a: MapArea) => a.id === 'cast:e1', punch, clip },
+      cache: createAreaFxCache(), spells: new Map([['f', { name: 'Fireball', instant: true }]]),
+    };
+    ctx.canvas.width = ctx.canvas.height = 100;
+    drawAreas(ctx, state, viewport);
+    drawAreas(ctx, { ...state, areas: [dark] }, viewport);
+    const clears = () => [...buffers.values()].flat().filter((op) => op === 'clearRect').length;
+    const before = clears();
+    punch.mockClear();
+    clip.mockClear();
+    clock.mockReturnValue(1150);
+    drawAreas(ctx, { ...state, areas: [dark] }, viewport);
+    expect(clip).toHaveBeenCalled();
+    expect(punch).not.toHaveBeenCalled();
+    // At the start of the frame, for the fading outline, and again for the darkness.
+    expect(clears() - before).toBe(3);
+    vi.restoreAllMocks();
+  });
+
   it('draws a plain template on a map without a grid size', () => {
     const { ctx, fills } = overlay();
     const state = { areas: [area('fire')], frame: frame({ gridSize: 0 }), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };

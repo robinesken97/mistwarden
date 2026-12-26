@@ -597,8 +597,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     justShown();
     const decision = aim && !unaimed && !keep && linked && (linked.attackType || linked.saveAbility || linked.damage || linked.healing) ? aim.to.look(pressAt(slotLevelOf(choice))) : null;
     void casting.run('cast', async () => {
-      const taken = await live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }), ...((lacks || owed) && { agreed: true }) });
       // Not where another concentration was kept: this spell then puts nothing on the map.
+      const taken = await live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }), ...((lacks || owed) && { agreed: true }), ...(aim?.area && !keep && { takenLater: offerArea }) });
       if (taken !== false && !keep) offerArea();
       // After the cast, which puts away what the bar said.
       if (decision?.way === 'plain' && decision.hint) saidWithoutTarget();
