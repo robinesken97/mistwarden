@@ -165,8 +165,9 @@ describe('the combat event methods', () => {
   });
 
   it('sends the form, creature and area requests as the fixture has them', async () => {
-    for (const request of payloads['character.form.start']) await client.startForm(request as FormStartRequest);
+    for (const request of payloads['character.form.start']) await ('cast' in request ? client.startCastForm(request.cast!, request.creatureId) : client.startForm(request as FormStartRequest));
     await client.formOptions('char-1');
+    await client.castFormOptions(payloads['character.form.options'][1].cast!);
     await client.revertForm('char-1');
     await client.viewForm('char-1');
     await client.getCreature('map-1', 'dragon');
@@ -174,7 +175,7 @@ describe('the combat event methods', () => {
     await client.moveArea(payloads['area.move'][0]);
     expect(current().asked).toEqual([
       ...payloads['character.form.start'].map((data) => ({ event: 'character.form.start', data })),
-      { event: 'character.form.options', data: payloads['character.form.options'][0] },
+      ...payloads['character.form.options'].map((data) => ({ event: 'character.form.options', data })),
       { event: 'character.form.revert', data: payloads['character.form.revert'][0] },
       { event: 'character.form.view', data: payloads['character.form.view'][0] },
       { event: 'token.creature.get', data: payloads['token.creature.get'][0] },

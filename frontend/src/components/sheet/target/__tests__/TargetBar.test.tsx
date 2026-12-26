@@ -30,7 +30,7 @@ import { useSheetRolls } from '@/components/character-sheets/useSheetRolls';
 import { askAgain } from '../hits';
 
 const socket = vi.hoisted(() => ({
-  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
+  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), setEconomy: vi.fn(async () => ({ ok: true })), castFormOptions: vi.fn(async () => ({ ok: true, limit: { types: ['beast'], noSpeeds: [] }, options: [{ id: 'ape', name: 'Ape', challengeRating: '1/2', creatureType: 'Medium beast', speed: '30 ft.' }] })), startCastForm: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
 }));
 const campaign = vi.hoisted(() => ({ campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 } }));
 const slots = vi.hoisted(() => ({ mode: 'auto' }));
@@ -427,6 +427,45 @@ describe('the bar at the sheet\'s foot', () => {
     expect(document.querySelectorAll('[data-target-bar]')).toHaveLength(1);
     expect(slot).toBeEmptyDOMElement();
     slot.remove();
+  });
+});
+
+describe('the form a cast leaves to choose', () => {
+  const cast = (more: object = {}) => hit({
+    kind: 'cast', stage: 'applied', awaitsDamage: undefined, damageQuestion: undefined, weapon: undefined, roll: undefined, against: { kind: 'dc', dc: 15, ability: 'wisdom' },
+    spell: { name: 'Polymorph', slotLevel: 4 }, targets: [{ creature: { tokenId: 'orc', mapId: 'm', name: 'Orc' }, outcome: 'fail' }], ...more,
+  });
+
+  it('comes up by itself once the DM applied the cast, takes the pick, and says no limit the server left out', async () => {
+    draw();
+    act(() => useTargets.setState({ result: { source: { key: 's', name: 'Polymorph', symbol: null, sheet: 'c1' }, actorTokenId: 'pc', targets: [], eventIds: ['e1'] } }));
+    arrives(cast({ stage: 'resolved' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Waits for the DM.');
+    expect(screen.queryByRole('button', { name: 'Choose a beast' })).toBeNull();
+    // The bar was put away in between, as by a reload.
+    act(() => useTargets.setState({ result: null, sent: {}, aside: [] }));
+    arrives(cast({ awaitsForm: ['orc'] }));
+    await userEvent.click(button('Choose a beast'));
+    expect(await screen.findByRole('dialog', { name: /Polymorph/ })).toHaveTextContent('Orc');
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('CR 5');
+    await act(() => new Promise((done) => setTimeout(done, 450)));
+    await userEvent.click(button(/Ape/));
+    expect(socket.castFormOptions).toHaveBeenCalledWith({ eventId: 'e1', tokenId: 'orc' });
+    expect(socket.startCastForm).toHaveBeenCalledWith({ eventId: 'e1', tokenId: 'orc' }, 'ape');
+    arrives(cast());
+    expect(screen.queryByRole('button', { name: 'Choose a beast' })).toBeNull();
+  });
+
+  it('goes through several creatures one after the other, and says a refusal', async () => {
+    draw();
+    socket.startCastForm.mockResolvedValueOnce({ ok: false, error: 'The spell has ended' } as never);
+    arrives(cast({ spell: { name: 'True Polymorph', slotLevel: 9 }, awaitsForm: ['orc', 'pc'] }));
+    expect(screen.getByRole('status')).toHaveTextContent('For Orc first, 1 more waits.');
+    await userEvent.click(button('Choose a creature'));
+    await screen.findByRole('dialog');
+    await act(() => new Promise((done) => setTimeout(done, 450)));
+    await userEvent.click(button(/Ape/));
+    expect(await screen.findByText('The spell has ended.')).toBeInTheDocument();
   });
 });
 

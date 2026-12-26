@@ -48,7 +48,7 @@ function source(event: CombatEventSent, head: CombatEventHead): { ring: LogRing;
 }
 
 function stateOf(event: CombatEventSent, c: CombatConsequence): LogState {
-  const status = c.status === 'applied' ? 'set' : notSetOn(event.stage, c) ? 'notSet' : 'proposed';
+  const status = c.status === 'applied' ? 'set' : notSetOn(event, c) ? 'notSet' : 'proposed';
   const rest = { status, dmOnly: c.hidden === true || status !== 'set' } as const;
   switch (c.kind) {
     case 'down': case 'killed': return { kind: c.kind, text: c.kind === 'down' ? 'Down' : 'Killed', ...rest };

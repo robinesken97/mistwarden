@@ -394,7 +394,7 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, prop
   const kind = attack ? 'attack' : 'save';
   const { mode, dice } = d20Parts(d20, rolls, kind);
   const type = (head.damage?.parts.length === 1 && head.damage.parts[0].type) || null;
-  const conditions = row.consequences.flatMap((c) => (c.kind === 'condition' ? [{ name: c.condition, notSet: notSetOn(head.stage, c) }] : []));
+  const conditions = row.consequences.flatMap((c) => (c.kind === 'condition' ? [{ name: c.condition, notSet: notSetOn(head, c) }] : []));
   const amount = row.damage?.amount != null ? row.damage : null;
   const name = (
     <>

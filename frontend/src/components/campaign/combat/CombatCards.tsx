@@ -306,7 +306,7 @@ function effectsOn(event: CombatEventSent, want: (c: CombatConsequence) => boole
 }
 
 /** What an applied event did not put on, for its card and for whether it has one at all. */
-export const notSet = (event: CombatEventSent) => effectsOn(event, (c) => notSetOn(event.stage, c));
+export const notSet = (event: CombatEventSent) => effectsOn(event, (c) => notSetOn(event, c));
 
 /** "28 [fire] fire damage rolled, half on a passed save." */
 function damageRolled(event: CombatEventSent): ReactNode {

@@ -134,7 +134,7 @@ export const SRD_TRANSFORM_SPELLS: Readonly<Record<string, TransformSpell>> = {
 /** The transforming spell of this name, or null. */
 export const transformSpell = (name: string | null | undefined): TransformSpell | null => {
   const key = (name ?? '').trim().toLowerCase();
-  return Object.hasOwn(SRD_TRANSFORM_SPELLS, key) ? SRD_TRANSFORM_SPELLS[key] : null;
+  return Object.prototype.hasOwnProperty.call(SRD_TRANSFORM_SPELLS, key) ? SRD_TRANSFORM_SPELLS[key] : null;
 };
 
 /** The rule of a spell on a target of `targetLevel` (its CR or level). */

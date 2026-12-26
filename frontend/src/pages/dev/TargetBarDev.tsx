@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 // /dev/target-bar: the sheet's target bar in one state of "first the attack, then the target", reached by pressing the
 // Longsword (several, rays, area: a spell; open: an unrolled hit beside the next choice). ?state=idle|choice|again|sent|smite|kind|damage|result|dm|miss|refused|plain|several|rays|area|open &w=382&h=724
+// form|forms|pick|formDm: Polymorph took hold and its beast is to be chosen; Animal Shapes on two; the list open; the DM has not applied it.
 // save|bless|blessed|scorch: the Spells tab's own Cast pressed on Disintegrate, Bless with two marks and with none, Scorching Ray.
 
 import { useEffect, useState } from 'react';
@@ -48,10 +49,17 @@ if (CASTER) queryClient.setQueryData(['campaign-spell', CASTER.campaignId, 'bles
 }));
 const SHOWN = CASTER ?? { ...PALADIN, campaignId: 'k' };
 const LIVE = { ...DEV_LIVE, ...fromParts('live'), recordRiders: async () => true };
+const beast = (name: string, challengeRating: string, size: string, speed: string) => ({ id: name, name, challengeRating, creatureType: `${size} beast`, speed });
 const SOCKET = {
   status: 'connected',
   socket: {
     on: () => {}, off: () => {}, setEconomy: async () => ({ ok: true }), answerDamage: async () => ({ ok: true }),
+    castFormOptions: async () => ({ ok: true, limit: { types: ['beast'], noSpeeds: [] }, options: [
+      beast('Ape', '1/2', 'Medium', '30 ft., climb 30 ft.'), beast('Black Bear', '1/2', 'Medium', '40 ft., climb 30 ft.'), beast('Cat', '0', 'Tiny', '40 ft., climb 30 ft.'),
+      beast('Crocodile', '1/2', 'Large', '20 ft., swim 30 ft.'), beast('Frog', '0', 'Tiny', '20 ft., swim 20 ft.'), beast('Giant Eagle', '1', 'Large', '10 ft., fly 80 ft.'),
+      beast('Giant Goat', '1/2', 'Large', '40 ft.'), beast('Rat', '0', 'Tiny', '20 ft.'), beast('Wolf', '1/4', 'Medium', '40 ft.'),
+    ] }),
+    startCastForm: async () => ({ ok: true }),
     requestCombat: () => (STATE === 'sent' ? new Promise(() => {}) : Promise.resolve({ ok: true, eventId: 'e1' })),
   },
 } as unknown as React.ContextType<typeof WebSocketContext>;
@@ -93,6 +101,16 @@ const EVENT = {
   ...(!done && { awaitsDamage: true, damageQuestion: STATE === 'smite' ? { targetType: 'humanoid' } : {} }),
 } as unknown as CombatEventSent;
 
+/** A cast that turns its targets, after its saves. */
+const FORMS = ['form', 'forms', 'pick', 'formDm'].includes(STATE);
+const SEVERAL = STATE === 'forms';
+const TURNED = {
+  id: 'e2', kind: SEVERAL ? 'effect' : 'cast', stage: STATE === 'formDm' ? 'resolved' : 'applied', groupId: null, actor: { tokenId: 'pc', mapId: 'm', name: 'Aldric' },
+  against: SEVERAL ? null : { kind: 'dc', dc: 15, ability: 'wisdom' }, round: 1, turn: null, secret: false, createdAt: '2026-12-26T20:00:00.000Z', spell: { name: SEVERAL ? 'Animal Shapes' : 'Polymorph', slotLevel: SEVERAL ? 8 : 4 },
+  targets: (SEVERAL ? [['ally', 'Mirelle'], ['pc', 'Aldric']] : [['bandit', 'Bandit']]).map(([tokenId, name]) => ({ creature: { tokenId, mapId: 'm', name }, ...(!SEVERAL && { outcome: 'fail', save: { by: 'dm' } }) })),
+  ...(STATE !== 'formDm' && { awaitsForm: SEVERAL ? ['ally', 'pc'] : ['bandit'] }),
+} as unknown as CombatEventSent;
+
 api.getCharacter = async () => ({ character: SHOWN as typeof PALADIN });
 useGameStore.setState({ effects: CASTER ? [] : EFFECTS, tokens: { pc: PC, bandit: BANDIT, ...(CASTER && { ally: ALLY }) }, tokenOrder: ['pc', 'bandit', ...(CASTER ? ['ally'] : [])] });
 
@@ -107,6 +125,14 @@ export default function TargetBarDev() {
     const timers = [later(() => {
       if (STATE === 'idle') return;
       if (STATE === 'plain') return useTargets.setState({ refusal: { text: 'Rolled without a target.', anyway: false } });
+      if (FORMS) {
+        useGameStore.setState((s) => ({ tokens: { ...s.tokens, ally: ALLY } }));
+        useCombatEvents.setState({ events: { e2: TURNED } });
+        const name = TURNED.spell!.name;
+        useTargets.setState({ result: { source: { key: name, name, symbol: <SymbolGlyph src={spellSymbol({ name }).src!} />, sheet: PALADIN.id }, actorTokenId: 'pc', targets: [], eventIds: ['e2'] } });
+        if (STATE === 'pick') later(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Choose a beast')?.click(), 100);
+        return;
+      }
       if (STATE === 'open') useCombatEvents.setState({ events: { e1: EVENT } });
       if (CASTING) {
         const [, name, marks] = CASTING;

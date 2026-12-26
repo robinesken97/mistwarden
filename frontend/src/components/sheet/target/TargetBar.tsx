@@ -4,7 +4,7 @@
  * the result as the log draws it, the question a hit leaves (Divine Smite) and a refusal. The state is stores/targetStore.ts.
  */
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FC, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowBigDown, ArrowBigUp, Hourglass, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -36,6 +36,7 @@ import type { RollMode } from '@/utils/rollModes';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { levelName, spendsOnCast } from '@/utils/sheetMechanics';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { transformSpell } from '@/utils/rules/transform';
 import { controlsToken } from '@/utils/tokenOwnership';
 import type { SheetCore } from '../model/core';
 import { riderAdds } from '../tab-sheet/fight/model';
@@ -43,6 +44,7 @@ import { SMALL_SELECT } from '../smallSelect';
 import { Ask } from '../states/FootStrips';
 import type { SheetProps } from '../types';
 import { menuRiders } from '@/components/character-sheets/fifth-edition/components/attackParts';
+import FormQuestion, { formWord } from './FormQuestion';
 import { askAgain } from './hits';
 import type { HitAsk } from './request';
 
@@ -132,8 +134,8 @@ const Bar: FC<BarProps & { id: string; openHit?: CombatEventSent }> = ({ props, 
     body = <>
       {openHit && (
         <div className="flex items-center gap-3 border-t border-hairline bg-fill p-4">
-          <p className={`min-w-0 flex-1 ${QUIET}`}>{openHit.weapon?.name ?? 'Attack'}: damage not rolled yet.</p>
-          <Button variant="soft" className="bg-fill-on!" onClick={() => askAgain(openHit, id)}>Damage</Button>
+          <p className={`min-w-0 flex-1 ${QUIET}`}>{openHit.awaitsForm ? `${openHit.spell!.name}: form not chosen yet.` : `${openHit.weapon?.name ?? 'Attack'}: damage not rolled yet.`}</p>
+          <Button variant="soft" className="bg-fill-on!" onClick={() => askAgain(openHit, id)}>{openHit.awaitsForm ? formWord(openHit) : 'Damage'}</Button>
         </div>
       )}
       <Ask ring={choice.source.ring ?? PLAIN_RING} symbol={choice.source.symbol} title={choice.source.name}
@@ -222,6 +224,10 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
           {RESULT_CLOSE}
         </div>
       ) : lines}
+      {mine.map((event) => event.awaitsForm && (
+        <FormQuestion key={`${event.id} ${event.awaitsForm[0]}`} event={event} symbol={result.source.symbol as ReactElement | null}
+          nameOf={(id) => (tokens[id] ? tokenDisplayName(tokens[id]) : 'Unknown creature')} />
+      ))}
       {result.warning && <p className={QUIET}>{result.warning}</p>}
     </div>
   );
@@ -267,7 +273,7 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
   const { together, rows } = linesOf(entry);
   const names = entry.rows.map((r) => r.name.text + (r.name.hidden ? ' (hidden)' : '')).join(', ');
   const waits = event.stage === 'awaitingReaction' || (event.stage === 'rolled' && !event.awaitsDamage);
-  const forDm = !viewer.isGm && !!event.damage && event.stage === 'resolved';
+  const forDm = !viewer.isGm && (!!event.damage || !!transformSpell(event.spell?.name)) && event.stage === 'resolved';
   if (!rows.length) return null;
   return (
     <>

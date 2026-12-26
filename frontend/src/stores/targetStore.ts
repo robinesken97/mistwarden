@@ -19,7 +19,7 @@ import { useGameStore } from './gameStore';
 import type { SpellArea } from '@/types/spells';
 
 /** `area`: its shape and size, for the map's area tool. */
-export type TargetNeed = { kind: 'one' } | { kind: 'several'; max: number; /** At least so many, where one is too few (Twinned Spell). */ min?: number } | { kind: 'rays'; count: number } | { kind: 'area'; area: SpellArea };
+export type TargetNeed = { kind: 'one'; /** The actor itself: nothing to choose, it is sent at once (Shapechange). */ own?: true } | { kind: 'several'; max: number; /** At least so many, where one is too few (Twinned Spell). */ min?: number } | { kind: 'rays'; count: number } | { kind: 'area'; area: SpellArea };
 
 /** How a choice is sent besides its targets. `mode`: picked by hand. `anyway`: the server's refusal that allows it was answered with yes. */
 export interface SendHow { mode?: RollMode; anyway?: true }
@@ -111,6 +111,7 @@ export function chooseTargets(choice: TargetChoice, next = false): void {
   const now = get().choice;
   if (!next && now?.source.key === choice.source.key && now.actorTokenId === choice.actorTokenId) return cancelTargets();
   set({ ...EMPTY, choice, result: null, aside: [] });
+  if (choice.need.kind === 'one' && choice.need.own) pressTarget(choice.actorTokenId);
 }
 
 /** Whose bar speaks (TargetChoice source.sheet); undefined for none and for a note any sheet shows. */
@@ -120,8 +121,8 @@ export const barOf = ({ choice, result, refusal }: Pick<TargetState, 'choice' | 
 /** End the choice, nothing sent or spent (X, Escape). One sent already goes on. */
 export const cancelTargets = (): void => set(EMPTY);
 
-/** A hit whose damage this viewer still has to roll. */
-export const isOpenHit = (event: CombatEventSent | undefined): event is CombatEventSent => !!event?.awaitsDamage && !!event.damageQuestion;
+/** A hit whose damage this viewer still has to roll, or a cast whose new form they still have to choose (Polymorph). */
+export const isOpenHit = (event: CombatEventSent | undefined): event is CombatEventSent => !!event && ((!!event.awaitsDamage && !!event.damageQuestion) || !!event.awaitsForm?.length);
 
 /** The turn, the map or the connection has gone on: the result and what was said go, but a hit that still waits for its damage stays. */
 export const clearTargetResult = (): void => set(({ result }) => ({

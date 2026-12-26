@@ -5,7 +5,7 @@
 // the form's stat block, the character's own sheet one tap beside it. Sample names are SRD 5.1 or invented.
 //
 //   ?state=wild      a Wild Shape (Black Bear, CR 1/2: the most a 5th-level druid may take) in the middle of a fight, the mind kept
-//           poly      a Polymorph (Giant Constrictor Snake): all six scores the form's
+//           poly      a Polymorph (Giant Constrictor Snake): all six scores the form's, no Revert (the caster's or the DM's)
 //           low       the bear at 3 of 19, the character's own 31 untouched
 //           reverted  after Revert: no form, the sheet and the token as they were
 //   &own             opens on the character's own sheet (a click on its segment); &own=spells on its Spells tab
@@ -139,7 +139,7 @@ const CHARACTER = { id: 'char-tamsin', name: 'Tamsin', userId: 'u1', gameSystem:
 /** The form as the sheet reads it: the server's values (rules/transform.ts formView) over the creature's printed block. */
 const VIEW: SheetForm | undefined = shape ? {
   ...formView(TAMSIN, { name: shape.label, statBlock: shape.printed }, { mind: shape.mind, keepsProficiencies: shape.mind === 'own' }, TAMSIN.proficiencyBonus),
-  printed: shape.printed, attacks: shape.attacks, picture: shape.picture, keepsProficiencies: shape.mind === 'own', timeLeft: `${roundsInWords(shape.rounds)} left`, onRevert: SPARSE ? undefined : noop,
+  printed: shape.printed, attacks: shape.attacks, picture: shape.picture, keepsProficiencies: shape.mind === 'own', timeLeft: `${roundsInWords(shape.rounds)} left`, onRevert: SPARSE || STATE === 'poly' ? undefined : noop,
 } : undefined;
 
 /** &shape: the table's answers about forms, as websocket/handlers/transform.ts gives them (SRD 5.1 beasts a 5th-level druid may take). */
@@ -150,7 +150,7 @@ const ANSWERS: Record<string, () => Promise<unknown>> = {
     beast('Crocodile', '1/2', 'Large', '20 ft., swim 30 ft.'), beast('Giant Frog', '1/4', 'Medium', '30 ft., swim 30 ft.'), beast('Giant Goat', '1/2', 'Large', '40 ft.'),
     beast('Panther', '1/4', 'Medium', '50 ft., climb 40 ft.'), beast('Riding Horse', '1/4', 'Large', '60 ft.'), beast('Wolf', '1/4', 'Medium', '40 ft.'),
   ] }),
-  viewForm: async () => ({ ok: true, form: TAMSIN.hp?.form, view: VIEW, picture: shape?.picture, remainingRounds: shape?.rounds ?? null, canRevert: true }),
+  viewForm: async () => ({ ok: true, form: TAMSIN.hp?.form, view: VIEW, picture: shape?.picture, remainingRounds: shape?.rounds ?? null, canRevert: STATE !== 'poly' }),
 };
 const SOCKET = params.get('shape') === '' ? new Proxy({}, { get: (_t, key: string) => (key === 'then' ? undefined : ANSWERS[key] ?? noop) }) as never : undefined;
 

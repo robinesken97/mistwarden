@@ -116,11 +116,13 @@ export interface FormStartRequest {
   creatureId: string;
   source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
 }
+/** One creature a cast took hold of, whose new form is still to be chosen (`awaitsForm` of its event; backend services/castForms.ts). */
+export interface WaitingCast { eventId: string; tokenId: string }
 export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } | { ok: false; error: string };
 /** A creature the character's feature allows as a form, as `character.form.options` lists it (backend services/transform.ts formOptions). */
 export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null; picture?: string }
-/** `limit`: what the list was chosen by, for the line above it. */
-export type FormOptionsAck = { ok: true; options: FormOption[]; limit: Pick<TransformRule, 'maxCr' | 'types' | 'noSpeeds'> } | { ok: false; error: string };
+/** `limit`: what the list was chosen by, for the line above it; without `maxCr` for a cast at a creature this viewer does not read whole. */
+export type FormOptionsAck = { ok: true; options: FormOption[]; limit: Pick<TransformRule, 'types' | 'noSpeeds'> & Partial<Pick<TransformRule, 'maxCr'>> } | { ok: false; error: string };
 /**
  * The form's page (backend services/transform.ts viewForm FormPage), for whoever reads the sheet whole; `form` without
  * the copy of its creature, which `view` reads. Without a form
@@ -128,7 +130,7 @@ export type FormOptionsAck = { ok: true; options: FormOption[]; limit: Pick<Tran
  * (`attacks`), `keepsProficiencies` and the Armor Class with the effects on the character; it is null too where the
  * form's creature is gone from the library and the form kept no copy of it. `remainingRounds`: the rounds left on the
  * row that times it (null: no clock). `picture`: the creature's picture where the server serves it to this viewer.
- * `canRevert`: the viewer may end the form (the owner, the GM).
+ * `canRevert`: the viewer may end the form (a feature's: the owner, the GM; a spell's: the GM, whoever runs its caster).
  */
 export type FormViewAck = {
   ok: true; form: FifthEditionForm | null; view: FormView | null; remainingRounds: number | null; picture: string | null; canRevert: boolean;
@@ -1456,6 +1458,16 @@ class SocketClient {
   /** The creatures the character may become now, for its owner and the GM; nothing said on a refusal (a read). */
   formOptions(characterId: string): Promise<FormOptionsAck> {
     return this.askFor<Extract<FormOptionsAck, { ok: true }>>('character.form.options', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** The creatures a cast of Polymorph or its kin can make of its target, for who may choose; nothing said on a refusal (a read). */
+  castFormOptions(cast: WaitingCast): Promise<FormOptionsAck> {
+    return this.askFor<Extract<FormOptionsAck, { ok: true }>>('character.form.options', { cast }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** Turn the cast's target into the creature; the event comes again without it in `awaitsForm`. */
+  startCastForm(cast: WaitingCast, creatureId: string): Promise<DoneAck> {
+    return this.askFor<{ ok: true }>('character.form.start', { cast, creatureId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Look at the creature before you try again.');
   }
 
   /** The form and its values over the sheet, for whoever reads the sheet whole; nothing said on a refusal (a read). */
