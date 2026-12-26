@@ -102,7 +102,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 
 - Conditions and effects with a round clock and auras; the DM can keep any of them hidden.
 - Diseases, poisons, madness, curses, unidentified items and the SRD's magic items.
-- A creature's hit can leave a lasting change on a 5E character, such as a wight's Life Drain, a shadow's Strength Drain, mummy rot or lycanthropy, until a rest or a spell ends it.
+- A creature's hit can leave a lasting change on a 5E character, such as a wight's Life Drain, a shadow's Strength Drain, mummy rot or lycanthropy. A rest ends what a rest can end, and the DM ends the others on the **Effects** tab.
 - Time passes by minutes and rests, with days of travel, food and water, and downtime.
 
 #### Map, fog and walls
