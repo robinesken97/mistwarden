@@ -107,7 +107,7 @@ export default function TokenTransferConfirmation({
       </>}
     >
       {/* Only the list's side scrolls, between the head and the buttons; it fades where there is more. */}
-      <div ref={bodyRef} className={cn('-ml-3 -my-1 min-h-0 overflow-y-auto overscroll-contain py-1 pl-3', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyRef} data-list-rows="" className={cn('-ml-3 -my-1 min-h-0 overflow-y-auto overscroll-contain py-1 pl-3', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
       <Block>
         <ModalLead>{fromMap ? <>{fromMap.name}, the table&apos;s map,</> : <>The table&apos;s map</>} has {tokens.length} token{tokens.length !== 1 ? 's' : ''}. Select which to transfer to <b className="font-bold text-ink">{targetMap.name}</b>.</ModalLead>
 
@@ -126,14 +126,17 @@ export default function TokenTransferConfirmation({
                 <RowGroup key={group.key} as="div">
                   {/* The head stands for its group: a real checkbox over the whole line, its mark beside the count in the middle (rules §2, what belongs to the head stands with the word). */}
                   <BlockHeader as="h3" tone="sub" count={group.items.length}
-                    className="relative isolate cursor-pointer [&>.group-line:last-child]:[clip-path:inset(0_2rem_0_0)] before:absolute before:-inset-x-3 before:-inset-y-1.5 before:-z-10 before:rounded-lg before:content-[''] hover:before:bg-ink/[.08] has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand"
+                    // The mark and the box stand beside the heading, not in it: its name is the group and its count.
+                    end={<>
+                      {/* The mark stands in the rows' check box column (RadioRow), the right line ends before it. */}
+                      <span aria-hidden="true" className="absolute right-0 top-1/2 flex -translate-y-1/2">
+                        {chosen ? <span className="grid size-5 place-items-center rounded-md bg-brand text-brand-text"><Check className="size-4" /></span> : <span className="block size-5 rounded-md border border-ink/40" />}
+                      </span>
+                      <input type="checkbox" aria-label={`${group.label}, all ${group.items.length}`} checked={chosen} onChange={() => toggleGroup(ids)} className="absolute -inset-x-3 -inset-y-4 m-0 size-auto appearance-none opacity-0 focus:outline-none" />
+                    </>}
+                    className="relative isolate cursor-pointer [&>.group-word>span]:contents [&>.group-line:last-child]:[clip-path:inset(0_2rem_0_0)] before:absolute before:-inset-x-3 before:-inset-y-1.5 before:-z-10 before:rounded-lg before:content-[''] hover:before:bg-ink/[.08] has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand"
                   >
                     {group.label}
-                    {/* The mark stands in the rows' check box column (RadioRow), the right line ends before it. */}
-                    <span aria-hidden="true" className="absolute right-0 top-1/2 flex -translate-y-1/2">
-                      {chosen ? <span className="grid size-5 place-items-center rounded-md bg-brand text-brand-text"><Check className="size-4" /></span> : <span className="block size-5 rounded-md border border-ink/40" />}
-                    </span>
-                    <input type="checkbox" aria-label={`${group.label}, all ${group.items.length}`} checked={chosen} onChange={() => toggleGroup(ids)} className="absolute -inset-x-3 -inset-y-4 m-0 size-auto appearance-none opacity-0 focus:outline-none" />
                   </BlockHeader>
                   <CheckList>{group.items.map(tokenRow)}</CheckList>
                 </RowGroup>

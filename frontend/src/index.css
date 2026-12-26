@@ -1155,11 +1155,15 @@ select:not([multiple], [size]) {
 .row-list.row-list-ruled { margin-top: 0; }
 /* Under a note (Hint) in a card: no line, the first row keeps its air, so the note's ink is 24 px from the first row's ink (head-gap, Robin 15.12.). A control after a note stays 12. */
 .hint + .row-list:not(.row-list-ruled) { margin-top: 0; }
+/* A note under the automation footnote is a paragraph of its own: 12 px of ink under the rule name's descenders. */
+.automation-hint + .hint { margin-top: .25rem; }
 /* A list first under a dialog's head line: 24 px of ink to its first ring (12 of them the row's own air) and no second line over it. */
 [data-modal-head-box] + :is(.row-list.row-list-ruled, .row-list, .row, [data-row]), [data-modal-head-box] + * > :is(.row-list.row-list-ruled, .row-list, .row, [data-row]):first-child { margin-top: -.25rem; }
 [data-modal-head-box] + .row-list-ruled > :first-child, [data-modal-head-box] + .row-list-ruled > :first-child > :first-child, [data-modal-head-box] + * > .row-list-ruled:first-child > :first-child, [data-modal-head-box] + * > .row-list-ruled:first-child > :first-child > :first-child { border-top: 0; }
 /* A list last over a dialog's footer keeps its last row's air: 16 px from the row's box to the buttons. */
 :has(+ [data-modal-foot]) > .row-list:last-child, .row-list:has(+ [data-modal-foot]) { margin-bottom: 0; }
+/* A list dialog that ends in a row (common/ChangeList ListScroll, the token question's list): 16 px from that row's ink to the buttons, 12 of them the row's own air. */
+:has(> [data-list-scroll]:last-child > .row-group:last-child > ul > li:last-child > :is(.row, [data-row-item]:not([data-open])), > [data-list-rows]) + [data-modal-foot] { padding-top: calc(var(--spacing-u16) - var(--row-air)); }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
 .block-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
 /* A segment's or a tab's words (ui/ChoiceSegments SEGMENT_LABEL): cap-trimmed, so they centre on their capitals in WebKit

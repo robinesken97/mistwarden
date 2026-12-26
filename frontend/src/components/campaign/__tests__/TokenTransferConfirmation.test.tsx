@@ -119,6 +119,12 @@ describe('TokenTransferConfirmation', () => {
       expect(onConfirm).toHaveBeenCalledWith(['a']);
     });
 
+    it('names a group heading by its word and count alone, the check box beside it', () => {
+      show(false, mixed);
+      const heading = within(group()).getByRole('heading', { name: /^Hostile ?2$/ });
+      expect(within(heading).queryByRole('checkbox')).toBeNull();
+    });
+
     it('keeps Select all and Select none across the groups', () => {
       show(false, mixed);
       fireEvent.click(screen.getByRole('button', { name: 'Select all' }));
