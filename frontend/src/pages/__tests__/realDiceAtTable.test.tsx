@@ -4,7 +4,7 @@
  * rolls dice for, and what costs something is still spent.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -162,7 +162,10 @@ const table = () => {
   return server(sheet());
 };
 
-describe('real dice at a table', () => {
+// Each case loads the play page and presses through it: seconds on a busy machine, past the default limits of a test and of a wait.
+configure({ asyncUtilTimeout: 10_000 });
+
+describe('real dice at a table', { timeout: 30_000 }, () => {
   it('sends no rolling event, whatever is pressed on the sheet', async () => {
     realDice();
     table();
@@ -172,7 +175,7 @@ describe('real dice at a table', () => {
     // The sweep reached the rows that would roll.
     for (const name of [/Longsword/, /Grapple/, /Initiative/, /Spend one hit die/, /Use Second Wind/]) expect([...pressed].some((n) => name.test(n))).toBe(true);
     expect(rolled()).toEqual([]);
-  }, 20_000); // presses every control of every tab: past the default 5 s on a loaded machine
+  });
 
   it('would send them with the switch off', async () => {
     table();
@@ -180,7 +183,7 @@ describe('real dice at a table', () => {
     await screen.findByText('Hit Dice');
     await pressEverything();
     expect(rolled()).toContain('rollDice');
-  }, 20_000); // presses every control: past the default 5 s on a loaded machine
+  });
 
   it('asks for Second Wind\'s die, adds the level itself, and spends the use only with a number', async () => {
     realDice();

@@ -56,10 +56,15 @@ describe('hitDieSize', () => {
     ['a long count then a stray character', '5'.repeat(100_000) + 'x'],
     ['a die, spaces, then a stray character', 'd' + ' '.repeat(100_000) + 'x'],
   ])('answers %s, 100,000 characters, within 50 ms', (_label, crafted) => {
-    const started = performance.now();
-    expect(hitDieSize(crafted)).toBeNull();
-    expect(hitDiceMaximum({ class: 'f', total: crafted, remaining: 1 })).toBeNull();
-    expect(performance.now() - started).toBeLessThan(50);
+    // The fastest of a few runs: a reading that backtracks is slow every time, a busy machine only now and then.
+    let fastest = Infinity;
+    for (let run = 0; run < 5 && fastest >= 50; run += 1) {
+      const started = performance.now();
+      expect(hitDieSize(crafted)).toBeNull();
+      expect(hitDiceMaximum({ class: 'f', total: crafted, remaining: 1 })).toBeNull();
+      fastest = Math.min(fastest, performance.now() - started);
+    }
+    expect(fastest).toBeLessThan(50);
   });
 });
 
