@@ -6,9 +6,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (turns, the sheet, level-up, print and darkness)
 - A player's **End turn** can be pressed again when the DM takes the turn back without having passed it on.
-- A character attacking from inside magical darkness no longer sees a target outside it: the unseen attacker's advantage and the unseen target's disadvantage cancel out. Devil's Sight, truesight and blindsight, from a feature, an item or an effect, still see. A creature in magical darkness notices nothing by sight outside it, unless it has such a sense. An attack by a creature of the DM's is judged as before.
+- A character attacking from inside magical darkness no longer sees a target outside it: the unseen attacker's advantage and the unseen target's disadvantage cancel out. Devil's Sight, truesight and blindsight, from a feature, an item or an effect, still see. In a Perception or passive check too, a creature standing in magical darkness sees nothing outside it without such a sense. This covers characters' attacks and Perception checks: attacks by the DM's creatures, a target standing inside the darkness, and the DM's public checks for their own creatures are judged as before.
 - The slot switch of a smite says how many slots are left, and the slot window says where a higher slot has the same effect.
 - An opened damage spell on the Spells tab names what a feature adds to its damage (Agonizing Blast).
+- A character in a form (Wild Shape, Polymorph) senses with the form's blindsight, darkvision and truesight: its token carries them while the form lasts, and attacks and Perception count them.
 - A level-up shows and writes the features of a subclass the character already has, with their text, and brings an older use count of Indomitable up to the fighter's level.
 - The sheet of a character in a form lists the form's bonus actions, legendary actions and languages again.
 - On the play page, a Prone character stands up for its movement where the movement rule counts it.

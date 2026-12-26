@@ -144,6 +144,19 @@ describe('Wild Shape', () => {
     expect(answer.view).toMatchObject({ abilities: { str: { score: 12, from: 'form' }, wis: { score: 16, from: 'own' } }, ac: 13 });
   });
 
+  it('gives the token the form\'s senses while it lasts, and the old ones back', async () => {
+    const block = (await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: wolf } })).statBlock as object;
+    await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson({ ...block, senses: 'blindsight 60 ft., darkvision 30 ft.' }) } });
+    // Its own darkvision reaches farther than the form's: it stays.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...startTokens[0], sightRadius: 12 }]) } });
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    expect(await druidToken()).toMatchObject({ blindsightRadius: 12, sightRadius: 12 });
+    expect((await call(owner, 'character.form.revert', { characterId: druid })).ok).toBe(true);
+    expect(await druidToken()).toMatchObject({ sightRadius: 12 });
+    expect((await druidToken()).blindsightRadius).toBeUndefined();
+    await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson(block) } });
+  });
+
   it('meets the form\'s defenses with each type of one hit, and changes the form\'s hit points once', async () => {
     const block = (await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: wolf } })).statBlock as object;
     await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson({ ...block, damageResistances: 'cold' }) } });

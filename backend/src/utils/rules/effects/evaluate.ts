@@ -788,6 +788,31 @@ export function sheetSenses(sheet: unknown, applied?: readonly Effect[], noState
   return out;
 }
 
+/** The senses a stat block's line names, in feet ("blindsight 60 ft., passive Perception 11"); 0 for none. */
+export function printedSenses(text: unknown): Record<'darkvision' | 'blindsight' | 'truesight', number> {
+  const feet = (sense: string) => Number((typeof text === 'string' ? new RegExp(`\\b${sense}\\s+(\\d{1,4})\\s*(?:ft|feet)\\b`, 'i').exec(text) : null)?.[1] ?? 0);
+  return { darkvision: feet('darkvision'), blindsight: feet('blindsight'), truesight: feet('truesight') };
+}
+
+/** The senses of the form a sheet is in (SRD 5.1, Wild Shape, Polymorph), from the copy of its creature the form keeps. */
+export const formSenses = (sheet: unknown) => printedSenses(rec(rec(rec(rec(rec(sheet).hp).form).creature).statBlock).senses);
+
+/**
+ * What a creature senses beyond what its token carries, in feet, for a judgement of who sees whom: the `sense` modifiers
+ * of its sheet and the effects on it (in a form that keeps its mind or not, as they are collected), and its form's own.
+ * `inDarkness`: how far it sees normally in darkness, magical too (Devil's Sight).
+ */
+export function liveSenses(sheet: unknown, applied?: readonly Effect[]): Record<'darkvision' | 'blindsight' | 'truesight' | 'inDarkness', number> {
+  const mind = rec(rec(rec(sheet).hp).form).mind as 'own' | 'form' | undefined;
+  const out = { ...formSenses(sheet), inDarkness: 0 };
+  for (const { modifier: m } of collectModifiers({ sheet, applied, mind })) {
+    if (m.kind !== 'sense') continue;
+    const sense = m.sense === 'darkvision' && m.normalInDark ? 'inDarkness' : m.sense === 'darkvision' || m.sense === 'blindsight' || m.sense === 'truesight' ? m.sense : null;
+    if (sense && m.feet > out[sense]) out[sense] = m.feet;
+  }
+  return out;
+}
+
 /** Whether a sheet carries a roll reason that waits on the context tag (Sunlight Sensitivity on `inSunlight`): the roll popup offers its switch. */
 export function waitsOnContext(mods: readonly SourcedModifier[], tag: ContextTag): boolean {
   return mods.some(({ modifier: m }) => (m.kind === 'roll' || m.kind === 'minRoll') && (m.when ?? []).includes(tag));

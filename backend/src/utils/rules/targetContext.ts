@@ -27,7 +27,7 @@
 import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
 import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
 import { darknessBlinds, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
-import { collectModifiers, replacedFeatures, rollReasons } from './effects/evaluate';
+import { liveSenses, replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
 import { auraHolderOf } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
@@ -447,20 +447,13 @@ function waterReason(attacker: ContextToken, frame: AreaFrame | null, attack: At
 /** The attacker whose sheet is at hand: its features and the effects on it say what it senses beside its token. */
 interface OwnEyes { id: string; sheet: unknown; effects: readonly ContextEffect[] }
 
-/** The token with the senses its features and the effects on it give (Devil's Sight, True Seeing): each as far as the farthest. */
+/** The token with the senses its features, its form and the effects on it give (Devil's Sight, a bat's blindsight, True Seeing): each as far as the farthest. */
 function withOwnSenses(token: ContextToken, { sheet, effects }: OwnEyes, feetPerSquare: number): ContextToken {
-  const farthest = { truesight: 0, blindsight: 0, inDarkness: 0 };
-  // In a form that keeps its own mind or not, as the sheet's other modifiers are read.
-  const mind = (sheet as { hp?: { form?: { mind?: 'own' | 'form' } | null } | null } | null | undefined)?.hp?.form?.mind;
-  for (const { modifier: m } of collectModifiers({ sheet, applied: effectsOn(token, effects), mind })) {
-    if (m.kind !== 'sense') continue;
-    const sense = m.sense === 'darkvision' ? (m.normalInDark ? 'inDarkness' : null) : m.sense === 'truesight' || m.sense === 'blindsight' ? m.sense : null;
-    if (sense) farthest[sense] = Math.max(farthest[sense], m.feet / feetPerSquare);
-  }
-  const farther = (own: unknown, squares: number) => Math.max(Number(own) || 0, squares);
+  const given = liveSenses(sheet, effectsOn(token, effects));
+  const farther = (own: unknown, feet: number) => Math.max(Number(own) || 0, feet / feetPerSquare);
   return {
-    ...token, truesightRadius: farther(token.truesightRadius, farthest.truesight), blindsightRadius: farther(token.blindsightRadius, farthest.blindsight),
-    ...(farthest.inDarkness > 0 && { ignoresMagicalDarkness: true, sightRadius: farther(token.sightRadius, farthest.inDarkness) }),
+    ...token, truesightRadius: farther(token.truesightRadius, given.truesight), blindsightRadius: farther(token.blindsightRadius, given.blindsight),
+    ...(given.inDarkness > 0 && { ignoresMagicalDarkness: true, sightRadius: farther(token.sightRadius, given.inDarkness) }),
   };
 }
 

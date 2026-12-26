@@ -60,19 +60,28 @@ export const toldBySpellcasting = (data: FifthEditionCharacterData, name: string
 const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 const sentencesOf = (text: string): string[][] => text.split(/[.!?]+(?:\s|$)|\n{2,}/).map(wordsOf).filter((words) => words.length > 0);
 
+/** Whether `words` are those of `of` in their order, with none but other words of it left out. */
+const within = (words: readonly string[], of: readonly string[]): boolean => {
+  let at = 0;
+  for (const word of of) if (at < words.length && word === words[at]) at += 1;
+  return at === words.length;
+};
+const NEGATIONS = ['not', 'no', 'never', 'nor', 'cannot'];
+const negations = (words: readonly string[]) => words.filter((word) => NEGATIONS.includes(word)).length;
+
 /**
- * Whether a feature's stored text is the library's own wording of it, as it reads now or as it read before (the sheet keeps the
- * copy made when the feature was gained, and nothing marks an edit). Reworded sentences still count; the player's own is a text
- * with a sentence or a number the library's does not have, or with much of it gone. False where the library's is not known.
+ * Whether a feature's stored text is the library's own wording of it, as it reads now or as it read before the library added
+ * to it (the sheet keeps the copy made when the feature was gained, and nothing marks an edit). Each sentence must be one of
+ * the library's with words left out at most, and with its "not": another word, number or ability makes the text the
+ * player's, and so does much of it gone. An older text worded otherwise is then printed beside the Spellcasting block:
+ * better twice than a player's words lost. False where the library's text is not known.
  */
 export function isRulesWording(stored: string, library: string | null | undefined): boolean {
   const [own, theirs] = [wordsOf(stored), wordsOf(library ?? '')];
   if (!own.length || !theirs.length || own.length < theirs.length * 0.7) return false;
-  const numbers = new Set(theirs);
-  if (own.some((word) => /\d/.test(word) && !numbers.has(word))) return false;
-  const known = sentencesOf(library!).map((words) => new Set(words));
+  const known = sentencesOf(library!);
   // A short line (a heading, a note of three words) is the library's only word for word.
-  return sentencesOf(stored).every((sentence) => known.some((one) => sentence.filter((word) => one.has(word)).length >= sentence.length * (sentence.length < 5 ? 1 : 0.7)));
+  return sentencesOf(stored).every((sentence) => known.some((one) => (sentence.length < 5 ? sentence.join(' ') === one.join(' ') : within(sentence, one) && negations(sentence) === negations(one))));
 }
 
 /** A name that carries its choice ("Fighting Style: Defense"; with `suffixed`, "Favored Enemy (Undead)"). */

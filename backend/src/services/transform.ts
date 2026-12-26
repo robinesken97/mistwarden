@@ -55,7 +55,7 @@ import {
   wildShapeUnlimited,
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
-import { collectModifiers, replacedFeatures, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, replacedFeatures, type SourcedModifier, printedSenses } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
@@ -63,7 +63,7 @@ import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { preferBookRows } from '../utils/preferBookRows';
 import { extractAssetId } from '../utils/asset-urls';
 import { canReadAsset, canReadAssetById } from './permissions';
-import { TokenSizeSchema } from '../validators/tokens';
+import { TokenSizeSchema, TokenSightRadiusSchema } from '../validators/tokens';
 import { broadcastMapData } from '../websocket/shared';
 import { emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
@@ -102,8 +102,10 @@ export interface StoredForm {
    * (trimStoredFormCopies).
    */
   creature?: FormCreatureCopy;
-  looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
+  looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number }; /** The sense fields the form raised: what each held before (null: none) and what the form wrote. */ senses?: Partial<Record<SenseField, [number | null, number]>> }>;
 }
+
+type SenseField = 'sightRadius' | 'blindsightRadius' | 'truesightRadius';
 
 /** The most of a stat block a form keeps on the sheet, as JSON: a stat block from the library is far smaller. */
 const STORED_CREATURE_MAX = 64 * 1024;
@@ -389,14 +391,23 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     const looks: StoredForm['looks'] = [];
     const changed: string[] = [];
     for (const mapId of mapIds) {
-      const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
+      const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true, feetPerSquare: true } });
       if (!map) continue;
       let touched = false;
       const tokens = readTokens(map.tokens).map((t) => {
         if (t.characterId !== character.id || looks.length >= 20) return t;
-        looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size });
+        // The form's senses beside the token's own, the farther counting (visibilityRule.ts sensesOf reads the token).
+        const raised: NonNullable<StoredForm['looks'][number]['senses']> = {};
+        const sensed: Partial<Record<SenseField, number>> = {};
+        for (const [field, sense] of [['sightRadius', 'darkvision'], ['blindsightRadius', 'blindsight'], ['truesightRadius', 'truesight']] as const) {
+          const squares = Math.min(TokenSightRadiusSchema.maxValue ?? 200, printedSenses(block.senses)[sense] / (map.feetPerSquare || 5));
+          if (squares <= (t[field] ?? 0)) continue;
+          raised[field] = [t[field] ?? null, squares];
+          sensed[field] = squares;
+        }
+        looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size, ...(Object.keys(raised).length > 0 && { senses: raised }) });
         touched = true;
-        return { ...t, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }) };
+        return { ...t, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }), ...sensed };
       });
       if (touched) {
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
@@ -600,7 +611,15 @@ export async function formEnded(
         if (!map) continue;
         const tokens = readTokens(map.tokens).map((t) => {
           const look = back.get(t.id);
-          return look ? { ...t, imageUrl: look.imageUrl, size: look.size } : t;
+          if (!look) return t;
+          const out = { ...t, imageUrl: look.imageUrl, size: look.size };
+          // A sense set anew while the form ran (the GM, a sheet save) stays as it was set.
+          for (const [field, [was, wrote]] of Object.entries(look.senses ?? {}) as Array<[SenseField, [number | null, number]]>) {
+            if (out[field] !== wrote) continue;
+            if (was === null) delete out[field];
+            else out[field] = was;
+          }
+          return out;
         });
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
         out.push(mapId);

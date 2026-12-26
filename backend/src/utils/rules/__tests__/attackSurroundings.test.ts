@@ -177,6 +177,13 @@ describe('unseen in magical darkness', () => {
     for (const areas of [[darkness(2)], [darkness(10)], [darkness(2), darkness(10)]]) expect(say(areas, hero({ ...own, controlledBy: null }))).toEqual([]);
   });
 
+  // SRD 5.1, Wild Shape and Polymorph: the form's senses are the creature's while it is in it.
+  it.each([['own', 'a druid'], ['form', 'one polymorphed']])('the attacker inside as a giant bat (mind: %s, %s) sees a target its blindsight reaches', (mind) => {
+    const bat = { hp: { current: 9, maximum: 9, form: { name: 'Giant Bat', current: 22, maximum: 22, mind, creature: { statBlock: { senses: 'blindsight 60 ft., passive Perception 11' } } } } };
+    expect(reasons(hero(), orc(10), LONGBOW, { areas: [darkness(2)], attackerSheet: bat })).toEqual([hidden]);
+    expect(reasons(hero(), orc(10), LONGBOW, { areas: [darkness(10)], attackerSheet: bat })).toEqual([]);
+  });
+
   it('blinds no creature whose sheet is not at hand: a summoned imp may see through it', () => {
     expect(reasons(hero(), orc(10), LONGBOW, { areas: [darkness(2)] })).toEqual([hidden]);
   });

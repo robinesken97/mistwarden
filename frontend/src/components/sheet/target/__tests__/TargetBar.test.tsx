@@ -11,6 +11,7 @@ import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
 import { cancelTargets, chooseTargets, clearTargetResult, pressTarget, useTargets, type TargetChoice, type TargetNeed } from '@/stores/targetStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
 import type { Token } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -111,6 +112,20 @@ describe('the bar at the sheet\'s foot', () => {
     view.unmount();
     expect(useTargets.getState().choice).not.toBeNull();
   });
+
+  // The press judges with the sheet's own senses (useWeaponAim's `attackerSheet`): without it the darkness would not blind.
+  it.each([['no special sense', {}, false], ['a form with blindsight', { hp: { current: 9, maximum: 9, form: { current: 22, maximum: 22, mind: 'own', creature: { statBlock: { senses: 'blindsight 60 ft.' } } } } }, true]])(
+    'attacks out of magical darkness with %s', async (_what, more, seesOut) => {
+      sheet.now = { ...paladin, ...more } as FifthEditionCharacterData;
+      useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1', controlledBy: 'u' }), orc: token('orc', 6, { disposition: 'hostile' }) }, tokenOrder: ['pc', 'orc'] });
+      useAreasOnScreen.setState({ areas: [{ shape: 'sphere', anchorX: 125, anchorY: (1000 - 2.5) * 50, angle: 0, sizeFt: 5, widthFt: null, exact: true, element: 'none', effect: 'magicalDarkness', audience: 'ALL', kind: 'area' } as never] });
+      draw();
+      await userEvent.click(button(/^Roll Longsword: to hit/));
+      await act(async () => pressTarget('orc'));
+      // Unseen by the target either way; the target unseen too where nothing sees out, and the two cancel.
+      expect(asked()).toMatchObject({ roll: { expression: expect.stringMatching(seesOut ? /^2d20kh1/ : /^1d20/) } });
+      useAreasOnScreen.setState({ areas: [] });
+    });
 
   it('takes the attack first, sends it at the pressed target, and asks for Divine Smite at the hit', async () => {
     draw();

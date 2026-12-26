@@ -41,7 +41,7 @@ import {
   ABILITY_LABELS, abilityModifier, FIFTH_EDITION_SKILLS, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
   findSkill, formatModifier, skillLabel, passiveScore, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type SkillDefinition,
 } from '../utils/rules/fifthEdition';
-import { collectModifiers, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, formSenses, liveSenses, printedSenses, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { readEffects, type AbilityKey, type Effect, type StatTarget } from '../utils/rules/effects/model';
 import type { CheckRoll } from '../validators/checks';
 import { GRID_FRAME_SELECT, type SceneEffect } from '../validators/maps';
@@ -180,11 +180,7 @@ export function blockSkill(statBlock: unknown, { key, ability }: Pick<SkillDefin
 }
 
 /** How far a stat block says its creature senses, in feet; 0 for none. */
-export function blockSenses(statBlock: unknown): Record<'darkvision' | 'blindsight' | 'truesight', number> {
-  const senses = fifthBlock(statBlock)?.senses;
-  const feet = (sense: string) => Number((typeof senses === 'string' ? new RegExp(`\\b${sense}\\s+(\\d{1,4})\\s*(?:ft|feet)\\b`, 'i').exec(senses) : null)?.[1] ?? 0);
-  return { darkvision: feet('darkvision'), blindsight: feet('blindsight'), truesight: feet('truesight') };
-}
+export const blockSenses = (statBlock: unknown): Record<'darkvision' | 'blindsight' | 'truesight', number> => printedSenses(fifthBlock(statBlock)?.senses);
 
 /** Whether a 5E sheet says anything of a skill: its ability's score or the skill's own bonus. */
 export function sheetHas(sheet: unknown, ability: FifthEditionAbilityName, skill: string): boolean {
@@ -390,9 +386,13 @@ function sightOf(map: LitMap, token: Token, { character, applied }: Pick<Creatur
   const eyes = normal > 0 && sightSquares(token) <= normal
     ? { ...token, effectSightRadius: 0, sightRadius: squares([num(rec(sheet).darkvisionFeet), ...senses.filter((m) => !m.normalInDark).map((m) => m.feet)]) }
     : token;
-  // True Seeing and the like, from a feature, an item or an effect: beside what the token carries, the farthest counting.
-  const reach = (sense: 'truesight' | 'blindsight') => squares(given.filter((m) => m.sense === sense).map((m) => m.feet));
-  const all = { ...eyes, truesightRadius: Math.max(eyes.truesightRadius ?? 0, reach('truesight')), blindsightRadius: Math.max(eyes.blindsightRadius ?? 0, reach('blindsight')) };
+  // A form's senses, True Seeing and the like (effects/evaluate.ts liveSenses): beside what the token carries, the farthest counting.
+  const live = liveSenses(sheet, applied);
+  const farther = (own: number | undefined, feet: number) => Math.max(own ?? 0, squares([feet]));
+  const all = {
+    ...eyes, truesightRadius: farther(eyes.truesightRadius, live.truesight), blindsightRadius: farther(eyes.blindsightRadius, live.blindsight),
+    sightRadius: farther(eyes.sightRadius, formSenses(sheet).darkvision),
+  };
   return tokenSightOnLitMap(all, [...tokens.filter((t) => t.id !== token.id), all], map.wallSegments, map, map.lights, map.globalIllumination, normal, map.ownDarkness !== false);
 }
 
