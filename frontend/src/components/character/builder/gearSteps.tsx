@@ -203,7 +203,8 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);
   const listed = empty || state.spells.length > 0;
   const groups = spellsByLevel(state.spells).map((group, i) => (
-    <RowGroup key={group.level} as="div" note={caster && i === 0 ? why : undefined}
+    // Side by side, the second column keeps the same room under its first head, so both columns' rows and hairlines stand on one line.
+    <RowGroup key={group.level} as="div" note={!caster ? undefined : i === 0 ? why : i === 1 && wide ? <span aria-hidden="true" className="invisible">{why}</span> : undefined}
       title={group.level === 0 ? 'Cantrips' : ORDINAL[group.level - 1] ? `${ORDINAL[group.level - 1]} level` : levelInWords(group.level)}
       count={group.level === 0 && row?.cantripsKnown ? `${group.spells.length} of ${row.cantripsKnown}` : group.spells.length}>
       <BlockRows>

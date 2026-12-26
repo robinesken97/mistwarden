@@ -56,6 +56,19 @@ describe("a caster's spell picker", () => {
   });
 });
 
+describe("a caster's spells in two columns", () => {
+  it('keeps the room of the first column\'s note under the second column\'s head', () => {
+    const prog = { hitDie: 6, savingThrows: [], casterKind: 'full' as const, subclassLevel: 2, levels: [{ features: [], cantripsKnown: 3 }] };
+    const spell = (name: string, level: number) => ({ name, level, ritual: false, concentration: false });
+    const state = { ...emptyBuilderState(), cls: { name: 'Wizard', level: 1, hitDie: 6 }, spells: [spell('Hush Bell', 0), spell('Sleet Lance', 1)] };
+    render(<QueryClientProvider client={new QueryClient()}><SpellsStep state={state} set={() => {}} campaignId={null} prog={prog} className="Wizard" /></QueryClientProvider>);
+    const notes = [...document.querySelectorAll('.group-note')];
+    expect(notes).toHaveLength(2);
+    expect(notes[1].textContent).toBe(notes[0].textContent);
+    expect(notes[1].querySelector('.invisible')).toHaveAttribute('aria-hidden', 'true');
+  });
+});
+
 // Mistwarden (2026-12-26, smoke test 5, N2): a line that names a kind of weapon takes a pick out of the library.
 describe('a line that names a kind of weapon', () => {
   it('offers the weapons of the kind and keeps the pick', async () => {

@@ -14,6 +14,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A proficiency list such as "Longsword, shortsword, shortbow, and longbow" no longer shows an "and longbow" entry.
 - **Flurry of Blows** rolled from the to-hit die's menu at a chosen target spends its ki and bonus action like the row's button.
 - A folded group at the end of an editor (Advanced stats in the creature editor) stands as close over the buttons as anything else.
+- Builder, Spells step on a wide screen: the rows of the two columns stand on one line again.
 
 ### Changed (the builder, level-up and editor windows)
 - Fields in the character builder, the level-up and the chooser stand in the middle, with their symbols (Gold, Strength, Weight). A background's gold shows as a coin.
