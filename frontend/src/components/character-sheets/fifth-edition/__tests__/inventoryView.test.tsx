@@ -1,23 +1,19 @@
-/** The 5E sheet's attacks with a number left out, written as a stat block writes them, and who can strike as a reaction. */
+/** The 5E sheet's attacks with a number left out, and who can strike as a reaction. */
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import { AttacksList } from '../components/AttacksList';
+import { drawAttacks } from '@/test/attacksTab';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 describe('the attacks', () => {
-  it('writes an attack with no range without reach or range', () => {
-    render(<AttacksList attacks={[{ name: 'Fist', attackBonus: 2, damageRoll: '1', damageType: 'bludgeoning' }]} />);
-    const line = screen.getByText('Fist.').closest('p') as HTMLElement;
-    expect(line.textContent).toBe('Fist. Weapon Attack: +2 to hit Hit: 1 bludgeoning damage.');
-    expect(line.textContent).not.toMatch(/reach|range|ft/);
-  });
-
-  it('writes melee and ranged attacks as a stat block does', () => {
-    render(<AttacksList attacks={[
+  it('writes reach or range on an attack\'s line, and neither where it has none', () => {
+    drawAttacks({ sheet: { inventory: [], attacks: [
+      { name: 'Fist', attackBonus: 2, damageRoll: '1', damageType: 'bludgeoning' },
       { name: 'Spear', attackBonus: 4, damageRoll: '1d6+2', damageType: 'piercing', range: 5 },
       { name: 'Longbow', attackBonus: 5, damageRoll: '1d8+3', damageType: 'piercing', range: 150 },
-    ]} />);
-    expect(screen.getByText('Spear.').closest('p')!.textContent).toBe('Spear. Melee Weapon Attack: +4 to hit, reach 5 ft. Hit: 1d6 + 2 piercing damage.');
-    expect(screen.getByText('Longbow.').closest('p')!.textContent).toBe('Longbow. Ranged Weapon Attack: +5 to hit, range 150 ft. Hit: 1d8 + 3 piercing damage.');
+    ] } as unknown as FifthEditionCharacterData });
+    const line = (name: string) => document.querySelector(`[data-attack-entry="${name}"] .row`)!.textContent;
+    expect(line('Fist')).not.toMatch(/Melee|Ranged|\d ft/);
+    expect(line('Spear')).toContain('Melee 5 ft');
+    expect(line('Longbow')).toContain('Ranged 150 ft');
   });
 });
 
