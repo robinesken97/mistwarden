@@ -3,7 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useState } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import type { Character, Token } from '@/types';
+import { TokenLayer, type Character, type Token } from '@/types';
 import type { EffectApplyAck, EffectApplyRequest, EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -350,6 +350,13 @@ describe('a cast without a target at the table', () => {
     const { cast, requestCombat } = setup();
     await cast();
     expect(requestCombat.mock.calls[0][0]).toMatchObject({ actorTokenId: 'fighting' });
+  });
+
+  it('is told for the token on the token layer, where another stands on the spirit layer', async () => {
+    useGameStore.getState().setTokens([{ ...mine('ghost'), layer: TokenLayer.SPIRIT }, mine('me')], 'm');
+    const { cast, requestCombat } = setup();
+    await cast();
+    expect(requestCombat.mock.calls[0]?.[0]).toMatchObject({ actorTokenId: 'me' });
   });
 
   it('is told by the DM for a token nobody controls', async () => {

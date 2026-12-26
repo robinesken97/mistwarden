@@ -32,12 +32,12 @@ export const ABILITY_NAME = Object.fromEntries(ABILITY_KEYS.map((key, i) => [key
 export const useTokenCharacter = (tokenId: string | undefined): string | undefined =>
   useGameStore((s) => (tokenId ? s.tokens[tokenId]?.characterId ?? s.combat.combatants.find((c) => c.tokenId === tokenId)?.characterId : undefined) ?? undefined);
 
-/** The token of a character this viewer may act for: the one in the fight, else one on the map. */
+/** The token of a character this viewer may act for: the one in the fight, else one on the map, its token layer first. */
 export const useTokenOf = (characterId: string, userId: string | undefined, isGm: boolean): string | undefined =>
   useGameStore((s) => {
     if (!characterId) return undefined;
     const own = Object.values(s.tokens).filter((t) => t.characterId === characterId && (isGm || (!!userId && t.controlledBy === userId)));
-    return (own.find((t) => s.combat.active && s.combat.combatants.some((c) => c.tokenId === t.id)) ?? own[0])?.id;
+    return (own.find((t) => s.combat.active && s.combat.combatants.some((c) => c.tokenId === t.id)) ?? own.find((t) => (t.layer ?? 'token') === 'token') ?? own[0])?.id;
   });
 
 export function useOwnToken(characterId: string): string | undefined {

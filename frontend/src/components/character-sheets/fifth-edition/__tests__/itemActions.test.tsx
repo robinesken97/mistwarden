@@ -283,6 +283,16 @@ describe('a cast from an item where the character has a token on the map', () =>
     expect(tell).toHaveBeenCalledTimes(1);
     expect(said).toHaveBeenCalledTimes(1);
   });
+
+  it('leaves the chat line of a scroll used up by its check where the server then refuses the cast', async () => {
+    const tell = vi.fn<TellItemCast>(async () => false);
+    socket.readScroll.mockImplementation(async (sent) => (sent.look ? { ok: true, outcome: 'check', dc: 13, spell: 'Fireball', level: 3, usedUp: false } : { ...cast, check: { total: 16, dc: 13 } }));
+    show({ tell });
+    readIt();
+    expect(await dialog()).toHaveTextContent('The scroll is used up.');
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    expect(tell).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ammunition', () => {

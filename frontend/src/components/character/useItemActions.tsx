@@ -93,9 +93,10 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
           }
           const { log, view, lines, anyway, cast } = told(answer as Extract<ItemAck<T>, { ok: true }>);
           setResult({ title, icon, view, anyway, lines: [...(answer.warning ? [sentence(answer.warning)] : []), ...lines] });
-          const sent = !inLog && cast && tell?.({ ...cast, run: async () => {} });
-          if (sent) await sent;
-          else if (log && !inLog) await say(log);
+          // Refused, a cast known only now leaves the chat line: what it was cast from is spent.
+          let taken = inLog;
+          if (!inLog && cast) await tell?.({ ...cast, run: async () => { taken = true; } });
+          if (log && !taken) await say(log);
         } finally {
           reload();
         }
