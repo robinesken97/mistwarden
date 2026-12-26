@@ -164,6 +164,7 @@ export interface WeaponAttackOptions {
 
 /** The label of a versatile weapon's two-handed line, as a worked-out row (attacks.ts build) and the sheet's templates write it. */
 export const TWO_HANDED_LINE = /^\s*two[-\s]?hand(?:ed|s)?\s*$/i;
+const GRIP_LINE = /^\s*(?:one|two)[-\s]?hand(?:ed|s)?\s*$/i;
 
 /** A damage typed with its type word ("1d8 + 3 slashing", as old sheets have it): the dice roll and the word is the symbol. A word that is not
  *  the stored type, and a slash before dice ("1d8/1d10", two grips and no division), stay text: they would roll something else. */
@@ -189,6 +190,18 @@ function damageLine(attack: WeaponAttackInput, s: AttackSituation): { roll: stri
   const main = attack.damageRoll ? typedDamage(attack.damageRoll, attack.damageType) : undefined;
   if (main && diceExpressionProblem(main.roll) === null) return { roll: main.roll, label: undefined, type: main.type };
   return extras.find((e) => !TWO_HANDED_LINE.test(e.label));
+}
+
+/** A row's other damage lines, which are alternatives to the one rolled: only said, never added. The two grips of a versatile weapon are one weapon's dice and are not named. */
+function linesNotRolled(attack: WeaponAttackInput, rolled: { roll: string; type: string } | undefined): string[] {
+  const others = (attack.additionalDamage ?? []).flatMap((e) => {
+    const label = e.label?.trim() ?? '';
+    const { roll, type } = typedDamage(e.damageRoll ?? '', e.damageType);
+    // By value: the sheet may have made this line the row's own (fight/model.ts weaponInput).
+    const isRolled = roll === rolled?.roll && (type || readDamageType(label) || attack.damageType || '') === rolled.type;
+    return !roll || isRolled || GRIP_LINE.test(label) ? [] : [[roll, type, label && `(${label})`].filter(Boolean).join(' ')];
+  });
+  return others.length ? [`Not rolled: ${others.join(', ')}`] : [];
 }
 
 /**
@@ -228,10 +241,11 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const riders = (attack.riders ?? []).filter((r) => r.effectId);
   const optionRiders = onOptions.filter((offer) => offer.damage > 0).map(optionRider);
   const line = damageLine(attack, situation);
+  const damageType = line?.type || readDamageType(line?.label) || attack.damageType || '';
   let damage: CombatAttackRequest['damage'];
   let spent: AttackRider[] = [];
   if (line) {
-    const withRiders = { name: attack.name, damageRoll: line.roll, damageType: line.type || readDamageType(line.label) || attack.damageType || '', riders: [...riders, ...optionRiders], damageParts: attack.damageParts };
+    const withRiders = { name: attack.name, damageRoll: line.roll, damageType, riders: [...riders, ...optionRiders], damageParts: attack.damageParts };
     const rolled = attackDamageRoll(withRiders, { on: o.on, label: line.label, added: o.added });
     if (rolled.damageParts.length > PARTS_MAX || rolled.expression.length > EXPRESSION_MAX) return refused('The damage has more parts than a request takes');
     // The weapon's own dice are the first part (attackDamage puts the riders after it): the server's extra critical dice and rerolls keep to it.
@@ -245,6 +259,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const properties = (attack.properties ?? []).filter((p) => p.length > 0 && p.length <= 40).slice(0, 20);
   const notCarried = [
     ...(attack.riders ?? []).filter((r) => !r.effectId && o.on?.[r.name] === true && !o.added?.some((a) => a.label === r.name)).map((r) => `${r.name} is added from the roll menu, which spends its use`),
+    ...linesNotRolled(attack, line && { roll: line.roll, type: damageType }),
   ];
   const range = situation.thrownRange ?? attack.range;
   const name = attack.name.trim();

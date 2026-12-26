@@ -130,6 +130,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - A character in a form (Wild Shape, Polymorph) stays in it when its sheet is saved in the same moment, or by something that sends no hit points.
 - Twinned Spell on an Eldritch Blast with one beam counts its second target in a fight.
 - In a form that can't cast spells, a player can no longer put a newly cast spell's effect on. A spell held from before the form still works.
+- An attack at a target whose row has further damage lines, such as "1d6 cold (underwater)", says under the result which of them were not rolled.
 
 ### Fixed (a character that leaves the table)
 - When a player leaves a campaign or is removed, or a character is deleted, what the character had going ends, as it did when it was unassigned: effects it cast, grapples and control it had taken. Now also, each time: the spell areas and summoned creatures its concentration held, a readied spell, and its open reaction cards.

@@ -323,6 +323,25 @@ describe('a versatile weapon\'s damage line is the one for the sheet\'s hand use
     expect(request.damage?.expression).toMatch(/^1d10/);
   });
 
+  it('names the other damage lines that are not rolled, never one grip of the pair', () => {
+    const notes = (attack: Parameters<typeof weaponAttackRequest>[2]) => {
+      const built = weaponAttackRequest(ctx, 't', attack);
+      if (!built.ok) throw new Error(built.reason);
+      return built.notCarried;
+    };
+    const cold = { label: 'underwater', damageRoll: '1d6', damageType: 'cold' };
+    const more = [...longsword.additionalDamage, cold, { damageRoll: '2d6 fire' }, { label: 'by the table', damageRoll: 'two dice' }, { label: 'empty', damageRoll: ' ' }];
+    for (const hands of [1, 2] as const) {
+      expect(notes({ ...longsword, hands })).toEqual([]);
+      expect(notes({ ...longsword, hands, additionalDamage: [{ ...longsword.additionalDamage[0]!, label: 'One-handed' }] })).toEqual([]);
+      expect(notes({ ...longsword, hands, additionalDamage: more })).toEqual(['Not rolled: 1d6 cold (underwater), 2d6 fire, two dice (by the table)']);
+    }
+    // The line that is rolled is not named, also where the sheet has made it the row's own (weaponInput).
+    const { damageRoll: _roll, ...noMain } = longsword;
+    expect(notes({ ...noMain, additionalDamage: more })).toEqual(['Not rolled: 2d6 fire, two dice (by the table)']);
+    expect(notes({ ...longsword, damageRoll: '1d6', damageType: 'cold', additionalDamage: more })).toEqual(['Not rolled: 2d6 fire, two dice (by the table)']);
+  });
+
   it('a versatile weapon thrown from both hands is a ranged attack: the one-handed dice, no grip', () => {
     const spear = { ...longsword, name: 'Spear', damageRoll: '1d6+3', damageType: 'piercing', properties: ['thrown (20/60)', 'versatile (1d8)'], additionalDamage: [{ label: 'Two-handed', damageRoll: '1d8+3', damageType: 'piercing' }], hands: 2 as const };
     const request = sent(spear, { situation: { thrownRange: 20 } });

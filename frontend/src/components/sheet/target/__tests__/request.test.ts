@@ -235,6 +235,12 @@ describe('sending', () => {
     expect(c).not.toBe(a);
   });
 
+  it('says which damage lines of a weapon row were not rolled, after the server\'s own warning', async () => {
+    const pressed = weaponPress(ctx, () => ({ attack: { ...club, additionalDamage: [{ label: 'underwater', damageRoll: '1d6', damageType: 'cold' }] } }), () => undefined);
+    expect(await sendPress({ pressed, ask: async () => ok() })(['orc'])).toEqual({ ok: true, eventIds: ['e1'], warning: 'Not rolled: 1d6 cold (underwater).' });
+    expect(await sendPress({ pressed, ask: async () => ({ ...ok(), warning: 'Long range' }) })(['orc'])).toMatchObject({ warning: 'Long range. Not rolled: 1d6 cold (underwater).' });
+  });
+
   it('a refusal of another target does not forget the id of the one that was not answered', async () => {
     const answers: CombatRequestAck[] = [{ ok: false, error: 'No answer from the server.', local: true }, { ok: false, error: 'Out of sight' }, ok()];
     const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
