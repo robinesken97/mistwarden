@@ -518,13 +518,13 @@ async function isDown(campaignId: string, token: Token): Promise<boolean> {
 }
 
 /** Close the open opportunity attack cards whose mover or reactor is at 0 hit points or no longer on the map (the head of this file). Called wherever a creature may have come to that. */
-export async function dropMootOpportunities(io: Server, campaignId: string): Promise<void> {
+export async function dropMootOpportunities(campaignId: string): Promise<void> {
   await bestEffort('reactions.moot', async () => {
     for (const { offer } of campaignOffers(campaignId).filter((h) => h.offer.kind === 'opportunityAttack')) {
       const tokens = (await mapTokens(campaignId, offer.mapId))?.tokens ?? [];
       const both = [offer.reactorTokenId, offer.triggerTokenId].map((id) => tokens.find((t) => t.id === id));
       const moot = (await Promise.all(both.map(async (t) => !t || (await isDown(campaignId, t))))).includes(true);
-      if (moot) await endOffer(io, offer.id, 'skip', 'dm');
+      if (moot) await endOffer(getSocketInstance(), offer.id, 'skip', 'dm');
     }
   });
 }

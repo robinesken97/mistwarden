@@ -209,7 +209,7 @@ export async function settleIncapacitated(campaignId: string, creature: Creature
     if ('characterId' in creature) await settleSheet(campaignId, creature.characterId);
     else await settleToken(campaignId, creature.tokenId);
   });
-  await dropMootOpportunities(getSocketInstance(), campaignId);
+  await dropMootOpportunities(campaignId);
 }
 
 /** Whether a creature is incapacitated by nothing but an effect that took it away (model.ts `gone`): not ticked by hand, nor by another effect. */

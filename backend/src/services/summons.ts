@@ -303,7 +303,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
   const passed = inOrder && now.currentTokenId !== prev;
 
   // Stored: from here on a failure to tell somebody changes nothing.
-  if (ids.size > 0) await dropMootOpportunities(io, campaignId);
+  if (ids.size > 0) await dropMootOpportunities(campaignId);
   let told = true;
   await bestEffort('summon ended: who is told', async () => { told = await sentToSomePlayer(io, campaignId, mapId, [...done.gone, ...done.freed]); });
   await bestEffort('summon ended: map', async () => {

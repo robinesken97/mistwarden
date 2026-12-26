@@ -82,11 +82,6 @@ export function useToast(): Pick<ToastContextValue, 'showToast'> {
   return { showToast: ctx.showToast };
 }
 
-/** For a part that also stands where no provider is above (a sheet drawn on its own): nothing to say it to there. */
-export function useOptionalToast(): ToastContextValue['showToast'] | undefined {
-  return useContext(ToastContext)?.showToast;
-}
-
 /** Internal hook used only by ToastContainer */
 export function useToastStack(): ToastContextValue {
   const ctx = useContext(ToastContext);
