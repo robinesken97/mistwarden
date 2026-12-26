@@ -22,6 +22,7 @@ vi.mock('@/components/LeftCampaignNotes', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignImportDialog', () => ({ default: () => null }));
 vi.mock('@/components/CreateCampaignModal', () => ({ default: () => null }));
 
+import Button from '@/components/ui/Button';
 import DashboardPage from '../DashboardPage';
 
 it('names the Dungeon Master in full where a newcomer first reads of the role', () => {
@@ -30,9 +31,9 @@ it('names the Dungeon Master in full where a newcomer first reads of the role', 
 });
 
 it('offers each empty column its first step as a button, "Create campaign" once and alone in the primary colour', () => {
-  render(<DashboardPage />);
-  const create = screen.getAllByRole('button', { name: 'Create campaign' });
-  expect(create).toHaveLength(1);
-  const character = screen.getByRole('button', { name: 'Create character' });
-  expect(create[0].className).not.toBe(character.className);
+  render(<><Button variant="soft">Soft</Button><Button variant="soft-accent">Accent</Button><DashboardPage /></>);
+  const look = (name: string) => screen.getByRole('button', { name }).className;
+  // By name alone: the row of a list that has campaigns would be a second one, and of another look.
+  expect(look('Create campaign')).toBe(look('Accent'));
+  expect(look('Create character')).toBe(look('Soft'));
 });

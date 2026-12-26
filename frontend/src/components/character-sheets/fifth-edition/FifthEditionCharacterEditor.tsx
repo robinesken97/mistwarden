@@ -1183,7 +1183,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       onPointerDownCapture={noteInteraction}
       onClickCapture={noteInteraction}
     >
-      <ScrollBody className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-u16 pt-u16">
+      <ScrollBody className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-u16 pb-1 pt-u16">
       {/* Two rows of four: eight words do not fit one row on a phone. */}
       <EditorSections label="Sheet sections" value={activeTab} sections={SECTIONS} onChange={setActiveTab}
         segmentsClassName="[&_[role=radio]]:px-1 [&_[role=radiogroup]]:grid-flow-row [&_[role=radiogroup]]:grid-cols-4">
@@ -1240,7 +1240,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             {activeTab === 'story' && <StorySection form={form} />}
       </EditorSections>
       </ScrollBody>
-      <div className="shrink-0 px-u16 py-u16">
+      {/* Sticky for the places that let the page or the whole card scroll (the character page, a template). */}
+      <div className="sticky bottom-0 z-10 shrink-0 bg-surface px-u16 py-u16">
         {errors.submit && <p className="pb-3 text-center text-sm leading-5 text-danger-ink">{errors.submit}</p>}
         {/* Two equal buttons at every width, as in every editor. */}
         <div className="grid grid-cols-2 gap-u8">
