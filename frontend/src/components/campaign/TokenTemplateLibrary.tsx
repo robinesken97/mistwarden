@@ -259,7 +259,6 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       <SlideOverHeader icon={Stamp} title="Token Templates" />
 
       {/* Search & Filters */}
-
       <LibraryScroll className={LIST_SCROLL} head={(
         <LibrarySearch
           noun="templates"

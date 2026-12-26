@@ -506,12 +506,11 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       {/* ── Header ── */}
       <SlideOverHeader icon={Skull} title="Creature Library" />
 
-      {/* ── Search & Filters ── */}
-      {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
-
       <LibraryStatus message={seedResult ? { ok: true, text: seedResult } : null} />
       {[error, seedError].map((message) => message && <LibraryStatus key={message} message={{ ok: false, text: message }} />)}
 
+      {/* ── Search & Filters ── */}
+      {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
       <LibraryScroll ref={scrollRef} className={LIST_SCROLL} head={(
         <LibrarySearch
           noun="creatures"
@@ -858,6 +857,7 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
   const [attributeModifiers, setAttributeModifiers] = useState<Record<AbilityKey, number>>(() =>
     readAttributeModifiers(sb ?? workingStatBlock)
   );
+
 
   const handleSubmit = async () => {
     if (!name.trim()) {
