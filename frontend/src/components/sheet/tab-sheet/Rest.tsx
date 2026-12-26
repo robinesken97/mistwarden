@@ -23,7 +23,7 @@ const Rest: FC<TabProps> = ({ data, props }) => {
   const pools = hitDiceViews(data);
   if (pools.length === 0 && !onRest) return null;
   return (
-    <RowGroup as="div">
+    <RowGroup as="div" data-rest="">
       <BlockHeader tone="sub" size={16}>Rest</BlockHeader>
       {pools.map((pool) => (
         <SheetRow key={pool.index}

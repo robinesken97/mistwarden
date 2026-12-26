@@ -339,7 +339,7 @@ describe('a wide window', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    // Across 1100 px and 1400 px, both ways: the same element, still focused.
+    // Across 1000 px and 1360 px, both ways: the same element, still focused.
     const turned = (field: HTMLElement) => {
       field.focus();
       for (const width of [1180, 1440, 1180, 820]) {
@@ -370,24 +370,98 @@ describe('a wide window', () => {
     await user.click(choice);
     turned(choice);
     expect(choice).toBeChecked();
-
-    // Turned back, the panel shows the block last touched side by side.
+    // Wide, Cancel and Done stack in the sheet's one foot, under what it asks, not over it.
     turn(1180);
-    fireEvent.pointerDown(screen.getByRole('region', { name: 'Inventory' }));
+    expect(document.querySelector('[data-prepare-bar]')!.parentElement).toHaveAttribute('data-tab-foot');
     turn(820);
-    expect(screen.getByRole('tab', { name: /^Inventory/ })).toHaveAttribute('aria-selected', 'true');
+
+    // One picked tab for both forms.
+    turn(1180);
+    await user.click(screen.getByRole('tab', { name: /^Effects/ }));
+    turn(820);
+    expect(screen.getByRole('tab', { name: /^Effects/ })).toHaveAttribute('aria-selected', 'true');
     vi.unstubAllGlobals();
     // Long: three windows typed into, each turned four times. Over the default 5 s on a loaded machine.
   }, 20_000);
 
-  it('stands the blocks side by side, each once and with no tabs', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  it('is one page under its tabs: the head leaves one line behind, and each tab keeps its place', async () => {
+    const turn = screenOf(1440);
     server(sheet());
+    const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
-    expect([...document.querySelectorAll('[data-sheet-column]')].map((column) => column.getAttribute('data-sheet-column')))
-      .toEqual(['head', 'sheet', 'inventory', 'spells', 'effects']);
+    const page = document.querySelector<HTMLElement>('[data-sheet-wide]')!;
+    let top = 0;
+    Object.defineProperty(page, 'scrollTop', { get: () => top, set: (next: number) => { top = next; } });
+    Object.defineProperty(document.querySelector('[data-sheet-head]'), 'clientHeight', { value: 160 });
+    const line = () => page.firstElementChild!;
+    const scroll = (to: number) => { top = to; fireEvent.scroll(page); };
+
+    // 1440 px, four columns: the reaction has room at the top of the second. 1180 px, three: above the action list in
+    // the first (the fold takes the list first). 820 px, the panel's form: below it.
+    const columns = () => [...document.querySelectorAll('[data-sheet-col]')]
+      .map((c) => [...c.querySelectorAll('h3')].map((h) => h.textContent).filter((t) => t === 'Actions' || t === 'Reactions'));
+    expect(columns()).toEqual([['Actions'], ['Reactions'], []]);
+    turn(1180);
+    expect(columns()).toEqual([['Reactions', 'Actions'], [], []]);
+    turn(820);
+    expect(columns()).toEqual([['Actions', 'Reactions'], [], []]);
+    turn(1440);
+    scroll(40);
+    expect(line()).toBeEmptyDOMElement();
+    scroll(300);
+    expect(line()).toHaveTextContent('Aldra');
+    // Another tab starts right under the line, and the first one is found where it was left.
+    await user.click(screen.getByRole('tab', { name: /^Inventory/ }));
+    expect(top).toBe(100);
+    await user.click(screen.getByRole('tab', { name: /^Sheet/ }));
+    expect(top).toBe(300);
+    // Turned to the panel's form and back: no thin line over the full head.
+    turn(820);
+    turn(1440);
+    expect(line()).toBeEmptyDOMElement();
+
+    // The reaction changes its place in the column between the two forms: the same button, still focused.
+    turn(1180);
+    const attack = screen.getByRole('button', { name: /^Opportunity Attack with/ });
+    attack.focus();
+    for (const width of [820, 1180]) {
+      turn(width);
+      expect(attack).toBeInTheDocument();
+      expect(attack).toHaveFocus();
+    }
+
+    // Wide, the purse is drawn over what is carried and stands before it in the tab order; in the panel's form after it.
+    await user.click(screen.getByRole('tab', { name: /^Inventory/ }));
+    const groups = () => [...document.querySelectorAll('[data-inventory-group]')].map((g) => g.getAttribute('data-inventory-group'));
+    const purse = document.querySelector('[data-inventory-group="purse"]');
+    expect(groups().slice(-2)).toEqual(['purse', 'carried']);
+    turn(820);
+    expect(groups().slice(-2)).toEqual(['carried', 'purse']);
+    expect(document.querySelector('[data-inventory-group="purse"]')).toBe(purse);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('a group head in a column of the wide page', () => {
+  it('drops its chip\'s kind word only where the chip would stand on a second line', async () => {
+    screenOf(1440);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(16);
+    let under = 28;
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('.group-word > :last-child:not(:first-child)') ? under : 0;
+    });
+    server(sheet({ featuresAndTraits: [{ name: 'Luck', description: 'A charm.' }] }));
+    const view = renderPage();
+    const head = () => screen.getByRole('heading', { name: /Other/ }).closest('.group-head')!;
+    await screen.findByText('Hit Dice');
+    expect(head()).toHaveAttribute('data-short');
+    view.unmount();
+    under = 0;
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(head()).not.toHaveAttribute('data-short');
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 });

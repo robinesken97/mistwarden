@@ -13,6 +13,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed
 
+- A character's own page on a wide screen is one page over the full width instead of five cards that each scroll: the head as a band that leaves one line with the hit points while you scroll, the tabs under it, and each tab's groups side by side. It starts at 1000 px; narrower screens and the panel beside the map are as before.
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
 - **Light cuts through the squares.** Ground a player remembers keeps the exact shape they saw: the circle of a torch, the cone through a door, the shadow behind a corner, with nothing behind a wall. Its edge and the edge of sight are soft in every browser, Safari included, and always inwards. Before, every square a light touched was remembered whole. What was remembered before stays, as whole squares.
 - Rows that open in place (library entries, spells, features, attacks, log entries, folders) open and close with one short movement instead of jumping. With reduced motion they open at once. Long spell lists answer a press faster.

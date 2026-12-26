@@ -4,7 +4,7 @@
  * token picture standing in without one and nothing drawn without either.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import WideSheet from '@/test/wideSheet';
 import type { CharacterData } from '../../../../types';
@@ -83,7 +83,8 @@ describe('the portrait in the Notes window', () => {
     render(<WideSheet character={{ ...fifthEditionCharacter({ characterName: 'Aldra', ...data }), tokenImageUrl: tokenImageUrl ?? null }} onRoll={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Notes' }));
-    const open = screen.queryByRole('button', { name: 'Portrait of Aldra' });
+    // The all-tabs sheet has the notes under its blocks as well: the window's own.
+    const open = within(screen.getByRole('dialog')).queryByRole('button', { name: 'Portrait of Aldra' });
     if (open) fireEvent.click(open);
   };
 

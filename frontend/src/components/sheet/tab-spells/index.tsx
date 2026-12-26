@@ -280,7 +280,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {tip && !preparing && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
 
       {(hasCosts || extras.length > 0 || classes.length > 0) && !preparing && (
-        <div className="@container mt-4 flex items-center gap-2">
+        <div data-spells-filter="" className="@container mt-4 flex items-center gap-2">
           {/* A 360 px phone has 16 px type and no room for the segment symbols beside the "...": the words stay. */}
           <div role="group" aria-label="Show spells" className={cn('flex min-w-0 flex-1', SEGMENT_TRACK)}>
             {FILTERS.map(([value, label]) => (

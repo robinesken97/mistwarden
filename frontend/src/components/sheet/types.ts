@@ -21,6 +21,8 @@ export interface SheetProps {
   oneColumnByDefault?: boolean;
   /** Set by the Sheet for its tabs: everything in one column, and nothing rolls (real dice). */
   column?: boolean;
+  /** Set by the Sheet for its tabs: the sheet's own page on a wide screen, the groups side by side. */
+  wide?: boolean;
   /** The player rolls real dice (the sheet's switch): what a roll came to may be typed. */
   realDice?: boolean;
   character: Character;
