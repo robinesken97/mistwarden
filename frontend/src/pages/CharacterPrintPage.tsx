@@ -64,7 +64,7 @@ export default function CharacterPrintPage() {
   if (error) return <Notice>{error}</Notice>;
   if (!character) {
     return (
-      <Notice><Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" /> <span>Loading character…</span></Notice>
+      <Notice><Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" /> <span>Loading character.</span></Notice>
     );
   }
   if (character.gameSystem !== GameSystem.FIFTH_EDITION) return <Notice>Printing is available for 5E characters.</Notice>;

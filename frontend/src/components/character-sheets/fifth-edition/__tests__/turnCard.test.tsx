@@ -308,6 +308,8 @@ describe('the contest and reaction cards with the switch for real dice', () => {
 
   it('asks for the reaction\'s attack before it spends the reaction, and logs the typed total', async () => {
     ok.mockClear();
+    // On a map, where the attack would else go to the server's own roll.
+    table.map = { id: 'm1', gridSize: 50 };
     wrap(<ReactionCard offer={offer} isGm={false} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Attack' }));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
@@ -316,6 +318,7 @@ describe('the contest and reaction cards with the switch for real dice', () => {
     await type('20');
     expect(socket.resolveReaction).toHaveBeenCalledExactlyOnceWith('r1', 'use');
     expect(ok).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ expression: '25', purpose: 'Longsword Attack (typed, natural 20)', characterId: 'char-brann' }));
+    expect(socket.requestCombat).not.toHaveBeenCalled();
   });
 
   it('says what was typed where the card closes under the number window', async () => {

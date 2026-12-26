@@ -454,7 +454,7 @@ describe('the level-up under the table rules', () => {
     it('is open whatever the scores when the table ignores the minimums, and still says the SRD asks for them', async () => {
       const next = await pickWizard(inCampaign({ multiclassMinimums: false }, ability(8, 8)));
       await waitFor(() => expect(next).toBeEnabled());
-      expect(screen.getByText('SRD 5.1 asks for these; this campaign ignores them.')).toBeInTheDocument();
+      expect(screen.getByText('SRD 5.1 asks for these. This campaign ignores them.')).toBeInTheDocument();
     });
   });
 });

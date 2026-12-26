@@ -439,7 +439,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         phoneSheet
         panelClassName="max-w-[58.75rem] border-float-edge bg-surface px-u16 pb-u16 pt-u8 sm:pt-u16 sm:rounded-2xl"
       >
-        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked ?? 'Loading the class library...'}</p>
+        <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked ?? 'Loading the class library.'}</p>
       </Modal>
     );
   }
@@ -729,14 +729,14 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
           subclassOptions.length > 0 ? (
             <EditorField label={selected.progression.subclassTitle ?? 'Subclass'} htmlFor="level-up-subclass">
               <Select id="level-up-subclass" value={subclassName} onChange={(e) => onSubclass(e.target.value)} className={SELECT_BOX}>
-                <option value="">Choose...</option>
+                <option value="">Choose</option>
                 {subclassOptions.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
               </Select>
             </EditorField>
-          ) : <p className={PROSE}>The library has no subclass for this class; write it on the sheet afterwards.</p>
+          ) : <p className={PROSE}>The library has no subclass for this class. Write it on the sheet afterwards.</p>
         )}
         <RowGroup title={`Level ${preview.classLevel}`} icon={Star}>
-          {preview.features.length === 0 && !preview.asi ? <p className={PROSE}>No new class features; the subclass may add some.</p> : (
+          {preview.features.length === 0 && !preview.asi ? <p className={PROSE}>No new class features. The subclass may add some.</p> : (
             <BlockRows>
               {[...preview.features, ...(preview.asi ? [`${ASI_FEATURE} or a feat`] : [])].map((f) => (
                 <Row key={f} lead={<ClassRing name={selected.name} plain />} title={f}
@@ -753,10 +753,10 @@ function ClassStep({ sheet, library, classes, selected, detail, preview, subclas
                   lead={ring(prereqMet(need) ? Check : X)} />
               ))}
             </BlockRows>
-            <p className={cn(PROSE, 'mt-3')}>{enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these; this campaign ignores them.'}</p>
+            <p className={cn(PROSE, 'mt-3')}>{enforced ? 'This campaign asks for these.' : 'SRD 5.1 asks for these. This campaign ignores them.'}</p>
           </RowGroup>
         )}
-        {!detail && <p className={PROSE}>Loading the class...</p>}
+        {!detail && <p className={PROSE}>Loading the class.</p>}
       </aside>
     ) : undefined}>
       {held.length > 0 && <RowGroup title="Your class" icon={Shield}><ChoiceList>{held.map(choice)}</ChoiceList></RowGroup>}
@@ -861,9 +861,9 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
   const loose = offers.filter((o) => !served.has(o.id));
   const choicesOf = new Map([...own, ...fromSub, ...fromFeat].map((c) => [c.key, choices.filter((v) => !served.has(v.feature) && lowered(v.name) === lowered(c.name) && (served.add(v.feature), true))]));
   const looseChoices = choices.filter((v) => !served.has(v.feature));
-  if (loading) return <StepColumns><p className={PROSE}>Loading the feature texts...</p></StepColumns>;
+  if (loading) return <StepColumns><p className={PROSE}>Loading the feature texts.</p></StepColumns>;
   if (own.length + fromSub.length + fromFeat.length === 0 && offers.length === 0 && choices.length === 0) {
-    return <StepColumns><p className={PROSE}>No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some; the sheet keeps what you write.</p></StepColumns>;
+    return <StepColumns><p className={PROSE}>No new features at this level{existingSubclass ? '' : ' from the class'}. Your subclass may add some. The sheet keeps what you write.</p></StepColumns>;
   }
   // Under a feature's row the row's own air is part of the 28 above the head, under an earlier pick's list nothing is.
   const under = (i: number) => (i ? HEAD_UNDER_LIST : HEAD_UNDER_ROW);
@@ -878,7 +878,7 @@ function FeaturesStep({ cls, name, subclass, preview, existingSubclass, feat, lo
     // Open5e texts are Markdown (bold, tables), shown as the notes show it.
     <Entry key={c.key} peek={peek} title={c.name} lead={<ClassRing name={name} plain />} line={line} control={control}
       below={below}>
-      <div className="prose-notes" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown></div>
+      <div className="prose-notes" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{c.text?.trim() || 'No text in the library. The sheet gets the name.'}</Markdown></div>
       {c.next && <span className="text-brand-ink">Chosen in the next step.</span>}
     </Entry>
   );
@@ -1033,7 +1033,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, onSh
         {lists.map((l) => <ListChoice key={l.feature} label={`${l.feature}: spell list`} value={l.value} options={l.options} onChange={(v) => onList(l.feature, v)} />)}
         {spells.length === 0 ? <p className={PROSE}>No new spells chosen.</p> : (
           <BlockRows>
-            {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} withLevel removeLabel={`${s.name}, chosen; remove`} onRemove={() => onChange(spells.filter((x) => x !== s))} />)}
+            {spells.map((s) => <SpellEntry key={s.name} campaignId={campaignId} spell={s} withLevel removeLabel={`${s.name}, chosen, remove`} onRemove={() => onChange(spells.filter((x) => x !== s))} />)}
           </BlockRows>
         )}
       </RowGroup>

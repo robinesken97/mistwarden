@@ -120,7 +120,7 @@ const writeIn = (name: string, level: number) => {
   chooseOption(screen.getByRole('combobox', { name: 'Level' }), String(level));
   click('Add');
 };
-const takeBack = (name: string) => click(`${name}, chosen; remove`);
+const takeBack = (name: string) => click(`${name}, chosen, remove`);
 const finish = (level: number) => click(`Advance to level ${level}`);
 const finishing = (level: number) => screen.queryByRole('button', { name: `Advance to level ${level}` });
 // ──
