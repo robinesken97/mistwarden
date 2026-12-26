@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /**
  * Reactions a feature written as data can give (rules/effects/model.ts ReactionHook, OpportunityRule), over real sockets, in a
- * fight, each with the feature and without it. The feature is invented ("Test Ward"); no SRD feature uses any of this.
+ * fight, each with the feature and without it. The feature is invented ("Test Ward"), but for the SRD's Retaliation.
  * - Opportunity attacks: Disengage does not protect, one on entering a reach, a hit that stops the target, none from a creature
  *   attacked in melee this turn, a spell in the attack's place.
  * - A finesse weapon wielded; a melee attack in answer to an attack on another or to a spell; no damage on a save that halves;
@@ -438,6 +438,46 @@ describe('a melee attack in answer', () => {
     await setSheet(aliceId, plain());
     await setTokens(place);
     await settled((await fireball()).eventId!);
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
+describe('Retaliation (Path of the Berserker, SRD 5.1)', () => {
+  const berserker = () => ({ ...plain(), featuresAndTraits: [{ name: 'Retaliation', description: '' }] });
+  const swing = { kind: 'attack', actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, weapon: { name: 'Longsword' }, weaponAttack: { range: 5 } };
+
+  it('answers damage from a creature within 5 feet with a melee attack, for the reaction', async () => {
+    await automation({ effects: 'auto', reactions: 'auto', attackDamage: 'auto' });
+    await setSheet(aliceId, berserker());
+    await setTokens(at('orc', 1, 2));
+    const { eventId } = await orcAttack('pc');
+    await until(() => offersTo('alice').length === 1, 'the card');
+    // The hit stands already: the card waits for nothing.
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'applied' });
+    expect(offersTo('alice')[0]).toMatchObject({ text: 'Orc damages you.', options: [{ key: 'feature:retaliation', name: 'Retaliation' }] });
+    expect(offersTo('bob')).toEqual([]);
+    expect(await use('alice')).toEqual({ ok: true });
+    expect(economy('pc')).toMatchObject({ reaction: true, action: false });
+    // Answered once: the same card again is over.
+    expect(await use('alice')).toMatchObject({ ok: false });
+    expect(await ask('alice', 'combat.request', { mapId, ...swing })).toMatchObject({ ok: true });
+    clear();
+    await orcAttack('pc');
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+  });
+
+  it('is not offered for a miss, a creature farther than 5 feet, or without the feature', async () => {
+    await automation({ effects: 'auto', reactions: 'auto', attackDamage: 'auto' });
+    await setSheet(aliceId, berserker());
+    await setTokens(at('orc', 1, 2));
+    await orcAttack('pc', {}, '1d1');
+    await setTokens(at('orc', 1, 4));
+    await orcAttack('pc');
+    await setTokens(at('orc', 1, 2));
+    await setSheet(aliceId, plain());
+    await orcAttack('pc');
+    await quiet();
     expect(offersTo('gm')).toEqual([]);
   });
 });

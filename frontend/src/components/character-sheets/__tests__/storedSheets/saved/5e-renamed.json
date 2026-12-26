@@ -271,6 +271,9 @@
   ],
   "songOfRestHeard": true,
   "overchannelUsed": 1,
+  "zeroHpSaves": {
+    "Relentless Rage": 1
+  },
   "riderUses": [
     {
       "id": "fixture-use-1",

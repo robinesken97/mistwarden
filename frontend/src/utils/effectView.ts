@@ -3,10 +3,21 @@
 
 import type { EffectView } from '@/types/effects';
 import { effectUntil } from '@/utils/sheetMechanics';
+import { ROUNDS_PER_DAY } from '@/utils/rules/effects/chance';
+import { roundsInWords } from '@/utils/spells';
+
+/** "8 rounds", "1 round"; from an hour on in hours ("8 hours", as an area's time is said), from a day on in days ("7 days"): nobody counts 4800 rounds. */
+export function timeSpan(rounds: number): string {
+  // A begun hour or day is said whole.
+  if (rounds >= 600 && rounds < ROUNDS_PER_DAY) return roundsInWords(Math.ceil(rounds / 600) * 600);
+  if (rounds < ROUNDS_PER_DAY) return `${rounds} ${rounds === 1 ? 'round' : 'rounds'}`;
+  const days = Math.ceil(rounds / ROUNDS_PER_DAY);
+  return `${days} ${days === 1 ? 'day' : 'days'}`;
+}
 
 /** "10 rounds left", "1 round left"; what a clockless effect lasts until ("until a long rest", "while concentrating"); "until ended" for none. */
 export function effectLeft(view: Pick<EffectView, 'remainingRounds' | 'effect'>): string {
-  if (view.remainingRounds !== null) return `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'} left`;
+  if (view.remainingRounds !== null) return `${timeSpan(view.remainingRounds)} left`;
   const duration = view.effect.duration;
   return effectUntil({ until: duration && 'until' in duration ? duration.until : undefined });
 }

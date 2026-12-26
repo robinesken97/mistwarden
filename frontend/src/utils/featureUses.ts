@@ -15,7 +15,7 @@ import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeat
 import { effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { currentHpInPlay } from '@/utils/characterHp';
 import { baseFeatureName, classLevelUses, formulaReadsAbility, formulaValue, hpMaxBonus, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie, usesUnlimited } from '@/utils/rules/effects';
-import { effectClockMode, endConcentration, withoutEffects } from '@/utils/sheetMechanics';
+import { FLURRY, effectClockMode, endConcentration, withoutEffects } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 import { restInnate } from '@/utils/innateSpells';
@@ -228,6 +228,8 @@ export function takeRest(
   const changes: string[] = without ? [`${without} The DM overrules it.`] : [];
   // The Song of Rest die a spent Hit Die had belongs to the rest now over (character.hitdice.spend); the next one hears it again.
   delete out.songOfRestHeard;
+  // Half a flurry the sheet noted itself (real dice, damage by hand) does not outlast a rest.
+  if (out.riderUses) out.riderUses = out.riderUses.filter((u) => u.name !== FLURRY);
 
   const pact = sheet.spellcasting?.pactSlots;
   if (pact && pact.expended > 0) {
@@ -256,6 +258,11 @@ export function takeRest(
   if (kind === 'long' && out.overchannelUsed) {
     restored.push(`Overchannel (${out.overchannelUsed})`);
     delete out.overchannelUsed;
+  }
+  // Relentless Rage's DC starts anew.
+  if (out.zeroHpSaves) {
+    restored.push(...Object.entries(out.zeroHpSaves).map(([name, made]) => `${name} (${made})`));
+    delete out.zeroHpSaves;
   }
   if (restored.length) changes.push(`Uses back: ${restored.join(', ')}`);
 

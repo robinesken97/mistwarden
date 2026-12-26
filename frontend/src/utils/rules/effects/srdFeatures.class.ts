@@ -5,7 +5,7 @@
  * with its SRD section in backend/src/__tests__/helpers/openContentNames.ts.
  */
 
-import type { Effect } from './model';
+import type { Effect, Modifier } from './model';
 import type { FeatureMapping } from './srdFeatures';
 
 /** Land's Stride: the ranger's from 8th level, the Circle of the Land's from 6th (srdFeatures.subclass.ts). */
@@ -13,6 +13,15 @@ export const LANDS_STRIDE: Effect[] = [{
   name: "Land's Stride", source: { kind: 'feature', name: "Land's Stride" },
   modifiers: [{ kind: 'terrain', ignores: 'nonmagical' }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPlants'] }],
 }];
+
+/** Uncanny Dodge: the rogue's from 5th level, a Hunter's where Superior Hunter's Defense is that (srdFeatures.subclass.ts). */
+export const UNCANNY_DODGE: Effect[] = [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve', sees: true } }] }];
+
+/** Protection from Evil and Good: disadvantage on the attack rolls of otherworldly creatures, and neither charmed nor frightened by them: the spell's (srdSpells.ts) and Purity of Spirit's (srdFeatures.subclass.ts). */
+export const OTHERWORLDLY_WARD: Modifier[] = [
+  { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', when: ['byOtherworldly'] },
+  { kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], by: ['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead'] },
+];
 
 export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // "Channel Divinity" exists for the Cleric and the Paladin, "Great Weapon Fighting" for the Fighter and the Paladin.
@@ -79,6 +88,13 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:barbarian:brutal critical': {
     level: 9,
     effects: [{ name: 'Brutal Critical', source: { kind: 'feature', name: 'Brutal Critical' }, modifiers: [{ kind: 'critDice', count: { class: 'barbarian', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, on: 'melee' }] }],
+  },
+  // Relentless Rage, from 11th level: "If you drop to 0 hit points while you're raging and don't die outright, you can make a DC 10
+  // Constitution saving throw. If you succeed, you drop to 1 hit point instead. Each time you use this feature after the first, the DC
+  // increases by 5. When you finish a short or long rest, the DC resets to 10."
+  'class:barbarian:relentless rage': {
+    level: 11,
+    effects: [{ name: 'Relentless Rage', source: { kind: 'feature', name: 'Relentless Rage' }, modifiers: [{ kind: 'zeroHpSave', ability: 'con', dc: 10, dcStep: 5, when: ['state:rage'] }] }],
   },
   // Persistent Rage, from 15th level: the rage "ends early only if you fall unconscious or if you choose to end it", so the end-of-turn hint stays away.
   'class:barbarian:persistent rage': {
@@ -291,7 +307,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
   // Cleansing Touch, from 14th level: a number of times equal to the Charisma modifier, at least once.
-  'class:paladin:cleansing touch': { level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' } },
+  // "You can use your action to end one spell on yourself or on one willing creature that you touch."
+  'class:paladin:cleansing touch': {
+    level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' },
+    effects: [{ name: 'Cleansing Touch', source: { kind: 'feature', name: 'Cleansing Touch' }, modifiers: [{ kind: 'heal', to: 'one', feet: 5, action: 'action', cure: 'spell' }] }],
+  },
   // Divine Sense: 1 + the Charisma modifier times.
   'class:paladin:divine sense': { uses: { max: { sum: [1, { ability: 'cha' }] }, recharge: 'long' } },
   'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 }, type: 'radiant' } },
@@ -331,11 +351,13 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Foe Slayer, 20th level: the Wisdom modifier added to the damage roll of an attack against a favored enemy, once a turn (the attack-roll choice is the player's).
   'class:ranger:foe slayer': { level: 20, rider: { bonus: { ability: 'wis' }, oncePer: 'turn' } },
-  // Uncanny Dodge, from 5th level: as a reaction, half the damage of an attack that hits the rogue, from an attacker it can see.
-  'class:rogue:uncanny dodge': {
-    level: 5,
-    effects: [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve', sees: true } }] }],
+  // Vanish, from 14th level: Hide as a bonus action. That no nonmagical means tracks the ranger is the table's to tell.
+  'class:ranger:vanish': {
+    level: 14,
+    effects: [{ name: 'Vanish', source: { kind: 'feature', name: 'Vanish' }, modifiers: [{ kind: 'bonusAction', does: ['hide'] }] }],
   },
+  // Uncanny Dodge, from 5th level: as a reaction, half the damage of an attack that hits the rogue, from an attacker it can see.
+  'class:rogue:uncanny dodge': { level: 5, effects: UNCANNY_DODGE },
   // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).
   'class:rogue:elusive': {
     level: 18,

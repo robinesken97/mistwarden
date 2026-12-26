@@ -115,6 +115,7 @@ describe('bonus actions', () => {
       ['Fast Hands', ['useObject', 'sleightOfHand', 'thievesTools'], undefined],
     ]);
     expect(list(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual([['Vanish', ['hide'], undefined]]);
+    expect(list(sheet('Ranger', 14))).toEqual(list(sheet('Ranger', 14, features({ name: 'Vanish' }))));
     expect(bonusMoves(sheet('Ranger', 14, features({ name: 'Vanish' })))).toEqual({ hide: {} });
   });
 
@@ -173,5 +174,13 @@ describe('an older count of Indomitable', () => {
     expect(addFeaturesWithUses([indomitable(5)], [], at(17), at(18))[0]).toEqual(indomitable(5));
     // A count the levels before never gave is the player's own: none is taken for an older one below its first level.
     expect(addFeaturesWithUses([indomitable(2)], [], at(10), at(11))[0]).toEqual(indomitable(2));
+  });
+});
+
+describe('a rest and half a flurry', () => {
+  it.each(['short', 'long'] as const)('a %s rest ends a begun Flurry of Blows and keeps the other marks', (kind) => {
+    const marks = [{ id: 'f', name: 'Flurry of Blows' }, { id: 's', name: 'Stunning Strike' }];
+    const monk = sheet('Monk', 5, { hp: { current: 10, maximum: 40, temporary: 0 }, riderUses: marks });
+    expect(takeRest(monk, kind).sheet.riderUses).toEqual([marks[1]]);
   });
 });

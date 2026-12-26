@@ -165,6 +165,9 @@ export function creatureTypeOf(token: Pick<Token, 'type' | 'characterId' | 'stat
   return typeof text === 'string' ? creatureTypeWord(text) : null;
 }
 
+/** A creature's type as far as it is known: a sheet names none, so only a player character's (`pcSheet`, services/sheetHp.ts sheetReadByAll) is taken for humanoid, an NPC sheet's is null. */
+export const knownTypeOf = (token: Pick<Token, 'type' | 'characterId' | 'statBlock'>, pcSheet: boolean): string | null => (token.characterId && !pcSheet ? null : creatureTypeOf(token));
+
 /**
  * Whether a token stands where a trigger is: on the token layer, not the spirit layer (another plane, utils/spirit-layer.ts),
  * which a trigger drawn on the map neither sees nor reaches.

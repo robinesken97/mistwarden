@@ -19,7 +19,8 @@ const target = z.object({
 /**
  * `requestId`: the client's own id of this use; sent again with it, nothing is spent or healed twice. The feature by its place on
  * the sheet and its name, as `character.die.grant` names it. No `targets`: the character itself. `points` and `cures` (each
- * worth `cure` points) where the feature's user chooses. `anyway`: the answer to a question asked back (`ask`). `spend` false
+ * worth `cure` points) where the feature's user chooses. `anyway`: the answer to a question asked back (`ask`). `spell`: the effect that ends, by its
+ * id, for a feature that ends a spell. `spend` false
  * keeps the action in suggest mode, as for `economy.use`.
  */
 export const FeatureHealSchema = z.object({
@@ -29,6 +30,7 @@ export const FeatureHealSchema = z.object({
   featureName: z.string().min(1).max(200),
   targets: z.array(target).min(1).max(HEAL_TARGETS_MAX).optional(),
   anyway: z.literal(true).optional(),
+  spell: id.optional(),
   spend: z.boolean().optional(),
 }).strict();
 export type FeatureHealRequest = z.infer<typeof FeatureHealSchema>;

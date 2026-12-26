@@ -199,6 +199,8 @@ export interface NpcStatBlock {
   level?: number;
   /** XP value */
   xp?: number;
+  /** Mistwarden, 2026-12-26: numbers that grow with the owner's level (utils/growthDrafts.ts) */
+  growth?: import('@/utils/growthDrafts').CompanionGrowth;
   /** Special traits/abilities (name + description pairs) */
   traits?: Array<{ name: string; description: string }>;
   /** Actions (name + description pairs) */

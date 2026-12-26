@@ -29,7 +29,7 @@ import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type
 import { darknessBlinds, formSensed, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
 import { liveSenses, replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
-import { auraHolderOf } from './effects/aura';
+import { allied, auraHolderOf, sideOf, type Side } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
 import { traitReasons } from './creatureTraits';
 import { sameWeaponKind, type AttackReach } from './effects/attacks';
@@ -86,6 +86,8 @@ export interface ContextMap {
   gridOffsetY?: number;
   tokens: readonly ContextToken[];
   wallSegments?: readonly MapWall[];
+  /** The tokens' sides as the server knows them (services/sides.ts); a client has none. */
+  sides?: ReadonlyMap<string, Side>;
   /** The scene's conditions; one with `shown` false is held by the DM alone. */
   sceneConditions?: ReadonlyArray<{ label: string; shown?: boolean; effects: readonly string[] }>;
 }
@@ -177,7 +179,8 @@ function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], 
       const holder = map.tokens.find((t) => t.id === auraHolderOf({ source }));
       if (!holder || holder.visible === false || holder.obscured || (holder.layer !== undefined && holder.layer !== 'token')) return [];
       label = 'Target in an aura';
-      holds = { ...ctx, fromAuraSide: auraSide(holder) === auraSide(attacker) };
+      const [theirs, own] = [auraSide(holder, map), auraSide(attacker, map)];
+      if (theirs && own) holds = { ...ctx, fromAuraSide: allied(theirs, own) };
     }
     return rollReasons(m.on, whileInState([{ source, effectName: name, modifier: m }], states), holds).map((r) => ({ ...r, label }));
   }));
@@ -221,9 +224,16 @@ function side(token: ContextToken): TargetDisposition | null {
   return token.type === 'player' ? 'friendly' : null;
 }
 
-/** The side an aura tells friend from foe by, as services/areaZones.ts sideOf puts its rows on: the party (a player's, a friendly one, a character), else its disposition, hostile where it has none. */
-const auraSide = (token: ContextToken): TargetDisposition =>
-  (token.type === 'player' || token.disposition === 'friendly' || token.characterId ? 'friendly' : (token.disposition as TargetDisposition | null | undefined) ?? 'hostile');
+/**
+ * The side an aura tells friend from foe by (effects/aura.ts sideOf), as the server gives it. A client goes by the token: that a character
+ * nobody plays now has an NPC's sheet it is not told, so the side of one without a disposition is not known there (null).
+ */
+function auraSide(token: ContextToken, { sides }: ContextMap): Side | null {
+  const told = sides?.get(token.id);
+  if (told) return told;
+  const as = (npc: boolean) => sideOf(token, { played: !!token.controlledBy, npc });
+  return as(true) === as(false) ? as(true) : null;
+}
 
 /** Whether a token is at 0 hit points, as far as whoever holds it is sent: its hit points, or `down` in their place (utils/tokenMask.ts). */
 export function isDown(token: Pick<ContextToken, 'down' | 'hp'>): boolean {
@@ -438,6 +448,9 @@ function sightAreas(areas: readonly ContextArea[], tokens: readonly ContextToken
     && tokens.some((t) => t.id === a.followTokenId && t.visible !== false && !t.obscured && (t.layer === undefined || t.layer === 'token')));
   return [...shownAreas(areas), ...areasAtTokens(borne, tokens, frame)];
 }
+
+/** The reasons of attackSituation that hold for this target alone; the others hold for the attacker, whoever it attacks. */
+export const ABOUT_TARGET: ReadonlySet<string> = new Set(['Long range', 'Flanking', 'Too close for the weapon', 'Target unseen', 'Unseen by the target']);
 
 /** SRD 5.1, Special Weapons: "You have disadvantage when you use a lance to attack a target within 5 feet of you." */
 export const LANCE_TOO_CLOSE = 'Too close for the weapon';

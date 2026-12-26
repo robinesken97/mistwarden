@@ -12,6 +12,7 @@ import { moveIsSlowed, moveMultiplier } from '../../movementCost';
 import { rollModeFor } from '../fifthEdition';
 import { attackOutcome, attackerWeapon } from '../attackAutomation';
 import { attackSituation, targetContext, targetReasons, withSituation, type AttackSurroundings, type ContextArea, type ContextEffect, type ContextMap, type ContextToken } from '../targetContext';
+import type { Side } from '../effects/aura';
 
 const tok = (id: string, x: number, extra: Partial<ContextToken> = {}): ContextToken => ({
   id, position: { x, y: 10 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', type: 'npc', ...extra,
@@ -257,18 +258,25 @@ describe('an effect against its holder that waits for something', () => {
 
   it('from an aura: for attackers on its holder\'s side, while the holder stands there openly, and never named', () => {
     const mark = on('orc', { name: 'Test Dread', source: { kind: 'area', name: 'Test Dread', id: 'aura:m:priest:g-test-dread' }, modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide'] }] } as Effect);
-    const said = (holder: Partial<ContextToken> | null, attacker: Partial<ContextToken> = {}) => {
+    const said = (holder: Partial<ContextToken> | null, attacker: Partial<ContextToken> = {}, sides?: ContextMap['sides']) => {
       const [a, b] = [{ ...hero(), ...attacker }, orc()];
-      return targetContext(a, b, board(a, b, ...(holder ? [{ ...orc(9), id: 'priest', disposition: 'friendly', ...holder }] : [])), [mark]).against;
+      return targetContext(a, b, { ...board(a, b, ...(holder ? [{ ...orc(9), id: 'priest', disposition: 'friendly', ...holder }] : [])), sides }, [mark]).against;
     };
     expect(said({})).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
     expect(said({ disposition: 'hostile' })).toEqual([]);
-    expect(said({}, { disposition: 'hostile', type: 'npc', characterId: null })).toEqual([]);
-    // Without a disposition: hostile, or the party with a character, as the aura's rows are put on (services/areaZones.ts sideOf).
+    expect(said({}, { disposition: 'hostile', type: 'npc', characterId: null, controlledBy: null })).toEqual([]);
+    // Without a disposition: hostile, whether or not it has a sheet, or the party's where a player controls it (effects/aura.ts sideOf).
     const bare = { disposition: undefined, type: 'npc', controlledBy: null, characterId: null };
     expect(said(bare)).toEqual([]);
     expect(said(bare, bare)).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
-    expect(said({ ...bare, characterId: 'c9' })).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
+    expect(said({ ...bare, characterId: 'c9' })).toEqual([]);
+    expect(said({ ...bare, controlledBy: 'u1' })).toEqual([{ label: 'Target in an aura', effect: 'adv' }]);
+    // A sheet as the app places it: by what is set; with nothing set and nobody playing it, whose it is is not known here, and not counted.
+    const placed = { ...bare, type: 'player', characterId: 'c9' };
+    expect(said({ ...placed, disposition: 'hostile' })).toEqual([]);
+    expect(said(placed)).toEqual([{ label: 'Target in an aura', effect: 'adv', conditional: 'from the side of the aura\'s holder' }]);
+    const sides = (priest: Side) => new Map<string, Side>([['priest', priest], [hero().id, 'party']]);
+    expect([said(placed, {}, sides('party')), said(placed, {}, sides('hostile'))]).toEqual([[{ label: 'Target in an aura', effect: 'adv' }], []]);
     for (const hidden of [{ visible: false }, { obscured: true }, { layer: 'spirit' }, null]) expect(said(hidden)).toEqual([]);
   });
 
