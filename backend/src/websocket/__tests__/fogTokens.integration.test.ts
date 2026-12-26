@@ -18,6 +18,10 @@ import { toJson } from '../../utils/prisma-json';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { emitToSheetHpReaders } from '../../services/sheetHp';
 import type { EffectView } from '../../services/effects';
+import * as areaZones from '../../services/areaZones';
+import { endForm, endTokenFormsWithoutRow, turnCharacter, turnToken, type FormPlan, type FormSubject } from '../../services/transform';
+import { spellRule, transformSpell } from '../../utils/rules/transform';
+import { WEREBEAR } from '../../__tests__/helpers/srdCreatures';
 
 jest.setTimeout(40000);
 
@@ -506,6 +510,50 @@ describe('what names a creature by its sheet', () => {
     await hurt();
     for (const who of MEMBERS) expect(all(who, 'character.hp.updated')).toHaveLength(1);
     expect(await told()).toEqual(WHO);
+  });
+});
+
+describe('a form that changes a token\'s size, and with it the side of the fog its middle is on', () => {
+  // What hangs on a token that crossed follows (services/fogChange.ts afterFogCrossed): the names auras go by stand for all of it.
+  let followed: jest.SpyInstance;
+  beforeEach(() => { followed = jest.spyOn(areaZones, 'aurasAfterShown'); });
+  afterEach(() => followed.mockRestore());
+  async function follows(tokenId: string, act: () => unknown): Promise<void> {
+    followed.mockClear();
+    await act();
+    await until(() => followed.mock.calls.length > 0, `what follows ${tokenId}`);
+    await quiet();
+    expect(followed.mock.calls.map((call) => call[3])).toEqual([[tokenId]]);
+  }
+  const gmMember = () => ({ campaignId, userId: ids.gm, role: 'GM' as const });
+  const plan = (): FormPlan => ({ rule: spellRule(transformSpell('Polymorph')!, 9), source: { kind: 'spell', name: 'Polymorph' }, caster: null });
+  const giant = (side: number): FormSubject => ({
+    id: randomUUID(), name: 'Giant Boar', challengeRating: '1', creatureType: 'beast', imageUrl: null, size: { width: side, height: side },
+    statBlock: { ac: 12, hpMax: 30, speed: '40 ft.', abilities: { str: 17, dex: 10, con: 16, int: 2, wis: 7, cha: 5 }, actions: [] },
+  });
+  const withOrc = (more: object) => tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ac: 13, speed: '30 ft.', abilities: {} }, ...more } : t));
+
+  it('by hand, as a stat block\'s own form', async () => {
+    // Large at the map's edge, it moves in a square: out of the fog over the one it stood in.
+    await lay(withOrc({ statBlock: WEREBEAR, position: { x: 19, y: 1 } }), fogOver([19, 1]));
+    await follows('orc', async () => expect(await sockets.gm.emitWithAck('token.creature.update', { mapId, tokenId: 'orc', form: 'bear' })).toMatchObject({ ok: true }));
+  });
+
+  it('by a spell on a creature, at its start, at its end and where damage breaks it', async () => {
+    await lay(withOrc({}), fogOver([5, 1]));
+    await follows('orc', () => turnToken(server.io, gmMember(), { mapId, tokenId: 'orc' }, giant(3), plan()));
+    await follows('orc', async () => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await endTokenFormsWithoutRow({ id: mapId });
+    });
+    await follows('orc', () => turnToken(server.io, gmMember(), { mapId, tokenId: 'orc' }, giant(3), plan()));
+    await follows('orc', () => sockets.gm.emit('token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 30, type: 'slashing' }] }));
+  });
+
+  it('by a spell on a sheet, at its start and at its end', async () => {
+    await lay(tokens(), fogOver([5, 5]));
+    await follows('warden', () => turnCharacter(server.io, gmMember(), { id: wardenId }, giant(3), plan()));
+    await follows('warden', () => endForm(server.io, campaignId, wardenId, 'revert'));
   });
 });
 

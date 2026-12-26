@@ -59,7 +59,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - On a map whose fog is on and was never revealed, players now see only their own creatures, and a spectator none, until the DM reveals something. Reveal the squares the party stands on, or switch the map's fog off where it was never meant to be used.
 - The party is known to the party: a player's character under the fog keeps its place in the turn order, its name and its open rolls for everyone. Only its token on the map is gone for those who do not see it.
 - Pages that are open during the update must be reloaded once, or they miss creatures that come out of the fog.
-- It appears and disappears for the players in the same moment as the fog changes over it, by the brush, a rectangle, all at once or the switch, and as it moves over the edge or changes its size.
+- It appears and disappears for the players in the same moment as the fog changes over it, by the brush, a rectangle, all at once or the switch, and as it moves over the edge or changes its size, by hand or by a form.
 - An opportunity attack on a creature that has just left into the fog counts by where it stood when it left, also where another reaction was answered first.
 
 ### Fixed (the map on the players' screens)

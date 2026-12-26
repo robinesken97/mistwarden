@@ -42,7 +42,8 @@ import { moveCoupled } from '../utils/mounts';
 import { cellsForFeet, rescaleTokenSize, SIZE_FEET } from '../utils/tokenSize';
 import { isHexGrid, type GridFrame } from '../utils/tokenCentre';
 import { mistyEscapePrompt } from '../utils/creatureForms';
-import { GRID_FRAME_SELECT } from '../validators/maps';
+import { afterFogEdited, type FoggedTokens } from './fogChange';
+import { FOG_SELECT } from './fogCover';
 import { turnStartHeals, turnStartHealOutcome } from '../utils/creatureActions';
 import {
   applyCreatureUpdate, creatureView, formOfToken, readCreatureState, rechargeDue, restState, startTurnState, storedCreatureState,
@@ -195,11 +196,12 @@ export async function mapOfToken(campaignId: string, tokenId: string): Promise<{
  * Write a token's state under the map's lock, read fresh: `change` gets the
  * token as it is and answers the state to store, or null to change nothing.
  */
-async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token, feetPerSquare: number) => { state: unknown; out: T; /** The token's new size. */ size?: TokenSquares } | { error: string } | null): Promise<{ token: Token; out: T } | { error: string } | null> {
+async function writeState<T>(campaignId: string, mapId: string, tokenId: string, change: (token: Token, feetPerSquare: number) => { state: unknown; out: T; /** The token's new size. */ size?: TokenSquares } | { error: string } | null): Promise<{ token: Token; out: T; /** The map before the write and after it, for what a new size takes across the fog. */ was: FoggedTokens; now: FoggedTokens } | { error: string } | null> {
   return withMapsLocked([mapId], async (tx) => {
-    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...GRID_FRAME_SELECT } });
+    const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, feetPerSquare: true, ...FOG_SELECT } });
     if (!map) return { error: 'Map not found' };
     let tokens = readTokens(map.tokens);
+    const was = { ...map, tokens: [...tokens] };
     const index = tokens.findIndex((t) => t.id === tokenId);
     if (index === -1) return { error: 'Token not found on this map' };
     const token = tokens[index];
@@ -211,7 +213,7 @@ async function writeState<T>(campaignId: string, mapId: string, tokenId: string,
     tokens[index] = next;
     if (changed.size) tokens = withSize(tokens, tokenId, changed.size, map);
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    return { token: tokens[index], out: changed.out };
+    return { token: tokens[index], out: changed.out, was, now: { ...map, tokens } };
   });
 }
 
@@ -259,6 +261,7 @@ export async function updateCreature(io: Server, campaignId: string, mapId: stri
   if (changed) await sendMapNow(io, campaignId, mapId, 'everyone', changed);
   // The DM's order names the form; a player's copy of it is the one they have, and is not sent.
   if (changed && getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await resendInitiativeState(io, campaignId);
+  if (changed) await afterFogEdited(io, campaignId, mapId, written.was, written.now);
   return { creature: await viewOf(campaignId, written.token) };
 }
 
