@@ -27,6 +27,12 @@ export function tokenDisplayName(token: NamedToken): string {
   return token.name.trim() === '' ? UNKNOWN_CREATURE : token.name;
 }
 
+/** The name of the creature a token or character id stands for, as the map shows it to this viewer. */
+export function creatureNameOf(tokens: Readonly<Record<string, NamedToken & { characterId?: string | null }>>, id: string): string | undefined {
+  const token = tokens[id] ?? Object.values(tokens).find((t) => t.characterId === id);
+  return token && tokenDisplayName(token);
+}
+
 /** Whether a token may not be named in front of everyone. */
 function unnamedInPublic(token: NamedToken): boolean {
   // Mistwarden, 2026-11-27: and one whose name the GM keeps from the table.

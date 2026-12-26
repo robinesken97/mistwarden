@@ -27,3 +27,7 @@ export function effectMeta(view: EffectView): string {
   const source = view.effect.source.name;
   return [view.pending ? 'Waiting for the DM' : effectLeft(view), source !== view.effect.name ? source : ''].filter(Boolean).join(' · ');
 }
+
+/** Who put an effect on the character of this sheet, where this member is told and it is someone else. */
+export const sourceNameOf = (view: Pick<EffectView, 'sourceCharacterId' | 'sourceTokenId'>, characterId: string, nameOf: (id: string) => string | undefined): string | undefined =>
+  [view.sourceCharacterId, view.sourceTokenId].flatMap((id) => (id && id !== characterId ? [nameOf(id)] : [])).find(Boolean);

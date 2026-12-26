@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-18.
 /** A character in a form: the sheet opens on the form's page with the values worked out, the character's own sheet one tap beside it. */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import WideSheet from '@/test/wideSheet';
@@ -217,6 +217,51 @@ describe('the sheet of a character in a form', () => {
     expect(screen.getByText(/Your own attacks are out of use/)).toBeTruthy();
     expect(screen.getByText(/You cannot cast spells as Black Bear/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cast Entangle' })).toBeDisabled();
+  });
+
+  it('the proficiency bonus is the form\'s by its rating, and the character\'s where the form keeps their proficiencies', () => {
+    const { unmount } = render(<WideSheet character={character()} form={viewOf()} onRoll={vi.fn()} />);
+    expect(fact('Prof.')).toBe('Prof. +3');
+    unmount();
+    render(<WideSheet character={character()} form={viewOf('form')} onRoll={vi.fn()} />);
+    expect(fact('Prof.')).toBe('Prof. +2');
+  });
+
+  describe('a form by a spell says who did it and when it ends', () => {
+    const own = (character() as { id: string }).id;
+    const under = (spell: string, form: object = {}, row: object | null = {}) => {
+      const data = druid();
+      Object.assign(data.hp!.form!, { source: { kind: 'spell', name: spell }, mind: 'form', effectId: 'fx', ...form });
+      useGameStore.setState({
+        tokens: { elowen: { id: 'elowen', name: 'Elowen', characterId: 'c-elowen' }, veiled: { id: 'veiled', name: '', characterId: null } },
+        effects: row ? [{ id: 'fx', targetCharacterId: own, remainingRounds: 580, pending: false, concentration: true, canEnd: false, canAccept: false,
+          effect: { name: spell, source: { kind: 'spell', name: spell }, modifiers: [], duration: { rounds: 600 }, form: true }, ...row }] : [],
+      } as never);
+      const { unmount } = render(<WideSheet character={character(data)} form={{ ...viewOf('form'), timeLeft: '58 min left' }} onRoll={vi.fn()} />);
+      const text = document.querySelector('[data-form-switch]')!.textContent;
+      unmount();
+      return text;
+    };
+    afterEach(() => useGameStore.setState({ tokens: {}, effects: [] } as never));
+
+    it.each([
+      ['the caster by name', under.bind(null, 'Polymorph', {}, { sourceCharacterId: 'c-elowen' }), "Polymorph by Elowen. Ends at 0 hit points, after 1 hour or with the caster's concentration."],
+      ['a caster this member is not sent', under.bind(null, 'Polymorph', {}, {}), "Polymorph. Ends at 0 hit points, after 1 hour or with the caster's concentration."],
+      ['a caster whose token is not on the map', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'gone' }), "Polymorph. Ends at 0 hit points, after 1 hour or with the caster's concentration."],
+      ['a caster whose name is kept back', under.bind(null, 'Polymorph', {}, { sourceTokenId: 'veiled' }), "Polymorph. Ends at 0 hit points, after 1 hour or with the caster's concentration."],
+      ['cast on oneself', under.bind(null, 'Shapechange', {}, { sourceCharacterId: own }), 'Shapechange. Ends at 0 hit points, after 1 hour or with your concentration.'],
+      ['a day long', under.bind(null, 'Animal Shapes', {}, { sourceCharacterId: 'c-elowen' }), "Animal Shapes by Elowen. Ends at 0 hit points, after 24 hours or with the caster's concentration."],
+      ['no concentration holds it', under.bind(null, 'Polymorph', {}, { concentration: false }), 'Polymorph. Ends at 0 hit points or after 1 hour.'],
+      ['permanent', under.bind(null, 'True Polymorph', { permanent: true }, null), 'True Polymorph. Ends at 0 hit points or when it is dispelled.'],
+    ])('%s', (_what, drawn, sentence) => {
+      const text = drawn();
+      expect(text).toContain(`58 min leftRevert${sentence}`);
+      expect(text).not.toContain('Unknown creature');
+    });
+
+    it('a Wild Shape has no such line', () => {
+      expect(under('Wild Shape', { source: { kind: 'feature', name: 'Wild Shape' } })).not.toContain('Ends at');
+    });
   });
 
   it('castInForm on: Cast works in every mode, without the sentence', async () => {

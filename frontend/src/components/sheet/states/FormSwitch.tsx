@@ -6,19 +6,25 @@
  */
 import type { FC, ReactNode } from 'react';
 import { PawPrint } from 'lucide-react';
+import { useGameStore } from '@/stores/gameStore';
 import { INK } from '@/components/sheet-head/types';
 import AbilityWord from '@/components/ui/AbilityWord';
 import { Hint } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
+import { sourceNameOf } from '@/utils/effectView';
 import { hpMaxBonus } from '@/utils/rules/effects';
 import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
+import { transformSpell } from '@/utils/rules/transform';
+import { roundsInWords } from '@/utils/spells';
+import { creatureNameOf, UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
 
 const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean) => void }> = ({ props, core, onPage }) => {
   const { held, stored, onOwnPage } = core;
+  const tokens = useGameStore((s) => s.tokens);
   if (!held) return null;
   const name = stored.characterName || props.character.name;
   // With the form's page given, its Revert decides: one without leaves a reader none.
@@ -31,12 +37,18 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
   // A form from a sheet without its source is a Wild Shape, as the Effects tab reads it.
   const source = held.source?.name ?? 'Wild Shape';
   const wild = source === 'Wild Shape';
-  const parts = [...(left ? [left] : []), ...(wild ? [] : [source])];
+  const spell = held.source?.kind === 'spell' ? transformSpell(source) : null;
+  const parts = [...(left ? [left] : []), ...(wild || spell ? [] : [source])];
+  // Whom it comes from is named only where this member is told (the effect's row) and may use the name.
+  const row = [...core.mods.applied, ...core.mods.heldBack].find((v) => v.id === held.effectId);
+  const caster = row && sourceNameOf(row, props.character.id, (id) => creatureNameOf(tokens, id));
+  const self = spell?.self || row?.sourceCharacterId === props.character.id;
+  const ends = ['at 0 hit points', ...(held.permanent ? ['when it is dispelled'] : spell ? [`after ${roundsInWords(spell.rounds)}`, ...(row?.concentration ?? true ? [`with ${self ? 'your' : "the caster's"} concentration`] : [])] : [])];
   return (
     <div data-form-switch="" className="@container">
       {/* Without the form's numbers there is no second page to show. */}
       {props.form && (
-        <div role="group" aria-label="Which sheet" className="mt-[0.5875rem] grid h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5 @max-[21rem]:grid-cols-[minmax(0,auto)_minmax(0,auto)]">
+        <div role="group" aria-label="Which sheet" className="mt-[0.5875rem] grid min-h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5 @max-[21rem]:grid-cols-[minmax(0,auto)_minmax(0,auto)]">
           <Page on={!onOwnPage} onClick={() => onPage(false)} name={held.name} hp={`${held.current} / ${held.maximum}`}>
             <PawPrint aria-hidden="true" className={cn('size-4 shrink-0', !onOwnPage && 'text-brand-ink')} />
           </Page>
@@ -53,8 +65,13 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
           parts={parts} {...(wild && { mark: 'bonus' as const })}
           trailing={revert && <SheetRowButton aria-label={`Revert from ${held.name}`} onClick={revert}>Revert</SheetRowButton>} />
       </RowGroup>
-      {onOwnPage && (
+      {spell && (
         <Hint className="mt-3">
+          {source}{caster && caster !== UNKNOWN_CREATURE && ` by ${caster}`}. Ends {ends.slice(0, -1).join(', ')} or {ends[ends.length - 1]}.
+        </Hint>
+      )}
+      {onOwnPage && (
+        <Hint className={spell ? 'mt-4' : 'mt-3'}>
           While you are {/^[aeiou]/i.test(held.name) ? 'an' : 'a'} {held.name}, its AC, Speed, Initiative
           {held.mind === 'form' ? ' and all six abilities' : <>, <AbilityWord ability="strength" />, <AbilityWord ability="dexterity" /> and <AbilityWord ability="constitution" /></>} count.
           {!props.form && ' Its page and hit points are at the table.'}
@@ -62,7 +79,7 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
       )}
       {/* The form's page says the reverse: which scores are the form's and which the character's own (Polymorph leaves none). */}
       {core.form && (
-        <Hint className="mt-3">
+        <Hint className={spell ? 'mt-4' : 'mt-3'}>
           {core.form.mind === 'own'
             ? <><AbilityWord ability="strength" />, <AbilityWord ability="dexterity" /> and <AbilityWord ability="constitution" /> are the {held.name}&apos;s, <AbilityWord ability="intelligence" />, <AbilityWord ability="wisdom" /> and <AbilityWord ability="charisma" /> are {name}&apos;s own.</>
             : <>All six abilities are the {held.name}&apos;s, none are {name}&apos;s own.</>}
@@ -77,11 +94,10 @@ export default FormSwitch;
 function Page({ on, onClick, name, hp, children }: { on: boolean; onClick: () => void; name: string; hp: string; children: ReactNode }) {
   return (
     <button type="button" aria-pressed={on} aria-label={`${name}, ${hp} hit points`} onClick={onClick}
-      className={cn('flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-brand',
+      className={cn('flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 py-1.5 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-brand',
         on ? 'bg-brand-ink/22 text-ink' : 'text-ink-muted hover:bg-fill-on')}>
       {children}
-      {/* Clipped sideways only: the dot of an i stands above the trimmed box. */}
-      <span className={cn('min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap', INK)}>{name}</span>
+      <span className={cn('min-w-0 text-left [overflow-wrap:anywhere]', INK)}>{name}</span>
       <span className={cn('font-normal whitespace-nowrap', INK, !on && 'text-ink-muted')}>{hp}</span>
     </button>
   );

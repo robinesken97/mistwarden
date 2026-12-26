@@ -181,7 +181,10 @@ const COMBAT: CombatState = {
 };
 useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: COMBAT,
   // Shield of Faith on Tamsin (+2 AC, put on her by the party's cleric): it stays on her in a form, so the beast's Armor Class counts it.
-  effects: FX ? [{
+  effects: STATE === 'poly' ? [{
+    id: 'fx-form', targetCharacterId: 'char-tamsin', sourceCharacterId: 'char-ilse', remainingRounds: SNAKE.rounds, pending: false, concentration: true, canEnd: false, canAccept: false,
+    effect: { name: 'Polymorph', source: { kind: 'spell', name: 'Polymorph' }, modifiers: [], duration: { rounds: 600 }, form: true },
+  }] : FX ? [{
     id: 'fx-shield', targetCharacterId: 'char-tamsin', remainingRounds: 60, pending: false, concentration: false, canEnd: true, canAccept: false,
     effect: { name: 'Shield of Faith', source: { kind: 'spell', name: 'Shield of Faith' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], duration: { rounds: 100 } },
   }] : [],

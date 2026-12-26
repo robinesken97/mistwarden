@@ -11,7 +11,7 @@
 import type { Character, NpcStatBlock } from '@/types';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { Ability, FormView } from '@/utils/rules/transform';
-import { FIFTH_EDITION_SKILLS, formAbility, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
+import { FIFTH_EDITION_SKILLS, formAbility, proficiencyBonusForCR, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
 import { formInitiativeSheet } from '@/utils/rules/initiative';
 
 export interface SheetForm extends Pick<FormView, 'abilities' | 'ac' | 'speeds' | 'saves' | 'skills'>, Partial<Pick<FormView, 'acTerms'>> {
@@ -56,8 +56,8 @@ export function formStatBlock({ printed, abilities, ac, saves, skills }: SheetFo
   };
 }
 
-/** The sheet's data as the form reads it: its scores, attacks, saves, skills and initiative. Everything else is the character's own. */
-export function withForm(data: FifthEditionCharacterData, { abilities, saves, skills, attacks, keepsProficiencies }: SheetForm): FifthEditionCharacterData {
+/** The sheet's data as the form reads it: its scores, attacks, saves, skills and initiative, and its proficiency bonus where the character's own does not stay. Everything else is the character's own. */
+export function withForm(data: FifthEditionCharacterData, { abilities, saves, skills, attacks, keepsProficiencies, printed }: SheetForm): FifthEditionCharacterData {
   const stats = { ...data.stats };
   for (const a of ABILITIES) stats[SHEET_ABILITY[a]] = formAbility(abilities[a].score);
   // The proficiency is the character's where it gives the total; what the creature's printed bonus has over that is the "Other" of the breakdown.
@@ -71,6 +71,7 @@ export function withForm(data: FifthEditionCharacterData, { abilities, saves, sk
     ...data,
     stats,
     attacks,
+    ...(!keepsProficiencies && { proficiencyBonus: proficiencyBonusForCR(printed.challengeRating) }),
     // Tool checks and homebrew are the character's own proficiencies: they stay where the form keeps them, on its scores.
     customSkills: keepsProficiencies ? data.customSkills : [],
     savingThrows: Object.fromEntries(ABILITIES.map((a) => [SHEET_ABILITY[a], entry(data.savingThrows?.[SHEET_ABILITY[a]], abilities[a].modifier, saves[a].bonus)])),
