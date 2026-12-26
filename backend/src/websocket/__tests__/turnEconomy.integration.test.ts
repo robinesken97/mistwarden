@@ -298,11 +298,12 @@ describe('taking a Dash or Disengage back', () => {
     expect((await undo(1, 'dodge')).economy).toMatchObject({ action: true });
   });
 
-  it('ends only the Dodging when a Dodge is taken back on another turn', async () => {
+  // With the slot named too: the player tapped the Bonus action field.
+  it.each([undefined, 'bonus'])('ends only the Dodging when a Dodge is taken back on another turn (slot %s)', async (slot) => {
     await start();
     await use({ slot: 'bonus', ki: true }, 'dodge');
     await next();
-    const back = await undo(1, 'dodge');
+    const back = await call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { action: 'dodge', of: 1, slot } } });
     expect(back).toMatchObject({ ok: true, economy: { bonus: true } });
     expect(back).not.toHaveProperty('ki');
     expect(back.economy!.taken).toBeUndefined();

@@ -16,7 +16,8 @@
 //
 // While targets are chosen (stores/targetStore.ts) a press takes a creature or
 // pans, so it selects, opens and moves nothing. While creatures are chosen a
-// right click and a long-press open one as with no tool up.
+// right click without a drag and a long-press on one open it as with no tool
+// up; a right drag pans.
 // ============================================
 
 export type MapInputOwner = 'paint' | 'draw' | 'gm-tool' | 'summon' | 'target' | 'select' | null;

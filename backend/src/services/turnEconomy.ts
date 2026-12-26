@@ -461,7 +461,7 @@ function takeBack(e: TurnEconomy, undo: NonNullable<EconomySet['patch']['undo']>
     : gone.movementFt !== undefined && e.movementFt > gone.movementFt;
   if (walked) return 'Already moved while disengaged.';
   const left = taken.filter((_, i) => i !== at);
-  if (action === 'dodge' && otherTurn && !slot) return { economy: { ...e, taken: left } };
+  if (action === 'dodge' && otherTurn) return { economy: { ...e, taken: left } };
   const next: TurnEconomy = { ...e, taken: left, ...(gone.spent && { [gone.bonus ? 'bonus' : 'action']: false }) };
   const dashes = (e.dashes ?? 1) - 1;
   const economy = action === 'dodge' ? next : action === 'disengage' ? { ...next, disengaged: of > 1 } : { ...next, dashed: dashes > 0, dashes };

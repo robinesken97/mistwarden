@@ -5,11 +5,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Fixed (small points from a test fight)
-- Only the one who grapples lets go. The player of a grappled creature is offered Escape, not Release, and the server says "Only the one who grapples can let go." By **Standard actions** by hand either side may end it.
-- Taking Dodge back gives the action back, as Dash and Disengage do, with Patient Defense its bonus action and ki too.
-- While a target is chosen, pressing a token picks it and leaves no card lying over the map. Right click and long press open the creature.
+- Only the one who grapples lets go. The player of a grappled creature is offered Escape, not Release, and the server says "Only the one who grapples can let go." By **Standard actions** by hand either side may end it. A grappler whose token is deleted lets go, and the held side can end a grapple whose grappler is on no map.
+- Taking Dodge back gives the action back, as Dash and Disengage do, with Patient Defense its bonus action and ki too. On another creature's turn it only ends the Dodging.
+- While a target is chosen, pressing a token picks it and leaves no card lying over the map. A right click without a drag and a long press on it open the creature; a right drag pans.
 - A row opened at the end of the log is scrolled into view with its details.
-- The DM's "Secret roll" window stays away while a card with Apply or a waiting save is up. The roll stands in the log.
+- The DM's "Secret roll" window waits while a card with Apply or a waiting save is up, until the card is done or put aside with **Later**.
 - With no encounter table stored the browser console shows no error at the initiative order.
 
 ### Added (a creature's concentration)

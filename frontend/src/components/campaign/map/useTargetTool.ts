@@ -2,7 +2,8 @@
 // ============================================
 // First the action, then the target: the map's side of stores/targetStore.ts. While a choice stands on this map a press
 // takes the creature under it and does nothing else: no selection, no card, no token moved, no door opened; a drag pans.
-// A right click or a long press is not the choice's: it opens the creature as it does with no choice.
+// A right click that did not drag, or a long press on a creature, is not the choice's: it opens the creature as it does
+// with no choice. A right drag pans.
 // The keys step a cursor over the same creatures and take the one it stands on. An area is placed with the AoE template.
 //
 // Everything here comes from `drawn`, the tokens the screen shows this viewer: what it marks, steps over and says is the

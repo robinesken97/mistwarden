@@ -330,6 +330,13 @@ describe('letting go of a grapple', () => {
     expect((await end(player, id)).ok).toBe(true);
   });
 
+  it('leaves the side held free to end it once the grappler is on no map', async () => {
+    const id = await grapple({ sourceTokenId: 'long-gone' });
+    expect(await told(player, id)).toBe(true);
+    expect((await end(player, id)).ok).toBe(true);
+    expect(await stands(id)).toBe(false);
+  });
+
   it('leaves the side held free to end it where standard actions are kept by hand', async () => {
     await settings({ automation: { standardActions: 'manual' } });
     const id = await grapple();
