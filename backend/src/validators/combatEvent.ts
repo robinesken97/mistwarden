@@ -190,6 +190,7 @@ export const CombatDamageAnswerSchema = z.object({
     expression: expression.regex(/^\s*[^\s+-]/, { error: 'An addition starts with its dice or a number' }),
     type: damageType.nullable(),
     versus: versus.optional(),
+    spend: whole(1, 9).optional(),
   }).strict()).max(7),
 }).strict();
 

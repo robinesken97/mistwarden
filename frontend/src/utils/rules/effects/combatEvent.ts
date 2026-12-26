@@ -754,12 +754,15 @@ export interface CombatDamageAddition {
   expression: string;
   type: DamageType | null;
   versus?: CombatVersus;
+  /** The slot level the addition takes (Divine Smite): the server spends it with the damage. */
+  spend?: number;
 }
 
 /**
  * A hit's damage asked for (`combat.damage`), by the actor's controller or a GM: the stored damage with `additions` after
- * it, at most eight parts and 200 characters together. Answered once: a second answer is refused. The server spends
- * nothing for an addition: the sheet does on an ok answer (frontend utils/combatCast.ts damageWithAdditions).
+ * it, at most eight parts and 200 characters together. Answered once: a second answer is refused. The slot of an
+ * addition's `spend` is taken in the step that stores the damage, unless the campaign's slotsOnCast is `manual`; an
+ * answer without one takes none (a page from before spends it by the sheet). A use counted once per turn is the sheet's.
  */
 export interface CombatDamageAnswer {
   eventId: string;

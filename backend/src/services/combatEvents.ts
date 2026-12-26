@@ -105,7 +105,7 @@
 
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
-import { Prisma } from '@prisma/client';
+import { Prisma, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
@@ -143,7 +143,7 @@ import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsA
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, type ReactionOption } from '../utils/rules/effects/reactions';
-import { featuresOf, slotsOnCastMode, spendRefusal, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
+import { featuresOf, slotsOnCastMode, spellcastingAfterSlot, spendRefusal, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, formatModifier, rollModeFor, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import type {
   CombatAnnounced, CombatAreaMoment, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatEvent, CombatEventSent, CombatHit,
@@ -3257,7 +3257,7 @@ const TARGET_GONE = 'The target is gone: no damage was rolled';
  * Roll the damage of a hit that stopped before it: the stored damage, then `additions`. Null once rolled and stored, else why not
  * (nothing of the event changed). The target's defenses, form and hit points are read now, its Armor Class was the hit's.
  */
-async function damageWaitingHit(io: Server, member: CombatMember, event: CombatEvent, additions: readonly CombatDamageAddition[] = []): Promise<string | null> {
+async function damageWaitingHit(io: Server, member: CombatMember, event: CombatEvent, additions: readonly CombatDamageAddition[] = [], slots?: { characterId: string | null; levels: number[] }): Promise<string | null> {
   const { campaignId } = member;
   const hit = event.hit;
   const target = event.targets[0];
@@ -3284,6 +3284,16 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   if (additions.length > 0 && damage.parts!.length > MAX_PARTS) return `A damage roll has at most ${MAX_PARTS} parts`;
   const bad = badDice([damage.expression, ...(target.critical ? [critExpression(damage.expression, hit.critDice)] : [])]);
   if (bad) return bad;
+  // Asked before the dice, so that a slot that is gone rolls nothing; taken with the damage below.
+  if (slots) {
+    const sheet = slots.characterId ? await prisma.character.findFirst({ where: { id: slots.characterId, campaignId }, select: { data: true } }) : null;
+    let after: unknown = sheet?.data;
+    for (const level of slots.levels) {
+      const spellcasting = spellcastingAfterSlot(after, level);
+      if (!spellcasting) return `No level ${level} slot left`;
+      after = { spellcasting };
+    }
+  }
   // A bracket in a feature's name may say what is asked of the target ("vs undead or fiend"): the roll goes without it.
   const riders = additions.flatMap((a) => labelOf(a.name.replace(/\s*\([^()]*\)/g, '').trim()) ?? []);
   const alsoNames = [event.weapon?.name, event.spell?.name, ...(event.options ?? []), ...riders].filter((w): w is string => !!w);
@@ -3301,7 +3311,21 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   }
   // Kept before its hit points change: a failure after this leaves an event that is neither answered nor resolved again.
   event.stage = 'resolved';
-  await storeEvent(campaignId, event);
+  let paid: Character | undefined;
+  try {
+    await prisma.$transaction(async (tx) => {
+      for (const level of slots?.levels ?? []) {
+        const taken = await takeSpellSlot(tx, slots!.characterId!, level);
+        if (!taken.ok) throw new NotPaid(taken.error);
+        paid = taken.character;
+      }
+      await storeEvent(campaignId, event, tx);
+    });
+  } catch (error) {
+    if (error instanceof NotPaid) return error.message;
+    throw error;
+  }
+  if (paid) await emitCharacterUpdated(campaignId, paid, { characterId: paid.id, userId: member.userId, tokensChanged: false });
   return null;
 }
 
@@ -3320,8 +3344,11 @@ export async function answerDamage(io: Server, member: CombatMember, answer: Com
     const at: CardMoment = { turnId: event.hit.turnId, turnsBegun: event.hit.turnsBegun };
     // A player's word on the damage waits for the GM's `combat.apply`, whoever asked for the attack.
     if (member.role !== 'GM') event.byPlayer = true;
-    const problem = await damageWaitingHit(io, member, event, answer.additions);
-    // Closed without damage, and refused: the sheet spends nothing for it.
+    // The slot an addition takes (Divine Smite) is the attacker's, by slotsOnCast; on `manual` it is counted by hand.
+    const levels = answer.additions.flatMap((a) => a.spend ?? []);
+    const spends = levels.length > 0 && slotsOnCastMode((await campaignSettings(campaignId)).automation) !== 'manual';
+    const problem = await damageWaitingHit(io, member, event, answer.additions, spends ? { characterId: actor?.characterId ?? null, levels } : undefined);
+    // Closed without damage, and refused: nothing is spent for it.
     if (problem === TARGET_GONE) await settle(io, campaignId, event);
     if (problem) return refuse(problem);
     if (!(await openReactionWindow(io, campaignId, event, at, 'damage'))) await settleHit(io, campaignId, event);

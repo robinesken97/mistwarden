@@ -162,21 +162,25 @@ const slotCount = (raw: unknown): SlotCount | undefined => {
 const hasRoom = (slot: SlotCount | undefined) => !!slot && slot.total - slot.expended > 0;
 
 /**
- * Spends one spell slot of exactly `level` from the character's sheet, under the row's lock and read afresh, as the
- * sheet's own cast does (frontend sheetMechanics.ts sheetAfterCast): the pact slots first where they are of that level
- * and one is left, else the level's slot. Refused "No level N slot left" when neither has one. The caller has checked who may.
+ * The sheet's spellcasting with one slot of `level` spent, as the sheet's own cast spends it (frontend sheetMechanics.ts
+ * sheetAfterCast): the pact slots first where they are of that level and one is left, else the level's slot. Null where neither has one.
  */
+export function spellcastingAfterSlot(data: unknown, level: number): Record<string, unknown> | null {
+  const spellcasting = ((data as { spellcasting?: unknown } | null | undefined)?.spellcasting ?? {}) as { slots?: Record<string, unknown>; pactSlots?: Record<string, unknown> };
+  const pact = slotCount(spellcasting.pactSlots);
+  const own = slotCount(spellcasting.slots?.[String(level)]);
+  if (spellcasting.pactSlots?.level === level && hasRoom(pact)) return { ...spellcasting, pactSlots: { ...spellcasting.pactSlots, expended: pact!.expended + 1 } };
+  if (hasRoom(own)) return { ...spellcasting, slots: { ...spellcasting.slots, [String(level)]: { ...(spellcasting.slots![String(level)] as object), expended: own!.expended + 1 } } };
+  return null;
+}
+
+/** Spends that slot under the row's lock and read afresh. Refused "No level N slot left" when there is none. The caller has checked who may. */
 export async function takeSpellSlot(tx: Prisma.TransactionClient, characterId: string, level: number): Promise<Spent> {
   const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
   if (!fresh) return notHere;
   const sheet = sheetOf(fresh);
-  const spellcasting = (sheet.spellcasting ?? {}) as { slots?: Record<string, unknown>; pactSlots?: Record<string, unknown> };
-  const pact = slotCount(spellcasting.pactSlots);
-  const own = slotCount(spellcasting.slots?.[String(level)]);
-  let next: Record<string, unknown>;
-  if (spellcasting.pactSlots?.level === level && hasRoom(pact)) next = { ...spellcasting, pactSlots: { ...spellcasting.pactSlots, expended: pact!.expended + 1 } };
-  else if (hasRoom(own)) next = { ...spellcasting, slots: { ...spellcasting.slots, [String(level)]: { ...(spellcasting.slots![String(level)] as object), expended: own!.expended + 1 } } };
-  else return refused(`No level ${level} slot left`);
+  const next = spellcastingAfterSlot(sheet, level);
+  if (!next) return refused(`No level ${level} slot left`);
   return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet, spellcasting: next }) } }) };
 }
 

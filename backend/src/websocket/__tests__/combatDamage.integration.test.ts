@@ -230,6 +230,31 @@ describe('the answer', () => {
     expect(await damageRolls(id)).toHaveLength(1);
   });
 
+  it('takes the slot of an addition with the damage, once; none without the level, on `manual`, or where none is left', async () => {
+    const used = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as ReturnType<typeof wizard>).spellcasting.slots[1].expended;
+    // A page from before spends the slot by the sheet itself and sends no level.
+    expect(await answer('alice', await waits(await strike()), [smite()])).toEqual({ ok: true });
+    expect(await used()).toBe(0);
+    const id = await waits(await strike());
+    expect(await answer('alice', id, [smite({ spend: 2 })])).toEqual({ ok: false, error: 'No level 2 slot left' });
+    expect(await answer('bob', id, [smite({ spend: 1 })])).toEqual(NOT_YOURS);
+    // Two smites where one slot is left: nothing is taken, and the hit goes on waiting.
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), spellcasting: { ...wizard().spellcasting, slots: { 1: { total: 2, expended: 1 } } } }) } });
+    expect(await answer('alice', id, [smite({ spend: 1 }), smite({ spend: 1 })])).toEqual({ ok: false, error: 'No level 1 slot left' });
+    expect(await used()).toBe(1);
+    expect(await damageRolls(id)).toHaveLength(0);
+    expect(gmLast(id)?.awaitsDamage).toBe(true);
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    const acks = await Promise.all([answer('alice', id, [smite({ spend: 1 })]), answer('alice', id, [smite({ spend: 1 })])]);
+    expect(acks.filter((ack) => ack.ok)).toHaveLength(1);
+    expect(await used()).toBe(1);
+    await until(() => heard.alice.some(([e]) => e === 'character.updated'), 'her sheet with the slot taken');
+
+    await automation({ effects: 'auto', slotsOnCast: 'manual' });
+    expect(await answer('gm', await waits(await strike()), [smite({ spend: 1 })])).toEqual({ ok: true });
+    expect(await used()).toBe(1);
+  });
+
   it('doubles the dice of what is added on a critical hit', async () => {
     const dice = jest.spyOn(Math, 'random').mockReturnValue(0.99999);
     try {
