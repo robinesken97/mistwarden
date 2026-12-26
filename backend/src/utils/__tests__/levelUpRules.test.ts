@@ -45,6 +45,11 @@ describe('a save that changes levels (a stand-in may not send one)', () => {
     ]) expect(changesLevels(stored, next)).toBe(true);
   });
 
+  it('is a plain level where the sheet has no classes', () => {
+    expect(changesLevels({ level: 3 }, { level: 4 })).toBe(true);
+    expect(changesLevels({ level: 3 }, { level: 3 })).toBe(false);
+  });
+
   it('is not one of play: hit points, uses, a level-up recorded with the same facts', () => {
     const next = { ...structuredClone(stored), hp: { current: 3 }, classes: [{ name: 'Fighter', level: 3, hitDice: 1 }] };
     expect(changesLevels(stored, next)).toBe(false);

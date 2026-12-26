@@ -485,13 +485,17 @@ const sends = new Map<string, number>();
 /** Campaigns with a send to everyone started and not yet made: one that is overtaken leaves its state to the send that overtook it, a `changed` one too. */
 const owedToAll = new Set<string>();
 
-/** Whether everyone who plays `token` is sent the creature `tokenId`, so a card about it may name it to them; true of the DM's own token. */
-export async function sentToItsPlayers(campaignId: string, token: Parameters<typeof tokenPlayers>[0], tokenId: string): Promise<boolean> {
-  const players = tokenPlayers(token);
-  if (players.length === 0) return true;
-  const seen = await seenBy(campaignId, players.map((userId) => ({ userId, role: 'PLAYER' })));
-  return players.every((userId) => seen.get(userId)?.tokenIds.has(tokenId) === true);
+/** Those of `tokenIds` that every player who gets `token`'s cards is sent, so a card may name them; all of them where only the DM does. */
+export async function shownToItsPlayers(campaignId: string, token: Parameters<typeof tokenPlayers>[0], tokenIds: readonly string[]): Promise<ReadonlySet<string>> {
+  // As turnEconomy.ts emitToTokenPeople sends a card: to players alone, a stand-in also where the owner is no player now.
+  const players = await prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER', userId: { in: tokenPlayers(token) } }, select: { userId: true, role: true } });
+  const seen = await seenBy(campaignId, players);
+  return new Set(tokenIds.filter((id) => players.every(({ userId }) => seen.get(userId)?.tokenIds.has(id) === true)));
 }
+
+/** Whether a card for `token` may name the creature `tokenId` (shownToItsPlayers). */
+export const sentToItsPlayers = async (campaignId: string, token: Parameters<typeof tokenPlayers>[0], tokenId: string): Promise<boolean> =>
+  (await shownToItsPlayers(campaignId, token, [tokenId])).has(tokenId);
 
 /** Which characters own the rows' characters, as the table has them. */
 async function ownersOf(campaignId: string, rows: readonly ActiveEffect[]): Promise<Map<string, string>> {

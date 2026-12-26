@@ -47,6 +47,8 @@ export interface Pictures {
 
 interface Props {
   form: EditorForm;
+  /** A stand-in edits: the name, class and level are shown, not offered. */
+  standsIn: boolean;
   pictures: Pictures;
   colour: ThemeColour;
   onLevel: (level: number) => void;
@@ -81,7 +83,7 @@ function Picture({ label, input, onChange, title, src, alt, children, notes }: {
   );
 }
 
-export default function CharacterSection({ form, pictures, colour, onLevel, onLevelFocus, onLevelBlur }: Props) {
+export default function CharacterSection({ form, standsIn, pictures, colour, onLevel, onLevelFocus, onLevelBlur }: Props) {
   const { data, errors, update } = form;
   const id = useId();
   const current = colour.isCustom ? colour.hex : colour.selected.name;
@@ -104,16 +106,16 @@ export default function CharacterSection({ form, pictures, colour, onLevel, onLe
         </div>
       )}
 
-      <TextEntry label="Name" id={`${id}-name`} aria-label="Character name" placeholder="Character Name" maxLength={SHEET_NAME_MAX}
+      <TextEntry label="Name" id={`${id}-name`} aria-label="Character name" placeholder="Character Name" maxLength={SHEET_NAME_MAX} disabled={standsIn}
         value={data.characterName || ''} onChange={(value) => update('characterName', value)} error={errors.characterName}
-        hint={data.playerName ? `Player: ${data.playerName}` : undefined} />
+        hint={standsIn ? 'The name, picture, class and level are for its own player.' : data.playerName ? `Player: ${data.playerName}` : undefined} />
 
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Class" id="fifth-edition-class" icon={classIcon(data.class)} placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX} disabled={standsIn}
           value={data.class || ''} onChange={(value) => update('class', value)} error={errors.class} />
         <EditorField label="Level" htmlFor="fifth-edition-level">
           <span className="contents" onFocus={onLevelFocus} onBlur={onLevelBlur}>
-            <NumberField id="fifth-edition-level" min={1} max={20} fallback={1} value={data.level} onChange={onLevel}
+            <NumberField id="fifth-edition-level" min={1} max={20} fallback={1} value={data.level} onChange={onLevel} disabled={standsIn}
               aria-invalid={errors.level ? true : undefined} className={cn(NUMBER_BOX, 'w-full', errors.level && 'border-danger-ink!')} />
           </span>
           {errors.level && <p className="text-sm leading-5 text-danger-ink">{errors.level}</p>}

@@ -15,6 +15,7 @@ import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/w
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { GameSystem } from '../../game-systems';
 import { deleteAccount } from '../../services/accountDeletion';
+import { shownToItsPlayers } from '../../services/effects';
 import { clearOffers, offerOpen, offerReaction } from '../../services/reactions';
 import { loadStandIns } from '../../services/standIn';
 import { forgetStandIns, playsSheet, playsToken, standInOf } from '../../utils/standIns';
@@ -88,7 +89,7 @@ beforeEach(async () => {
   campaignId = (await createTestCampaign(gm.id, { name: `Stand-in ${randomUUID().slice(0, 8)}`, gameSystem: GameSystem.FIFTH_EDITION })).id;
   campaigns.push(campaignId);
   const character = async (seat: Seat, called: string) => (await prisma.character.create({
-    data: { userId: seat.id, campaignId, name: called, gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: called })) },
+    data: { userId: seat.id, campaignId, name: called, gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: called, portraitUrl: `/api/assets/tokens/${randomUUID()}` })) },
   })).id;
   mira = await character(owner, 'Mira');
   bran = await character(friend, 'Bran');
@@ -222,6 +223,12 @@ describe('what stays the player\'s', () => {
   const REFUSED: Array<[string, (who: Seat) => Promise<{ status: number }>]> = [
     ['rename it', (who) => save(who, { name: 'Somebody else' })],
     ['change its picture', (who) => save(who, { tokenImageUrl: '/api/assets/tokens/other.png' })],
+    ['rename it by the sheet alone', async (who) => save(who, { data: { ...(await stored()), characterName: 'Somebody else' } })],
+    ['change the sheet\'s portrait', async (who) => save(who, { data: { ...(await stored()), portraitUrl: `/api/assets/tokens/${randomUUID()}` } })],
+    ['remove the sheet\'s portrait', async (who) => {
+      const { portraitUrl: _gone, ...data } = await stored() as Record<string, unknown>;
+      return save(who, { data });
+    }],
     ['take a level', async (who) => save(who, { data: { ...(await stored()), classes: [{ name: 'Fighter', level: 4 }], level: 4 } })],
     ['copy it', (who) => who.agent.post(`/api/characters/${mira}/copy`).send({})],
     ['take it out of the campaign', (who) => who.agent.post(`/api/characters/${mira}/assign`).send({ campaignId: null })],
@@ -244,6 +251,31 @@ describe('what stays the player\'s', () => {
     expect((await save(owner, { name: 'Mira the Bold' })).status).toBe(200);
   });
 
+  it('a save of a sheet whose name was another than the character\'s goes through and renames nothing; only a new name is refused', async () => {
+    await prisma.character.update({ where: { id: mira }, data: { name: 'Mira of the Vale' } });
+    await name(friend);
+    const data = await stored();
+    expect((await save(friend, { data: { ...data, backstory: 'Played by a friend' } })).status).toBe(200);
+    expect(await prisma.character.findUniqueOrThrow({ where: { id: mira } })).toMatchObject({ name: 'Mira of the Vale', data: { characterName: 'Mira', backstory: 'Played by a friend' } });
+    expect((await save(friend, { data: { ...data, characterName: 'Mirabel' } })).status).toBe(403);
+    // To the character's own name it may come back.
+    expect((await save(friend, { data: { ...data, characterName: 'Mira of the Vale' } })).status).toBe(200);
+  });
+
+  it('holds in the other systems, where the sheet says its level or name otherwise or not at all', async () => {
+    const d20 = { ...(getBlankCharacterTemplate(GameSystem.FANTASY_D20) as Record<string, unknown>), characterName: 'Mira', level: 3 };
+    await prisma.character.update({ where: { id: mira }, data: { gameSystem: 'FANTASY_D20', data: toJson(d20) } });
+    await name(friend);
+    expect((await save(friend, { data: { ...d20, level: 4 } })).status).toBe(403);
+    expect((await save(friend, { data: { ...d20, characterName: 'Somebody else' } })).status).toBe(403);
+    expect((await save(friend, { data: { ...d20, characterName: undefined } })).status).toBeGreaterThanOrEqual(400);
+    expect((await save(friend, { data: d20 })).status).toBe(200);
+    await prisma.character.update({ where: { id: mira }, data: { gameSystem: 'HORROR_D100', data: toJson({ ...(getBlankCharacterTemplate(GameSystem.HORROR_D100) as object), characterName: 'Mira' }) } });
+    expect((await save(friend, { data: (await friend.agent.get(`/api/characters/${mira}`)).body.character.data })).status).toBe(200);
+    await prisma.character.update({ where: { id: mira }, data: { gameSystem: null, data: { sections: [] } } });
+    expect((await save(friend, { data: { sections: [] } })).status).toBe(200);
+  });
+
   it('a stand-in reads the sheet as the player does: without the DM\'s notes, which their save keeps', async () => {
     await prisma.character.update({ where: { id: mira }, data: { data: toJson(sheet({ hiddenConditions: ['charmed'] })) } });
     await name(friend);
@@ -259,6 +291,37 @@ describe('what stays the player\'s', () => {
     await prisma.personalNote.create({ data: { userId: owner.id, campaignId, title: 'Secret', content: 'I owe the baron' } });
     await name(friend);
     expect(JSON.stringify((await friend.agent.get(`/api/campaigns/${campaignId}/personal-notes`)).body)).not.toContain('baron');
+  });
+});
+
+describe('what a stand-in is shown', () => {
+  it('the save DC and the concentration of an area the character holds, as its player is, and no other player', async () => {
+    await prisma.mapArea.create({ data: { mapId, authorId: owner.id, concentrationOf: mira, shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 20, saveAbility: 'dex', saveDc: 14 } });
+    const areas = async (who: Seat) => ((await who.agent.get(`/api/campaigns/${campaignId}/maps/${mapId}/areas`)).body as { areas: object[] }).areas;
+    expect(await areas(friend)).toMatchObject([{ saveDc: null, concentrationOf: null }]);
+    await name(friend);
+    for (const who of [owner, friend]) expect(await areas(who)).toMatchObject([{ saveDc: 14, concentrationOf: mira }]);
+    expect(await areas(other)).toMatchObject([{ saveDc: null, concentrationOf: null }]);
+  });
+
+  it('a card names only what everyone who gets it is sent, a spectating owner aside', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+      await miraToken(), tok('orc', { position: { x: 2, y: 1 } }),
+      // Sent to its own player alone.
+      tok('shade', { position: { x: 3, y: 1 }, obscured: true, controlledBy: owner.id }), tok('unseen', { position: { x: 4, y: 1 }, visible: false }),
+    ]) } });
+    const named = async () => [...await shownToItsPlayers(campaignId, await miraToken(), ['orc', 'shade', 'unseen'])];
+    const asSpectator = (role: 'PLAYER' | 'SPECTATOR') => prisma.campaignMembership.update({ where: { userId_campaignId: { userId: owner.id, campaignId } }, data: { role } });
+    expect(await named()).toEqual(['orc', 'shade']);
+    // Only the DM gets the cards now.
+    await asSpectator('SPECTATOR');
+    expect(await named()).toEqual(['orc', 'shade', 'unseen']);
+    await asSpectator('PLAYER');
+    await name(friend);
+    expect(await named()).toEqual(['orc']);
+    await asSpectator('SPECTATOR');
+    expect(standInOf(mira)?.userId).toBe(friend.id);
+    expect(await named()).toEqual(['orc']);
   });
 });
 

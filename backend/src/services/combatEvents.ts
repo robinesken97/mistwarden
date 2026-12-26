@@ -170,7 +170,7 @@ import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
 import { asHidden, FOG_SELECT } from './fogCover';
 import { NO_COVER } from '../utils/spirit-layer';
-import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, takeBackCastEffect, type EffectMember, type Seen, type WithinApply } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentToItsPlayers, sentTokenHp, shownToItsPlayers, takeBackCastEffect, type EffectMember, type Seen, type WithinApply } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -184,7 +184,7 @@ import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
 import { giveBack } from './turnCosts';
 import { attackMade } from './idleTurn';
 import { fireShot, giveThrownBack, offerShot, takeThrown } from './itemUse';
-import { againstCharmer, attackInFear, shownTo } from './bindingSources';
+import { againstCharmer, attackInFear } from './bindingSources';
 import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
@@ -1893,8 +1893,7 @@ async function byFiendOrUndead(campaignId: string, event: CombatEvent, token: To
   const own = await sheetOf(campaignId, caster);
   const type = knownTypeOf(caster, !!own && (await sheetReadByAll(campaignId, own)));
   if (type !== null && type !== 'fiend' && type !== 'undead') return false;
-  const player = await playerController(campaignId, token.controlledBy ?? null);
-  const known = !event.secret && (!player || await sentToItsPlayers(campaignId, token, caster.id));
+  const known = !event.secret && await sentToItsPlayers(campaignId, token, caster.id);
   if (type !== null && (known || event.secret)) return true;
   await tellGms(campaignId, by!.source.name, `${by!.source.name}: ${tokenDisplayName(token)} has advantage on this save${type === null ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
   return false;
@@ -2402,13 +2401,12 @@ async function neededHold(campaignId: string, event: CombatEvent, on: ReactionMo
   return close.filter((o) => !needsSight(o) || sees);
 }
 
-/** The creatures an attack that missed can be turned on (Stand Against the Tide): within its reach of the attacker, and shown to who chooses. */
+/** The creatures an attack that missed can be turned on (Stand Against the Tide): within its reach of the attacker, and shown to everyone who may choose. */
 async function redirectTargets(campaignId: string, map: TableMap, tokens: readonly Token[], attacker: Token, reactor: Token, feet: number): Promise<Token[]> {
-  const player = await playerController(campaignId, reactor.controlledBy ?? null);
-  const shown = player && (await shownTo(campaignId, [{ userId: player.userId, role: 'PLAYER' }])).get(player.userId);
+  const shown = await shownToItsPlayers(campaignId, reactor, tokens.map((t) => t.id));
   const frame = { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] };
   return tokens.filter((t) => t.id !== attacker.id && t.id !== reactor.id && t.type !== 'object' && (t.layer ?? 'token') === (attacker.layer ?? 'token')
-    && (!player || shown?.has(t.id)) && tokenDistanceFt(attacker, t, frame) <= feet).slice(0, 20);
+    && shown.has(t.id) && tokenDistanceFt(attacker, t, frame) <= feet).slice(0, 20);
 }
 
 /** The key of a reaction that names a creature besides: the reaction's, then the creature's. */

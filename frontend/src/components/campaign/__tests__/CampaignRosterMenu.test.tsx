@@ -277,4 +277,18 @@ describe('the stand-in in the menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'End stand-in' }));
     expect(standIn.takeBack).toHaveBeenCalledWith('p1-char');
   });
+
+  it('is still ended, but not named, where the owner is a spectator', async () => {
+    h.others = [{ userId: 'p1', role: 'SPECTATOR' }, { userId: 'p2', role: 'PLAYER' }];
+    const standIn = { choose: vi.fn(), takeBack: vi.fn() };
+    render(<CampaignRoster standIn={standIn} />);
+    await rightClick("Ash's hero");
+    expect(screen.queryByRole('button', { name: /stand-in/i })).toBeNull();
+
+    act(() => useStandIns.setState({ held: { 'p1-char': { ownerId: 'p1', userId: 'p2', until: 'manual' } } }));
+    await rightClick("Ash's hero");
+    expect(screen.queryByRole('button', { name: 'Change stand-in' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'End stand-in' }));
+    expect(standIn.takeBack).toHaveBeenCalledWith('p1-char');
+  });
 });

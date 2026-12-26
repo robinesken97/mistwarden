@@ -836,7 +836,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       sheetData = flexible.data;
     }
 
-    if (standsIn && sheetSystem === 'FIFTH_EDITION' && data !== undefined && changesLevels(character.data, sheetData)) return ownersAlone();
+    // The sheet carries the name and a picture as well. What the save leaves as it was read passes, also where the
+    // sheet's name and the character's differed before; the stored one is read as its page and this save read it.
+    if (standsIn && data !== undefined) {
+      const stored = migrateLegacySheetFields(sheetSystem, sheetAsRead(sheetSystem, character.data)) as Record<string, unknown> | null;
+      const sheetName = sheetNameFor(sheetSystem, sheetData as Record<string, unknown>);
+      const renames = sheetName !== sheetNameFor(sheetSystem, stored) && sheetName !== character.name.trim();
+      if (renames || (sheetPortrait(sheetData) || null) !== (sheetPortrait(stored) || null) || changesLevels(stored, sheetData)) return ownersAlone();
+    }
 
     // Build update data
     const updateData: {
@@ -1048,7 +1055,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // only the blob, so everything outside the sheet went on showing the name
     // the character was created with. The sheet is the thing the user typed
     // into, so it wins; an explicit `name` in the request still takes priority.
-    if (name === undefined && data !== undefined && character.gameSystem) {
+    // A stand-in's save never renames: a sheet name that differed before stays only the sheet's.
+    if (!standsIn && name === undefined && data !== undefined && character.gameSystem) {
       const sheetName = sheetNameFor(character.gameSystem, sheetData as Record<string, unknown>);
       if (sheetName && sheetName !== character.name) {
         updateData.name = sheetName;

@@ -23,6 +23,7 @@ import {
   Palette,
   Plus,
 } from 'lucide-react';
+import { useStandsIn } from '@/hooks/useStandsIn';
 import { Character } from '../../../types';
 import type { CharacterData } from '../../../types';
 import type { HorrorD100Sheet, HorrorD100SheetAppearance, HorrorD100SheetWealth } from '@/types/game-systems/horrorD100Sheet';
@@ -149,6 +150,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
   onDone,
   allowTokenPicture = true,
 }) => {
+  const standsIn = useStandsIn(character.id);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const sheetTabsId = useId();
   const [isSaving, setIsSaving] = useState(false);
@@ -512,7 +514,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:pr-64">
         {/* Token Image, as wide as the portrait so its caption wraps under
             it. */}
-        {allowTokenPicture && (
+        {allowTokenPicture && !standsIn && (
         <div className="shrink-0 relative w-24">
           <label htmlFor="token-upload" className="cursor-pointer group">
             {tokenImagePreview ? (
@@ -546,6 +548,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             type="text"
             value={formData.characterName || ''}
             onChange={(e) => setFormData({ ...formData, characterName: e.target.value })}
+            disabled={standsIn}
             maxLength={SHEET_NAME_MAX}
             placeholder="Character Name"
             aria-label="Character name"
