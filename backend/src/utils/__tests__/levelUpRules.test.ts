@@ -45,6 +45,11 @@ describe('a save that changes levels (a stand-in may not send one)', () => {
     ]) expect(changesLevels(stored, next)).toBe(true);
   });
 
+  it('is another class text beside the classes', () => {
+    expect(changesLevels({ ...stored, class: 'Fighter' }, { ...stored, class: 'Wizard' })).toBe(true);
+    expect(changesLevels({ ...stored, class: 'Fighter ' }, { ...stored, class: 'Fighter' })).toBe(false);
+  });
+
   it('is a plain level where the sheet has no classes', () => {
     expect(changesLevels({ level: 3 }, { level: 4 })).toBe(true);
     expect(changesLevels({ level: 3 }, { level: 3 })).toBe(false);

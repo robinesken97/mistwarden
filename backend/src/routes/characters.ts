@@ -779,6 +779,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A stand-in plays the character (utils/standIns.ts); its name, its picture and its levels stay its owner's.
     const standsIn = !isGm && character.userId !== userId;
     const ownersAlone = () => res.status(403).json({ error: 'Forbidden', code: 'STAND_IN', message: 'A stand-in plays the character. Its name, picture and levels are for its own player.' });
+    const changedMeanwhile = () => res.status(409).json({
+      error: 'Conflict',
+      code: 'CHARACTER_CHANGED',
+      message: 'This character was changed after you loaded it. Load it again and make your change on the new version.',
+    });
+    // Before what is refused a stand-in below: a name or a picture its player gave the sheet meanwhile is no change of the stand-in's.
+    if (standsIn && loadedAt !== undefined && new Date(loadedAt).getTime() !== character.updatedAt.getTime()) return changedMeanwhile();
     if (standsIn && ((name !== undefined && name.trim() !== character.name) || (tokenImageUrl !== undefined && (tokenImageUrl ? normalizeAssetUrl(tokenImageUrl, 'tokens') : null) !== character.tokenImageUrl) || choiceChanges)) return ownersAlone();
     // The NPC mark (Character.npc) is the GM's of the character's campaign alone, never its owner's as a player.
     if (npc !== undefined && !isGm) {
@@ -1125,13 +1132,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         return { count, held: null };
       });
       if (held !== null) return cursed(held);
-      if (count === 0) {
-        return res.status(409).json({
-          error: 'Conflict',
-          code: 'CHARACTER_CHANGED',
-          message: 'This character was changed after you loaded it. Load it again and make your change on the new version.',
-        });
-      }
+      if (count === 0) return changedMeanwhile();
       updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
     } else if (keepsGmNotes || settlesHitPoints || (data !== undefined && isHorrorD100(sheetSystem)) || requireApprovalOnWrite) {
       // Saved whatever changed in between, so the GM's notes and the

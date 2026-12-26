@@ -230,6 +230,7 @@ describe('what stays the player\'s', () => {
       return save(who, { data });
     }],
     ['take a level', async (who) => save(who, { data: { ...(await stored()), classes: [{ name: 'Fighter', level: 4 }], level: 4 } })],
+    ['write another class', async (who) => save(who, { data: { ...(await stored()), class: 'Wizard' } })],
     ['copy it', (who) => who.agent.post(`/api/characters/${mira}/copy`).send({})],
     ['take it out of the campaign', (who) => who.agent.post(`/api/characters/${mira}/assign`).send({ campaignId: null })],
     ['delete it', (who) => who.agent.delete(`/api/characters/${mira}`)],
@@ -260,6 +261,22 @@ describe('what stays the player\'s', () => {
     expect((await save(friend, { data: { ...data, characterName: 'Mirabel' } })).status).toBe(403);
     // To the character's own name it may come back.
     expect((await save(friend, { data: { ...data, characterName: 'Mira of the Vale' } })).status).toBe(200);
+  });
+
+  it('a save from before the player renamed the character or gave it a picture is out of date, not refused; made on the newest version it goes through', async () => {
+    await name(friend);
+    const read = async () => (await friend.agent.get(`/api/characters/${mira}`)).body.character as { updatedAt: string; data: Record<string, unknown> };
+    const opened = await read();
+    const portraitUrl = `/api/assets/tokens/${randomUUID()}`;
+    await prisma.character.update({ where: { id: mira }, data: { name: 'Mira the Bold', data: toJson({ ...(await stored()), characterName: 'Mira the Bold', portraitUrl }) } });
+    const stale = await save(friend, { updatedAt: opened.updatedAt, data: { ...opened.data, backstory: 'Played by a friend' } });
+    expect([stale.status, stale.body.code]).toEqual([409, 'CHARACTER_CHANGED']);
+    const latest = await read();
+    expect((await save(friend, { updatedAt: latest.updatedAt, data: { ...latest.data, backstory: 'Played by a friend' } })).status).toBe(200);
+    expect(await stored()).toMatchObject({ characterName: 'Mira the Bold', portraitUrl, backstory: 'Played by a friend' });
+    // The newest version, with a name of the stand-in's own.
+    const again = await read();
+    expect((await save(friend, { updatedAt: again.updatedAt, data: { ...again.data, characterName: 'Mira' } })).status).toBe(403);
   });
 
   it('holds in the other systems, where the sheet says its level or name otherwise or not at all', async () => {
