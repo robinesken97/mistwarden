@@ -22,7 +22,8 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { DRAWN_MAP_BACKGROUND, DRAWN_MAP_GRID_SIZE, drawnPictureSize, drawnSizeNote } from './map/paint/drawnMapSize';
 import { blankPicture, pictureToPng, releaseCanvas } from './map/paint/blankPicture';
-import { PAINT_COLOURS, pickedColour } from './map/paint/paintColours';
+import { PAINT_COLOURS } from './map/paint/paintColours';
+import { ColourGrid } from './map/cardParts';
 import { DrawnPictureRefused, uploadDrawnPicture } from '@/services/drawnPicture';
 import MapGridPreview from './MapGridPreview';
 import GridAlign, { type AlignResult } from './GridAlign';
@@ -53,7 +54,7 @@ interface CreateMapModalProps {
 /** What a browser that made no PNG of the blank picture is told. */
 const NO_PICTURE_MADE = "This browser could not make the map's picture. Choose fewer squares and try again.";
 
-const count = (n: number) => n.toLocaleString('en-US');
+const count = (n: number) => (n < 10000 ? String(n) : n.toLocaleString('de-DE'));
 
 // ============================================
 // CreateMapModal
@@ -432,7 +433,7 @@ export default function CreateMapModal({
               </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
+              <div className="relative grid grid-cols-1 items-start gap-6 sm:grid-cols-2 sm:gap-x-12 sm:before:absolute sm:before:inset-y-0 sm:before:left-1/2 sm:before:w-px sm:before:bg-hairline">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
@@ -457,7 +458,7 @@ export default function CreateMapModal({
                       />
                       {drawing ? (
                         <MapDimensionField
-                          label="Detail (pixels per square)"
+                          label="Grid size (px)"
                           value={detail}
                           onChange={setDetail}
                           min={MAP_LIMITS.minGridSize}
@@ -477,12 +478,12 @@ export default function CreateMapModal({
                     {drawing ? (
                       <>
                         {drawnSize.fits && (
-                          <p className="mt-3 text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
+                          <p className="mt-3 text-center text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
                             It is painted at {count(drawnSize.width)} × {count(drawnSize.height)} px.
                           </p>
                         )}
                         {drawnNote && (
-                          <p className={`mt-3 text-xs [text-box:trim-both_cap_alphabetic] ${drawnSize.fits ? 'text-info-ink' : 'text-danger-ink'}`}>{drawnNote}</p>
+                          <p className={`mt-3 text-center text-xs [text-box:trim-both_cap_alphabetic] ${drawnSize.fits ? 'text-info-ink' : 'text-danger-ink'}`}>{drawnNote}</p>
                         )}
                       </>
                     ) : null}
@@ -490,41 +491,8 @@ export default function CreateMapModal({
 
                   {/* A drawn map's colour, which the eraser paints too. */}
                   {drawing && (
-                    <div>
-                      <FieldLabel as="div" className="mb-3">Background colour</FieldLabel>
-                      <div className="flex flex-wrap gap-2">
-                        {PAINT_COLOURS.map((colour) => (
-                          <button
-                            key={colour.value}
-                            type="button"
-                            aria-label={colour.name}
-                            aria-pressed={background === colour.value}
-                            title={colour.name}
-                            onClick={() => setBackground(colour.value)}
-                            className="touch-target inline-flex items-center justify-center w-7 h-7"
-                          >
-                            <span
-                              className={`block w-6 h-6 rounded-full border-2 ${background === colour.value ? 'border-brand scale-110' : 'border-stone-gray/40'}`}
-                              style={{ backgroundColor: colour.value }}
-                            />
-                          </button>
-                        ))}
-                        <label
-                          className={`touch-target inline-flex items-center justify-center w-7 h-7 rounded-full ${PAINT_COLOURS.some((c) => c.value === background) ? '' : 'ring-2 ring-brand'}`}
-                          title="Another colour"
-                        >
-                          <input
-                            type="color"
-                            aria-label="Another colour"
-                            value={background}
-                            onChange={(e) => {
-                              const colour = pickedColour(e.target.value);
-                              if (colour) setBackground(colour);
-                            }}
-                            className="w-6 h-6 cursor-pointer border-0 bg-transparent p-0"
-                          />
-                        </label>
-                      </div>
+                    <div className="flex flex-col gap-u12">
+                      <ColourGrid label="Background color" swatches={PAINT_COLOURS} value={background} onChange={setBackground} hex={false} />
                     </div>
                   )}
 

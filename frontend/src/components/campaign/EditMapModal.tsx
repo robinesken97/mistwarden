@@ -434,7 +434,7 @@ export default function EditMapModal({
               </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="grid grid-cols-1 items-start gap-6 sm:grid-cols-2">
+              <div className="relative grid grid-cols-1 items-start gap-6 sm:grid-cols-2 sm:gap-x-12 sm:before:absolute sm:before:inset-y-0 sm:before:left-1/2 sm:before:w-px sm:before:bg-hairline">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
