@@ -850,6 +850,18 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
     expect(seenByPlayer.join()).not.toMatch(/undead|its type/i);
   });
 
+  it('and with advantage against a caster within 5 feet where a feature says so', async () => {
+    await store(sheet('Fighter', 5));
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, effect: toJson({ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsSpellWithin5ft'] }] }) } });
+    await place(hero(), foe('orc', 2), foe('lich', 3), foe('shade', 0, { visible: false }));
+    expect(await cast('orc')).toBe('2d20kh1');
+    expect(await cast('lich')).toBe('1d20');
+    // A hidden caster's event is the DM's alone, so is its roll.
+    expect(await cast('shade')).toBe('2d20kh1');
+    expect(seenByPlayer.join()).not.toMatch(/shade/);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
   it('where the type is not known the DM alone is told', async () => {
     await switchOn(nimbus, 'holy-nimbus');
     expect(await cast('odd')).toBe('1d20');

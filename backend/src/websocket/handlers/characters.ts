@@ -45,7 +45,7 @@ import { actingTurn, getState, markDeathSaveRolled, unmarkDeathSaveRolled } from
 import { rollForMember } from '../../services/dice';
 import { dropProposal, holdRoll, keepRoll, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { saveTaken, type PendingConcentrationSave } from '../../utils/concentrationSaves';
-import { ABILITY_LABELS, abilityTermOf, fifthEditionSaveBreakdown, formatModifier, isInspirationDie, wearsAdamantine } from '../../utils/rules/fifthEdition';
+import { ABILITY_LABELS, abilityTermOf, conditionsOnRollsMode, fifthEditionSaveBreakdown, formatModifier, isInspirationDie, rollModeFor, ruledTerms, wearsAdamantine, type RollModeReason } from '../../utils/rules/fifthEdition';
 import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
@@ -64,6 +64,7 @@ import { hitPointsFell, stirred } from '../../services/idleTurn';
 import { slotClaim, takeClaim } from '../../services/combatCosts';
 import { featureUser } from '../../services/featureHeal';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
+import { hindersConcentration } from '../../services/hitFollowUps';
 import { say } from '../../services/featureTurn';
 import { tableRulesOf } from '../../utils/rules/tableRules';
 import { enduresFall, killsOutright, RELENTLESS_ENDURANCE, zeroHpSaveCounted, zeroHpSaveOf, type ZeroHpSave } from '../../utils/rules/effects/relentless';
@@ -227,9 +228,9 @@ function withDeathSaves(
  * `withConcentrationSaveAsShown` for a change as applied. The save counts the damage taken: a character that stands at 1 by
  * Relentless Endurance lost fewer hit points than it took, so the sheet is read as if it had stood that much higher.
  */
-function withSaveOwed(read: unknown, applied: HpApplied, stoodAt: number | null, shown: number | null, byTable: boolean): CharacterHpData {
+function withSaveOwed(read: unknown, applied: HpApplied, stoodAt: number | null, shown: number | null, byTable: boolean, hindered: boolean): CharacterHpData {
   const more = applied.endured?.as === 'used' && stoodAt !== null ? applied.endured.damage + 1 - stoodAt : 0;
-  return withConcentrationSaveAsShown(more ? withCurrentHp(read, stoodAt! + more) : read, applied.data, shown === null ? null : shown + more, byTable);
+  return withConcentrationSaveAsShown(more ? withCurrentHp(read, stoodAt! + more) : read, applied.data, shown === null ? null : shown + more, byTable, hindered);
 }
 
 /** What the GMs are told of an instant death the campaign leaves to them. */
@@ -655,6 +656,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (!character) return false;
   const { mode, instantDeath } = await zeroRules(campaignId, character.gameSystem);
   const buffers = delta < 0 && (await campaignBuffersMode(campaignId, character.gameSystem));
+  const hindered = delta < 0 && (await hindersConcentration(campaignId, attackerCharacterId));
   const outcome = await withZeroHpSave(io, campaignId, characterId, (rolled) => prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
@@ -668,7 +670,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     if ('error' in applied) return { gone: true as const };
     if (applied.owedZeroSave) return { owedZeroSave: applied.owedZeroSave };
     const before = hpCurrentOf(read);
-    const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, before, before === null ? null : toldHp(read, before, bonus), true) : applied.data;
+    const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, before, before === null ? null : toldHp(read, before, bonus), true, hindered) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
     const form = character.gameSystem === 'FIFTH_EDITION' ? formOf(read) : null;
     const stood = before ?? applied.hp.max;
@@ -927,6 +929,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const { mode, instantDeath } = await zeroRules(socket.campaignId, character.gameSystem);
       const buffers = !setting && delta < 0 && (await campaignBuffersMode(socket.campaignId, character.gameSystem));
+      const hindered = await hindersConcentration(socket.campaignId, attackerCharacterId);
 
       // Read and written under the row's lock, afresh. Reading before the
       // lock and writing the whole sheet back undid any save that landed in
@@ -955,7 +958,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
         // A player's typed number, and an amount that takes all there is, count from the current hit points they were sent; any other amount of theirs is their own.
         const shown = stoodAt !== null && (isGm || setting || applied.hp.current <= 0) ? toldHp(read, stoodAt, bonus) : null;
-        const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, stoodAt, shown, isGm) : applied.data;
+        const data = character.gameSystem === 'FIFTH_EDITION' ? withSaveOwed(read, applied, stoodAt, shown, isGm, hindered) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
         // The current hit points as who healed is told them: the GM the stored ones, a player no more than they know of.
         const known = (current: number) => (isGm ? current : toldHp(read, current, bonus));
@@ -1682,16 +1685,23 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (!character || character.gameSystem !== 'FIFTH_EDITION') return;
       const taken = await takeConcentrationSave(characterId);
       if (!taken) return;
-      const d20 = mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20';
       const shared = await sheetReadByAll(socket.campaignId, character);
       const secret = shared ? data.secret : true;
+      const given: RollModeReason[] = [
+        ...(mode === 'advantage' || mode === 'disadvantage' ? [{ label: 'Chosen', effect: mode === 'advantage' ? 'adv' as const : 'dis' as const }] : []),
+        ...(taken.save.disadvantage ? [{ label: 'The damage', effect: 'dis' as const }] : []),
+      ];
       // The table's effects count (Bless, Aura of Protection), a form's save too; the sheet alone for a form gone from the library.
-      const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', [], secret === true && socket.role === 'GM');
+      const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', given, secret === true && socket.role === 'GM', { toConcentrate: true });
+      // The picked mode and what the damage gave count always; conditions and features where the campaign counts them on rolls.
+      const table = await prisma.campaign.findUnique({ where: { id: socket.campaignId }, select: { automation: true } });
+      const ruled = save && conditionsOnRollsMode(table?.automation) === 'auto' ? save.mode : rollModeFor({ kind: 'save', extra: given });
+      const d20 = ruled.mode === 'advantage' ? '2d20kh1' : ruled.mode === 'disadvantage' ? '2d20kl1' : '1d20';
       const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
-        expression: `${d20}${save?.dice ?? ''}${formatModifier(save?.bonus ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').total)}`,
+        expression: `${d20}${save?.dice ?? ''}${formatModifier((save?.bonus ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').total) + ruled.modifier)}`,
         characterId, characterName: character.name,
-        terms: await termsReadBy(socket.campaignId, { userId: socket.userId!, role: socket.role }, { targetCharacterId: characterId, targetTokenId: null }, save?.terms ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').terms),
-        purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
+        terms: await termsReadBy(socket.campaignId, { userId: socket.userId!, role: socket.role }, { targetCharacterId: characterId, targetTokenId: null }, [...(save?.terms ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').terms), ...ruledTerms(ruled)]),
+        purpose: `Constitution Save (Concentration)${ruled.mode === 'advantage' ? ' (Advantage)' : ruled.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
         // One roll for every reader: a hidden save's DC is said to the GM in the result alone.
         label: taken.save.hidden ? 'Concentration' : `Concentration · DC ${taken.save.dc}`,

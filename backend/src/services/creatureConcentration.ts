@@ -167,7 +167,7 @@ export async function rollSave(io: Server, campaignId: string, mapId: string, to
   const taken = await takeSave(campaignId, mapId, tokenId);
   if (!taken) return { error: 'It owes no concentration save' };
   const { save, held, token } = taken;
-  const rolled = await rollRowSave(io, campaignId, noticeRow(tokenId), 'con', 'Concentration', save.dc).catch(() => null);
+  const rolled = await rollRowSave(io, campaignId, noticeRow(tokenId), 'con', 'Concentration', save.dc, undefined, { ...(save.disadvantage && { disadvantage: 'The damage' }), tags: { toConcentrate: true } }).catch(() => null);
   if (rolled?.passed == null) {
     await takeSave(campaignId, mapId, tokenId, { back: save });
     return { error: 'The save could not be rolled' };

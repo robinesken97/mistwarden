@@ -95,6 +95,10 @@ export const CONTEXT_TAGS = [
   'byOtherworldly',
   // A save against a spell that a fiend or an undead cast (Holy Nimbus): the server's to find (services/combatEvents.ts rollSave), as its type is the DM's to know.
   'vsFiendUndeadSpell',
+  // A save against a spell whose caster is within 5 feet: the server's to find as well (the same place).
+  'vsSpellWithin5ft',
+  // The Constitution save that keeps a concentration (websocket/handlers/characters.ts concentration.roll, services/creatureConcentration.ts rollSave).
+  'toConcentrate',
   // The creature an effect on the attacker names (`markTargetId`) as the one its attacks have advantage against (FeatureState `foeWithin`; targetContext.ts).
   'vsMarked',
 ] as const;
@@ -280,7 +284,9 @@ export type Modifier =
    * On the attacker's side, what its damage of these types does to the target's defenses (res.ts defensesAgainst): `resistance`
    * is ignored, or an `immunity` counts as a resistance.
    */
-  | { kind: 'defensePierce'; damage: DamageType[]; pierce: (typeof DEFENSE_PIERCES)[number]; when?: StateTag[] };
+  | { kind: 'defensePierce'; damage: DamageType[]; pierce: (typeof DEFENSE_PIERCES)[number]; when?: StateTag[] }
+  /** A creature this holder damages has disadvantage on the save that keeps its concentration (utils/concentrationSaves.ts). */
+  | { kind: 'concentrationHinder' };
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
  * Sacred Weapon. A modifier or rider with `onWeapon` is that weapon's alone, and any weapon's while none is marked (attacks.ts modsForWeapon).
@@ -351,7 +357,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'zeroHpSave', 'ward'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'zeroHpSave', 'ward'];
 
 /**
  * A spell modifier, by what it does:

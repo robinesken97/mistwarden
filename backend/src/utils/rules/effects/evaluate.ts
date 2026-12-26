@@ -560,6 +560,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   fromAuraSide: 'from the side of the aura\'s holder',
   byOtherworldly: 'by an aberration, a celestial, an elemental, a fey, a fiend or an undead',
   vsFiendUndeadSpell: 'against the spells of fiends and undead',
+  vsSpellWithin5ft: 'against the spells of a caster within 5 feet',
+  toConcentrate: 'to keep concentration',
   vsMarked: 'against the creature you named',
 };
 

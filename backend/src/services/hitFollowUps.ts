@@ -78,14 +78,19 @@ import { eventTokens, goOnAfterOffer, hitPointsOf, landed, redamage, sheetOf, st
 type Mode = 'auto' | 'suggest' | 'manual';
 
 /** The effects in force on a token's creature. */
-const heldBy = async (campaignId: string, token: Token) =>
+const heldBy = async (campaignId: string, token: Pick<Token, 'id' | 'characterId'>) =>
   (await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id })).map((h) => h.effect);
 
 /** The attacker's collected modifiers, for what it does to its target's defenses (res.ts defensesAgainst): its sheet's, its form's mind kept in mind, and the table's effects on it. */
-export async function attackerModifiers(campaignId: string, actor: Token | undefined): Promise<SourcedModifier[]> {
+export async function attackerModifiers(campaignId: string, actor: Pick<Token, 'id' | 'characterId'> | undefined): Promise<SourcedModifier[]> {
   if (!actor) return [];
   const sheet = (await sheetOf(campaignId, actor))?.data;
   return collectModifiers({ sheet, applied: await heldBy(campaignId, actor), mind: formOf(sheet)?.mind });
+}
+
+/** Whether damage this character deals gives disadvantage on the save that keeps a concentration (model.ts `concentrationHinder`). */
+export async function hindersConcentration(campaignId: string, characterId: string | null | undefined): Promise<boolean> {
+  return !!characterId && (await attackerModifiers(campaignId, { id: '', characterId })).some((m) => m.modifier.kind === 'concentrationHinder');
 }
 
 /** A net's own trigger (srdFeatures.ts), for an attack named after one that no equipped row of the sheet answers to: thrown and put down, "+1 Net", a creature without a sheet. */

@@ -695,7 +695,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     socket: askTotal ? null : socket, characterId: character.id, concentration: sheetNow.concentration, mayRoll: canEdit, ownsCharacter: ownsCharacter && visible, mode: askTotal ? 'suggest' : concentrationRule, rollMode, rollContext,
     local: {
       roll: (rollTotal || askTotal) && (async (save) => {
-        const inMode = concentrationSaveRoll(sheetNow, rollMode, character.gameSystem);
+        const inMode = concentrationSaveRoll(sheetNow, rollMode, character.gameSystem, { automation, rules });
         const total = await needed(inMode.expression, inMode.purpose, { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> });
         if (total === null) return null;
         const passed = total >= save.dc;

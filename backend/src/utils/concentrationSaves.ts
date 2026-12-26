@@ -23,6 +23,8 @@ export interface PendingConcentrationSave {
   dc: number;
   damage: number;
   hidden?: true;
+  /** Whoever dealt the damage gives this save disadvantage (model.ts `concentrationHinder`). */
+  disadvantage?: true;
   /**
    * Rolled and failed where the campaign's rule leaves the end to somebody: what the save came to (null where the GM
    * rolled it secretly from readers of the sheet). No longer owed, but offered until the concentration ends or is kept.
@@ -55,9 +57,10 @@ function standing(sheet: SheetHp | null | undefined): { total: number; maximum: 
  * `next` with a save owed added when it concentrates and its hit points
  * (temporary ones included) fell from `stored`'s. A lowered maximum is no
  * damage, and a sheet that only now starts concentrating owes nothing for
- * the change. Anything else comes back as it was. `hidden` marks the save.
+ * the change. Anything else comes back as it was. `hidden` marks the save,
+ * `hindered` gives it disadvantage.
  */
-export function withConcentrationSave<T>(stored: unknown, next: T, hidden = false): T {
+export function withConcentrationSave<T>(stored: unknown, next: T, hidden = false, hindered = false): T {
   const before = standing(stored as SheetHp);
   const sheet = next as unknown as SheetHp;
   const after = standing(sheet);
@@ -68,7 +71,7 @@ export function withConcentrationSave<T>(stored: unknown, next: T, hidden = fals
   if ((currentHpInPlay(sheet.hp) ?? 1) <= 0) return held.pendingSaves?.length ? { ...sheet, concentration: { ...held, pendingSaves: [] } } as unknown as T : next;
   const damage = before.total - after.total;
   if (damage <= 0) return next;
-  const pendingSaves = [...(held.pendingSaves ?? []), { dc: concentrationSaveDc(damage), damage, ...(hidden && { hidden: true as const }) }].slice(-MAX_PENDING_CONCENTRATION_SAVES);
+  const pendingSaves = [...(held.pendingSaves ?? []), { dc: concentrationSaveDc(damage), damage, ...(hidden && { hidden: true as const }), ...(hindered && { disadvantage: true as const }) }].slice(-MAX_PENDING_CONCENTRATION_SAVES);
   return { ...sheet, concentration: { ...held, pendingSaves } } as unknown as T;
 }
 

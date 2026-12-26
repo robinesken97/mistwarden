@@ -358,6 +358,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('terrain'), ignores: z.literal('nonmagical') }).strict(),
   z.object({ kind: z.literal('chance'), atMost: formulaSchema, restDays: whole(1, 30).optional(), action: z.enum(['action', 'bonus']) }).strict(),
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
+  z.object({ kind: z.literal('concentrationHinder') }).strict(),
   z.object({ kind: z.literal('defensePierce'), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length), pierce: z.enum(DEFENSE_PIERCES), when: stateWhen }).strict(),
   // A spell modifier (effects/spellMods.ts): extra damage on a spell, extra healing, healing dice at their highest.
   z.object({

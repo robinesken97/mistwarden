@@ -174,7 +174,7 @@ import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffect
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
-import { bestSaveAbility, d20Ruling, effectsOn, playerController, rollRowSave, saveRoller, saveTags, skillCheck } from './effectClock';
+import { bestSaveAbility, d20Ruling, effectsOn, playerController, rollRowSave, saveRoller, saveTags, skillCheck, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { tellMarks } from './oncePerTarget';
 import { attackerModifiers, isDead, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
@@ -1861,8 +1861,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   if (event.against?.kind !== 'dc') return;
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
-  const tags = await eventSaveTags(event);
-  if (event.spell && (await byFiendOrUndead(campaignId, event, token))) tags.vsFiendUndeadSpell = true;
+  const tags = { ...(await eventSaveTags(event)), ...(event.spell && (await casterTags(campaignId, event, token))) };
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
   const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags) : event.against.ability;
   if (abilities) target.ability = ability;
@@ -1887,23 +1886,35 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   await saveDamage(campaignId, event, target, token);
 }
 
+/** What a save's features can wait on about who cast the spell. */
+const CASTER_TAGS = ['vsFiendUndeadSpell', 'vsSpellWithin5ft'] as const;
 /**
- * Whether this save is one something gives advantage on against the spells of fiends and undead (Holy Nimbus), and the caster is one.
- * Its type is the DM's to know: where it is not known, or the creature's player is not sent the caster, the DM alone is told.
+ * What about the caster gives this save advantage: a fiend or an undead (Holy Nimbus), or within 5 feet. Asked only where something
+ * on the creature waits for it. A type is the DM's to know: where it is not known, or the creature's player is not sent the
+ * caster, the DM alone is told.
  */
-async function byFiendOrUndead(campaignId: string, event: CombatEvent, token: Token): Promise<boolean> {
+async function casterTags(campaignId: string, event: CombatEvent, token: Token): Promise<SaveTags> {
   const sheet = (await sheetOf(campaignId, token))?.data;
-  const by = collectModifiers({ sheet, applied: (await heldOn(campaignId, token)).map((h) => h.effect), mind: formOf(sheet)?.mind })
-    .find(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'save' && m.when?.includes('vsFiendUndeadSpell') === true);
-  const caster = by && event.actor && (await eventTokens(campaignId, event)).find((t) => t.id === event.actor!.tokenId);
-  if (!caster) return false;
+  const mods = collectModifiers({ sheet, applied: (await heldOn(campaignId, token)).map((h) => h.effect), mind: formOf(sheet)?.mind });
+  const waiting = CASTER_TAGS.flatMap((tag) => {
+    const by = mods.find(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'save' && m.when?.includes(tag) === true);
+    return by ? [{ tag, name: by.source.name }] : [];
+  });
+  const table = waiting.length > 0 && event.actor ? await tableMap(campaignId, event.targets[0].creature.mapId, event.announced?.stood) : null;
+  const caster = table?.tokens.find((t) => t.id === event.actor!.tokenId);
+  if (!table || !caster) return {};
   const own = await sheetOf(campaignId, caster);
   const type = knownTypeOf(caster, !!own && (await sheetReadByAll(campaignId, own)));
-  if (type !== null && type !== 'fiend' && type !== 'undead') return false;
   const known = !event.secret && await sentToItsPlayers(campaignId, token, caster.id);
-  if (type !== null && (known || event.secret)) return true;
-  await tellGms(campaignId, by!.source.name, `${by!.source.name}: ${tokenDisplayName(token)} has advantage on this save${type === null ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
-  return false;
+  const tags: SaveTags = {};
+  for (const { tag, name } of waiting) {
+    const unsure = tag === 'vsFiendUndeadSpell' && type === null;
+    if (tag === 'vsFiendUndeadSpell' ? type !== null && type !== 'fiend' && type !== 'undead'
+      : tokenDistanceFt(caster, token, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }) > 5) continue;
+    if (!unsure && (known || event.secret)) tags[tag] = true;
+    else await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} has advantage on this save${unsure ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
+  }
+  return tags;
 }
 
 /** What failed a save without a roll, each marked `hidden` unless it is a condition players are sent on that creature (its own feature or an effect that says so is the GM's to tell). */

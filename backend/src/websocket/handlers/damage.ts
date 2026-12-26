@@ -42,6 +42,7 @@ import { creatureHurt } from '../../services/creatureConcentration';
 import { stirred } from '../../services/idleTurn';
 import { droppedToZero, mayNameAttacker, onReducedToZero } from '../../services/featureKill';
 // A cycle (it deals damage through this file), used at call time only.
+import { hindersConcentration } from '../../services/hitFollowUps';
 import { onTraitDeath } from '../../services/monsterTraits';
 import { tokenPublicName } from '../../utils/tokenDisplayName';
 import { TokenDamageSchema } from '../../validators/effects';
@@ -156,6 +157,7 @@ export async function damageToken(
   const { mapId, tokenId, parts, traits } = hit;
   const mode = await campaignEffectsMode(campaignId);
   const acts = mode !== 'manual';
+  const hindered = await hindersConcentration(campaignId, hit.attackerCharacterId);
   const write = (saved: Awaited<ReturnType<typeof rollFortitude>> | null) => withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true, snapTokens: true, ...FOG_SELECT } });
     if (!map) return { error: 'Map not found' } as const;
@@ -199,7 +201,7 @@ export async function damageToken(
     const takenTypes = token.statBlock ? hitBy.parts.flatMap((p) => (p.type && (acts ? p.amount : p.from) > 0 ? [p.type] : [])) : [];
     tokens[index] = { ...token, hp: next, ...(takenTypes.length && { creatureState: storedCreatureState(withDamageTaken(token.creatureState, takenTypes)) }) };
     // The save its concentration owes for the damage (utils/concentrationSaves.ts), in the same write.
-    const { token: hurt, owes: owesSave } = withSaveOwed({ ...token, hp: { ...hp, current: hp.current + amount - met } }, tokens[index]);
+    const { token: hurt, owes: owesSave } = withSaveOwed({ ...token, hp: { ...hp, current: hp.current + amount - met } }, tokens[index], hindered);
     tokens[index] = hurt;
     const atZero = droppedToZero(hp.current, next.current) ? formEndedAtZero(tokens, tokenId, map) : null;
     const now = { ...map, tokens: atZero?.tokens ?? tokens };

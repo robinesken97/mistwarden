@@ -2297,7 +2297,7 @@ export interface CreatureConcentration {
   /** The round of the fight it began in. */
   round?: number;
   /** Constitution saves owed for damage, oldest first; with `total` failed already and offered, no longer owed. */
-  pendingSaves?: Array<{ dc: number; damage: number; total?: number | null }>;
+  pendingSaves?: Array<{ dc: number; damage: number; disadvantage?: true; total?: number | null }>;
 }
 
 /** The same for a stat block creature, to the GM alone. `total` null: its save failed or held without a roll. */

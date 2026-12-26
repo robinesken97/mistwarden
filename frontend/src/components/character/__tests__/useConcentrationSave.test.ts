@@ -1,9 +1,25 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { useConcentrationSave } from '../useConcentrationSave';
-import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
+import { concentrationSaveRoll, useConcentrationSave } from '../useConcentrationSave';
+import type { FifthEditionCharacterData, FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
 
 const web = (startedAt: string): FifthEditionConcentration => ({ spell: 'Web', startedAt });
+
+describe('concentrationSaveRoll (real dice, off the table)', () => {
+  const sheet = (disadvantage?: true) => ({
+    stats: { constitution: { score: 10, modifier: 0 } }, concentration: { ...web('a'), pendingSaves: [{ dc: 10, damage: 4, ...(disadvantage && { disadvantage }) }] },
+    featuresAndTraits: [{ name: 'Test Focus', description: '', effects: [{ name: 'Test Focus', source: { kind: 'feature', name: 'Test Focus' }, modifiers: [{ kind: 'roll', on: { kind: 'save', ability: 'con' }, mode: 'adv', when: ['toConcentrate'] }] }] }],
+  }) as unknown as FifthEditionCharacterData;
+  const d20 = (...args: Parameters<typeof concentrationSaveRoll>) => concentrationSaveRoll(...args).expression.split('+')[0];
+
+  it('counts what a feature gives, and what the damage takes', () => {
+    expect(d20(sheet(), 'normal', 'FIFTH_EDITION')).toBe('2d20kh1');
+    expect(d20(sheet(true), 'normal', 'FIFTH_EDITION')).toBe('1d20');
+    expect(d20(sheet(true), 'advantage', 'FIFTH_EDITION')).toBe('1d20');
+    expect(d20(sheet(true), 'normal', 'FIFTH_EDITION', { automation: { conditionsOnRolls: 'manual' } })).toBe('2d20kl1');
+    expect(d20(sheet(), 'normal', 'FIFTH_EDITION', { automation: { conditionsOnRolls: 'suggest' } })).toBe('1d20');
+  });
+});
 
 describe('useConcentrationSave', () => {
   it('drops the result of a save once a new concentration starts', () => {
