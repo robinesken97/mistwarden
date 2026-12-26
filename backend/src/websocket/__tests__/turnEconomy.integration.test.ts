@@ -46,7 +46,8 @@ const economy = (tokenId: string) => getState(campaignId).combatants.find((c) =>
 /** The order: Brann (the player's), then the cultist. */
 const order = (): CombatState => ({ active: false, round: 0, currentTokenId: null, combatants: [combatant('brann', 'player'), combatant('cultist', 'npc')] });
 const start = async () => { gm.emit('initiative.start'); await sleep(250); };
-const next = async () => { gm.emit('initiative.next'); await sleep(250); };
+/** The turn passes; answered once what its change does to the effects is done. */
+const next = async () => { expect(await call(gm, 'initiative.next', {})).toMatchObject({ ok: true }); };
 const tok = (id: string, x: number, extra: Record<string, unknown> = {}) => ({
   id, name: id === 'brann' ? 'Brann' : 'Cult Fanatic', imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
   conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', disposition: 'hostile', ...extra,
