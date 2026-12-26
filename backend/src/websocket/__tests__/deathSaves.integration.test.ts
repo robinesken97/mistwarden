@@ -212,8 +212,11 @@ describe('deathSave.roll', () => {
     const gm = await connect('gm');
     const owner = await connect('owner');
     const rolled = waitForEvent(gm, 'dice.rolled');
+    // Waited for as well, or it reaches the next test's listener.
+    const updated = waitForEvent(gm, 'character.hp.updated');
     owner.emit('deathSave.roll', { characterId, result });
     expect(await rolled).toMatchObject({ expression: String(result), result, purpose, label: 'Death Save', characterName: expect.any(String) });
+    await updated;
   });
 
   it('rolls the d20 on the server, logged as a roll, and applies it in auto mode', async () => {
