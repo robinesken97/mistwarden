@@ -39,6 +39,7 @@ import { leftOutNote, withPicks } from '@/utils/featureChoices';
 import { sheetChoices } from '@/utils/rules/effects';
 import { PROSE } from './lists';
 import { showsItemWeight } from '@/utils/encumbrance';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { withSubclassCasting } from '@/utils/levelUp';
 
 type StepId = 'species' | 'class' | 'background' | 'abilities' | 'skills' | 'equipment' | 'spells' | 'details';
@@ -88,6 +89,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const phone = useMediaQuery('(max-width: 639px)');
 
   // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
   const mappingsQuery = useFeatureMappingsQuery();
@@ -181,7 +183,9 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
 
   const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices, preview.lessons);
   const marks = STEPS.map((s) => (skipped.has(s.id) ? 'skipped' as const : visited.has(s.id) ? 'done' as const : undefined));
-  const facts = [state.name.trim(), species || 'No species yet', state.cls ? `${state.cls.name} ${state.cls.level}` : 'No class yet', state.background?.name || 'No background yet'].filter((f): f is string => !!f);
+  // A phone's head names only what is chosen.
+  const yet = (what: string) => (phone ? '' : `No ${what} yet`);
+  const facts = [state.name.trim(), species || yet('species'), state.cls ? `${state.cls.name} ${state.cls.level}` : yet('class'), state.background?.name || yet('background')].filter(Boolean);
   // Text typed for the AI writing help, or its draft, is in no choice yet and goes with the builder too.
   const writing = useRef(false);
   const onWritten = useCallback((written: boolean) => { writing.current = written; }, []);
@@ -192,7 +196,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   return (
     <>
       <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
-        open={{ 4: open.skills, 6: open.spells }} facts={facts} phoneFact={0} onStep={go} onNext={next} onSkip={skip}
+        open={{ 4: open.skills, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} note={leftOutNote(made.leftOut)}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>

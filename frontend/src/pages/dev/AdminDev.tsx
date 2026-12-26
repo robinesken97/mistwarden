@@ -167,7 +167,8 @@ Object.assign(api as unknown as Record<string, unknown>, {
   listAdminBackups: answer(BACKUPS),
   createAdminBackup: ok,
   getAssetUrl: () => '',
-  getSheetForm: async () => { throw { response: { status: 404 } }; },
+  // `?form`: one is uploaded (read as unreadable), for Remove and its question.
+  getSheetForm: async () => { if (new URLSearchParams(window.location.search).has('form')) return new ArrayBuffer(0); throw { response: { status: 404 } }; },
   getUserPreferences: async () => ({}),
 });
 

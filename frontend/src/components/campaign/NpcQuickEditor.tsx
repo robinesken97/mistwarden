@@ -513,7 +513,10 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
               >
                 {/* A companion is edited as printed; the server grows it again (utils/companionPrinted.ts). */}
                 {statBlock && (editingStatBlock ? (
-                  <StatBlockEditor statBlock={printedStatBlock(statBlock)} onChange={handleStatBlockChange} gameSystem={campaignSystem} inheritedDescription={creature?.description} sectionState={statSection} />
+                  <>
+                    {printedStatBlock(current.statBlock) !== current.statBlock && <Hint className="my-3 text-center">These are the printed numbers. The table shows them grown with the owner.</Hint>}
+                    <StatBlockEditor statBlock={printedStatBlock(statBlock)} onChange={handleStatBlockChange} gameSystem={campaignSystem} inheritedDescription={creature?.description} sectionState={statSection} />
+                  </>
                 ) : (
                   <StatBlockViewer statBlock={statBlock} tokenName={current.name} gameSystem={campaignSystem} />
                 ))}

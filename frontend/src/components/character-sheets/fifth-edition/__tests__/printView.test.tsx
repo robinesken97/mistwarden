@@ -310,13 +310,46 @@ describe('the print view', () => {
   });
 
   it('says nothing of Spellcasting twice and repeats no bare name under Features & Traits', async () => {
+    api.listCampaignClasses.mockResolvedValue({ classes: [{ id: 'c-wizard', name: 'Wizard', source: 'srd' }], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue({ id: 'c-wizard', name: 'Wizard', source: 'srd', subclasses: [], featureTexts: { Spellcasting: 'A long rules\ntext on casting.' } });
     const base = wizard();
     renderPage('?show=sheet', { ...base, campaignId: 'c1', data: { ...(base.data as object), featuresAndTraits: [{ name: 'Spellcasting', description: 'A long rules text on casting.', origin: { kind: 'class', owner: 'Wizard' } }, { name: 'Bare thing' }] } });
+    await ready();
     expect(await screen.findByText('Bare thing')).toBeInTheDocument();
     expect(screen.queryByText('Bare thing.')).toBeNull();
     expect(screen.queryByText('Spellcasting.')).toBeNull();
     expect(document.body.textContent).not.toContain('A long rules text on casting.');
     expect(screen.queryByText('Features & Traits')).toBeNull();
+  });
+
+  it('keeps a Spellcasting text the player wrote over the one the level-up put there', async () => {
+    api.listCampaignClasses.mockResolvedValue({ classes: [{ id: 'c-wizard', name: 'Wizard', source: 'srd' }], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue({ id: 'c-wizard', name: 'Wizard', source: 'srd', subclasses: [], featureTexts: { Spellcasting: 'A long rules text on casting.' } });
+    const base = wizard();
+    renderPage('?show=sheet', { ...base, campaignId: 'c1', data: { ...(base.data as object), featuresAndTraits: [{ name: 'Spellcasting', description: 'My own way with the weave.', origin: { kind: 'class', owner: 'Wizard' } }] } });
+    await ready();
+    expect(document.body.textContent).toContain('My own way with the weave.');
+  });
+
+  // The sheet keeps the copy of the text it was given; the library has added to it since. Nothing marks an edit.
+  const OLD = 'As a student of arcane magic, you have a spellbook containing spells. Intelligence is your spellcasting ability for your spells, since you learn your spells through study. You have studied arcane magic.';
+  const NOW = 'As a student of arcane magic, you have a spellbook containing spells of 1st level and higher. Intelligence is your spellcasting ability for your wizard spells, since you learn your spells through dedicated study. You do not need to prepare a cantrip.\n\nYou have studied arcane magic.';
+  it.each([
+    ['an older wording of the library’s, with its origin', `${OLD} You do not need to prepare a cantrip.`, { kind: 'class', owner: 'Wizard' }, false],
+    ['an older wording of the library’s, known by name and class', `${OLD} You do not need to prepare a cantrip.`, undefined, false],
+    ['the library’s with a sentence added', `${NOW} Mine smells of smoke.`, { kind: 'class', owner: 'Wizard' }, true],
+    ['the library’s with a number changed', NOW.replace('1st', '3rd'), { kind: 'class', owner: 'Wizard' }, true],
+    ['the library’s with another ability', NOW.replace('Intelligence', 'Wisdom'), { kind: 'class', owner: 'Wizard' }, true],
+    ['the library’s with a "not" added', NOW.replace('since you learn', 'since you do not learn'), { kind: 'class', owner: 'Wizard' }, true],
+    ['the library’s with a "not" taken out', NOW.replace('do not need', 'do need'), { kind: 'class', owner: 'Wizard' }, true],
+    ['the library’s with half a sentence added in its own words', NOW.replace('and higher.', 'and higher, since you have studied dedicated cantrip magic.'), { kind: 'class', owner: 'Wizard' }, true],
+  ])('leaves %s to the Spellcasting block or prints it as the player’s own', async (_what, description, origin, printed) => {
+    api.listCampaignClasses.mockResolvedValue({ classes: [{ id: 'c-wizard', name: 'Wizard', source: 'srd' }], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue({ id: 'c-wizard', name: 'Wizard', source: 'srd', subclasses: [], featureTexts: { Spellcasting: NOW } });
+    const base = wizard();
+    renderPage('?show=sheet', { ...base, campaignId: 'c1', data: { ...(base.data as object), classes: [{ name: 'Wizard', level: 5 }], featuresAndTraits: [{ name: 'Spellcasting', description, ...(origin && { origin }) }] } });
+    await ready();
+    expect(!!screen.queryByText('Spellcasting.')).toBe(printed);
   });
 
   const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
@@ -714,6 +747,12 @@ describe('page one of the printed sheet', () => {
     const container = printed({ speed: 30, baseSpeed: 30, speedMode: 'computed', race: 'Human', conditions: ['Grappled', 'Restrained', 'Prone'], exhaustionLevel: 5 });
     const speed = [...container.querySelectorAll('.pp-tile')].find((tile) => tile.querySelector('.pp-label')!.textContent === 'Speed')!;
     expect(speed.querySelector('.pp-tile-value')!.textContent).toBe('30 ft');
+  });
+
+  // The app counts a row's charges once, whatever its quantity (rules/itemUse.ts chargesOf): paper shows what it allows.
+  it('gives a row of several wands one set of circles', () => {
+    const container = printed({ inventory: [{ name: 'Wand of Sparks', quantity: 3, charges: { max: 7, used: 0, recharge: 'dawn' } }] as FifthEditionCharacterData['inventory'] });
+    expect(container.querySelectorAll('[aria-label="7 charges"]')).toHaveLength(1);
   });
 
   it('gives an item with charges its circles and leaves out what is used up', () => {

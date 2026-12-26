@@ -137,9 +137,10 @@ export function LibraryText({ text, className }: { text: string; className?: str
 
 export function DetailHead({ ring, title, intro }: { ring: ReactNode; title: string; intro?: string | null }) {
   return (
-    <div className="flex items-start gap-3">
+    // On a phone it follows its list in one column: space parts the two.
+    <div className={cn('flex gap-3 max-sm:mt-5', intro ? 'items-start' : 'items-center')}>
       {ring}
-      <div className="flex min-w-0 flex-1 flex-col gap-3 pt-1.5">
+      <div className={cn('flex min-w-0 flex-1 flex-col gap-3', intro && 'pt-1.5')}>
         <h3 className={cn(CAP, 'font-body text-xl leading-5 font-bold text-ink break-words')}>{title}</h3>
         {intro && <LibraryText text={intro} className="text-ink-muted" />}
       </div>

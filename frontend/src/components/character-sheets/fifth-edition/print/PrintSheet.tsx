@@ -53,7 +53,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { collectSheetFeatures } from '@/utils/featureEntries';
-import { printFeatures, standingModifiers, toldBySpellcasting } from '@/utils/printFeatures';
+import { printFeatures, standingModifiers, toldBySpellcasting, isRulesWording } from '@/utils/printFeatures';
 import { attacksPerActionOf } from '@/utils/rules/effects/attacks';
 import { conditionImmunities } from '@/utils/rules/effects/res';
 import { readProficiencyGroups } from '@/utils/proficiencies';
@@ -104,7 +104,7 @@ function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ 
 }
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, texts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
+export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
   const data = character.data as FifthEditionCharacterData;
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
@@ -370,8 +370,8 @@ export function PrintSheet({ character, derived, linked, texts = [], itemTexts, 
   };
   const featureText = features.flatMap((feature, idx) => {
     const text = paperText(texts[idx], feature.description ?? '');
-    // The Spellcasting block replaces the rules' own text alone: one the player typed stays.
-    const told = toldBySpellcasting(data, feature.name) && (!feature.description?.trim() || !!feature.origin || !!parseFeaturePointer(feature.description));
+    // The Spellcasting block replaces the rules' own text alone (the library's wording, an older one too): one the player wrote stays.
+    const told = toldBySpellcasting(data, feature.name) && (!feature.description?.trim() || !!parseFeaturePointer(feature.description) || isRulesWording(feature.description, rulesTexts[idx]));
     return !text.trim() || told || toldOnPageOne(idx, text) ? [] : [
       <div key={idx} className="print-keep pp-text pp-md">
         <Flow terms text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}.</em></strong>{' '}</>} />

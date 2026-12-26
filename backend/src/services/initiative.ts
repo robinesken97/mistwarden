@@ -89,7 +89,8 @@ import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 import { typedExpression, typedWords } from './typedRolls';
 // Cycles (both import this file), used at call time only.
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
-import { turnPassRefusal } from './combatEvents';
+import { skipCardsOpen, turnPassRefusal } from './combatEvents';
+import { cardsOfTurn } from './reactions';
 
 /** What a send needs of a socket; a connected one and a fetched one both have it. */
 export type Recipient = Pick<AuthenticatedFields, 'userId' | 'role'> & {
@@ -1161,7 +1162,9 @@ export async function endTurn(io: Server, actor: InitiativeActor, data: { tokenI
 
 /** End combat and clear the order. */
 export async function endCombat(io: Server, actor: InitiativeActor): Promise<InitiativeOutcome> {
-  const { combatants } = getCombatState(actor.campaignId);
+  const { active, combatants } = getCombatState(actor.campaignId);
+  // What waits for an open card (a cast, its effect) would wait until somebody asked again: closed while the fight still stands.
+  if (active) await skipCardsOpen(actor.campaignId, () => cardsOfTurn(actor.campaignId));
   clearCombatState(actor.campaignId);
   clearStealth(actor.campaignId);
   await dropFlurryMarks(actor.campaignId, combatants);

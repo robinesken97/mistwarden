@@ -11,7 +11,7 @@ import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 
-const said = vi.hoisted(() => ({ logLine: undefined as ((text: string) => Promise<boolean>) | undefined, rollTotal: undefined as ((expression: string, purpose: string) => Promise<number | null>) | undefined }));
+const said = vi.hoisted(() => ({ viewerId: undefined as string | undefined, logLine: undefined as ((text: string) => Promise<boolean>) | undefined, rollTotal: undefined as ((expression: string, purpose: string) => Promise<number | null>) | undefined }));
 const rollDice = vi.fn();
 const sendChatMessage = vi.fn();
 
@@ -26,7 +26,7 @@ vi.mock('@/services/api', () => ({ api: { getUser: vi.fn().mockRejectedValue(new
 // The line every sheet action says goes through the hook's `logLine`: said here by itself, without a cast.
 vi.mock('../useSheetActions', async (original) => {
   const real = await original<typeof import('../useSheetActions')>();
-  return { ...real, useSheetActions: (options: Parameters<typeof real.useSheetActions>[0]) => { Object.assign(said, { logLine: options.logLine, rollTotal: options.rollTotal }); return real.useSheetActions(options); } };
+  return { ...real, useSheetActions: (options: Parameters<typeof real.useSheetActions>[0]) => { Object.assign(said, { viewerId: options.viewerId, logLine: options.logLine, rollTotal: options.rollTotal }); return real.useSheetActions(options); } };
 });
 vi.mock('../../sheet/Sheet', () => ({
   default: ({ onRoll, rollRules }: { onRoll?: (expression: string, purpose: string) => void; rollRules?: { secret?: boolean } }) => (
@@ -75,6 +75,12 @@ describe('rolls from a character sheet', () => {
   });
 
   // Which decides whether the GM-only effects the GM holds count in the numbers (useSheetModel).
+  // A told cast needs a token this viewer controls (useSheetActions.tsx).
+  it('tell the sheet who looks at it', () => {
+    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={() => {}} />);
+    expect(said.viewerId).toBe('dm');
+  });
+
   it('tell the sheet whether they are secret: asked for, or for a hidden token', () => {
     const initial = useGameStore.getState();
     const secret = (props: { secretRolls?: boolean }, visible: boolean) => {

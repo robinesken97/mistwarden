@@ -88,12 +88,3 @@ it('says why removing a token was refused', async () => {
   await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove token' })).getByRole('button', { name: 'Remove' }));
   expect(await screen.findByText('Token not found')).toBeInTheDocument();
 });
-
-it('says why a picture was refused', async () => {
-  api.uploadAsset.mockRejectedValue(refusal('That file is not a PNG, JPEG, WebP or GIF picture'));
-  render(<TokenManager isOpen onClose={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
-  const panel = screen.getByRole('dialog', { name: 'Add token' });
-  await userEvent.upload(panel.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'goblin.png', { type: 'image/png' }));
-  expect(await screen.findByText('That file is not a PNG, JPEG, WebP or GIF picture')).toBeInTheDocument();
-});

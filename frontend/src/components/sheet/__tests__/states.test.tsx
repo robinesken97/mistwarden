@@ -361,6 +361,19 @@ describe('a character in a form', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Aldric, 38 / }));
     expect(screen.queryByText('Keen Smell')).toBeNull();
   });
+
+  it('lists the form\'s bonus actions, legendary actions and languages', () => {
+    const printed = {
+      languages: 'Common, Sylvan', bonusActions: [{ name: 'Quick Hop', description: 'It moves 10 feet.' }],
+      legendaryActions: [{ name: 'Tail Sweep', description: 'One creature is knocked over.' }],
+    };
+    render(<Sheet character={inForm()} form={{ ...bear, printed: printed as typeof bear.printed }} />);
+    for (const name of ['Quick Hop', 'Tail Sweep']) expect(screen.getByText(name)).toBeTruthy();
+    expect(screen.getByText('Sylvan')).toBeTruthy();
+    // A dash is the library's "none".
+    fireEvent.click(screen.getByRole('button', { name: /^Aldric, 38 / }));
+    expect(screen.queryByText('Quick Hop')).toBeNull();
+  });
 });
 
 describe('the questions at the foot', () => {

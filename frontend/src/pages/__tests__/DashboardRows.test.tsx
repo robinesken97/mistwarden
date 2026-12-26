@@ -116,7 +116,7 @@ describe('a new account', () => {
   it('sees all three ways to a campaign as rows', () => {
     state.campaigns = [];
     render(<DashboardPage />);
-    expect(screen.getByText('No campaigns yet')).toBeTruthy();
+    expect(screen.getByText(/Create a campaign to be its/)).toBeTruthy();
     for (const name of ['Create campaign', 'Import campaign', 'Practice campaign']) expect(screen.getByRole('button', { name })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'More for Create campaign' })).toBeNull();
     press('Create campaign');
@@ -134,7 +134,7 @@ describe('a list that could not be loaded', () => {
     press('Try again');
     expect(state.refetch).toHaveBeenCalledTimes(3);
     // No list is called empty for lack of an answer.
-    expect(screen.queryByText('No campaigns yet')).toBeNull();
+    expect(screen.queryByText(/Create a campaign to be its/)).toBeNull();
     if (name === 'characters') expect(screen.queryByText('No characters yet.')).toBeNull();
     // The way to My Characters stays, whatever failed.
     if (name === 'characters') expect(screen.getByRole('button', { name: 'All characters' })).toBeTruthy();

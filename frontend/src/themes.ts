@@ -86,7 +86,7 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   {
     id: 'mistwarden',
     name: 'Mistwarden',
-    description: 'Lantern light and lilac mist over a night-dark table',
+    description: 'Lantern light and lilac mist over a night-dark table.',
     category: 'dark',
     colors: {
       brand: '186 175 230',
@@ -118,7 +118,7 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   {
     id: 'cozy-default',
     name: 'Warm Earth',
-    description: 'The original warm, earthy palette',
+    description: 'The original warm, earthy palette.',
     category: 'warm',
     // Moss green for the buttons.
     colors: ladder({ scheme: 'light', neutral: { h: 88, C: 0.03, cardK: 1, shift: -0.025 }, accent: { h: 136, C: 0.085, L: 0.34 } }),
@@ -128,7 +128,7 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   {
     id: 'midnight-court',
     name: 'Midnight Court',
-    description: 'Royal dark blue with gold accents for noble intrigue',
+    description: 'Royal dark blue with gold accents for noble intrigue.',
     category: 'dark',
     colors: ladder({ scheme: 'dark', neutral: { h: 270, C: 0.036 }, accent: { h: 92, C: 0.095 }, lift: 0.035 }),
   },
@@ -137,7 +137,7 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   {
     id: 'slate-modern',
     name: 'Slate Modern',
-    description: 'Clean modern greys with blue-grey accent',
+    description: 'Clean modern greys with blue-grey accent.',
     category: 'neutral',
     colors: ladder({ scheme: 'light', neutral: { h: 255, C: 0.012 }, accent: { h: 252, C: 0.09 } }),
   },

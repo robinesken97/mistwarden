@@ -10,7 +10,7 @@ import api from '@/services/api';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Input } from '@/components/ui/Input';
-import { CAP, TRACK_SEG } from '@/components/ui/SettingsBlocks';
+import { CAP, FieldLabel, TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import { AiHelpPanel, AiOffNotice, AiTrigger, Chip, useAiHelpStatus } from './AiHelp';
 import type { BackstoryRequest } from '@/types/aiHelp';
 
@@ -50,7 +50,7 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
   }, [written, onWritten]);
 
   const label = (
-    <label htmlFor={fieldId} className="text-sm font-semibold text-ink">Backstory</label>
+    <FieldLabel htmlFor={fieldId}>Backstory</FieldLabel>
   );
   // Without a campaign (a character of your own), or when this member cannot use it, the field is as it was.
   if (!campaignId || failed) return label;
@@ -59,9 +59,10 @@ export default function BackstoryHelp({ campaignId, fieldId, facts, onUse, onWri
     // Escape is the panel's while a draft stands, not the builder's around it. The open question has its own: it is a
     // portal, whose keys still pass through here.
     <div className="flex flex-col gap-3" onKeyDown={(e) => { if (e.key === 'Escape' && drafted && !asking) { e.stopPropagation(); askClose(); } }}>
-      <div className="flex min-h-11 items-center justify-between gap-3">
+      <div className="grid min-h-11 grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <span />
         {label}
-        <AiTrigger label="Write with AI" status={status} open={open} onToggle={() => (open ? askClose() : setOpen(true))} describedBy={offId} />
+        <span className="justify-self-end"><AiTrigger label="Write with AI" status={status} open={open} onToggle={() => (open ? askClose() : setOpen(true))} describedBy={offId} /></span>
       </div>
       <AiOffNotice status={status} id={offId} />
       {open && status && status.serverEnabled && status.allowed && (

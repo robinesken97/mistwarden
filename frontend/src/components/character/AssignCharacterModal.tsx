@@ -114,9 +114,9 @@ export default function AssignCharacterModal({
     <Modal
       open={isOpen}
       onClose={handleClose}
-      title={currentCampaign ? 'Reassign Character' : 'Assign to Campaign'}
+      title={currentCampaign ? 'Reassign character' : 'Assign to campaign'}
       icon={Link2}
-      size="lg"
+      size="md"
       closeDisabled={loading}
       fitContent
       phoneSheet

@@ -4,11 +4,11 @@
  */
 import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { socketClient } from '@/services/socket';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
-import { useItemActions } from '@/components/character/useItemActions';
+import { useItemActions, type TellItemCast } from '@/components/character/useItemActions';
 import { InventoryList } from '../components/InventoryList';
 import type { SheetLive } from '../sheetLive';
 
@@ -31,15 +31,15 @@ const rolled = vi.fn();
 const socket = { readScroll: vi.fn(), castFromItem: vi.fn(), recoverAmmo: vi.fn() };
 const said = vi.fn(async () => {});
 
-interface Setup { table?: boolean; campaign?: boolean; isGm?: boolean; inFight?: boolean; readOnly?: boolean; charges?: 'auto' | 'suggest'; rows?: FifthEditionInventoryItem[]; slow?: boolean; filed?: { characterName: string }; typedRoll?: () => Promise<{ total: number } | null> }
+interface Setup { table?: boolean; campaign?: boolean; isGm?: boolean; inFight?: boolean; readOnly?: boolean; charges?: 'auto' | 'suggest'; rows?: FifthEditionInventoryItem[]; slow?: boolean; filed?: { characterName: string }; typedRoll?: () => Promise<{ total: number } | null>; tell?: TellItemCast }
 
-function Sheet({ table = true, campaign = true, isGm = false, inFight = false, readOnly, charges = 'auto', rows = ROWS, slow, filed, typedRoll }: Setup) {
+function Sheet({ table = true, campaign = true, isGm = false, inFight = false, readOnly, charges = 'auto', rows = ROWS, slow, filed, typedRoll, tell }: Setup) {
   const [data, setData] = useState({ inventory: rows } as unknown as FifthEditionCharacterData);
   const campaignId = campaign ? 'c1' : null;
   const actions = useItemActions({
     socket: table ? (socket as unknown as typeof socketClient) : null, characterId: 's1', campaignId, isGm, inFight, rollMode: 'normal',
     // `slow`: shown at once as the sheet shows it, the save never answering.
-    sheet: { ...data, level: 5, spellcasting: { ability: 'intelligence' } } as unknown as FifthEditionCharacterData, filed, typedRoll, onRoll: rolled,
+    sheet: { ...data, level: 5, spellcasting: { ability: 'intelligence' } } as unknown as FifthEditionCharacterData, filed, typedRoll, onRoll: rolled, tell,
     move: (change) => { setData((sheet) => change(sheet)); return slow ? new Promise<boolean>(() => {}) : Promise.resolve(true); }, say: said, reload: () => {},
   });
   const live = readOnly ? undefined : { items: actions.items, ammoCharges: charges, useItem: vi.fn(), drinkItem: vi.fn(), setCharges: vi.fn() } as unknown as SheetLive;
@@ -227,6 +227,71 @@ describe('a spell from an item', () => {
     show({ campaign: false, table: false });
     open('Staff of Fire');
     none(/^Cast /);
+  });
+});
+
+describe('a cast from an item where the character has a token on the map', () => {
+  const cast = { ok: true, outcome: 'cast', saveDc: 15, attackBonus: 7, spell: 'Fireball', level: 3, usedUp: true };
+  /** The server takes it: what the item spends follows. */
+  const taken = () => vi.fn<TellItemCast>(async ({ run }) => { await run(); return true; });
+  const readIt = () => { open('Spell Scroll (Fireball)'); fireEvent.click(button('Read Spell Scroll (Fireball)')); fireEvent.click(button('Read Spell Scroll (Fireball)')); };
+
+  it('is told to the server before a charge is taken, once, and the chat has no second line', async () => {
+    socket.castFromItem.mockResolvedValue({ ok: true, spell: 'Burning Hands', level: 1, charges: 1, spent: true, left: 1, saveDc: 15, attackBonus: 7, lastChargeD20: false });
+    const tell = taken();
+    show({ tell });
+    open('Staff of Fire');
+    fireEvent.click(button('Cast Burning Hands from Staff of Fire'));
+    fireEvent.click(button('Cast Burning Hands from Staff of Fire'));
+    expect(await dialog()).toHaveTextContent('1 charge spent');
+    expect(tell).toHaveBeenCalledTimes(1);
+    expect(tell).toHaveBeenCalledWith(expect.objectContaining({ item: 'Staff of Fire', spell: { name: 'Burning Hands', level: 1 }, castFrom: 'item' }));
+    expect(tell.mock.invocationCallOrder[0]).toBeLessThan(socket.castFromItem.mock.invocationCallOrder[0]);
+    expect(socket.castFromItem).toHaveBeenCalledTimes(1);
+    expect(said).not.toHaveBeenCalled();
+  });
+
+  it('spends nothing where the server refuses it, and what is pressed later in the bar still casts', async () => {
+    socket.castFromItem.mockResolvedValue({ ok: true, spell: 'Burning Hands', level: 1, charges: 1, spent: true, left: 1, saveDc: 15, attackBonus: 7, lastChargeD20: false });
+    socket.readScroll.mockResolvedValue({ ...cast, usedUp: false });
+    const tell = vi.fn<TellItemCast>(async () => false);
+    show({ tell });
+    readIt();
+    await waitFor(() => expect(tell).toHaveBeenCalledWith(expect.objectContaining({ item: 'Spell Scroll (Fireball)', spell: { name: 'Fireball', level: 3 }, castFrom: 'scroll' })));
+    expect(socket.readScroll.mock.calls.map(([sent]) => sent.look)).toEqual([true]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(button('Read Spell Scroll (Fireball)')).toBeEnabled());
+    socket.readScroll.mockResolvedValue(cast);
+    await act(async () => { await tell.mock.calls[0][0].run(); });
+    expect(socket.readScroll.mock.calls.map(([sent]) => sent.look)).toEqual([true, undefined]);
+    expect(await dialog()).toHaveTextContent('The scroll is used up.');
+  });
+
+  it('is told for a scroll with a check once the check is passed, and not where it fails', async () => {
+    const tell = taken();
+    socket.readScroll.mockImplementation(async (sent) => (sent.look ? { ok: true, outcome: 'check', dc: 13, spell: 'Fireball', level: 3, usedUp: false } : { ...cast, check: { total: 16, dc: 13 } }));
+    show({ tell });
+    readIt();
+    expect(await dialog()).toHaveTextContent('The scroll is used up.');
+    await waitFor(() => expect(tell).toHaveBeenCalledTimes(1));
+    expect(socket.readScroll).toHaveBeenCalledTimes(2);
+    expect(said).not.toHaveBeenCalled();
+    socket.readScroll.mockImplementation(async (sent) => ({ ok: true, outcome: sent.look ? 'check' : 'failed', dc: 13, spell: 'Fireball', level: 3, usedUp: !sent.look, ...(!sent.look && { check: { total: 9, dc: 13 } }) }));
+    fireEvent.click(button('Done'));
+    fireEvent.click(button('Read Spell Scroll (Fireball)'));
+    expect(await dialog()).toHaveTextContent('Fireball is lost');
+    expect(tell).toHaveBeenCalledTimes(1);
+    expect(said).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the chat line of a scroll used up by its check where the server then refuses the cast', async () => {
+    const tell = vi.fn<TellItemCast>(async () => false);
+    socket.readScroll.mockImplementation(async (sent) => (sent.look ? { ok: true, outcome: 'check', dc: 13, spell: 'Fireball', level: 3, usedUp: false } : { ...cast, check: { total: 16, dc: 13 } }));
+    show({ tell });
+    readIt();
+    expect(await dialog()).toHaveTextContent('The scroll is used up.');
+    await waitFor(() => expect(said).toHaveBeenCalledTimes(1));
+    expect(tell).toHaveBeenCalledTimes(1);
   });
 });
 

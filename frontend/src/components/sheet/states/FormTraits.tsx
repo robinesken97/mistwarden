@@ -1,10 +1,11 @@
 // Added for Mistwarden on 2026-12-23.
 /**
- * A form's own senses, defences and traits on the Sheet tab (bogen-zustaende, "Tiergestalt": the group "Traits"), from
- * the creature's stat block with the passive Perception as it is in the form. Its actions stand with the sheet's.
+ * A form's own senses, defences, languages, traits, bonus and legendary actions on the Sheet tab (bogen-zustaende,
+ * "Tiergestalt": the group "Traits"), from the creature's stat block with the passive Perception as it is in the form.
+ * Its attacks stand with the sheet's.
  */
 import type { FC } from 'react';
-import { Eye, PawPrint } from 'lucide-react';
+import { CirclePlus, Eye, PawPrint, Sword } from 'lucide-react';
 import { DamageWords, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
 import ElementIcon from '@/components/ui/ElementIcon';
 import StateIcon from '@/components/ui/StateIcon';
@@ -32,18 +33,27 @@ const FormTraits: FC<TabProps> = ({ core, openRow }) => {
   });
   const defences = DEFENCES.filter(([key]) => block[key]);
   const traits = block.traits ?? [];
-  if (!senses.length && !defences.length && !traits.length) return null;
+  // A dash is the library's "none".
+  const languages = block.languages && block.languages !== '\u2014' ? block.languages.split(/,\s*/) : [];
+  /** An entry of the block as a row that opens its text. */
+  const entry = (kind: string, symbol: typeof Eye) => ({ name, description }: { name: string; description: string }) => {
+    const key = `${kind}:${name}`;
+    const Symbol = symbol;
+    return <SheetRow key={key} symbol={<Symbol aria-hidden="true" />} title={name} details={{ text: <RuleText text={description} /> }} open={openRow.key === key} onToggle={() => openRow.toggle(key)} />;
+  };
+  const more = [['Bonus actions of the form', CirclePlus, block.bonusActions], ['Legendary actions of the form', Sword, block.legendaryActions]] as const;
+  const own = senses.length > 0 || defences.length > 0 || languages.length > 0 || traits.length > 0;
   return (
-    <RowGroup title="Traits">
+    <>
+    {more.map(([title, symbol, items]) => !!items?.length && <RowGroup key={title} title={title}>{items.map(entry(title, symbol))}</RowGroup>)}
+    {own && <RowGroup title="Traits">
       {senses.length > 0 && <SheetRow symbol={<Eye aria-hidden="true" />} title="Senses" parts={senses} />}
       {defences.map(([key, title, mark]) => <SheetRow key={key} symbol={<ElementIcon name={mark} size={20} />} title={title}
         parts={key === 'conditionImmunities' ? block[key]!.split(/,\s*/).map((name) => symbolPart(name, name)) : [<DamageWords big text={block[key]!} />]} />)}
-      {traits.map(({ name, description }) => {
-        const key = `trait:${name}`;
-        const Symbol = /smell|sight|hearing|sense|vision/i.test(name) ? Eye : PawPrint;
-        return <SheetRow key={key} symbol={<Symbol aria-hidden="true" />} title={name} details={{ text: <RuleText text={description} /> }} open={openRow.key === key} onToggle={() => openRow.toggle(key)} />;
-      })}
-    </RowGroup>
+      {languages.length > 0 && <SheetRow symbol={<ElementIcon name="languages" size={20} />} title="Languages" parts={languages} />}
+      {traits.map((trait) => entry('trait', /smell|sight|hearing|sense|vision/i.test(trait.name) ? Eye : PawPrint)(trait))}
+    </RowGroup>}
+    </>
   );
 };
 

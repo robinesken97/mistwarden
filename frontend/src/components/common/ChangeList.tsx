@@ -35,14 +35,14 @@ interface GroupProps {
   count?: number;
   /** A line on the whole group, under its head. */
   note?: ReactNode;
-  /** How many more there are than the rows list: said in a last row, in the text column. */
+  /** How many more there are than the rows list: said in a last row, centred. */
   more?: number;
 }
 
 function MoreRow({ more }: { more?: number }) {
   if (!more || more < 0) return null;
-  // The empty slot keeps the line in the text column; `.row-more` gives it no height, so the line's own ink counts (12 above it).
-  return <li data-row-item=""><Row className="row-more" lead={<span aria-hidden="true" />} title={<span className="font-normal text-ink-muted">and {more.toLocaleString()} more</span>} /></li>;
+  // The list's last row, centred; `.row-more` gives it no least height, so the line's own ink counts (12 above it).
+  return <li data-row-item=""><Row className="row-more" title={<span className="block text-center font-normal text-ink-muted">and {more.toLocaleString()} more</span>} /></li>;
 }
 
 /** A group head and its rows; nothing for an empty list. */

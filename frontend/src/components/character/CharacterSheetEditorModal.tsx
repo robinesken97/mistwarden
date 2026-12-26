@@ -2,6 +2,7 @@
  * Character Sheet Editor Modal
  */
 
+import { CLOSE_BUTTON_FLUSH } from '@/components/ui/Modal';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, AlertTriangle, ScrollText } from 'lucide-react';
@@ -233,13 +234,8 @@ export default function CharacterSheetEditorModal({
               <DialogHeading icon={ScrollText} title="Edit character" subtitle={character.name} />
             </div>
           )}
-          <button
-            onClick={handleCancel}
-            aria-label="Close dialog"
-            className="touch-target inline-flex items-center justify-center p-2 rounded-lg hover:bg-stone-gray/10 transition-colors"
-            disabled={saving}
-          >
-            <X className="w-5 h-5 text-stone-gray" />
+          <button type="button" onClick={handleCancel} aria-label="Close dialog" className={CLOSE_BUTTON_FLUSH} disabled={saving}>
+            <X />
           </button>
         </div>
 
@@ -257,7 +253,8 @@ export default function CharacterSheetEditorModal({
         {/* Editor Content. A sheet the editor cannot draw fails here, inside
             the dialog, and not across the whole page. Not reset when the
             character is refreshed: that would throw away the edits. */}
-        <div className="flex-1 overflow-y-auto">
+        {/* The 5E editor scrolls inside itself, its buttons under the scroll area; the others scroll here. */}
+        <div className={fifth ? 'flex min-h-0 flex-1 flex-col' : 'flex-1 overflow-y-auto'}>
           <CharacterSheetErrorBoundary>{renderCharacterEditor()}</CharacterSheetErrorBoundary>
         </div>
       </div>

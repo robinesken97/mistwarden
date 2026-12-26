@@ -134,13 +134,14 @@ it('counts a number set by an import, says so in its field and lets it be remove
   expect(screen.getByLabelText('Armor class')).toHaveValue('+ PB');
   expect(screen.getByLabelText('Hit points')).toHaveValue('Set by an import.');
   expect(screen.getByLabelText('Hit points')).toHaveAttribute('readonly');
-  expect(screen.getByLabelText('Attack bonus')).toHaveAttribute('placeholder', '+ PB');
-  expect(screen.getByLabelText('Hit points')).toHaveAttribute('placeholder', 'at least 4 x ranger level');
-  expect(screen.getByText(/A number such as 11 \+ PB replaces the printed one\. \+ PB is added to it, at least 20 takes the higher one\./)).toBeInTheDocument();
+  expect(screen.getByLabelText('Attack bonus')).toHaveAttribute('placeholder', 'None');
+  expect(screen.getByLabelText('Hit points')).toHaveAttribute('placeholder', 'None');
+  expect(screen.getByText(/Write a number such as 11 \+ PB to replace the printed one, or \+ PB to add to it\. At least 20 takes the higher one\./)).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Remove Armor class' })).toBeNull();
 
   await userEvent.click(screen.getByRole('button', { name: 'Remove Hit points' }));
   expect(screen.getByLabelText('Hit points')).toHaveValue('');
+  expect(screen.getByLabelText('Hit points')).toHaveFocus();
   await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   expect(saved().growth).toEqual({ ac: growth.ac });

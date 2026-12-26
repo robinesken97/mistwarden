@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 // ============================================
-// Place creatures, under the log's line of a summoning cast. The server says
-// such a cast nowhere else: the sheet posts "Maren casts Conjure Animals (3rd
-// level)" and no combat event, so the DM's log is where it is known. Under
+// Place creatures, under a summoning cast in the log: the cast's combat event,
+// or, from a sheet without a token on the map, its chat line "Maren casts
+// Conjure Animals (3rd level)". Under
 // each caster's newest cast alone, and gone once its creatures stand. A line
 // somebody typed offers the DM no more than the window; the server judges.
 // ============================================
@@ -14,7 +14,7 @@ import { usePlacedSummons } from '@/stores/summonStore';
 import { CampaignRole, type Campaign, type Token } from '@/types';
 import { playedGameSystem } from '@/constants/game-systems';
 import { spellKey } from '@/utils/rules/effects/summons';
-import { requestSummon, saidSummon, summonSpell, type SummonCast } from '@/utils/summoning';
+import { requestSummon, saidSummon, summonAt, summonSpell, type SummonCast } from '@/utils/summoning';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { LogBlock, LogMessage } from './model';
 import { CAP } from './parts';
@@ -35,6 +35,12 @@ function casterOf(name: string, senderId: string | null, campaign: Table, tokens
 export function openSummons(blocks: readonly LogBlock[], campaign: Table, tokens: readonly Token[], placed: readonly string[]): Map<string, SummonCast> {
   const newest = new Map<string, SummonCast>();
   for (const block of blocks) {
+    if (block.kind === 'group') {
+      for (const { key, cast, status } of block.entries) {
+        const summon = cast && status?.kind !== 'cancelled' ? summonAt(cast.spell, cast.slotLevel) : null;
+        if (cast && summon) newest.set(cast.characterId, { casterCharacterId: cast.characterId, ...summon, logKey: key });
+      }
+    }
     if (block.kind !== 'message' || block.whisper || block.state.kind !== 'sent') continue;
     const said = saidSummon(block.text);
     const caster = said && casterOf(said.caster, (block as LogMessage).message.userId, campaign, tokens);
