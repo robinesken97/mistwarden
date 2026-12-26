@@ -792,7 +792,7 @@ What the web client sends over the socket, for a script or the MCP bridge that h
 | `GET /api/campaigns/:campaignId/atmosphere/queue` | | `atmosphere.state.request` | `200 { state }`: what plays, the queue and the playlist it goes back to, as members are sent it (no file ids) |
 | `POST /api/campaigns/:campaignId/atmosphere/queue` | `{ assetId }` or `{ videoId, title? }`, and `at`: `next` or `end` (default) | `atmosphere.queue` `add` | `201 { state }`; a track the GM may not read, a bad video id, YouTube off or a full queue (50) is a `400` |
 | `POST /api/campaigns/:campaignId/youtube/lookup` | `{ url }` | | `200 { videoId, title }`; the GM, or a player while **Players may add** is on (else `403`); a link that is not one video is a `400`, a video YouTube refuses a `422`, YouTube off a `404` |
-| `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area }` as `area:add` carries it | `area:add` | `201 { id }`; an area for the GM alone reaches no player |
+| `POST /api/campaigns/:campaignId/maps/:id/areas` | `{ area, anyway? }` as `area:add` carries it | `area:add` | `201 { id }`; refused with `anyway: true` where the creature it names concentrates on another spell: sent again with `anyway: true` it ends that one; an area for the GM alone reaches no player |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas/:areaId` | | `area:remove` | `200` |
 | `DELETE /api/campaigns/:campaignId/maps/:id/areas` | | `area:clear` | `200` |
 | `POST /api/campaigns/:campaignId/maps/:id/exploration/reset` | | `exploration:reset` | `200`; every player's explored memory of the map is forgotten |

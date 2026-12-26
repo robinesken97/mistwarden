@@ -182,8 +182,9 @@ export interface NewArea {
   fallFt?: number | null;
 }
 
-export interface AreaAddEvent { mapId: string; area: NewArea; opId?: string }
-export type AreaAddAck = { ok: true; id: string; opId?: string } | { ok: false; error: string };
+export interface AreaAddEvent { mapId: string; area: NewArea; anyway?: true; opId?: string }
+/** `anyway`: the refusal is a question (the creature lets go of another spell for it), and the same area is placed with `anyway: true`. */
+export type AreaAddAck = { ok: true; id: string; opId?: string } | { ok: false; error: string; anyway?: true };
 export interface AreaRemoveEvent { mapId: string; areaId: string }
 export interface AreaClearEvent { mapId: string }
 export interface AreasRequestEvent { mapId: string }

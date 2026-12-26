@@ -24,7 +24,7 @@ export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageW
  * so its name reads "Unknown creature"). No migration; the ids never leave the server (`withoutAudience`).
  */
 export interface RollAudience { sentTo: string[]; shapeOnly: string[] }
-const AUDIENCE_KEYS = ['sheet', 'sentTo', 'shapeOnly', 'namedTo', 'alsoNames', 'attackRollId', 'critical', 'critMin', 'fight', 'terms'] as const;
+const AUDIENCE_KEYS = ['ofCast', 'sheet', 'sentTo', 'shapeOnly', 'namedTo', 'alsoNames', 'attackRollId', 'critical', 'critMin', 'fight', 'terms'] as const;
 
 export function rollAudience(breakdown: unknown): RollAudience {
   const b = (breakdown && typeof breakdown === 'object' ? breakdown : {}) as Record<string, unknown>;

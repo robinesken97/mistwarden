@@ -21,11 +21,12 @@ const campaign = vi.hoisted(() => ({
   userRole: 'GM', isPreparing: false, viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 },
 }));
 const rolled = vi.hoisted(() => vi.fn());
+const spellcasting = vi.hoisted(() => ({ list: [] as unknown[] }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
 vi.mock('../../creatureParts', () => ({
-  useCreatureParts: () => ({ entry: () => ({ buttons: [], steps: [], spent: false, otherForm: false }), forms: null, legendary: null, legendaryButtons: [], casting: [], rolled }),
+  useCreatureParts: () => ({ entry: () => ({ buttons: [], steps: [], spent: false, otherForm: false }), forms: null, legendary: null, legendaryButtons: [], casting: spellcasting.list, rolled }),
 }));
 
 const bite = 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (2d4 + 2) piercing damage.';
@@ -54,10 +55,12 @@ function place(drake: Partial<Token> = {}) {
 function card(drake: Partial<Token> = {}) {
   place(drake);
   render(
-    <ToastProvider>
-      <CreatureBar />
-      <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
-    </ToastProvider>,
+    <QueryClientProvider client={new QueryClient()}>
+      <ToastProvider>
+        <CreatureBar />
+        <StatBlockCards phone={false} place={{ top: 8, right: 8, bottom: 8 }} gameSystem={GameSystem.FIFTH_EDITION} onRoll={onRoll} />
+      </ToastProvider>
+    </QueryClientProvider>,
   );
   act(() => { useStatBlockCards.getState().open('drake'); });
   return screen.getByRole('region', { name: 'Drake stat block' });
@@ -84,6 +87,7 @@ beforeEach(() => {
   useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, lost: null, drawn: null, sent: {}, aside: [] });
   useTableChrome.setState({ targetFootSlot: null, creatureFoot: null, playerPreview: false });
   campaign.userRole = 'GM';
+  spellcasting.list = [];
   campaign.isPreparing = false;
   campaign.campaign.automation = { attackDamage: 'auto' };
 });
@@ -102,6 +106,32 @@ describe('a creature\'s action with a target on the map', () => {
     expect(sent()).toMatchObject({ kind: 'attack', actorTokenId: 'drake', targetTokenId: 'orc' });
     expect(sent().secret).toBeFalsy();
     expect(onRoll).not.toHaveBeenCalled();
+  });
+
+  it('offers the attack of a running Spiritual Weapon as a bonus action: the list\'s to hit, the slot\'s dice with its modifier, judged from the weapon', async () => {
+    const list = { trait: 'Spellcasting', innate: false, ability: 'wis', saveDc: 15, attackBonus: 7, casterLevel: 9, atWill: [], perDay: [], levels: [{ level: 2, spells: [{ name: 'spiritual weapon' }], slots: null }] };
+    spellcasting.list = [{ ...list, trait: 'Innate Spellcasting', ability: 'cha', attackBonus: 3, levels: [] }, list];
+    const weapon = (id: string, over: object = {}) => ({
+      id, targetTokenId: 'drake', sourceTokenId: 'drake', remainingRounds: 9, pending: false, concentration: false, canEnd: true, canAccept: false,
+      effect: { name: 'Spiritual Weapon', source: { kind: 'spell', name: 'Spiritual Weapon' }, modifiers: [{ kind: 'attack', attack: { name: 'Spiritual Weapon', abilities: ['wis'], casting: ['Cleric'], die: { count: 2, sides: 8 }, damageType: 'force' } }] }, ...over,
+    });
+    card({ statBlock: { ...block, abilities: { ...block.abilities, wis: 18 } } } as Partial<Token>);
+    // Its spell list names the spell; no row strikes with it yet.
+    const row = () => screen.queryByRole('button', { name: /^To hit \+7/ });
+    expect(row()).toBeNull();
+    // Another creature's, and one that waits for the DM, give this block nothing.
+    act(() => useGameStore.getState().setEffects([weapon('a', { targetTokenId: 'orc' }), weapon('b', { pending: true })] as never));
+    expect(row()).toBeNull();
+    act(() => useGameStore.getState().setEffects([weapon('c')] as never));
+    expect(screen.getByText('Bonus actions')).toBeInTheDocument();
+    press(/^To hit \+7/);
+    // No token or area of the weapon is on the map: its reach is not judged from the caster.
+    expect(useTargets.getState().choice).toMatchObject({ need: { kind: 'one' }, reachFt: null });
+    await choose('orc');
+    expect(sent()).toMatchObject({ kind: 'attack', actorTokenId: 'drake', targetTokenId: 'orc', roll: { expression: '1d20+7' }, damage: { expression: '2d8+4', parts: [{ expression: '2d8+4', type: 'force' }] }, spell: { name: 'Spiritual Weapon' }, goesOn: {} });
+    expect(sent()).not.toHaveProperty('weapon');
+    act(() => useGameStore.getState().setEffects([]));
+    expect(row()).toBeNull();
   });
 
   it('keeps the damage die of an attack a plain roll', () => {

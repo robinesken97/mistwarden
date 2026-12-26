@@ -174,7 +174,7 @@ export function weaponPress(ctx: RequestContext, rowOf: WeaponRowOf, situationOf
 }
 
 /** A creature's action: its one attack, or for the DM the save it asks for, over the area its text names or the creatures picked. */
-export function actionPress(ctx: RequestContext, action: { name: string; description: string }, situationOf: SituationOf): Pressed | NoPress {
+export function actionPress(ctx: RequestContext, action: { name: string; description: string; spell?: string }, situationOf: SituationOf): Pressed | NoPress {
   const tried = creatureActionRequest(ctx, action, [STAND_IN]);
   // Text without an attack or a save is no roll at a target: it behaves as today.
   if (!tried.ok) return plain(tried.reason, !/\bto\s+hit\b|\bsaving\s+throw\b/i.test(action.description ?? ''));

@@ -28,9 +28,10 @@ import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEdit
 import type { CreatureParts, EntryList } from '../creatureParts';
 import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
 import { BUTTON, entrySymbol, INLINE, REACH_INK, RULER_INK, saveMark, UNDO_ICON } from './entryParts';
+import type { RunningAttack } from './runningSpell';
 import type { CreatureAim } from './useCreatureAim';
 
-interface Entry { name: string; description: string }
+interface Entry { name: string; description: string; spell?: string }
 
 interface Props {
   statBlock: NpcStatBlock;
@@ -41,6 +42,8 @@ interface Props {
   standard?: ReactNode;
   /** The creature's spells by level and use (SpellGroups, the DM), under its Spellcasting trait. */
   spells?: ReactNode;
+  /** The attacks of the spells that run on it (runningSpell.ts), among its bonus actions. */
+  running?: readonly RunningAttack[];
   /** "First the attack, then the target" (useCreatureAim); null where every entry rolls as before. */
   aim?: CreatureAim | null;
 }
@@ -85,7 +88,7 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
   );
 }
 
-export default function BlockTab({ statBlock, creature, onRoll, standard, aim, spells }: Props) {
+export default function BlockTab({ statBlock, creature, onRoll, standard, running = [], aim, spells }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   const toggle = (key: string) => () => setOpen((now) => (now === key ? null : key));
 
@@ -101,7 +104,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
     const roll = (option: RollOption) => { onRoll?.(option.expression, option.purpose); used(); };
     // The attack first, the target on the map: the name and the die start it. A second die stays damage only.
     const target = onRoll && aim && list !== 'regionalEffects'
-      ? aim({ key: `${list}:${item.name}`, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), sent: used })
+      ? aim({ key: `${list}:${item.name}`, name: item.name, description: item.description, symbol: entrySymbol(item.name, !!rolls.attack), ...(item.spell && { spell: item.spell }), sent: used })
       : null;
     // Without a target it is today's press: the attack's die, or the damage of a save.
     const start = target && (() => target.start(rolls.attack ? () => roll(rolls.attack!) : rolls.damage.length ? () => damageRolls(item.description, rolls.damage).forEach(roll) : null));
@@ -232,7 +235,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
           {standard && <div className={cn(others.length > 0 && 'border-t border-hairline pt-3')}>{standard}</div>}
         </RowGroup>
       )}
-      {group('Bonus actions', 'bonusActions', statBlock.bonusActions, 'Bonus Action')}
+      {group('Bonus actions', 'bonusActions', [...(statBlock.bonusActions ?? []), ...running], 'Bonus Action')}
       {group('Reactions', 'reactions', statBlock.reactions, 'Reaction')}
       {!!statBlock.legendaryActions?.length && (
         <RowGroup

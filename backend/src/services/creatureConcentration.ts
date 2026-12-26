@@ -11,7 +11,8 @@
  *   A player who controls the creature is never asked, nor answered sooner or later or otherwise than where it holds
  *   nothing: the change is made after the answer, and the GM is told what ended.
  * - `areaConcentration`: an area placed for the creature (`concentrationOf`: its token). One of the spell it concentrates on
- *   belongs to that cast; with none held it begins the concentration; another one held is ended in `auto` and refused else.
+ *   belongs to that cast; with none held it begins the concentration; another one held is ended in `auto`, else the GM is asked
+ *   as for a cast, in the same words.
  * - `creatureHurt`: its hit points fell. The save is noted with them (withSaveOwed); in `auto` it is rolled at once and
  *   a failure ends the concentration, else the GM's card asks. The roll is the GMs' alone, as the state is.
  */
@@ -48,6 +49,9 @@ export async function concentrationMode(campaignId: string): Promise<Concentrati
 }
 
 export interface Spell { id?: string | null; name: string }
+
+/** What the GM is asked before a creature's concentration ends for another spell: the same words for a cast at nothing, at a target and at an area. */
+const endsHeld = (token: Token, held: string, spell: string, doing = 'Casting') => `${tokenDisplayName(token)} is concentrating on ${held}. ${doing} ${spell} ends it.`;
 
 const heldBy = (token: Token | undefined) => readCreatureState(token?.creatureState).concentration;
 export const sameSpell = (held: Pick<CreatureConcentration, 'spell' | 'librarySpellId'>, spell: Spell) => holdsArea({ concentration: held }, { spellId: spell.id ?? null, label: spell.name }, spell.name);
@@ -99,7 +103,7 @@ export async function castConcentration(
   // Held anew is no cast again: what the spell held up before ends.
   const again = !!held && !holding && sameSpell(held, cast);
   const name = tokenDisplayName(actor);
-  if (gm && held && !again && mode === 'suggest' && !anyway) return { refusal: `${name} is concentrating on ${held.spell}. ${holding === 'readied' ? 'Readying' : 'Casting'} ${cast.name} ends it.` };
+  if (gm && held && !again && mode === 'suggest' && !anyway) return { refusal: endsHeld(actor, held.spell, cast.name, holding === 'readied' ? 'Readying' : undefined) };
   const old = await heldUp(campaignId, actor.id);
   return {
     begin: () => bestEffort('creature.concentration', async () => {
@@ -109,11 +113,11 @@ export async function castConcentration(
   };
 }
 
-/** Why an area cannot be placed for this creature, or null: asked under the map's lock, `token` as it is there. */
-export async function areaRefusal(campaignId: string, token: Token, spell: Spell): Promise<string | null> {
+/** What is asked before an area is placed for this creature, or null (`anyway`: answered with yes): under the map's lock, `token` as it is there. */
+export async function areaRefusal(campaignId: string, token: Token, spell: Spell, anyway: boolean): Promise<string | null> {
   const held = heldBy(token);
-  if (!held || sameSpell(held, spell) || (await concentrationMode(campaignId)) === 'auto') return null;
-  return `${tokenDisplayName(token)} is concentrating on ${held.spell}. End that first`;
+  if (!held || anyway || sameSpell(held, spell) || (await concentrationMode(campaignId)) === 'auto') return null;
+  return endsHeld(token, held.spell, spell.name);
 }
 
 /** The area `areaId` now lies there for the creature: its concentration on that spell, unless it is of the cast already held. */

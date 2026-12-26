@@ -163,14 +163,15 @@ export async function spellOfArea(db: Pick<typeof prisma, 'spellTemplate'>, area
   return name ? { id: area.spellId ?? null, name } : null;
 }
 
-/** What `area:add` says when the concentration it names cannot hold the area; null when it can. */
+/** What `area:add` says when the concentration it names cannot hold the area; null when it can. `ask`: a question, answered with `anyway`. */
 export async function concentrationRefusal(
   tx: Prisma.TransactionClient,
   actor: { campaignId: string; userId: string; role: string | undefined },
   area: { concentrationOf?: string | null; spellId?: string | null; label?: string | null },
   /** The map's tokens, where a creature on it may hold the area. */
   tokens: readonly Token[] = [],
-): Promise<string | null> {
+  anyway = false,
+): Promise<string | { ask: string } | null> {
   if (!area.concentrationOf) return null;
   const character = await tx.character.findFirst({
     where: { id: area.concentrationOf, campaignId: actor.campaignId },
@@ -180,7 +181,9 @@ export async function concentrationRefusal(
   const creature = !character && actor.role === 'GM' ? tokens.find((t) => t.id === area.concentrationOf) : undefined;
   if (isStatBlockCreature(creature)) {
     const spell = await spellOfArea(tx, area);
-    return spell ? areaRefusal(actor.campaignId, creature, spell) : 'Name the spell the creature concentrates on';
+    if (!spell) return 'Name the spell the creature concentrates on';
+    const ask = await areaRefusal(actor.campaignId, creature, spell, anyway);
+    return ask === null ? null : { ask };
   }
   if (!character || character.gameSystem !== 'FIFTH_EDITION') return 'The caster is not a character of this campaign';
   if (actor.role !== 'GM' && character.userId !== actor.userId) return 'An area can be held only by your own character\'s concentration';

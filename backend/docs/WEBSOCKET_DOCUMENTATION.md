@@ -1763,6 +1763,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 
 | Event | Sent to | Emitted from |
 | --- | --- | --- |
+| `ammo.offer` | The GM and the tokens' players | `itemUse.ts` |
 | `area.damage` | Members the handler picks | `areaZones.ts` |
 | `area:added` | Map readers, as their role sees it | `mapAreas.ts` |
 | `area:removed` | Map readers, as their role sees it | `mapAreas.ts` |

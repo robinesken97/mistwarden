@@ -73,9 +73,9 @@ const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn(), cast: vi.fn() 
 /** Saves a test holds open: each call answers one, `false` putting its sheet back as the real save does. */
 const held: ((ok: boolean) => void)[] = [];
 let picks: Record<string, { name: string; id: string }[]> = {};
-type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; form?: SheetForm; hold?: () => boolean; ammo?: SheetLive['ammoCharges'] };
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; /** Another player's character, controlled only: the sheet is not this viewer's to change. */ controlled?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null; realDice?: boolean; form?: SheetForm; hold?: () => boolean; ammo?: SheetLive['ammoCharges'] };
 /** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
-function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null, realDice, hold, form, ammo }: Extra & { start: FifthEditionCharacterData }) {
+function Tab({ start, part: Part = Attacks, view, refuse, controlled, rules, hit = null, crit = null, realDice, hold, form, ammo }: Extra & { start: FifthEditionCharacterData }) {
   const [sheet, setSheet] = useState(start);
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
@@ -92,7 +92,7 @@ function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, cri
     return ok;
   }, takeBackRider: (id: string, pool?: number | 'pact') => setSheet((now) => takeBackRiderUse(now, id, pool)) } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: null } as unknown as TabProps['roll'];
-  return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
+  return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={controlled ? undefined : live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
 }
 const draw = (props: React.ComponentProps<typeof Tab>) => {
   // The turn's moves read the sheet through the query, as in a session.
@@ -322,6 +322,13 @@ describe('Flurry of Blows', () => {
   // A sweep takes the whole action, so the bonus action's unarmed strikes never offer it.
   const whirlwind = { name: 'Whirlwind Attack', effects: [{ name: 'Whirlwind Attack', source: { kind: 'feature', name: 'Whirlwind Attack' }, modifiers: [{ kind: 'attackOption', on: 'melee', sweep: { ofSelf: 5 } }] }] };
   const monk = sheetOf({ classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: [whirlwind, { name: 'Ki', description: '', pool: { max: 5, used: 0, recharge: 'short' } }] });
+
+  it('is not offered to a player who only controls the character', () => {
+    draw({ start: monk, controlled: true });
+    const names = [...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'));
+    expect(names).toContain('Unarmed Strike');
+    expect(names).not.toContain('Flurry of Blows');
+  });
 
   it('offers no switch of an attack that takes the whole action', () => {
     draw({ start: monk });
