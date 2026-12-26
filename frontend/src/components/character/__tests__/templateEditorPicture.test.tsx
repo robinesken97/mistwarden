@@ -59,6 +59,6 @@ describe.each(sheets)('Edit Template on a %s sheet', (_system, gameSystem, data)
     render(<CharacterTemplateEditorModal template={template(gameSystem, data)} onClose={vi.fn()} onSaved={vi.fn()} />);
     await screen.findByRole('button', { name: 'Save' });
     expect(document.querySelector('input[type="file"]')).toBeNull();
-    expect(screen.queryByText('Saves as personal token')).toBeNull();
+    expect(screen.queryByText('Saves as personal token.')).toBeNull();
   });
 });
