@@ -407,18 +407,49 @@ export function drawWisps(d: LookDraw) {
   });
 }
 
+/** A convex polygon with every side moved `d` inwards: the corners where the moved sides meet. */
+export function inset(pts: Pt[], d: number): Pt[] {
+  const n = pts.length;
+  const m = { x: pts.reduce((sum, p) => sum + p.x, 0) / n, y: pts.reduce((sum, p) => sum + p.y, 0) / n };
+  // Each side as nx*x + ny*y = c, its normal pointing inwards.
+  const sides = pts.map((a, i) => {
+    const b = pts[(i + 1) % n];
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    let nx = (a.y - b.y) / len, ny = (b.x - a.x) / len;
+    if ((m.x - a.x) * nx + (m.y - a.y) * ny < 0) [nx, ny] = [-nx, -ny];
+    return { nx, ny, c: nx * a.x + ny * a.y + d };
+  });
+  return sides.map((e, i) => {
+    const f = sides[(i + n - 1) % n];
+    const det = f.nx * e.ny - f.ny * e.nx;
+    if (Math.abs(det) < 1e-6) return { x: pts[i].x + e.nx * d, y: pts[i].y + e.ny * d };
+    return { x: (f.c * e.ny - f.ny * e.c) / det, y: (f.nx * e.c - f.c * e.nx) / det };
+  });
+}
+
+/** How far the middle of a convex polygon is from its nearest side. */
+function depth(pts: Pt[], m: Pt): number {
+  return Math.min(...pts.map((a, i) => {
+    const b = pts[(i + 1) % pts.length];
+    return Math.abs((b.x - a.x) * (a.y - m.y) - (a.x - m.x) * (b.y - a.y)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+  }));
+}
+
 /**
  * Calm the middle of an element's effect already drawn on `ctx` (nothing else may lie beneath it):
- * three nested copies of the shape each take a share of what is there, so the colour stays at the edge.
+ * nested copies of the shape each take a share of what is there, so the colour stays at the edge.
+ * A shape with corners is inset by the same distance from every side, takes more (its effect runs across its middle)
+ * and in twice the steps, or the copies' sides would show.
  */
 export function clearMiddle(ctx: CanvasRenderingContext2D, outline: AreaOutline) {
   const m = centreOf(outline);
+  const pts = outline.kind === 'circle' ? null : corners(outline);
+  const r = pts ? depth(pts, m) : 0;
   ctx.save();
   ctx.globalCompositeOperation = 'destination-out';
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-  for (const k of [0.85, 0.65, 0.45]) {
-    const towards = (p: Pt) => ({ x: m.x + (p.x - m.x) * k, y: m.y + (p.y - m.y) * k });
-    traceArea(ctx, outline.kind === 'circle' ? { ...outline, radius: outline.radius * k } : { kind: 'polygon', points: corners(outline).map(towards) });
+  ctx.fillStyle = pts ? 'rgba(0, 0, 0, 0.29)' : 'rgba(0, 0, 0, 0.3)';
+  for (const k of pts ? [0.85, 0.77, 0.69, 0.61, 0.53, 0.45] : [0.85, 0.65, 0.45]) {
+    traceArea(ctx, outline.kind === 'circle' ? { ...outline, radius: outline.radius * k } : { kind: 'polygon', points: inset(pts!, r * (1 - k)) });
     ctx.fill();
   }
   ctx.restore();

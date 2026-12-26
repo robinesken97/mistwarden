@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import { createAreaFxCache } from '../layers/drawAreaFx';
-import { areaLook, areasAnimate, areasInView, drawAreas, onGround, plateSides } from '../layers/drawAreas';
+import { areaLook, areasAnimate, areasInView, clipOutNames, drawAreas, onGround, plateSides } from '../layers/drawAreas';
 import { recordingContext } from '@/test/recordingCanvas';
-import { hidesSight, lookOf, LOOK_RGB } from '../layers/drawAreaLooks';
-import { areaPlateY, drawAoEOverlay, plateOnEdge } from '../layers/drawOverlays';
+import { hidesSight, inset, lookOf, LOOK_RGB } from '../layers/drawAreaLooks';
+import { areaPlateY, drawAoEOverlay, plateOnEdge, sectorPlate } from '../layers/drawOverlays';
 import type { MapArea } from '@/types/areas';
 import type { AreaFrame } from '../aoeGeometry';
 
@@ -172,5 +172,35 @@ describe('the burst of an instant spell', () => {
   it('plays though nothing else on the map moves, and not where motion is off', () => {
     expect(burst(true)).toBe(true);
     expect(burst(false)).toBe(false);
+  });
+});
+
+describe('what is drawn over the tokens', () => {
+  it('cuts each name plate out, under its token, one clip each so two that overlap both stay out', () => {
+    const rect = vi.fn();
+    const clip = vi.fn();
+    const ctx = { beginPath: vi.fn(), rect, clip, measureText: (t: string) => ({ width: t.length * 6 }), font: '' } as unknown as CanvasRenderingContext2D;
+    clipOutNames(ctx, [{ x: 100, y: 100, r: 25, name: 'Ghoul' }, { x: 150, y: 100, r: 25 }], 1);
+
+    // Only the named one: the whole plane, then its plate from just above the token's lower edge.
+    expect(rect.mock.calls).toEqual([[-1e6, -1e6, 2e6, 2e6], [67, 123, 66, 30]]);
+    expect(clip.mock.calls).toEqual([['evenodd']]);
+  });
+});
+
+describe('the calm middle of a shape with corners', () => {
+  it('moves every side the same distance inwards, whichever way the corners run', () => {
+    const line = [{ x: 0, y: 0 }, { x: 300, y: 0 }, { x: 300, y: 50 }, { x: 0, y: 50 }];
+    const moved = [{ x: 10, y: 10 }, { x: 290, y: 10 }, { x: 290, y: 40 }, { x: 10, y: 40 }];
+    expect(inset(line, 10)).toEqual(moved);
+    expect(inset([...line].reverse(), 10)).toEqual([...moved].reverse());
+  });
+});
+
+describe('a 90-degree cone\'s plate', () => {
+  it('stands on the higher of its two straight sides, halfway out from the caster', () => {
+    const at = sectorPlate({ kind: 'sector', centre: { x: 100, y: 100 }, radius: 200, from: 0, to: Math.PI / 2 });
+    expect(at.x).toBeCloseTo(200);
+    expect(at.y).toBeCloseTo(100);
   });
 });

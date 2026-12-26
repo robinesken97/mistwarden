@@ -1,10 +1,10 @@
 // Added for Mistwarden on 2026-12-20.
 /** "Squares that are hit": the loops round the lit squares, their memo, and the layers that draw them (switch on) or leave them out (off). */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { areaPath, hitCells, type AreaFrame } from '../aoeGeometry';
 import { AREA_ELEMENT_STYLES, drawAreas } from '../layers/drawAreas';
 import { drawAoEOverlay } from '../layers/drawOverlays';
-import { areaHitLoops, boundaryLoops, darkLine, hitLoops, relLuminance, type Loop } from '../layers/drawHitCells';
+import { areaHitLoops, boundaryLoops, darkLine, drawHitLoops, hitLoops, relLuminance, type Loop } from '../layers/drawHitCells';
 import { createAreaFxCache } from '../layers/drawAreaFx';
 import { areaShow, setAreaShow } from '../areaDisplay';
 import { recordingContext, recordPaint } from '@/test/recordingCanvas';
@@ -224,5 +224,23 @@ describe('the lit line holds on both grounds, for every damage colour', () => {
       const [r, g, b] = (strokeOf(element).match(/[\d.]+/g) ?? []).map(Number);
       expect(contrast(relLuminance([r, g, b].map((v) => v + (255 - v) * 0.7)), dark)).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe('the element\'s colour beside the lit outline', () => {
+  const loops: Loop[] = [[[0, 0], [50, 0], [50, 50], [0, 50]]];
+  const edge = { kind: 'polygon' as const, points: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 50, y: 50 }] };
+  const clips = (light: boolean) => {
+    const clip = vi.fn();
+    const ctx = new Proxy({ clip } as Record<string, unknown>, { get: (t, k) => (k in t ? t[k as string] : vi.fn()), set: (t, k, v) => ((t[k as string] = v), true) });
+    drawHitLoops(ctx as unknown as CanvasRenderingContext2D, loops, 'rgba(250, 204, 21, 0.95)', 1, light, edge);
+    return { clip, ctx };
+  };
+
+  it('is stroked again inside the shape on a light map, in its own colour and not on a dark one', () => {
+    const { clip, ctx } = clips(true);
+    expect(clip).toHaveBeenCalledOnce();
+    expect(ctx.strokeStyle).toBe('rgb(250, 204, 21)');
+    expect(clips(false).clip).not.toHaveBeenCalled();
   });
 });

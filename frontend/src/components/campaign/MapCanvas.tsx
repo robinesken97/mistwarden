@@ -2824,10 +2824,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // A player's hand-painted fog lies over a cast's area and its burst, as over the map; placed areas stay over it.
       const shownAreas = previewing ? shownInPreview(drawnAreas, casts.casters, aoeAvoidRef.current) : drawnAreas;
       const fogged = renderIsGM ? null : castsApart(shownAreas);
-      const drawTheAreas = (areas: typeof shownAreas, cache: typeof areaFxCache, highlighted: typeof areaHighlightRef.current) => {
+      const drawTheAreas = (areas: typeof shownAreas, cache: typeof areaFxCache, highlighted: typeof areaHighlightRef.current, plates?: typeof aimPlates) => {
         if (!reachFrame || areas.length === 0) return;
         drawAreas(ctx, {
-          areas, frame: reachFrame, showGmOnly: renderIsGM, visible,
+          areas, frame: reachFrame, showGmOnly: renderIsGM, visible, plates,
           now: areasMoving ? performance.now() : null, motion: areasMoveHere && !prefersReducedMotion,
           selectedId: selectedAreaId, highlighted, cache,
           show: areaShowRef.current,
@@ -3088,7 +3088,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // Paint's strokes on their way, until the lift paints them into the picture.
       for (const preview of paintStrokes()) drawPaintPreview(ctx, preview);
       // The spell areas, with the drawings: over the fog and the darkness (a player's casts went under the fog above).
-      drawTheAreas(fogged ? fogged.placed : shownAreas, areaFxCache, areaHighlightRef.current);
+      drawTheAreas(fogged ? fogged.placed : shownAreas, areaFxCache, areaHighlightRef.current, aimPlates);
       drawAim();
       for (const draw of aimPlates) draw();
       drawMarkupLayer(ctx, { drawings: mapDrawings.drawings, showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);
@@ -3269,7 +3269,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const aoeAvoidRef = useRef<Token[]>([]);
   aoeAvoidRef.current = drawnTokens;
   areaDotTokensRef.current = currentMap && (drawnAreas.length > 0 || showAoE)
-    ? drawnTokens.map((t) => ({ ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2, position: t.position, size: t.size, mine: viewerOwn(t) }))
+    ? drawnTokens.map((t) => ({ ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2, position: t.position, size: t.size, mine: viewerOwn(t), name: t.name }))
     : [];
   const carriedDotRef = useRef<DotToken | null>(null);
   const areaShowRef = useRef(areaShow);

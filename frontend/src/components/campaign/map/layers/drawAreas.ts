@@ -32,7 +32,7 @@ import {
   BURST, LOOK_RGB, clearMiddle, drawBlind, drawBurst, drawEdge, drawGround, drawRim, drawWisps,
   hidesSight, lookOf, rgbOf, withAlpha, type LookDraw,
 } from './drawAreaLooks';
-import { areaPlateY, areaSizeLabel, type PlateSide, plateOnEdge } from './drawOverlays';
+import { areaPlateY, areaSizeLabel, type PlateSide, plateOnEdge, sectorPlate } from './drawOverlays';
 import { areaHitLoops, drawHitLoops } from './drawHitCells';
 import { NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 import { drawMapTip } from '../mapTip';
@@ -138,9 +138,13 @@ export interface DotToken {
   mine?: boolean;
   /** Where it is drawn while it glides to its place. */
   drawn?: { x: number; y: number };
+  /** As this viewer is sent it: nothing drawn over the tokens crosses its plate. */
+  name?: string;
 }
 
 export interface AreasLayerState {
+  /** Where the names go, to be drawn after what is aimed over the areas; drawn at once without it. */
+  plates?: Array<() => void>;
   areas: readonly MapArea[];
   frame: AreaFrame;
   showGmOnly: boolean;
@@ -246,6 +250,21 @@ function groundBuffer(ctx: CanvasRenderingContext2D, kept: Kept): CanvasRenderin
 }
 
 const drawnAt = (t: DotToken) => t.drawn ?? t;
+
+/** Clip the name plates under the tokens out of what comes next, so no streak or sparkle crosses a name. */
+export function clipOutNames(ctx: CanvasRenderingContext2D, tokens: readonly DotToken[], zoom: number) {
+  ctx.font = plateFont(12);
+  for (const t of tokens) {
+    if (!t.name) continue;
+    const at = drawnAt(t);
+    // The plate's text and padding (namePlates.ts, at most 120 px of text), with room for its marks; one clip each, as two plates may overlap.
+    const w = (Math.min(ctx.measureText(t.name).width, 120) + 36) / zoom;
+    ctx.beginPath();
+    ctx.rect(-1e6, -1e6, 2e6, 2e6);
+    ctx.rect(at.x - w / 2, at.y + t.r - 2 / zoom, w, (NAME_PLATE_HEIGHT + 8) / zoom);
+    ctx.clip('evenodd');
+  }
+}
 
 /**
  * Cut the tokens out of the ground buffer: all of the token layer, or only around the tokens `which` lets through. Beside one it
@@ -394,9 +413,12 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     drawEdge(ground, path.outline, rgb, zoom, { dash: area.audience === 'GM' ? [6, 4] : undefined, selected: area.id === state.selectedId });
     if (shake) ground.translate(-shake.x, -shake.y);
     // "Squares that are hit": the squares the area counts, above its filling and its edge (the label stands the same on and off).
-    if (state.show?.hits) drawHitLoops(ground, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap);
+    if (state.show?.hits) drawHitLoops(ground, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap, path.outline);
     ground.restore();
-    if (look) over.push(() => drawWisps({ ...d, ctx }));
+    if (look) over.push(() => {
+      clipOutNames(ctx, state.dotTokens ?? [], zoom);
+      drawWisps({ ...d, ctx });
+    });
     if (look && now !== null) {
       movingMs += performance.now() - started;
       moved = true;
@@ -421,7 +443,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       drawBlind({ ctx: g, outline: path.outline, look, rgb, t: now === null ? STILL_T : now / 1000, cell: state.frame.gridSize, zoom, seed: area.id }, look === 'darkness' || area.effect === 'magicalDarkness');
       drawHatch(g, area, path, box);
       drawEdge(g, path.outline, rgb, zoom, { selected: area.id === state.selectedId });
-      if (state.show?.hits) drawHitLoops(g, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap);
+      if (state.show?.hits) drawHitLoops(g, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap, path.outline);
       g.restore();
     }
     if (g !== ctx) layDown(ctx, g, state, zoom, true);
@@ -461,9 +483,14 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
         kept.sides.set(area.id, tipY === bottom ? 'bottom' : 'top');
       }
       // A plain template's grey edge would vanish on the tip: it keeps the neutral one.
-      ctx.save();
-      drawMapTip(ctx, text, round ? cx : ox, round ? tipY : oy - fontSize * 1.5, fontSize, 1 / zoom, { edge: !look && areaStyle(area.element) === AREA_ELEMENT_STYLES.none ? undefined : withAlpha(rgb, 0.95) });
-      ctx.restore();
+      const start = path.outline.kind === 'sector' ? sectorPlate(path.outline) : { x: ox, y: oy - fontSize * 1.5 };
+      const plate = () => {
+        ctx.save();
+        drawMapTip(ctx, text, round ? cx : start.x, round ? tipY : start.y, fontSize, 1 / zoom, { edge: !look && areaStyle(area.element) === AREA_ELEMENT_STYLES.none ? undefined : withAlpha(rgb, 0.95) });
+        ctx.restore();
+      };
+      if (state.plates) state.plates.push(plate);
+      else plate();
     }
   }
 
@@ -526,5 +553,5 @@ export function drawAreaMoveTarget(ctx: CanvasRenderingContext2D, state: { area:
   drawRim(ctx, outline, rgb, state.frame.gridSize);
   drawEdge(ctx, outline, rgb, viewport.zoom, { dash: [8, 5] });
   ctx.restore();
-  if (state.hits) drawHitLoops(ctx, areaHitLoops(moved, hit, state.frame), withAlpha(rgb, 0.95), viewport.zoom, state.lightMap);
+  if (state.hits) drawHitLoops(ctx, areaHitLoops(moved, hit, state.frame), withAlpha(rgb, 0.95), viewport.zoom, state.lightMap, outline);
 }

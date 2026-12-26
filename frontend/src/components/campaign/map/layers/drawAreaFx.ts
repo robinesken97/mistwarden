@@ -251,11 +251,11 @@ function edgeAt(e: Entry, x: number, y: number): number {
 }
 
 /** A point inside, no deeper than `maxE` if given, picked by `rand`. */
-function randIn(e: Entry, rand: () => number, maxE = 1): Pt {
+function randIn(e: Entry, rand: () => number, maxE = 1, minE = 0): Pt {
   const g = e.full;
   for (let n = 0; n < 12; n++) {
     const i = g.idx[Math.floor(rand() * g.idx.length)];
-    if (g.E[i] > maxE) continue;
+    if (g.E[i] > maxE || g.E[i] < minE) continue;
     return toMap(e, g, (i % g.w) + rand(), ((i / g.w) | 0) + rand());
   }
   return { ...e.origin };
@@ -548,7 +548,8 @@ function cold(ctx: Ctx, e: Entry, a: FxArgs): void {
   for (let j = 0; j < glints; j++) {
     const tw = Math.max(0, Math.sin(a.t * 1.3 + j * 2.4)) ** 14;
     if (tw < 0.05) continue;
-    const p = randIn(e, rngFor(e.seed, 20, j), 0.35), r = c * 0.22 * tw;
+    // A whole star: never so close to the edge that the outline cuts an arm off (it then reads as an "L").
+    const p = randIn(e, rngFor(e.seed, 20, j), 0.6, 0.25), r = c * 0.22 * tw;
     ctx.strokeStyle = `rgba(255,255,255,${tw})`;
     ctx.lineWidth = Math.max(a.px, c * 0.025);
     ctx.beginPath();

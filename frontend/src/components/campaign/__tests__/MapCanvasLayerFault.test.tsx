@@ -324,7 +324,7 @@ it('draws a cast\'s area under a player\'s fog, and over it for the GM', async (
     act(() => { useCombatEvents.getState().areaArrived({ eventId: 'e1', secret: false, area: { mapId: 'map-a', shape: 'sphere', anchorX: 500, anchorY: 500, sizeFt: 20 } }); });
     await nextFrame();
     const drawn = vi.mocked(drawAreas).mock.invocationCallOrder[cast()];
-    const fogged = vi.mocked(drawFog).mock.invocationCallOrder.at(-1)!;
+    const fogged = Math.max(...vi.mocked(drawFog).mock.invocationCallOrder);
     view.unmount();
     act(() => { useCombatEvents.getState().reset(); });
     return drawn < fogged;

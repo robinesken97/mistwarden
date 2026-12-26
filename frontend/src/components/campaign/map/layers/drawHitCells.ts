@@ -15,6 +15,7 @@ import type { MapArea } from '@/types/areas';
 import { areaCellSetting, hitCells, type AreaFrame, type AreaHitSetting, type AreaOutline, type Pt } from '@/utils/areaGeometry';
 import { cellCentre, isHexGrid, type GridFrame } from '@/utils/tokenCentre';
 import { mapRgb } from '../themeRgb';
+import { traceArea } from '../aoeGeometry';
 
 /** One closed boundary of the lit squares, corners in map pixels. */
 export type Loop = ReadonlyArray<readonly [number, number]>;
@@ -155,8 +156,10 @@ export function darkLine(colour: string): readonly number[] {
  * The lit squares, over the area's effect: an even tint of its colour and ONE outline round all of them, on a casing that parts it
  * from the ground. On a dark map the colour is lightened and the casing the palette's dark; on a light map (`light`, mapLuma.ts)
  * the colour is darkened and the casing white. Both hold on a near-black page too: the line itself is the light one there.
+ * `edge`: the area's shape. On a light map its colour is drawn again just inside it, so where the two lines run together
+ * the lit one lies outside and the element's colour still shows.
  */
-export function drawHitLoops(ctx: CanvasRenderingContext2D, loops: readonly Loop[], stroke: string, zoom: number, light = false): void {
+export function drawHitLoops(ctx: CanvasRenderingContext2D, loops: readonly Loop[], stroke: string, zoom: number, light = false, edge?: AreaOutline): void {
   if (loops.length === 0) return;
   ctx.save();
   ctx.beginPath();
@@ -174,5 +177,13 @@ export function drawHitLoops(ctx: CanvasRenderingContext2D, loops: readonly Loop
   ctx.strokeStyle = light ? `rgb(${darkLine(stroke).join(', ')})` : lighten(stroke, 0.7, 1);
   ctx.lineWidth = 2 / zoom;
   ctx.stroke();
+  if (light && edge) {
+    traceArea(ctx, edge);
+    ctx.clip();
+    ctx.strokeStyle = `rgb(${rgbOf(stroke).join(', ')})`;
+    // Half of it is clipped away: 2 px on screen, inside the shape.
+    ctx.lineWidth = 4 / zoom;
+    ctx.stroke();
+  }
   ctx.restore();
 }

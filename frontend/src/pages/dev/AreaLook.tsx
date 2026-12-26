@@ -220,7 +220,7 @@ function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, s
 
 const tokenCanvas = document.createElement('canvas');
 const overCanvas = document.createElement('canvas');
-const dots = (tokens: Token[]) => tokens.map((t) => ({ ...middle(t), r: CELL / 2, position: t.position, size: t.size, mine: t.id === 'tamsin' }));
+const dots = (tokens: Token[]) => tokens.map((t) => ({ ...middle(t), r: CELL / 2, position: t.position, size: t.size, mine: t.id === 'tamsin', name: t.name }));
 
 /** The built look: the app's token layer and its overlay on canvases of their own, as MapCanvas stacks them. */
 function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, scale: number, cache: ReturnType<typeof createAreaFxCache>, castAt: string) {
@@ -239,8 +239,13 @@ function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Sce
   const instant = s.cast !== null && (s.cast ?? 9) >= 0 && (s.left ?? 1) >= 0.5;
   const areas = s.spells.filter((x) => !INSTANT.includes(x) || instant)
     .map((x) => (INSTANT.includes(x) ? { ...x.area, spellId: x.area.id, createdAt: castAt } : x.area));
-  // In the app's order: the template, then the placed areas.
+  // In the app's order: the placed areas, then the template being aimed, over them.
   const plates: Array<() => void> = [];
+  drawAreas(over, {
+    areas, frame: FRAME, showGmOnly: !s.player, now: s.t * 1000, selectedId: null, highlighted: [], visible: null,
+    cache, lightMap: !s.dark, dotTokens: dots(tokens), tokenLayer: tokenCanvas, plates,
+    spells: new Map(INSTANT.map((x) => [x.area.id, { name: x.area.label!, instant: true }])),
+  }, vp);
   if (s.aim) {
     drawAoEOverlay(over, {
       plates,
@@ -250,11 +255,6 @@ function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Sce
       rgb: areaLook(FIREBALL.area).rgb, targets: dots(tokens), sides: plateSides(cache),
     }, vp);
   }
-  drawAreas(over, {
-    areas, frame: FRAME, showGmOnly: !s.player, now: s.t * 1000, selectedId: null, highlighted: [], visible: null,
-    cache, lightMap: !s.dark, dotTokens: dots(tokens), tokenLayer: tokenCanvas,
-    spells: new Map(INSTANT.map((x) => [x.area.id, { name: x.area.label!, instant: true }])),
-  }, vp);
   for (const draw of plates) draw();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(tokenCanvas, 0, 0);
@@ -431,8 +431,8 @@ function bench() {
 /** Every shape through the app's layers: on the dark and the light map, and on a hex grid. */
 const SHAPES = [
   spell('fire', 'Circle', 'cold', 'sphere', 3, 3.6, 15),
-  spell('moonbeam', 'Cylinder', 'radiant', 'cylinder', 10, 2, 5),
-  spell('fire', 'Cone', 'fire', 'cone', 7, 5, 20),
+  spell('moonbeam', 'Cylinder', 'radiant', 'cylinder', 8, 2, 5),
+  spell('fire', 'Cone', 'fire', 'cone', 7, 4, 20),
   spell('fire', 'Line', 'lightning', 'line', 0, 7.5, 30, { widthFt: 5 }),
   spell('fire', 'Cube', 'poison', 'cube', 2.5, 10.5, 15),
   spell('wallOfFire', 'Wall of Fire', 'fire', 'line', 8, 11.5, 20, { widthFt: 5 }),
