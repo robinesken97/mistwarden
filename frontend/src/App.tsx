@@ -61,7 +61,6 @@ const ForcedMove       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Fo
 const HandDamage       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandDamage')) : null;
 const TrigItem         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/TrigItem')) : null;
 const Ctrl             = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ctrl')) : null;
-const InventorySort    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/InventorySort')) : null;
 const Terrain          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Terrain')) : null;
 const SpellsTab        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SpellsTab')) : null;
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
@@ -262,7 +261,6 @@ function App() {
           {RollPopups && <Route path="/dev/roll" element={<RollPopups />} />}
           {AuraZone && <Route path="/dev/aura-zone" element={<AuraZone />} />}
           {AreaHits && <Route path="/dev/area-hits" element={<AreaHits />} />}
-          {InventorySort && <Route path="/dev/inventory-sort" element={<InventorySort />} />}
           {ItemVariants && <Route path="/dev/items" element={<ItemVariants />} />}
           {ItemEditorDev && <Route path="/dev/item-editor" element={<ItemEditorDev />} />}
           {ActTurn && <Route path="/dev/act" element={<ActTurn />} />}

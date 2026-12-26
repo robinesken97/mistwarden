@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-23.
-/** The sheet's attacks as the old view hands them to AttacksList: the stored rows, then the worked-out ones; in a form, the creature's and a running spell's. */
+/** The sheet's attacks: the stored rows, then the worked-out ones; in a form, the creature's and a running spell's. */
 
 import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';

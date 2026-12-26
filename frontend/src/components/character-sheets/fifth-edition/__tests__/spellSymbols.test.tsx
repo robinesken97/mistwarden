@@ -1,34 +1,18 @@
 // Added for Mistwarden on 2026-12-22.
-/** A spell's symbol and ring are the same under a weapon, in Active Effects and in the Spells tab; an effect that is no spell keeps its own. */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within, cleanup } from '@testing-library/react';
-import { AttacksList } from '../components/AttacksList';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { sheetDerivedAttacks, sheetSpellSymbol } from '@/utils/sheetAttacks';
+/** A spell's symbol and ring are read from its sheet row the same way everywhere; under a weapon: canBeAdded.test. */
+import { describe, it, expect, beforeEach } from 'vitest';
+import { render, cleanup } from '@testing-library/react';
+import { sheetSpellSymbol } from '@/utils/sheetAttacks';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { CastSymbol } from '@/components/ui/SpellAndLevel';
-import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
-import type { EffectView } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-
-vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket: { emitEffectEnd: vi.fn() } }) }));
 
 const sheet = {
   attacks: [], level: 5, classes: [{ name: 'Paladin', level: 5 }], proficiencyBonus: 3, stats: { dexterity: { score: 18 }, strength: { score: 16 } },
   inventory: [{ name: 'Longsword', equipped: true }],
   spellcasting: { ability: 'Charisma', spells: [{ name: 'Divine Favor', level: 1, school: 'evocation' }, { name: 'Hunter\u2019s Mark', level: 1, school: 'divination' }, { name: 'Branding Smite', level: 2, school: 'evocation' }] },
 } as unknown as FifthEditionCharacterData;
-const running = (name: string): EffectView => ({
-  id: `fx-${name}`, remainingRounds: 8, pending: false, concentration: false, canEnd: true, canAccept: false, targetCharacterId: 'me', effect: { ...srdSpellEffect(name)! },
-});
-/** The disc as the Spells tab draws it for this row. */
-const discHtml = (name: string, school: string) => {
-  const { container } = render(<SymbolDisc {...spellSymbol({ name, school })} className="size-10" />);
-  const html = container.innerHTML;
-  cleanup();
-  return html;
-};
 const symbolOf = (name: string) => sheetSpellSymbol(sheet, name);
 
 beforeEach(() => cleanup());
@@ -54,10 +38,4 @@ describe('the same symbol everywhere', () => {
     expect((render(<CastSymbol name="Divine Favor" className="size-4" />).container.firstElementChild as HTMLElement).style.maskImage).toBe(`url("${src}")`);
   });
 
-  it.each([['Divine Favor', 'evocation'], ['Hunter\u2019s Mark', 'divination']])('under the weapon: %s as on the Spells tab', (name, school) => {
-    const applied = [running(name)];
-    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied })} applied={applied} symbolOf={symbolOf} turn={{ data: sheet }} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
-    const html = within(screen.getByRole('list', { name: 'Can be added on Longsword' })).getByRole('listitem').querySelector('.symbol-disc')!.outerHTML;
-    expect(html).toBe(discHtml(applied[0].effect.name, school));
-  });
 });

@@ -277,29 +277,6 @@ export function higherLevelsText(description: string | null | undefined): string
 const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
 
 /**
- * Whether a sheet's own higher-levels line (the Upcast line, a cantrip's growth line) says everything the description's higher-level
- * `paragraph` does, so the description may leave the paragraph out. It does when the line is the paragraph's own words, or when the
- * paragraph states one change only (one sentence, nothing joined with "and", "or" or ";" after the SRD 5.1 lead-in "When you cast this
- * spell using a spell slot of 4th level or higher,") and names the `amount` the line was parsed from ("1d6", "10", 1 dart: "one").
- * Anything more (Hold Person's "within 30 feet of each other", Armor of Agathys' hit points and damage) keeps the paragraph.
- */
-export function lineCoversHigherLevels(paragraph: string, line: string, amount: string | number | null): boolean {
-  const words = (text: string) => text.replace(/[*_]+/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-  const said = words(paragraph);
-  if (!said) return true;
-  if (words(line).endsWith(said)) return true;
-  if (amount === null || amount === '') return false;
-  const change = said.replace(/^when you cast this spell using an? (?:spell )?slot of \w+ level or higher,\s*/, '');
-  const sentences = change.split(/[.!?](?:\s|$)/).filter((part) => part.trim());
-  // A cantrip's "levels 5 (2d10), 11 (3d10), and 17 (4d10)" is one change: its list and asides join nothing.
-  const joins = change.replace(/\([^)]*\)/g, '').replace(/\b\d+(?:st|nd|rd|th)?(?:\s*,\s*(?:and\s+)?\d+(?:st|nd|rd|th)?)+/g, 'n');
-  if (sentences.length !== 1 || /\b(?:and|or|also)\b|;/.test(joins)) return false;
-  const named = String(amount).toLowerCase();
-  const word = Object.entries(COUNT_WORDS).find(([, n]) => String(n) === named)?.[0];
-  return [named, word].some((form) => !!form && new RegExp(String.raw`(?<!\w)${form}(?!\w)`).test(change));
-}
-
-/**
  * More creatures per slot level, read from a higher-level paragraph ("you can target one additional humanoid for each slot level above 2nd").
  * The server's spell parser (spellMechanics.ts) has no field for it; this reads the words the SRD uses.
  * shortcut: read from the text on the client; a parsed field replaces it once the server's parser has one.

@@ -17,7 +17,7 @@ import { actionLists } from './PrintActions';
 import { FeatureSymbol, featureLists, useBeside } from './PrintFeatures';
 import { paperText, type Found } from '../components/FeaturePointer';
 import { parseFeaturePointer } from '@/utils/levelUp';
-import { innateEntries } from '../components/SpellcastingBlock';
+import { innateEntries } from '@/utils/sheetSpells';
 import { joinSections, PrintPages, section } from './PrintPages';
 import { equipmentSection } from './PrintEquipment';
 import { chunks, Flow } from './PrintFlow';

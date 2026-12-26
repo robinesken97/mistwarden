@@ -13,7 +13,7 @@ import { mapPxToFogCell } from '../coords';
 import { fogRectFromDrag, fogRectToPx, fogRectSize } from '../fogSelection';
 import type { SelectionRect } from '../mapSelection';
 import { hitLoops, drawHitLoops } from './drawHitCells';
-import { drawLabelPlate, NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
+import { AIM_RING_REACH, drawLabelPlate, NAME_PLATE_HEIGHT, plateFont, plateHeight } from '../namePlates';
 
 type Pt = { x: number; y: number };
 
@@ -430,7 +430,7 @@ export interface AoEOverlayState {
   /** Draw so that it lies under the tokens (drawAreas.ts onGround); left out, straight onto the canvas. */
   ground?: (draw: (g: CanvasRenderingContext2D) => void) => void;
   /** The tokens this screen draws: those the template would hit are ringed. */
-  targets?: ReadonlyArray<{ x: number; y: number; r: number; position?: { x: number; y: number }; size?: { width: number; height: number } | null }>;
+  targets?: ReadonlyArray<{ id?: string; x: number; y: number; r: number; position?: { x: number; y: number }; size?: { width: number; height: number } | null }>;
   /** Which side each plate is on (drawAreas.ts plateSides); the aim's is 'aim'. */
   sides?: Map<string, PlateSide>;
   /** Takes the size plate's drawing, for the caller to do once the placed areas are drawn: their edges and lit squares strike no name through. Left out, drawn at once. */
@@ -495,15 +495,18 @@ export function areaSizeLabel(spec: Pick<AreaSpec, 'shape' | 'sizeFt' | 'widthFt
   return spec.shape === 'line' ? `${spec.sizeFt} ft × ${spec.widthFt ?? 5} ft` : `${spec.sizeFt} ft`;
 }
 
-/** AoE template: sphere/cylinder/cone/line/cube with a size label (map/aoeGeometry.ts areaPath). */
+/**
+ * AoE template: sphere/cylinder/cone/line/cube with a size label (map/aoeGeometry.ts areaPath).
+ * Returns the ids of the tokens it ringed, which the token layer makes room for.
+ */
 export function drawAoEOverlay(
   ctx: CanvasRenderingContext2D,
   state: AoEOverlayState,
   viewport: Viewport
-): void {
+): string[] {
   const frame = viewportFrame(viewport);
   const spec = aoePreviewSpec(state, frame);
-  if (!spec) return;
+  if (!spec) return [];
   const { zoom } = viewport;
   const areaFrame = { ...frame, feetPerSquare: state.feetPerSquare, coneRule: state.coneRule, ...state.hits };
   const { outline, origin, reach, hit } = placedAreaPath({ ...spec, ...state.cast, damageWhen: state.turnEnd ? 'turnEnd' : null }, areaFrame);
@@ -521,16 +524,20 @@ export function drawAoEOverlay(
   else template(ctx);
   ctx.save();
 
-  // A ring round each creature the template would hit, on a dark hem.
+  // A ring round each creature the template would hit: white, with a black gap inside it and a thin black edge outside.
+  const ringed: string[] = [];
   const counted = areaHitFor({ ...spec, followTokenId: state.follows ? 'aura' : null }, areaFrame);
   for (const t of state.targets ?? []) {
     if (!(t.position ? areaHitsToken(hit, areaFrame, { position: t.position, size: t.size }, counted) : pointInArea(hit, t))) continue;
+    if (t.id) ringed.push(t.id);
     ctx.beginPath();
-    ctx.arc(t.x, t.y, t.r + 3 / zoom, 0, Math.PI * 2);
-    ctx.lineWidth = 4 / zoom;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.arc(t.x, t.y, t.r + (AIM_RING_REACH - 3) / zoom, 0, Math.PI * 2);
+    ctx.lineWidth = 7.5 / zoom;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.85)';
     ctx.stroke();
-    ctx.lineWidth = 2 / zoom;
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, t.r + (AIM_RING_REACH - 1.75) / zoom, 0, Math.PI * 2);
+    ctx.lineWidth = 3 / zoom;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.stroke();
   }
@@ -567,6 +574,7 @@ export function drawAoEOverlay(
   };
   if (state.plates) state.plates.push(plate);
   else plate();
+  return ringed;
 }
 
 export interface WallSelectionOverlayState {
