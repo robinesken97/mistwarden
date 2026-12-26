@@ -129,12 +129,13 @@ it('pins from the ⋯ menu and unpins from the tile\'s pin, stored on the server
   expect(screen.queryByRole('button', { name: /^No folder, / })).toBeNull();
 });
 
-it('Show makes a pinned scene active, asking about the table\'s tokens under the pins', async () => {
+it('Show makes a pinned scene active, asking about the table\'s tokens in one dialog', async () => {
   render(<MapManager isOpen onClose={() => {}} />);
   await card('Crypt');
   await act(async () => { fireEvent.click(within(pinned()!).getByRole('button', { name: 'Show Crypt' })); });
-  expect(await within(pinned()!).findByText(/Select which to transfer to/)).toHaveTextContent('Crypt');
-  expect(within(await card('Crypt')).queryByText(/Select which to transfer to/)).toBeNull();
+  expect(await screen.findByRole('dialog', { name: 'Switch map' })).toHaveTextContent('Select which to transfer to Crypt');
+  // Asked once, though the scene has a tile and a row.
+  expect(screen.getAllByRole('dialog', { name: 'Switch map' })).toHaveLength(1);
 });
 
 it('keeps the live scene under Live, not among the pins', async () => {

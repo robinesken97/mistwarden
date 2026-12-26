@@ -16,7 +16,6 @@
 
 import { useEffect, useState } from 'react';
 import { api } from '@/services/api';
-import { Modal } from '@/components/ui';
 import { useGameStore } from '@/stores/gameStore';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { TokenDisposition, TokenLayer, TokenType, type CampaignMap, type CharacterSummary, type CampaignInvitation, type Token } from '@/types';
@@ -30,7 +29,6 @@ import { CheckList, CheckRow } from '@/components/character/RadioRow';
 import PaintControls from '@/components/campaign/PaintControls';
 import { DEFAULT_PAINT_SETTINGS } from '@/components/campaign/map/paint/usePaintSurface';
 import { Page, Rail, Table, noop, token, useWide } from './panelHarness';
-import { MapPin } from 'lucide-react';
 import ListDialog, { LIST_DIALOGS } from './ListDialogs';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -94,21 +92,7 @@ const MAP = (name: string) => ({ id: name, name }) as unknown as CampaignMap;
 
 function Transfer() {
   useDrive(STATE === 'all' ? [{ press: 'Select all' }] : []);
-  if (STATE === 'modal') {
-    // The host in PreparingBanner: a Modal around the card.
-    return (
-      <Modal icon={MapPin} open onClose={noop} title="Bring everyone here" size="md">
-        <TokenTransferConfirmation tokens={tokensOf(true)} fromMap={MAP('Lantern Road')} targetMap={MAP('Cellar')} onConfirm={noop} onCancel={noop} isSwitching={false} plain />
-      </Modal>
-    );
-  }
-  return (
-    <Rail label={`Which tokens go along, state ${STATE || 'default'}`} height="h-[44rem]">
-      <div className="absolute inset-0 overflow-y-auto p-4">
-        <TokenTransferConfirmation tokens={tokensOf(STATE === 'long')} fromMap={MAP('Lantern Road')} targetMap={MAP(STATE === 'long' ? 'The abandoned watchtower above the three rivers' : 'Cellar')} onConfirm={noop} onCancel={noop} isSwitching={STATE === 'switching'} />
-      </div>
-    </Rail>
-  );
+  return <TokenTransferConfirmation tokens={tokensOf(STATE === 'long')} fromMap={MAP('Lantern Road')} targetMap={MAP(STATE === 'long' ? 'The abandoned watchtower above the three rivers' : 'Cellar')} title={STATE === 'modal' ? 'Bring everyone here' : undefined} onConfirm={noop} onCancel={noop} isSwitching={STATE === 'switching'} />;
 }
 
 const character = (id: string, name: string, gameSystem: string, image = false) =>

@@ -583,7 +583,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     const at = (dir: -1 | 1) => (folderOrderAfterMove(folders, path, dir) ? () => { void moveFolder(path, dir); } : null);
     return moveRows(at(-1), at(1));
   };
-  /** The token question, under the row of the scene being switched to. */
+  /** The token question for the scene being switched to, a dialog of its own. */
   const switchQuestion = (map: CampaignMap) => tableSwitch.pending?.id === map.id && (
     <TokenTransferConfirmation
       tokens={tableSwitch.tableTokens}
@@ -605,7 +605,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   const sceneRow = (map: CampaignMap, pinnedShow = false) => {
     const active = map.id === activeMapId;
     const preparing = map.id === preparedMapId;
-    // The token question stands once: under the pinned row where the scene has one.
+    // The token question is asked once: by the pinned row where the scene has one.
     const ask = pinnedShow || query !== '' || flat || !map.pinnedAt || active || preparing;
     const tap = map.isTemplate || preparing ? undefined : active
       ? (preparedMapId ? { label: 'Back to the table', title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); }, busy: false } : undefined)
