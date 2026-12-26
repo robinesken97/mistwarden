@@ -13,7 +13,6 @@ import Button from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import Modal from '@/components/ui/Modal';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { RingSymbol } from '@/components/common/ChangeList';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { EditorField } from '@/components/campaign/EditorWindow';
@@ -95,7 +94,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
       {way === 'guided' && (
         <RowGroup title={campaign ? 'Sources of this campaign' : 'Sources of the instance library'} icon={BookOpen}>
           {sources.data?.length === 0
-            ? <Row lead={<RingSymbol grey><BookOpen /></RingSymbol>} off title="No books yet" line="An administrator imports the SRD from the Spell Library's import menu." />
+            ? <Row lead={<SymbolDisc icon={BookOpen} ring={CHOICE_RING} className="size-10" />} off title="No books yet" line="An administrator imports the SRD from the Spell Library's import menu." />
             : <PartsLine center spoken parts={(sources.data ?? []).map(sourceName)} />}
         </RowGroup>
       )}
