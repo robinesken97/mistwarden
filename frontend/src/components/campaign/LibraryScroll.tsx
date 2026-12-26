@@ -39,7 +39,7 @@ import { cn } from '@/utils/cn';
 /** The round button's drawn size and the room kept under the last row for it. */
 const BACK_TO_TOP =
   'touch-target absolute right-4 bottom-4 z-10 inline-flex size-11 items-center justify-center rounded-full border border-float-edge ' +
-  'bg-fill text-ink shadow-md hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+  'bg-fill text-ink shadow-md hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
 /** How far the list moves, in one direction, before the header follows (px); a finger's wobble stays under it. */
 export const HEADER_SLACK = 8;
