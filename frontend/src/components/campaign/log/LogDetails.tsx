@@ -197,7 +197,7 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
         ))}
       </span>
       <span className="flex justify-center"><Hidden>, total </Hidden><b className={cn('text-base font-semibold text-ink-secondary lining-nums', CAP)}>{roll.total}</b></span>
-      {roll.parts && <div className="col-span-3 col-start-2 mt-2 mr-2"><PartList of={roll.parts} /></div>}
+      {roll.parts && <div className="col-span-3 col-start-2 mt-3 mr-2 -mb-1.5 border-t border-hairline pt-1.5"><PartList of={roll.parts} /></div>}
     </div>
   );
 }

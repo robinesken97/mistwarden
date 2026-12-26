@@ -2,6 +2,7 @@
 /** What a roll's flat bonus is made of (rules/effects/rollTerms.ts, the same file on the server): what is kept and what is dropped whole. */
 import { describe, expect, it } from 'vitest';
 import { MAX_ROLL_TERMS, soundRollTerms } from '@/utils/rules/effects';
+import { termLabel } from '@/utils/rules/effects/rollTerms';
 
 const wis = { label: 'Wisdom', amount: 1, kind: 'ability', key: 'wisdom' };
 const proficiency = { label: 'Proficiency', amount: 2, kind: 'proficiency' };
@@ -50,4 +51,10 @@ describe('soundRollTerms', () => {
   ])('drops all of %s', (_what, terms, expression) => {
     expect(soundRollTerms(terms, expression)).toBeNull();
   });
+});
+
+it('makes a label of any name, never one so long that it drops the list', () => {
+  expect(termLabel('Divine Smite (2nd level)')).toBe('Divine Smite');
+  expect(termLabel('(x)')).toBe('(x)');
+  expect(termLabel('Oath '.repeat(20))).toHaveLength(59);
 });

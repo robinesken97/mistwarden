@@ -35,7 +35,7 @@ import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fif
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { formulaValue } from '@/utils/rules/effects/formula';
 import { extractAttackBonus } from '@/utils/npcRolls';
-import type { RollTerm } from '@/utils/rules/effects/rollTerms';
+import { termLabel, type RollTerm } from '@/utils/rules/effects/rollTerms';
 import { signedTerms } from '@/utils/rules/effects/damageParts';
 import { namedTerm } from '@/utils/sheetRollTerms';
 import { spellEffectFor, spellKey, spellVariantsFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
@@ -103,7 +103,7 @@ function coverOf(s: AttackSituation): { cover?: 'half' | 'threeQuarters' } | { r
 const flatOf = (expression: string) => (signedTerms(expression) ?? []).reduce((sum, { sign, term }) => (term.includes('d') ? sum : sum + sign * Number(term)), 0);
 /** What a rider adds under its name: its flat number, and each of its dice. */
 const riderTerms = (name: string, expression: string): RollTerm[] => {
-  const source = namedTerm(name, flatOf(expression));
+  const source = namedTerm(termLabel(name), flatOf(expression));
   const dice = (signedTerms(expression) ?? []).flatMap(({ sign, term }) => (term.includes('d') ? [{ ...source, amount: 0, dice: `${sign < 0 ? '-' : ''}${term}` }] : []));
   return [...(source.amount ? [source] : []), ...dice];
 };

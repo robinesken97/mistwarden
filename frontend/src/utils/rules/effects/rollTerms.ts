@@ -19,6 +19,9 @@ export type RollTerm = BreakdownTerm & { dice?: string };
 
 export const MAX_ROLL_TERMS = 12;
 const MAX_LABEL = 60;
+
+/** A feature's or an item's name as a term's label: without what stands in brackets, as long as a label may be. One label too long would drop the roll's whole list. */
+export const termLabel = (name: string): string => (name.replace(/\s*\([^()]*\)/g, '').trim() || name.trim()).slice(0, MAX_LABEL).trim();
 const MAX_KEY = 40;
 const MAX_AMOUNT = 999;
 const KINDS: Record<TermKind, true> = {

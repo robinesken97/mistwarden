@@ -131,7 +131,7 @@ import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType, MAX_PARTS, signedTerms } from '../utils/rules/effects/damageParts';
-import type { RollTerm } from '../utils/rules/effects/rollTerms';
+import { termLabel, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { COVER_BONUS, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { ABOUT_TARGET, allyNearTarget, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt } from '../utils/rules/targetContext';
@@ -1517,7 +1517,8 @@ async function effectDice(asked: Asked, event: CombatEvent, request: CombatAttac
     const row = counted.find((h) => h.effect.modifiers?.includes(m.modifier));
     const from = !row ? 'sheet' as const : row.hidden || row.effect.source.kind === 'area' ? 'dm' as const : 'table' as const;
     return { name: m.effectName, dice, from };
-  })).slice(0, EFFECT_DICE_MAX);
+    // The unnamed ones first: the log takes the last free die for each named one (rollEntry.ts sourced).
+  })).slice(0, EFFECT_DICE_MAX).sort((a, b) => Number(b.from === 'dm') - Number(a.from === 'dm'));
 }
 
 /**
@@ -3104,8 +3105,7 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   const riderTerms = (name: string, expression: string): RollTerm[] => {
     const signed = signedTerms(expression) ?? [];
     const flat = signed.reduce((sum, { sign, term }) => (term.includes('d') ? sum : sum + sign * Number(term)), 0);
-    // Without the slot and the like in brackets, as the purpose names it below.
-    const source = sourceTerm({ kind: 'feature', name: name.replace(/\s*\([^()]*\)/g, '').trim() }, flat);
+    const source = sourceTerm({ kind: 'feature', name: termLabel(name) }, flat);
     return [...(flat ? [source] : []), ...signed.flatMap(({ sign, term }) => (term.includes('d') ? [{ ...source, amount: 0, dice: `${sign < 0 ? '-' : ''}${term}` }] : []))];
   };
   const damage = {
