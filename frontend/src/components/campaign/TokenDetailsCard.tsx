@@ -1,7 +1,7 @@
 // ============================================
 // A token's details, in the card at the bottom-left of the map (on the
 // compact layout, docked across the map's foot): a large view
-// of its picture, its name and square, the hit points this viewer may see,
+// of its picture, its name, the hit points this viewer may see,
 // its conditions in full, its initiative while it is in the turn order, and
 // whether the viewer may move it.
 //
