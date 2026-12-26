@@ -928,6 +928,33 @@ export function readableTagsWhere(reader: AssetTagReader | null): Prisma.AssetWh
   return { OR: [{ scope: 'GLOBAL' }, { uploadedById: reader.userId }, { campaignId: { in: [...reader.runs] } }] };
 }
 
+/** The tag, in any case, that marks a token picture as a creature's where neither the creature library nor its name does. */
+const CREATURE_PICTURE_TAG = 'creature';
+
+/**
+ * The token pictures of creatures, which a user who runs no campaign is told
+ * nothing of (Mistwarden): a list of them names what the DMs of the instance
+ * may have in store. They are the pictures the creature library uses, the
+ * shared ones named like a creature of it (as matchTokenPictures compares
+ * names, a number at the end aside), and those tagged CREATURE_PICTURE_TAG;
+ * never one the user uploaded. Returns asset ids, for a listing to leave out;
+ * with `assetId`, that one or none. Reading the picture itself is not
+ * refused: canReadAsset serves it to whoever sees it on a map.
+ */
+export async function creaturePictureIdsHiddenFrom(userId: string, isAdmin: boolean, known?: AssetChangeFacts, assetId: string | null = null): Promise<string[]> {
+  if (isAdmin) return [];
+  const roles = (known ?? (await assetChangeFactsFor(userId))).roles;
+  if ([...roles.values()].includes('GM')) return [];
+  const nameKey = (column: Prisma.Sql) => Prisma.sql`regexp_replace(regexp_replace(lower(normalize(${column}, NFKD)), '[^a-z0-9]+', '', 'g'), '[0-9]+$', '')`;
+  const rows = await prisma.$queryRaw<Array<{ id: string }>>`
+    SELECT a.id FROM "Asset" a
+    WHERE a.type = 'TOKEN' AND a."uploadedById" IS DISTINCT FROM ${userId} AND (${assetId}::text IS NULL OR a.id = ${assetId})
+      AND (a.id IN (SELECT lower(substring(c."imageUrl" from '[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}')) FROM "CreatureTemplate" c)
+        OR ${CREATURE_PICTURE_TAG} = ANY(lower(a.tags::text)::text[])
+        OR (a.scope = 'GLOBAL' AND ${nameKey(Prisma.sql`a.name`)} IN (SELECT ${nameKey(Prisma.sql`c.name`)} FROM "CreatureTemplate" c) AND ${nameKey(Prisma.sql`a.name`)} <> ''))`;
+  return rows.map((row) => row.id);
+}
+
 /**
  * Whether a document has been shared with a campaign this user belongs to.
  *
