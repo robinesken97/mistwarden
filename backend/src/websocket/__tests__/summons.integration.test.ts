@@ -608,9 +608,12 @@ describe('a failure before any token is touched leaves the tokens and tells the 
     ['the maps, after the clock', () => jest.spyOn(serverPrisma.map, 'findMany').mockImplementationOnce(away), async (id) => summonsOfEndedRows([{ ...(await prisma.activeEffect.findFirstOrThrow({ where: { targetTokenId: id } })), remainingRounds: 0 }])],
   ])('%s', async (_what, fail, act) => {
     // Without the concentration and without hit points: any of the checks would end it.
+    const placing = [hear(owner), hear(gm)];
     const id = await place(mark('Conjure Animals', { rounds: 600 }), { hp: { current: 0, max: 9, temp: 0 } });
+    // The placing tells both of the map after its answer: heard before the listening below starts, however long it takes.
+    await until('the placing to be told', () => placing.every((h) => h.events.some(([e]) => e === 'map.changed')));
+    placing.forEach((h) => h.stop());
     await concentrate(caster, null);
-    await new Promise((r) => { setTimeout(r, 200); });
     await Promise.all([settled(gm), settled(owner)]);
     const [heard, heardGm] = [hear(owner), hear(gm)];
     fail();

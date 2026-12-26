@@ -6,6 +6,7 @@
  * __fixtures__/vision-scenarios.json cover the senses without darkness, on
  * both sides of the wire.
  */
+import type { Side } from '../rules/effects/aura';
 import { filterTokensByLighting, filterTokensByRole, playerSightOnLitMap, tokensSentTo } from '../spirit-layer';
 import { darknessOutlines, type AreaFrame } from '../areaGeometry';
 
@@ -31,9 +32,9 @@ const mine = (x: number, more: Partial<T> = {}) => token('mine', x, 9, { control
 const ghost = (x: number, more: Partial<T> = {}) => token('ghost', x, 9, { conditions: ['Invisible'], ...more });
 
 // What a player is sent: the role filter first, as every caller does, then sight.
-const seen = (tokens: T[], over: { dark?: boolean; gi?: boolean; walls?: unknown[] } = {}) =>
+const seen = (tokens: T[], over: { dark?: boolean; gi?: boolean; walls?: unknown[]; sides?: ReadonlyMap<string, Side> } = {}) =>
   filterTokensByLighting(
-    filterTokensByRole(tokens, 'PLAYER', false, 'p1'), 'p1', over.walls ?? [], over.dark === false ? FRAME : { ...FRAME, magicalDarkness: DARK }, true, [], over.gi ?? false
+    filterTokensByRole(tokens, 'PLAYER', false, 'p1', undefined, over.sides), 'p1', over.walls ?? [], over.dark === false ? FRAME : { ...FRAME, magicalDarkness: DARK }, true, [], over.gi ?? false
   ).map((t) => t.id);
 
 describe('darkvision that ignores magical darkness', () => {
@@ -171,7 +172,9 @@ describe('invisible allies (Robin 2026-12-14: allies see each other)', () => {
 
   it('are seen when another player controls them, or they are friendly, or a player character', () => {
     const allies = [ghost(5, { controlledBy: 'p2' }), token('friend', 6, 9, { conditions: ['Invisible'], disposition: 'friendly' }), token('pc', 7, 9, { conditions: ['Invisible'], type: 'player' })];
-    expect(seen([mine(2), ...allies], { dark: false, gi: true })).toEqual(['mine', 'ghost', 'friend', 'pc']);
+    expect(seen([mine(2), ...allies], { dark: false, gi: true, sides: new Map([['pc', 'party']]) })).toEqual(['mine', 'ghost', 'friend', 'pc']);
+    // The same token of a villain's sheet, or with nothing known of it.
+    for (const sides of [new Map([['pc', 'hostile' as const]]), undefined]) expect(seen([mine(2), ...allies], { dark: false, gi: true, sides })).toEqual(['mine', 'ghost', 'friend']);
   });
 
   it('a hostile or neutral one, or a player character marked hostile, stays hidden', () => {

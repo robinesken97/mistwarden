@@ -12,6 +12,7 @@
  * transaction, and reads the list fresh once it holds the lock.
  */
 
+import { rescaleSenses } from './tokenSenses';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { createTurnQueue } from './turnQueue';
@@ -154,7 +155,7 @@ export function rescaleTokenAround<T extends PlacedToken>(token: T, from: number
     x: token.position.x + (old.width - size.width) / 2,
     y: token.position.y + (old.height - size.height) / 2,
   };
-  return { ...token, size, position: clampTokenPosition(roundTokenPosition(at), size, map) };
+  return { ...rescaleSenses(token, from, to), size, position: clampTokenPosition(roundTokenPosition(at), size, map) };
 }
 
 /** The fields a grid change reads of a token. */

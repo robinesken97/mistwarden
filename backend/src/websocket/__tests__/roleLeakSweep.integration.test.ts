@@ -1661,6 +1661,38 @@ describe('a character in a form: its page, and who may revert it', () => {
   });
 });
 
+describe('the senses of a character\'s form, on its token', () => {
+  let beast: string;
+  const sent = (who: Who) => (of(who, 'map.changed') as Array<{ mapData: { tokens: Array<{ id: string; formSight?: unknown }> } }>)
+    .map((m) => m.mapData.tokens.find((t) => t.id === 'pc'));
+
+  beforeAll(async () => {
+    beast = (await prisma.creatureTemplate.create({ data: {
+      name: `Cave Bat ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1', creatureType: 'Medium beast', size: { width: 1, height: 1 },
+      statBlock: { ac: 12, hpMax: 20, speed: '30 ft.', senses: 'blindsight 60 ft.', abilities: { str: 10, dex: 12, con: 12, int: 2, wis: 12, cha: 4 }, actions: [] },
+    } })).id;
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'character.form.start', { characterId: wizardId, creatureId: beast, source: { kind: 'spell', name: 'Polymorph' } })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await barrier();
+  });
+
+  afterAll(async () => {
+    await ask('gm', 'character.form.revert', { characterId: wizardId });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+    await prisma.creatureTemplate.deleteMany({ where: { id: beast } });
+  });
+
+  it.each(['gm', 'alice'] as const)('are sent to %s', (who) => {
+    expect(sent(who).at(-1)?.formSight).toEqual({ darkvision: 0, blindsight: 12, truesight: 0 });
+  });
+
+  it.each(['bob', 'carl', 'spec'] as const)('are not sent to %s', (who) => {
+    expect(sent(who).at(-1)).toMatchObject({ id: 'pc' });
+    expect(JSON.stringify(heard[who])).not.toContain('formSight');
+  });
+});
+
 /**
  * The beasts a druid may take (services/transform.ts formOptions, `character.form.options`): the character's player and the
  * GM alone are answered, each row with exactly five fields. Nothing of the stat block, no creature the feature refuses, none
@@ -7424,6 +7456,100 @@ describe('high class features of a hidden creature, and a disadvantage for a cre
     const agent = request.agent(app);
     expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
     expect(found(await historyText(agent), FEATURE_FORMS)).toEqual([]);
+  });
+});
+
+/**
+ * An invisible villain on a lit map, once with a stat block and hostile, once with a sheet as the app places it: a player's kind of token,
+ * no disposition, nobody's (services/sides.ts). Marked an NPC's, or never marked and the GM's, it is hidden from the players in every
+ * send as the first is. A player's character whose player is away is invisible to nobody at the table.
+ */
+describe('an invisible villain with a sheet', () => {
+  const GHOST = `ghost-${runId}`;
+  const KINDS = {
+    block: { type: 'npc', disposition: 'hostile', characterId: null },
+    marked: { type: 'player', disposition: null, characterId: 'npc' },
+    unmarked: { type: 'player', disposition: null, characterId: 'npc' },
+    away: { type: 'player', disposition: null, characterId: 'pc' },
+  } as const;
+  type Kind = keyof typeof KINDS;
+  const sent = {} as Record<Kind, Record<Who, { events: string[]; told: boolean; rest: boolean }>>;
+  let before: ReturnType<typeof getState>;
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    clearState(campaignId);
+    for (const kind of Object.keys(KINDS) as Kind[]) {
+      const { characterId, ...as } = KINDS[kind];
+      await prisma.character.update({ where: { id: npcId }, data: { npc: kind === 'unmarked' ? null : true } });
+      const ghost = { ...tokens().find((t) => t.id === 'orc')!, id: GHOST, name: GHOST, position: { x: 4, y: 3 }, conditions: ['Invisible'], showHpBar: false, controlledBy: null, ...as, characterId: characterId === 'npc' ? npcId : characterId === 'pc' ? bobPcId : null };
+      const others = tokens().filter((t) => ['pc', 'bob'].includes(t.id)).map((t) => ({ ...t, position: { x: t.id === 'pc' ? 2 : 6, y: 3 } }));
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...others, ghost]), lightingEnabled: true, globalIllumination: true, wallSegments: toJson([]) } });
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      sockets.gm.emit('map.change', { mapId });
+      await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+      // Carried a square and put down.
+      sockets.gm.emit('token.move', { tokenId: GHOST, mapId, x: 4, y: 4 });
+      sockets.gm.emit('token.move.end', { tokenId: GHOST, mapId, x: 4, y: 4, placeAnyway: true });
+      await until(() => of('gm', 'token.moved').some((p) => JSON.stringify(p).includes(GHOST)), 'the move told');
+      await barrier();
+      sent[kind] = {} as never;
+      for (const who of WHO) {
+        const agent = request.agent(app);
+        expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+        const map = await agent.get(`/api/campaigns/${campaignId}/maps/${mapId}`);
+        expect(map.status).toBe(200);
+        const naming = heard[who].filter(([e, p]) => e !== 'token:disappeared' && JSON.stringify(p).includes(GHOST));
+        sent[kind][who] = { events: heard[who].map(([e]) => e).sort(), told: naming.length > 0, rest: JSON.stringify(map.body).includes(GHOST) };
+      }
+    }
+  });
+
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.character.update({ where: { id: npcId }, data: { npc: true } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, globalIllumination: false } });
+  });
+
+  it('is sent to the GM, so the checks below are meaningful', () => {
+    for (const kind of Object.keys(KINDS) as Kind[]) expect(sent[kind].gm).toMatchObject({ told: true, rest: true });
+  });
+
+  it.each(MEMBERS)('%s is sent the same as of one with a stat block: nothing', (who) => {
+    expect(sent.block[who]).toMatchObject({ told: false, rest: false });
+    expect(sent.marked[who]).toEqual(sent.block[who]);
+    expect(sent.unmarked[who]).toEqual(sent.block[who]);
+  });
+
+  it('its side changed and changed back, by its disposition or the mark of its sheet, it is gone again', async () => {
+    const http = request.agent(app);
+    expect((await http.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    const token = (body: object) => http.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${GHOST}`).send(body);
+    const mark = (npc: boolean) => http.put(`/api/characters/${npcId}`).send({ npc });
+    await prisma.character.update({ where: { id: npcId }, data: { npc: true } });
+    const others = tokens().filter((t) => ['pc', 'bob'].includes(t.id)).map((t) => ({ ...t, position: { x: t.id === 'pc' ? 2 : 6, y: 3 } }));
+    const ghost = { ...tokens().find((t) => t.id === 'orc')!, id: GHOST, name: GHOST, position: { x: 4, y: 3 }, conditions: ['Invisible'], showHpBar: false, controlledBy: null, type: 'player', disposition: null, characterId: npcId };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...others, ghost]) } });
+    /** Who holds the creature after the change: by the last map each was sent, and by every other event since. */
+    const after = async (change: () => PromiseLike<{ status: number }>) => {
+      for (const who of WHO) heard[who] = [];
+      expect((await change()).status).toBe(200);
+      // A changed mark sends the map to the players alone.
+      await until(() => MEMBERS.every((who) => of(who, 'map.changed').length > 0), 'the map after the change');
+      await barrier();
+      return MEMBERS.filter((who) => JSON.stringify(of(who, 'map.changed').at(-1)).includes(GHOST)
+        || heard[who].some(([e, p]) => !['map.changed', 'token:disappeared'].includes(e) && JSON.stringify(p).includes(GHOST)));
+    };
+    for (const [there, back] of [[() => token({ disposition: 'friendly' }), () => token({ disposition: null })], [() => mark(false), () => mark(true)]] as const) {
+      expect(await after(there)).toEqual(['alice', 'bob']);
+      expect(await after(back)).toEqual([]);
+    }
+  });
+
+  it('a character whose player is away stays with those who look at it', () => {
+    for (const who of ['alice', 'bob'] as const) expect(sent.away[who]).toMatchObject({ told: true, rest: true });
   });
 });
 

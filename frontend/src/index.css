@@ -1333,12 +1333,6 @@ select:not([multiple], [size]) {
   /* A section of one paragraph ("None recorded") is trimmed at both ends. */
   .sheet-col > section > .sheet-title + p:last-child { text-box: trim-both cap alphabetic; }
   .sheet-col > .sheet-ends-in-rows { margin-bottom: calc(-1 * var(--row-air)); }
-  /* The skills' grid: a row is 30 px, 44 on a touch screen (SkillsList ROW), the 12 px pip centred over its 1 px rule: 12 px from the title's line
-     to the first pip; the last row ends on its capitals. */
-  .sheet-ends-in-skills { --skill-row: 1.875rem; }
-  @media (pointer: coarse) { .sheet-ends-in-skills { --skill-row: 2.75rem; } }
-  .sheet-ends-in-skills > .sheet-title + * { margin-top: calc(var(--row-in) - (var(--skill-row) - 1px - .75rem) / 2); }
-  .sheet-col > .sheet-ends-in-skills { margin-bottom: calc((1cap - var(--skill-row)) / 2); }
 }
 
 /* A Library row (components/campaign/LibraryRow.tsx), as the approved mockup

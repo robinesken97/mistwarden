@@ -96,7 +96,7 @@ export function standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes }: Pick<Tu
 }
 
 /** Standing up for the token of this id, in a running fight and with the table's socket; else null. `refused` is what the server said no with. */
-export function useStandUp(tokenId: string | null | undefined) {
+export function useStandUp(tokenId: string | null | undefined, told?: boolean) {
   const turn = useTurnMovement(tokenId);
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   const inFlight = usePending();
@@ -107,5 +107,6 @@ export function useStandUp(tokenId: string | null | undefined) {
     const answer = await socket.takeStandardAction({ tokenId, action: 'standUp' });
     if (!answer.ok) setRefused({ tokenId, text: answer.error });
   });
-  return { ...standUpOf(turn, counted), counted, pending: inFlight.pending(tokenId), refused: refused?.tokenId === tokenId ? refused.text : null, stand };
+  const charged = told ?? counted;
+  return { ...standUpOf(turn, charged), counted: charged, pending: inFlight.pending(tokenId), refused: refused?.tokenId === tokenId ? refused.text : null, stand };
 }

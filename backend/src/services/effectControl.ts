@@ -39,6 +39,7 @@ import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { canHoldTokens } from './permissions';
+import { zonesAfterSides } from './areaZones';
 import { afterMaps } from './effectConditions';
 import { inForce, resendEffects, type EffectMember, type EffectOutcome } from './effects';
 import { runHook, type TurnChange } from './effectClock';
@@ -154,6 +155,7 @@ export async function takeControl(campaignId: string, ids: readonly string[]): P
       written.forEach((id) => maps.add(id));
     }
     await afterMaps(campaignId, [...maps]);
+    await zonesAfterSides(getSocketInstance(), campaignId, maps);
     await tellSheetReaders(campaignId, handed);
   });
 }
@@ -179,6 +181,7 @@ export async function releaseControl(rows: ReadonlyArray<Target & Pick<ActiveEff
     }
     for (const [campaignId, maps] of campaigns) {
       await afterMaps(campaignId, [...maps]);
+      await zonesAfterSides(getSocketInstance(), campaignId, maps);
       // Who controls a token decides who may end the effects on it (effects.state canEnd).
       if (maps.size > 0) await resendEffects(campaignId);
       await tellSheetReaders(campaignId, handed.filter((h) => h.campaignId === campaignId));

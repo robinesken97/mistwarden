@@ -54,7 +54,7 @@ import { cn } from '@/utils/cn';
 import SheetRow, { SheetRowButton, type SheetDetails } from '../../SheetRow';
 import type { OpenRow } from '../../types';
 import {
-  PLUS, attackLine, bonusOf, damageLines, firstRollable, lacksMark, optionParts, riderAdds, riderFact, riderSpends, riderState, twoHanded,
+  PLUS, attackLine, bonusOf, damageLines, firstRollable, lacksMark, optionParts, riderAdds, riderSameAsBelow, riderFact, riderSpends, riderState, twoHanded,
   HELD, type DamageLine, weaponInput, weaponRoll,
 } from './model';
 
@@ -622,7 +622,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
       <Switch name={option.name} quiet={quiet} dim={dim} symbol={<Glyph name={option.name} />}
         line={[
           ...(state.dice && !slot ? [<DiceTerm key="dice" groups={[{ expression: state.dice, type: state.type }]} size={18} tap={false} />] : []),
-          ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : said ? [said] : !slot && state.fact ? [state.fact] : state.spent ? ['Slot already spent'] : []),
+          ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : said ? [said] : state.fact ? [state.fact] : []),
         ]}>
         <span ref={anchor} className="flex items-center gap-2" onClickCapture={holdEarlyPress}>
           {again && <SheetRowButton aria-label={`${option.name} again on ${attackName}`} onClick={smiteAgain} disabled={locked || !levels?.some((l) => l.left > 0)}>Again</SheetRowButton>}
@@ -650,7 +650,11 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
         <SlotAdd anchor={anchor} name={option.name} sheet={sheet} mode={mode} levels={levels} atOnce={atOnce} onClose={() => setAsking(false)}
           versus={versus && { types: versus.types, dice: `${versus.dice}d${option.rider.dice?.sides}`, on: byHand ?? (!!type && versus.types.includes(type)), onChange: setByHand }}
           adds={(level) => { const at = riderAdds(option, sheet, level, targetType, byHand); return 'expression' in at ? <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} /> : null; }}
-          what={(level) => { const at = riderAdds(option, sheet, level, targetType, byHand); return 'expression' in at ? { text: <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} tap={false} /> } : null; }}
+          what={(level) => {
+            if (riderSameAsBelow(option, sheet, level, targetType, byHand)) return { text: <span className="text-ink-muted">same effect</span> };
+            const at = riderAdds(option, sheet, level, targetType, byHand);
+            return 'expression' in at ? { text: <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} tap={false} /> } : null;
+          }}
           onAdd={(picked) => { setAsking(false); onAdd({ ...picked, ...(versus && byHand !== undefined && { versus: byHand }), ...(versus && type === null && { versusShown: true }) }); }} />
       )}
     </>

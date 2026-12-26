@@ -11,6 +11,7 @@ import type { FogState, FogOperation, CarriedLight } from '../types/walls';
 import type { CreatureCombatState } from '../utils/creatureState';
 import type { TokenSummon } from '../validators/tokens';
 import type { TokenObject } from '../utils/rules/worldRules';
+import type { FormSight } from '../utils/visibilityRule';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
@@ -90,6 +91,8 @@ export interface Token {
   truesightRadius?: number;
   seesInvisible?: boolean;
   ignoresMagicalDarkness?: boolean;
+  /** The special senses of the form its character is in, in place of its own (utils/visibilityRule.ts formSensed). */
+  formSight?: FormSight;
   /** Never stored: what a player is sent in place of hit points they may not see; see utils/tokenMask.ts. */
   down?: boolean;
   /**

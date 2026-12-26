@@ -114,3 +114,13 @@ it('adds a player to those shown its identity, and takes one off', () => {
   fireEvent.click(pill('Rex'));
   expect(updateToken).toHaveBeenLastCalledWith('campaign-1', 'map-1', 'cultist', { revealedTo: ['pia'] });
 });
+
+// Added for Mistwarden on 2026-12-26: in a form the form's senses hold, and the editor shows and changes those.
+it('shows the senses of the form a token is in, in place of its own', () => {
+  open({ sightRadius: 12, ignoresMagicalDarkness: true, formSight: { darkvision: 0, blindsight: 2, truesight: 0 } });
+  openSenses();
+  expect(screen.getByLabelText('Darkvision in grid squares')).toHaveProperty('value', '0');
+  expect(screen.getByLabelText('Blindsight in grid squares')).toHaveProperty('value', '2');
+  expect(screen.getByRole('switch', { name: 'Ignores magical darkness' }).getAttribute('aria-checked')).toBe('false');
+  expect(screen.queryByText(/Sheet:/)).toBeNull();
+});

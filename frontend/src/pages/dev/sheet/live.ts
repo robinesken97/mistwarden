@@ -72,7 +72,7 @@ export const DEV_LIVE: Required<Omit<SheetLive, HeldInFight>> = {
   changeItem: logTrue('changeItem'),
   removeItem: logTrue('removeItem'),
   changeCoins: log('changeCoins'),
-  toggleCondition: log('toggleCondition'),
+  movementCounted: false, toggleCondition: log('toggleCondition'),
   changeExhaustion: log('changeExhaustion'),
   awardXp: log('awardXp'),
   deathSave: { due: false, roll: log('deathSave.roll'), rollByHand: log('deathSave.rollByHand'), pending: null, dismiss: log('deathSave.dismiss') },

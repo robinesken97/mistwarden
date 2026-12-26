@@ -11,6 +11,7 @@ import { actionPress, decidePress, sendPress, type NoPress, type Pressed } from 
 import { drawnTable } from '@/components/sheet/target/useWeaponAim';
 import { playedGameSystem } from '@/constants/game-systems';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useDodgerSheets } from '@/hooks/useDodgerSheets';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { chooseTargets, useTargets } from '@/stores/targetStore';
@@ -48,6 +49,7 @@ export function useCreaturePlace(tokenId: string | undefined) {
   const campaign = useOptionalCampaign();
   const socket = useOptionalWebSocket()?.socket;
   const surroundings = useRollSurroundings(table?.attacker.id);
+  const sheetOf = useDodgerSheets(table?.effects ?? [], campaign?.userRole === 'GM');
   const previewing = useTableChrome((s) => s.playerPreview);
   const chosen = useTargets((t) => (t.choice?.actorTokenId === tokenId ? t.choice?.source.key : undefined));
   const role = campaign?.userRole ?? undefined;
@@ -65,7 +67,7 @@ export function useCreaturePlace(tokenId: string | undefined) {
     // Only from the creatures drawn for this viewer; the attacker's own conditions are counted by the judge.
     situationOf: (reach: AttackReach | null, passed?: string) => (targetId: string, picked?: RollMode) => judgeTarget(drawnTable(table), targetId, {
       reach, automation, picked, passed: targetId === passed,
-      around: surroundings ? { ...surroundings, effects, weapon: null } : undefined,
+      around: surroundings ? { ...surroundings, effects, weapon: null, sheetOf } : undefined,
     })?.situation,
     decide: (press: Pressed | NoPress) => decidePress({ gameSystem, role, automation, onMap: true }, press),
     ask: (request: CombatRequest) => socket.requestCombat(request, true),
