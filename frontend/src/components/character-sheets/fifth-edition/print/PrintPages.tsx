@@ -33,22 +33,24 @@ const ROW_GAP = 12;
 /**
  * A group as blocks of one row each, so that it runs on a next page between two rows: its head stays with `keep` rows (two; one of tall ones),
  * and stands again, "continued", over the rows a next page takes. `columns`: a table's column heads, under both.
+ * `lead`: what stands over the column heads, once. `listed`: how many rows are the table's; the ones after it run on without the column heads.
  */
-export function section(key: string, title: ReactNode, rows: readonly ReactNode[], columns?: ReactNode, keep = 2): Section<ReactNode> {
+export function section(key: string, title: ReactNode, rows: readonly ReactNode[], columns?: ReactNode, keep = 2, { lead, listed }: { lead?: ReactNode; listed?: number } = {}): Section<ReactNode> {
   const kept = rows.filter(Boolean);
   if (kept.length === 0) return { blocks: [], heads: new Map() };
-  const head = (continued: boolean) => (
+  const head = (continued: boolean, cols = true) => (
     <>
       <h2 className="pp-h print-heading">{continued ? <span>{title} <span className="pp-muted pp-small">continued</span></span> : title}</h2>
-      {columns}
+      {!continued && lead}
+      {cols && columns}
     </>
   );
   const blocks: ReactNode[] = [
     <div key={key} className="print-keep pp-flowroot">{head(false)}{kept.slice(0, keep)}</div>,
     ...kept.slice(keep).map((row, i) => <Fragment key={`${key}-${i}`}>{row}</Fragment>),
   ];
-  const again = head(true);
-  return { blocks, heads: new Map(blocks.slice(1).map((block) => [block, again])) };
+  const [again, after] = [head(true), head(true, false)];
+  return { blocks, heads: new Map(blocks.slice(1).map((block, i) => [block, listed !== undefined && keep + i >= listed ? after : again])) };
 }
 
 export const joinSections = <B,>(sections: ReadonlyArray<Section<B>>): Section<B> => ({

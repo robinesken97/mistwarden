@@ -80,19 +80,16 @@ import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { GearPanel, useTableItems } from './gear';
 import { CurseWindow, entryName, hiddenCurse, IdentifyWindow, LostItems, SecretNotes, ShownCurse, useItemSecrets, useSecretChange } from './secrets';
 import { AddItemRow, ItemLibrary, ItemWindow } from './ItemWindows';
-import { chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponOf, type GroupId, type Spot } from './model';
+import { armorClassOf, attackNamed, chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponFacts, type GroupId, type Spot } from './model';
 import '@/styles/note-markdown.css';
 
 type Linked = ItemSummary | null | undefined;
 
 const DRINKABLE = /\b(potion|elixir)\b/i;
-const DICE = /^\d*d\d+(\s*[+-]\s*\d+)?$/;
 const SORT_WORDS: Record<InventorySort, string> = { type: 'type', name: 'name', weight: 'weight', recent: 'recent' };
 const COINS: Array<{ key: Coin; name: string }> = [
   { key: 'pp', name: 'platinum' }, { key: 'gp', name: 'gold' }, { key: 'ep', name: 'electrum' }, { key: 'sp', name: 'silver' }, { key: 'cp', name: 'copper' },
 ];
-const key = (name: string) => name.trim().toLowerCase();
-
 
 /** The quantity under the buttons: its box is the select's own height (32 px on a mouse, 44 on touch), so the column's 12 px hold to the fill. */
 const UNDER_PRESS = 'pointer-fine:-my-1.5 pointer-fine:[&_[role=combobox]]:h-8!';
@@ -289,7 +286,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const [kept, setSort] = useInventorySort(props.character.id);
   const sort = effectiveSort(kept, showWeight);
   const attacks = data.attacks ?? [];
-  const attackOf = (name: string) => attacks.find((a) => key(a.name) === key(name));
+  const attackOf = (name: string) => attackNamed(attacks, name);
   const aim = useWeaponAim(props, core, live?.recordRiders);
   const place = useAimPlace(props, core);
   /** A carried flask or the equipped net: thrown from its row too, at a creature chosen on the map. */
@@ -476,24 +473,20 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const facts = (group: GroupId, index: number): SheetFact[] => {
     const row = inventory[index];
     const link = linked[index];
-    const weapon = weaponOf(row, link);
-    const fact = placeFact(row, link);
+    const weapon = weaponFacts(row, link, attacks);
     const out: SheetFact[] = [];
     const rarity = link?.rarity ?? row.rarity;
     if (rarity) out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Rarity', value: <span className="capitalize">{rarity}</span> });
     if (weapon) {
       // The sketch's facts carry the 14 px damage symbol, rows the 18 px one.
-      const factDice = (text: string, damageType?: MetaPart['damageType']) => <span className="[&_[role=img]>svg]:size-3.5!">{metaNodes([{ text, damageType }])[0]}</span>;
-      // The sheet's own attack of the same name carries the modifier.
-      const attack = attackOf(row.name)?.damageRoll?.trim();
-      const damage = attack && DICE.test(attack) ? attack : fact?.text;
-      const bonus = /\s*[+-]\s*\d+$/.exec(damage ?? '')?.[0] ?? '';
-      if (damage) out.push({ icon: <Sword aria-hidden="true" />, label: 'Damage', value: factDice(damage, fact?.damageType) });
-      if (weapon.versatile) out.push({ icon: <Hand aria-hidden="true" />, label: 'Versatile', value: factDice(`${weapon.versatile}${bonus}`, fact?.damageType) });
+      const factDice = (text: string) => <span className="[&_[role=img]>svg]:size-3.5!">{metaNodes([{ text, damageType: weapon.damageType }])[0]}</span>;
+      if (weapon.damage) out.push({ icon: <Sword aria-hidden="true" />, label: 'Damage', value: factDice(weapon.damage) });
+      if (weapon.versatile) out.push({ icon: <Hand aria-hidden="true" />, label: 'Versatile', value: factDice(weapon.versatile) });
       // Also for a weapon still in the pack: the Attacks list shows only those in hand.
       if (weapon.properties.length) out.push({ icon: <Info aria-hidden="true" />, label: 'Properties', value: weapon.properties.join(', ') });
-    } else if (fact && /^AC | AC$/.test(fact.text)) {
-      out.push({ icon: <ShieldHalf aria-hidden="true" />, label: 'Armor Class', value: fact.text.replace(/^AC | AC$/g, '') });
+    } else {
+      const ac = armorClassOf(placeFact(row, link));
+      if (ac) out.push({ icon: <ShieldHalf aria-hidden="true" />, label: 'Armor Class', value: ac });
     }
     // A charged item's weight stands on its second line (model.ts rowParts).
     if (showWeight && row.weight && !row.charges) out.push({ icon: <Weight aria-hidden="true" />, label: 'Weight', value: pounds(rowWeight(row)) });

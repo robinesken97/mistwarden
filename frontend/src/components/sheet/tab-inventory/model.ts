@@ -57,6 +57,29 @@ export function placeFact(row: InventoryItem, linked: Linked, both = false): Met
   return itemMeta({ ...facts, attunement: null }).slice(-1)[0];
 }
 
+const DICE = /^\d*d\d+(\s*[+-]\s*\d+)?$/;
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+/** The sheet's own attack of an item's name. */
+export const attackNamed = <T extends { name: string }>(attacks: readonly T[], name: string): T | undefined => attacks.find((a) => nameKey(a.name) === nameKey(name));
+
+/**
+ * A weapon's facts as the opened row says them; null for anything else. The sheet's own attack of the same name carries the
+ * modifier, on the larger die too.
+ */
+export function weaponFacts(row: InventoryItem, linked: Linked, attacks: ReadonlyArray<{ name: string; damageRoll?: string }>) {
+  const weapon = weaponOf(row, linked);
+  if (!weapon) return null;
+  const fact = placeFact(row, linked);
+  const roll = attackNamed(attacks, row.name)?.damageRoll?.trim();
+  const damage = roll && DICE.test(roll) ? roll : fact?.text;
+  const bonus = /\s*[+-]\s*\d+$/.exec(damage ?? '')?.[0] ?? '';
+  return { damage, damageType: fact?.damageType, versatile: weapon.versatile ? `${weapon.versatile}${bonus}` : undefined, properties: weapon.properties };
+}
+
+/** An item's Armor Class value where its one fact is one: "16", "+2". */
+export const armorClassOf = (fact: MetaPart | undefined): string | undefined => (fact && /^AC | AC$/.test(fact.text) ? fact.text.replace(/^AC | AC$/g, '') : undefined);
+
 /** A wand, rod or staff is not worn: what `equipped` switches on it is its effects, so it is in use or not. */
 const CHARGED_KINDS = new Set(['wand', 'rod', 'staff']);
 
