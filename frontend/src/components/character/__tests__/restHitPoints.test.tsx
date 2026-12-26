@@ -90,6 +90,18 @@ describe('the rest window\'s words', () => {
     expect(within(dialog).queryByText('Comes back')).toBeNull();
     expect(within(dialog).queryByText('Ends')).toBeNull();
   });
+
+  it('drops that sentence once a spell slot is chosen to come back', async () => {
+    const t = setup({ data: sheet(40, {
+      class: 'Wizard', classes: [{ name: 'Wizard', level: 4 }],
+      spellcasting: { slots: { '1': { total: 4, expended: 2 } } },
+      featuresAndTraits: [{ name: 'Arcane Recovery', uses: { max: 1, used: 0, recharge: 'long' } }],
+    }) });
+    const dialog = t.open('short');
+    expect(dialog.textContent).toContain('Nothing on the sheet changes.');
+    await userEvent.click(within(dialog).getByRole('button', { name: /^Recover a level 1 slot/ }));
+    expect(dialog.textContent).not.toContain('Nothing on the sheet changes.');
+  });
 });
 
 describe('the rest window\'s symbols', () => {
