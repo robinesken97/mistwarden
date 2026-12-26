@@ -259,16 +259,17 @@ describe('real dice at a table', () => {
     expect(mocks.dropGrantedDie).toHaveBeenCalledWith('char-1', expect.objectContaining({ die: 8 }), 1);
   });
 
-  it('offers no Dispel and no Escape of its own: the server would roll them', async () => {
+  // The play page loads no tokens: the switch is found through the fight's line.
+  it('asks for the die before an escape is sent', async () => {
     table();
     realDice();
     renderPage();
     await screen.findByText('Hit Dice');
-    expect(screen.queryByRole('button', { name: /^Dispel Shield of Faith/ })).toBeNull();
-    // The turn's row escapes: it only marks the action.
-    await userEvent.click(screen.getByRole('button', { name: 'Use Escape the grapple' }));
-    expect(mocks.socket.setEconomy).toHaveBeenCalledWith({ tokenId: 't', patch: { action: true } });
+    mocks.socket.askThrow!.mockResolvedValueOnce({ ok: true, expression: '1d20+2' });
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the grapple' }));
     expect(rolled()).toEqual([]);
+    await type('14');
+    expect(mocks.socket.escapeEffect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ effectId: 'fx-Grappled', typed: expect.anything() }));
   });
 });
 

@@ -7,9 +7,10 @@
 import { createElement, useRef } from 'react';
 import { create } from 'zustand';
 import type { socketClient } from '@/services/socket';
-import { useGameStore } from '@/stores/gameStore';
 import type { RollMode } from '@/utils/rollModes';
 import ActionIcon from '@/components/ui/ActionIcon';
+import { useTokenCharacter } from '@/components/character/useEscape';
+import { useGameStore } from '@/stores/gameStore';
 import { useAskRoll } from '../useAskRoll';
 import { useSheetView } from '../useSheetView';
 
@@ -30,7 +31,7 @@ export function useHiding({ tokenId, mapId, socket, rollMode = 'normal', say }: 
 }) {
   const kept = useHidden((s) => s[tokenId]);
   const busy = useRef(false);
-  const byHand = useSheetView(useGameStore((s) => s.tokens[tokenId]?.characterId) ?? '').realDice;
+  const byHand = useSheetView(useTokenCharacter(tokenId) ?? '').realDice;
   const asked = useAskRoll();
   /** False where the server refused or the number window was cancelled (null); one that did not answer may have done it. */
   const once = async (job: () => Promise<{ ok: boolean; error?: string; local?: boolean } | null>): Promise<boolean> => {

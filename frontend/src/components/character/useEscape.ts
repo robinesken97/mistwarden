@@ -23,6 +23,10 @@ import { effectState } from '@/utils/tokenStates';
 /** A DcPart names the ability in full. */
 export const ABILITY_NAME = Object.fromEntries(ABILITY_KEYS.map((key, i) => [key, FIFTH_EDITION_ABILITY_NAMES[i]])) as Record<AbilityKey, FifthEditionAbilityName>;
 
+/** A token's character: off the map's token, else off the fight's line (the play page loads no tokens). */
+export const useTokenCharacter = (tokenId: string | undefined): string | undefined =>
+  useGameStore((s) => (tokenId ? s.tokens[tokenId]?.characterId ?? s.combat.combatants.find((c) => c.tokenId === tokenId)?.characterId : undefined) ?? undefined);
+
 /** The token of a character this viewer may act for: the one in the fight, else one on the map. */
 export function useOwnToken(characterId: string): string | undefined {
   const isGm = useOptionalCampaign()?.userRole === 'GM';
@@ -55,7 +59,7 @@ export function useEscape(tokenId: string | undefined, say: (said: EscapeSaid, v
   // The try whose answer never came: pressed again on the same turn it is the same one, so it is rolled once and takes one action.
   const open = useRef<{ effectId: string; turn: string; requestId: string } | null>(null);
   const turn = useGameStore((s) => (s.combat.active ? `${s.combat.round}:${s.combat.currentTokenId}` : ''));
-  const byHand = useSheetView(useGameStore((s) => (tokenId ? s.tokens[tokenId]?.characterId : undefined)) ?? '').realDice;
+  const byHand = useSheetView(useTokenCharacter(tokenId) ?? '').realDice;
   const asked = useAskRoll();
   const escape = (view: EffectView) => {
     if (!socket || !tokenId) return;
