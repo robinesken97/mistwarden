@@ -19,7 +19,7 @@ import { Who, What } from '@/components/ui/FeedLine';
 import { TABLE_CARD } from '@/constants/layout';
 import { cn } from '@/utils/cn';
 import { KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
-import { logParts } from '@/utils/logLine';
+import { logParts, ROLL_MARK } from '@/utils/logLine';
 import { CampaignRole, type DiceRolledEvent } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { playLogBlocks } from './playLogBlocks';
@@ -59,8 +59,7 @@ function rollName(roll: DiceRolledEvent): string {
   return [kind && kind !== 'custom' ? KIND_WORD[kind] : '', label].filter(Boolean).join(' ') || roll.expression;
 }
 
-/** The stored " · " before a roll, and between two rolls of one line: drawn as the short hairline that sets facts apart. */
-const ROLL_MARK = ' · ';
+/** Drawn where a stored line has its mark before a roll (ROLL_MARK): the short hairline that sets facts apart. */
 const Mark = () => <><span className="sr-only">, </span><span aria-hidden="true" className="mx-2 inline-block h-3 w-px bg-hairline [vertical-align:calc(.5cap-0.375rem)]" /></>;
 
 /** A sheet line in parts (utils/logLine.ts): who in the accent, what in ink and bold, the filler muted. Older or foreign text shows plain. */

@@ -121,7 +121,7 @@ describe('the notices nobody heard', () => {
 describe('the button on a notice', () => {
   const FALL = { effect: 'Falling', text: 'Harpy falls 30 ft: it is prone.', tokenId: 'harpy' };
   const harpy = { id: 'harpy', name: 'Harpy' };
-  const action = (event: unknown): { label: string; onClick: () => void } | undefined => { act(() => handlers.get('effect.hook')!(event as never)); return showToast.mock.lastCall![3]; };
+  const action = (event: unknown): { label: string; toastId?: string; onClick: () => void } | undefined => { act(() => handlers.get('effect.hook')!(event as never)); return showToast.mock.lastCall![3]; };
   beforeEach(() => useGameStore.setState({ tokens: { harpy } as never, tokensMapId: 'm1' }));
 
   it('deals the damage of the height the line says, and says why where it did not work', async () => {
@@ -160,6 +160,8 @@ describe('the button on a notice', () => {
     // One the sheet keeps by hand.
     action({ effect: 'Rage', text: 'Rage: ends now unless you attacked', characterId: 'c1', ends: 'sheet:rage' })!.onClick();
     expect(client.endSheetRage).toHaveBeenLastCalledWith('c1');
+    const kept = (characterId: string) => action({ effect: 'Rage', text: 'Rage: ends now unless you attacked', characterId, ends: 'sheet:rage' })!.toastId;
+    expect(kept('c1')).not.toBe(kept('c2'));
     expect(client.emitEffectEnd).toHaveBeenCalledTimes(1);
     expect(action({ effect: 'Rage', text: 'Rage: is over', characterId: 'c1' })).toBeUndefined();
   });

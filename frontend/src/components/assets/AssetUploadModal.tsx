@@ -537,7 +537,7 @@ export default function AssetUploadModal({
         </div>
 
         <div className="flex flex-col gap-3">
-          <FieldLabel htmlFor={`${id}-description`}>Description (optional)</FieldLabel>
+          <FieldLabel htmlFor={`${id}-description`}>Description <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
           <Textarea
             id={`${id}-description`}
             value={description}
@@ -551,7 +551,7 @@ export default function AssetUploadModal({
         </div>
 
         <div className="flex flex-col gap-3">
-          <FieldLabel htmlFor={`${id}-tags`}>Tags (optional)</FieldLabel>
+          <FieldLabel htmlFor={`${id}-tags`}>Tags <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
           <Input
             id={`${id}-tags`}
             type="text"
