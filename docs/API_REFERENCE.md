@@ -999,7 +999,7 @@ Upload a `.mistwarden` (or older `.cozyvtt`) archive and return its manifest pre
   "preview": {
     "formatVersion": 1,
     "exportedAt": "2026-04-18T12:00:00.000Z",
-    "exportedFrom": "Mistwarden v1.2.0",
+    "exportedFrom": "Mistwarden v2.0.0",
     "campaignName": "The Hollow Crown",
     "gameSystem": "FIFTH_EDITION",
     "mapCount": 5,
