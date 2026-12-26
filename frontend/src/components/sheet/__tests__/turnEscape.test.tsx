@@ -47,10 +47,10 @@ describe('Escape on the turn', () => {
     expect(await screen.findByText('Free: 16 against DC 10.')).toBeTruthy();
   });
 
-  it("shows the symbol of the spell that holds the creature, not the condition's", () => {
-    show([NET, effect('web', { name: 'Web', source: { kind: 'spell', name: 'Web' }, modifiers: [{ kind: 'condition', condition: 'restrained' }], escape: { dc: 12, ability: 'str' } })]);
-    const [net, web] = screen.getAllByRole('button', { name: /^Escape/ }).map((b) => b.querySelector('svg, [data-symbol]')!.outerHTML);
-    expect(web).not.toBe(net);
+  it("shows the holding spell's own symbol, not its school's glyph", () => {
+    show([effect('web', { name: 'Web', source: { kind: 'spell', name: 'Web' }, modifiers: [{ kind: 'condition', condition: 'restrained' }], escape: { dc: 12, ability: 'str' } })]);
+    // Web's mark is a drawn icon (spellMarks.ts); the school's glyph, which is only the fallback, is a masked file.
+    expect(screen.getByRole('button', { name: /^Escape/ }).querySelector('svg, [data-symbol]')!.tagName).toBe('svg');
   });
 
   it('is off once the action is used', () => {

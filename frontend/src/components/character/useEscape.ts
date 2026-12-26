@@ -60,7 +60,8 @@ export function holdSymbol(view: EffectView): ReactElement {
   const { source } = view.effect;
   if (source.kind !== 'spell') return createElement(StateIcon, { name: effectState(view).icon, size: 20 });
   const { icon, src } = spellSymbol({ name: source.name });
-  return src ? createElement(SymbolGlyph, { src }) : createElement(icon ?? Dices, { className: 'size-5' });
+  // A mark or damage type comes as `icon` beside the school's `src`, which is only the fallback.
+  return icon ? createElement(icon, { className: 'size-5' }) : src ? createElement(SymbolGlyph, { src }) : createElement(Dices, { className: 'size-5' });
 }
 
 export interface EscapeSaid { text: string; refused?: true; free?: true }
