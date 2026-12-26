@@ -39,7 +39,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - With no encounter table stored the browser console shows no error at the initiative order.
 
 ### Fixed (held spells)
-- A cast without a target (Fog Cloud, Blur, Misty Step) reaches the server where its caster has a token on the map: concentration, the action, voice, **Silence** and **Counterspell** count there too. A countered one leaves no effect and no concentration, its slot stays spent. The log shows it once.
+- A cast without a target (Fog Cloud, Blur, Misty Step) reaches the server where its caster has a token on the map: concentration, the action, voice, **Silence** and **Counterspell** count there too. A countered one leaves no effect and no concentration, its slot stays spent. The log shows it once, with the feature it comes from, a ritual and the options chosen.
+- A spell cast from a wand, a staff or a Spell Scroll reaches the server the same way, before the charge or the scroll is spent. A scroll that asks for an ability check is told once the check is passed.
 - A creature's released readied spell begins its concentration also when it is cast without a target.
 - An area with a condition that a creature holds by concentration (Web) has the save DC of its stat block, and so has the repeated save of a spell a creature cast (Hold Person). The placed area no longer asks the DM to type it.
 - Held spells: the effect of a spell whose concentration ended meanwhile is not put on, and the end of a fight closes open reaction cards as Skip. In **Suggest** an owed concentration save comes before the held spell is cast, and a released readied spell asks about its effect. A spell whose save or attack comes later, such as Delayed Blast Fireball or Flame Blade, asks for none as it is cast. A creature's held spell cast with no target is no longer told as broken off.

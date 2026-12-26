@@ -1,13 +1,12 @@
 // Added for Mistwarden on 2026-12-22.
 /** A cast from the sheet puts a caster-only spell's effect in force at the table (useSheetActions putInForce): after the save, before the dice. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { Character, Token } from '@/types';
 import type { EffectApplyAck, EffectApplyRequest, EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
-import { AuthContext } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import { sendTargets, useTargets } from '@/stores/targetStore';
 import { useSheetActions } from '../useSheetActions';
@@ -35,21 +34,21 @@ function setup(opts: { /** The server's answer to a told cast. */ told?: object;
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: FifthEditionCharacterData }) => { order.push('saved'); stored = { ...stored, data: body.data } as unknown as Character; return { character: stored }; });
   const emitEffectApply = vi.fn(async (_request: EffectApplyRequest): Promise<EffectApplyAck> => { order.push('applied'); return opts.answer ?? { ok: true, applied: ['fx'], pending: [] }; });
   const requestCombat = vi.fn(async (_request: object): Promise<object> => { order.push('told'); return opts.told ?? { ok: true, eventId: 'e1' }; });
-  const socket = { requestCombat, emitEffectApply, emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() };
-  const wrapper = ({ children }: { children: ReactNode }) => <AuthContext.Provider value={{ user: { id: 'u' } } as never}>{children}</AuthContext.Provider>;
+  const castFromItem = vi.fn(async () => { order.push('charge'); return { ok: true, spell: 'Fireball', level: 3, charges: 1, spent: true, left: 6, saveDc: 15, attackBonus: 7, lastChargeD20: false }; });
+  const socket = { castFromItem, requestCombat, emitEffectApply, emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() };
   const hook = renderHook(() => {
     const [held, setCharacter] = useState(opened);
     return useSheetActions({
-      character: held, setCharacter, canEdit: true, isGm: !!opts.gm, ownsCharacter: true, campaign: { id: 'camp', gameSystem: 'FIFTH_EDITION', automation: opts.automation, rules: opts.rules } as never,
+      character: held, setCharacter, canEdit: true, isGm: !!opts.gm, ownsCharacter: true, viewerId: 'u', campaign: { id: 'camp', gameSystem: 'FIFTH_EDITION', automation: opts.automation, rules: opts.rules } as never,
       logLine: async (text, secret) => { order.push('said'); lines.push([text, !!secret]); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; }, askTotal: opts.realDice ? async () => 7 : undefined,
       socket: opts.noTable ? null : socket as never,
     });
-  }, { wrapper });
+  });
   const cast = async (over: Partial<CastRequest> = {}) => {
     await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Divine Favor' }, ...over }); });
   };
   const asks = () => hook.result.current.sheetProps.live!.effectAsks!({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true });
-  return { hook, order, lines, requestCombat, emitEffectApply, sheet: () => stored.data as unknown as { concentration?: { spell: string }; spellcasting: { slots: Record<string, { expended: number }> } }, cast, asks, problem: () => hook.result.current.sheetProblem, inventory: () => (stored.data as unknown as { inventory: unknown[] }).inventory };
+  return { hook, order, lines, requestCombat, castFromItem, emitEffectApply, sheet: () => stored.data as unknown as { concentration?: { spell: string }; spellcasting: { slots: Record<string, { expended: number }> } }, cast, asks, problem: () => hook.result.current.sheetProblem, inventory: () => (stored.data as unknown as { inventory: unknown[] }).inventory };
 }
 const token = (id: string, characterId: string | null = null) => ({ id, name: id, characterId }) as unknown as Token;
 /** One of c1's tokens; its player is "u". */
@@ -315,6 +314,34 @@ describe('a cast without a target at the table', () => {
     await cast({ ritual: true, slotLevel: null, spend: false, metamagic: ['Subtle Spell', 'Heightened Spell'] });
     expect(requestCombat.mock.calls[0][0]).toMatchObject({ castFrom: 'ritual', casting: { metamagic: ['Subtle Spell'] } });
     expect(requestCombat.mock.calls[0][0]).not.toHaveProperty('spell.slotLevel');
+  });
+
+  it('says the feature it came from and the options the server is not asked to check, as the chat line did', async () => {
+    onMap();
+    const { cast, requestCombat } = setup();
+    await cast({ slotLevel: null, spend: false, innate: { key: 'k', source: 'Infernal Legacy', level: 2 } as never, metamagic: ['Subtle Spell', 'Heightened Spell'], overchannel: true });
+    expect(requestCombat.mock.calls[0][0]).toMatchObject({ castFrom: 'feature', casting: { metamagic: ['Subtle Spell'] }, said: { from: 'Infernal Legacy', options: ['Heightened Spell', 'Overchannel'] } });
+    requestCombat.mockClear();
+    await cast();
+    expect(requestCombat.mock.calls[0][0]).not.toHaveProperty('said');
+  });
+
+  it('is told of a wand too, by its name and level, before its charge is taken', async () => {
+    onMap();
+    const { hook, order, lines, requestCombat, castFromItem } = setup({ inventory: [{ name: 'Wand of Fireballs', charges: { max: 7, used: 0, recharge: 'dawn' } }] });
+    await act(async () => { hook.result.current.sheetProps.live!.items!.table!.cast(0, 'Wand of Fireballs', 'Fireball'); });
+    expect(requestCombat.mock.calls).toEqual([[expect.objectContaining({ kind: 'cast', actorTokenId: 'me', targetTokenIds: [], spell: { name: 'Fireball', slotLevel: 3 }, castFrom: 'item', said: { from: 'Wand of Fireballs' } }), true]]);
+    expect(order.slice(0, 2)).toEqual(['told', 'charge']);
+    expect(castFromItem).toHaveBeenCalledTimes(1);
+    expect(lines).toEqual([]);
+  });
+
+  it('takes no charge where the server refuses the wand\'s cast', async () => {
+    onMap();
+    const { hook, castFromItem } = setup({ told: { ok: false, error: 'No action is left.' }, inventory: [{ name: 'Wand of Fireballs', charges: { max: 7, used: 0, recharge: 'dawn' } }] });
+    await act(async () => { hook.result.current.sheetProps.live!.items!.table!.cast(0, 'Wand of Fireballs', 'Fireball'); });
+    expect(castFromItem).not.toHaveBeenCalled();
+    expect(useTargets.getState().refusal?.text).toContain('No action is left');
   });
 
   it('is told for the token in the fight, where the character has two on the map', async () => {

@@ -33,15 +33,16 @@ export const useTokenCharacter = (tokenId: string | undefined): string | undefin
   useGameStore((s) => (tokenId ? s.tokens[tokenId]?.characterId ?? s.combat.combatants.find((c) => c.tokenId === tokenId)?.characterId : undefined) ?? undefined);
 
 /** The token of a character this viewer may act for: the one in the fight, else one on the map. */
-export function useOwnToken(characterId: string, /** Whether the viewer is the DM, where the caller knows it. */ gm?: boolean): string | undefined {
-  const campaignGm = useOptionalCampaign()?.userRole === 'GM';
-  const isGm = gm ?? campaignGm;
-  const userId = useContext(AuthContext)?.user?.id;
-  return useGameStore((s) => {
+export const useTokenOf = (characterId: string, userId: string | undefined, isGm: boolean): string | undefined =>
+  useGameStore((s) => {
     if (!characterId) return undefined;
     const own = Object.values(s.tokens).filter((t) => t.characterId === characterId && (isGm || (!!userId && t.controlledBy === userId)));
     return (own.find((t) => s.combat.active && s.combat.combatants.some((c) => c.tokenId === t.id)) ?? own[0])?.id;
   });
+
+export function useOwnToken(characterId: string): string | undefined {
+  const isGm = useOptionalCampaign()?.userRole === 'GM';
+  return useTokenOf(characterId, useContext(AuthContext)?.user?.id, isGm);
 }
 
 /** A grapple won in a contest, which names no DC. A player who may not know who holds them reads its source as "Unknown". */
