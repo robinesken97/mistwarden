@@ -12,6 +12,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM's "Secret roll" window waits while a card with Apply or a waiting save is up, until the card is done or put aside with **Later**.
 - With no encounter table stored the browser console shows no error at the initiative order.
 
+### Fixed (held spells)
+- Held spells: the effect of a spell whose concentration ended meanwhile is not put on, and the end of a fight closes open reaction cards as Skip. In **Suggest** an owed concentration save comes before the held spell is cast, and a released readied spell asks about its effect. A spell whose save or attack comes later, such as Delayed Blast Fireball or Flame Blade, asks for none as it is cast. A creature's held spell cast with no target is no longer told as broken off.
+
 ### Fixed (casts, the result strip, the log and real dice)
 - A spell that stays with its caster and attacks as it is cast, such as Spiritual Weapon, works with a target: the first attack deals its damage on a hit and the weapon stays for its duration.
 - After a cast on several targets the result strip names all of them, or how many when the names do not fit, and keeps no empty die column.
