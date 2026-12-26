@@ -13,6 +13,7 @@
  *   both readers. Mutations still emit straight from here.
  */
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { hitDieSpendAtTable } from '@/utils/hitDice';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId, type ReactNode } from 'react';
 import {
@@ -501,7 +502,7 @@ function CombatantRow({
           )}
           {/* In a form the character's own hit points are the second part: kept, and not the ones in play. */}
           {entry.hp?.form && <span title={`${name}’s own hit points, kept while the form lasts.`}>Own {entry.hp.current}</span>}
-          {hidden && <span>Hidden</span>}
+          {hidden && <HiddenMark />}
           {controller && <span>Controlled by {controller}</span>}
         </span>
       )}
