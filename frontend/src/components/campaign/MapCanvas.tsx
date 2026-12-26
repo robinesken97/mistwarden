@@ -248,6 +248,7 @@ import { findCommand, flipOntoScreen, moveFocus } from '@/components/ui/menu';
 import { useWallHistory } from '@/hooks/useWallHistory';
 import Toast, { useToast } from '@/components/Toast';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import TitleTile from '@/components/ui/TitleTile';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import ActionSheet, { headedMenu, type SheetEdge } from '@/components/campaign/compact/ActionSheet';
 import { PartsLine } from '@/components/ui/TermParts';
@@ -6812,8 +6813,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {shownImageState === 'missing' && (
         <div className="absolute inset-0 flex items-center justify-center bg-parchment/80" style={{ padding: coverPadding }}>
           <div className="glass-panel p-4 text-center max-w-sm">
-            <p className="text-sm text-brand-ink mb-1">This map has no picture.</p>
-            <p className="text-xs text-stone-gray">
+            <p className="text-base font-semibold text-ink mb-3">This map has no picture.</p>
+            <p className="text-sm text-ink-muted">
               {isGM
                 ? 'Choose one in Edit scene, or draw one with Mapmaker. Its walls, tokens and fog are kept.'
                 : 'The DM has to choose one before the map can be shown.'}
@@ -6828,7 +6829,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div className={`absolute inset-0 flex items-center justify-center ${shownImageState === 'kept' ? 'pointer-events-none' : 'bg-parchment/80'}`} style={{ padding: coverPadding }}>
           <div className="glass-panel p-4 text-center">
             <p className="text-sm text-danger-ink mb-2">{imageError}</p>
-            <p className="text-xs text-stone-gray">Check map image URL.</p>
+            <p className="text-sm text-ink-muted">Check map image URL.</p>
           </div>
         </div>
       )}
@@ -6883,7 +6884,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           )}
           leading={<TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />}
           items={tokenMenuItems(liveMenuToken(contextMenu.token), { ...tokenMenuView(contextMenu.token), actions: tokenMenuActions })}
-          calm
           onClose={closeTokenMenu}
           onPlaced={(edge) => keepInViewBeside(contextMenu.token, edge)}
         />
@@ -7098,9 +7098,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return (
           <ActionSheet
             open
-            calm
             title={menu.title}
-            leading={menu.icon ? <menu.icon className="size-6 shrink-0 text-brand-ink" aria-hidden="true" /> : undefined}
+            leading={menu.icon && <TitleTile icon={menu.icon} />}
             items={menu.items}
             onClose={() => setDoorContextMenu(null)}
           />

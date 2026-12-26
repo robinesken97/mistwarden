@@ -6,11 +6,11 @@
  * hand them over.
  */
 import { useState } from 'react';
-import { Loader2 } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import type { DeletionBlocker } from '@/types';
 import { Select } from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
 
 interface DeletionBlockersProps {
   campaigns: DeletionBlocker[];
@@ -38,16 +38,16 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
   };
 
   return (
-    <div className="mb-3 space-y-2">
-      <p className="text-xs text-warm-gray">
+    <div className="mb-3">
+      <p className="mb-3 text-sm text-ink-muted">
         Hand each campaign to another member as DM, or delete it. The campaign then belongs to its new DM.
       </p>
       {campaigns.map((c) => {
         const heir = heirs[c.id] ?? c.members[0]?.userId ?? '';
         const busy = working === c.id;
         return (
-          <div key={c.id} className="p-2.5 rounded-lg border border-hairline bg-surface/40 text-xs space-y-2">
-            <p className="font-medium text-brand-ink">{c.name}</p>
+          <div key={c.id} className="flex flex-col gap-3 border-t border-hairline py-3">
+            <p className="text-base font-semibold text-ink">{c.name}</p>
             {c.members.length > 0 ? (
               <div className="flex items-center gap-2">
                 <Select
@@ -55,7 +55,7 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
                   value={heir}
                   onChange={(e) => setHeirs((prev) => ({ ...prev, [c.id]: e.target.value }))}
                   disabled={busy}
-                  className="text-xs flex-1"
+                  className="flex-1"
                 >
                   {c.members.map((m) => (
                     <option key={m.userId} value={m.userId}>
@@ -63,38 +63,29 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
                     </option>
                   ))}
                 </Select>
-                <button
-                  type="button"
-                  onClick={() => act(c.id, () => api.transferGM(c.id, heir), 'Failed to hand over the campaign.')}
-                  disabled={busy || heir === ''}
-                  className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-medium bg-moss-green text-brand-text disabled:opacity-50"
-                >
-                  {busy && <Loader2 className="w-3 h-3 animate-spin" />}
+                <Button type="button" variant="soft" loading={busy} disabled={busy || heir === ''}
+                  onClick={() => act(c.id, () => api.transferGM(c.id, heir), 'Failed to hand over the campaign.')}>
                   Make DM
-                </button>
+                </Button>
               </div>
             ) : (
-              <p className="text-warm-gray">No other members, so it can only be deleted.</p>
+              <p className="text-sm text-ink-muted">No other members, so it can only be deleted.</p>
             )}
             {confirming === c.id ? (
-              <div className="flex items-center gap-2">
-                <span className="text-danger-ink">Its maps, tokens, chat and rolls go with it.</span>
-                <button
-                  type="button"
-                  onClick={() => act(c.id, () => api.deleteCampaign(c.id), 'Failed to delete the campaign.')}
-                  disabled={busy}
-                  className="px-3 py-1.5 rounded-lg font-medium bg-danger-fill text-white disabled:opacity-50"
-                >
-                  {`Delete ${c.name} for good`}
-                </button>
-                <button type="button" onClick={() => setConfirming(null)} className="underline">
-                  Keep it
-                </button>
-              </div>
+              <>
+                <p className="text-sm text-danger-ink">Its maps, tokens, chat and rolls go with it.</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button type="button" variant="soft" onClick={() => setConfirming(null)}>Keep it</Button>
+                  <Button type="button" variant="danger" disabled={busy}
+                    onClick={() => act(c.id, () => api.deleteCampaign(c.id), 'Failed to delete the campaign.')}>
+                    {`Delete ${c.name} for good`}
+                  </Button>
+                </div>
+              </>
             ) : (
-              <button type="button" onClick={() => setConfirming(c.id)} disabled={busy} className="text-danger-ink underline disabled:opacity-50">
+              <Button type="button" variant="soft" className="self-start text-danger-ink!" disabled={busy} onClick={() => setConfirming(c.id)}>
                 Delete campaign
-              </button>
+              </Button>
             )}
           </div>
         );

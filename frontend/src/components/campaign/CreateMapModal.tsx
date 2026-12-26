@@ -7,7 +7,7 @@
 // ============================================
 
 import { useState, useEffect, useCallback } from 'react';
-import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles, Grid3x3 } from 'lucide-react';
+import { MapPin, Loader2, ZoomIn, ZoomOut, Grid3x3 } from 'lucide-react';
 import { api } from '@/services/api';
 import mapService from '@/services/map.service';
 import type { Asset, CampaignMap, CreateMapRequest } from '@/types';
@@ -32,11 +32,11 @@ import GridAlign, { type AlignResult } from './GridAlign';
 import MapDimensionField from './MapDimensionField';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import MapGridShapeFields from './MapGridShapeFields';
+import GridDetected from './GridDetected';
 import { NUMBER_BOX } from './npcEditor/shared';
 import type { GridType } from '@/utils/tokenCentre';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff, SCENE_SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { PartsLine } from '@/components/ui/TermParts';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
 const FEET_CHOICES = [['5', '5 ft'], ['10', '10 ft'], ['custom', 'Custom']] as const;
@@ -482,12 +482,12 @@ export default function CreateMapModal({
                     {drawing ? (
                       <>
                         {drawnSize.fits && (
-                          <p className="mt-3 text-center text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
+                          <p className="mt-3 text-center text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">
                             It is painted at {count(drawnSize.width)} × {count(drawnSize.height)} px.
                           </p>
                         )}
                         {drawnNote && (
-                          <p className={`mt-3 text-center text-xs [text-box:trim-both_cap_alphabetic] ${drawnSize.fits ? 'text-info-ink' : 'text-danger-ink'}`}>{drawnNote}</p>
+                          <p className={`mt-3 text-center text-sm [text-box:trim-both_cap_alphabetic] ${drawnSize.fits ? 'text-info-ink' : 'text-danger-ink'}`}>{drawnNote}</p>
                         )}
                       </>
                     ) : null}
@@ -597,7 +597,7 @@ export default function CreateMapModal({
                       className="w-full max-h-72 rounded-sm border border-hairline mx-auto"
                       style={{ aspectRatio: `${width} / ${height}`, backgroundColor: background, maxWidth: `calc(18rem * ${width / height})` }}
                     />
-                    <p className="text-xs text-stone-gray text-center leading-relaxed">
+                    <p className="text-sm text-ink-muted text-center">
                       The map opens on your screen only, with Mapmaker on, while your players stay where they are.
                     </p>
                   </div>
@@ -642,35 +642,7 @@ export default function CreateMapModal({
 
                   {/* Auto-detect suggestion banner: detection finds squares only */}
                   {detectedGrid && gridType === 'square' && (
-                    <div className="flex items-start gap-2 p-2.5 bg-warning/10 border border-warning/30 rounded-lg">
-                      <Sparkles className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-warning-ink">Grid detected</p>
-                        <PartsLine spoken className="text-xs text-warning-ink mt-0.5" parts={[
-                          `${detectedGrid.width}×${detectedGrid.height} squares`,
-                          `${detectedGrid.gridSize}px/sq`,
-                          (detectedGrid.offsetX > 0 || detectedGrid.offsetY > 0) && `lines start ${detectedGrid.offsetX}, ${detectedGrid.offsetY}px in`,
-                          `${Math.round(detectedGrid.confidence * 100)}% confidence`,
-                        ].filter(Boolean)} />
-                      </div>
-                      <div className="flex gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={applyDetectedGrid}
-                          className="text-xs px-2 py-1 bg-warning/15 border border-warning/30 text-warning-ink rounded-sm hover:bg-warning/25 transition-colors"
-                        >
-                          Apply
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDetectedGrid(null)}
-                          className="text-xs px-2 py-1 text-warning-ink hover:text-warning-ink transition-colors"
-                          aria-label="Dismiss suggestion"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
+                    <GridDetected grid={detectedGrid} onApply={applyDetectedGrid} onDismiss={() => setDetectedGrid(null)} />
                   )}
 
                   {!isDetecting && !detectedGrid && mapAssetId && gridType === 'square' && (

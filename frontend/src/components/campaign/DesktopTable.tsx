@@ -151,9 +151,9 @@ function StatusChip({ status, dot = false, plain = false }: { status: CampaignSt
   }
   const [ink, wash] = status === CampaignStatus.ACTIVE
     ? ['text-success-ink', 'bg-success/10']
-    : status === CampaignStatus.PAUSED ? ['text-accent-ink', 'bg-warm-amber/10'] : ['text-stone-gray', 'bg-stone-gray/10'];
+    : status === CampaignStatus.PAUSED ? ['text-accent-ink', 'bg-warm-amber/10'] : ['text-ink-muted', 'bg-fill'];
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1.5 font-semibold', ink, plain ? 'text-sm' : cn('rounded-full px-2.5 py-1 text-xs', wash))}>
+    <span className={cn('inline-flex shrink-0 items-center gap-1.5 font-semibold', ink, plain ? 'text-sm' : cn('rounded-full px-2.5 py-1 text-sm', wash))}>
       {status === CampaignStatus.PAUSED
         ? <PauseCircle className="w-3.5 h-3.5" aria-hidden="true" />
         : <span className={cn('w-2 h-2 rounded-full', status === CampaignStatus.ACTIVE ? 'bg-success animate-pulse' : 'bg-stone-gray/50')} />}

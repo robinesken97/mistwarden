@@ -19,7 +19,8 @@ describe('TokenLightField', () => {
   it('sets a preset in one change', () => {
     const onChange = vi.fn();
     render(<TokenLightField value={torch} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Lantern' }));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Light source' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Lantern' }));
     expect(onChange).toHaveBeenLastCalledWith({ ...torch, brightRadius: 6, dimRadius: 12 });
   });
 

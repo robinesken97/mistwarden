@@ -31,7 +31,7 @@ const ROSTER: RosterMember[] = [
   person('dm', 'Arlo', CampaignRole.GM),
   person('p1', 'Ilse', CampaignRole.PLAYER, [{ id: 'char-aria', name: 'Aria', userId: 'p1', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' as never, hp: { current: 27, max: 31, temp: 0 }, icon: 'wizard' }]),
   person('p2', 'Tomas', CampaignRole.PLAYER, [{ id: 'char-borin', name: 'Borin', userId: 'p2', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' as never, hp: { current: 38, max: 44, temp: 0 }, icon: 'fighter' }]),
-  person('p3', 'Mara', CampaignRole.PLAYER, [{ id: 'char-cael', name: 'Cael', userId: 'p3', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' as never, hp: { current: 19, max: 24, temp: 0 }, icon: 'cleric', standIn: VIEW === 'window' ? undefined : 'Tomas' }]),
+  person('p3', 'Mara', CampaignRole.PLAYER, [{ id: 'char-cael', name: 'Cael', userId: 'p3', tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' as never, hp: { current: 19, max: 24, temp: 0 }, icon: 'cleric', standIn: VIEW === 'window' ? undefined : { name: 'Tomas', online: true } }]),
 ];
 const MEMBERS = ROSTER.map((m) => ({ id: `m-${m.userId}`, userId: m.userId, campaignId: 'dev', role: m.role, characterIds: [], joinedAt: m.joinedAt, user: { id: m.userId, displayName: m.userName, avatarUrl: null } }));
 
@@ -61,7 +61,7 @@ const saves: HeadSave[] = ABILITIES.map((ability, i) => ({ ability, bonus: ['+2'
 function Head({ note }: { note: string }) {
   return (
     <div data-sheet-head="" className="w-full max-w-96 rounded-2xl border border-float-edge bg-surface px-4 pt-3 pb-4">
-      <HeadName name="Cael" type={['Human', 'Cleric 3']} note={note} buttons={<IconButton ghost size="hit" icon={MoreHorizontal} label="Sheet menu" />} />
+      <HeadName name="Cael" identity={{ species: 'Human', classes: [{ name: 'Cleric', level: 3 }] } as never} note={note} buttons={<IconButton ghost size="hit" icon={MoreHorizontal} label="Sheet menu" />} />
       <HeadHitPoints current={19} max={24} />
       <HeadFacts facts={[
         { id: 'ac', figure: 16, word: 'AC', icon: <Shield className="size-3.5 shrink-0" aria-hidden="true" /> },

@@ -55,15 +55,16 @@ export default function StandInDialog({ characterName, ownerName, ownerId, membe
           ))}
         </RadioList>
       </RowGroup>
-      <ChoiceSegments<StandInLasts>
-        label="How long"
-        hideLabel
-        fit
-        className="mt-6"
-        value={lasts}
-        options={[['session', 'For this session'], ['manual', 'Until I take it back']]}
-        onChange={setLasts}
-      />
+      <RowGroup title="How long">
+        <ChoiceSegments<StandInLasts>
+          label="How long"
+          hideLabel
+          fit
+          value={lasts}
+          options={[['session', 'For this session'], ['manual', 'Until I end it']]}
+          onChange={setLasts}
+        />
+      </RowGroup>
     </ConfirmDialog>
   );
 }
