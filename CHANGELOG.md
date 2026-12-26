@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed
+
+- Small flaws of look: ruled rows and clear lines in the roll windows, tighter spacing in Add token, one gap between a symbol and its label, phone windows close when their handle is pulled, and readable field names when saving over newer changes.
+
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0

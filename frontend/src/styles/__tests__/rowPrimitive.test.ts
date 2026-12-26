@@ -129,6 +129,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
       const cn = /\sclassName=(?:"([^"]*)"|\{([^{}]*)\})/.exec(attrsAt(source, m.index + m[0].length));
       // The switch under an attack (Divine Smite) is lower than a row: the owner's sketch draws it so (bogen-final, 2026-12-22).
       if (file.endsWith('/tab-sheet/fight/AttackBlock.tsx') && source.includes('data-attack-switch') && (cn?.[1] ?? '').startsWith('min-h-11! py-0! ')) return [];
+      // "Carries a light" stands 24 px of ink over its fields (Add token, 2026-12-26): the switch's 44 px hit area overhangs the two lines.
+      if (file.endsWith('/TokenLightField.tsx') && cn?.[1] === 'min-h-0!') return [];
       return cn && OVERRIDE.test(cn[1] ?? cn[2]) ? [`${file}: <${m[1]} className=${cn[1] ?? cn[2]}>`] : [];
     }));
     expect(bad).toEqual([]);
@@ -218,7 +220,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-4), under its group head', () => {
     const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
     expect(footer).toMatch(/px-4 pb-4/);
-    expect(footer).not.toMatch(/border-t/);
+    // A line over the pinned foot, so that no two group heads meet there while the list scrolls (2026-12-26).
+    expect(footer).toMatch(/border-t border-hairline/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
   it('keeps the GM dialogs on the shared blocks (groups, rows, notes, the Modal footer): no hand hairline, stat tile, radio card or note', () => {
