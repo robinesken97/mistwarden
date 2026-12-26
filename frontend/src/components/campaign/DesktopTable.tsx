@@ -666,6 +666,8 @@ export default function DesktopTable({
       onClick={() => panel.choose({ open: false, part: panel.part })}
       aria-label="Fold panel"
       title="Fold panel"
+      // Only where the panel lies over the map: the tour folds it there before a step about the map.
+      data-tour={layout === 'wide' ? undefined : 'fold-panel'}
       className={cn('inline-flex shrink-0 items-center justify-center text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand',
         inSheet ? 'hit-44 size-8 rounded-lg' : 'size-11 rounded-xl focus-visible:outline-offset-2')}
     >

@@ -59,6 +59,7 @@ Going back means restoring the backup, not only checking out the older code: an 
 - The tour has short new steps: pressing a token, choosing a target, Place area, whose turn it is, and for the DM View, Handouts and Scenes.
 - The practice player has a character of their own, Practice Scout, with a Shortbow, Fire Bolt and Burning Hands, and the Practice Hero has a Battleaxe. Before a player joins, Practice Scout is the DM's.
 - The practice campaign shows a running spell held by concentration and a Grease zone, and its Wolf and Skeleton have a stat block on every instance. Reset the practice campaign to get all of this.
+- A reset of the practice campaign now also removes attacks, casts and effects. Before, an attack not yet applied still waited after the reset.
 
 ### Changed (creatures under the fog of war)
 - A creature under the map's fog of war no longer reaches the players' browsers at all, as one the DM has hidden. Before, it was sent and only covered on the screen. It is left out of their turn order too, and its rolls and casts show in the DM's log alone unless the DM says otherwise. A player's own creatures stay theirs.

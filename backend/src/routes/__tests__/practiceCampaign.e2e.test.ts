@@ -213,6 +213,8 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     await prisma.map.create({ data: { campaignId, name: 'Extra', imageUrl: '', baseLayerUrl: '', width: 5, height: 5, tokens: [], annotations: [] } });
     await prisma.character.update({ where: { id: heroId }, data: { data: { characterName: 'Changed' } } });
     setState(campaignId, { active: true, round: 3, currentTokenId: 'gone', combatants: [] });
+    // An attack nobody applied yet.
+    await prisma.combatEvent.create({ data: { campaignId, data: {} } });
 
     const res = await gm.agent.post(`/api/campaigns/${campaignId}/practice/reset`);
     expect(res.status).toBe(200);
@@ -236,6 +238,7 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     expect(order.combatants.every((c) => c.mapId === res.body.mapId)).toBe(true);
     expect(order.currentTokenId).toBe(order.combatants[0].tokenId);
     expect(after.rollHistoryClearedAt).not.toBeNull();
+    expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(0);
 
     // Members and their characters stay; the sample character is put back, not made twice.
     expect(after.memberships.map((m) => m.userId).sort()).toEqual([gm.id, player.id].sort());

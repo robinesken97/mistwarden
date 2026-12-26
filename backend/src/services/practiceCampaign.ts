@@ -142,34 +142,34 @@ const NOTE_TEXT = [
   'Try these:',
   '- Invite a player, then give them the Warden: use Edit token in the Token roster and set who controls it.',
   '- The fog hides the storehouse and the cellar. Reveal them with the fog tools.',
-  '- The storehouse door is open; the cellar door is closed; the cellar\'s back door in the east wall is locked. Open and close doors from the wall tools. The storehouse window is a wall that lets sight through.',
+  '- The storehouse door is open, the cellar door is closed and the cellar\'s back door in the east wall is locked. Open and close doors from the wall tools. The storehouse window is a wall that lets sight through.',
   '- A lantern burns by the storehouse door. Lights are in the light tools.',
-  '- A fight is under way: the initiative tracker holds the Scout, the Wolf, the Warden, the Skeleton and a Cellar Rat hidden from the players. Step through a round, then add the Merchant.',
+  '- A fight is under way: the Initiative tracker holds the Scout, the Wolf, the Warden, the Skeleton and a Cellar Rat hidden from the players. Step through a round, then add the Merchant.',
   '- The log holds one roll of each kind, among them a Natural 20, a roll with advantage and a secret roll only you see, and a few sample messages.',
   '- Press a token: a creature opens its stat block, a character its sheet. Practice Scout has a Shortbow, the Fire Bolt cantrip and Burning Hands, whose area Place area puts on the map.',
-  '- Practice Scout concentrates on Protection from Evil and Good, on the Warden. The Grease zone south of the middle is difficult terrain and can knock a creature prone.',
+  '- Practice Scout concentrates on Protection from Evil and Good, on the Warden. The Grease zone south of the middle is difficult terrain and can knock a creature Prone.',
   '- Show the Practice notice to your players from Handouts.',
   '- Practice Hero is a sample 5E character with darkvision. On the sheet, the Moonwater Flask in the inventory comes from the campaign\'s Item Library, which changed since: the sheet offers to apply the change. The Hearth Spark spell comes from the campaign\'s Spell Library.',
   '- Library › Items holds the campaign\'s own items: the Ferry Lantern (mundane), the Moonwater Flask (magic, uncommon) and the Sealed Letter, hidden from players until a character of theirs holds it. Library › Spells holds the Hearth Spark.',
-  '- The courtyard holds one spell area of each element, named after it, to see how each looks; the two on the east wall reach into the fog. Erase them with Spell area.',
+  '- The courtyard holds one spell area of each element, named after it, to see how each looks. The two on the east wall reach into the fog. Erase them with Spell area.',
   '',
   'The second scene, Practice wilds (the Scenes tab), has a hex grid and:',
   '- Practice Hero riding a horse: move either and both go. The Horse has vision off, so it gives whoever controls it no sight of its own.',
   '- A Fallen Bandit at 0 hit points, which players see down without its hit points.',
   '- A Masked Courier, obscured like the Shape in the Reeds, but revealed to the first player: they see it as it is, everyone else does not.',
   '- A Lurking Bandit hidden from the players, a Shape in the Reeds they see without its name or picture, and a Hooded Stranger whose name they do not see.',
-  '- A Supply Chest, an object token; a Wounded Guard who is poisoned and prone, with temporary hit points; a Torchbearer carrying a light.',
+  '- A Supply Chest, which is an object token. A Wounded Guard who is Poisoned and Prone, with temporary hit points. A Torchbearer carrying a light.',
   '- A Restless Spirit on the spirit plane, which players see once the spirit layer is on for them (Spirit Layer on the map rail).',
   '- Drawings of every kind (one only you see) and spell areas of the other shapes.',
   '- Try View to look through a player\'s eyes and see the scene as they do.',
   '',
-  'Also here: the two scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from; this note in the Getting started folder of your notes; Session 0 with notes under Session › Past Sessions; the Practice handbook and the Practice leaflet, a PDF, in Handouts; two folders of pictures there; the Bandit and Campfire token templates; Dusk as the time of day under Session › Time of Day; falling leaves under Atmosphere.',
+  'Also here: the two scenes in the Practice scenes folder and its subfolder, and Template: river camp under Scenes, to make a scene from. This note is in the Getting started folder of your notes. Session 0 with notes is under Session › Past Sessions. The Practice handbook, the Practice leaflet, a PDF, and two folders of pictures are in Handouts. There are the Bandit and Campfire token templates, Dusk as the time of day under Session › Time of Day and falling leaves under Atmosphere.',
   '',
   'Dice sound is a setting of each device, not of the campaign: turn it on under Display on this device › Dice sound.',
   '',
   'To try things with a player, invite a second account, then reset the campaign: the reset gives that player the Scout on the courtyard with its character, Practice Scout, and Practice Hero and the Horse in the wilds, reveals the Masked Courier to them, shows them the Sketch of the wilds and whispers to them in the chat.',
   '',
-  'A reset keeps the members and their characters; maps, notes, the gallery, sessions, token templates, the campaign\'s items and spells, the atmosphere, spell areas, effects, drawings, the chat, the dice log and the initiative order start over. The initiative order is stored: it is still there after a server restart.',
+  'A reset keeps the members and their characters. Maps, notes, the gallery, sessions, token templates, the campaign\'s items and spells, the atmosphere, spell areas, effects, drawings, the chat, the dice log and the Initiative order start over. The Initiative order is stored: it is still there after a server restart.',
 ].join('\n');
 
 /** A wall from one point to another, in squares. */
@@ -687,7 +687,7 @@ export const PRACTICE_SESSION_NUMBER = 0;
 const SESSION_NOTES = [
   'A sample of a past session, with the notes the DM wrote when it ended.',
   '',
-  'The party met the Hooded Stranger by the ford and followed the path to the camp. The guard there was hurt; something moves in the reeds.',
+  'The party met the Hooded Stranger by the ford and followed the path to the camp. The guard there was hurt, and something moves in the reeds.',
   '',
   'Next time: the woods east of the river.',
 ].join('\n');
@@ -988,7 +988,7 @@ export type ResetOutcome = { reset: true; mapId: string } | { reset: false; reas
  * their drawings, spell areas and explored memory; its notes, gallery,
  * token templates, own items and spells and ended sessions go (a session still open stays); its
  * dice history is cleared (the watermark the dice panel's clear sets) and
- * its chat deleted; the atmosphere is set again. The members, their characters and the campaign's
+ * its chat, attacks, casts and effects deleted; the atmosphere is set again. The members, their characters and the campaign's
  * own pictures and document stay, the document's text put back; the sample
  * character's sheet is put back, or the character made again if it was
  * deleted. The initiative order, chat and dice log are the caller's to set
@@ -1032,6 +1032,8 @@ export async function resetPracticeCampaign(campaignId: string, gmId: string): P
       await tx.spellTemplate.deleteMany({ where: { campaignId } });
       // The chat goes, so seedPracticeTable's messages are not doubled.
       await tx.message.deleteMany({ where: { campaignId } });
+      // Attacks and casts outlive their map too: one not yet applied would still wait on the table.
+      await tx.combatEvent.deleteMany({ where: { campaignId } });
       // Effects outlive their map, so they are taken off; seedPracticeTable puts the running one on again.
       await tx.activeEffect.deleteMany({ where: { campaignId } });
       // A session still open (running or paused) stays, so the campaign's status keeps matching it.

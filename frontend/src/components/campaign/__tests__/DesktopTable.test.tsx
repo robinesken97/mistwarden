@@ -9,6 +9,7 @@ import { createPortal } from 'react-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
+import { GM_TOUR, PLAYER_TOUR } from '../tour/tourSteps';
 import { holdNotices, useHeld } from '@/components/ui/noticeFold';
 import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
@@ -841,5 +842,48 @@ describe('the top bar', () => {
     renderTable();
     fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
     expect(leave).toHaveBeenCalledWith('/dashboard');
+  });
+});
+
+describe('the tour’s anchors', () => {
+  const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/__tests__/**'], { query: '?raw', import: 'default', eager: true });
+  const written = Object.values(sources).join('\n');
+  // What the page's own parts carry, which the table only places (mocked here), by how their source names it.
+  const PARTS: Record<string, RegExp> = {
+    map: /data-tour="map"/, grid: /tour="grid"/, aoe: /tour="aoe"/, 'gm-tools': /tour="gm-tools"/, fog: /tour: 'fog'/, walls: /tour: 'walls'/, lights: /tour: 'lights'/,
+    'as-player': /tour="as-player"/, 'token-roster': /data-tour="token-roster"/, 'start-session': /data-tour="start-session"/,
+    'panel-log': /data-tour="panel-log"/, 'panel-initiative': /data-tour="panel-initiative"/, 'panel-handouts': /data-tour="panel-handouts"/, 'panel-session': /data-tour="panel-session"/,
+  };
+  const inDom = () => Array.from(document.querySelectorAll('[data-tour]')).flatMap((el) => el.getAttribute('data-tour')!.split(' '));
+
+  it('writes every anchor of the page’s parts', () => {
+    for (const [anchor, source] of Object.entries(PARTS)) expect(written, anchor).toMatch(source);
+  });
+
+  it.each(['wide', 'tablet', 'phone', 'phone-landscape'] as const)('has a target for every step of both tours in the %s layout', (layout) => {
+    for (const [role, tour] of [['GM', GM_TOUR], ['PLAYER', PLAYER_TOUR]] as const) {
+      state.role = role;
+      stubWidth(layout === 'wide');
+      renderTable({ gameSystem: 'FIFTH_EDITION', layout: layout === 'wide' ? undefined : layout as 'phone' });
+      const found = new Set([...Object.keys(PARTS), ...inDom()]);
+      fireEvent.click(screen.getByRole('button', { name: 'More' }));
+      inDom().forEach((anchor) => found.add(anchor));
+      // The Library tab's own Tokens tab, drawn inside the panel it opens.
+      if (found.has('tab-library') && /tour: 'tool-tokens'/.test(written)) found.add('tool-tokens');
+      for (const step of tour.filter((s) => s.targets.length > 0)) {
+        expect(step.targets.some((anchor) => found.has(anchor)), `${role} ${step.id}: ${step.targets.join(', ')}`).toBe(true);
+      }
+      cleanup();
+    }
+  });
+
+  it.each(['tablet', 'phone', 'phone-landscape'] as const)('lets the tour fold an open panel on a %s, and not beside the map', (layout) => {
+    renderTable({ gameSystem: 'FIFTH_EDITION', layout: layout as 'phone' });
+    fireEvent.click(tab('Log'));
+    expect(inDom()).toContain('fold-panel');
+    cleanup();
+    stubWidth(true);
+    renderTable({ gameSystem: 'FIFTH_EDITION' });
+    expect(inDom()).not.toContain('fold-panel');
   });
 });
