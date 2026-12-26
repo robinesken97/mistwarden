@@ -112,7 +112,7 @@ export interface SheetLive {
   /** What a damage roll uses of feature riders (Sneak Attack's turn, Divine Smite's slot), saved before a roll that spends; false where refused. */
   recordRiders?: (uses: readonly RiderSpend[]) => Promise<boolean>;
   /** A rider used this turn (null: outside a fight) is free again. */
-  resetRider?: (name: string, turn: string | null) => void;
+  resetRider?: (name: string, turn: string | null) => void | Promise<boolean>;
   /** Takes one use back and gives its slot back (real dice: switched off again in the same turn). */
   takeBackRider?: (id: string, pool?: SlotPool) => void;
   /** Real dice only: a feature that heals its user with dice (Second Wind). Asks the total, then spends the use and heals. */

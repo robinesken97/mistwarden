@@ -224,3 +224,19 @@ describe('the Regenerate spell effect', () => {
     await heard(2);
   });
 });
+
+describe('half a Flurry of Blows the sheet noted itself', () => {
+  const marks = [{ id: 'f', name: 'Flurry of Blows' }, { id: 's', name: 'Stunning Strike' }];
+  const left = async () => ((await stored()) as unknown as { riderUses?: unknown[] }).riderUses;
+
+  it('ends where a fight begins and where it ends', async () => {
+    await setSheet({ riderUses: marks });
+    await start();
+    await until(async () => (await left())?.length === 1);
+    expect(await left()).toEqual([marks[1]]);
+    await setSheet({ riderUses: marks });
+    gm.emit('initiative.end');
+    await until(async () => (await left())?.length === 1);
+    expect(await left()).toEqual([marks[1]]);
+  });
+});

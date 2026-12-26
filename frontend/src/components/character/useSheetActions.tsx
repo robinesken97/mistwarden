@@ -722,7 +722,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     ...(targetDown && { targetDown }),
     ...(table.materialComponents !== 'off' && { materials: { asked: table.materialComponents, rule: effectsRule, dm: isGm } }),
     recordRiders: (uses) => move((sheet) => recordRiderUses(sheet, uses), 'The spell slot could not be saved.'),
-    resetRider: (name, turn) => void move((sheet) => resetRiderUse(sheet, name, turn), 'The sheet could not be saved.'),
+    resetRider: (name, turn) => move((sheet) => resetRiderUse(sheet, name, turn), 'The sheet could not be saved.'),
     healByHand: askTotal ? (index, icon) => void healByHand(index, icon) : undefined,
     takeBackRider: (id, pool) => void move((sheet) => takeBackRiderUse(sheet, id, pool), 'The spell slot could not be given back.'),
     concentrationMode: concentrationRule,

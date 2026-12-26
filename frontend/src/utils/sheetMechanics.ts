@@ -446,6 +446,8 @@ export const spendsOnCast = (mode: SlotAutomation): 'spend' | 'ask' | 'leave' =>
 
 /** A use as a damage roll hands it over: `spend` the slot level it takes, none where the slot stays; `pool` which kind, where the player chose. */
 export type RiderSpend = FifthEditionRiderUse & { spend?: number; pool?: SlotPool };
+/** Its two strikes share the `riderUses` marks where nothing is sent to the server. */
+export const FLURRY = 'Flurry of Blows';
 /** The sheet keeps the last ones only (the backend's limit, fifthEdition.schema.ts riderUses). */
 const RIDER_USES_MAX = 20;
 

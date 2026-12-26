@@ -20,6 +20,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { clearOffers } from '../../services/reactions';
+import { CAST_SAVE_MS } from '../../services/areaConcentration';
 
 jest.setTimeout(30000);
 
@@ -87,7 +88,7 @@ beforeAll(async () => {
     { userId: gmId, campaignId, role: 'GM', characterIds: [] },
     { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] },
   ] });
-  for (const [name, concentration] of [['Bless', true], ['Bane', true], ['Web', true], ['Shield of Faith', true], ['Hold Person', true], ['Mage Armor', false]] as const) {
+  for (const [name, concentration] of [['Bless', true], ['Bane', true], ['Web', true], ['Shield of Faith', true], ['Hold Person', true], ['Entangle', true], ['Mage Armor', false]] as const) {
     spells[name] = (await prisma.spellTemplate.create({ data: { name, campaignId, level: 1, concentration } })).id;
   }
   mapId = (await prisma.map.create({ data: {
@@ -345,6 +346,25 @@ describe('an area placed for it', () => {
     // And a `start` of the spell held already, as a cast without a target sends it.
     expect(await change({ start: { spell: 'Web', librarySpellId: spells.Web } })).toMatchObject({ ok: true });
     expect(await areasHeld()).toHaveLength(1);
+  });
+
+  it('a start of the spell held already ends the older casting and keeps what the area just placed put on', async () => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(tokens).map((t) => (t.id === 'gob2' ? { ...t, position: { x: 12, y: 1 } } : t))) } });
+    const entangle = (anchorX: number) => place('Entangle', { shape: 'cube', anchorX, anchorY: 925, saveAbility: 'str', saveDc: 30 });
+    const on = async (id: string) => (await tokenOf(id)).conditions;
+    const old = await entangle(175);
+    await until(async () => (await on('gob')).includes('Restrained'));
+    await prisma.mapArea.update({ where: { id: old.id! }, data: { createdAt: new Date(Date.now() - CAST_SAVE_MS - 1000) } });
+    const fresh = await entangle(625);
+    await until(async () => (await on('gob2')).includes('Restrained'));
+    const begun = await held();
+    expect(await change({ start: { spell: 'Entangle', librarySpellId: spells.Entangle } })).toMatchObject({ ok: true });
+    await until(async () => !(await on('gob')).length);
+    expect((await areasHeld()).map((a) => a.id)).toEqual([fresh.id]);
+    expect([await on('gob'), await on('gob2')]).toEqual([[], ['Restrained']]);
+    expect((await prisma.activeEffect.findMany({ where: { campaignId } })).map((r) => r.targetTokenId)).toEqual(['gob2']);
+    expect((await held())!.startedAt).not.toBe(begun!.startedAt);
   });
 
   it('auto: takes the place of another spell; suggest: refused while one is held', async () => {
