@@ -6812,8 +6812,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {shownImageState === 'missing' && (
         <div className="absolute inset-0 flex items-center justify-center bg-parchment/80" style={{ padding: coverPadding }}>
           <div className="glass-panel p-4 text-center max-w-sm">
-            <p className="text-sm text-brand-ink mb-1">This map has no picture.</p>
-            <p className="text-xs text-stone-gray">
+            <p className="text-base font-semibold text-ink mb-3">This map has no picture.</p>
+            <p className="text-sm text-ink-muted">
               {isGM
                 ? 'Choose one in Edit scene, or draw one with Mapmaker. Its walls, tokens and fog are kept.'
                 : 'The DM has to choose one before the map can be shown.'}
@@ -6828,7 +6828,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div className={`absolute inset-0 flex items-center justify-center ${shownImageState === 'kept' ? 'pointer-events-none' : 'bg-parchment/80'}`} style={{ padding: coverPadding }}>
           <div className="glass-panel p-4 text-center">
             <p className="text-sm text-danger-ink mb-2">{imageError}</p>
-            <p className="text-xs text-stone-gray">Check map image URL.</p>
+            <p className="text-sm text-ink-muted">Check map image URL.</p>
           </div>
         </div>
       )}
