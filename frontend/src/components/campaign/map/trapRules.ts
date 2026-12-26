@@ -91,7 +91,7 @@ export const conditionWords = (r: TrapRules): string => {
   return names ? `${names}${r.escapeAbility ? `, DC ${r.escapeDc} ${r.escapeAbility.toUpperCase()}` : ''}` : 'none';
 };
 export const setOffWords = (r: TrapRules): string =>
-  `${{ enter: 'stepping on it', door: 'a door', manual: 'by hand' }[r.setOffBy]}${hasBurst(r) && r.burstFt > 0 ? `, ${r.burstFt} ft burst` : ''}`;
+  `${{ enter: 'stepping on it', door: 'a door', manual: 'by hand' }[r.setOffBy]}${hasBurst(r) && r.burstFt > 0 ? `, ${r.burstFt}\u00a0ft\u00a0burst` : ''}`;
 export const spellWords = (r: TrapRules): string => r.spellName.trim() || 'none';
 
 /** The row's second line: what is set, else what the window holds. */
