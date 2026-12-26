@@ -211,7 +211,7 @@ describe('a weapon the cast puts on the caster (Spiritual Weapon)', () => {
     await press('Spiritual Weapon');
     await bar();
     await mark('orc');
-    expect(sent()).toEqual([expect.objectContaining({ kind: 'attack', targetTokenId: 'orc', damage: { expression: '1d8+4', parts: [{ expression: '1d8+4', type: 'force' }] } })]);
+    expect(sent()).toEqual([expect.objectContaining({ kind: 'attack', targetTokenId: 'orc', damage: { expression: '1d8+4', parts: [{ expression: '1d8+4', type: 'force' }], terms: [expect.objectContaining({ kind: 'ability', amount: 4 })] } })]);
     expect(cast).toHaveBeenCalledTimes(1);
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Spiritual Weapon', slotLevel: 2, spend: true }));
     expect(casterEffect(cast.mock.calls[0][0])?.name).toBe('Spiritual Weapon');
@@ -521,7 +521,9 @@ describe('who is chosen decides', () => {
       await press('Cure Wounds');
       await bar();
       await mark(target);
-      return (sent()[sent().length - 1].heal as { expression: string }).expression;
+      const { expression, terms } = sent()[sent().length - 1].heal as { expression: string; terms?: unknown };
+      expect(terms).toMatchObject([{ kind: 'ability', amount: 4 }]);
+      return expression;
     };
     expect(await heal('ally', false)).toBe('8+4');
     expect(await heal('pc', true)).toBe('1d8+4');

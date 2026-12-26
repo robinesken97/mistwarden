@@ -40,8 +40,8 @@ import { sceneWith } from '../utils/sceneConditions';
 import { formSensed, sightSquares } from '../utils/visibilityRule';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import {
-  ABILITY_LABELS, abilityModifier, FIFTH_EDITION_SKILLS, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
-  findSkill, formatModifier, skillLabel, passiveScore, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type SkillDefinition,
+  ABILITY_LABELS, abilityModifier, breakdown, FIFTH_EDITION_SKILLS, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
+  findSkill, formatModifier, skillLabel, passiveScore, rollModeFor, type Breakdown, type FifthEditionAbilityName, type RollModeReason, type SkillDefinition,
 } from '../utils/rules/fifthEdition';
 import { collectModifiers, formSenses, liveSenses, printedSenses, sensingSheet, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { readEffects, type AbilityKey, type Effect, type StatTarget } from '../utils/rules/effects/model';
@@ -57,7 +57,7 @@ import { charmReason } from './bindingSources';
 import { tellGms } from './falls';
 import { rolledToken, rollForMember } from './dice';
 import { skillCheck } from './effectClock';
-import { inForce, mayName } from './effects';
+import { inForce, mayName, termsReadBy } from './effects';
 import { canControlToken } from './permissions';
 import { typedExpression, typedWords, type Asked } from './typedRolls';
 import { formCreatureOf, formOf, formViewOf } from './transform';
@@ -233,15 +233,15 @@ export async function passivePerception(creature: Creature, table: CampaignSetti
 }
 
 /** A creature's bonus with a skill, its effects' numbers in it, or null where neither its sheet nor its stat block gives one. */
-async function skillBonus({ token, character, applied }: Creature, skill: SkillDefinition): Promise<number | null> {
+async function skillBonus({ token, character, applied }: Creature, skill: SkillDefinition): Promise<Breakdown | null> {
   if (character && character.gameSystem !== 'FIFTH_EDITION') return null;
   const sheet = character?.data;
   const form = character ? formOf(sheet) : null;
   const mods = collectModifiers({ sheet, applied, mind: form?.mind });
-  if (character && !form) return sheetHas(sheet, ABILITY_LABELS[skill.ability].toLowerCase() as FifthEditionAbilityName, skill.key) ? fifthEditionSkillBreakdown(sheet, skill.key, mods).total : null;
+  if (character && !form) return sheetHas(sheet, ABILITY_LABELS[skill.ability].toLowerCase() as FifthEditionAbilityName, skill.key) ? fifthEditionSkillBreakdown(sheet, skill.key, mods) : null;
   const base = form?.mind === 'own' ? (await formViewOf(sheet))?.skills[skill.key]?.bonus ?? null
     : blockSkill(form ? (await formCreatureOf(sheet))?.statBlock : token.statBlock, skill);
-  return base === null ? null : base + total([`skill.${skill.key}` as StatTarget, `check.${skill.ability}`, 'check.all'], mods, sheet ?? {});
+  return base === null ? null : breakdown([{ label: 'Stat block', amount: base }, ...statTerms([`skill.${skill.key}` as StatTarget, `check.${skill.ability}`, 'check.all'], mods, sheet ?? {})]);
 }
 
 // ── The totals ──
@@ -498,10 +498,12 @@ async function skillThrow(
   campaignId: string, token: Token, skill: SkillDefinition, asked: Pick<StealthRoll, 'mode' | 'bonus'>, hiddenToo: boolean, more?: readonly RollModeReason[], rolling = true,
 ): Promise<Outcome<Awaited<ReturnType<typeof skillCheck>>>> {
   const [creature] = await creaturesOf(campaignId, [token], hiddenToo);
-  const bonus = (await skillBonus(creature, skill)) ?? asked.bonus ?? null;
+  const worked = await skillBonus(creature, skill);
+  const bonus = worked?.total ?? asked.bonus ?? null;
   if (bonus === null) return refuse(`This creature has no ${skill.label} bonus to read: the DM can give one`);
   const d20 = asked.mode === 'advantage' ? '2d20kh1' : asked.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-  return { ok: true, ...await skillCheck(campaignId, token, skill.key, skill.ability, `${d20}${formatModifier(bonus)}`, hiddenToo, more, rolling) };
+  const made = await skillCheck(campaignId, token, skill.key, skill.ability, `${d20}${formatModifier(bonus)}`, hiddenToo, more, rolling);
+  return { ok: true, ...made, terms: worked ? [...worked.terms, ...(made.terms ?? [])] : undefined };
 }
 
 async function rollSkill(
@@ -510,12 +512,13 @@ async function rollSkill(
 ): Promise<Outcome<{ total: number; rollId: string; mode: PerceptionMode; reasons: RollModeReason[] }>> {
   // A typed total holds its bonus and whatever else counted: the player rolled it.
   const { typed } = asked;
-  const thrown = typed ? { ok: true as const, expression: typedExpression(typed), floor: undefined, ruled: undefined }
+  const thrown = typed ? { ok: true as const, expression: typedExpression(typed), floor: undefined, ruled: undefined, terms: undefined }
     : await skillThrow(actor.campaignId, token, skill, asked, hiddenToo, more);
   if (!thrown.ok) return thrown;
-  const { expression, floor, ruled } = thrown;
+  const { expression, floor, ruled, terms } = thrown;
   const rolled = await rollForMember(io, actor, {
     expression,
+    terms: await termsReadBy(actor.campaignId, actor, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, terms),
     characterName: token.name,
     purpose: `${skill.label}${typed ? typedWords(typed) : ''}`,
     kind: 'check',

@@ -16,7 +16,7 @@ import { chooseTargets, useTargets, WITHOUT_TARGET } from '@/stores/targetStore'
 import { cn } from '@/utils/cn';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
-import { abilityModifier } from '@/utils/rules/fifthEdition';
+import { abilityModifier, abilityTermOf } from '@/utils/rules/fifthEdition';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { levelName, slotsOnCastMode, spendsOnCast } from '@/utils/sheetMechanics';
 import { damageAddsUp, noDamageOnCast, rollsLater, spellDamage } from '@/utils/spellDice';
@@ -174,7 +174,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     const input: SpellPressInput = {
       spell: { name: title, level: spellLevel, school }, linked, slotLevel: at(slot), characterLevel, mods: [], mappings,
       attackBonus: casting.attackBonus ?? 0, abilityModifier: castingModifier, innate: casting.innate, ...(casting.saveDc !== null && { dc: casting.saveDc }),
-      ...(healed && { heal: healed.expression }), targets: spellAimTargets(text, casting.innate),
+      ...(healed && { heal: healed.expression, ...(healed.abilityMod && { healTerms: [abilityTermOf(casting.ability, healed.abilityMod)] }) }), targets: spellAimTargets(text, casting.innate),
     };
     const reach = spellReach(linked.range);
     const decision = place.decide(spellPress(place.ctx, input, place.situationOf(reach === 'self' ? null : reach)));

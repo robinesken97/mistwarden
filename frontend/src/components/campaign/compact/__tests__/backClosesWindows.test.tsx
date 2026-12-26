@@ -32,6 +32,8 @@ import type { SessionToolKey } from '@/components/campaign/SessionToolbar';
 import ActionSheet from '../ActionSheet';
 import { BottomSheet } from '../BottomSheet';
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('react-router', () => ({ useNavigate: () => () => undefined }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: 'GM' }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({

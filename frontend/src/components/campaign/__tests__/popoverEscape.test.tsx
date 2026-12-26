@@ -13,6 +13,9 @@ import CharacterContextMenu from '../CharacterContextMenu';
 import type { Character, CharacterData, GameSystem, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
+
 const maren = {
   id: 'char-1', userId: 'alice', campaignId: 'camp-1', gameSystem: 'FIFTH_EDITION' as GameSystem, name: 'Maren',
   data: { characterName: 'Maren' } as unknown as CharacterData, tokenImageUrl: null, createdAt: '', updatedAt: '',

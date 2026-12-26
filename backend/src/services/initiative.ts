@@ -31,6 +31,7 @@ import {
 } from '../utils/rules/initiative';
 import { formatModifier, rerollLogText, rerollReason, rerollsFor } from '../utils/rules/fifthEdition';
 import { auraHolderOf } from '../utils/rules/effects/aura';
+import { soundRollTerms, type RollTerm } from '../utils/rules/effects/rollTerms';
 import { readEffects } from '../utils/rules/effects/model';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { sheetWithoutHiddenConditions } from '../utils/sheetConditions';
@@ -85,7 +86,7 @@ import { clearStealth } from './stealth';
 import { budgetsOf } from './movement';
 import { sheetHpRule, sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
 import { fightMoment, storedFight } from './rollFight';
-import { rollFactsSentTo } from '../utils/logVisibility';
+import { rollFactsSentTo, type StoredRollFacts } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 import { typedExpression, typedWords } from './typedRolls';
 // Cycles (both import this file), used at call time only.
@@ -591,16 +592,18 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
     }
     const aura = auras.get(token.id);
     if (aura && resolution?.kind === 'roll') {
-      resolution = { ...resolution, expression: `${resolution.expression}${formatModifier(aura.bonus)}`, label: `${resolution.label}${formatModifier(aura.bonus)}` };
+      resolution = { ...resolution, terms: aura.hidden && actor.role !== 'GM' ? undefined : [...(resolution.terms ?? []), { label: 'Aura', amount: aura.bonus, kind: 'effect' }], expression: `${resolution.expression}${formatModifier(aura.bonus)}`, label: `${resolution.label}${formatModifier(aura.bonus)}` };
       hiddenCounts ||= aura.hidden;
     }
+    // A player reads what a roll is made of for their own character alone, as effects.ts termsReadBy.
+    if (resolution?.kind === 'roll' && actor.role !== 'GM' && character?.userId !== actor.userId) resolution = { ...resolution, terms: undefined };
     resolved.set(token.id, { resolution, hiddenCounts, rerolls });
   }
   return resolved;
 }
 
 /** A roll made: `dice` null where the value is no roll. */
-interface ThrownInitiative { value: number; dice: ReturnType<typeof rollDice> | null; expression: string; /** The total was rolled with real dice. */ typed?: TypedRoll }
+interface ThrownInitiative { value: number; dice: ReturnType<typeof rollDice> | null; expression: string; /** The total was rolled with real dice. */ typed?: TypedRoll; /** What was added to the die. */ terms?: RollTerm[] | null }
 
 function throwInitiative(campaignId: string, { resolution, rerolls }: Pick<ResolvedInitiative, 'resolution' | 'rerolls'>, fallback: string, typed?: TypedRoll): ThrownInitiative {
   // No dice. The value *is* the answer.
@@ -616,7 +619,7 @@ function throwInitiative(campaignId: string, { resolution, rerolls }: Pick<Resol
     expression = DEFAULT_INITIATIVE_EXPRESSION;
   }
   const dice = rollDice(expression, undefined, rerolls.length > 0 ? (sides, value) => rerollReason(rerolls, sides, value) : undefined);
-  return { value: dice.total, dice, expression };
+  return { value: dice.total, dice, expression, terms: soundRollTerms(resolution?.terms, expression) };
 }
 
 /**
@@ -687,7 +690,7 @@ async function logInitiative(io: Server, actor: InitiativeActor, mapId: string, 
     const purposeFor = (name: string) => `${name} Initiative${again.length > 0 ? ` (${rerollLogText(again)})` : ''}${rolled.typed ? typedWords(rolled.typed) : ''}`;
     // Rolled while the fight runs (a creature that joins it): the round and turn, as services/dice.ts keeps them.
     const moment = fightMoment(campaignId);
-    const facts = moment ? { fight: await storedFight(campaignId, moment, { userId: actor.userId, tokenId: token.id }) } : {};
+    const facts: StoredRollFacts = { ...(moment && { fight: await storedFight(campaignId, moment, { userId: actor.userId, tokenId: token.id }) }), ...(rolled.terms && { terms: rolled.terms }) };
     const factsFor = (r: Recipient) => rollFactsSentTo({ userId: actor.userId, breakdown: facts }, r.userId, r.role === 'GM');
     const stored = await prisma.diceRoll.create({
       data: {

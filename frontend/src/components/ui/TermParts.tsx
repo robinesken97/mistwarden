@@ -24,12 +24,14 @@ import twoHandedUrl from '@/assets/library-icons/weapon-two-handed.svg?url';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import { NOT_PROFICIENT, termsText } from '@/utils/breakdownText';
+import type { RollTerm } from '@/utils/rules/effects/rollTerms';
 import Tooltip from './Tooltip';
 import { formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { readDamageType } from '@/utils/rules/effects/res';
 import { knownStateIcon } from '@/utils/tokenStates';
 import { classPicture, optionSymbol, smiteIcon, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
+import { ITEM_KIND_SYMBOLS } from '@/utils/termElement';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
 import ActionIcon from './ActionIcon';
@@ -102,11 +104,11 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   if (!kind) return null;
   if (kind === 'ability') return key && ABILITIES.includes(key) ? { ability: key } : null;
   if (kind === 'skill') {
-    const Icon = key ? SKILL_ICONS[key] : undefined;
+    const Icon = key && Object.prototype.hasOwnProperty.call(SKILL_ICONS, key) ? SKILL_ICONS[key] : undefined;
     return Icon ? { lucide: Icon } : null;
   }
   if (kind === 'damage') return key && (DAMAGE_TYPES as readonly string[]).includes(key) ? { damage: key as DamageType } : null;
-  if (kind === 'item') return { item: (key as ItemKindSymbol | undefined) ?? 'wondrous' };
+  if (kind === 'item') return { item: ITEM_KIND_SYMBOLS.find((k) => k === key) ?? 'wondrous' };
   // Another way to move has its own symbol; a burrow speed keeps the footprints.
   if (kind === 'speed' && (key === 'fly' || key === 'swim' || key === 'climb')) return { action: key };
   const state = knownStateIcon(label);
@@ -169,8 +171,9 @@ export function TermAmount({ term }: { term: BreakdownTerm }) {
   return <span data-term-amount="" className="font-semibold text-ink lining-nums tabular-nums">{term.base || term.label === 'Base' ? term.amount : formatModifier(term.amount)}</span>;
 }
 
-/** One term as an inline part: its symbol and name, a thin space, its amount. */
-export function TermPart({ term }: { term: BreakdownTerm }) {
+/** One term as an inline part: its symbol and name, a thin space, its amount, or the dice it adds to a roll ("Bless +1d4"). */
+export function TermPart({ term }: { term: RollTerm }) {
+  if (term.dice) return <span className="whitespace-nowrap"><TermName term={term} />{' '}<DiceTerm groups={[{ expression: term.dice.startsWith('-') ? term.dice.replace('-', '\u2212') : `+${term.dice}` }]} tap={false} /></span>;
   return <span className="whitespace-nowrap"><TermName term={term} />{term.kind === 'die' || term.label === NOT_PROFICIENT ? null : ' '}<TermAmount term={term} /></span>;
 }
 

@@ -211,6 +211,8 @@ const OWN_SAVE: Record<string, string[]> = {
 };
 /** Their own sheet's open death save proposals (services/deathSaveProposals.ts: the owner and the GM). */
 const OWN_SHEET: Record<string, string[]> = { 'deathSave.proposals': ['characterId', 'proposals'] };
+/** Alice alone rolls with parts in these stretches; whose roll may carry them is the last block's ("what the bonus of a roll is made of"). */
+const OWN_TERMS: Record<string, string[]> = { 'dice.rolled': ['terms[].amount', 'terms[].key', 'terms[].kind', 'terms[].label'] };
 /** The answers to Alice's own requests (ask() captures them as `ack:<event>`); no other member makes one. */
 const OWN_REQUESTS: Record<string, string[]> = {
   'ack:combat.request': ['eventId', 'groupId', 'ok'],
@@ -242,7 +244,7 @@ function merged(...lists: Array<Record<string, string[]>>): Record<string, Set<s
 const ALLOWED = (switchOn: boolean): Record<Member, Record<string, Set<string>>> => {
   const numbers = switchOn ? [TARGET_NUMBERS] : [];
   return {
-    alice: merged(SHARED, OWN_SHEET, OWN_SAVE, OWN_REACTION, OWN_REQUESTS, OWN_TURN, ...numbers),
+    alice: merged(SHARED, OWN_SHEET, OWN_TERMS, OWN_SAVE, OWN_REACTION, OWN_REQUESTS, OWN_TURN, ...numbers),
     bob: merged(SHARED, OWN_SHEET, OWN_SAVE, ...numbers),
     carl: merged(SHARED, ...numbers),
     spec: merged(SHARED, ...numbers),
@@ -6628,7 +6630,7 @@ describe('a Perception check that looks at what a player is and is not sent', ()
     const rolls = live[who].filter(([e]) => e !== 'ack:check.roll');
     // Which of two d20s is kept: the dice of any roll with disadvantage.
     const kept20 = { 'dice.rolled': ['breakdown.rolls[].modifier', 'breakdown.rolls[].modifierCount'] };
-    expect(outsideAllowlist(rolls, merged(SHARED, kept20, ...(who === 'alice' || who === 'bob' ? [OWN_SHEET] : [])))).toEqual([]);
+    expect(outsideAllowlist(rolls, merged(SHARED, kept20, ...(who === 'alice' || who === 'bob' ? [OWN_SHEET] : []), ...(who === 'alice' ? [OWN_TERMS] : [])))).toEqual([]);
     const text = JSON.stringify(rolls);
     for (const kept of ['Dim light', 'Darkness', 'orc', 'warden', HIDDEN_TOKEN, HIDDEN_NAME, FOGGED, 'Mound']) expect(text).not.toContain(kept);
     expect(rollIn(who, answers.secret.rollId)).toBeUndefined();
@@ -9435,5 +9437,201 @@ describe('an effect hidden from the players that raises a character\'s hit point
     expect(await ask('gm', 'effect.hide', { id: hiddenId, hidden: false })).toMatchObject({ ok: true });
     await until(() => WHO.every((who) => hps(who).length > 0), 'the hit points on every socket');
     for (const who of WHO) expect(hps(who).at(-1)).toEqual({ current: 200, max: 918, temp: 7 });
+  });
+});
+
+/**
+ * What a roll's bonus is made of (`terms`, rules/effects/rollTerms.ts) names items, features and effects of the one who rolled.
+ * Alice and the GM roll the same for Alice's character, in every way there is: the GM reads the terms of all of it, Alice of what
+ * she rolled herself, and no other member any sign that a roll has some, live, on a reload and in both histories.
+ */
+describe('what the bonus of a roll is made of', () => {
+  type Roll = { id: string; userId: string; expression: string; purpose: string | null; terms?: Array<{ label: string; amount: number; dice?: string }> };
+  const RING = `Ring of ${runId}`;
+  const WARD = `Ward ${runId}`;
+  const AURA = `Unseen Ward ${runId}`;
+  const terms = (amount: number) => [{ label: 'Wisdom', amount: 1, kind: 'ability', key: 'wisdom' }, { label: RING, amount: amount - 1, kind: 'item' }];
+  const effect = (name: string) => ({ name, source: { kind: 'spell', name }, modifiers: [{ kind: 'bonus', target: 'save.all', amount: 1 }, { kind: 'bonus', target: 'check.all', amount: 1 }] });
+  const live = {} as Record<Who, Roll[]>;
+  const text = {} as Record<Who, string>;
+  const history = {} as Record<Who, { rolls: Roll[]; text: string }>;
+  /** Alice's rolls while an effect she is not told the caster of counts. */
+  const veiled = {} as Record<Who, Roll[]>;
+  /** The damage of hits whose attack one member made and another rolls the damage of, by "<asker> <roller>". */
+  const handed: Record<string, Record<Who, Roll[]>> = {};
+  let blessed: Roll;
+  let fight: ReturnType<typeof getState>;
+  const rolled = (who: Who) => heard[who].filter(([e, p]) => e.startsWith('dice.rolled') && !(p as { label?: string }).label?.startsWith('barrier')).map(([, p]) => p as Roll);
+  const count = (who: Who) => rolled(who).length;
+  const down = () => toJson({ ...wizard(), hp: { maximum: 300, current: 0, temporary: 0 }, hitDice: [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 3 }], concentration: { spell: 'Bless', pendingSaves: [{ dc: 17, damage: 34 }] } });
+  const hurtSheet = () => toJson({ ...(down() as object), hp: { maximum: 300, current: 5, temporary: 0 } });
+  const put = (data: ReturnType<typeof toJson>) => prisma.character.update({ where: { id: wizardId }, data: { data } });
+  /** Asked again while the rolls before it fill the member's allowance. */
+  const patient = async (who: Who, event: string, payload: object): Promise<Reply> => {
+    const reply = await ask(who, event, payload);
+    if (!/^(Rate limit|Too many)/.test(reply.error ?? '')) return reply;
+    await new Promise((done) => setTimeout(done, 1000));
+    return patient(who, event, payload);
+  };
+  const emitted = async (who: Who, event: string, payload: object) => {
+    const before = count('gm');
+    sockets[who].emit(event, payload);
+    await until(() => count('gm') > before, `${who}'s ${event}`);
+  };
+
+  beforeAll(async () => {
+    fight = getState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await put(hurtSheet());
+    clearState(campaignId);
+    setState(campaignId, { ...getState(campaignId), active: false, combatants: ['pc', 'orc'].map((tokenId) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: null, hp: null, type: 'npc' as const, disposition: null, characterId: null })) });
+    // The die of an effect the page put into the attack itself: the server takes it out and adds its own, the term with it.
+    await put(toJson(wizard()));
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'pc' }], sourceTokenId: 'pc', effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }] } })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const swing = attack('pc', 'orc', 110);
+    expect(await patient('alice', 'combat.request', { ...swing, roll: { expression: '1d1+109+1d4', terms: [...terms(109), { label: 'Bless', amount: 0, kind: 'effect', dice: '1d4' }] } })).toMatchObject({ ok: true });
+    await barrier();
+    [blessed] = rolled('alice');
+
+    // A hit that waits for its damage: what the asker's sheet gave stays with the asker and the GMs.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    const damage = { ...attack('pc', 'orc', 110).damage, terms: [{ label: AURA, amount: 4, kind: 'effect' }] };
+    for (const [asker, roller] of [['gm', 'alice'], ['alice', 'alice'], ['gm', 'gm'], ['alice', 'gm']] as const) {
+      for (const who of WHO) heard[who] = [];
+      const { eventId } = await patient(asker, 'combat.request', attack('pc', 'orc', 110, { damage, stopAfterHit: true }));
+      const additions = asker === 'alice' && roller === 'alice' ? [{ name: 'Divine Smite', expression: '1d1+2', type: 'radiant' }] : [];
+      expect(await patient(roller, 'combat.damage', { eventId, additions })).toEqual({ ok: true });
+      await barrier();
+      handed[`${asker} ${roller}`] = Object.fromEntries(WHO.map((who) => [who, rolled(who)])) as Record<Who, Roll[]>;
+    }
+    await put(hurtSheet());
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'pc' }], sourceTokenId: 'pc', effect: effect(WARD) })).toMatchObject({ ok: true });
+    await barrier();
+    const from = new Date();
+    for (const who of WHO) heard[who] = [];
+
+    for (const who of ['alice', 'gm'] as const) {
+      const hers = { characterName: 'Aldra', characterId: wizardId, tokenId: 'pc', mapId };
+      // Rolls the page makes.
+      for (const [kind, expression] of [['check', '1d20+3'], ['save', '1d20+3'], ['attack', '1d20+3'], ['damage', '1d8+3'], ['heal', '1d8+3'], ['hitdie', '1d6+3']] as const) {
+        expect(await ask(who, 'dice.roll', { ...hers, kind, expression, purpose: `Page ${kind}`, terms: terms(3) })).toMatchObject({ ok: true });
+      }
+      // Rolls of a combat event: to hit, damage, healing, and a save with its damage.
+      const hit = attack('pc', 'orc', 110);
+      expect(await ask(who, 'combat.request', { ...hit, roll: { ...hit.roll, terms: terms(109) }, damage: { ...hit.damage, terms: terms(4) } })).toMatchObject({ ok: true });
+      expect(await ask(who, 'combat.request', { mapId, kind: 'heal', actorTokenId: 'pc', targetTokenIds: ['pc'], heal: { expression: '1d1+4', terms: terms(4) }, spell: { name: 'Mass Heal', slotLevel: 9 } })).toMatchObject({ ok: true });
+      const storm = await ask(who, 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['pc'], ability: 'dex', ...(who === 'gm' && { dc: 12 }), damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }], terms: terms(4) }, spell: { name: 'Burning Hands', slotLevel: 1 } });
+      expect(storm).toMatchObject({ ok: true });
+      expect(await ask(who, 'combat.save', { eventId: storm.eventId, tokenId: 'pc', choice: 'roll' })).toMatchObject({ ok: true });
+      // Rolls the server works out.
+      expect(await ask(who, 'check.roll', { tokenId: 'pc', skill: 'perception' })).toMatchObject({ ok: true });
+      await emitted(who, 'initiative.roll', { mapId, tokenId: 'pc' });
+      await put(hurtSheet());
+      expect(await ask(who, 'character.hitdice.spend', { characterId: wizardId, index: 0, heal: true })).toMatchObject({ ok: true });
+      await put(down());
+      await emitted(who, 'deathSave.roll', { characterId: wizardId });
+      await put(hurtSheet());
+      await emitted(who, 'concentration.roll', { characterId: wizardId });
+      const asked = await ask('gm', 'check.request', { targets: [{ characterId: wizardId }], check: { kind: 'skill', skill: 'athletics', ability: 'str' }, dc: 10 }) as Reply & { request: { requestId: string } };
+      expect(await ask(who, 'check.answer', { requestId: asked.request.requestId, creatureId: wizardId })).toMatchObject({ ok: true });
+      await barrier();
+    }
+    for (const who of WHO) { live[who] = rolled(who); text[who] = JSON.stringify(heard[who]); }
+    for (const who of WHO) heard[who] = [];
+    await reload((await prisma.combatEvent.findFirstOrThrow({ where: { campaignId }, orderBy: { createdAt: 'desc' } })).id).catch(() => undefined);
+    for (const who of WHO) text[who] += JSON.stringify(heard[who]);
+    for (const who of WHO) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      const get = async (path: string) => (await agent.get(`/api/campaigns/${campaignId}/${path}?limit=100`).expect(200)).body as { rolls: Roll[] };
+      const { rolls } = await get('dice-rolls');
+      const own = await prisma.diceRoll.findMany({ where: { campaignId, rolledAt: { gte: from } }, select: { id: true } });
+      history[who] = { rolls: rolls.filter((r) => own.some((o) => o.id === r.id) && r.purpose !== null), text: JSON.stringify([rolls, await get('log')]) };
+    }
+
+    // One on her whose caster she is not sent: its row reads "Unknown", so no term may name it, nor the rest be told without it.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'pc' }], sourceTokenId: HIDDEN_TOKEN, effect: effect(AURA) })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('alice', 'check.roll', { tokenId: 'pc', skill: 'perception' })).toMatchObject({ ok: true });
+    await put(down());
+    await emitted('alice', 'deathSave.roll', { characterId: wizardId });
+    await barrier();
+    for (const who of WHO) veiled[who] = rolled(who);
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await put(toJson(wizard()));
+    setState(campaignId, fight);
+  });
+
+  const has = (rolls: Roll[], by: Who) => rolls.filter((r) => r.userId === ids[by]).map((r) => [r.purpose, !!r.terms] as const);
+
+  it('tells the GM the terms of every roll of both, so their absence below is meaningful', () => {
+    for (const by of ['alice', 'gm'] as const) {
+      const of = has(live.gm, by);
+      // Page rolls 6, event rolls 5 (to hit, damage, healing, damage, the save), the server's 6.
+      expect(of).toHaveLength(17);
+      expect(of.filter(([, told]) => !told)).toEqual([]);
+    }
+    expect(history.gm.rolls.filter((r) => !r.terms).map((r) => r.purpose)).toEqual([]);
+    expect(history.gm.rolls.length).toBeGreaterThanOrEqual(34);
+    for (const kept of [RING, WARD]) expect(history.gm.text).toContain(kept);
+  });
+
+  it('adds them up to what was added to the dice', () => {
+    const save = live.alice.find((r) => r.purpose?.startsWith('Dexterity Save'))!;
+    expect(save.terms).toEqual([expect.objectContaining({ label: 'Dexterity', amount: 1 }), expect.objectContaining({ label: WARD, amount: 1 })]);
+  });
+
+  it('tells Alice those of her own rolls and none of the GM\'s for her character', () => {
+    for (const rolls of [live.alice, history.alice.rolls]) {
+      expect(has(rolls, 'alice').filter(([, told]) => !told)).toEqual([]);
+      expect(has(rolls, 'gm').length).toBeGreaterThan(5);
+      expect(has(rolls, 'gm').filter(([, told]) => told)).toEqual([]);
+    }
+  });
+
+  it.each(['bob', 'carl', 'spec'] as const)('%s reads the rolls without a sign of them', (who) => {
+    expect(live[who].length).toBeGreaterThan(10);
+    for (const read of [text[who], history[who].text]) {
+      expect(read).not.toContain('"terms"');
+      expect(read).not.toContain(RING);
+    }
+    expect(outsideAllowlist(heard[who].filter(([e]) => e === 'dice.rolled'), ALLOWED(false)[who])).toEqual([]);
+  });
+
+  it('keeps them out of every other event, the GM\'s own copy too', () => {
+    for (const who of WHO) expect(JSON.stringify(heard[who].filter(([e]) => !e.startsWith('dice.rolled')))).not.toContain('"terms"');
+  });
+
+  it('keeps none for a roll of Alice\'s where an effect counts whose caster she is not sent', () => {
+    // The effect's +1 is in both, beside her Wisdom's in the first.
+    expect(veiled.alice.map((r) => r.expression)).toEqual(['1d20+2', '1d20+1']);
+    for (const who of WHO) {
+      expect(JSON.stringify(veiled[who])).not.toContain('"terms"');
+      expect(JSON.stringify(veiled[who])).not.toContain(AURA);
+    }
+  });
+
+  it('names an effect\'s die once where the page and the server both add it', () => {
+    expect(blessed.expression).toBe('1d1+109+1d4');
+    expect(blessed.terms).toEqual([...terms(109), { label: 'Bless', amount: 0, kind: 'effect', dice: '1d4' }]);
+  });
+
+  it('tells Alice nothing of what the GM\'s attack from her sheet was asked with when she rolls its damage', () => {
+    const damageOf = (key: string, who: Who) => handed[key][who].filter((r) => r.purpose?.includes('damage'));
+    expect(damageOf('gm alice', 'alice').map((r) => r.userId)).toEqual([ids.alice]);
+    for (const who of ['alice', 'bob', 'carl', 'spec'] as const) expect(JSON.stringify(handed['gm alice'][who])).not.toContain(AURA);
+    // Her own attack's stay hers, those of the GM's the GM's.
+    expect(damageOf('alice alice', 'alice')[0].terms).toEqual([{ label: AURA, amount: 4, kind: 'effect' }, expect.objectContaining({ label: 'Divine Smite', amount: 2 }), expect.objectContaining({ label: 'Divine Smite', amount: 0, dice: '1d1' })]);
+    for (const key of ['gm gm', 'alice gm']) {
+      expect(damageOf(key, 'gm')[0].terms).toHaveLength(1);
+      expect(damageOf(key, 'alice')[0].terms).toBeUndefined();
+    }
   });
 });

@@ -17,6 +17,9 @@ import type { Character, CharacterData, GameSystem, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import type { FlatMenuItem } from '@/components/ui/menu';
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
+
 const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 const onSheetEntry = () => (window.history.state as Record<string, unknown> | null)?.mistwardenSheet === true;
 

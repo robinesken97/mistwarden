@@ -380,10 +380,12 @@ const TIER_PREFIX = /^(mass|greater) (.+)$/;
 
 /** The base spell a name stands for in `table`, with its tier: "Mass Cure Wounds" is Cure Wounds marked Mass, "Greater Restoration" is Lesser Restoration marked Greater. */
 function spellFamily(key: string, table: Record<string, unknown>, tiers: typeof SPELL_TIERS = {}): [base: string, tier?: SpellTier] | null {
-  if (table[key]) return [key];
-  if (tiers[key]) return tiers[key];
+  // Any text can be a spell's name, "constructor" too: own entries alone count.
+  const has = (of: object, name: string) => Object.prototype.hasOwnProperty.call(of, name);
+  if (has(table, key)) return [key];
+  if (has(tiers, key)) return tiers[key];
   const m = TIER_PREFIX.exec(key);
-  const base = m && [m[2], `lesser ${m[2]}`].find((name) => table[name]);
+  const base = m && [m[2], `lesser ${m[2]}`].find((name) => has(table, name));
   return base ? [base, m[1] as SpellTier] : null;
 }
 // An iPad types a curly apostrophe: "Hunter’s Mark" is the same spell.

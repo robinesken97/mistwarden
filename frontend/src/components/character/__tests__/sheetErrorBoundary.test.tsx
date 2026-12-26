@@ -15,6 +15,8 @@ import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
 type Handler = (payload: { characterId: string; character?: Character }) => void;
 const handlers = new Map<string, Handler>();
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }),
 }));
