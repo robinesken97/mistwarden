@@ -365,7 +365,8 @@ export async function castInFormRefusal(campaignId: string, spell: NonNullable<C
 
 /**
  * castInFormRefusal for `effect.apply`: why a player may not put on the effect of a spell their own character casts in a form,
- * or null. A spell held since before the form (readied, its casting under way) goes on.
+ * or null. A spell held since before the form (readied, its casting under way) goes on, and so does the effect of a cast
+ * the server accepted in Wild Shape (`castEventId`): a held spell is held no more once let go.
  */
 export async function effectInFormRefusal(member: EffectMember, data: EffectApply): Promise<string | null> {
   const { sourceCharacterId: id, effect: { source } } = data;
@@ -376,6 +377,8 @@ export async function effectInFormRefusal(member: EffectMember, data: EffectAppl
   if (!form) return null;
   const held = sheet?.concentration;
   if (held?.holding && concentratesOn({ concentration: { ...held, holding: undefined } }, source)) return null;
+  const cast = form.mind === 'own' && data.castEventId ? await readEvent(member.campaignId, data.castEventId) : null;
+  if (cast?.actor?.characterId === id && cast.spell && concentratesOn({ concentration: { spell: cast.spell.name, librarySpellId: cast.spell.id } }, source)) return null;
   return castInFormRefusal(member.campaignId, { name: source.name }, sheet, form.mind, false);
 }
 
@@ -1094,7 +1097,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // The slot goes to every player who is sent the creature: a DM's secret attack or cast marks nothing.
   const unseen = member.role === 'GM' && request.secret === true;
   if (claim && unseen) { claim.cost = null; claim.hooks = []; claim.endsWalk = false; claim.frenzy = false; }
-  const cast = await castingOf(campaignId, request, actor, actorSheet?.data ?? null, groupThisTurn);
+  const cast = await castingOf(campaignId, request, actor, actorSheet?.data ?? null, groupThisTurn || !!claim?.uses);
   if (typeof cast === 'string') return refuse(cast);
   if (cast) {
     event.options = cast.names;
