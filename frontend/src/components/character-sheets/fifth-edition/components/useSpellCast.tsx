@@ -592,11 +592,12 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     setFlow(null);
     // Also where no window opened: the second tap of a double tap casts nothing more.
     justShown();
-    if (aim && !unaimed && !keep && linked && (linked.attackType || linked.saveAbility || linked.damage || linked.healing)) {
-      const decision = aim.to.look(pressAt(slotLevelOf(choice)));
-      if (decision.way === 'plain' && decision.hint) saidWithoutTarget();
-    }
-    void casting.run('cast', () => live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }) }));
+    const decision = aim && !unaimed && !keep && linked && (linked.attackType || linked.saveAbility || linked.damage || linked.healing) ? aim.to.look(pressAt(slotLevelOf(choice))) : null;
+    void casting.run('cast', async () => {
+      await live?.cast({ ...build(slotLevelOf(choice), spend ?? spendsAt(choice, picked, overchanneled), keep, { metamagic: picked, overchannel: overchanneled }), ...poolOf(choice), ...(!effect && { noEffect: true }), ...((lacks || owed) && { agreed: true }) });
+      // After the cast, which puts away what the bar said.
+      if (decision?.way === 'plain' && decision.hint) saidWithoutTarget();
+    });
   };
   /** Which kind of slot goes, where the sheet has both at this level. */
   const poolOf = (choice: Choice): Pick<CastRequest, 'slotPool'> => { const pool = slotAt(choice)?.pool; return pool === undefined ? {} : { slotPool: pool }; };

@@ -84,9 +84,15 @@ const SAID = new RegExp(`^(.+) casts (${SUMMON_SPELLS.map((s) => s.name).join('|
 /** A summoning cast as a sheet says it in the log (sheetMechanics.ts castText), or null: "Maren casts Conjure Animals (3rd level)". */
 export function saidSummon(text: string): { caster: string; spell: string; slotLevel: number } | null {
   const found = SAID.exec(text);
-  const spell = found && summonSpell(found[2]);
   const slotLevel = found ? [1, 2, 3, 4, 5, 6, 7, 8, 9].find((level) => levelName(level) === found[3].trim()) : undefined;
-  return spell && slotLevel && summonOptions(spell.name, slotLevel).length > 0 ? { caster: found[1], spell: spell.name, slotLevel } : null;
+  const cast = found && slotLevel ? summonAt(found[2], slotLevel) : null;
+  return found && cast && { caster: found[1], ...cast };
+}
+
+/** The spell by its own name, where it brings creatures at this level. */
+export function summonAt(name: string, slotLevel: number): { spell: string; slotLevel: number } | null {
+  const spell = summonSpell(name);
+  return spell && summonOptions(spell.name, slotLevel).length > 0 ? { spell: spell.name, slotLevel } : null;
 }
 
 /** Sent on `window` by the log's Place creatures: the map opens its window (detail: SummonCast), and a panel that lies over the map folds. */

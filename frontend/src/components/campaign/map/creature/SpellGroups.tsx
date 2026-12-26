@@ -8,19 +8,17 @@ import { ArrowRightFromLine, Check, Clock, Hand, Hourglass, RotateCcw, Ruler, Sh
 import type { NpcStatBlock } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 import api from '@/services/api';
+import { playedGameSystem } from '@/constants/game-systems';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { usePending } from '@/hooks/usePending';
-import { useGameStore } from '@/stores/gameStore';
 import { chooseTargets, useTargets, WITHOUT_TARGET } from '@/stores/targetStore';
 import { cn } from '@/utils/cn';
 import { rangeInBrief, spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { abilityModifier } from '@/utils/rules/fifthEdition';
-import { sameSpell } from '@/utils/rules/castingTime';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
-import { concentrationMode, concentrationOnCast, heldPatch, levelName, slotsOnCastMode, spendsOnCast } from '@/utils/sheetMechanics';
+import { levelName, slotsOnCastMode, spendsOnCast } from '@/utils/sheetMechanics';
 import { damageAddsUp, noDamageOnCast, rollsLater, spellDamage } from '@/utils/spellDice';
 import { spellHeal } from '@/utils/spellHeal';
 import { areaInBrief, placedArea, spellAimTargets } from '@/utils/spells';
@@ -46,6 +44,7 @@ import { ICON_ON_CAPS_20 } from '@/components/ui/AbilityWord';
 import { PART, ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
 import { reachFtOf, spellReach } from '@/components/sheet/target/reach';
 import { sendPress, spellPress, withBeams, type SpellPressInput } from '@/components/sheet/target/request';
+import { tellCast } from '@/components/sheet/target/tell';
 import type { CreatureCasting, CreatureParts, CreatureSpell } from '../creatureParts';
 import { BUTTON, REACH_INK, RULER_INK, SHIELD_INK, UNDO_ICON } from './entryParts';
 import { useCreaturePlace } from './useCreatureAim';
@@ -55,14 +54,12 @@ interface Listed { spell: CreatureSpell; level: number; uses: { max: number; use
 
 const capital = (name: string) => name.replace(/(^|[\s-])([a-z])(?=[a-z]{2,}|$)/g, (_, gap: string, letter: string) => gap + letter.toUpperCase());
 
-/** Null where the cast has nothing to count, or nothing is left to count. "held": another spell is concentrated on. */
-type Ask = { step: 'menu' } | { step: 'none' | 'ask'; level: number | null }
-  | { step: 'held'; level: number | null; spell: string; then: (end: boolean) => void } | null;
+/** Null where the cast has nothing to count, or nothing is left to count. */
+type Ask = { step: 'menu' } | { step: 'none' | 'ask'; level: number | null } | null;
 
 interface RowProps extends Listed {
   /** The list it stands in: a spell of two lists is two rows. */
   list: string;
-  tokenId: string;
   casting: CreatureCasting;
   linked: SpellSummary | null;
   statBlock: NpcStatBlock;
@@ -71,7 +68,7 @@ interface RowProps extends Listed {
   onRoll?: (expression: string, purpose: string) => void;
 }
 
-function SpellRow({ spell, level, uses, slotted, list, tokenId, casting, linked, statBlock, creature, place, onRoll }: RowProps) {
+function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBlock, creature, place, onRoll }: RowProps) {
   const campaign = useOptionalCampaign();
   const campaignId = campaign?.campaign?.id ?? null;
   const mode = spendsOnCast(slotsOnCastMode(campaign?.campaign?.automation));
@@ -82,9 +79,7 @@ function SpellRow({ spell, level, uses, slotted, list, tokenId, casting, linked,
   const [ask, setAsk] = useState<Ask>(null);
   const busy = usePending();
   const key = `spell:${list}:${spell.name}`;
-  const socket = useOptionalWebSocket()?.socket;
-  const tokensMapId = useGameStore((s) => s.tokensMapId);
-  const held = useGameStore((s) => s.tokens[tokenId]?.creatureState?.concentration);
+  const fifthEdition = playedGameSystem(campaign?.campaign?.gameSystem) === 'FIFTH_EDITION';
 
   const title = linked?.name ?? capital(spell.name);
   // The spell's own level: the library's, else the list's.
@@ -143,40 +138,33 @@ function SpellRow({ spell, level, uses, slotted, list, tokenId, casting, linked,
   };
 
   // Read again when the choice on the map is sent: the last slot or use may have gone meanwhile.
-  const latest = useRef({ uses, slots, held });
-  useLayoutEffect(() => { latest.current = { uses, slots, held }; });
+  const latest = useRef({ uses, slots });
+  useLayoutEffect(() => { latest.current = { uses, slots }; });
   const stillLeft = (slot: number | null) => (latest.current.uses ? latest.current.uses.left : latest.current.slots.find((s) => s.level === slot)?.left ?? 0) > 0;
   const said = (text: string) => useTargets.setState({ refusal: { text, anyway: false, sheet: place?.attacker.id } });
+
+  const asCast = (slot: number | null) => ({ name: title, spellLevel, slotLevel: at(slot), ritual: false, spend: true });
 
   // One cast in flight per row, and the second tap of a double tap casts nothing more.
   const cast = (slot: number | null, spend: boolean) => busy.run('cast', async () => {
     setAsk(null);
     justShown();
     const take = () => (!spend ? Promise.resolve(true) : uses ? creature.stepSpell(spell.name, 1) : creature.stepSlot(slot!, 1));
-    // A held spell cast with no target is not sent to the server: the turn lets it go from here (services/heldSpells.ts).
-    const letGo = () => {
-      const patch = heldPatch(useGameStore.getState().combat.combatants.find((c) => c.tokenId === tokenId)?.economy, { id: linked?.id, name: title }, false);
-      if (patch) void socket?.setEconomy({ tokenId, patch });
-    };
-    // A cast that never reaches the server (no target chosen) begins its concentration here, after the slot.
-    const plain = async (hint = false, end?: boolean) => {
-      const now = latest.current.held;
-      const holding = !!now?.holding && sameSpell({ name: now.spell }, { name: title });
-      const holds = !linked?.concentration ? 'leave' : holding ? 'start' : concentrationOnCast(concentrationMode(campaign?.campaign?.automation), now, title);
-      if (holds === 'ask' && end === undefined) {
-        setAsk({ step: 'held', level: slot, spell: now!.spell, then: (answer) => { setAsk(null); void busy.run('cast', () => plain(hint, answer)); } });
-        return;
-      }
-      if (!(await take())) return;
-      // Held already (the area placed for it a moment ago began it): a start would end that area with the rest.
-      if (((holds === 'start' && (holding || now?.spell !== title)) || end) && tokensMapId) {
-        const ack = await socket?.updateCreature({ mapId: tokensMapId, tokenId, concentration: { start: { spell: title, librarySpellId: linked!.id } } });
-        // Concentrated on as itself before the holding ends.
-        if (holding && ack?.ok === false) return;
-      }
-      letGo();
-      if (!roll(slot)) said(`Cast ${title}, nothing to roll.`);
-      else if (hint) said(WITHOUT_TARGET);
+    // Without a target: told to the server, which begins its concentration, counts it on the turn and lets a held one go. A reaction goes by its card.
+    const plain = async (hint = false) => {
+      let rolled: boolean | null = null;
+      const run = async () => {
+        if (!(await take())) return false;
+        rolled = roll(slot);
+        return true;
+      };
+      const word = () => { if (rolled === false) said(`Cast ${title}, nothing to roll.`); else if (rolled && hint) said(WITHOUT_TARGET); };
+      if (!place || !fifthEdition || spellCost(linked?.castingTime)?.cost === 'reaction') { await run(); word(); return; }
+      const taken = await tellCast({
+        ctx: place.ctx, source: { key, name: title, symbol: <SpellSymbol row={row} />, sheet: place.attacker.id }, spell: { id: linked?.id, name: title, level: at(slot) }, ask: place.ask,
+        cast: { spell: () => asCast(slot), run, problem: () => (!spend || stillLeft(slot) ? null : refusal) },
+      });
+      if (taken) word();
     };
     if (!place || !linked || !onRoll) { await plain(); return; }
     // How many creatures a spell takes is said by its text alone (Bless); without it, one.
@@ -198,7 +186,7 @@ function SpellRow({ spell, level, uses, slotted, list, tokenId, casting, linked,
       without: () => void (spend && !stillLeft(slot) ? said(refusal) : plain()),
       send: sendPress({
         pressed: decision.pressed, ask: request,
-        ...(spend && { cast: { spell: () => ({ name: title, spellLevel, slotLevel: at(slot), ritual: false, spend: true }), run: take, problem: () => (stillLeft(slot) ? null : refusal) } }),
+        ...(spend && { cast: { spell: () => asCast(slot), run: take, problem: () => (stillLeft(slot) ? null : refusal) } }),
       }),
     });
   });
@@ -291,21 +279,13 @@ function SpellRow({ spell, level, uses, slotted, list, tokenId, casting, linked,
       />
       {ask && !out && (
         <CastPopover anchor={trigger} title={`Cast ${title}`} symbol={spellSymbol({ ...row.spell, school: school ?? '' })} menu={ask.step === 'menu'} shows={ask.step} onClose={() => setAsk(null)}
-          subtitle={ask.step === 'menu' || ask.step === 'held' ? undefined : ask.level !== null ? levelName(ask.level) : uses ? `${uses.max} per day` : undefined}>
+          subtitle={ask.step === 'menu' ? undefined : ask.level !== null ? levelName(ask.level) : uses ? `${uses.max} per day` : undefined}>
           {ask.step === 'menu' ? (
             <CastMenu name={title} onChoose={(choice) => { if (typeof choice === 'number') choose(choice); }}
               rows={slots.filter((s) => mode === 'leave' || s.left > 0).map((slot) => {
                 const grown = diceLine(slot.level);
                 return slotRow(slot, grown ? { text: grown } : null, mode !== 'leave');
               })} />
-          ) : ask.step === 'held' ? (
-            <div className="@container text-sm text-ink">
-              <p className="text-base/5 font-semibold [text-box:trim-both_cap_alphabetic]">{`End concentration on ${ask.spell}?`}</p>
-              <div className={`mt-1 ${WINDOW_ACTIONS}`}>
-                <Button variant="soft" onClick={() => ask.then(false)}>Keep it</Button>
-                <Button variant="soft-accent" onClick={() => ask.then(true)}>End it</Button>
-              </div>
-            </div>
           ) : (
             <div className="@container text-sm text-ink">
               <p className="text-base/5 font-semibold [text-box:trim-both_cap_alphabetic]">{ask.step === 'none' ? refusal : uses ? `Spend a use of ${title}?` : `Spend a ${levelName(ask.level!).replace(' level', '-level')} slot?`}</p>
@@ -351,7 +331,7 @@ export default function SpellGroups({ tokenId, statBlock, creature, onRoll }: { 
       {creature.unread && <Hint>A spell list of this stat block could not be read. Count it by hand.</Hint>}
       {groups.map(({ casting, name, listed, end }) => (
         <RowGroup key={`${casting.trait}:${name}`} title={name} end={end}>
-          {listed.map((l) => <SpellRow key={l.spell.name} {...l} tokenId={tokenId} list={`${casting.trait}:${name}`} casting={casting} linked={rowOf.get(l.spell.name) ?? null} statBlock={statBlock} creature={creature} place={place} onRoll={onRoll} />)}
+          {listed.map((l) => <SpellRow key={l.spell.name} {...l} list={`${casting.trait}:${name}`} casting={casting} linked={rowOf.get(l.spell.name) ?? null} statBlock={statBlock} creature={creature} place={place} onRoll={onRoll} />)}
         </RowGroup>
       ))}
     </>

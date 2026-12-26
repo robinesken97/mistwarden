@@ -6244,7 +6244,9 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
   const PARRY = `adds 7 to its AC against one melee attack that would hit it ${runId}`;
   const waited = {} as Record<Who, Array<[string, unknown]>>;
   const acted = {} as Record<Who, Array<[string, unknown]>>;
-  const made6 = { cast: '', guarded: '', countered: '', parried: '' };
+  const made6 = { cast: '', guarded: '', stood: '', countered: '', parried: '' };
+  /** What each was sent while the hidden creature's card on Alice's cast was open. */
+  const meanwhile = {} as Record<Who, Array<[string, unknown]>>;
   let from = new Date();
   const counter = (name: string) => sheet(name, {
     classes: [{ name: 'Wizard', level: 9 }],
@@ -6297,7 +6299,16 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
     expect(await ask('alice', 'reaction.resolve', { id: cardOf('alice', made6.cast)!.id, choice: 'use', slotLevel: 3 })).toMatchObject({ ok: true });
     expect(await ask('bob', 'reaction.resolve', { id: cardOf('bob', made6.guarded)!.id, choice: 'use' })).toMatchObject({ ok: true });
     await until(() => [made6.cast, made6.guarded].every((id) => ['resolved', 'applied'].includes(last('gm', id)?.stage ?? '')), 'both gone on');
-    const countered = await ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: ALICE_SPELL, slotLevel: 3 } });
+    const casts = () => ask('alice', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'pc', targetTokenIds: [], spell: { name: ALICE_SPELL, slotLevel: 3 } });
+    const stood = await casts();
+    expect(stood).toMatchObject({ ok: true });
+    made6.stood = stood.eventId!;
+    await until(() => !!cardOf('gm', made6.stood), 'the hidden creature\'s first card');
+    await barrier();
+    for (const who of WHO) meanwhile[who] = [...heard[who]];
+    expect(await ask('gm', 'reaction.resolve', { id: cardOf('gm', made6.stood)!.id, choice: 'skip' })).toMatchObject({ ok: true });
+    await until(() => last('gm', made6.stood)?.stage === 'applied', 'the cast that stands');
+    const countered = await casts();
     expect(countered).toMatchObject({ ok: true });
     made6.countered = countered.eventId!;
     await until(() => !!cardOf('gm', made6.countered), 'the hidden creature\'s card');
@@ -6320,6 +6331,15 @@ describe('a spell and attacks somebody may answer before or after the roll', () 
     expect(cardOf('gm', made6.cast)!.text).toBe(`Orc casts ${SPELL} (level 5) near Aldra.`);
     expect(last('gm', made6.countered)!.reactions).toMatchObject([{ name: 'Counterspell', by: { tokenId: HIDDEN_TOKEN }, cancels: true }]);
     expect(last('gm', made6.parried)!.targets[0].reactions).toMatchObject([{ name: 'Parry', hidden: true }]);
+  });
+
+  it.each(MEMBERS)('%s is told of Alice\'s cast at once and once, and nothing says that a hidden creature could counter it', (who) => {
+    const [told, ...more] = combatEvents(meanwhile[who], made6.stood);
+    expect(told).toMatchObject({ kind: 'cast', stage: 'applied' });
+    expect(told).not.toHaveProperty('reactions');
+    expect(JSON.stringify(told)).not.toMatch(/announced|dmWindow|awaiting/);
+    expect(more).toEqual([]);
+    expect(combatEvents(acted[who], made6.stood)).toEqual([told]);
   });
 
   it('while they wait: each card reaches its reactor\'s player alone, and no other member hears that anything waits', () => {

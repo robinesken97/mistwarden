@@ -227,6 +227,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
   };
 
   const targets = rows.map((row, i) => targetRowOf(row, event.targets[i]));
+  const caster = event.kind === 'cast' && head.spell?.slotLevel && event.actor && !('masked' in event.actor) ? event.actor.characterId : undefined;
   return {
     key,
     at: event.createdAt,
@@ -236,5 +237,6 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     status: statusOf(head, viewer),
     head: headed && !alone ? headRow() : null,
     rows: alone ? [headRow()] : targets,
+    ...(caster && { cast: { characterId: caster, spell: head.spell!.name, slotLevel: Number(event.spell!.slotLevel) } }),
   };
 }

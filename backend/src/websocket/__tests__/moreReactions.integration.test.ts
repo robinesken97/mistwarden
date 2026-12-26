@@ -570,6 +570,69 @@ describe('Counterspell', () => {
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(1);
   });
 
+  /** bob casts Blur, told and not rolled, as his sheet does: the request, then the effect it sends itself. */
+  const blurs = async () => {
+    fight('bob');
+    await setSheet(bobId, { ...casts('Wizard', 'Blur', 2, { 2: { total: 2, expended: 0 } }, 'intelligence'), concentration: { spell: 'Blur' } });
+    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    await quiet();
+    for (const who of WHO) heard[who] = [];
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } });
+    await until(() => copies('bob', eventId).length === 1, 'the cast told');
+    return eventId!;
+  };
+  /** What of the cast bob is sent, without what differs from cast to cast. */
+  const toBob = (id: string) => copies('bob', id).map(({ id: _id, createdAt: _at, ...rest }: CombatEventSent & { createdAt?: string }) => rest);
+
+  it('tells a player of a cast only told what it tells them where nobody can counter it, End turn included', async () => {
+    const endTurn = () => ask('bob', 'initiative.endTurn', { tokenId: 'bob', turnId: getState(campaignId).turnId });
+    const free = await blurs();
+    await quiet();
+    expect(offersTo('alice')).toEqual([]);
+    const plainly = toBob(free);
+    expect(plainly).toEqual([expect.objectContaining({ kind: 'cast', stage: 'applied' })]);
+    const ended = await endTurn();
+    expect(ended).toMatchObject({ ok: true });
+
+    await setSheet(aliceId, counterMage());
+    const countable = await blurs();
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(toBob(countable)).toEqual(plainly);
+    expect(await endTurn()).toEqual(ended);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: true });
+    await until(() => last('gm', countable)?.stage === 'applied', 'the cast over');
+    await quiet();
+    // No second copy: it would say that somebody could have answered.
+    expect(toBob(countable)).toEqual(plainly);
+  });
+
+  it('tells them that it was countered, with its concentration over', async () => {
+    await setSheet(aliceId, counterMage());
+    const id = await blurs();
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: true });
+    await until(() => copies('bob', id).length === 2, 'the countered cast told');
+    expect(last('bob', id)?.reactions).toEqual([expect.objectContaining({ name: 'Counterspell', cancels: true })]);
+    await quiet();
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: bobId } });
+    expect((data as { concentration?: unknown }).concentration ?? null).toBeNull();
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
+  });
+
+  it('ends a creature\'s concentration on a countered cast only told, which no player is sent while it can be answered', async () => {
+    await setSheet(aliceId, counterMage());
+    const held = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string; creatureState?: { concentration?: { spell: string } } }>).find((t) => t.id === 'orc')!.creatureState?.concentration;
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'orc', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    expect(await held()).toMatchObject({ spell: 'Blur' });
+    await quiet();
+    expect([...copies('alice', eventId), ...copies('bob', eventId)]).toEqual([]);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: true });
+    await until(() => last('alice', eventId!)?.stage === 'applied', 'the countered cast');
+    await quiet();
+    expect(await held()).toBeUndefined();
+  });
+
   it('ends the concentration on the countered spell', async () => {
     await setSheet(aliceId, counterMage());
     await setSheet(bobId, { ...plain(), classes: [{ name: 'Wizard', level: 5 }], concentration: { spell: 'Hold Person' } });

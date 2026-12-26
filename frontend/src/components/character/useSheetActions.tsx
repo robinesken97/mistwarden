@@ -13,7 +13,7 @@
  */
 
 import type { HitDieRoll } from '@/utils/hitDice';
-import { useRef, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
+import { useLayoutEffect, useRef, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
 import { Heart } from 'lucide-react';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { DieIcon } from '@/components/ui';
@@ -84,6 +84,12 @@ import { castMaterials, withoutMaterials } from '@/utils/rules/effects/castMater
 import { lastLongRestOf, longRestSince, longRestTooSoon } from '@/utils/rules/dayRules';
 import { restMinutes, restTakes, tableRulesOf, type TableRules } from '@/utils/rules/tableRules';
 import { useItemActions } from './useItemActions';
+import { playedGameSystem } from '@/constants/game-systems';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
+import { tellCast } from '@/components/sheet/target/tell';
+
+/** Metamagic on a roll or a save, which a cast that is only told has none of: the server refuses it there. */
+const ROLLED_OPTIONS: ReadonlySet<string> = new Set(['Careful Spell', 'Empowered Spell', 'Heightened Spell']);
 
 
 export interface SheetActionsOptions {
@@ -489,7 +495,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (now && patch) void socket?.setEconomy({ tokenId: now.tokenId, patch });
   };
 
-  const cast = (request: CastRequest) => {
+  const cast = (request: CastRequest, told = false) => {
     // Nothing is spent on a cast whose own healing or damage cannot reach the form.
     const reachesSelf = (request.heal?.healsOther && request.heal.selfTerms?.length)
       || (request.overchannel && request.spend && overchannelSelfDamage(request.slotLevel ?? request.spellLevel, sheetNow.overchannelUsed ?? 0));
@@ -555,7 +561,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const heal = request.heal?.onServer ? undefined : request.heal;
         const healTotal = heal ? await rolled(heal.expression, heal.purpose) : null;
         const rolls = [damage && rollText(damage.expression, total), heal && `heals ${rollText(heal.expression, healTotal)}`].filter(Boolean).join(' · ');
-        await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.', hidden);
+        // The server's event is the log's line of a cast told to it (`castOrTell`); a total typed from real dice stands nowhere else.
+        if (!told) await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.', hidden);
+        else if (askTotal && rolls) await say(lineText('rolls', request.name, null, rolls), undefined, hidden);
         // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given),
         // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says; the server notes the concentration
         // save owed for hit points lost, routes/characters.ts withConcentrationSave). Saved here, the use counts in the same change as that damage, so a
@@ -592,6 +600,30 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         endHeld(request);
         return true;
       });
+  };
+
+  // "Cast anyway" is pressed later than the cast.
+  const latest = useRef({ cast, sheetNow });
+  useLayoutEffect(() => { latest.current = { cast, sheetNow }; });
+
+  /** The sheet's cast. At the table one that was not sent at targets is told to the server first; a reaction's goes by its card. */
+  const castOrTell = (request: CastRequest) => {
+    const { tokens, tokensMapId } = useGameStore.getState();
+    const own = Object.values(tokens).find((t) => t.characterId === character.id && (t.layer ?? 'token') === 'token');
+    if (request.castEventId || request.cost === 'reaction' || !socket || !campaign || playedGameSystem(campaign.gameSystem) !== 'FIFTH_EDITION' || !own || !tokensMapId) return cast(request);
+    const metamagic = request.metamagic?.filter((option) => !ROLLED_OPTIONS.has(option)) ?? [];
+    return tellCast({
+      ctx: { mapId: tokensMapId, actorTokenId: own.id, secret: !!rollContext?.secret || runsHidden(request.name) },
+      source: { key: `cast:${request.name}`, name: request.name, symbol: <CastSymbol name={request.name} className="size-5" />, sheet: character.id },
+      spell: { id: request.id, name: request.name, level: request.innate ? request.innate.level || null : request.slotLevel },
+      ...(metamagic.length > 0 && { casting: { metamagic } }),
+      turn: request.ritual ? { castFrom: 'ritual' } : request.innate ? { castFrom: 'feature' } : {},
+      ask: (sent) => socket.requestCombat(sent, true), agreed: request.agreed,
+      cast: {
+        spell: () => request, run: (taken) => latest.current.cast(taken, true),
+        problem: (asked) => { try { sheetAfterSpend(latest.current.sheetNow, asked); return null; } catch (error) { return (error as Error).message; } },
+      },
+    });
   };
 
   const stopConcentrating = () => {
@@ -743,7 +775,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),
     setInnateUsed: (key, used) => void move((sheet) => setInnateUsed(sheet, key, used), 'The uses could not be saved.'),
     changeSpells: (change) => void move(change, 'The spell list could not be saved.'),
-    cast,
+    cast: castOrTell,
     ...heldSpells,
     slotsOnCast,
     ...(targetDown && { targetDown }),

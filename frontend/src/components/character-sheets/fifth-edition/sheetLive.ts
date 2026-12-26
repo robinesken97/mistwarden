@@ -30,6 +30,8 @@ export interface CastRequest {
   ritual: boolean;
   /** Whether the slot is spent: auto always, suggest when the player said yes, manual never. */
   spend: boolean;
+  /** The player goes on without a material that is missing, or with a save still owed. */
+  agreed?: boolean;
   /** Damage rolled with the cast (a higher slot's dice), as a roll of the table's; its total goes into the log line. */
   damage?: { expression: string; purpose: string; damageParts?: DamageRollPart[] };
   /**

@@ -196,7 +196,7 @@ import { sheetConditions } from '../utils/sheetConditions';
 import { clearEffectConditions, secretSources, type EndedRow } from './effectConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
-import { eventSheetIds, maskedFor, projectCombatEvent, type CombatViewer } from './combatEventView';
+import { eventSheetIds, maskedFor, projectCombatEvent, toldAtOnce, type CombatViewer } from './combatEventView';
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf, sheetHitAfterDefenses } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
@@ -630,7 +630,7 @@ const readsSaveOf = (viewer: CombatViewer, tokenId: string) => viewer.seen?.toke
  * Send `event` to each socket of the campaign as its member may see it, nothing to one it projects to nothing, and keep
  * what each member who is no GM was sent, connected or not (keepTold): the past reads that copy (pastCombatEvents).
  */
-export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
+export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent, toldAlready = false): Promise<void> {
   const members = [...(await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })), PLAIN_PLAYER];
   const viewerOf = await viewersFor(campaignId, event, members);
   const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
@@ -642,8 +642,9 @@ export async function sendCombatEvent(io: Server, campaignId: string, event: Com
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { userId = '', role } = s as unknown as AuthenticatedFields;
     const sent = copies.get(userId);
-    // A GM made a player since the memberships were read is not sent the GM's copy.
-    if (sent && (role === 'GM' || !gms.has(userId))) s.emit('combat.event', sent);
+    // A GM made a player since the memberships were read is not sent the GM's copy. Sent again to a player, an event told already
+    // (`toldAtOnce`) would say that somebody could have answered it: only a reaction they are told of is news.
+    if (sent && (role === 'GM' || (!gms.has(userId) && (!toldAlready || sent.reactions)))) s.emit('combat.event', sent);
   }
 }
 
@@ -1239,14 +1240,14 @@ async function giveReactionBack(io: Server, campaignId: string, tokenId: string)
 
 /** What an attack or a cast does once nobody answers it any more: its rolls, up to where the event waits again or is closed. `atOnce`: the GM resolves it, no window opens. `extendsEffect`: a feature that only prolongs what is on its targets, so no save is asked. */
 async function carryOut(
-  io: Server, asked: Asked, event: CombatEvent, request: CombatRequest, actorSheet: { data: unknown } | null, mode: ReturnType<typeof attackDamageMode>, cast: CastDice | null, at: CardMoment, { atOnce = false, extendsEffect = false }: { atOnce?: boolean; extendsEffect?: boolean } = {},
+  io: Server, asked: Asked, event: CombatEvent, request: CombatRequest, actorSheet: { data: unknown } | null, mode: ReturnType<typeof attackDamageMode>, cast: CastDice | null, at: CardMoment, { atOnce = false, extendsEffect = false, told = false }: { atOnce?: boolean; extendsEffect?: boolean; told?: boolean } = {},
 ): Promise<CombatOutcomeOf> {
   const { campaignId } = asked.member;
   if (request.kind === 'cast') {
     // Nothing to roll, apply or wait for: told as it is, a player's too.
     event.stage = 'applied';
     await storeEvent(campaignId, event);
-    await sendCombatEvent(io, campaignId, event);
+    await sendCombatEvent(io, campaignId, event, told);
     return { ok: true };
   }
   if (request.kind === 'effect') {
@@ -2610,6 +2611,7 @@ async function failCast(io: Server, campaignId: string, event: CombatEvent): Pro
 
 /** An event that waited before its roll goes on as it was asked, by who asked it, on the map as it is now. A creature that is gone takes no part; without one it needs, the event is closed with nothing rolled. */
 async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omit<CombatAnnounced, 'at'>, atOnce: boolean): Promise<void> {
+  const told = toldAtOnce(event);
   delete event.announced;
   if (ask.empty) {
     await prisma.combatEvent.deleteMany({ where: { id: event.id } });
@@ -2629,7 +2631,7 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
     const asked: Asked = { member, table, actor, seen, ...alsoNamesOf(event) };
     const at: CardMoment = { turnId: ask.turnId, turnsBegun: ask.turnsBegun };
     await storeEvent(campaignId, event);
-    const done = await carryOut(io, asked, event, request, await sheetOf(campaignId, actor), attackDamageMode(table.map.campaign.automation), ask, at, { atOnce });
+    const done = await carryOut(io, asked, event, request, await sheetOf(campaignId, actor), attackDamageMode(table.map.campaign.automation), ask, at, { atOnce, told });
     const target = table.tokens.find((t) => t.id === event.targets[0]?.creature.tokenId);
     if (done.ok) {
       if (request.kind === 'attack' && target) await afterAttack(io, asked, event, target, member.role === 'GM' && request.secret === true, ask.frenzy === true);
@@ -2645,7 +2647,7 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
   }
   event.stage = 'applied';
   await storeEvent(campaignId, event);
-  await sendCombatEvent(io, campaignId, event);
+  await sendCombatEvent(io, campaignId, event, told);
   // As an attack that did not wait: with no die rolled it took nothing of the turn, and no flask.
   if (request?.kind === 'attack' && !request.spell && event.actor && !event.roll) {
     if (changeEconomy(campaignId, event.actor.tokenId, (e) => giveBack(e, event.id)).ok) await resendInitiativeState(io, campaignId);
@@ -2798,8 +2800,8 @@ export async function turnPassRefusal(member: CombatMember, skipCards: boolean):
   }
   for (const eventId of new Set(cards.flatMap((c) => (c.eventId ? [c.eventId] : [])))) {
     const event = await readEvent(member.campaignId, eventId);
-    // Before its roll the event is sent to nobody. Who asked for it knows that it is not resolved, and is told no more than that; an area that holds nobody is answered as any other.
-    if (event?.announced && event.announced.by.userId === member.userId) return TURN_ATTACK_OPEN;
+    // Before its roll the event is sent to nobody. Who asked for it knows that it is not resolved, and is told no more than that; an area that holds nobody is answered as any other. A cast they were told of at once would give the counterer away.
+    if (event?.announced && !toldAtOnce(event) && event.announced.by.userId === member.userId) return TURN_ATTACK_OPEN;
     if (event && projectCombatEvent(event, (await viewersFor(member.campaignId, event, [member]))(member))?.stage === 'awaitingReaction') return TURN_ATTACK_OPEN;
   }
   return null;

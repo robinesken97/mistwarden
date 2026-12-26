@@ -8,6 +8,7 @@ import type { EffectApplyAck, EffectApplyRequest, EffectView } from '@/types/eff
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { useGameStore } from '@/stores/gameStore';
+import { sendTargets, useTargets } from '@/stores/targetStore';
 import { useSheetActions } from '../useSheetActions';
 
 const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
@@ -21,7 +22,7 @@ const data = (expended = 0) => ({
   spellcasting: { slots: { '1': { total: 4, expended }, '3': { total: 2, expended: 0 } } },
 }) as unknown as FifthEditionCharacterData;
 
-function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean; gm?: boolean; rules?: Record<string, unknown>; inventory?: unknown[]; /** What another page has left of it by now. */ storedInventory?: unknown[] } = {}) {
+function setup(opts: { /** The server's answer to a told cast. */ told?: object; realDice?: boolean; answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean; gm?: boolean; rules?: Record<string, unknown>; inventory?: unknown[]; /** What another page has left of it by now. */ storedInventory?: unknown[] } = {}) {
   /** What happened, in order. */
   const order: string[] = [];
   /** The chat lines, each with whether it went to the DMs only. */
@@ -32,12 +33,13 @@ function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, stri
   mocks.getCharacter.mockImplementation(async () => ({ character: stored }));
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: FifthEditionCharacterData }) => { order.push('saved'); stored = { ...stored, data: body.data } as unknown as Character; return { character: stored }; });
   const emitEffectApply = vi.fn(async (_request: EffectApplyRequest): Promise<EffectApplyAck> => { order.push('applied'); return opts.answer ?? { ok: true, applied: ['fx'], pending: [] }; });
-  const socket = { emitEffectApply, emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() };
+  const requestCombat = vi.fn(async (_request: object): Promise<object> => { order.push('told'); return opts.told ?? { ok: true, eventId: 'e1' }; });
+  const socket = { requestCombat, emitEffectApply, emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() };
   const hook = renderHook(() => {
     const [held, setCharacter] = useState(opened);
     return useSheetActions({
-      character: held, setCharacter, canEdit: true, isGm: !!opts.gm, ownsCharacter: true, campaign: { id: 'camp', automation: opts.automation, rules: opts.rules } as never,
-      logLine: async (text, secret) => { order.push('said'); lines.push([text, !!secret]); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; },
+      character: held, setCharacter, canEdit: true, isGm: !!opts.gm, ownsCharacter: true, campaign: { id: 'camp', gameSystem: 'FIFTH_EDITION', automation: opts.automation, rules: opts.rules } as never,
+      logLine: async (text, secret) => { order.push('said'); lines.push([text, !!secret]); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; }, askTotal: opts.realDice ? async () => 7 : undefined,
       socket: opts.noTable ? null : socket as never,
     });
   });
@@ -45,13 +47,13 @@ function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, stri
     await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Divine Favor' }, ...over }); });
   };
   const asks = () => hook.result.current.sheetProps.live!.effectAsks!({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true });
-  return { hook, order, lines, emitEffectApply, cast, asks, problem: () => hook.result.current.sheetProblem, inventory: () => (stored.data as unknown as { inventory: unknown[] }).inventory };
+  return { hook, order, lines, requestCombat, emitEffectApply, sheet: () => stored.data as unknown as { concentration?: { spell: string }; spellcasting: { slots: Record<string, { expended: number }> } }, cast, asks, problem: () => hook.result.current.sheetProblem, inventory: () => (stored.data as unknown as { inventory: unknown[] }).inventory };
 }
 const token = (id: string, characterId: string | null = null) => ({ id, name: id, characterId }) as unknown as Token;
 const select = (t: Token) => useGameStore.setState({ tokens: { [t.id]: t }, selectedTokenId: t.id });
 const mark = { name: "Hunter's Mark", concentration: { spell: "Hunter's Mark" } };
 
-beforeEach(() => { vi.clearAllMocks(); useGameStore.getState().clearGameState(); });
+beforeEach(() => { vi.clearAllMocks(); useGameStore.getState().clearGameState(); useTargets.setState({ choice: null, refusal: null, result: null }); });
 
 describe('a caster-only spell cast from the sheet', () => {
   it('is put on the caster after the save and before any dice', async () => {
@@ -245,5 +247,82 @@ describe('a cast that uses up a material component', () => {
     expect(order).toEqual([]);
     expect(now()).toEqual([{ name: 'Rope' }]);
     expect(problem()).toMatch(/^Missing material component: a blue opal/);
+  });
+});
+
+describe('a cast without a target at the table', () => {
+  const onMap = () => useGameStore.getState().setTokens([token('me', 'c1'), token('orc')], 'm');
+
+  it.each(['auto', 'suggest', 'manual'])('is told to the server and happens once: %s', async (mode) => {
+    onMap();
+    const { cast, order, lines, requestCombat, emitEffectApply, sheet } = setup({ automation: { attackDamage: mode } });
+    await cast({ id: 'df' });
+    expect(order).toEqual(['told', 'saved', 'applied']);
+    expect(requestCombat.mock.calls).toEqual([[expect.objectContaining({ kind: 'cast', mapId: 'm', actorTokenId: 'me', targetTokenIds: [], spell: { name: 'Divine Favor', slotLevel: 1, id: 'df' } }), true]]);
+    expect(emitEffectApply.mock.calls[0][0].castEventId).toBe('e1');
+    expect(sheet().spellcasting.slots['1'].expended).toBe(1);
+    expect(sheet().concentration?.spell).toBe('Divine Favor');
+    // The event is its line.
+    expect(lines).toEqual([]);
+  });
+
+  it('keeps the line of a cast sent at targets: an area that holds nobody has no event to show', async () => {
+    onMap();
+    const { cast, lines, requestCombat } = setup();
+    await cast({ castEventId: 'e1' });
+    expect(requestCombat).not.toHaveBeenCalled();
+    expect(lines).toHaveLength(1);
+  });
+
+  it('costs nothing where the server refuses, and "Cast anyway" does it once', async () => {
+    onMap();
+    const refused = { told: { ok: false, error: 'You cannot speak here', anyway: true } as object };
+    const { cast, order, requestCombat, sheet } = setup(refused);
+    await cast();
+    expect(order).toEqual(['told']);
+    expect(useTargets.getState().refusal).toMatchObject({ text: 'You cannot speak here', anyway: true, sheet: 'c1' });
+    refused.told = { ok: true, eventId: 'e2' };
+    await act(async () => { await sendTargets(true); });
+    expect(requestCombat).toHaveBeenLastCalledWith(expect.objectContaining({ anyway: true }), true);
+    expect(order).toEqual(['told', 'told', 'saved', 'applied']);
+    expect(sheet().spellcasting.slots['1'].expended).toBe(1);
+  });
+
+  it('is sent to nobody with no slot left', async () => {
+    onMap();
+    const { cast, requestCombat } = setup({ expended: 4 });
+    await cast();
+    expect(requestCombat).not.toHaveBeenCalled();
+    expect(useTargets.getState().refusal?.text).toBeTruthy();
+  });
+
+  it('says a total typed from real dice, which stands nowhere else', async () => {
+    onMap();
+    const { cast, order, lines, requestCombat } = setup({ realDice: true });
+    await cast({ damage: { expression: '1d4', purpose: 'x' } });
+    expect(requestCombat).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['told', 'saved', 'applied', 'rolled', 'said']);
+    expect(lines[0]![0]).toMatch(/rolls Divine Favor.*7/);
+  });
+
+  it('sends its ritual or its feature, and no metamagic that needs a roll or a save', async () => {
+    onMap();
+    const { cast, requestCombat } = setup();
+    await cast({ ritual: true, slotLevel: null, spend: false, metamagic: ['Subtle Spell', 'Heightened Spell'] });
+    expect(requestCombat.mock.calls[0][0]).toMatchObject({ castFrom: 'ritual', casting: { metamagic: ['Subtle Spell'] } });
+    expect(requestCombat.mock.calls[0][0]).not.toHaveProperty('spell.slotLevel');
+  });
+
+  it.each<[string, () => void, Parameters<typeof setup>[0], Partial<CastRequest>]>([
+    ['without a token on the map', () => useGameStore.getState().setTokens([token('orc')], 'm'), {}, {}],
+    ['without a table', onMap, { noTable: true }, {}],
+    ['as a reaction, which has its card', onMap, {}, { cost: 'reaction' }],
+  ])('stays the sheet\'s own %s', async (_what, arrange, opts, over) => {
+    arrange();
+    const { cast, lines, requestCombat, sheet } = setup(opts);
+    await cast(over);
+    expect(requestCombat).not.toHaveBeenCalled();
+    expect(lines).toHaveLength(1);
+    expect(sheet().spellcasting.slots['1'].expended).toBe(1);
   });
 });
