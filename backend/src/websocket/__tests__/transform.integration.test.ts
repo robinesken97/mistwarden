@@ -1048,10 +1048,10 @@ describe('the sheet', () => {
     const agent = await gmAgent();
     const { hp: _hp, ...bare } = await sheetOf(druid) as unknown as Record<string, unknown>;
     const form = { creatureId: wolf, name: 'Wolf', current: 7, maximum: 11, source: { kind: 'feature', name: 'Wild Shape' }, mind: 'own', looks: [] };
-    const formed = async (tx: { character: typeof prisma.character }, on: boolean) => {
+    const formed = async (tx: { character: typeof prisma.character }, on: boolean, carried = {}) => {
       const { hp, ...sheet } = (await tx.character.findUniqueOrThrow({ where: { id: druid } })).data as unknown as { hp: Record<string, unknown> };
       const { form: _form, ...own } = hp;
-      await tx.character.update({ where: { id: druid }, data: { data: toJson({ ...sheet, hp: on ? { ...own, form } : own }) } });
+      await tx.character.update({ where: { id: druid }, data: { data: toJson({ ...sheet, hp: on ? { ...own, form } : { ...own, ...carried } }) } });
     };
     // `on`: a form starts between the save's read and its lock; else one ends there.
     for (const on of [true, false]) {
@@ -1062,7 +1062,7 @@ describe('the sheet', () => {
       await prisma.$transaction(async (tx) => {
         const [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${druid} FOR UPDATE`;
-        await formed(tx as unknown as typeof prisma, on);
+        await formed(tx as unknown as typeof prisma, on, { current: 3 });
         save = agent.put(`/api/characters/${druid}`).send({ data: { ...bare, ...(which === 'with hit points' && { hp }) } }).then((r) => r);
         const until = Date.now() + 10_000;
         while ((await prisma.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`).length === 0) {
@@ -1074,6 +1074,8 @@ describe('the sheet', () => {
       const after = (await sheetOf(druid)).hp;
       if (on) expect(after.form).toMatchObject({ current: 7, maximum: 11 });
       else expect(after?.form).toBeUndefined();
+      // Damage carried over as the form ended stays, unless the save says other hit points itself.
+      if (!on && which === 'without hit points') expect(after.current).toBe(3);
     }
   });
 
