@@ -147,7 +147,7 @@ function Section({ id, readOnly }: { id: string; readOnly?: boolean }) {
   const [server] = useState(() => choiceServer(sample(id)));
   const [sheet, setSheet] = useState(server.sheet());
   const [list, setList] = useState(server.list());
-  const choices: SheetChoices | undefined = readOnly ? undefined : { list, change: async (c) => { const r = server.change(c); setSheet(r.sheet); setList(server.list()); return r.choice; }, imbue: async () => undefined };
+  const choices: SheetChoices | undefined = readOnly ? undefined : { list, change: async (c) => { const r = server.change(c); setSheet(r.sheet); setList(server.list()); return r.choice; }, imbue: async () => { throw new Error('nothing goes into an item here'); } };
   const data = sheet as unknown as FifthEditionCharacterData;
   return <FeaturesSection groups={groupFeatures(data, collectSheetFeatures(data), undefined)} campaignId={null} foretoldValues={[]} choices={choices} />;
 }
