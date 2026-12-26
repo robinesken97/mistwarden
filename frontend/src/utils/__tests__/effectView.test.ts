@@ -8,8 +8,12 @@ const view = (extra: Partial<EffectView> = {}, effect: Partial<EffectView['effec
 });
 
 describe('what the effects list says', () => {
+  it('counts a time of an hour or more in hours, a begun one whole', () => {
+    expect([timeSpan(599), timeSpan(600), timeSpan(4800), timeSpan(4799), timeSpan(601)]).toEqual(['599 rounds', '1 hour', '8 hours', '8 hours', '2 hours']);
+  });
+
   it('counts a time of a day or more in days', () => {
-    expect([timeSpan(1), timeSpan(14399), timeSpan(14400), timeSpan(100_800), timeSpan(100_799)]).toEqual(['1 round', '14399 rounds', '1 day', '7 days', '7 days']);
+    expect([timeSpan(1), timeSpan(14399), timeSpan(14400), timeSpan(100_800), timeSpan(100_799)]).toEqual(['1 round', '24 hours', '1 day', '7 days', '7 days']);
   });
 
   it('counts the rounds left, "1 round" in the singular', () => {

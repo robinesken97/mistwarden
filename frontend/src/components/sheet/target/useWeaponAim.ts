@@ -37,8 +37,8 @@ export interface AimedRow {
   once: RiderSpend[];
   /** Why this row cannot be sent (no ki), said where the press was. */
   refuse?: string;
-  /** Once the server has taken it, hit or miss: what the press costs is spent. */
-  accepted?: () => void;
+  /** Once the server has taken it, hit or miss: what the press costs is spent. `ki`: what it answered of a Flurry strike. */
+  accepted?: (ki?: boolean) => void;
   /** Once it has hit: the picks come off and what the hit used up ends. */
   hit: (built: Extract<PressBuilt, { ok: true }>) => void;
 }
@@ -117,9 +117,9 @@ export function useWeaponAim(props: SheetProps, core: SheetCore, recordRiders: (
       pressed: decision.pressed,
       turn: rowOf(null).turn,
       ask: place.ask,
-      after: (built, [eventId]) => {
+      after: (built, [eventId], ki) => {
         const row = sent;
-        row?.accepted?.();
+        row?.accepted?.(ki);
         if (row) whenHit(eventId, () => {
           if (row.once.length && recordRiders) void recordRiders(row.once);
           row.hit(built);

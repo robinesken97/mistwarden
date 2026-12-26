@@ -705,6 +705,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // An action's targets are chosen on this map (map/useTargetTool.ts).
   const choosing = useChoiceOn(currentMap?.id);
+  /** The creature whose card was asked for by right click or long press while one is chosen. */
+  const [lookedAt, setLookedAt] = useState<string | null>(null);
+  /** Where the right button went down while creatures are chosen, until it drags: only a click opens the creature. */
+  const rightClickRef = useRef<{ x: number; y: number } | null>(null);
+  const dropDraggedClick = (to: { clientX: number; clientY: number }) => {
+    const from = rightClickRef.current;
+    if (from && Math.hypot(to.clientX - from.x, to.clientY - from.y) >= TAP_SLOP_PX) rightClickRef.current = null;
+  };
 
   // The ruler and the AoE template (map/tools/useMeasureTools.ts).
   const {
@@ -1365,10 +1373,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     grapplesOf(token, tokens, tableEffects, currentMap).filter((g) => !leftBehind.has(g.effectId)).map((g) => g.token);
   // Which tokens drag at half their speed: worked out as the tokens or the effects change, never as one is carried.
   const slowedByDrag = useMemo(() => slowedGrapplers(currentMap, tokens, tableEffects, leftBehind), [currentMap, tokens, tableEffects, leftBehind]);
-  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain);
+  const movePath = useMovePath(currentMap, tokens, showRuler ? effectiveRulerOrigin : null, selectedTokenId, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket);
   // A token being carried, against the same budget (heldOver, below).
   const heldTurn = useTurnMovement(draggedToken?.id);
-  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain);
+  const heldPath = useMovePath(currentMap, tokens, (draggedToken && tokens.find((t) => t.id === draggedToken.id)?.position) ?? null, draggedToken?.id ?? null, areaTerrain, movementCounted, areaCosts, slowedByDrag, magicTerrain, socket);
   const actingTokenId = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 
 
@@ -3848,6 +3856,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     resultEnds: `${currentTurnTokenId}|${joinedEpoch}`,
     mapControls, markDirty, tokenAt: getHoverTokenAt, setHoverToken, keepInView: (token) => keepInView(token), mapElement: () => layersRef.current,
     onOpen: ({ need }) => {
+      setLookedAt(null);
       if (draggedToken) cancelHold();
       closeTokenMenu();
       setDoorContextMenu(null);
@@ -3918,6 +3927,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // Right-button while a tool is active: start panning (left-click is reserved for tools).
     // In normal pan mode, right-click is the context menu — handled by handleContextMenu.
     if (e.button === 2 && inputOwner !== null) {
+      rightClickRef.current = inputOwner === 'target' && choosing === 'creatures' ? { x: e.clientX, y: e.clientY } : null;
       cancelFogDrag(); // Panning away mid-drag must not reveal anything
       rightPanActiveRef.current = true;
       mapControls.startDrag(e);
@@ -4010,6 +4020,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     hoverMapPxRef.current = at.mapPx;
 
     trackMeasure(at);
+    dropDraggedClick(at.e);
 
     // Update hover coordinates
     // Only when the pointer reaches another square: a new object on every
@@ -4036,6 +4047,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (button === 2) {
       rightPanActiveRef.current = false;
       mapControls.stopDrag();
+      if (at) dropDraggedClick(at.e);
+      const clicked = rightClickRef.current && at;
+      rightClickRef.current = null;
+      // After this event: Windows sends its contextmenu once the button is up, and a menu already
+      // drawn under the pointer would get it, and show the browser's own.
+      if (clicked) setTimeout(() => openMenuAt(clicked.e.clientX, clicked.e.clientY), 0);
       return;
     }
     for (const tool of pointerTools) tool.up?.(at);
@@ -4047,6 +4064,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const cancelPointer = () => {
     for (const tool of pointerTools) tool.cancel?.();
     rightPanActiveRef.current = false;
+    rightClickRef.current = null;
     mapControls.stopDrag();
   };
 
@@ -4178,7 +4196,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     gestureHandlerRef.current = handleGesture;
     longPressAllowedRef.current = (x, y) => {
       if (inputOwner === null) return true;
-      if (inputOwner !== 'select') return false;
+      if (inputOwner !== 'select' && !(inputOwner === 'target' && choosing === 'creatures')) return false;
       const at = pointerAt({ clientX: x, clientY: y } as MapPointer, 'tap');
       return !!at && getHoverTokenAt(at.gridPoint.x, at.gridPoint.y) !== null;
     };
@@ -5101,6 +5119,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // the GM's menu for it: the GM previewing is still the GM.
     const gridPoint = mapPxToGridPoint(screenToMapPx(screenX, screenY), gridFrame(currentMap));
     const token = getTokenAtPosition(gridPoint.x, gridPoint.y);
+    const asked = choosing && token && drawnIds.has(token.id) ? token.id : null;
+    if (asked) {
+      setLookedAt(asked);
+      setSelectionDetailsClosedFor(null);
+    }
     if (token && tokenMenuHasItems(token, tokenMenuView(token))) {
       rememberMenuPoint(clientX, clientY);
       // One of several selected tokens keeps them selected: the menu has an action for them all.
@@ -5115,10 +5138,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       return true;
     }
     setContextMenu(null);
+    // With no menu for this viewer the card is still asked for.
+    if (asked) {
+      useGameStore.getState().selectToken(asked);
+      return true;
+    }
 
     // Door hit-test: right-click opens the full door state menu (only in pan
-    // mode), for a door the map offers this viewer
-    if (!wallMode && !fogMode) {
+    // mode, and not while targets are chosen), for a door the map offers this viewer
+    if (!wallMode && !fogMode && !choosing) {
       const door = doorAt(screenToMapPx(screenX, screenY));
       if (door) {
         setDoorContextMenu({ door, x: clientX, y: clientY });
@@ -5149,12 +5177,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // opens: some browsers send this event as the button goes down, before
     // any drag, so a drag cannot be told from a click here. A finger's
     // long-press does nothing there either, and its press stays free to drag.
-    if (inputOwner !== null) return;
+    const picking = inputOwner === 'target' && choosing === 'creatures';
+    if (inputOwner !== null && !picking) return;
 
     // A stylus opens no menu by holding, but some browsers turn a stylus
     // held still into a right-click (Windows Ink does). Its barrel button's
     // right-click presses button 2, not the tip, and opens the menu.
     if (penTipsRef.current.size > 0) return;
+
+    // While creatures are chosen a hold on empty map does nothing, as the recogniser's own: no ping.
+    if (picking && !longPressAllowedRef.current(e.clientX, e.clientY)) return;
 
     // A finger's press the recogniser is timing is the browser's own
     // long-press (Android's), whatever pointer type the event carries, which
@@ -5172,6 +5204,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       if (gestures.isHeld(pointerId)) return;
     }
 
+    // A right click opens the creature as the button comes up (releaseButton); a Mac's Ctrl+click has no such button.
+    if (picking && !e.ctrlKey) return;
     openMenuAt(e.clientX, e.clientY);
   };
 
@@ -5335,9 +5369,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // while it carries the token.
   // Hovering the selected token keeps its selection card (with its actions) rather than the hover card.
   // Not while targets are chosen: it would lie over the creatures beside it, or the spot an area is placed on.
-  const hoverCardShown = !choosing && !!hoverToken && hoverCoords !== null
+  const hoverCardShown = !choosing && !!hoverToken && hoverToken.id !== targets.picked && hoverCoords !== null
     && !(selectedToken && hoverToken.id === selectedToken.id && selectionDetailsClosedFor !== selectedToken.id && !(lastPressKind === 'mouse' && draggedToken));
-  const drawnSelected = selectedToken && !choosing && !hoverCardShown && selectionDetailsClosedFor !== selectedToken.id
+  const drawnSelected = selectedToken && (!choosing || lookedAt === selectedToken.id) && !hoverCardShown && selectionDetailsClosedFor !== selectedToken.id
     && !(lastPressKind === 'mouse' && draggedToken)
     ? drawnTokens.find((t) => t.id === selectedToken.id) ?? null
     : null;
@@ -5607,7 +5641,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const heldDistanceCard = heldDistanceText && (compact
     ? <div className="glass-panel px-3 py-1.5">{heldDistanceText}</div>
     : heldDistance.squares > 0 && <span className="rounded-full bg-ink/10 px-2 whitespace-nowrap">{heldDistanceText}</span>);
-  const detailsCardShown = (!choosing && hoverToken !== null && hoverCoords !== null) || selectionDetails !== null;
+  const detailsCardShown = hoverCardShown || selectionDetails !== null;
   const cornerPanelShown = hoverCoordsShown || (heldDistance !== null && !detailsCardShown);
   const cornerPanelText = (
     <>

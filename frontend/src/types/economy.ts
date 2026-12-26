@@ -48,6 +48,8 @@ export interface TurnEconomy {
   attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
   /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
   bonusAttacks?: { left: number; of: number };
+  /** This turn's Flurry of Blows strikes, by combat event id (backend websocket/initiativeState.ts). */
+  flurry?: string[];
   /** The extra action of Haste is used this turn. */
   hasteUsed?: true;
   /** Action Surge used this turn. */
@@ -113,7 +115,7 @@ export interface CombatTurnFields {
 }
 
 /** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki, and for a Disengage the feet moved and the square stood on when it was taken. */
-export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
+export interface TakenMove { action: 'dash' | 'disengage' | 'dodge'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
 
 /** The standard actions `economy.use` takes. Grapple and Shove are contests (`contest.start`). */
 export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 'ready' | 'search' | 'useObject';
@@ -146,7 +148,7 @@ export interface EconomySetRequest {
     moving?: MoveMode | null;
     /** DM only: the combatant is surprised (no move, action or reaction on its first turn). */
     surprised?: boolean;
-    /** Take the last Dash or Disengage back and free the slot it marked; `of` is how many there are, so it happens once. */
+    /** Take the last Dash, Disengage or Dodge back and free the slot it marked; `of` is how many there are, so it happens once. */
     undo?: { action: TakenMove['action']; of: number; slot?: 'bonus' } | { event: string };
   };
 }

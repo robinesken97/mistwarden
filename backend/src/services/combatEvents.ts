@@ -839,7 +839,8 @@ const isZero = (c: CombatConsequence) => c.kind === 'down' || c.kind === 'killed
 const putsOn = (c: CombatConsequence) => c.kind === 'condition' || c.kind === 'effect';
 const ofSpell = (c: CombatConsequence) => putsOn(c) && c.followUp === undefined;
 
-type RequestAnswer = CombatOutcomeOf<{ eventId: string; groupId: string | null; warning?: string }>;
+/** `ki`: a Flurry of Blows strike in a fight: it begins a flurry (1 ki) or is the second strike of one (none). */
+type RequestAnswer = CombatOutcomeOf<{ eventId: string; groupId: string | null; warning?: string; ki?: boolean }>;
 
 const once = answeredOnce<RequestAnswer>();
 
@@ -1071,7 +1072,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // An attack on a creature of its own side keeps no rage up (services/idleTurn.ts).
   if (request.kind === 'attack' && actor && !(sideOf(actor) && sideOf(actor) === sideOf(targets[0].token))) stirred(campaignId, { tokenId: actor.id });
   const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, piece?.warning, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
-  const told = warnings.length > 0 ? { warning: warnings.join('. ') } : {};
+  const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }) };
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
   let spent = false;
   const pay = ask?.pay ?? materials?.pay;
@@ -1172,7 +1173,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     await spoken(!waits && request.kind === 'attack');
     if (!waits && request.kind === 'attack' && actor) {
       const helps = await afterAttack(io, asked, event, targets[0].token, unseen, claim?.frenzy === true);
-      if (helps) return { ...done, warning: [...warnings, helps].join('. ') };
+      if (helps) return { ...done, ...told, warning: [...warnings, helps].join('. ') };
     }
     return { ...done, ...told };
   } finally {

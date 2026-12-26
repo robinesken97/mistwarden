@@ -1723,7 +1723,7 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
 
     // The effects on its tokens go with them.
     const ended: EndedRow[] = [];
-    await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens).map((t) => t.id), undefined, ended));
+    await afterLifecycle(campaignId, 'map deleted', await endEffectsOfTokens(campaignId, readTokens(map.tokens), undefined, ended));
     await clearEffectConditions(ended);
     await bestEffort('map deleted: concentration', async () => {
       for (const t of readTokens(map.tokens)) if (t.creatureState?.concentration) await endConcentrationOf(campaignId, { tokenId: t.id }, ({ token }) => !token);
@@ -3088,7 +3088,7 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     resendSoonIfCurrent(campaignId, mapId);
     // The effects on it, and those its concentration held, go with it.
     const ended: EndedRow[] = [];
-    await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
+    await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokensArray[tokenIndex]!], undefined, ended));
     await clearEffectConditions(ended);
     await bestEffort('concentration of a deleted token', async () => { await endConcentrationOf(campaignId, { tokenId }, ({ token }) => !token); });
     // A character's token that leaves takes it out of the zones it stood in (a condition held only while inside).

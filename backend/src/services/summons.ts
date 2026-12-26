@@ -290,7 +290,7 @@ async function settleMap(campaignId: string, mapId: string, meant: readonly Summ
     const ids = gone.map((t) => t.id);
     const held = await tx.activeEffect.findMany({ where: { campaignId, concentrationOf: { in: ids } }, select: { targetTokenId: true } });
     const rows: EndedRow[] = [];
-    const ended = await endEffectsOfTokens(campaignId, ids, tx, rows);
+    const ended = await endEffectsOfTokens(campaignId, gone, tx, rows);
     return { gone, freed, fates, rows, ended, elsewhere: held.some((r) => !r.targetTokenId || !ids.includes(r.targetTokenId)), changed: next.filter((t) => !before.includes(t)) };
   });
   if (!done) return;

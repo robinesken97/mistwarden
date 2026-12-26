@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { api } from '@/services/api';
 import type { Token } from '@/types';
 import { useMovePath } from '../movementBudget';
@@ -20,6 +20,19 @@ describe("the ruler's difficult terrain outside a fight", () => {
     vi.mocked(api.getCharacter).mockResolvedValue({ character: { id: 'c1', gameSystem: 'FIFTH_EDITION', data: ranger(8) } } as never);
     const { result } = renderHook(() => useMovePath(map, tokens, origin, null));
     await waitFor(() => expect(result.current?.rules.difficult?.size).toBe(0));
+  });
+
+  it('slows a character without it whose sheet is read, until a level-up gives it', async () => {
+    const sheet = (data: object) => ({ id: 'c1', gameSystem: 'FIFTH_EDITION', data });
+    vi.mocked(api.getCharacter).mockResolvedValue({ character: sheet({ classes: [{ name: 'Ranger', level: 7 }], features: [] }) } as never);
+    const heard: Array<(data: object) => void> = [];
+    const socket = { on: (_: string, f: (data: object) => void) => heard.push(f), off: vi.fn() } as never;
+    const { result } = renderHook(() => useMovePath(map, tokens, origin, null, undefined, true, undefined, undefined, undefined, socket));
+    await act(async () => {});
+    expect(api.getCharacter).toHaveBeenCalled();
+    expect(result.current?.rules.difficult?.size).toBe(1);
+    act(() => heard.forEach((f) => f({ characterId: 'c1', character: sheet(ranger(8)) })));
+    expect(result.current?.rules.difficult?.size).toBe(0);
   });
 
   it('slows a character without it, and one whose sheet may not be read', async () => {

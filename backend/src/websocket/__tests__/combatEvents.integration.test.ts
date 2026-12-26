@@ -1405,8 +1405,10 @@ describe('a weapon attack: the weapon by name, an opportunity attack taken by ha
  */
 describe('the dice effects add to an attack roll', () => {
   const die = (kind: 'bonus' | 'minusDice', target = 'attack.all') => ({ kind, target, dice: { count: 1, sides: 4 } });
+  // The dice are listed in the order the rows were made: two made within a millisecond would have none.
+  let made = 0;
   const on = (target: { targetCharacterId: string } | { targetTokenId: string }, name: string, modifiers: object[], more: object = {}) =>
-    prisma.activeEffect.create({ data: { campaignId, ...target, effect: toJson({ name, source: { kind: 'spell', name }, modifiers }), ...more } });
+    prisma.activeEffect.create({ data: { campaignId, ...target, createdAt: new Date(Date.now() + made++), effect: toJson({ name, source: { kind: 'spell', name }, modifiers }), ...more } });
   const attacked = async (who: Who, request: Record<string, unknown> = {}) => {
     const answer = await ask(who, 'combat.request', { ...attack, mapId, ...request });
     expect(answer).toMatchObject({ ok: true });

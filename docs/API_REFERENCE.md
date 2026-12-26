@@ -544,7 +544,7 @@ lowered by hand takes `needsExhaustion` down with it.
 
 How hard a planned encounter is for the party. **DM only**, in a 5E campaign,
 by a table the admin stored (`PUT /api/admin/encounter-table`); without one
-`400` "No encounter table is stored". It awards and writes nothing.
+it answers `204` with no body. It awards and writes nothing.
 
 It takes `tokens` (`tokenId`, `leftOut?`), `creatures` of the library
 (`creatureId`, `count?`, `leftOut?`), at least one of either, and

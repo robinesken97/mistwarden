@@ -72,7 +72,7 @@ export interface AttackBlockProps {
   attack: Omit<FifthEditionAttack, 'mode'>;
   derived?: DerivedAttack;
   /** A second row of the same attack with another cost (Flurry of Blows): its own name and fact, the request still the attack's. */
-  variant?: { title: string; fact: string; bonus: 'flurry'; refuse?: string; accepted: () => void };
+  variant?: { title: string; fact: string; bonus: 'flurry'; refuse?: string; accepted?: (ki?: boolean) => void };
   glyph: string;
   openRow: OpenRow;
   rowKey: string;
@@ -345,7 +345,14 @@ export default function AttackBlock(p: AttackBlockProps) {
     },
     reachAndRange, (targetId) => rowNow.current(targetId), today,
   );
-  const rollToHit = () => void onRollAttack?.(expression, purpose);
+  // Real dice, damage by hand: nothing goes to the server, so this press is the strike. False where it is refused.
+  const strikeHere = p.variant?.accepted && !p.aim && !locked ? () => {
+    const { refuse, accepted } = p.variant!;
+    if (refuse) useTargets.setState({ refusal: { text: refuse, anyway: false } });
+    else accepted!();
+    return !refuse;
+  } : undefined;
+  const rollToHit = () => { if (strikeHere?.() !== false) void onRollAttack?.(expression, purpose); };
   // The row whose attack is under way is marked; the rest is as before.
   const aiming = useTargets((t) => t.choice?.source.key === p.rowKey);
   // With a target to choose, the name starts the attack; holding it or a right click opens the row instead.
@@ -430,7 +437,8 @@ export default function AttackBlock(p: AttackBlockProps) {
         aiming && '-mx-2 mt-2 mb-1 rounded-xl border-t-transparent! bg-fill p-2! [&+[data-attack-entry]]:border-t-transparent')}>
       <SheetRow symbol={<SymbolGlyph src={p.glyph} />} title={title} parts={parts} dim={dim} mark={attack.properties?.includes('bonus action') ? 'bonus' : undefined}
         openHint={aim ? `Shift+Enter or a right click ${open ? 'closes' : 'opens'} the details.` : undefined}
-        details={details} open={open} onToggle={aim && !open ? () => startAim(rollToHit) : toggle}>
+        details={details} open={open} onToggle={aim && !open ? () => startAim(rollToHit) : toggle}
+        trailing={strikeHere && !onRollAttack ? <SheetRowButton aria-label={`Use ${title}`} onClick={() => void strikeHere()}>Use</SheetRowButton> : undefined}>
       {/* To hit, then every damage line in one column beside it (versatile under the main one); under 375 px the two stack. */}
       {/* The hairline sits in the 17 px before the damage column: where the column wraps, it falls outside the clip and no line starts a row. */}
       <div ref={rolls} data-rolls="" className="flex flex-wrap items-start gap-x-[1.0625rem] gap-y-2 [clip-path:inset(-0.25rem)]">

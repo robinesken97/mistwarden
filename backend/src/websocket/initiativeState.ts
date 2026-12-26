@@ -80,7 +80,7 @@ export interface TurnEconomy {
   moving?: MoveMode;
   /** This turn's weapon changes that were free (economy.equip, utils/rules/equipCosts.ts). Absent for none; gone with the next turn start. */
   weaponChanges?: number;
-  /** Each Dash and Disengage taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
+  /** Each Dash, Disengage and Dodge taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
   taken?: TakenMove[];
   /**
    * The Attack action under way (services/turnCosts.ts): the weapon attacks still to make and how many it gave, both null
@@ -90,6 +90,11 @@ export interface TurnEconomy {
   attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
   /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
   bonusAttacks?: { left: number; of: number };
+  /**
+   * The Flurry of Blows strikes of this turn, by combat event id, in every automation mode and the DM's secret ones too: an
+   * odd number leaves one strike open, and each pair costs 1 ki (services/combatCosts.ts takeClaim). To the DM and the controller.
+   */
+  flurry?: string[];
   /** The extra action of Haste is used this turn. */
   hasteUsed?: true;
   /** Action Surge used this turn: `action` was free again. */
@@ -154,8 +159,8 @@ export interface CountedAct {
   unlocked?: string;
 }
 
-/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
-export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
+/** One Dash, Disengage or Dodge: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage' | 'dodge'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
 
 /** Nothing spent. */
 export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, reaction: false, movementFt: 0 });
@@ -167,7 +172,7 @@ export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
     readied: _readied, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
+    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
   } = economy;
   return rest;
 }

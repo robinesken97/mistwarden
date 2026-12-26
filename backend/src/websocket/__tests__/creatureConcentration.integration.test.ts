@@ -342,6 +342,9 @@ describe('an area placed for it', () => {
     expect((await held())!.startedAt).toBe(begun!.startedAt);
     await say('Web');
     expect(await areasHeld()).toHaveLength(1);
+    // And a `start` of the spell held already, as a cast without a target sends it.
+    expect(await change({ start: { spell: 'Web', librarySpellId: spells.Web } })).toMatchObject({ ok: true });
+    expect(await areasHeld()).toHaveLength(1);
   });
 
   it('auto: takes the place of another spell; suggest: refused while one is held', async () => {

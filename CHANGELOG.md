@@ -30,14 +30,22 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Archdruid**: druid spells need no spoken words and no material component without a price, in beast shape too.
 
 ### Added (buttons for rules the server already has)
-- **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes.
+- **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**.
 - **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.
-- An option can be put into an item and taken out again from the inventory's menu (**Put an option in**).
+- An option can be put into an item and taken out again from the inventory's menu (**Put an option in**). Over the limit, the item that lost its option is named.
 - A creature's concentration spell cast without a target starts its concentration, and asks before it ends another.
 - Initiative names the form a creature or character has taken, and the party list shows class and level.
 - **Gagged** is in the condition list.
-- An effect that lasts a day or more says its days, not rounds.
+- An effect that lasts an hour or more says its hours, a day or more its days, not rounds.
 - The ruler outside a fight knows **Land's Stride**.
+
+### Fixed (small points from a test fight)
+- Only the one who grapples lets go. The player of a grappled creature is offered Escape, not Release, and the server says "Only the one who grapples can let go." By **Standard actions** by hand either side may end it. A grappler whose token is deleted lets go, and the held side can end a grapple whose grappler is on no map.
+- Taking Dodge back gives the action back, as Dash and Disengage do, with Patient Defense its bonus action and ki too. On another creature's turn it only ends the Dodging.
+- While a target is chosen, pressing a token picks it and leaves no card lying over the map. A right click without a drag and a long press on it open the creature; a right drag pans.
+- A row opened at the end of the log is scrolled into view with its details.
+- The DM's "Secret roll" window waits while a card with Apply or a waiting save is up, until the card is done or put aside with **Later**.
+- With no encounter table stored the browser console shows no error at the initiative order.
 
 ### Added (a creature's concentration)
 - A creature with a stat block concentrates as a character does: a concentration spell cast with it, or a spell area placed for it, starts it, a second one ends the first, and the end takes every effect and area it held up along. Damage asks for its Constitution save by the campaign's **Concentration saves** setting, on a card for the DM with the creature's name. **End concentration** stands in the **Effects** tab of its stat block. Players are told nothing new. A copied map starts without it, and a long rest ends it.
@@ -64,6 +72,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On a map with walls, a spell's area no longer reaches the squares wholly behind a wall, a closed door or a raised wall that nothing passes (Wall of Force), and the map shows it so. Spells that spread around corners still do. The Rules tab's **Walls stop spell areas** switches it off.
 
 ### Fixed (small points in the browser)
+- Editing a combatant's initiative selects the old value, so the typed one replaces it instead of being appended.
 - Dates read the same everywhere ("6 Sep"), texts carry no ellipses or semicolons, several values stand apart by short hairlines instead of dots, Award XP shows the trophy, and a press on a short class line in the character overview no longer opens the sheet.
 - While the DM looks at the table as a player, the character sheet and the token card show what a player would: no hidden notes on items, no effect or condition kept from the players, none of the DM's own controls. Give back, End and Dash are off and say why.
 - The character builder asks before a written AI backstory draft, or the keywords typed for it, is thrown away.

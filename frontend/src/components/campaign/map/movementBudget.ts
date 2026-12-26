@@ -13,8 +13,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/services/api';
+import type socketClient from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
-import type { CampaignMap, Token } from '@/types';
+import type { CampaignMap, Character, Token } from '@/types';
 import { difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
 import { collectModifiers } from '@/utils/rules/effects/evaluate';
@@ -80,21 +81,28 @@ const NO_CELLS: ReadonlySet<string> = new Set();
 const NO_COSTS: ReadonlyMap<string, number> = new Map();
 const NO_MAGIC = { cells: NO_CELLS, costs: NO_COSTS };
 
+/** Where a changed sheet is heard. */
+type Heard = Pick<typeof socketClient, 'on' | 'off'> | null;
+
 /**
  * Land's Stride where no turn economy says it (outside a fight): read off the sheet of the token's character, the
  * server's rule in a fight (services/creatureSpeeds.ts). Who may not read the sheet gets false, the plain ruler.
+ * A sheet that changes (a level-up) is taken in while the ruler stays on.
  */
-function useSheetStrides(characterId: string | null | undefined): boolean {
+function useSheetStrides(characterId: string | null | undefined, socket?: Heard): boolean {
   const [strider, setStrider] = useState<string | null>(null);
   useEffect(() => {
     if (!characterId) return;
     let stale = false;
-    void api.getCharacter(characterId).then(({ character }) => {
+    const take = (character: Character) => {
       const strides = character.gameSystem === 'FIFTH_EDITION' && collectModifiers({ sheet: character.data }).some(({ modifier }) => modifier.kind === 'terrain');
       if (!stale) setStrider(strides ? characterId : null);
-    }).catch(() => undefined);
-    return () => { stale = true; };
-  }, [characterId]);
+    };
+    const changed = (data: { characterId?: string; character?: Character }) => { if (data.characterId === characterId && data.character?.data) take(data.character); };
+    void api.getCharacter(characterId).then(({ character }) => take(character)).catch(() => undefined);
+    socket?.on('character.updated', changed);
+    return () => { stale = true; socket?.off('character.updated', changed); };
+  }, [characterId, socket]);
   return !!characterId && strider === characterId;
 }
 
@@ -116,6 +124,8 @@ export function useMovePath(
   halved: ReadonlySet<string> = NO_CELLS,
   /** What of the areas' ground a spell made: all that slows a token that `strides`, as the server counts it on its turn. */
   magic: { cells: ReadonlySet<string>; costs: ReadonlyMap<string, number> } = NO_MAGIC,
+  /** For the sheet changing while the ruler stays on. */
+  socket?: Heard,
 ): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
@@ -126,7 +136,7 @@ export function useMovePath(
   const fighting = useTurnMovement(token?.id);
   const moved = counted ? fighting : null;
   const cells = map?.difficultCells;
-  const sheetStrides = useSheetStrides(moved ? null : token?.characterId);
+  const sheetStrides = useSheetStrides(moved ? null : token?.characterId, socket);
   const strides = moved ? moved.strides === true : sheetStrides;
   const difficult = useMemo(() => (strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells])), [strides, magic.cells, cells, areaCells]);
   const ground = strides ? magic.costs : costly;

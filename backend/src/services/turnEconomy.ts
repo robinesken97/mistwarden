@@ -312,7 +312,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn.' : ACTION_USED;
     if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';
-    const move = data.action === 'dash' || data.action === 'disengage'
+    const move = data.action === 'dash' || data.action === 'disengage' || data.action === 'dodge'
       ? {
           action: data.action, ...(slot === 'bonus' && { bonus: true as const }), ...(spend && { spent: true as const }), ...(data.ki && { ki: true as const }),
           ...(data.action === 'disengage' && { movementFt: e.movementFt, at: { ...found.token.position } }),
@@ -443,12 +443,15 @@ const TAKEN_BACK = 'Already taken back.';
 
 /**
  * The economy with its last `action` (with `slot`, the one that marked the bonus action) taken back and the slot that one marked free again, and whether it had cost ki; a
- * refusal where the sender's count is stale. `standsAt` is the token's square where the movement is counted.
+ * refusal where the sender's count is stale. `standsAt` is the token's square where the movement is counted. A Dodge
+ * taken back on another creature's turn frees nothing: only the Dodging ends.
  */
-function takeBack(e: TurnEconomy, undo: NonNullable<EconomySet['patch']['undo']>, standsAt?: TakenMove['at']): { economy: TurnEconomy; ki?: true } | string {
+function takeBack(e: TurnEconomy, undo: NonNullable<EconomySet['patch']['undo']>, standsAt?: TakenMove['at'], otherTurn?: boolean): { economy: TurnEconomy; ki?: true } | string {
   if ('event' in undo) {
     const economy = giveBack(e, undo.event);
-    return economy ? { economy } : TAKEN_BACK;
+    // Flurry of Blows: its ki comes back once no strike of it is left (a pair costs 1).
+    const ki = !!e.flurry?.includes(undo.event) && e.flurry.length % 2 === 1;
+    return economy ? { economy, ...(ki && { ki: true as const }) } : TAKEN_BACK;
   }
   const { action, of, slot } = undo;
   const taken = e.taken ?? [];
@@ -461,15 +464,18 @@ function takeBack(e: TurnEconomy, undo: NonNullable<EconomySet['patch']['undo']>
     ? standsAt.x !== gone.at.x || standsAt.y !== gone.at.y
     : gone.movementFt !== undefined && e.movementFt > gone.movementFt;
   if (walked) return 'Already moved while disengaged.';
-  const next: TurnEconomy = { ...e, taken: taken.filter((_, i) => i !== at), ...(gone.spent && { [gone.bonus ? 'bonus' : 'action']: false }) };
+  const left = taken.filter((_, i) => i !== at);
+  if (action === 'dodge' && otherTurn) return { economy: { ...e, taken: left } };
+  const next: TurnEconomy = { ...e, taken: left, ...(gone.spent && { [gone.bonus ? 'bonus' : 'action']: false }) };
   const dashes = (e.dashes ?? 1) - 1;
-  return { economy: action === 'disengage' ? { ...next, disengaged: of > 1 } : { ...next, dashed: dashes > 0, dashes }, ...(gone.ki && { ki: true as const }) };
+  const economy = action === 'dodge' ? next : action === 'disengage' ? { ...next, disengaged: of > 1 } : { ...next, dashed: dashes > 0, dashes };
+  return { economy, ...(gone.ki && { ki: true as const }) };
 }
 
 /** The record after a change by hand: a dropped Dash or Disengage forgets it, a slot given back is not freed a second time. */
 function keptMoves(taken: TakenMove[], patch: { action?: boolean; bonus?: boolean; dashed?: boolean; disengaged?: boolean }): TakenMove[] {
   return taken
-    .filter((t) => (t.action === 'dash' ? patch.dashed : patch.disengaged) !== false)
+    .filter((t) => (t.action === 'dash' ? patch.dashed : t.action === 'disengage' ? patch.disengaged : true) !== false)
     .map(({ spent, ...t }) => ({ ...t, ...(spent && (t.bonus ? patch.bonus : patch.action) !== false && { spent }) }));
 }
 
@@ -497,9 +503,10 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   // A tapped bonus action field still frees its slot where the move has to stand (walked with): kept on record, no ki back.
   const stands = (e: TurnEconomy, refusal: string) => (undo && 'slot' in undo && undo.slot ? { ...e, bonus: false, taken: keptMoves(e.taken!, { bonus: false }) } : refusal);
   let frenzy: string | undefined;
+  const acting = getState(actor.campaignId).currentTokenId;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     if (undo && 'event' in undo) frenzy = e.counted?.find((act) => act.id === undo.event)?.frenzy;
-    const back = undo ? takeBack(e, undo, counted ? found.token.position : undefined) : { economy: e };
+    const back = undo ? takeBack(e, undo, counted ? found.token.position : undefined, !!acting && acting !== data.tokenId) : { economy: e };
     if (typeof back === 'string') return back === TAKEN_BACK ? back : stands(e, back);
     ({ ki } = back);
     const next: TurnEconomy = { ...clearedByHand(back.economy, patch), ...patch };
@@ -521,6 +528,8 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   await resendInitiativeState(io, actor.campaignId);
   // The attack that began a frenzy is taken back, and the frenzy with it: no exhaustion follows.
   if (frenzy && (await endRows(prisma, { campaignId: actor.campaignId, id: frenzy, effect: { path: ['name'], equals: FRENZY } })) > 0) await sendEffectsState(io, actor.campaignId);
+  // So does a Dodge taken back end its Dodging (the clock is the creature's own token).
+  if (undo && 'action' in undo && undo.action === 'dodge' && (await endRows(prisma, { campaignId: actor.campaignId, clockTokenId: data.tokenId, effect: { path: ['name'], equals: DODGING_EFFECT.name } })) > 0) await sendEffectsState(io, actor.campaignId);
   // Marked on its own turn: the turn prompt is said now.
   if (surprised && getState(actor.campaignId).currentTokenId === data.tokenId) await promptSurprise(io, actor.campaignId);
   return { ...changed, ...(ki && { ki }) };

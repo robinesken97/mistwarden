@@ -26,7 +26,7 @@ import { formView } from '@/utils/rules/transform';
 const ok = vi.fn(async () => ({ ok: true }));
 const socket = {
   takeStandardAction: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), startContest: vi.fn(async () => ({ ok: true })),
-  rollContest: vi.fn(async () => ({ ok: true })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: ok, requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), viewForm: vi.fn(async (): Promise<unknown> => ({ ok: false, error: 'none' })), emitEffectEnd: vi.fn(), emitTokenMoveEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
+  rollContest: vi.fn(async () => ({ ok: true })), resolveReaction: vi.fn(async () => ({ ok: true })), rollDice: ok, requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), viewForm: vi.fn(async (): Promise<unknown> => ({ ok: false, error: 'none' })), emitEffectEnd: vi.fn(), escapeEffect: vi.fn(async () => ({ ok: true, free: true, total: 15 })), emitTokenMoveEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
 };
 const table = vi.hoisted(() => ({ automation: {} as Record<string, string>, optionalRules: undefined as Record<string, boolean> | undefined, map: undefined as { id: string; gridSize: number; [key: string]: unknown } | undefined }));
 vi.mock('@/contexts/CampaignContext', async (original) => ({ ...(await original<object>()), useOptionalCampaign: () => ({ campaign: { id: 'camp', automation: table.automation, optionalRules: table.optionalRules }, userRole: 'PLAYER', viewedMap: table.map }) }));
@@ -155,6 +155,32 @@ describe('the contest and reaction cards', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Acrobatics +2' }));
     await userEvent.click(screen.getByRole('button', { name: 'Roll Acrobatics for Cult Fanatic' }));
     expect(socket.rollContest).toHaveBeenCalledWith({ contestId: 'c1', side: 'target', skill: 'acrobatics', expression: '1d20+2' });
+  });
+
+  it('offers Release to who grapples and Escape to who is held', async () => {
+    const won: Contest = { ...contest, result: { winner: 'attacker', effect: 'applied', text: '' } };
+    const hold = (canEnd: boolean) => useGameStore.setState({ effects: [{ id: 'hold', targetTokenId: 'fanatic', pending: false, canEnd, effect: { name: 'Grappled', source: { kind: 'condition', name: 'Grapple' }, modifiers: [{ kind: 'condition', condition: 'grappled' }] } }] } as never);
+    useGameStore.setState({ tokens: { ...useGameStore.getState().tokens, fanatic: token('fanatic', 'Cult Fanatic', { controlledBy: 'u2' }) } });
+    hold(true);
+    wrap(<ContestCard contest={won} isGm={false} userId="u1" onDone={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Release Cult Fanatic' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Escape/ })).toBeNull();
+    cleanup();
+    // By hand the one held may end it too: the card still says Escape.
+    for (const canEnd of [false, true]) {
+      hold(canEnd);
+      wrap(<ContestCard contest={won} isGm={false} userId="u2" onDone={vi.fn()} />);
+      expect(screen.queryByRole('button', { name: /^Release/ })).toBeNull();
+      // On the grappler's turn it waits.
+      fight({ action: false, bonus: false, reaction: false, movementFt: 0 });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Escape the grapple of Brann' })).toBeDisabled());
+      cleanup();
+      useGameStore.setState({ combat: { ...useGameStore.getState().combat, active: false } });
+    }
+    wrap(<ContestCard contest={won} isGm={false} userId="u2" onDone={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Escape the grapple of Brann' }));
+    expect(socket.escapeEffect).toHaveBeenCalledWith({ effectId: 'hold', tokenId: 'fanatic', requestId: expect.any(String) });
+    expect(socket.emitEffectEnd).not.toHaveBeenCalled();
   });
 
   it('spends the reaction and rolls the weapon on Attack', async () => {

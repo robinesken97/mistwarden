@@ -14,7 +14,7 @@ import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { eventTitle, notSet, ResultCard, SavePromptCard, SavesCard, WaitingHitCard } from '@/components/campaign/combat/CombatCards';
 import Button from '@/components/ui/Button';
 import { useSheetOf } from '@/hooks/useSheetOf';
-import { allEvents, eventsAwaitingApply, eventsInProgress, promptKey, targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
+import { allEvents, cardKey, eventsAwaitingApply, eventsInProgress, promptKey, targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import type { DoneAck, Token } from '@/types';
 import type { CampaignAutomation } from '@/types/librarySources';
@@ -90,7 +90,8 @@ const readClosed = (): string[] => { try { const list: unknown = JSON.parse(opti
 
 export function GmCombatCards({ socket, automation }: Props) {
   const events = useCombatEvents((s) => s.events);
-  const [later, setLater] = useState<ReadonlySet<string>>(() => new Set());
+  const later = useCombatEvents((s) => s.later);
+  const setLater = useCombatEvents((s) => s.setLater);
   const [closed, setClosed] = useState<readonly string[]>(readClosed);
   const [busy, setBusy] = useState(false);
   const slice = { events, prompts: {}, offers: {} };
@@ -107,22 +108,20 @@ export function GmCombatCards({ socket, automation }: Props) {
     await work;
     setBusy(false);
   };
-  // By stage: a result opens though its waiting card was put away.
-  const keyOf = (e: CombatEventSent) => `${e.id}:${e.stage}`;
-  const event = cards.find((e) => !later.has(keyOf(e)));
+  const event = cards.find((e) => !later.has(cardKey(e)));
   if (!event) {
     const toApply = results.length;
     const words = cards.length === 1 ? `${eventTitle(cards[0])} waits for ${toApply ? 'your Apply' : waiting.length ? 'its damage' : 'saves'}` : `${cards.length} results and saves wait`;
     return <TableNotice data-combat-waiting><Button variant="soft" className="w-full justify-between" onClick={() => setLater(new Set())}>{words}<ChevronUp aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" /></Button></TableNotice>;
   }
-  const putAway = () => setLater(new Set(later).add(keyOf(event)));
+  const putAway = () => setLater(new Set(later).add(cardKey(event)));
   const close = () => {
     const ids = [...closed, event.id].slice(-50);
     setClosed(ids);
     optionalSessionStorage.setItem(CLOSED_KEY, JSON.stringify(ids));
   };
   return (
-    <TableNotice key={keyOf(event)} data-combat-card>
+    <TableNotice key={cardKey(event)} data-combat-card>
       {event.stage === 'resolved' || event.stage === 'applied'
         ? <ResultCard event={event} effectsMode={automation?.effects ?? 'suggest'} busy={busy} onApply={() => void act(socket.applyCombatEvent(event.id))} onDone={close} onLater={putAway} />
         : waiting.includes(event) ? <WaitingHitCard event={event} busy={busy} onLater={putAway} onResolve={() => void act(socket.resolveCombatEvent(event.id))} />
