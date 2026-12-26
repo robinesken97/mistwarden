@@ -437,7 +437,7 @@ export async function whoSees(campaignId: string, mapId: string, tokens: readonl
  */
 async function sightForPlayer(actor: EconomyActor, map: LitMap, creature: Creature, targetId: string): Promise<PlaceSeen | null> {
   const role = actor.role ?? 'PLAYER';
-  const tokens = filterTokensByRole(map.tokens, role, await getSpiritVisibility(actor.campaignId, actor.userId), actor.userId);
+  const tokens = filterTokensByRole(map.tokens, role, await getSpiritVisibility(actor.campaignId, actor.userId), actor.userId, undefined, map.sides);
   const [viewer, target] = [creature.token.id, targetId].map((id) => tokens.find((t) => t.id === id));
   if (!viewer) return null;
   const judged = target ?? { ...viewer, controlledBy: null };

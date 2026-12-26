@@ -125,7 +125,10 @@ describe('Sneak Attack (appliesOnTarget)', () => {
 
   it('applies with an ally within 5 ft of the target and no disadvantage', () => {
     const fighter = tok('fighter', 3, 0, { type: 'player' as ContextToken['type'] });
-    const ctx = targetContext(rogue, goblin, map([rogue, goblin, fighter]));
+    // Whose sheet it is has to be known: a villain's stands there as a player's kind of token too (utils/tokenSides.ts).
+    const near = (sides?: ReadonlyMap<string, 'party' | 'hostile'>) => targetContext(rogue, goblin, { ...map([rogue, goblin, fighter]), sides });
+    expect([near(), near(new Map([['fighter', 'hostile']]))].map((c) => c.tags.includes('allyNearTarget'))).toEqual([false, false]);
+    const ctx = near(new Map([['fighter', 'party']]));
     expect(ctx.tags).toContain('allyNearTarget');
     expect(appliesOnTarget(rogueSheet, ctx)[0]).toMatchObject({ applies: true, reason: 'Ally within 5 ft of the target' });
   });

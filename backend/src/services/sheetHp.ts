@@ -48,6 +48,7 @@ import { readEffects } from '../utils/rules/effects';
 import { exhaustionLevel, exhaustionRuleOf, type ExhaustionRule } from '../utils/rules/fifthEdition';
 import { effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import { tokenSentTo } from '../utils/tokenMask';
+import { characterSheets } from './sides';
 import type { SheetIdSent } from '../utils/spirit-layer';
 import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import type { NamedTo } from './dice';
@@ -74,26 +75,12 @@ export interface SheetReadRule {
 
 /**
  * The rule for these sheets and readers in the campaign, read once: which
- * sheets are PCs (Character.npc false; a sheet not marked yet, null, by its
- * owner being a PLAYER member, as sendHpUpdated always judged it), and, only where a non-GM asks about an NPC sheet they do not own, what
+ * sheets are PCs (services/sides.ts characterSheets), and, only where a non-GM asks about an NPC sheet they do not own, what
  * the map sends them (seenBy). A non-GM who is not the owner gets nothing of
  * an NPC sheet but its hit points, and those only where `hp` holds. `sight`: seenBy of these readers, where the caller has read it.
  */
 export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet[], readers: readonly HpReader[], sight?: Map<string, Seen>): Promise<SheetReadRule> {
-  // The mark, read once for the sheets the caller did not give it for. It is the mark of the sheet's own campaign: one
-  // gone from the database, or now in another campaign (its tokens left here), is judged unmarked.
-  const unread = sheets.filter((s) => s.npc === undefined).map((s) => s.id);
-  const stored = new Map(
-    unread.length === 0 ? [] : (await prisma.character.findMany({ where: { id: { in: unread }, campaignId }, select: { id: true, npc: true } })).map((c) => [c.id, c.npc] as const),
-  );
-  const markOf = (s: HpSheet) => (s.npc === undefined ? stored.get(s.id) ?? null : s.npc);
-  const owners = [...new Set(sheets.filter((s) => markOf(s) === null).map((s) => s.userId))];
-  const pcOwners = new Set(
-    owners.length === 0
-      ? []
-      : (await prisma.campaignMembership.findMany({ where: { campaignId, userId: { in: owners }, role: 'PLAYER' }, select: { userId: true } })).map((m) => m.userId),
-  );
-  const pcSheets = new Set(sheets.filter((s) => { const npc = markOf(s); return npc === null ? pcOwners.has(s.userId) : !npc; }).map((s) => s.id));
+  const pcSheets = await characterSheets(campaignId, sheets);
   const npcSheets = new Set(sheets.filter((s) => !pcSheets.has(s.id)).map((s) => s.id));
   const asking = new Map<string, string>();
   for (const r of readers) {

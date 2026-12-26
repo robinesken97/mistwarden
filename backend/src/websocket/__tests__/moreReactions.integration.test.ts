@@ -48,6 +48,11 @@ const guard = () => ({
   ...base5e, classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [{ name: 'Fighting Style: Protection' }],
   inventory: [{ id: 'shield', name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } }],
 });
+/** The knight as the DM's Captain with this sheet: what a player casts, the other side alone may counter. */
+const captain = async (data: object) => {
+  const { id } = await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Captain', gameSystem: 'FIFTH_EDITION', npc: true, data: toJson(data) } });
+  await setTokens((t) => (t.id === 'knight' ? { ...t, characterId: id, statBlock: null } : t));
+};
 const monk = () => ({ ...base5e, classes: [{ name: 'Monk', level: 5 }] });
 const plain = () => ({ ...base5e, classes: [{ name: 'Fighter', level: 5 }] });
 
@@ -474,7 +479,7 @@ describe('Counterspell', () => {
     expect(offersTo('gm')).toEqual([]);
     const sorcerer = { ...plain(), classes: [{ name: 'Sorcerer', level: 5 }], featuresAndTraits: [], choices: { 'class:sorcerer:metamagic': ['Subtle Spell'] } };
     await setSheet(bobId, sorcerer);
-    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    await captain(counterMage());
     const subtle = await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'Misty Step', slotLevel: 2 }, casting: { metamagic: ['Subtle Spell'] } });
     // Known or not, the request is judged by the sheet's own rule; where it is let through no card follows.
     if (subtle.ok) await over(subtle.eventId!);
@@ -509,20 +514,20 @@ describe('Counterspell', () => {
   ])('puts the caster\'s own effect on only where the cast stands (apply before the card is answered: $early, answer: $choice)', async ({ early, choice }) => {
     await setSheet(aliceId, counterMage());
     await setSheet(bobId, casts('Wizard', 'False Life', 1, { 1: { total: 2, expended: 0 } }, 'intelligence'));
-    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    await captain(counterMage());
     const effect = spellEffectFor('False Life', [], 1)!;
     const older = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: bobId, sourceCharacterId: bobId, effect: toJson(effect), createdAt: new Date(Date.now() - 60_000) } });
     const rows = () => prisma.activeEffect.findMany({ where: { campaignId }, select: { id: true } });
     const tempOf = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: bobId } })).data as typeof base5e).hp.temporary;
     const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'False Life', slotLevel: 1 } });
-    await until(() => offersTo('alice').length === 1, 'the card');
+    await until(() => offersTo('gm').length === 1, 'the card');
     const apply = async () => expect(await ask('bob', 'effect.apply', { targets: [{ characterId: bobId }], sourceCharacterId: bobId, effect, castEventId: eventId })).toMatchObject({ ok: true });
     if (early) {
       await apply();
       expect(await rows()).toEqual([{ id: older.id }]);
       expect(await tempOf()).toBe(0);
     }
-    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice })).toEqual({ ok: true });
+    expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm')[0].id, choice })).toEqual({ ok: true });
     await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
     if (!early) await apply();
     await quiet();
@@ -539,10 +544,10 @@ describe('Counterspell', () => {
   it('ends the concentration on the countered spell', async () => {
     await setSheet(aliceId, counterMage());
     await setSheet(bobId, { ...plain(), classes: [{ name: 'Wizard', level: 5 }], concentration: { spell: 'Hold Person' } });
-    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    await captain(counterMage());
     const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: 'bob', targetTokenIds: ['dog'], ability: 'wis', dc: 12, spell: { name: 'Hold Person', slotLevel: 2 } });
-    await until(() => offersTo('alice').length === 1, 'the card');
-    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: true });
+    await until(() => offersTo('gm').length === 1, 'the card');
+    expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm')[0].id, choice: 'use' })).toEqual({ ok: true });
     await until(() => last('gm', eventId!)?.stage === 'applied', 'the countered cast');
     await quiet();
     expect(((await prisma.character.findUniqueOrThrow({ where: { id: bobId } })).data as { concentration?: unknown }).concentration ?? null).toBeNull();
@@ -557,14 +562,14 @@ describe('Counterspell', () => {
     expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: true });
     // End turn of who asked answers the same, whoever stood in the area.
     fight('bob');
-    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    await captain(counterMage());
     await setSheet(bobId, { ...plain(), classes: [{ name: 'Wizard', level: 5 }], spellcasting: { ability: 'intelligence' } });
     const endTurn = async (over: object) => {
       const asked = await ask('bob', 'combat.request', { kind: 'save', mapId, actorTokenId: 'bob', targetTokenIds: [], ability: 'dex', spell: { name: 'Fireball', slotLevel: 3 }, area: { ...area, ...over } });
       expect(asked).toMatchObject({ ok: true });
-      await until(() => offersTo('alice').some((o) => o.eventId === asked.eventId), 'the card of the area');
+      await until(() => offersTo('gm').some((o) => o.eventId === asked.eventId), 'the card of the area');
       const answer = await ask('bob', 'initiative.endTurn', { tokenId: 'bob', turnId: getState(campaignId).turnId });
-      expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice').find((o) => o.eventId === asked.eventId)!.id, choice: 'skip' })).toEqual({ ok: true });
+      expect(await ask('gm', 'reaction.resolve', { id: offersTo('gm').find((o) => o.eventId === asked.eventId)!.id, choice: 'skip' })).toEqual({ ok: true });
       return answer;
     };
     const nobody = await endTurn({});

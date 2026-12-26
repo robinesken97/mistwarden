@@ -112,7 +112,7 @@ import { blocksSight } from '../utils/raycasting';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
 import { allied, auraGrantEffect, auraHolderOf, auraReaches, effectGivesAura, effectTouchesAura, type AuraGrantEffect, type Side } from '../utils/rules/effects/aura';
-import { sidesOf } from './sides';
+import { sidesForSight, sidesOf } from './sides';
 import { sheetConditions } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
@@ -1100,7 +1100,7 @@ export async function withAreaWalls<M extends Parameters<typeof frameOf>[0] & { 
 }
 
 /** A map with the magical darkness, the fog and the area lights players are sent on it (utils/spirit-layer.ts SightFrame). */
-export interface MagicalDarkness { magicalDarkness?: DarknessOutline[]; heavilyObscured?: FogArea[]; borneAt?: SightFrame['borneAt']; areaLights?: AreaLight[] }
+export interface MagicalDarkness { magicalDarkness?: DarknessOutline[]; heavilyObscured?: FogArea[]; borneAt?: SightFrame['borneAt']; areaLights?: AreaLight[]; sides?: SightFrame['sides'] }
 
 /** The area effects sight reads off the map: magical darkness, fog, and the light a Light or Daylight sheds. */
 export const SIGHT_EFFECTS = ['magicalDarkness', 'heavilyObscured', 'light', 'dimLight'] as const;
@@ -1119,9 +1119,12 @@ export async function withMagicalDarkness<M extends Parameters<typeof frameOf>[0
 }
 
 /** withMagicalDarkness for the same map with its tokens as they stood at different moments (before and after a move), the areas read once. */
-export async function sightMapReader<M extends Parameters<typeof frameOf>[0] & { id: string }>(map: M): Promise<(tokens: unknown) => M & MagicalDarkness> {
+export async function sightMapReader<M extends Parameters<typeof frameOf>[0] & { id: string; tokens?: unknown }>(map: M): Promise<(tokens: unknown) => M & MagicalDarkness> {
   const areas = await prisma.mapArea.findMany({ where: { mapId: map.id, kind: 'area', audience: 'ALL', effect: { in: [...SIGHT_EFFECTS] } } });
-  if (areas.length === 0) return () => map;
+  // Whom an invisible creature is hidden from hangs on its side.
+  const sides = await sidesForSight(async () => (await prisma.map.findUnique({ where: { id: map.id }, select: { campaignId: true } }))?.campaignId, readTokens(map.tokens as Prisma.JsonValue));
+  const known = sides.size > 0 ? { ...map, sides } : map;
+  if (areas.length === 0) return () => known;
   // Only a cone depends on the game system (its rule).
   const gameSystem = areas.some((a) => a.shape === 'cone')
     ? (await prisma.map.findUnique({ where: { id: map.id }, select: { campaign: { select: { gameSystem: true } } } }))?.campaign.gameSystem
@@ -1136,7 +1139,7 @@ export async function sightMapReader<M extends Parameters<typeof frameOf>[0] & {
     const lights = areaLights(standing, frame);
     const borne = new Set(standing.flatMap((a) => (a.followTokenId ? [a.followTokenId] : [])));
     return {
-      ...map, ...sightOf(standing),
+      ...known, ...sightOf(standing),
       ...(borne.size > 0 && { borneAt: (id: string, at: Pt) => (borne.has(id) ? sightOf(standing.map((a) => (a.followTokenId === id ? { ...a, anchorX: at.x, anchorY: at.y, exact: true } : a))) : null) }),
       ...(lights.length > 0 && { areaLights: lights }),
     };
@@ -1170,6 +1173,17 @@ export async function aurasAfterCharacter(io: Server, campaignId: string, charac
   const gives = featureAuras(collectModifiers({ sheet, applied }), sheet).length > 0;
   if (!gives && !(await radiating(campaignId, new Set(holding.flatMap((m) => readTokens(m.tokens).filter((t) => t.characterId === characterId).map((t) => t.id)))))) return;
   for (const map of holding) await syncZones(io, campaignId, map.id);
+}
+
+/** The side of creatures on these maps changed (a controller an effect gave or took, a summon let go): whom the auras reach is worked out again. */
+export async function zonesAfterSides(io: Server, campaignId: string, mapIds: Iterable<string>): Promise<void> {
+  for (const mapId of mapIds) await bestEffort('zones after a changed side', async () => { await syncZones(io, campaignId, mapId); });
+}
+
+/** The same for a sheet marked an NPC's or a player's character anew (routes/characters.ts). */
+export async function zonesAfterMark(io: Server, campaignId: string, characterId: string): Promise<void> {
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+  await zonesAfterSides(io, campaignId, maps.filter((m) => readTokens(m.tokens).some((t) => t.characterId === characterId)).map((m) => m.id));
 }
 
 /** A token was hidden or shown (routes/maps.ts): the rows of an aura it holds are named for it (zoneEffect). */

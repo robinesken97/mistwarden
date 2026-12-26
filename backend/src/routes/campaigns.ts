@@ -56,6 +56,7 @@ import { inSerializableTransaction } from '../utils/serializable';
 import { byShownAt, seenSince } from '../utils/shownAt';
 import { takeOffDocumentLists } from '../utils/documentViewers';
 import { toJson, readJsonObject } from '../utils/prisma-json';
+import { characterSheets } from '../services/sides';
 import { hitPointsSent, membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
@@ -442,6 +443,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
             campaignId: true,
             gameSystem: true,
             name: true,
+            npc: true,
             tokenImageUrl: true,
             createdAt: true,
             updatedAt: true,
@@ -485,7 +487,9 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     const reader = { userId: req.session.userId!, role };
     const owned = campaignRest.characters.filter((c) => memberIds.has(c.userId));
     const readable = (await sheetReadRule(campaignId, owned, [reader])).whole;
-    const characters = owned.filter((c) => readable(reader, c));
+    // Whether each is an NPC's, as the server judges it (services/sides.ts), goes to the GM alone.
+    const played = role === 'GM' ? await characterSheets(campaignId, owned) : null;
+    const characters = owned.filter((c) => readable(reader, c)).map(({ npc: _npc, ...c }) => ({ ...c, ...(played && { npc: !played.has(c.id) }) }));
     const readableIds = new Set(characters.map((c) => c.id));
 
     return res.status(200).json({

@@ -25,7 +25,7 @@ const some = (value: number | DiceFormula): boolean => (typeof value === 'number
 
 export type Side = 'party' | 'hostile' | 'neutral';
 /** What of a token says whose side it is on. */
-export interface Sided { type?: string; disposition?: string | null; characterId?: string | null }
+export interface Sided { type?: string; disposition?: unknown; characterId?: string | null }
 /**
  * A token's side, the one rule for auras, features, hiding and surprise: the party's where a player controls it (`played`), else as
  * its disposition says. With none set (a character's token carries none) a player's kind of token is the party's, unless its sheet is
@@ -33,14 +33,26 @@ export interface Sided { type?: string; disposition?: string | null; characterId
  */
 export function sideOf(token: Sided, by: { played: boolean; npc: boolean }): Side {
   if (by.played) return 'party';
-  if (token.disposition) return token.disposition === 'friendly' ? 'party' : (token.disposition as Side);
+  if (token.disposition === 'friendly') return 'party';
+  if (token.disposition === 'hostile' || token.disposition === 'neutral') return token.disposition;
   // An older token carries no type: one with a sheet is a player's.
   const type = token.type ?? (token.characterId ? 'player' : 'npc');
   return type === 'player' && !by.npc ? 'party' : 'hostile';
 }
+/**
+ * The side of a token as far as it is known here: as told (`sides`, by token id), else as the token itself says. Null where that hangs
+ * on whether its sheet is an NPC's, which a player's page is never told, and of an obscured creature, whose copy says nothing.
+ */
+export function sideKnown(token: Sided & { id?: string; controlledBy?: string | null; obscured?: boolean }, sides?: ReadonlyMap<string, Side>): Side | null {
+  const told = token.id === undefined ? undefined : sides?.get(token.id);
+  if (told) return told;
+  if (token.obscured === true && !token.controlledBy && !token.disposition) return null;
+  const as = (npc: boolean) => sideOf(token, { played: !!token.controlledBy, npc });
+  return as(true) === as(false) ? as(true) : null;
+}
 /** Whether two sides are a threat to each other, and whether they are one: a neutral creature is nobody's enemy and nobody's ally. */
-export const opposed = (a: Side | undefined, b: Side | undefined): boolean => !!a && !!b && a !== b && a !== 'neutral' && b !== 'neutral';
-export const allied = (a: Side | undefined, b: Side | undefined): boolean => !!a && a === b && a !== 'neutral';
+export const opposed = (a: Side | null | undefined, b: Side | null | undefined): boolean => !!a && !!b && a !== b && a !== 'neutral' && b !== 'neutral';
+export const allied = (a: Side | null | undefined, b: Side | null | undefined): boolean => !!a && a === b && a !== 'neutral';
 
 /**
  * Whether a generic aura reaches a creature: its holder unless it reaches enemies only, a neutral creature where it reaches all,

@@ -73,6 +73,8 @@ import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { changeEconomy, campaignSettings, emitToTokenPeople, isProne, mapTokens, modeOf, openContests, surpriseRefusal, tokenSheet, type AutomationMode, type EconomyActor, type Outcome } from './turnEconomy';
 import { resendInitiativeState } from './initiative';
 import { settleHeldSpell } from './heldSpells';
+import { sidesOf } from './sides';
+import { opposed, sideKnown, type Side } from '../utils/rules/effects/aura';
 import { formCreatureOf, formOf } from './transform';
 import { whoSees } from './stealth';
 import { collectSheetFeatures } from '../utils/featureEntries';
@@ -395,13 +397,6 @@ export function noticesMover(reactor: Token, mover: Token, map: ReachMap, senses
   return !blinded && (reactor.seesInvisible === true || by('truesight', reactor.truesightRadius));
 }
 
-/** Which side a token fights on: players and friendly creatures, or hostile ones; neutral takes none. */
-export function sideOf(token: Pick<Token, 'type' | 'disposition'>): 'party' | 'foes' | null {
-  if (token.disposition === 'hostile') return 'foes';
-  if (token.type === 'player' || token.disposition === 'friendly') return 'party';
-  return null;
-}
-
 /**
  * Who of `reactors` sees `seen` where it stands now, by token id: noticed as an opportunity attack asks it (noticesMover,
  * light, walls and fog with it), the conditions of both sheets counted, a DM-only one too. A creature hidden from the table
@@ -465,16 +460,13 @@ export function canReact(token: Pick<Token, 'conditions' | 'hp'>): boolean {
  * The foes whose reach the mover left in this move: on the other side and the same plane, able
  * to react, within reach where it started (`from`) and out of it where it stopped, noticing it there. `bodies`: each
  * reactor's reach and senses (reactorBody); one not in it goes by its token's stat block. `seeing`: who has the mover in sight
- * where it started; null where the map does not say.
+ * where it started; null where the map does not say. `sides`: services/sides.ts; one left out goes by its token.
  * shortcut: only where the move starts and ends counts; a drag that passes through a reach and out again in one go offers nothing.
  */
-export function reachesLeft(mover: Token, from: { x: number; y: number; elevation?: number }, reactors: readonly Token[], map: ReachMap, bodies: ReadonlyMap<string, ReactorBody> = new Map(), seeing: ReadonlySet<string> | null = null): Token[] {
-  const moverSide = sideOf(mover);
-  if (!moverSide) return [];
+export function reachesLeft(mover: Token, from: { x: number; y: number; elevation?: number }, reactors: readonly Token[], map: ReachMap, bodies: ReadonlyMap<string, ReactorBody> = new Map(), seeing: ReadonlySet<string> | null = null, sides?: ReadonlyMap<string, Side>): Token[] {
   const before = { ...mover, position: { x: from.x, y: from.y }, elevation: from.elevation ?? mover.elevation };
   return reactors.filter((r) => {
-    const side = sideOf(r);
-    if (r.id === mover.id || !side || side === moverSide || !canReact(r)) return false;
+    if (r.id === mover.id || !opposed(sideKnown(r, sides), sideKnown(mover, sides)) || !canReact(r)) return false;
     if (r.mountedOn === mover.id || mover.mountedOn === r.id || (r.layer ?? 'token') !== (mover.layer ?? 'token')) return false;
     const body = bodies.get(r.id) ?? { reachFt: reachFt(r), senses: (r.statBlock as { senses?: unknown } | null | undefined)?.senses };
     return withinReach(r, before, body.reachFt, map) && !withinReach(r, mover, body.reachFt, map) && noticesMover(r, before, map, body.senses, !seeing || seeing.has(r.id));
@@ -488,12 +480,11 @@ export const opportunityRules = async (campaignId: string, token: Token): Promis
   (await attackerModifiers(campaignId, token)).flatMap(({ modifier: m }) => (m.kind === 'opportunity' ? [m.rule] : []));
 
 /** The foes that this move brought the mover into the reach of, with a melee weapon their `onEnter` names in use, and those weapons; each notices it where it stopped. None for one in a form, whose weapons are not in hand. */
-async function reachesEntered(event: TokenMovedEvent, mover: Token, before: Token, foes: readonly Token[], map: ReachMap, rulesOf: ReadonlyMap<string, OpportunityRule[]>): Promise<Array<{ foe: Token; weapons: string[] }>> {
-  const side = sideOf(mover);
+async function reachesEntered(event: TokenMovedEvent, mover: Token, before: Token, foes: readonly Token[], map: ReachMap, rulesOf: ReadonlyMap<string, OpportunityRule[]>, sides: ReadonlyMap<string, Side>): Promise<Array<{ foe: Token; weapons: string[] }>> {
   const met: Array<{ foe: Token; weapons: string[] }> = [];
   for (const foe of foes) {
     const wanted = (rulesOf.get(foe.id) ?? []).flatMap((r) => (r.do === 'onEnter' ? [r.wields] : []));
-    if (wanted.length === 0 || !side || !sideOf(foe) || sideOf(foe) === side || !canReact(foe) || foe.mountedOn === mover.id || mover.mountedOn === foe.id) continue;
+    if (wanted.length === 0 || !opposed(sides.get(foe.id), sides.get(mover.id)) || !canReact(foe) || foe.mountedOn === mover.id || mover.mountedOn === foe.id) continue;
     const sheet = await tokenSheet(event.campaignId, foe);
     if (!sheet || formOf(sheet)) continue;
     const weapons = wanted.flatMap((property) => wieldedWith(sheet, property)).filter((w) => w.reachFt !== null && !withinReach(foe, before, w.reachFt, map) && withinReach(foe, mover, w.reachFt, map));
@@ -544,8 +535,9 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
   const reactors = map.tokens.filter((t) => ids.has(t.id));
   const bodies = new Map(await Promise.all(reactors.map(async (t) => [t.id, await reactorBody(event.campaignId, t)] as const)));
+  const sides = await sidesOf(event.campaignId, [mover, ...reactors]);
   const from = { ...event.from, elevation: event.fromElevation };
-  const near = reachesLeft(mover, from, reactors, map, bodies);
+  const near = reachesLeft(mover, from, reactors, map, bodies, null, sides);
   // Sight is worked out only where a reach was left, on the map as it stood before the move.
   const stood = { ...mover, position: { x: from.x, y: from.y } };
   // What moved with it too: a rider's torch, the fog on its mount.
@@ -553,8 +545,8 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const seeing = near.length ? await whoSees(event.campaignId, event.mapId, before, near, stood) : null;
   const rulesOf = new Map(await Promise.all(reactors.map(async (t) => [t.id, await opportunityRules(event.campaignId, t)] as const)));
   const does = (id: string, what: OpportunityRule['do']) => rulesOf.get(id)?.some((r) => r.do === what) === true;
-  const left = reachesLeft(mover, from, near, map, bodies, seeing).map((foe) => ({ foe, weapons: null as string[] | null }));
-  const entered = await reachesEntered(event, mover, { ...stood, elevation: from.elevation ?? mover.elevation }, reactors.filter((r) => !left.some((l) => l.foe.id === r.id)), map, rulesOf);
+  const left = reachesLeft(mover, from, near, map, bodies, seeing, sides).map((foe) => ({ foe, weapons: null as string[] | null }));
+  const entered = await reachesEntered(event, mover, { ...stood, elevation: from.elevation ?? mover.elevation }, reactors.filter((r) => !left.some((l) => l.foe.id === r.id)), map, rulesOf, sides);
   let foes = [...left, ...entered].filter(({ foe }) => !disengaged || does(foe.id, 'ignoreDisengage'));
   const struck = foes.length > 0 && moverEntry ? economyOf(moverEntry).struck ?? [] : [];
   if (struck.length > 0 && (await opportunityRules(event.campaignId, mover)).some((r) => r.do === 'notFromAttacked')) foes = foes.filter(({ foe }) => !struck.includes(foe.id));

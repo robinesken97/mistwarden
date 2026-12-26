@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (one answer to whose side a creature is on)
+- A villain with a character sheet and no disposition set no longer counts as the players' ally: while it is **invisible** on a map with lighting, players are not sent it.
+- Opportunity attacks, reactions to an ally's attack, **Sneak Attack**, **Pack Tactics** and flanking tell friend from foe as auras do: controlled by a player or friendly is the party's side, hostile and neutral count as set, and with nothing set a player's character is the party's while a sheet marked as an NPC, or a creature, is hostile.
+- A sheet from before the NPC mark goes by its owner: the DM's is an NPC's.
+- Creatures a villain with a sheet summons are hostile, with their hit points hidden, and no longer friendly.
+- Changing a token's disposition or controller changes at once whom an aura reaches.
+- An attack turned on an obscured creature (Stand Against the Tide) no longer shows by its d20 or a critical hit what state the creature is in.
+- The party's preview no longer looks through a villain's token.
+
 ### Added (class features from 11th level on)
 - **Relentless Rage**: a raging barbarian who would drop to 0 hit points makes the Constitution save by itself and stands at 1 on a success. The DC goes up by 5 each time until a rest. Where death saves are not automatic, the app says so instead.
 - **Retaliation**: a berserker damaged by a creature within 5 feet is offered a melee attack for the reaction.

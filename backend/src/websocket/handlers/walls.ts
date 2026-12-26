@@ -102,9 +102,10 @@ async function doorSightFor(
   if (!map || map.campaignId !== campaignId || !map.lightingEnabled) return null;
   if (!canReadMap(role, mapId, map.campaign.currentMapId)) return null;
   const spiritVisible = await getSpiritVisibility(campaignId, userId);
+  const sightMap = await withMagicalDarkness(map);
   return playerSightOnLitMap(
-    filterTokensByRole(map.tokens, role ?? 'PLAYER', spiritVisible, userId), viewerIdFor(role, userId), map.wallSegments,
-    await withMagicalDarkness(map), map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
+    filterTokensByRole(map.tokens, role ?? 'PLAYER', spiritVisible, userId, undefined, sightMap.sides), viewerIdFor(role, userId), map.wallSegments,
+    sightMap, map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
   );
 }
 

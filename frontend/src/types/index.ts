@@ -979,6 +979,8 @@ export interface Character {
   tokenImageUrl: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Whether its sheet is an NPC's: in the DM's campaign payload alone. */
+  npc?: boolean;
   /**
    * The owner, as GET /api/characters/:id gives it to anyone who may read the
    * character. Absent from every other response, live updates included.

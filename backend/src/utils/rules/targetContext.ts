@@ -29,7 +29,7 @@ import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type
 import { isSeen, sensesOf, type SenseFields } from '../visibilityRule';
 import { replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
-import { allied, auraHolderOf, sideOf, type Side } from './effects/aura';
+import { allied, auraHolderOf, opposed, sideKnown, type Side } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
 import { traitReasons } from './creatureTraits';
 import { sameWeaponKind, type AttackReach } from './effects/attacks';
@@ -86,7 +86,7 @@ export interface ContextMap {
   gridOffsetY?: number;
   tokens: readonly ContextToken[];
   wallSegments?: readonly MapWall[];
-  /** The tokens' sides as the server knows them (services/sides.ts); a client has none. */
+  /** The tokens' sides as they are known here, by token id (services/sides.ts; a page: utils/tokenSides.ts). One left out goes by its token (sideKnown). */
   sides?: ReadonlyMap<string, Side>;
   /** The scene's conditions; one with `shown` false is held by the DM alone. */
   sceneConditions?: ReadonlyArray<{ label: string; shown?: boolean; effects: readonly string[] }>;
@@ -179,7 +179,7 @@ function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], 
       const holder = map.tokens.find((t) => t.id === auraHolderOf({ source }));
       if (!holder || holder.visible === false || holder.obscured || (holder.layer !== undefined && holder.layer !== 'token')) return [];
       label = 'Target in an aura';
-      const [theirs, own] = [auraSide(holder, map), auraSide(attacker, map)];
+      const [theirs, own] = [sideKnown(holder, map.sides), sideKnown(attacker, map.sides)];
       if (theirs && own) holds = { ...ctx, fromAuraSide: allied(theirs, own) };
     }
     return rollReasons(m.on, whileInState([{ source, effectName: name, modifier: m }], states), holds).map((r) => ({ ...r, label }));
@@ -218,23 +218,6 @@ export function tokenDistanceFt(a: ContextToken, b: ContextToken, map: ContextMa
   return Math.max(flat, up);
 }
 
-/** Which side a token is on: its disposition, or friendly for a player's token with none. */
-function side(token: ContextToken): TargetDisposition | null {
-  if (token.disposition) return token.disposition as TargetDisposition;
-  return token.type === 'player' ? 'friendly' : null;
-}
-
-/**
- * The side an aura tells friend from foe by (effects/aura.ts sideOf), as the server gives it. A client goes by the token: that a character
- * nobody plays now has an NPC's sheet it is not told, so the side of one without a disposition is not known there (null).
- */
-function auraSide(token: ContextToken, { sides }: ContextMap): Side | null {
-  const told = sides?.get(token.id);
-  if (told) return told;
-  const as = (npc: boolean) => sideOf(token, { played: !!token.controlledBy, npc });
-  return as(true) === as(false) ? as(true) : null;
-}
-
 /** Whether a token is at 0 hit points, as far as whoever holds it is sent: its hit points, or `down` in their place (utils/tokenMask.ts). */
 export function isDown(token: Pick<ContextToken, 'down' | 'hp'>): boolean {
   if (token.down === true) return true;
@@ -248,11 +231,10 @@ export function isDown(token: Pick<ContextToken, 'down' | 'hp'>): boolean {
  * client is sent and that are shown count; neutral sides have no allies here.
  */
 export function allyNearTarget(attacker: ContextToken, target: ContextToken, map: ContextMap): boolean {
-  const mine = side(attacker);
-  if (!mine || mine === 'neutral') return false;
+  const mine = sideKnown(attacker, map.sides);
   return map.tokens.some((t) => t.id !== attacker.id && t.id !== target.id
     && t.type !== 'object' && t.visible !== false && (t.layer === undefined || t.layer === 'token')
-    && side(t) === mine && !isDown(t)
+    && allied(sideKnown(t, map.sides), mine) && !isDown(t)
     && !visibleConditions(t).some((c) => INCAPACITATING.has(c))
     && tokenDistanceFt(t, target, map) <= 5);
 }
@@ -362,12 +344,8 @@ const creatureOnMap = (t: ContextToken) => t.type !== 'object' && t.visible !== 
 /** Whether a creature can act: not down and not incapacitated (a condition that includes it, as the client is sent them). */
 const canAct = (t: ContextToken) => !isDown(t) && !visibleConditions(t).some((c) => INCAPACITATING.has(c));
 
-/** Whether `other` is hostile to `attacker`: the two are on opposite sides, friendly and hostile. A neutral or unknown side is no one's enemy here. */
-function hostileTo(attacker: ContextToken, other: ContextToken): boolean {
-  const a = side(attacker);
-  const b = side(other);
-  return (a === 'friendly' && b === 'hostile') || (a === 'hostile' && b === 'friendly');
-}
+/** Whether `other` is hostile to `attacker`: the two are on opposite sides. A neutral or unknown side is no one's enemy here. */
+const hostileTo = (attacker: ContextToken, other: ContextToken, { sides }: ContextMap): boolean => opposed(sideKnown(attacker, sides), sideKnown(other, sides));
 
 /** What the map gives one attack on a target, under the campaign's optional rules. */
 export interface AttackSituation {
@@ -535,7 +513,7 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
       else if (water?.effect !== 'fail') reasons.push({ label: 'Long range', effect: 'dis' });
     }
     const near = !own.has('invisible') && map.tokens.some((t) => {
-      if (t.id === attacker.id || !creatureOnMap(t) || !hostileTo(attacker, t) || isDown(t) || tokenDistanceFt(attacker, t, map) > 5) return false;
+      if (t.id === attacker.id || !creatureOnMap(t) || !hostileTo(attacker, t, map) || isDown(t) || tokenDistanceFt(attacker, t, map) > 5) return false;
       const theirs = [...shownConditions(t, effects)];
       return !theirs.some((c) => c === 'blinded' || INCAPACITATING.has(c)) && (!sees || sees(t, attacker));
     });
@@ -557,9 +535,9 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
   const cover = rules.cover ? coverFrom({ token: attacker }, target, map, map.wallSegments ?? [], creatures) : null;
   let flankedWith: ContextToken | null = null;
   if (rules.flanking && !ranged && attack && !(map.gridType && isHexGrid({ gridType: map.gridType })) && distance <= 5 && canAct(attacker)) {
-    const mine = side(attacker);
-    flankedWith = !mine || mine === 'neutral' ? null : map.tokens.find((t) => t.id !== attacker.id && t.id !== target.id && creatureOnMap(t)
-      && side(t) === mine && canAct(t) && tokenDistanceFt(t, target, map) <= 5 && oppositeAcross(attacker, t, target)) ?? null;
+    const mine = sideKnown(attacker, map.sides);
+    flankedWith = map.tokens.find((t) => t.id !== attacker.id && t.id !== target.id && creatureOnMap(t)
+      && allied(sideKnown(t, map.sides), mine) && canAct(t) && tokenDistanceFt(t, target, map) <= 5 && oppositeAcross(attacker, t, target)) ?? null;
     if (flankedWith) reasons.push({ label: 'Flanking', effect: 'adv' });
   }
   return { ranged, reasons, cover, flankedWith, outOfRange, ignored };

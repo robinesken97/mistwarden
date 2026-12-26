@@ -145,6 +145,7 @@ import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
 import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
 import { hiddenByInvisibility } from '@/utils/tokenMask';
+import { pageSides } from '@/utils/tokenSides';
 import { areaLights, darknessOutlines, fogAreas, sightTest } from '@/utils/areaGeometry';
 import { wallForPlayers } from '@/utils/doorLocks';
 import { burningSideArea, isBurningSide } from './map/spellWalls';
@@ -844,15 +845,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     () => previewPlane(previewViewer, tokens, campaign?.spiritLayerEnabled ?? false),
     [previewViewer, tokens, campaign?.spiritLayerEnabled]
   );
-  const previewOwn = useMemo(() => previewOwnFor(previewViewer, previewedPlane), [previewViewer, previewedPlane]);
+  // Whose side each creature is on, as far as this page knows: whom invisibility hides, and who the party is.
+  const sides = useMemo(() => pageSides(tokens, campaign, isGM), [tokens, campaign, isGM]);
+  const previewOwn = useMemo(() => previewOwnFor(previewViewer, previewedPlane, sides), [previewViewer, previewedPlane, sides]);
   // Whose tokens the preview shows whole; differs from sight only for the party.
   const previewControls = useMemo(() => previewControlsFor(previewViewer), [previewViewer]);
   // Obscured tokens the GM revealed to the previewed player, sent to them unmasked.
   const previewReveals = useMemo(() => previewRevealsFor(previewViewer), [previewViewer]);
   // Whose sheets a token names to the previewed viewer, as the server decides it (previewSheetNamed).
   const previewSheets = useMemo<PreviewSheets>(
-    () => ({ characters: campaign?.characters ?? [], memberships: campaign?.memberships ?? [], viewerUserId: previewViewer?.kind === 'player' ? previewViewer.userId : null, hp: shownHp }),
-    [campaign?.characters, campaign?.memberships, previewViewer, shownHp]
+    () => ({ characters: campaign?.characters ?? [], memberships: campaign?.memberships ?? [], viewerUserId: previewViewer?.kind === 'player' ? previewViewer.userId : null, hp: shownHp, sides }),
+    [campaign?.characters, campaign?.memberships, previewViewer, shownHp, sides]
   );
   const viewerOwn = previewing ? previewOwn : isOwnToken;
   const previewChoices = useMemo(
@@ -2418,7 +2421,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // their plane).
     const pool = isGM ? tokensShownInPreview(tokens, () => true, null, viewport, previewedPlane) : tokens;
     const bearers = pool.flatMap((t) => (t.light?.enabled === true
-      ? [{ id: t.id, invisible: hiddenByInvisibility(t), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
+      ? [{ id: t.id, invisible: hiddenByInvisibility(t, sides), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
       : []));
     const carried: LightSource[] = bearers.map((b) => b.light);
     const mapLights = spellLights.length > 0 ? [...lightSources.filter((l) => l.enabled), ...spellLights] : lightSources.filter((l) => l.enabled);
@@ -2455,7 +2458,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       return isSeenToken({ x: x + (dx / d) * 2, y: y + (dy / d) * 2 }, invisible, [v], lits, globalIllumination, inside, darknessFn);
     });
     return { vision, enabledLights, globalIllumination, canSee, darkness, fog };
-  }, [lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, previewedPlane, darknessFn, darkness, fog]);
+  }, [lightSources, spellLights, wallSegments, globalLightNow, isGM, tokens, sides, previewedPlane, darknessFn, darkness, fog]);
 
   /**
    * Who is asking which doors the map offers (doorAccess.ts): the viewer's

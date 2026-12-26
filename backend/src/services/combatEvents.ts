@@ -121,8 +121,8 @@ import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheet
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
-import { opposed } from '../utils/rules/effects/aura';
-import { sidesOf } from './sides';
+import { allied, opposed } from '../utils/rules/effects/aura';
+import { characterSheets, sidesOf, sidesPlayersKnow } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
@@ -158,7 +158,7 @@ import { FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 import { baseEntryName, entriesOf } from '../utils/creatureActions';
 import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
-import { PLAIN_PLAYER } from '../utils/spirit-layer';
+import { PLAIN_PLAYER, tokenForRecipient } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX, EffectApplySchema, type EffectApply } from '../validators/effects';
 import { castHeld, settleHeldSpell } from './heldSpells';
 import { immersedNow } from './immersion';
@@ -191,7 +191,7 @@ import { castsInBeastShape, ignoresComponents } from '../utils/rules/effects/cas
 import { castComponents, castsWithoutComponents, isVerbal, spokenProblem, voiceOf } from './castComponents';
 import { endHiding } from './stealth';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, reactionsBarred, reactionTimeoutMs, sideOf, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { clearEffectConditions, secretSources, type EndedRow } from './effectConditions';
 import { resendInitiativeState } from './initiative';
@@ -468,9 +468,7 @@ export async function zeroRuleOf(campaignId: string, token: Token): Promise<Zero
   if (makesDeathSaves(token)) return 'character';
   const sheet = await sheetOf(campaignId, token);
   if (!sheet) return 'monster';
-  if (sheet.npc !== null) return sheet.npc ? 'monster' : 'character';
-  const owner = await prisma.campaignMembership.findFirst({ where: { campaignId, userId: sheet.userId, role: 'PLAYER' }, select: { id: true } });
-  return owner ? 'character' : 'monster';
+  return (await characterSheets(campaignId, [sheet])).has(sheet.id) ? 'character' : 'monster';
 }
 
 /**
@@ -1524,7 +1522,7 @@ async function traitAttack(asked: Asked, token: Token, request: CombatAttackRequ
     const sheet = t.characterId && tokenDistanceFt(t, token, map) <= 5 ? await sheetOf(campaignId, t) : null;
     return sheet && !(await ableToReact(campaignId, t, sheet)) ? { ...told, down: true } : told;
   }));
-  const reasons = traitReasons(block, { kind: 'attack' }, { allyNearTarget: allyNearTarget(actor, token, { ...map, tokens }) });
+  const reasons = traitReasons(block, { kind: 'attack' }, { allyNearTarget: allyNearTarget(actor, token, { ...map, tokens, sides: await sidesOf(campaignId, tokens) }) });
   if (reasons.length === 0) return null;
   const against = collectModifiers({ sheet: (await sheetOf(campaignId, token))?.data, applied: (await heldOn(campaignId, token)).filter((h) => !seen || !h.hidden).map((h) => h.effect) });
   if (rollReasons({ kind: 'attackAgainst' }, against, {}).some((r) => r.effect === 'noAdv' && !r.conditional)) return null;
@@ -2275,14 +2273,19 @@ async function rollAgainst(campaignId: string, request: CombatAttackRequest, use
   const [, d20, rest] = /^\s*(1d20|2d20k[hl]1)(?!\w)(.*)$/i.exec(roll.expression) ?? [];
   const plain = d20?.toLowerCase() === '1d20' && !roll.settled;
   const table = await tableMap(campaignId, request.mapId);
-  const [actor, token] = [request.actorTokenId, request.targetTokenId].map((id) => table?.tokens.find((t) => t.id === id));
+  const [actor, target] = [request.actorTokenId, request.targetTokenId].map((id) => table?.tokens.find((t) => t.id === id));
   const own = roll.own ?? (plain ? {} : null);
   const sent = { roll, ...(!plain && { note: SENT_FOR_FIRST }) };
-  if (!table || !actor || !token) return sent;
+  if (!table || !actor || !target) return sent;
   const seen = userId ? (await seenBy(campaignId, [{ userId, role: 'PLAYER' }])).get(userId) : null;
-  const tokens = table.tokens.filter((t) => t.visible !== false && (!seen || seen.tokenIds.has(t.id) || t.id === actor.id));
-  const effects = (await Promise.all([actor, token].map(async (t) => (await heldOn(campaignId, t)).map((h) => ({ effect: h.effect, targetTokenId: t.id, ...(h.hidden && { hidden: true as const }) }))))).flat();
-  const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens, sides: await sidesOf(campaignId, tokens) };
+  // An obscured creature's state is told to nobody but its controller: a die or a critical hit that followed it would tell of it.
+  const masked = (t: Token) => t.obscured === true && t.id !== actor.id && (seen ? !seen.tokenIds.has(t.id) : true);
+  const copyOf = (t: Token): Token => (masked(t) ? tokenForRecipient(t, userId ?? undefined) : t);
+  const token = copyOf(target);
+  const tokens = table.tokens.filter((t) => t.visible !== false && (!seen || seen.sent.has(t.id) || t.id === actor.id)).map((t) => (t.id === token.id ? token : copyOf(t)));
+  const effects = (await Promise.all([actor, token].map(async (t) => (masked(t === token ? target : t) ? [] : (await heldOn(campaignId, t)).map((h) => ({ effect: h.effect, targetTokenId: t.id, ...(h.hidden && { hidden: true as const }) })))))).flat();
+  const sides = await sidesOf(campaignId, table.tokens);
+  const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens, sides: seen ? sidesPlayersKnow(table.tokens, sides) : sides };
   const attacker = { ...actor, statBlock: undefined };
   const ctx = targetContext(attacker, token, map, effects);
   // A hit on a paralyzed or unconscious creature within 5 feet, as the client of one who is sent it finds it; autoCritOf looks again.
@@ -2401,8 +2404,9 @@ async function answerersOf(campaignId: string, event: CombatEvent, on: (typeof A
   const actor = tokens.find((t) => t.id === by.tokenId);
   const attacked = target && tokens.find((t) => t.id === target);
   if (!actor || (on !== 'castSpell' && !attacked)) return [];
-  const apart = (a: Token, b: Token) => { const [one, other] = [sideOf(a), sideOf(b)]; return !!one && !!other && one !== other; };
-  const together = (a: Token, b: Token) => !!sideOf(a) && sideOf(a) === sideOf(b);
+  const sides = await sidesOf(campaignId, tokens);
+  const apart = (a: Token, b: Token) => opposed(sides.get(a.id), sides.get(b.id));
+  const together = (a: Token, b: Token) => allied(sides.get(a.id), sides.get(b.id));
   const rows = await mappingRows();
   const found: Array<{ token: Token; options: ReactionOption[] }> = [];
   for (const { tokenId } of here) {

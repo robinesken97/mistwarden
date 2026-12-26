@@ -192,7 +192,8 @@ src/
 │   │                  temporary hit points never add together and a sheet that keeps none gets none),
 │   │                  each byte-identical with the client's utils/rules/ (held by rules/__tests__)
 │   ├── dice-parser.ts    Dice expression parser and roller (shared, byte-identical with the client)
-│   ├── spirit-layer.ts   Spirit-layer + dynamic-lighting token filtering
+│   ├── spirit-layer.ts   Spirit-layer + dynamic-lighting token filtering (whose side an invisible
+│   │                     creature is on comes from services/sides.ts)
 │   ├── visibilityRule.ts What a viewer makes out of a point (shared, see Vision model)
 │   ├── tokenCentre.ts    The point a token sees from and is seen at, and grid cell ↔ pixel (shared)
 │   ├── raycasting.ts     Line-of-sight polygons (shared, byte-identical with the client)
