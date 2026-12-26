@@ -180,6 +180,10 @@ export function conditionKey(name: string): string {
 /** The conditions of a 5E sheet that only hidden effects give, as conditionKey: the server's marks, sent to the DM alone. No field of the sheet's type, since no save takes them. */
 export const keptConditions = (sheet: object): Set<string> => new Set(((sheet as { hiddenConditions?: string[] }).hiddenConditions ?? []).map(conditionKey));
 
+/** Whether a token's condition is one only the DM sees. A player's copy holds neither it nor the mark. */
+export const isHiddenCondition = (token: { hiddenConditions?: string[] } | undefined, condition: string): boolean =>
+  (token?.hiddenConditions ?? []).some((c) => conditionKey(c) === conditionKey(condition));
+
 /**
  * The badge text for a condition.
  *

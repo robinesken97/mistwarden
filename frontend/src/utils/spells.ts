@@ -133,6 +133,8 @@ export interface SpellAoE {
   tokenLight?: TokenLight;
   /** Whose cast this is (a character id): their concentration holds the area (the target bar's Place area). */
   casterId?: string;
+  /** The sheet it was cast from (a character id), concentrating or not. */
+  sheetId?: string;
 }
 
 /**

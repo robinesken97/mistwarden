@@ -8,17 +8,32 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - The DM can give a 5E character a lasting change (a lower hit point maximum or ability score, a resistance or immunity, a curse) from the **Effects** tab or the token's menu. Casting Greater Restoration or Remove Curse at such a character lets the DM choose what it ends.
 - **A stand-in for a player who is away.** The DM names another player in a character's menu in the Party tab, for the session or until they end it. The stand-in plays the character's sheet and token as its player would, and nothing of it stays when it ends.
+- A creature's stat block has a "Place area" button in a row that has an area, and so has a spell on the sheet, where it was behind "..." before.
+- The DM marks a character as a player character or an NPC from its menu in the Party tab.
 
 ### Changed
 
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
 - **Light cuts through the squares.** Ground a player remembers keeps the exact shape they saw: the circle of a torch, the cone through a door, the shadow behind a corner, with nothing behind a wall. Its edge and the edge of sight are soft in every browser, Safari included, and always inwards. Before, every square a light touched was remembered whole. What was remembered before stays, as whole squares.
+- Rows that open in place (library entries, spells, features, attacks, log entries, folders) open and close with one short movement instead of jumping. With reduced motion they open at once. Long spell lists answer a press faster.
+- The print view: what to print stands in a column beside the paper (folded away on a narrow screen), the paper is as large as the room allows, and the head names the page in view.
+- The printed pages no longer depend on how wide the window was: on a phone they now come out as on a desktop.
 - The start page shows the campaign last played as a large tile. A short page ends with its content, and the night scene behind it, drawn anew, shows below and beside it.
 
 ### Fixed
 
+- The Asset Library and the token picker no longer list the pictures of the creature library to a user who runs no campaign. A figure on the map still shows its picture.
+- A Prone that only the DM sees no longer shows in the feet moved or in standing up. The DM is told that no extra feet were counted.
+- A stand-in sees the save DC of an area their character's spell placed without concentration, and what it does on a creature's turn. A stand-in can no longer change the subclass or the levels of the character they play.
+- Results and saves nobody answered no longer pile up for the DM. What is older than a day, or than the end of the session, closes as "Not answered", and nothing of it is applied.
+- Lasting changes: no message goes out when no number changed, and a rest taken from the sheet closes the DM's open card for what it ended.
 - The symbol of a smite spell covered the Spells list of the library.
+- A browser that had kept the old browser icon (the dark square) now loads the new one: the icon links have a new address.
 - Small flaws of look: ruled rows and clear lines in the roll windows, tighter spacing in Add token, one gap between a symbol and its label, phone windows close when their handle is pulled, readable field names when saving over newer changes, and a symbol of its own for Truesight and True Seeing.
+- The log rows of contest, Dispel Magic, reaction and scroll rolls open to show what their bonus is made of, each part with its symbol.
+- A check against a set DC (a scroll above the caster's level) shows the DC in the second line of its log row.
+- A very long note on a piece of gear runs over the printed pages in pieces instead of leaving a page unframed.
+- Flaming Sphere is 5 feet across on squares of 10 feet too.
 
 ## [2.0.0] - 2026-12-27
 

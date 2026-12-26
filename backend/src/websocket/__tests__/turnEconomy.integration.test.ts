@@ -473,6 +473,19 @@ describe('Ready', () => {
 });
 
 describe('Grapple and Shove', () => {
+  it('keeps what the bonus is made of on the roll, where it adds up to the page\'s', async () => {
+    const data = (stats: object) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 }, ...stats }) } });
+    await data({ stats: { strength: { score: 16 } } });
+    try {
+      for (const [expression, terms] of [['1d20+3', [{ label: 'Strength', amount: 3, kind: 'ability', key: 'strength' }]], ['1d20+9', undefined]] as const) {
+        const id = (await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' })).contest!.id;
+        await call(player, 'contest.roll', { contestId: id, side: 'attacker', skill: 'athletics', expression });
+        const filed = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
+        expect((filed.breakdown as { terms?: unknown }).terms).toEqual(terms);
+      }
+    } finally { await data({}); }
+  });
+
   it('takes the typed total of real dice, from whoever may roll that side', async () => {
     const id = (await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' })).contest!.id;
     const own = { contestId: id, side: 'attacker', skill: 'athletics' };

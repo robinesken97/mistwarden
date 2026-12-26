@@ -31,7 +31,7 @@ import {
 } from '../validators/documents';
 import {
   canReadAsset, type AssetAccessFacts, canPlaceAssetAtScope, mayChangeAsset, mapPictureAssetIdsHiddenFrom,
-  assetChangeFactsFor, assetTagReaderFor, readableTagsWhere, withReadableTags,
+  assetChangeFactsFor, assetTagReaderFor, readableTagsWhere, withReadableTags, creaturePictureIdsHiddenFrom,
 } from '../services/permissions';
 import { assetUsageFor } from '../services/assetUsage';
 import { mayRemoveAsset } from '../services/assetRemoval';
@@ -158,6 +158,11 @@ async function canReadAssetFile(
   req: AuthenticatedRequest
 ): Promise<boolean> {
   return canReadAsset(asset, req.session.userId!, req.session.platformRole === 'ADMIN');
+}
+
+/** Whether the list keeps this creature's picture from the caller: they may see it on a map, but are not told its name. */
+async function hiddenCreaturePicture(asset: Pick<AssetAccessFacts, 'id' | 'type'>, req: AuthenticatedRequest): Promise<boolean> {
+  return asset.type === 'TOKEN' && (await creaturePictureIdsHiddenFrom(req.session.userId!, req.session.platformRole === 'ADMIN', asset.id)).length > 0;
 }
 
 /**
@@ -389,6 +394,10 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
         ...campaignIds.map((cId: string) => ({ scope: 'CAMPAIGN' as const, campaignId: cId })), // Campaign assets
       ];
       await hideMapPictures(userMemberships.filter((m) => m.role !== 'GM').map((m) => m.campaignId));
+    }
+    if (!type || type === 'TOKEN') {
+      const creatures = await creaturePictureIdsHiddenFrom(userId, isAdmin);
+      if (creatures.length > 0) conditions.push({ id: { notIn: creatures } });
     }
     if (conditions.length > 0) where.AND = conditions;
     // Admin with no campaignId: no OR filter — sees all assets across all scopes/users
@@ -906,7 +915,9 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
-    const shown = withReadableTags(asset, await assetTagReaderFor(userId, req.session.platformRole === 'ADMIN'));
+    const shown = (await hiddenCreaturePicture(asset, req))
+      ? { ...asset, name: 'Token', originalName: 'token', description: null, tags: [] }
+      : withReadableTags(asset, await assetTagReaderFor(userId, req.session.platformRole === 'ADMIN'));
 
     // Which campaign an asset is in is for its members. A reader whose
     // campaign uses the asset, or who was shared a document, is told neither
@@ -1127,7 +1138,8 @@ router.get('/:id/download', authenticated, async (req: AuthenticatedRequest, res
     }
 
     // Send file with original name
-    return res.download(downloadPath, downloadNameOf(asset.originalName), SERVER_BUILT_PATH);
+    const name = (await hiddenCreaturePicture(asset, req)) ? `token${path.extname(asset.filePath)}` : downloadNameOf(asset.originalName);
+    return res.download(downloadPath, name, SERVER_BUILT_PATH);
   } catch (error) {
     logger.error('Error downloading asset', { err: error });
     return res.status(500).json({

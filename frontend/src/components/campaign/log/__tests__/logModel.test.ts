@@ -404,6 +404,7 @@ describe('healing, effects, casts', () => {
     expect(eventEntry('k', cancelled, [], { ...PLAYER, controls: (t) => t.id === 'ilse' }).status).toEqual(named);
     expect(eventEntry('k', attack({ outcome: 'hit' }, { stage: 'resolved' }), [], DM).status).toEqual({ kind: 'notApplied' });
     expect(eventEntry('k', attack({ outcome: 'hit' }, { stage: 'awaitingReaction' }), [], DM).status).toBeNull();
+    expect(eventEntry('k', attack({ outcome: 'hit' }, { stage: 'resolved', unanswered: true }), [], DM).status).toEqual({ kind: 'unanswered' });
   });
 });
 
@@ -653,6 +654,13 @@ describe('a try to break free', () => {
   it('is a check with its total where no DC is told, a grapple with its skill', () => {
     expect(tried(7, 'Escape').result).toMatchObject({ kind: 'figure', value: 7, of: 'total' });
     expect(tried(7, 'Escape', 'Escape (Athletics)')).toMatchObject({ ring: { symbol: { kind: 'skill', name: 'Athletics' } }, middle: { caption: { text: 'Athletics check' } } });
+  });
+});
+
+describe('a check against a told DC', () => {
+  it('says the DC in the second line, not after a dot in the name, an older roll too', () => {
+    expect(plain(roll('r', '1d20+3', [[12, 20]], { kind: 'check', purpose: 'Spell Scroll (Fireball): spellcasting ability check', label: 'Spell Scroll · DC 13' })))
+      .toMatchObject({ name: { text: 'Spell Scroll' }, second: [{ kind: 'text', text: 'Check' }, { kind: 'save', dc: 13, abilities: [], check: true }] });
   });
 });
 

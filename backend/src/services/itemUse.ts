@@ -49,7 +49,7 @@ import { creatureTypeOf } from './areaTriggers';
 import { rolledToken, rollForMember } from './dice';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedExpression, typedWords } from './typedRolls';
-import { applyEffect, endEffect, resolveTargets } from './effects';
+import { applyEffect, endEffect, resolveTargets, termsReadBy } from './effects';
 import { resendInitiativeState } from './initiative';
 import { canControlToken } from './permissions';
 import { sheetReadByAll } from './sheetHp';
@@ -61,7 +61,8 @@ import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/ef
 import { hasFeature } from '../utils/rules/effects/castingOptions';
 import type { Effect } from '../utils/rules/effects/model';
 import { ANTITOXIN } from '../utils/rules/gearRules';
-import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
+import { abilityTermOf, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
+import { sheetSpellAbility } from '../utils/rules/spellAbility';
 import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
   ammoWeapon, itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
@@ -330,9 +331,12 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
     // GM's) is secret whether the page asked for it or not; a player's own companion's names it to who may know it (`sheetId`).
     const gmsAlone = actor.role === 'GM' && !(await sheetReadByAll(actor.campaignId, character));
     const filed = { characterName: character.name, ...data.roll, sheetId: character.id, ...(gmsAlone && { secret: true }) };
+    const casts = withBestSpellAbility(sheet);
+    const bonus = spellcastingAbilityModifier(casts);
     const rolled = await rollForMember(io, actor, {
       ...filed,
-      expression: data.typed ? typedExpression(data.typed) : `${d20}${formatModifier(spellcastingAbilityModifier(withBestSpellAbility(sheet)))}`,
+      expression: data.typed ? typedExpression(data.typed) : `${d20}${formatModifier(bonus)}`,
+      terms: await termsReadBy(actor.campaignId, actor, { targetCharacterId: character.id, targetTokenId: null }, [abilityTermOf(sheetSpellAbility(casts) ?? 'Spellcasting', bonus)]),
       purpose: `Spell Scroll (${spellName}): spellcasting ability check${data.typed ? typedWords(data.typed) : ''}`,
       kind: 'check',
       label: `Spell Scroll · DC ${dc}`,

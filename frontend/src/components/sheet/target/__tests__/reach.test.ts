@@ -5,7 +5,7 @@ import type { RollTable } from '@/components/character-sheets/RollTarget';
 import type { Token } from '@/types';
 import type { AttackReach } from '@/utils/rules/effects';
 import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
-import { actionArea, actionReach, inReach, judgeTarget, reachFtOf, reachOfAll, spellReach, type JudgeInput } from '../reach';
+import { actionAoE, actionArea, actionReach, inReach, judgeTarget, reachFtOf, reachOfAll, spellReach, type JudgeInput } from '../reach';
 
 const token = (id: string, x: number, more: object = {}): Token => ({
   id, name: id, position: { x, y: 0 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', type: 'npc', disposition: 'hostile', controlledBy: null, ...more,
@@ -39,6 +39,15 @@ describe('reach', () => {
     expect(actionArea('a 20-foot-radius, 40-foot-high cylinder centered on a point')).toEqual({ shape: 'cylinder', sizeFt: 20 });
     expect(actionArea('a 40-foot-high, 10-foot-radius cylinder')).toEqual({ shape: 'cylinder', sizeFt: 10 });
     expect(actionArea('a 15-foot cone or a 30-foot line')).toBeNull();
+  });
+
+  it('a creature\'s Place area: the shape its text names, in its damage type\'s colour, with no dice of its own', () => {
+    expect(actionAoE('Fire Breath', 'exhales fire in a 30-foot cone. DC 17 Dexterity saving throw, taking 56 (16d6) fire damage.')).toEqual({
+      config: { shape: 'cone', sizeFt: 30 }, element: 'fire', label: 'Fire Breath', spellId: null, difficult: false,
+      zone: { rounds: null, damage: null, damageType: null, saveAbility: null },
+    });
+    expect(actionAoE('Cloud', 'a 20-foot-radius sphere of fog')?.element).toBe('none');
+    expect(actionAoE('Bite', 'Melee Weapon Attack: +4 to hit, reach 5 ft.')).toBeNull();
   });
 
   it('every drawn creature for the map\'s rings, the actor and objects left out', () => {

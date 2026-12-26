@@ -35,6 +35,11 @@ describe("the ruler's difficult terrain outside a fight", () => {
     expect(result.current?.rules.difficult?.size).toBe(0);
   });
 
+  it('doubles the cost of a Prone everybody sees, not of one only the DM sees, as the server counts it', () => {
+    const cost = (hiddenConditions: string[]) => renderHook(() => useMovePath(map, [{ ...token, characterId: null, conditions: ['Prone'], hiddenConditions } as unknown as Token], origin, null)).result.current?.rules.slowed;
+    expect([cost([]), cost(['prone'])]).toEqual([true, false]);
+  });
+
   it('slows a character without it, and one whose sheet may not be read', async () => {
     vi.mocked(api.getCharacter).mockRejectedValue(new Error('no'));
     const { result } = renderHook(() => useMovePath(map, tokens, origin, null));

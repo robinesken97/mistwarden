@@ -12,7 +12,7 @@
 
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { Fragment, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, CircleStar, Clock, Gem, Hand, Hourglass, Pencil, Ruler, Sparkles, Target, Trash2, type LucideIcon } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -25,6 +25,7 @@ import { LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
+import { spellTextQuery } from '@/utils/spellTextQuery';
 import { queryKeys, useCampaignSpellsQuery } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
 import { AREA_ELEMENTS, AREA_LIMITS, AREA_SHAPES, type AreaElement, type AreaShape } from '@/constants/areaLimits';
@@ -128,6 +129,7 @@ function SpellLibraryContent() {
   const [range, setRange] = useState('');
   const [sort, , pickSort] = useLibrarySort('spells');
   const [openId, setOpenId] = useState<string | null>(null);
+  const toggleRow = useCallback((id: string) => setOpenId((was) => (was === id ? null : id)), []);
   const [editing, setEditing] = useState<SpellDraft | null>(null);
   const [deleting, setDeleting] = useState<SpellSummary | null>(null);
   const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
@@ -271,8 +273,9 @@ function SpellLibraryContent() {
                 campaignId={campaignId}
                 spell={s}
                 open={openId === s.id}
-                onToggle={() => setOpenId(openId === s.id ? null : s.id)}
-                more={mayEdit(s) ? <RowMore name={s.name} menuKey={s.id} open={menu?.key === s.id} onPress={toggleMenu} /> : undefined}
+                onToggle={toggleRow}
+                onMore={mayEdit(s) ? toggleMenu : undefined}
+                menuOpen={menu?.key === s.id}
               />
             ))}
           </RowGroup>
@@ -336,7 +339,7 @@ export function spellSourceLine(spell: SpellSummary, titles: Parameters<typeof i
 
 /** An opened row's description and its "At Higher Levels", read from the server when the row opens. */
 export function SpellText({ campaignId, spell }: { campaignId: string | null; spell: SpellSummary }) {
-  const full = useQuery({ queryKey: ['campaign-spell', campaignId, spell.id], queryFn: () => api.getCampaignSpell(campaignId, spell.id) });
+  const full = useQuery(spellTextQuery(campaignId, spell.id));
   const description = full.data?.description;
   const higher = description ? higherLevelsText(description) : null;
   const prose = 'prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
@@ -350,9 +353,10 @@ export function SpellText({ campaignId, spell }: { campaignId: string | null; sp
   );
 }
 
-/** A listed spell: the sheet's row, ringed by what it does; opened it reads its description. */
-function SpellEntry({ campaignId, spell, open, onToggle, more }: { campaignId: string | null; spell: SpellSummary; open: boolean; onToggle: () => void; more?: ReactNode }) {
+/** A listed spell: the sheet's row, ringed by what it does; opened it reads its description. Memoised: one press draws the rows it changes, not the list. */
+const SpellEntry = memo(function SpellEntry({ campaignId, spell, open, onToggle, onMore, menuOpen }: { campaignId: string | null; spell: SpellSummary; open: boolean; onToggle: (id: string) => void; onMore?: (from: HTMLElement) => void; menuOpen: boolean }) {
   const { titles } = useLibrarySources(campaignId);
+  const client = useQueryClient();
   const school = spell.school ? spell.school.charAt(0).toUpperCase() + spell.school.slice(1) : null;
   const facts: NonNullable<SheetDetails['facts']> = [
     ...spellFacts(spell),
@@ -368,9 +372,10 @@ function SpellEntry({ campaignId, spell, open, onToggle, more }: { campaignId: s
       title={spell.name}
       // Opened, the facts below say the range.
       parts={[levelInWords(spell.level), ...(school ? [school] : []), ...(open ? [] : [rangeInBrief(spell.range)])].filter(Boolean)}
-      trailing={open && more ? <OpenedRowActions>{more}</OpenedRowActions> : undefined}
+      trailing={open && onMore ? <OpenedRowActions><RowMore name={spell.name} menuKey={spell.id} open={menuOpen} onPress={onMore} /></OpenedRowActions> : undefined}
       open={open}
-      onToggle={onToggle}
+      onToggle={() => onToggle(spell.id)}
+      rowProps={{ onPointerDown: () => void client.prefetchQuery(spellTextQuery(campaignId, spell.id)) }}
       details={{
         facts,
         actions: <SpellText campaignId={campaignId} spell={spell} />,
@@ -378,7 +383,7 @@ function SpellEntry({ campaignId, spell, open, onToggle, more }: { campaignId: s
       }}
     />
   );
-}
+});
 
 /**
  * The head facts of a spell, as the official entry gives them (rules §5, Robin 16.12. "A"): the calm list, each fact with its symbol,

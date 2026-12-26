@@ -126,7 +126,7 @@ export function useSpellAim(props: SheetProps, core: SheetCore): SpellAim | null
         const zone = area.zone && saveDc !== null ? { ...area.zone, saveDc: area.zone.saveDc ?? saveDc } : area.zone;
         const holds = area.concentration ? { id: area.spellId, name: area.label } : undefined;
         // The caster is named only where their sheet holds it: with the rule by hand the server refuses the area otherwise.
-        useTargets.setState({ offer: { ...from, sheet, holds, place: (held) => requestSpellArea({ ...area, zone, casterId: held ? sheet : undefined }) } });
+        useTargets.setState({ offer: { ...from, sheet, holds, place: (held) => requestSpellArea({ ...area, zone, sheetId: sheet, casterId: held ? sheet : undefined }) } });
       },
       cancel: (key) => {
         if (useTargets.getState().choice?.source.key !== key) return false;

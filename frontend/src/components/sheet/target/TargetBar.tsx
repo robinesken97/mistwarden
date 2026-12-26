@@ -346,9 +346,9 @@ const ResultEvent: FC<BarProps & { result: TargetResult; event: CombatEventSent;
   const asked = event.awaitsForm?.[0];
   const question = asked !== undefined && <FormQuestion key={asked} event={event} tokenId={asked} name={nameOf(asked)} />;
   const names = entry.rows.map((r) => r.name.text + (r.name.hidden ? ' (hidden)' : '')).join(', ');
-  const waits = event.stage === 'awaitingReaction' || (event.stage === 'rolled' && !event.awaitsDamage);
+  const waits = !event.unanswered && (event.stage === 'awaitingReaction' || (event.stage === 'rolled' && !event.awaitsDamage));
   const turns = !!transformSpell(event.spell?.name);
-  const forDm = !viewer.isGm && (!!event.damage || turns) && event.stage === 'resolved';
+  const forDm = !viewer.isGm && !event.unanswered && (!!event.damage || turns) && event.stage === 'resolved';
   if (!rows.length) return null;
   return (
     <>

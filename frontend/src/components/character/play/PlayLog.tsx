@@ -58,7 +58,7 @@ interface PlayLogProps {
 /** What a roll is for in a few words: its kind, then its label ("Save Intelligence"); the expression when it names neither. */
 function rollName(roll: DiceRolledEvent): string {
   const { kind, label } = rollKindLabel(roll);
-  return [kind && kind !== 'custom' ? KIND_WORD[kind] : '', label].filter(Boolean).join(' ') || roll.expression;
+  return [kind && kind !== 'custom' ? KIND_WORD[kind] : '', label?.replace(/ · DC \d+$/, '')].filter(Boolean).join(' ') || roll.expression;
 }
 
 /** Drawn where a stored line has its mark before a roll (ROLL_MARK): the short hairline that sets facts apart. */

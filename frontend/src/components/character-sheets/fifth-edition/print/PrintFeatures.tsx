@@ -15,12 +15,12 @@ import { originSymbol } from '@/utils/optionIcons';
 import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
 import type { PrintFeature } from '@/utils/printFeatures';
 import type { ColumnsBlock } from './PrintPages';
-import { Ability, Circles, Ico, PrintPicture } from './PrintSymbol';
+import { Ability, atFullSize, Circles, Ico, PrintPicture } from './PrintSymbol';
 
 /** A feature's symbol as its row in the Features tab has it: a smite's sword, its class's picture, else its origin's icon. */
 export function FeatureSymbol({ name, group, fallback }: { name: string; group: FeatureGroup | undefined; fallback?: string }) {
   const Smite = smiteIcon(name);
-  if (Smite) return <Ico>{createElement(Smite)}</Ico>;
+  if (Smite) return <Ico>{createElement(Smite, { className: 'size-full' })}</Ico>;
   if (!group || group.kind === 'Other') return <Ico><Feather /></Ico>;
   if (group.kind === 'Class' || group.kind === 'Subclass') {
     const picture = classPicture({ name: group.kind === 'Class' ? group.name : group.ofClass ?? fallback ?? '' });
@@ -103,8 +103,10 @@ export function useBeside({ skills, combat, extra }: { skills: ReactNode; combat
   // No list of dependencies: what is measured changes with the DOM. It ends because a state only changes when it differs.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
+    if (!ref.current) return;
     const height = (part: string) => ref.current?.querySelector<HTMLElement>(`[data-probe="${part}"]`)?.offsetHeight ?? 0;
-    setBeside(Math.max(height('skills'), height('combat') + height('extra')) <= Math.max(height('skills'), height('combat')) + height('wide'));
+    const [skillsHigh, combatHigh, extraHigh, wideHigh] = atFullSize(ref.current, () => ['skills', 'combat', 'extra', 'wide'].map(height));
+    setBeside(Math.max(skillsHigh, combatHigh + extraHigh) <= Math.max(skillsHigh, combatHigh) + wideHigh);
   });
   useEffect(() => { void document.fonts?.ready.then(() => setLoaded(true)); }, []);
 

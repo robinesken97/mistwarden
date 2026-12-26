@@ -17,8 +17,9 @@ import { useTurnMovement, type TurnMovement } from '@/components/campaign/map/mo
 import { usePending } from '@/hooks/usePending';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { useSheetOf } from '@/hooks/useSheetOf';
-import { useEffectsOfToken } from '@/stores/gameStore';
+import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
+import { isHiddenCondition } from '@/utils/conditions';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt, type MoveMode } from '@/utils/movementCost';
 import { fifthEditionOtherSpeeds, sheetAbilityScore } from '@/utils/rules/fifthEdition';
 import { highJump, JUMP_RUN_UP_FT, longJump } from '@/utils/rules/worldRules';
@@ -99,6 +100,7 @@ export function standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes }: Pick<Tu
 export function useStandUp(tokenId: string | null | undefined, told?: boolean) {
   const turn = useTurnMovement(tokenId);
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
+  const hiddenProne = useGameStore((s) => !!tokenId && isHiddenCondition(s.tokens[tokenId], 'prone'));
   const inFlight = usePending();
   const [refused, setRefused] = useState<{ tokenId: string; text: string } | null>(null);
   if (!turn || !tokenId) return null;
@@ -107,6 +109,7 @@ export function useStandUp(tokenId: string | null | undefined, told?: boolean) {
     const answer = await socket.takeStandardAction({ tokenId, action: 'standUp' });
     if (!answer.ok) setRefused({ tokenId, text: answer.error });
   });
-  const charged = told ?? counted;
+  // Up from a Prone only the DM sees, no feet are counted: the players read them (backend services/turnEconomy.ts standUp).
+  const charged = (told ?? counted) && !hiddenProne;
   return { ...standUpOf(turn, charged), counted: charged, pending: inFlight.pending(tokenId), refused: refused?.tokenId === tokenId ? refused.text : null, stand };
 }
