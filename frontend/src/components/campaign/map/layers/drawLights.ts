@@ -770,7 +770,7 @@ function drawComposite(state: LightingDrawState, viewport: Viewport, size: { wid
   edgeCtx.globalCompositeOperation = 'lighter';
   edgeCtx.drawImage(blur, 0, 0);
   // Where a light fades out by itself the difference is this small: that stays as it is.
-  edgeCtx.fillStyle = 'rgba(0, 0, 0, 0.03)';
+  edgeCtx.fillStyle = 'rgba(0, 0, 0, 0.06)';
   edgeCtx.fillRect(0, 0, ...half);
   edgeCtx.globalCompositeOperation = 'source-out';
   edgeCtx.fillStyle = '#000';
