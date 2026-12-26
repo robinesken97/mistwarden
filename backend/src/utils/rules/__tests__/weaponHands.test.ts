@@ -75,6 +75,10 @@ describe('worn armor without proficiency', () => {
     expect(unproficientArmor({ proficienciesAndLanguages: ['Shields', 'Common'], inventory: [worn({ name: 'Leather' })] })).toEqual(['Leather']);
     expect(unproficientArmor({ proficienciesAndLanguages: ['Daggers', 'Common'], inventory: [worn({ name: 'Leather' })] })).toEqual([]);
   });
+  it('reads past a note in brackets, as the SRD writes a druid\'s shields', () => {
+    const druid = { proficienciesAndLanguages: ['Light armor', 'Medium armor', 'Shields (druids will not wear armor or use shields made of metal)'], inventory: [worn({ name: 'Wooden shield', armor: { kind: 'shield', base: 2 } })] };
+    expect(unproficientArmor(druid)).toEqual([]);
+  });
   it('reads "Light and medium armor" as both, and a row switched off (effectsOff) blocks nothing', () => {
     const cleric = (armor: string, row: object = {}) => ({ proficiencies: { armor }, inventory: [worn({ name: 'Scale Mail', ...row })] });
     expect(unproficientArmor(cleric('Light and medium armor, shields'))).toEqual([]);

@@ -25,6 +25,9 @@ const LINE = new RegExp(`^(${VERBS.join('|')})\\s+(.+?)(\\s+\\([^()]*\\))?(?:\\s
 const HEAD = new RegExp(`^(${VERBS.join('|')})\\s+(.+?)(\\s+\\([^()]*\\))?$`);
 const ROLL_START = /^(?:heals\s+)?\d*d\d/;
 
+/** The mark a stored line has before a roll and between two rolls; the log draws a hairline for it. */
+export const ROLL_MARK = ' · ';
+
 /**
  * A line in parts, or null for one that is not a sheet line (older or
  * foreign text), which the log shows plain. `who` is the name the line
@@ -47,6 +50,6 @@ export function logParts(text: string, who?: string): LogPart[] | null {
     { kind: 'filler', text: ` ${verb} ` },
     { kind: 'what', text: what },
     ...(filler ? [{ kind: 'filler' as const, text: filler }] : []),
-    ...(roll ? [{ kind: 'filler' as const, text: ' · ' }, { kind: 'what' as const, text: roll }] : []),
+    ...(roll ? [{ kind: 'filler' as const, text: ROLL_MARK }, { kind: 'what' as const, text: roll }] : []),
   ];
 }

@@ -24,6 +24,7 @@ import { startForm, withStoredForm } from '../../services/transform';
 import { changeInventory } from '../../services/itemGive';
 import { sensesOf } from '../../utils/visibilityRule';
 import { getState, setState } from '../initiativeState';
+import { clearCeilings } from '../shared';
 import { emitCharacterUpdated, getSocketInstance } from '../utils';
 
 jest.setTimeout(30000);
@@ -544,7 +545,7 @@ describe('the campaign\'s own creatures', () => {
 });
 
 describe('character.form.options', () => {
-  beforeEach(() => reset());
+  beforeEach(async () => { clearCeilings(); await reset(); });
   const made: string[] = [];
   const tag2024 = `custom:new-${runId}`;
   afterAll(async () => {
@@ -567,6 +568,29 @@ describe('character.form.options', () => {
     ] });
     await reset(8);
     expect((await options(owner)).options?.map((o) => o.name)).toEqual([`Hawk ${runId}`, `Adder ${runId}`, `Wolf ${runId}`, `Bear ${runId}`]);
+  });
+
+  it('reads no stat block of a creature its columns rule out already', async () => {
+    const find = jest.spyOn(prisma.creatureTemplate, 'findMany');
+    try {
+      expect((await options(owner)).options?.map((o) => o.id)).toContain(wolf);
+      const asked = find.mock.calls.map(([args]) => args as { select?: { statBlock?: boolean }; where?: unknown }).filter((a) => a.select?.statBlock);
+      const read = JSON.stringify(asked.map((a) => a.where));
+      expect(read).toContain(wolf);
+      expect(read).not.toContain(bear);
+    } finally {
+      find.mockRestore();
+    }
+  });
+
+  it('is answered twenty times a minute', async () => {
+    const answers = [];
+    // Five a second at most: the fifth waits for the next.
+    for (let i = 0; i < 21; i++) {
+      if (i > 0 && i % 5 === 0) await new Promise((r) => setTimeout(r, 1050));
+      answers.push(await call(owner, 'character.form.options', { characterId: druid }));
+    }
+    expect(answers.map((a) => a.ok)).toEqual([...Array(20).fill(true), false]);
   });
 
   it('shows a beast printed in both editions once, in the campaign\'s edition', async () => {

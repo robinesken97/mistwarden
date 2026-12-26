@@ -12,6 +12,8 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import * as dice from '../../services/dice';
 import { toJson } from '../../utils/prisma-json';
+import { clearCeilings } from '../shared';
+import * as prismaJson from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
@@ -81,6 +83,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  clearCeilings();
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await settings({ automation: {}, playersSeeTargetNumbers: false });
@@ -262,12 +265,14 @@ describe('who may ask', () => {
   it('is the DM and who controls the token; anyone else hears the plain not found, as of an effect they may not see', async () => {
     const id = await net(40);
     const hidden = await net(40, { hidden: true });
+    // More tries than one user has a second.
+    const fresh = () => { clearCeilings(); return true; };
     const elsewhere = await net(40, { targetCharacterId: null, targetTokenId: 'ogre' });
     expect(await escape(other, id)).toEqual(gone);
     expect(await escape(player, hidden)).toEqual(gone);
     expect(await escape(player, elsewhere)).toEqual(gone);
     expect(await escape(player, elsewhere, { tokenId: 'ogre' })).toEqual(gone);
-    expect(await escape(player, randomUUID())).toEqual(gone);
+    expect(fresh() && await escape(player, randomUUID())).toEqual(gone);
     expect(await escape(player, id, { tokenId: 'nobody' })).toEqual(gone);
     expect(await rolls()).toHaveLength(0);
     // The DM tries for it: the DMs' roll alone, and no player hears of it.
@@ -291,6 +296,24 @@ describe('who may ask', () => {
     await prisma.diceRoll.deleteMany({ where: { campaignId } });
     await escape(gm, await grapple({ sourceTokenId: 'ogre', hidden: true }));
     expect((await rolls()).map((r) => [r.userId, r.secret])).toEqual([[gmId, true], [gmId, true]]);
+  });
+
+  it('reads no map for an effect that is not there, nor for one hidden from the player', async () => {
+    const hidden = await net(40, { hidden: true });
+    const read = jest.spyOn(prismaJson, 'readTokens');
+    try {
+      expect(await escape(player, randomUUID())).toEqual(gone);
+      expect(await escape(player, hidden)).toEqual(gone);
+      expect(await escape(gm, randomUUID())).toEqual(gone);
+      expect(read).not.toHaveBeenCalled();
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it('is refused past five tries in a second', async () => {
+    const tries = await Promise.all(Array.from({ length: 6 }, () => escape(player, randomUUID())));
+    expect(tries.filter((t) => /at once/.test(t.error ?? ''))).toHaveLength(1);
   });
 
   it('refuses a proposal, an effect that says nothing of it, and a malformed request', async () => {

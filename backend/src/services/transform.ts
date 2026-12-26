@@ -60,7 +60,7 @@ import {
 import type { Effect } from '../utils/rules/effects/model';
 import { collectModifiers, replacedFeatures, type SourcedModifier, printedSenses } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
-import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
+import { heldEffectsOn, sheetConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
 import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { preferBookRows } from '../utils/preferBookRows';
@@ -299,16 +299,19 @@ export async function formOptions(member: FormMember, characterId: string): Prom
   if (!found) return refuse(NO_FEATURE);
   const rule = featureRule(found.limits);
   const { hidden, prefers } = await campaignLibrary(member.campaignId);
-  // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types it allows.
-  const names = await prisma.creatureTemplate.findMany({ where: choosable(member, hidden), select: { id: true, name: true, source: true, campaignId: true, creatureType: true } });
+  // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types and the
+  // challenge it allows, by the columns alone. A row whose column is empty is judged by its block.
+  const tooHigh = (c: { challengeRating: string | null }): boolean => rule.maxCr !== null && (parseChallengeRating(c.challengeRating) ?? 0) > rule.maxCr;
+  const names = await prisma.creatureTemplate.findMany({ where: choosable(member, hidden), select: { id: true, name: true, source: true, campaignId: true, challengeRating: true, creatureType: true } });
   // The campaign's own creature stands for its name only where it can be taken itself: else the library's stays.
   const own = await prisma.creatureTemplate.findMany({
-    where: { AND: [choosable(member, hidden), { campaignId: member.campaignId }] },
+    where: { AND: [choosable(member, hidden), { campaignId: member.campaignId }, { id: { in: names.filter((c) => c.campaignId !== null && !tooHigh(c)).map((c) => c.id) } }] },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
   });
-  const unfit = new Set(own.filter((c) => formRefusal(c, rule) !== null).map((c) => c.id));
-  const ofType = preferBookRows(names.filter((c) => !unfit.has(c.id)), prefers).filter((c) =>
-    c.creatureType === null || !rule.types.length || rule.types.some((t) => c.creatureType!.toLowerCase().includes(t.toLowerCase())));
+  const fit = new Set(own.filter((c) => formRefusal(c, rule) === null).map((c) => c.id));
+  const ofType = preferBookRows(names.filter((c) => c.campaignId === null || fit.has(c.id)), prefers).filter((c) =>
+    (c.creatureType === null || !rule.types.length || rule.types.some((t) => c.creatureType!.toLowerCase().includes(t.toLowerCase())))
+    && !tooHigh(c));
   const creatures = await prisma.creatureTemplate.findMany({
     where: { id: { in: ofType.map((c) => c.id) } },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true },
@@ -331,13 +334,15 @@ const NOT_5E = 'Only a 5E character can take a creature\'s shape';
 const NO_FEATURE = 'The character has no feature that transforms';
 
 /** Why the character cannot use a feature now, or null: at 0 hit points, or by a condition that incapacitates (SRD 5.1: it can't take actions). */
-function cannotAct(sheet: unknown): string | null {
+function cannotAct(sheet: unknown, gm: boolean): string | null {
   const own = rec(rec(sheet).hp).current;
   if (typeof own === 'number' && own <= 0) return 'The character is at 0 hit points and can\'t take a form';
   if (diedOfExhaustion(rec(sheet).exhaustionLevel)) return 'The character is dead and can\'t take a form';
-  const held = conditionsOf(sheet);
-  const why = INCAPACITATING.find((c) => held.includes(c));
-  return why ? `The character is ${why} and can't take a form` : null;
+  const by = (held: readonly string[]) => INCAPACITATING.find((c) => held.includes(c));
+  const why = by(conditionsOf(gm ? sheet : sheetWithoutHiddenConditions(sheet)));
+  if (why) return `The character is ${why} and can't take a form`;
+  // A player is not told a condition only the DM sees.
+  return by(conditionsOf(sheet)) ? 'The character can\'t take a form now' : null;
 }
 
 const conditionsOf = (sheet: unknown): string[] => sheetConditions('FIFTH_EDITION', sheet).map((c) => c.toLowerCase());
@@ -399,7 +404,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     // Read again under the lock: a character that left meanwhile would take the form with it.
     if (!fresh || fresh.campaignId !== campaignId) return refuse('Character not found');
     if (formOf(fresh.data)) return refuse('The character is in a form already: revert first');
-    const unable = data.source.kind === 'feature' ? cannotAct(fresh.data) : null;
+    const unable = data.source.kind === 'feature' ? cannotAct(fresh.data, gm) : null;
     if (unable) return refuse(unable);
     let sheet: unknown = fresh.data;
     if (spends) {

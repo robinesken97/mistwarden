@@ -69,6 +69,9 @@ export function Said({ block, className, onWhisperBack, onRetry, onDiscard }: { 
   );
 }
 
+/** A figure or a dice term ("5", "2d12"), not the number in "3rd". */
+const FIGURE = /\b(\d+(?:d\d+)?)\b/;
+
 export function SystemLine({ block, className }: { block: LogSystemLine; className?: string }) {
   useMinuteClock();
   const when = logTime(block.at);
@@ -76,7 +79,7 @@ export function SystemLine({ block, className }: { block: LogSystemLine; classNa
   const old = new Date(block.at).toDateString() !== new Date().toDateString();
   return (
     <p data-log-system={block.key} title={when} className={cn(CAP, 'px-2 text-center text-sm leading-5 text-ink-muted [overflow-wrap:anywhere]', className)}>
-      {block.text}
+      {block.inkNumbers ? block.text.split(FIGURE).map((part, i) => (i % 2 ? <span key={i} className="text-ink">{part}</span> : part)) : block.text}
       {old && <> <span aria-hidden="true" className="mx-1 inline-block h-3 w-px bg-hairline [vertical-align:calc(.5cap-0.375rem)]" /> <time dateTime={block.at} className="whitespace-nowrap lining-nums">{when}</time></>}
     </p>
   );

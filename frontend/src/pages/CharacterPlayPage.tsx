@@ -38,7 +38,8 @@ import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { InstanceLibraryContext } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { CharacterSheetErrorBoundary } from '@/components/character-sheets/ErrorBoundary';
 import { usePlayRolls } from '@/components/character/play/usePlayRolls';
-import { PlayRollLog } from '@/components/character/play/PlayRollLog';
+import { useCampaignSpellsQuery } from '@/hooks/queries';
+import { PlayLog } from '@/components/character/play/PlayLog';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 export default function CharacterPlayPage() {
@@ -118,6 +119,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
 
   const campaignId = character.campaignId ?? null;
   const role = campaign ? (campaign.userRole ?? campaign.memberships?.find((m) => m.userId === me.id)?.role) : undefined;
+  const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
   const membership = role ? ({ role } as CampaignMembership) : undefined;
   const paused = campaign?.status === CampaignStatus.PAUSED && role !== 'GM';
   const joined = ws?.status === 'connected';
@@ -187,7 +189,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
   const { showToast } = useToast();
   const { sheetProps } = host.actions;
   const data = character.data as FifthEditionCharacterData;
-  const gmUserIds = useMemo(() => new Set((campaign?.memberships ?? []).filter((m) => m.role === 'GM').map((m) => m.userId)), [campaign?.memberships]);
+  const library = useCampaignSpellsQuery(campaignId, rolls.entries.some((entry) => entry.kind === 'line'));
   const where = campaignId
     ? rolls.atTable ? `Rolls go to the table of ${campaign?.name ?? 'the campaign'}.`
       : paused ? 'The session is paused. Rolls stay on this page.'
@@ -204,7 +206,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       <FrameTop className="relative z-20" name={phone ? null : 'Characters'} back={{ label: 'Characters', onClick: () => navigate('/characters') }}
         end={
           <div className="min-w-0 flex-1 sm:relative sm:max-w-96">
-            <PlayRollLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={role === 'GM'} userId={me.id} sheetName={character.name} gmUserIds={gmUserIds} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
+            <PlayLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={!campaignId || role === 'GM'} userId={me.id} sheetName={character.name} sheet={data} spells={library.data} ownerId={character.userId} gmUserIds={gmUserIds} where={where} problem={host.actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
           </div>
         } />
       <main id="main-content" className={cn('flex min-h-0 flex-1 flex-col max-md:pt-2', wide ? 'px-2 pb-2' : 'sm:pb-2')}>

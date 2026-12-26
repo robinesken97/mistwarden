@@ -1614,6 +1614,7 @@ Upload a new asset. Uses `multipart/form-data`.
 - `description` — at most 1,000 characters (optional)
 - `campaignId` — required when `scope` is `CAMPAIGN`
 - `tags` — comma-separated list of tags, at most 50 of at most 50 characters each (optional)
+- `hidden` — `true` to keep a document of a campaign from everyone but its DM until they show it (optional; refused with `400` for any other upload)
 
 A `name`, `description` or `tags` over its limit, or sent more than once, is refused with `400` and a message naming the field, and the file is not kept.
 

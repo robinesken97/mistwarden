@@ -21,6 +21,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { conditionsThroughSheet, coupledCharacter } from '../../utils/sheetConditions';
+import { changeInventory } from '../../services/itemGive';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { collectModifiers, deriveAttacks, readEffects, switchableStates, type Effect } from '../../utils/rules/effects';
 import { clearState } from '../initiativeState';
@@ -149,6 +150,41 @@ describe('an effect with a condition', () => {
     expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id: second } })).setConditions).toEqual(['paralyzed']);
     await end(second);
     expect(await tokenConditions('gob')).toEqual([]);
+  });
+
+  it('is the DM\'s alone while hidden effects alone give it, on a sheet and on a token', async () => {
+    const marks = async (id: string) => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; hiddenConditions?: string[] }>).find((t) => t.id === id)!.hiddenConditions ?? [];
+    for (const [target, id] of [[{ characterId: charA }, 'tokA'], [{ tokenId: 'gob' }, 'gob']] as const) {
+      const [hidden] = await apply([target], gives('Drow Poison', 'poisoned'), { hidden: true });
+      expect(await marks(id)).toEqual(['Poisoned']);
+      const [open] = await apply([target], gives('Stench', 'poisoned'));
+      expect(await marks(id)).toEqual([]);
+      await end(open);
+      expect(await marks(id)).toEqual(['Poisoned']);
+      const [second] = await apply([target], gives('Stench', 'poisoned'));
+      // The open one takes the condition over from the one that ends.
+      await end(hidden);
+      expect([await tokenConditions(id), await marks(id)]).toEqual([['Poisoned'], []]);
+      await end(second);
+      expect([await tokenConditions(id), await marks(id)]).toEqual([[], []]);
+    }
+  });
+
+  it('stays the DM\'s alone when the character is given an item', async () => {
+    const score = { score: 10, modifier: 0 };
+    await setSheet({ class: 'Fighter', level: 1, race: 'Human', proficiencyBonus: 2, stats: { strength: score, dexterity: score, constitution: score, intelligence: score, wisdom: score, charisma: score } });
+    const [id] = await apply([{ characterId: charA }], gives('Drow Poison', 'poisoned'), { hidden: true });
+    expect(await changeInventory(campaignId, charA, (inventory) => { inventory.push({ id: randomUUID(), name: 'Rope', quantity: 1 }); return { body: {} }; })).toMatchObject({ status: 200 });
+    expect(await sheetOf()).toMatchObject({ inventory: [{ name: 'Rope' }], conditions: ['poisoned'], hiddenConditions: ['poisoned'] });
+    await end(id);
+  });
+
+  it('is not taken from view by a hidden effect where it was there before', async () => {
+    await setSheet({ conditions: ['poisoned'] });
+    const [id] = await apply([{ characterId: charA }], gives('Drow Poison', 'poisoned'), { hidden: true });
+    expect(await sheetOf()).not.toHaveProperty('hiddenConditions');
+    await end(id);
+    expect((await sheetOf()).conditions).toEqual(['poisoned']);
   });
 
   it('a proposal sets nothing until the DM accepts it', async () => {

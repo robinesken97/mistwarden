@@ -151,6 +151,11 @@ describe("the DM's items", () => {
     expect(labels(tokenMenuItems(token(), context({ mapId: null })))).not.toContain('Add to Initiative');
   });
 
+  it('offers Add to Initiative for a token that is not in the order yet', () => {
+    expect(labels(tokenMenuItems(token(), context({ creature: { inOrder: false } })))).toContain('Add to Initiative');
+    expect(labels(tokenMenuItems(token(), context({ creature: { inOrder: true } })))).not.toContain('Add to Initiative');
+  });
+
   it('keeps each switch under its name and checks what is on', () => {
     const items = tokenMenuItems(token({ visible: false, obscured: true, layer: TokenLayer.SPIRIT }), context());
     expect(rowsOf(items, 'players-see').map((i) => i.kind === 'command' && [i.label, i.checked]))
