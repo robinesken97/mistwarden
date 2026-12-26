@@ -28,7 +28,7 @@ import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
 import PaintControls from '@/components/campaign/PaintControls';
 import { DEFAULT_PAINT_SETTINGS } from '@/components/campaign/map/paint/usePaintSurface';
-import { Page, Rail, Table, noop, token, useWide } from './panelHarness';
+import { Page, Table, noop, token, useWide } from './panelHarness';
 import ListDialog, { LIST_DIALOGS } from './ListDialogs';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
