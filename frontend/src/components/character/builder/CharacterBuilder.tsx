@@ -20,6 +20,7 @@ import StepFrame from '@/components/character/StepFrame';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { CHOICE_RING } from '@/utils/optionIcons';
 import api from '@/services/api';
+import { useCampaignItemsQuery } from '@/hooks/queries';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
@@ -107,11 +108,13 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   // A subclass that casts where its class does not (a third caster) makes the spell step a caster's.
   const spellProg = detail ? withSubclassCasting(detail, detail.subclasses.find((s) => s.name === state.cls?.subclass)).progression : prog;
   const numbers = speciesNumbers(speciesRow, state.species?.subspecies);
+  const itemRows = useCampaignItemsQuery(campaignId, true).data;
+  const itemNames = useMemo(() => itemRows?.map((i) => i.name), [itemRows]);
 
   // The proficiencies and expertise the chosen features offer, worked out from the sheet the choices would build.
   const preview = useMemo(() => previewBuild(state, {
-    species: speciesRow, background: backgroundRow, cls: detail, subclass: detail?.subclasses.find((s) => s.name === state.cls?.subclass), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data,
-  }), [state, speciesRow, backgroundRow, detail, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data]);
+    species: speciesRow, background: backgroundRow, cls: detail, subclass: detail?.subclasses.find((s) => s.name === state.cls?.subclass), library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data, items: itemNames,
+  }), [state, speciesRow, backgroundRow, detail, classRows, optionsQuery.data?.feats, campaign?.edition, mappingsQuery.data, itemNames]);
   const grantOffers = preview.offers;
   // The sheet's choices the features bring, on the sheet with the picks so far (utils/featureChoices).
   const mappingList = mappingsQuery.data ?? [];
@@ -145,7 +148,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
       const portraitUrl = pictureFile ? await uploadTokenPicture(pictureFile, state.name || 'Character', joins ? campaignId : null) : undefined;
       const subclass = detail?.subclasses.find((s) => s.name === state.cls?.subclass);
       const data = buildCharacter(starter, { ...state, portraitUrl }, {
-        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data,
+        species: speciesRow, background: backgroundRow, cls: detail, subclass, library: classRows, feats: optionsQuery.data?.feats, edition: campaign?.edition, mappings: mappingsQuery.data, items: itemNames,
       });
       const { character } = await api.createCharacter({ name: data.characterName, campaignId: joins ? campaignId : undefined, gameSystem: GameSystem.FIFTH_EDITION, data: data as unknown as import('@/types').CharacterData, ...(made.changes.length && { choiceChanges: made.changes }) });
       onCreated(character);
@@ -164,7 +167,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   const speciesRing = () => speciesDisc(speciesRow ?? { name: state.species!.name });
   const classRing = () => <ClassRing name={state.cls!.name} />;
   const disc = (icon: typeof Backpack) => <SymbolDisc icon={icon} ring={CHOICE_RING} className="size-10" />;
-  const items = startingItems(state, prog ? { name: '', source: '', progression: prog } : undefined, backgroundRow).length + state.items.length;
+  const items = startingItems(state, prog ? { name: '', source: '', progression: prog } : undefined, backgroundRow, itemNames).length + state.items.length;
   const summary: SheetGets[] = [
     ...(state.species ? [{ key: 's', lead: speciesRing(), title: species!, text: numbers.traits.map((t) => traitUnder(species!, t)).join(', ') || undefined }] : []),
     ...(state.cls ? [{ key: 'c', lead: classRing(), title: `${state.cls.name} ${state.cls.level}`, text: [state.cls.subclass, `d${state.cls.hitDie}`].filter(Boolean).join(', ') }] : []),

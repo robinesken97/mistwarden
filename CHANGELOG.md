@@ -15,6 +15,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The level-up's hit point step shows the die's value and every feature that adds to it.
 - A new character's row in the list shows its class at once.
 - Headings inside a text on the printed sheet use the sheet's font.
+- Counted starting gear takes the item library's name ("ten torches" is Torch, 10), and stays as written where no item answers. A length of rope is one row.
+- A Bard's instruments and a Monk's tool are chosen in the builder.
+- The level-up's spell picker offers the class's own spells, what a feature adds and spells on no list.
+- A subclass feature that comes late is offered with a tick.
+- Arcane Recovery has a counter and can be used from the short rest window.
 
 ### Fixed (small points from a test fight)
 - Only the one who grapples lets go. The player of a grappled creature is offered Escape, not Release, and the server says "Only the one who grapples can let go." By **Standard actions** by hand either side may end it. A grappler whose token is deleted lets go, and the held side can end a grapple whose grappler is on no map.

@@ -19,7 +19,7 @@ import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { cn } from '@/utils/cn';
-import { classListSpells, levelInWords } from '@/utils/spells';
+import { classPickerIds, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
 import { lessonSpells, spellsByLevel, type BuilderState, type Lesson } from '@/utils/characterBuilder';
@@ -158,10 +158,8 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const highest = Math.max(pools?.slots.reduce((top, n, i) => (n > 0 ? i + 1 : top), 0) ?? 0, pools?.pact?.level ?? 0);
   const row = prog?.levels[classLevel - 1];
   const caster = !!prog && prog.casterKind !== 'none' && (highest > 0 || !!row?.cantripsKnown);
-  // A caster's picker offers its class's list, with what a feature adds to it and the spells on no list; a class no spell
-  // names (one of the player's own) is offered everything.
-  const ownList = caster && library ? classListSpells(library, className, sheet, highest).map((x) => x.spell.id) : [];
-  const only = ownList.length ? new Set([...ownList, ...library!.filter((s) => !s.classes?.length).map((s) => s.id)]) : undefined;
+  // A caster's picker offers its class's list; a class no spell names is offered everything.
+  const only = caster && library ? classPickerIds(library, className, sheet) : undefined;
   const add = (s: BuilderState['spells'][number]) => {
     if (state.spells.some((x) => x.name.toLowerCase() === s.name.toLowerCase())) return { refused: `${s.name} is chosen already.` };
     set({ spells: [...state.spells, s] });

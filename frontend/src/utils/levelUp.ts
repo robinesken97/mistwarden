@@ -156,6 +156,8 @@ export interface LevelUpChoices {
    * (utils/profGrants.ts; the offers come from prepareLevelUpWithOffers). Fixed grants need none; a pick not made grants nothing.
    */
   grantPicks?: GrantPicks;
+  /** Earlier subclass features offered late (subclassFeaturesGained) that the player left out, by name. */
+  declined?: string[];
   /** The campaign's spell library, read for the always-prepared spells a feature gives (alwaysPreparedSpells): their level, ritual and concentration. */
   spellLibrary?: AlwaysSpellSource[];
 }
@@ -467,19 +469,21 @@ export type PendingLevelUp = LevelUpEntry;
 /**
  * The subclass's features a level brings: all up to it when the subclass is chosen now, else the level's own, and with them
  * an earlier one that gives spells and that the sheet does not list (a character made before the library named it: Domain
- * Spells), so that its spells come with the next level.
+ * Spells), so that its spells come with the next level. A line that begins with its name counts as listed, and the
+ * player may leave one out (LevelUpChoices.declined).
  */
 export function subclassFeaturesGained<F extends { level: number; name: string }>(
   sheet: FifthEditionCharacterData, subclass: { name: string; progression: { features: F[] } }, classLevel: number, held: boolean, mappings: readonly MappingRow[] = [],
 ): F[] {
-  const listed = new Set(readFeatureEntries(sheet.featuresAndTraits).map((f) => baseFeatureName(f.name)));
-  const missing = (f: F) => !listed.has(baseFeatureName(f.name)) && !!resolveMapping({ kind: 'subclass', owner: subclass.name }, f.name, mappings)?.mapping.alwaysSpells;
+  const listed = readFeatureEntries(sheet.featuresAndTraits).map((f) => baseFeatureName(f.name));
+  const missing = (f: F) => !listed.some((name) => name.startsWith(baseFeatureName(f.name))) && !!resolveMapping({ kind: 'subclass', owner: subclass.name }, f.name, mappings)?.mapping.alwaysSpells;
   return subclass.progression.features.filter((f) => (held ? f.level === classLevel || (f.level < classLevel && missing(f)) : f.level <= classLevel));
 }
 
 /** The features this level gains with where each comes from: the class's, the subclass's (subclassFeaturesGained), a feat. */
 function gainedFeatures(sheet: FifthEditionCharacterData, choices: LevelUpChoices, preview: ReturnType<typeof levelPreview>, className: string, subclassHeld: boolean) {
-  const subclassFeatures = choices.subclass ? subclassFeaturesGained(sheet, choices.subclass, preview.classLevel, subclassHeld, choices.mappings ?? []) : [];
+  const subclassFeatures = (choices.subclass ? subclassFeaturesGained(sheet, choices.subclass, preview.classLevel, subclassHeld, choices.mappings ?? []) : [])
+    .filter((f) => !(f.level < preview.classLevel && subclassHeld && choices.declined?.includes(f.name)));
   return {
     subclassFeatures,
     origins: [

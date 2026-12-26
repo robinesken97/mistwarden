@@ -16,6 +16,7 @@ import { plainLine } from '@/utils/plainText';
 import { SRD_FEATURES, FEATURE_BLOCK_KEYS, baseFeatureName, mappingKeyParts, resolveMapping, srdMappingByName, usesUnlimited } from '@/utils/rules/effects';
 import { formulaValue } from '@/utils/rules/effects/formula';
 import { fifthEditionPreparedMax } from '@/utils/rules/fifthEdition';
+import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { readFeatureEntries, type FeatureEntry } from '@/utils/featureEntries';
 import type { BackgroundRow, SpeciesRow } from '@/types/characterOptions';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -58,7 +59,8 @@ function raise(cls: LibraryClass, species: SpeciesRow, subspecies: string | unde
       ...(level >= cls.progression.subclassLevel ? { subclass: subclassOf(cls) } : {}),
       ...(asi.includes(level) ? { asi: level === asi[0] ? { constitution: 2 } : { strength: 2 } } : {}),
     };
-    sheet = levelUp(sheet, choices).sheet;
+    // As the assistant saves it: the numbers that follow the sheet are written again.
+    sheet = settleDerivedStats(levelUp(sheet, choices).sheet);
     out.push({ sheet, level });
   }
   return out;
@@ -67,18 +69,55 @@ function raise(cls: LibraryClass, species: SpeciesRow, subspecies: string | unde
 const features = (sheet: FifthEditionCharacterData): FeatureEntry[] => readFeatureEntries(sheet.featuresAndTraits);
 const mod = (sheet: FifthEditionCharacterData, a: 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma') => Math.floor((sheet.stats[a].score - 10) / 2);
 
-/** SRD 5.1: what is worn, or the class's own way without armor. */
-function armorClass(sheet: FifthEditionCharacterData, cls: LibraryClass): number {
-  const worn = (sheet.inventory ?? []).filter((r) => r.equipped && r.armor).map((r) => r.armor!);
-  const body = worn.find((a) => a.kind !== 'shield');
-  const shield = worn.some((a) => a.kind === 'shield') ? 2 : 0;
-  const dex = mod(sheet, 'dexterity');
-  if (body) return body.base + (body.kind === 'light' ? dex : body.kind === 'medium' ? Math.min(2, dex) : 0) + shield;
-  if (cls.name === 'Barbarian') return 10 + dex + mod(sheet, 'constitution') + shield;
-  if (cls.name === 'Monk' && !shield) return 10 + dex + mod(sheet, 'wisdom');
-  if (cls.name === 'Sorcerer') return 13 + dex + shield;
-  return 10 + dex + shield;
+/**
+ * SRD 5.1: each class's starting armor and shield (the first option of each line of its equipment), and how its Armor Class
+ * goes. `base` with all of the Dexterity modifier (light or none), with at most 2 of it (medium), or without it (heavy).
+ */
+type Dex = 'all' | 'two' | 'none';
+const WORN: Record<string, { base: number; dex: Dex; shield?: true; plus?: 'constitution' | 'wisdom'; armor?: string }> = {
+  Barbarian: { base: 10, dex: 'all', plus: 'constitution' },
+  Bard: { base: 11, dex: 'all', armor: 'Leather armor' },
+  Cleric: { base: 14, dex: 'two', shield: true, armor: 'Scale mail' },
+  Druid: { base: 11, dex: 'all', shield: true, armor: 'Leather armor' },
+  Fighter: { base: 16, dex: 'none', shield: true, armor: 'Chain mail' },
+  Monk: { base: 10, dex: 'all', plus: 'wisdom' },
+  Paladin: { base: 16, dex: 'none', shield: true, armor: 'Chain mail' },
+  Ranger: { base: 14, dex: 'two', armor: 'Scale mail' },
+  Rogue: { base: 11, dex: 'all', armor: 'Leather armor' },
+  // Draconic Resilience.
+  Sorcerer: { base: 13, dex: 'all' },
+  Warlock: { base: 11, dex: 'all', armor: 'Leather armor' },
+  Wizard: { base: 10, dex: 'all' },
+};
+
+/** The standard array as the builder starts it (Dex 14, Con 13, Wis 10, Cha 8, Int 12), and each species' bonuses to them. */
+const BASE = { dexterity: 14, constitution: 13, intelligence: 12, wisdom: 10, charisma: 8 };
+type Scored = keyof typeof BASE;
+const BONUS: Record<string, Partial<typeof BASE>> = {
+  Dragonborn: { charisma: 1 }, 'Hill Dwarf': { constitution: 2, wisdom: 1 }, 'High Elf': { dexterity: 2, intelligence: 1 },
+  'Rock Gnome': { intelligence: 2, constitution: 1 }, 'Half-Elf': { charisma: 2 }, 'Half-Orc': { constitution: 1 },
+  Lightfoot: { dexterity: 2, charisma: 1 }, Human: { dexterity: 1, constitution: 1, intelligence: 1, wisdom: 1, charisma: 1 }, Tiefling: { intelligence: 1, charisma: 2 },
+};
+/** The modifier at a level: every class's first improvement (4th) is +2 Constitution here. */
+const srdMod = (people: string, a: Scored, level: number) => Math.floor((BASE[a] + (BONUS[people][a] ?? 0) + (a === 'constitution' && level >= 4 ? 2 : 0) - 10) / 2);
+
+function armorClass(cls: string, people: string, level: number): number {
+  const worn = WORN[cls];
+  const dex = srdMod(people, 'dexterity', level);
+  return worn.base + (worn.dex === 'all' ? dex : worn.dex === 'two' ? Math.min(2, dex) : 0) + (worn.shield ? 2 : 0) + (worn.plus ? srdMod(people, worn.plus, level) : 0)
+    // Primal Champion: +4 Constitution at 20th, +2 to the modifier.
+    + (cls === 'Barbarian' && level === 20 ? 2 : 0);
 }
+
+/** SRD 5.1's class tables at 1st, 5th, 11th and 20th level. */
+const AT = [1, 5, 11, 20];
+const CANTRIPS: Record<string, number[]> = { Bard: [2, 3, 4, 4], Cleric: [3, 4, 5, 5], Druid: [2, 3, 4, 4], Sorcerer: [4, 5, 6, 6], Warlock: [2, 3, 4, 4], Wizard: [3, 4, 5, 5] };
+const KNOWN: Record<string, number[]> = { Bard: [4, 8, 15, 22], Ranger: [0, 4, 7, 11], Sorcerer: [2, 6, 12, 15], Warlock: [2, 6, 11, 15] };
+/** The ability a class prepares with, and how many levels count: all, or half (a paladin, from 2nd level). */
+const PREPARES: Record<string, { ability: Scored; levels: (l: number) => number }> = {
+  Cleric: { ability: 'wisdom', levels: (l) => l }, Druid: { ability: 'wisdom', levels: (l) => l },
+  Wizard: { ability: 'intelligence', levels: (l) => l }, Paladin: { ability: 'charisma', levels: (l) => Math.floor(l / 2) },
+};
 
 const hitPoints = (sheet: FifthEditionCharacterData, cls: LibraryClass, subspecies: string | undefined, level: number) => {
   const die = cls.progression.hitDie;
@@ -106,7 +145,7 @@ const USES: Record<string, Record<string, (l: number, s: FifthEditionCharacterDa
   Paladin: { 'lay on hands': (l) => 5 * l, 'channel divinity': (l) => (l < 3 ? 0 : 1), 'divine sense': (_, s) => Math.max(0, 1 + mod(s, 'charisma')), 'cleansing touch': (l, s) => (l < 14 ? 0 : Math.max(1, mod(s, 'charisma'))) },
   Sorcerer: { 'font of magic': (l) => (l < 2 ? 0 : l) },
   Warlock: {},
-  Wizard: {},
+  Wizard: { 'arcane recovery': () => 1 },
   Ranger: {},
   Rogue: { 'stroke of luck': (l) => (l < 20 ? 0 : 1) },
 };
@@ -171,7 +210,19 @@ describe.each(CLASSES.map((c) => [c.name, c] as const))('%s', (name, cls) => {
     const say = (level: number, what: string, got: unknown, want: unknown) => { if (JSON.stringify(got) !== JSON.stringify(want)) wrong.push(`${level} ${what}: ${JSON.stringify(got)}, not ${JSON.stringify(want)}`); };
     for (const { sheet, level } of raise(cls, species, subspecies)) {
       say(level, 'AC mode', sheet.acMode, 'computed');
-      if (level === 1) say(level, 'AC', sheet.armorClass, armorClass(sheet, cls));
+      const people = subspecies ?? species.name;
+      if (AT.includes(level)) {
+        const i = AT.indexOf(level);
+        const row = cls.progression.levels[level - 1];
+        say(level, 'AC', sheet.armorClass, armorClass(name, people, level));
+        say(level, 'body armor', (sheet.inventory ?? []).find((r) => r.equipped && r.armor && r.armor.kind !== 'shield')?.name, WORN[name].armor);
+        say(level, 'shield worn', (sheet.inventory ?? []).some((r) => r.equipped && r.armor?.kind === 'shield'), !!WORN[name].shield);
+        say(level, 'cantrips known', row.cantripsKnown ?? 0, CANTRIPS[name]?.[i] ?? 0);
+        say(level, 'spells known', row.spellsKnown ?? 0, KNOWN[name]?.[i] ?? 0);
+        const prepares = PREPARES[name];
+        // An Intelligence, Wisdom or Charisma the improvements leave alone here (Strength after the first).
+        if (prepares && !(name === 'Paladin' && level < 2)) say(level, 'prepared maximum', fifthEditionPreparedMax(sheet).max, Math.max(1, srdMod(people, prepares.ability, level) + prepares.levels(level)));
+      }
       say(level, 'hit points', sheet.hp?.maximum, hitPoints(sheet, cls, subspecies, level));
       say(level, 'hit dice', sheet.hitDice?.map((h) => h.maximum), [level]);
       if (SLOTS[name]) say(level, 'slots', slotText(sheet), SLOTS[name][level - 1]);
@@ -180,7 +231,6 @@ describe.each(CLASSES.map((c) => [c.name, c] as const))('%s', (name, cls) => {
       for (const problem of unlinked(sheet)) wrong.push(`${level} ${problem}`);
       for (const view of sheetChoices(sheet, [])) if (view.open > 0 && view.options.length === 0) wrong.push(`${level} ${view.name}: nothing to choose`);
     }
-    console.log('NETDUMP ' + JSON.stringify([name, subspecies ?? species.name, wrong]));
     expect([...new Set(wrong)].join('\n')).toBe('');
   });
 

@@ -48,7 +48,8 @@ import { optionalRulesOf } from '@/utils/rules/optionalRules';
 import { MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInto, tableRulesOf, type LevelUpHp } from '@/utils/rules/tableRules';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
-import { classListSpells, levelInWords } from '@/utils/spells';
+import { classListSpells, classPickerIds, levelInWords } from '@/utils/spells';
+import CheckChip from '@/components/ui/CheckChip';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { ORDINAL } from '@/utils/featureUses';
 import { rowKey } from '@/utils/rules/sheetChanges';
@@ -253,6 +254,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   // The class list chosen for a lesson that offers several, by the feature's name.
   const [listOf, setListOf] = useState<Record<string, string>>({});
   const [grantPicks, setGrantPicks] = useState<GrantPicks>({});
+  // Earlier subclass features offered with this level that the player unticked.
+  const [declined, setDeclined] = useState<string[]>([]);
   // Picks of the features this level brings, saved with it (utils/featureChoices).
   const [featurePicks, setFeaturePicks] = useState<FeaturePicks>({});
   const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
@@ -315,6 +318,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     ...(edition ? { edition } : {}),
     ...(mappings ? { mappings } : {}),
     ...(spellLibrary?.length ? { spellLibrary } : {}),
+    ...(declined.length ? { declined } : {}),
     ...(Object.keys(grantPicks).length ? { grantPicks } : {}),
   } : null;
 
@@ -359,6 +363,8 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const pickLists = [...new Set(picks.flatMap((o) => (o.pick?.list ? [o.pick.list.trim().toLowerCase()] : [])))];
   const spellLists = pickLists.length && castCls ? [...new Set([...pickLists, ...(castCls.progression.casterKind !== 'none' ? [castCls.name.trim().toLowerCase()] : [])])] : undefined;
   const caster = !!castCls && (castCls.progression.casterKind !== 'none' || slotChips(sheet).length > 0 || picks.length > 0);
+  const ownIds = spellLibrary && castCls && castCls.progression.casterKind !== 'none' ? classPickerIds(spellLibrary, castCls.name, prepared?.after ?? sheet) : undefined;
+  const anyList = picks.some((o) => !o.pick!.list);
   const spellLevelLimit = castCls?.progression.casterKind === 'none' ? highestSlot(prepared?.after ?? sheet) : ownSpellLevel;
   // A lesson's spell may be of a higher level than the class learns (a feat's 1st-level spell for a Fighter).
   const pickerLevel = Math.max(spellLevelLimit, ...picks.map((o) => o.pick!.level));
@@ -493,7 +499,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             subclassName={subclassName}
             onSubclass={(n) => { setSubclassName(n); setReplaced(undefined); setFeaturePicks((p) => withoutPicksOf(p, 'subclass')); }}
             // An exchange or a pick made for the class before is none of the new one's.
-            onSelect={(id) => { setClassId(id); setSubclassName(''); setRoll(1); setRolled(false); setFeaturePicks({}); }}
+            onSelect={(id) => { setClassId(id); setDeclined([]); setSubclassName(''); setRoll(1); setRolled(false); setFeaturePicks({}); }}
           />
         )}
         {step === 'hp' && cls && (
@@ -502,6 +508,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
         {step === 'features' && cls && preview && (
           <FeaturesStep cls={detailQuery.data ?? cls} name={classRow?.name ?? ''} subclass={heldSubclass ?? subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
             fromSubclass={heldSubclass ?? subclass ? subclassFeaturesGained(sheet, (heldSubclass ?? subclass)!, preview.classLevel, !!current?.subclass, rows) : []}
+            declined={declined} onDecline={(feature, out) => setDeclined((all) => (out ? [...all, feature] : all.filter((n) => n !== feature)))}
             offers={(prepared?.offers ?? []).filter((o) => !featOffer(o))} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))}
             choices={prepared?.opened ?? []} sheet={prepared?.after} rows={rows} campaignId={campaignId ?? null} onSteps={(feature, steps) => setFeaturePicks((p) => addPicks(prepared?.picks ?? p, feature, steps))} />
         )}
@@ -580,13 +587,15 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           // One level to pick from opens at it; "up to" a higher one (Magical Secrets) opens at all of them.
           initialLevel={picks.length === 1 && picks[0].pick!.level <= 1 ? picks[0].pick!.level : undefined}
           classLists={spellLists}
-          only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name)).map((x) => x.id))}
+          // The class's list, what a feature adds and the spells on no list; a lesson from any list (Magical Secrets) opens them all.
+          only={spellLibrary && new Set(spellLibrary.filter((x) => !onSheet(x.name) && (!ownIds || anyList || ownIds.has(x.id) || !!x.classes?.some((c) => spellLists?.includes(c.trim().toLowerCase())))).map((x) => x.id))}
           onClose={() => { setSpells(spellsBefore); setSpellsBefore(null); }}
           onDone={() => setSpellsBefore(null)}
           onPick={(s) => {
             if (picked.some((x) => sameName(x.name, s.name)) || (swap && sameName(swap.spell.name, s.name))) return { refused: `${s.name} is chosen already.` };
             const lesson = pickedLesson(picks, s, castCls?.name, picked);
             if (s.level > spellLevelLimit && !lesson?.room) return { refused: `${s.name} is above the level the class learns.` };
+            if (ownIds && !ownIds.has(s.id) && !lesson?.room) return { refused: `${s.name} is not on the ${castCls!.name} list.` };
             setSpells([...picked, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: lesson?.ability, lesson: lesson?.feature }]);
             return `Added ${s.name}.`;
           }}
@@ -830,9 +839,9 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, parts, a
 
 type OpenedChoice = ChoiceView & { swapOffered: boolean };
 
-interface FeatureCard { key: string; name: string; text?: string | null; /** Its choice is the next step's. */ next?: boolean }
+interface FeatureCard { key: string; name: string; text?: string | null; /** Its choice is the next step's. */ next?: boolean; /** An earlier level's, offered now, with a tick. */ late?: boolean }
 
-function FeaturesStep({ cls, name, subclass, fromSubclass, preview, existingSubclass, feat, loading, offers, onPick, choices, sheet, rows, campaignId, onSteps }: {
+function FeaturesStep({ cls, name, subclass, fromSubclass, declined, onDecline, preview, existingSubclass, feat, loading, offers, onPick, choices, sheet, rows, campaignId, onSteps }: {
   cls: LibraryClass;
   name: string;
   subclass: (LibraryClass & { name: string }) | undefined | { name: string; source: string; progression: { features: Array<{ level: number; name: string }> }; featureTexts?: Record<string, string> | null };
@@ -840,6 +849,9 @@ function FeaturesStep({ cls, name, subclass, fromSubclass, preview, existingSubc
   existingSubclass?: string;
   /** The subclass's features this level brings (utils/levelUp.ts subclassFeaturesGained). */
   fromSubclass: Array<{ level: number; name: string }>;
+  /** Of those, the earlier ones the player leaves out. */
+  declined: readonly string[];
+  onDecline: (feature: string, out: boolean) => void;
   feat?: { name: string; description?: string };
   loading: boolean;
   /** Proficiencies and expertise the new features let the player choose. */
@@ -857,7 +869,7 @@ function FeaturesStep({ cls, name, subclass, fromSubclass, preview, existingSubc
     ...preview.features.map((f) => ({ key: `c-${f}`, name: f, text: featureDescription(cls, f) })),
     ...(preview.asi && !feat ? [{ key: 'asi', name: ASI_FEATURE, text: 'Increase one ability score by 2, or two ability scores by 1 each. You can\'t increase an ability score above 20 this way. Your DM may allow a feat instead.', next: true }] : []),
   ];
-  const fromSub: FeatureCard[] = fromSubclass.map((f) => ({ key: `s-${f.name}`, name: f.name, text: featureDescription(sub!, f.name) }));
+  const fromSub: FeatureCard[] = fromSubclass.map((f) => ({ key: `s-${f.name}`, name: f.name, text: featureDescription(sub!, f.name), late: !!existingSubclass && f.level < preview.classLevel }));
   const fromFeat: FeatureCard[] = feat ? [{ key: 'feat', name: feat.name, text: feat.description }] : [];
   // An offer sits under the feature that gives it (the first of that name not served yet); one with no feature (a class's multiclass proficiencies) gets a row of its own.
   // A library may write the name with a curly apostrophe, the choice with a straight one.
@@ -878,6 +890,7 @@ function FeaturesStep({ cls, name, subclass, fromSubclass, preview, existingSubc
   const belowOf = (c: FeatureCard) => {
     const grants = offersOf.get(c.key)!;
     const all = [...grants.map(picker), ...choicesOf.get(c.key)!.map((v, i) => part(v, grants.length + i))];
+    if (c.late) all.unshift(<CheckChip key="add" checked={!declined.includes(c.name)} onChange={(e) => onDecline(c.name, !e.target.checked)} aria-label={`Add ${c.name} to the sheet`}>Add to the sheet</CheckChip>);
     return all.length ? all : undefined;
   };
   const card = (c: FeatureCard, line: string | undefined, control?: ReactNode, below?: ReactNode, peek?: boolean) => (

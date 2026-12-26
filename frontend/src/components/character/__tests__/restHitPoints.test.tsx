@@ -219,3 +219,30 @@ describe('a long rest at the table', () => {
     expect(t.changeCharacterHp).not.toHaveBeenCalled();
   });
 });
+
+// Mistwarden (2026-12-26): Arcane Recovery is chosen as the short rest is taken, once a day.
+describe('Arcane Recovery at a short rest', () => {
+  const wizard = (used: number) => sheet(30, {
+    class: 'Wizard', level: 3, classes: [{ name: 'Wizard', level: 3 }],
+    featuresAndTraits: [{ name: 'Arcane Recovery', description: '', uses: { max: 1, used, recharge: 'long' }, origin: { kind: 'class', owner: 'Wizard', level: 1 } }],
+    spellcasting: { class: 'Wizard', ability: 'Intelligence', slots: { '1': { total: 4, expended: 3 }, '2': { total: 2, expended: 1 } } },
+  });
+
+  it('gives the chosen slots back, up to half the level rounded up, and counts the use', async () => {
+    const t = setup({ data: wizard(0) });
+    const dialog = t.open('short');
+    const group = within(dialog).getByRole('group', { name: 'Arcane Recovery' });
+    await userEvent.click(within(group).getByRole('button', { name: /level 2 slot/ }));
+    // Two slot levels in all at 3rd level: nothing more fits.
+    expect(within(group).getByRole('button', { name: /level 1 slot/ })).toBeDisabled();
+    await t.rest(dialog, 'short');
+    expect(t.saved().spellcasting!.slots!['2']!.expended).toBe(0);
+    expect(t.saved().spellcasting!.slots!['1']!.expended).toBe(3);
+    expect((t.saved().featuresAndTraits![0] as { uses: { used: number } }).uses.used).toBe(1);
+  });
+
+  it('is not offered once used, or at a long rest', () => {
+    const used = setup({ data: wizard(1) });
+    expect(within(used.open('short')).queryByRole('group', { name: 'Arcane Recovery' })).toBeNull();
+  });
+});

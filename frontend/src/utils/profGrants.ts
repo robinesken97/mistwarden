@@ -26,6 +26,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { FIFTH_EDITION_SKILLS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { resolveMapping, type FeatureOrigin, type GrantWhat, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 import { readFeatureEntries } from '@/utils/featureEntries';
+import { INSTRUMENTS } from '@/utils/rules/spellComponents';
 import { flattenProficiencyGroups, readProficiencyGroups, type ProficiencyGroups } from '@/utils/proficiencies';
 
 /** The SRD's languages, for a pick that names none. */
@@ -73,6 +74,29 @@ export function multiclassSource(className: string, rows: readonly MappingRow[],
   const mapped = resolveMapping(origin, 'Multiclass Proficiencies', rows);
   const grants = own && mapped?.from !== 'instance' ? [...own] : mapped?.mapping.grants;
   return grants?.length ? { id: `class:${lower(className)}:multiclass proficiencies#0`, feature: `${className}: multiclass proficiencies`, grants, classList: [...classSkills] } : undefined;
+}
+
+/** SRD 5.1, "Tools": the artisan's tools. */
+const ARTISAN_TOOLS = ["Alchemist's supplies", "Brewer's supplies", "Calligrapher's supplies", "Carpenter's tools", "Cartographer's tools", "Cobbler's tools", "Cook's utensils", "Glassblower's tools", "Jeweler's tools", "Leatherworker's tools", "Mason's tools", "Painter's supplies", "Potter's tools", "Smith's tools", "Tinker's tools", "Weaver's tools", "Woodcarver's tools"];
+const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
+
+/**
+ * The choice a class's tool proficiencies offer at its first level, where they are a sentence that offers one ("Three
+ * musical instruments of your choice"): as a source of its own, with the sentence it stands for. A list it names no
+ * kind of is one the player types into.
+ */
+export function classToolSource(className: string, sentence: string | undefined): { source: GrantSource; sentence: string } | undefined {
+  const text = sentence?.trim();
+  if (!text || !/\bof your choice\b|^choose\b/i.test(text)) return undefined;
+  const count = NUMBERS[/\b(one|two|three|four)\b/i.exec(text)?.[1].toLowerCase() ?? 'one'];
+  const from = [
+    ...(/artisan/i.test(text) ? ARTISAN_TOOLS : []),
+    ...(/instrument/i.test(text) ? INSTRUMENTS.map((name) => name.charAt(0).toUpperCase() + name.slice(1)) : []),
+  ];
+  return {
+    sentence: text.charAt(0).toUpperCase() + text.slice(1),
+    source: { id: `class:${lower(className)}:tool choice#0`, feature: `${className}: tools`, grants: [{ what: 'tool', pick: { count, ...(from.length ? { from } : {}) } }] },
+  };
 }
 
 // ── Reading the sheet ──

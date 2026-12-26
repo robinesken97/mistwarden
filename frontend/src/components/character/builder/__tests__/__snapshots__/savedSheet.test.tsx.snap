@@ -454,12 +454,20 @@ exports[`what the builder saves > a full guided build that joins its campaign 1`
         },
       },
       {
+        "blocksMode": {
+          "uses": "computed",
+        },
         "description": "Regain energy.",
         "name": "Arcane Recovery",
         "origin": {
           "kind": "class",
           "level": 1,
           "owner": "Wizard",
+        },
+        "uses": {
+          "max": 1,
+          "recharge": "long",
+          "used": 0,
         },
       },
       {

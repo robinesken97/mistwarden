@@ -209,6 +209,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // Mistwarden, 2026-12-06: a feature's uses and the two rests.
   const [rest, setRest] = useState<RestKind | null>(null);
   const [resting, setResting] = useState(false);
+  // The slot levels chosen to come back with the short rest (Arcane Recovery).
+  const [restSlots, setRestSlots] = useState<number[]>([]);
   const [sheetProblem, setSheetProblem] = useState<string | null>(null);
 
   const saves = useRef<Promise<unknown>>(Promise.resolve());
@@ -864,7 +866,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     onUndoLevelUp: canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onChoicesChanged: canEdit ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,
-    onRest: canEdit ? (kind) => { setSheetProblem(null); setRest(kind); } : undefined,
+    onRest: canEdit ? (kind) => { setSheetProblem(null); setRestSlots([]); setRest(kind); } : undefined,
     trackEncumbrance,
     inspirationAsPoints,
     inspirationEffect,
@@ -904,6 +906,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   const countsRests = !!character.campaignId && table.longRestLimit && table.restVariant === 'normal';
   const restedAgo = rest === 'long' && countsRests ? longRestTooSoon(lastLongRestOf(sheetNow), restMinutes('normal', 'long')) : null;
+
+  // Once a day, "when you finish a short rest": offered with the rest, and on the Spells tab. A short rest gives pact slots back by itself.
+  const recovered = rest === 'short' && preview ? arcaneRecovery(preview.before) : null;
+  const restRecovers = recovered && !recovered.used ? recovered.spent.flatMap((s) => (s.pool === 'pact' ? [] : [{ level: s.level, expended: s.expended }])) : [];
 
   const dialogs = (
     <>
@@ -957,6 +963,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           sheet={preview.before}
           problem={sheetProblem}
           busy={resting}
+          {...(recovered && restRecovers.length ? { recovery: { name: recovered.name, budget: recovered.budget, spent: restRecovers, chosen: restSlots, onChange: setRestSlots } } : {})}
           onCancel={() => setRest(null)}
           onConfirm={() => {
             if (preview.refused) { setSheetProblem(preview.refused); return; }
@@ -971,6 +978,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
                   const rested = takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, resting5e);
                   if (rested.refused) throw new Error(rested.refused);
                   // When it ended, for the one long rest in 24 hours: the campaign's time counts it on (backend services/longRest.ts).
+                  if (rest === 'short' && restSlots.length) return recoverSlots(rested.sheet, restSlots);
                   return rest === 'long' && countsRests ? { ...rested.sheet, longRest: { minutes: 0 } } : rested.sheet;
                 });
                 if (form) await sendHp(form.maximum - form.current);
