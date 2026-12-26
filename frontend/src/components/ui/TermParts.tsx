@@ -112,7 +112,8 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   if (kind === 'item') return { item: ITEM_KIND_SYMBOLS.find((k) => k === key) ?? 'wondrous' };
   // Another way to move has its own symbol; a burrow speed keeps the footprints.
   if (kind === 'speed' && (key === 'fly' || key === 'swim' || key === 'climb')) return { action: key };
-  const state = knownStateIcon(label);
+  // "Exhaustion 2" carries its level.
+  const state = knownStateIcon(kind === 'condition' ? label.replace(/ \d+$/, '') : label);
   if (kind === 'feature') {
     if (state) return { state };
     const smite = smiteIcon(label);

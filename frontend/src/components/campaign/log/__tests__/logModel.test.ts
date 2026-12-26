@@ -659,7 +659,7 @@ describe('a try to break free', () => {
 describe('a check against a told DC', () => {
   it('says the DC in the second line, not after a dot in the name, an older roll too', () => {
     expect(plain(roll('r', '1d20+3', [[12, 20]], { kind: 'check', purpose: 'Spell Scroll (Fireball): spellcasting ability check', label: 'Spell Scroll · DC 13' })))
-      .toMatchObject({ name: { text: 'Spell Scroll' }, second: [{ kind: 'text', text: 'Check' }, { kind: 'save', dc: 13, abilities: [] }] });
+      .toMatchObject({ name: { text: 'Spell Scroll' }, second: [{ kind: 'text', text: 'Check' }, { kind: 'save', dc: 13, abilities: [], check: true }] });
   });
 });
 

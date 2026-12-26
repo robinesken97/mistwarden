@@ -163,7 +163,7 @@ function Part({ part }: { part: LogPart }) {
     case 'save':
       return (
         <>
-          {part.dc !== null && <><LineSymbol><ShieldCheck {...STROKE} /></LineSymbol><span className={CAP}>DC {part.dc}</span></>}
+          {part.dc !== null && <><LineSymbol>{part.check ? <ElementIcon name="dc" size={18} /> : <ShieldCheck {...STROKE} />}</LineSymbol><span className={CAP}>DC {part.dc}</span></>}
           {part.abilities.map((a, i) => (
             <Fragment key={a}>
               {i > 0 && <span className={CAP}>or</span>}

@@ -92,6 +92,8 @@ describe('every term of a calculation has a symbol', () => {
     for (const label of ['Divine Smite', 'Improved Divine Smite']) {
       expect(symbolSpec({ label, amount: 0, kind: 'feature', key: 'class:paladin' })).toHaveProperty('line');
     }
+    expect(symbolSpec({ label: 'Exhaustion 2', amount: -2, kind: 'condition' })).toEqual(symbolSpec({ label: 'Exhaustion', amount: 0, kind: 'condition' }));
+    expect(symbolSpec({ label: 'Exhaustion 2', amount: -2, kind: 'condition' })).toHaveProperty('state');
     expect(symbolSpec({ label: 'Sneak Attack', amount: 0, kind: 'feature', key: 'class:rogue' })).toHaveProperty('picture');
   });
 
