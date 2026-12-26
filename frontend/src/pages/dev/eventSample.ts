@@ -32,7 +32,7 @@ const d6 = (...values: number[]) => values.map((v): [number, number] => [v, 6]);
 const ILSE = creature('ilse', 'Ilse', { characterId: 'c-ilse' });
 const ODO = creature('odo', 'Odo', { characterId: 'c-odo' });
 const BRANN = creature('brann', 'Brann', { characterId: 'c-brann' });
-// The goblin boss keeps its name from the table (nameHidden): the server names it "Unknown creature" to everyone and sends its own name, `realName`,
+// The goblin keeps its name from the table (nameHidden): the server names it "Unknown creature" to everyone and sends its own name, `realName`,
 // to the GM alone, in EVERY event it stands in (combatEvents.ts: realName is set whenever the public name differs). Every other viewer is sent the token and
 // the placeholder, never the name.
 const GOBLIN = creature('goblin', UNKNOWN_CREATURE);
@@ -51,18 +51,18 @@ const ROLLS = {
   athletics: roll('r-last', 4, 'Brann', '1d20+2', [[11, 20]], { userId: 'u-brann', userName: 'Wilhelma', kind: 'check', label: 'Athletics', purpose: 'Athletics Check' }),
 };
 
-/** Brann's player hits the goblin boss (advantage), applied. */
+/** Brann's player hits the goblin (advantage), applied. */
 const HIT: CombatEventSent = {
   id: 'ev-hit', kind: 'attack', stage: 'applied', groupId: null, actor: BRANN, against: { kind: 'ac' }, round: 2, turn: BRANN, secret: false, createdAt: ROLLS.hit.timestamp,
   roll: { rollId: 'r-hit', total: 22, face: 17 }, damage: { rollId: 'r-hit-damage', parts: [{ amount: 8, type: 'slashing' }], total: 8 },
   targets: [{ creature: GOBLIN_GM, ac: 15, outcome: 'hit', damage: { amount: 8, applied: true, defenses: [] } }],
 };
-/** The goblin boss rolls a 1 against Brann. */
+/** The goblin rolls a 1 against Brann. */
 const MISS: CombatEventSent = {
   id: 'ev-miss', kind: 'attack', stage: 'applied', groupId: null, actor: GOBLIN_GM, against: { kind: 'ac' }, round: 2, turn: GOBLIN_GM, secret: false, createdAt: ROLLS.miss.timestamp,
   roll: { rollId: 'r-miss', total: 5, face: 1 }, targets: [{ creature: BRANN, ac: 18, outcome: 'miss', critical: true }],
 };
-/** Ilse's Fireball over the goblin boss, an imp only the GM sees, and Odo (fire resistance). */
+/** Ilse's Fireball over the goblin, an imp only the GM sees, and Odo (fire resistance). */
 const FIRE: CombatEventSent = {
   id: 'ev-fire', kind: 'cast', stage: 'applied', groupId: null, actor: ILSE, against: { kind: 'dc', dc: 15, ability: 'dex' }, round: 2, turn: ILSE, secret: false, createdAt: ROLLS.fire.timestamp,
   spell: { id: 'fireball', name: 'Fireball', slotLevel: 3 }, damage: { rollId: 'r-fire', parts: [{ amount: 28, type: 'fire' }], total: 28 },

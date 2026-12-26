@@ -206,9 +206,9 @@ describe('the stat block row', () => {
   });
 
   it('names the linked creature and the challenge rating', async () => {
-    getCreature.mockResolvedValue({ id: 'creature-1', name: 'Goblin Boss', statBlock });
+    getCreature.mockResolvedValue({ id: 'creature-1', name: 'Hobgoblin', statBlock });
     render(<NpcQuickEditor token={{ ...goblin, creatureTemplateId: 'creature-1', statBlock: { ...statBlock, challengeRating: '1' } }} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
-    expect(await screen.findByText('Goblin Boss')).toBeInTheDocument();
-    expect(screen.getByText('Goblin Boss').closest('.library-row-parts')).toHaveTextContent('CR 1');
+    expect(await screen.findByText('Hobgoblin')).toBeInTheDocument();
+    expect(screen.getByText('Hobgoblin').closest('.library-row-parts')).toHaveTextContent('CR 1');
   });
 });

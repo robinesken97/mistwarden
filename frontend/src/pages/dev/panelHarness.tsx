@@ -53,7 +53,7 @@ const filledTokens = (): Token[] => [
   token('borin', 'Borin', TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-borin', hp: { current: 38, max: 38, temp: 0 } } as Partial<Token>),
   token('cael', 'Cael', TokenType.PLAYER, TokenDisposition.FRIENDLY, { characterId: 'char-cael', conditions: ['Unconscious', 'Prone'], hp: { current: 0, max: 22, temp: 0 } } as Partial<Token>),
   token('ogre', 'Ogre', TokenType.NPC, TokenDisposition.HOSTILE, { conditions: ['Poisoned'], hp: { current: 28, max: 59, temp: 0 } } as Partial<Token>),
-  token('goblin', 'Goblin Boss', TokenType.NPC, TokenDisposition.HOSTILE, { hp: { current: 21, max: 21, temp: 0 } } as Partial<Token>),
+  token('goblin', 'Hobgoblin', TokenType.NPC, TokenDisposition.HOSTILE, { hp: { current: 21, max: 21, temp: 0 } } as Partial<Token>),
   token('goblin2', 'Goblin', TokenType.NPC, TokenDisposition.HOSTILE, { visible: false, hp: { current: 7, max: 7, temp: 0 } } as Partial<Token>),
   token('crate', 'Supply crate', TokenType.OBJECT, TokenDisposition.NEUTRAL),
 ];
@@ -203,7 +203,7 @@ const ASKED: Record<string, object> = {
   compareStealth: STATE === 'empty' ? { ok: true, hidden: [] } : {
     ok: true, hints: ['Storm: disadvantage on Perception by hearing, not counted here'],
     hidden: [
-      { tokenId: 'aria', name: 'Aria', total: 17, opponents: [{ tokenId: 'ogre', name: 'Ogre', passive: 8, mode: 'disadvantage', reasons: ['Heavy rain'], notices: false }, { tokenId: 'goblin', name: 'Goblin Boss', passive: null, mode: 'normal', notices: null }] },
+      { tokenId: 'aria', name: 'Aria', total: 17, opponents: [{ tokenId: 'ogre', name: 'Ogre', passive: 8, mode: 'disadvantage', reasons: ['Heavy rain'], notices: false }, { tokenId: 'goblin', name: 'Hobgoblin', passive: null, mode: 'normal', notices: null }] },
       { tokenId: 'goblin2', name: 'Goblin', total: 9, opponents: [{ tokenId: 'aria', name: 'Aria', passive: 13, mode: 'normal', notices: true }, { tokenId: 'borin', name: 'Borin', passive: 11, mode: 'normal', byHearingOnly: true, notices: true }, { tokenId: 'cael', name: 'Cael', passive: 14, mode: 'normal', unaware: true, notices: false }] },
     ],
   },
