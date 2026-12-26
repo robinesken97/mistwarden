@@ -13,6 +13,7 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { mapSends, SEND_TURN } from '../../utils/mapTokens';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, setState, type CombatantEntry } from '../initiativeState';
 import { emitToSheetHpReaders } from '../../services/sheetHp';
@@ -238,6 +239,33 @@ describe('a change of the fog', () => {
     await reveal([3, 1]);
     expect([page.alice.has('orc'), page.alice.has('warden')]).toEqual([true, true]);
     await inStep();
+  });
+
+  it.each([['darkness', 'magicalDarkness'], ['a fog cloud', 'heavilyObscured']] as const)('does not show a creature that goes in %s of its own as the fog over it is lifted, nor who stands in it', async (_, effect) => {
+    const near = tokens().map((t) => (t.id === 'warden' ? { ...t, position: { x: 6, y: 1 } } : t));
+    const lit = { lightingEnabled: true, globalIllumination: true };
+    const area = { mapId, authorId: ids.gm, kind: 'area', shape: 'sphere', anchorX: 275, anchorY: 925, sizeFt: 15, exact: true, element: 'none', effect, audience: 'ALL', followTokenId: 'orc' } as Prisma.MapAreaUncheckedCreateInput;
+    // Seen without it, so that its absence below is the area's doing.
+    await lay(near, { ...fogOver(), ...lit });
+    expect([page.alice.has('orc'), page.alice.has('warden')]).toEqual([true, true]);
+    await prisma.mapArea.create({ data: area });
+    const covered: Array<[number, number]> = [[5, 1], [6, 1]];
+    for (const [cover, lift] of [
+      [() => hide(...covered), () => reveal(...covered)],
+      [() => paint({ op: 'hide_all' }), () => paint({ op: 'reveal_all' })],
+      // Undo of a stroke that hid the bearer alone, as the DM's page sends it.
+      [() => hide([5, 1]), () => reveal([5, 1])],
+    ]) {
+      await lay(near, { ...fogOver(), ...lit });
+      await cover();
+      await inStep();
+      await lift();
+      for (const who of MEMBERS) {
+        expect([who, page[who].has('orc'), page[who].has('warden')]).toEqual([who, false, false]);
+        expect(JSON.stringify(all<Sent>(who, 'fog:cells').flatMap((f) => f.tokens?.appeared ?? []))).not.toMatch(/"orc"|"warden"/);
+      }
+      await inStep();
+    }
   });
 
   it('names a mount to its rider\'s page only while the mount is sent', async () => {
@@ -534,5 +562,72 @@ describe('an older copy of the map', () => {
     await quiet();
     expect(holds('orc')).toEqual([]);
     await inStep();
+  });
+});
+
+describe('a send that does not come back', () => {
+  /** Hold the first read of `model` by a send of the map, once it has its place in line, until released. */
+  const holdSend = (model: 'campaign' | 'campaignMembership', method: 'findUnique' | 'findMany') => {
+    const limit = jest.replaceProperty(SEND_TURN, 'ms', 300);
+    let armed = false;
+    let held = false;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const turnFor = mapSends.turnFor.bind(mapSends);
+    const line = jest.spyOn(mapSends, 'turnFor').mockImplementation((key) => { armed = true; return turnFor(key); });
+    const table = prisma[model] as unknown as Record<string, (args: unknown) => Promise<unknown>>;
+    const real = table[method].bind(table);
+    const read = jest.spyOn(table, method).mockImplementation((args) => {
+      const row = real(args);
+      if (!armed || held) return row;
+      held = true;
+      return (async () => { const kept = await row; await gate; return kept; })();
+    });
+    return { release, waiting: () => held, restore: () => { release(); limit.restore(); line.mockRestore(); read.mockRestore(); } };
+  };
+
+  it('a stroke: the next send is the whole map with its fog, so no page keeps what is gone', async () => {
+    await lay(tokens(), fogOver());
+    const stuck = holdSend('campaign', 'findUnique');
+    try {
+      sockets.gm.emit('fog:operation', { mapId, operation: { op: 'hide', cells: [cell(5, 1)] } });
+      await until(stuck.waiting, 'the stroke to be held');
+      await new Promise((r) => setTimeout(r, 400));
+      expect(holds('orc')).toEqual(MEMBERS);
+      // Another creature's move, which would say nothing of the orc.
+      sockets.gm.emit('token.move.end', { tokenId: 'warden', mapId, x: 6, y: 5 });
+      await until(() => WHO.every((who) => all(who, 'map.changed').length === 1), 'the whole map');
+      await quiet();
+      expect(holds('orc')).toEqual([]);
+      for (const who of MEMBERS) expect(all<{ revealedCells: number[] }>(who, 'fog:cells').at(-1)!.revealedCells).not.toContain(cell(5, 1));
+      await inStep();
+    } finally {
+      stuck.restore();
+    }
+    await quiet();
+    await inStep();
+  });
+
+  it('a drop on a map without light and fog: its old place never comes after a newer one', async () => {
+    await lay(tokens(), { fogEnabled: false });
+    const stuck = holdSend('campaignMembership', 'findMany');
+    try {
+      sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, x: 6, y: 1 });
+      await until(stuck.waiting, 'the drop to be held');
+      await new Promise((r) => setTimeout(r, 400));
+      // Moved on another way: the same page's drops of one token wait for each other.
+      expect((await rest.put(`${url}/tokens/orc`).send({ position: { x: 7, y: 1 } })).status).toBe(200);
+      await until(() => WHO.every((who) => all(who, 'map.changed').length > 0), 'the whole map');
+      await quiet();
+      await inStep();
+      for (const who of WHO) heard[who] = [];
+      stuck.release();
+      await until(() => WHO.every((who) => all(who, 'map.changed').length > 0), 'the map in place of the late drop');
+      await quiet();
+      for (const who of WHO) expect(all(who, 'token.moved')).toEqual([]);
+      await inStep();
+    } finally {
+      stuck.restore();
+    }
   });
 });

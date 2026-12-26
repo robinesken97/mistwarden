@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-26.
 /** The line a map's sends wait in (utils/mapTokens.ts inSendTurn). */
-import { inSendTurn, SEND_TURN_MS } from '../mapTokens';
+import { inSendTurn, SEND_TURN, wholeMapSent, type SendTurn } from '../mapTokens';
 import logger from '../logger';
 
 describe('a map\'s line of sends', () => {
@@ -20,12 +20,13 @@ describe('a map\'s line of sends', () => {
     let wake!: () => void;
     let lost: boolean | undefined;
     const stuck = inSendTurn('m', async (turn) => { await new Promise<void>((resolve) => { wake = resolve; }); lost = turn.lost; });
-    const next = jest.fn(async () => undefined);
+    const next = jest.fn(async (turn: SendTurn) => turn.owed);
     const waiting = inSendTurn('m', next);
-    await jest.advanceTimersByTimeAsync(SEND_TURN_MS - 1);
+    await jest.advanceTimersByTimeAsync(SEND_TURN.ms - 1);
     expect(next).not.toHaveBeenCalled();
     await jest.advanceTimersByTimeAsync(1);
-    await waiting;
+    // It owes the pages the whole map, as every one after it until that has gone out.
+    expect(await waiting).toBe(true);
     expect(next).toHaveBeenCalledTimes(1);
     wake();
     await stuck;
@@ -34,5 +35,8 @@ describe('a map\'s line of sends', () => {
     const after = jest.fn(async () => undefined);
     await inSendTurn('m', after);
     expect(after).toHaveBeenCalled();
+    expect(await inSendTurn('m', next)).toBe(true);
+    wholeMapSent('m');
+    expect(await inSendTurn('m', next)).toBe(false);
   });
 });

@@ -26,8 +26,8 @@ import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import { MAP_LIMITS, MAX_FOG_CELLS } from '../validators/maps';
 import { emitNewestState } from './outgoingQueue';
 import { withAreaWalls } from '../services/areaZones';
-import { fogCoverOf } from '../services/fogCover';
-import { inSendTurn, type SendTurn } from '../utils/mapTokens';
+import { fogCoverOf, FOG_SELECT } from '../services/fogCover';
+import { inSendTurn, wholeMapSent, type SendTurn } from '../utils/mapTokens';
 // A cycle (mapAreas.ts imports this file), used at call time only.
 import { resendFollowingAreas } from '../services/mapAreas';
 import { tokenSheetIdsSentTo } from '../services/sheetHp';
@@ -784,6 +784,64 @@ export interface HandlerContext {
 /** How often a send of the map starts over because the map was written while it was made ready. */
 const MAP_READ_AGAIN = 3;
 
+/** To whom a send of the map goes, as broadcastMapData says. */
+interface MapSend { audience?: 'everyone' | 'players'; changed?: Pick<ChangedOnly, 'passes'>; plane?: 'token' | 'spirit' }
+
+/** broadcastMapData's own send, in the map's turn: how many players it went to, null where it did not go out. */
+async function sendMap(io: Server, campaignId: string, mapId: string, turn: SendTurn, { audience, changed, plane }: MapSend = {}, again = MAP_READ_AGAIN): Promise<number | null> {
+  const members = await campaignSockets(io, campaignId);
+  const visibility = await getSpiritVisibilityBatch(
+    campaignId,
+    members.map((s) => (s as unknown as AuthenticatedSocket).userId).filter((id): id is string => !!id)
+  );
+  // map.changed puts every page onto the map it carries, so it only ever
+  // carries the table's. Asked here, after the reads above, as well as by
+  // each caller: a resend that passed its caller's check can still be under
+  // way when the GM switches maps, and would put the table back. The time
+  // of day is read with it, the last read before sending, so a period
+  // switched meanwhile counts here (its own re-send follows).
+  // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
+  // Read beside the campaign, so the send waits no longer than it did.
+  // The map itself is read here too, never taken from the caller, whose row may be older than a send that went out since.
+  const [campaign, map] = await Promise.all([
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
+    prisma.map.findUnique({ where: { id: mapId } }),
+  ]);
+  if (campaign?.currentMapId !== mapId || !map) return null;
+  const cover = await fogCoverOf(campaignId, map);
+  const forPlayers = await withAreaWalls(map);
+  const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
+  // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as unknown as Token[]) : []);
+  // Written while this was made ready: read again, or what the write told the table would be undone by an older copy.
+  // A few times at most; each of those writes that sends the map has its own turn after this one.
+  const latest = await prisma.map.findUnique({ where: { id: mapId }, select: { updatedAt: true } });
+  if (again > 0 && latest?.updatedAt.getTime() !== map.updatedAt.getTime()) return sendMap(io, campaignId, mapId, turn, { audience, changed, plane }, again - 1);
+  if (turn.lost) return null;
+  let count = 0;
+  for (const s of stillInCampaign(members, campaignId)) {
+    const member = s as unknown as AuthenticatedSocket;
+    if (audience === 'players' && member.role === 'GM') continue;
+    const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
+    if (plane && member.role !== 'GM' && spiritVisible !== (plane === 'spirit')) continue;
+    const mapData = filterMapData(cover, member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
+    if (changed && !changed.passes(member, 'map.changed', { mapId: map.id, mapData, spiritVisible })) continue;
+    s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
+    if (member.role !== 'GM') count += 1;
+  }
+  return count;
+}
+
+/** The map and its fog, whole and to everyone, in a turn held already: what a send that lost its turn owes the pages (utils/mapTokens.ts SendTurn). */
+export async function sendWholeMap(io: Server, campaignId: string, mapId: string, turn: SendTurn): Promise<number | null> {
+  const sent = await sendMap(io, campaignId, mapId, turn);
+  if (turn.lost) return sent;
+  const map = await prisma.map.findUnique({ where: { id: mapId }, select: FOG_SELECT });
+  if (map?.fogEnabled && fogFits(map)) await broadcastFogState(io, campaignId, mapId, loadFogState(map, map.fogData as FogState | null));
+  if (!turn.lost) wholeMapSent(mapId);
+  return sent;
+}
+
 /**
  * Send every connected member the map as they are allowed to see it: the GM
  * everything, each player only what their role, plane and sight permit. One
@@ -804,50 +862,9 @@ export async function broadcastMapData(
   changed?: Pick<ChangedOnly, 'passes'>,
   plane?: 'token' | 'spirit'
 ): Promise<void> {
+  const mine: MapSend = { audience, changed, plane };
   // In line with the map's other sends (utils/mapTokens.ts mapSends).
-  const sendIn = (turn: SendTurn) => (async function send(again: number): Promise<number | null> {
-    const members = await campaignSockets(io, campaignId);
-    const visibility = await getSpiritVisibilityBatch(
-      campaignId,
-      members.map((s) => (s as unknown as AuthenticatedSocket).userId).filter((id): id is string => !!id)
-    );
-    // map.changed puts every page onto the map it carries, so it only ever
-    // carries the table's. Asked here, after the reads above, as well as by
-    // each caller: a resend that passed its caller's check can still be under
-    // way when the GM switches maps, and would put the table back. The time
-    // of day is read with it, the last read before sending, so a period
-    // switched meanwhile counts here (its own re-send follows).
-    // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
-    // Read beside the campaign, so the send waits no longer than it did.
-    // The map itself is read here too, never taken from the caller, whose row may be older than a send that went out since.
-    const [campaign, map] = await Promise.all([
-      prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
-      prisma.map.findUnique({ where: { id: mapId } }),
-    ]);
-    if (campaign?.currentMapId !== mapId || !map) return null;
-    const cover = await fogCoverOf(campaignId, map);
-    const forPlayers = await withAreaWalls(map);
-    const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
-    // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
-    const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as unknown as Token[]) : []);
-    // Written while this was made ready: read again, or what the write told the table would be undone by an older copy.
-    // A few times at most; each of those writes that sends the map has its own turn after this one.
-    const latest = await prisma.map.findUnique({ where: { id: mapId }, select: { updatedAt: true } });
-    if (again > 0 && latest?.updatedAt.getTime() !== map.updatedAt.getTime()) return send(again - 1);
-    if (turn.lost) return null;
-    let count = 0;
-    for (const s of stillInCampaign(members, campaignId)) {
-      const member = s as unknown as AuthenticatedSocket;
-      if (audience === 'players' && member.role === 'GM') continue;
-      const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-      if (plane && member.role !== 'GM' && spiritVisible !== (plane === 'spirit')) continue;
-      const mapData = filterMapData(cover, member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
-      if (changed && !changed.passes(member, 'map.changed', { mapId: map.id, mapData, spiritVisible })) continue;
-      s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
-      if (member.role !== 'GM') count += 1;
-    }
-    return count;
-  })(MAP_READ_AGAIN);
+  const sendIn = (turn: SendTurn) => (turn.owed ? sendWholeMap(io, campaignId, mapId, turn) : sendMap(io, campaignId, mapId, turn, mine));
   let turnOf: SendTurn | undefined;
   let sent = await inSendTurn(mapId, (turn) => sendIn(turnOf = turn));
   // It lost its turn before anything went out: once more, at the end of the line.

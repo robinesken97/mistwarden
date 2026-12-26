@@ -22,7 +22,7 @@ import { getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentUnder, type Fog
 import type { FogState } from '../types/walls';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { emitNewestState } from '../websocket/outgoingQueue';
-import { broadcastFogState, broadcastMapData, loadFogState, revealedCellIndices, type Token } from '../websocket/shared';
+import { broadcastMapData, revealedCellIndices, sendWholeMap, type Token } from '../websocket/shared';
 import type { SendTurn } from '../utils/mapTokens';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
@@ -69,12 +69,14 @@ export const fogHasChanged = (mapId: string): void => { versions.set(mapId, fogV
 /** Tell the table of a change that is written: the GMs the whole grid, each player their open squares with the tokens that come and go. */
 export async function sendFogChange(io: Server, campaignId: string, mapId: string, fog: FogState, { changed, crossed }: FogChange, turn: SendTurn): Promise<void> {
   fogHasChanged(mapId);
+  if (turn.owed) return void await sendWholeMap(io, campaignId, mapId, turn);
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } });
   // A prepared map's fog is the GM's until they switch to it (canReadMap).
   const sockets = (await campaignSockets(io, campaignId)).filter((s) => canReadMap((s as unknown as AuthenticatedSocket).role, mapId, campaign?.currentMapId));
   const players = sockets.map((s) => s as unknown as AuthenticatedSocket).filter((s) => s.role !== 'GM');
   const tokensOf = crossed && players.length > 0 && campaign ? await comeAndGoneFor(campaignId, crossed, campaign, players) : null;
-  if (turn.lost) return tellMapAnew(io, campaignId, mapId);
+  // Newer than this may have gone out since: the map and its fog as they are now go in its place.
+  if (turn.lost) return broadcastMapData(io, campaignId, { id: mapId });
   const cells = { mapId, revealedCells: revealedCellIndices(fog), fogCols: fog.fogCols, fogRows: fog.fogRows, cellPx: fog.cellPx };
   for (const s of stillInCampaign(sockets, campaignId)) {
     const member = s as unknown as AuthenticatedSocket;
@@ -85,13 +87,6 @@ export async function sendFogChange(io: Server, campaignId: string, mapId: strin
     if (tokens && (tokens.appeared.length > 0 || tokens.gone.length > 0)) s.emit('fog:cells', { ...cells, tokens });
     else emitNewestState(s, 'fog:cells', cells, mapId);
   }
-}
-
-/** A send that lost its turn (utils/mapTokens.ts inSendTurn) may be older than what went out since: the map and its fog as they are now go in its place. */
-async function tellMapAnew(io: Server, campaignId: string, mapId: string): Promise<void> {
-  await broadcastMapData(io, campaignId, { id: mapId });
-  const map = await prisma.map.findUnique({ where: { id: mapId }, select: FOG_SELECT });
-  if (map?.fogEnabled) await broadcastFogState(io, campaignId, mapId, loadFogState(map, map.fogData as FogState | null));
 }
 
 /** After sendFogChange, the map's turn to send handed on: what hangs on the tokens that came or went. */

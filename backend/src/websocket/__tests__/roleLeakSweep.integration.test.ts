@@ -3929,6 +3929,61 @@ describe('a creature under the manual fog that attacks, casts, moves past a play
   });
 });
 
+/** What a stroke of the fog gives and takes against what the map itself sends right after: always the same tokens, whatever the creatures under it carry. */
+describe('the strokes of the manual fog, against a read of the map after each', () => {
+  type Page = Record<Who, string[]>;
+  const steps: Array<{ name: string; stroke: Page; map: Page }> = [];
+  beforeAll(async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, fogEnabled: true, fogData: true, lightingEnabled: true, globalIllumination: true, wallSegments: true } });
+    const AT: Record<string, { x: number; y: number }> = { pc: { x: 1, y: 1 }, bob: { x: 1, y: 3 }, orc: { x: 5, y: 2 }, warden: { x: 6, y: 2 } };
+    const under = [AT.orc, AT.warden].map(({ x, y }) => (FRAME.height - 1 - y) * FRAME.width + x);
+    const torch = { enabled: true, brightRadius: 3, dimRadius: 6, color: '#ffffff' };
+    const held = {} as Record<Who, Set<string>>;
+    const readMap = async (): Promise<Page> => {
+      for (const who of WHO) heard[who] = [];
+      sockets.gm.emit('map.change', { mapId });
+      await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map');
+      return Object.fromEntries(WHO.map((who) => [who, (of(who, 'map.changed').at(-1) as { mapData: { tokens: Array<{ id: string }> } }).mapData.tokens.map((t) => t.id).sort()])) as Page;
+    };
+    for (const [carries, effect] of [['nothing', null], ['a torch', null], ['darkness', 'magicalDarkness'], ['a fog cloud', 'heavilyObscured']] as const) {
+      const area = effect && await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, kind: 'area', shape: 'sphere', anchorX: 275, anchorY: 275, sizeFt: 15, exact: true, element: 'none', effect, audience: 'ALL', followTokenId: 'orc' } as Prisma.MapAreaUncheckedCreateInput });
+      await prisma.map.update({ where: { id: mapId }, data: {
+        tokens: toJson(tokens().map((t) => ({ ...t, ...(AT[t.id] && { position: AT[t.id] }), ...(carries === 'a torch' && t.id === 'orc' && { light: torch }) }))),
+        lightingEnabled: true, globalIllumination: carries !== 'a torch', wallSegments: toJson([]), fogEnabled: true, fogData: noFog(),
+      } });
+      const first = await readMap();
+      for (const who of WHO) held[who] = new Set(first[who]);
+      for (const operation of [{ op: 'hide', cells: under }, { op: 'reveal', cells: under }, { op: 'hide_all' }, { op: 'reveal_all' }, { op: 'hide', cells: under.slice(0, 1) }, { op: 'reveal', cells: under.slice(0, 1) }]) {
+        for (const who of WHO) heard[who] = [];
+        sockets.gm.emit('fog:operation', { mapId, operation });
+        await until(() => of('gm', 'fog:updated').length > 0 && MEMBERS.every((who) => of(who, 'fog:cells').length > 0), 'the stroke');
+        for (const who of MEMBERS) {
+          for (const { tokens: change } of of(who, 'fog:cells') as Array<{ tokens?: { appeared: Array<{ id: string }>; gone: string[] } }>) {
+            for (const t of change?.appeared ?? []) held[who].add(t.id);
+            for (const id of change?.gone ?? []) held[who].delete(id);
+          }
+        }
+        const stroke = Object.fromEntries(WHO.map((who) => [who, [...held[who]].sort()])) as Page;
+        steps.push({ name: `${carries}, ${operation.op}`, stroke, map: await readMap() });
+      }
+      if (area) await prisma.mapArea.delete({ where: { id: area.id } });
+    }
+    await prisma.map.update({ where: { id: mapId }, data: map as Prisma.MapUpdateInput });
+    await barrier();
+  });
+
+  it('shows the orc to a player where it carries nothing, so that its absence elsewhere is meaningful', () => {
+    expect(steps).toHaveLength(24);
+    expect(steps[1].map.alice).toContain('orc');
+    expect(steps[0].map.alice).not.toContain('orc');
+  });
+
+  it.each(MEMBERS)('%s holds the same tokens after each stroke as the map sends', (who) => {
+    expect(steps.map((s) => [s.name, s.stroke[who]])).toEqual(steps.map((s) => [s.name, s.map[who]]));
+    for (const s of steps.filter(({ name }) => /^(darkness|a fog cloud)/.test(name))) expect([s.name, s.stroke[who].includes('orc')]).toEqual([s.name, false]);
+  });
+});
+
 /** A player's character and the orc under the fog side by side, in a fight: the party is known to the party, the orc to nobody. */
 describe('a player\'s character under the manual fog, beside a creature under it', () => {
   const got = {} as Record<Who, Array<[string, unknown]>>;

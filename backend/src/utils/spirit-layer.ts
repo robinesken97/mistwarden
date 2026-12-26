@@ -1053,8 +1053,10 @@ export function tokensSentTo(
 }
 
 /**
- * tokensSentTo for one map under several states of its fog. The fog takes no wall and none of the member's own creatures, so their
- * sight is the same under each, but for the lights that the creatures it covers carry: it is worked out once for each set of those.
+ * tokensSentTo for one map under several states of its fog, a member's sight worked out once for each set of tokens it depends on.
+ * What sightScene reads of the token list, all of it: the member's own (never covered), those that carry a light, and those an area
+ * of darkness or fog follows, which counts only for who has its bearer. Walls, doors, map lights and the lights of areas come from the
+ * map; the plane is judged by the role filter, the same under each; height plays no part. Anything new it reads belongs in the key.
  */
 export function tokensSentUnder(
   covers: readonly FogCover[],
@@ -1068,10 +1070,11 @@ export function tokensSentUnder(
   if (userRole === 'GM' || !map.lightingEnabled || !userId) return forRole;
   const viewer = viewerIdFor(userRole, userId);
   const sights = new Map<string, PlayerSight>();
+  const followed = new Set([...(map.magicalDarkness ?? []), ...(map.heavilyObscured ?? [])].flatMap((a) => (a.follows ? [a.follows] : [])));
   return forRole.map((tokens) => {
-    const borne = tokens.filter((t) => t.light?.enabled === true).map((t) => t.id).join(' ');
-    const sight = sights.get(borne) ?? playerSightOnLitMap(tokens, viewer, map.wallSegments, map, map.lights, map.globalIllumination);
-    sights.set(borne, sight);
+    const key = JSON.stringify(tokens.filter((t) => t.light?.enabled === true || followed.has(t.id)).map((t) => t.id));
+    const sight = sights.get(key) ?? playerSightOnLitMap(tokens, viewer, map.wallSegments, map, map.lights, map.globalIllumination);
+    sights.set(key, sight);
     return inSight(tokens, sight);
   });
 }

@@ -71,20 +71,28 @@ export async function withMapsLocked<T>(
 }
 
 /** How long a send may hold the line of its map: one that never comes back must not keep every later one waiting. */
-export const SEND_TURN_MS = 10_000;
+export const SEND_TURN = { ms: 10_000 };
 
-/** A turn to send. `lost`: it took longer than SEND_TURN_MS and the line went on, so what it has read may be older than what went out since. */
-export interface SendTurn { lost: boolean }
+/**
+ * A turn to send. `lost`: it took longer than SEND_TURN and the line went on, so what it has read may be older than what went out since.
+ * `owed`: a send before it lost its turn, so the pages may lack what that one had to tell: this one sends the whole map
+ * (websocket/shared.ts sendWholeMap) in place of its own news.
+ */
+export interface SendTurn { lost: boolean; owed: boolean }
+/** Maps with a send that lost its turn, until the whole map has gone out since. */
+const owedMaps = new Set<string>();
+export const wholeMapSent = (mapId: string): void => { owedMaps.delete(mapId); };
 
 /** Send in a map's line. `place`: the place in it, where one is taken already. */
 export async function inSendTurn<T>(mapId: string, send: (turn: SendTurn) => Promise<T>, place: Promise<() => void> = mapSends.turnFor(mapId)): Promise<T> {
   const release = await place;
-  const turn: SendTurn = { lost: false };
+  const turn: SendTurn = { lost: false, owed: owedMaps.has(mapId) };
   const timer = setTimeout(() => {
     turn.lost = true;
+    owedMaps.add(mapId);
     logger.warn('A send of a map took too long; the next ones go on without it', { mapId });
     release();
-  }, SEND_TURN_MS);
+  }, SEND_TURN.ms);
   timer.unref();
   try {
     return await send(turn);

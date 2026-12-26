@@ -17,7 +17,7 @@ import type { Map as MapRow } from '@prisma/client';
 import type { WallSegment } from '../../types/walls';
 import logger from '../../utils/logger';
 import { lockedDoorRefusal } from './walls';
-import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange, broadcastMapData } from '../shared';
+import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange, broadcastMapData, sendWholeMap } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { writeThenSend, isOnSnapStep, mayPlaceFreely, roundTokenPosition, clampTokenPosition, type SendTurn } from '../../utils/mapTokens';
 import { moveCoupled } from '../../utils/mounts';
@@ -251,7 +251,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
     mapId: string,
     currentMapId: string | null,
     payload: Record<string, unknown>,
-    includeSender: boolean
+    includeSender: boolean,
+    turn?: SendTurn
   ): Promise<void> {
     const campaignId = socket.campaignId!;
     const members = await campaignSockets(io, campaignId);
@@ -260,6 +261,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       .filter((a) => a.role !== 'GM' && a.userId)
       .map((a) => a.userId as string);
     const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
+    // Its turn is gone: where the token stood then may be older than what the pages have (tellDrop sends the map instead).
+    if (turn?.lost) return;
     for (const s of stillInCampaign(members, campaignId)) {
       if (!includeSender && s.id === socket.id) continue;
       const recipient = s as unknown as AuthenticatedSocket;
@@ -770,6 +773,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
       let spent = false;
       /** The drop to every page, in the map's turn to send. */
       const tellDrop = async ({ moved, before, stored }: { moved: Token[]; before: Token[]; stored: DroppedOn }, turn: SendTurn): Promise<void> => {
+        if (turn.owed) return void await sendWholeMap(io, campaignId, mapId, turn);
         const updatedTokens = stored.tokens;
         const movedIds = new Set(moved.map((t) => t.id));
         const currentMapId = stored.campaign.currentMapId;
@@ -897,9 +901,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
           // The sender included, as confirmation that the write went through.
           for (const t of moved) {
             await emitMoveToVisibleSockets(
-              'token.moved', t, mapId, currentMapId, { tokenId: t.id, mapId, x: t.position.x, y: t.position.y }, true
+              'token.moved', t, mapId, currentMapId, { tokenId: t.id, mapId, x: t.position.x, y: t.position.y }, true, turn
             );
           }
+          if (turn.lost) return broadcastMapData(io, campaignId, { id: mapId });
         }
       };
       const dropped = await writeThenSend(mapId, async (tx) => {
