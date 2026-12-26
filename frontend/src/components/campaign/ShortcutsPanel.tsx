@@ -36,7 +36,9 @@ function ShortcutGroup({ caption, shortcuts, first }: { caption: string; shortcu
         </th>
       </tr>
       {shortcuts.map((s) => (
-        <tr key={`${s.who}:${s.does}`} className={cn('border-t border-hairline [&:nth-child(2)]:border-t-0',)}>
+        <tr key={`${s.who}:${s.does}`}
+          /* The line is on the cells: a row's collapsed border is painted twice, twice as bright as every other hairline. */
+          className="[&:nth-child(2)>td]:border-t-0 [&>td]:border-t [&>td]:border-hairline">
           <td className="py-3 pr-3 align-middle">
             <div className="flex flex-wrap gap-1">
               {s.keys.map((k, i) => (
@@ -66,8 +68,8 @@ export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelPr
       <ModalLead>
         Click the map first, so the keys go to it. Shift+Tab leaves it. None of them act while you type. On a Mac, use Cmd where it says Ctrl.
       </ModalLead>
-      <table className="w-full text-sm">
-        <colgroup><col className="w-36" /><col /></colgroup>
+      <table className="w-full border-separate border-spacing-0 text-sm">
+        <colgroup><col className="w-24 sm:w-36" /><col /></colgroup>
         <thead className="sr-only">
           <tr>
             <th scope="col">Keys</th>

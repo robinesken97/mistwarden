@@ -99,7 +99,7 @@ export default function CreatureActionsSample({ state, query }: { state: string;
     <main className="min-h-page bg-canvas p-4 text-ink">
       <h1 className="mb-4 text-xl font-semibold">Token card (dev): {player ? "a player's character that flies" : 'the DM and a creature'}</h1>
       <div className="relative h-[110rem] max-w-[36rem] rounded-xl bg-surface-dark">
-        <TokenDetailsCard token={shown} square={shown.position} hp={null} mayMove gmView={!player} onClose={noop} onEndEffect={noop} onHideEffect={player ? undefined : noop} />
+        <TokenDetailsCard token={shown} hp={null} mayMove gmView={!player} onClose={noop} onEndEffect={noop} onHideEffect={player ? undefined : noop} />
       </div>
     </main>
   );

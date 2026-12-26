@@ -6,7 +6,7 @@
  */
 
 import { useState } from 'react';
-import { CircleUserRound, Dices, Plus, X } from 'lucide-react';
+import { CircleUserRound, Dices, Plus } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -25,7 +25,7 @@ import { PickerDialog } from '@/components/character-sheets/fifth-edition/compon
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { ABILITY_KEYS, ABILITY_LABELS, FIFTH_EDITION_SKILLS, type AbilityKey } from '@/utils/rules/fifthEdition';
-import { CHIP } from './EffectTargets';
+import { CHIP, TargetChip } from './EffectTargets';
 import { EditorSwitch } from './EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import { nameOption } from '@/components/ui/nameSymbol';
@@ -118,13 +118,7 @@ export default function AskCheckDialog({ onClose }: { onClose: () => void }) {
             <BlockHeader tone="sub" as="div" count={asked.length}>Who</BlockHeader>
             <ul aria-label="Who" className="flex flex-wrap justify-center gap-2">
               {asked.map((a) => (
-                <li key={a.id} className={`${CHIP} pr-1.5 pl-4`}>
-                  <span className={CAP}>{a.name}</span>
-                  <button type="button" aria-label={`Remove ${a.name}`} onClick={() => setAskedIds((list) => list.filter((id) => id !== a.id))}
-                    className="hit-44 grid size-8 place-items-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
-                    <X className="size-3.5" aria-hidden="true" />
-                  </button>
-                </li>
+                <TargetChip key={a.id} token={'tokenId' in a.ref ? tokens[a.ref.tokenId] : undefined} characterId={'characterId' in a.ref ? a.ref.characterId : undefined} name={a.name} onRemove={() => setAskedIds((list) => list.filter((id) => id !== a.id))} />
               ))}
               {asked.length < TARGETS_MAX && others.length > 0 && (
                 <li>

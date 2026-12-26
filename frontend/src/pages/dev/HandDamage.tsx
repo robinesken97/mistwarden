@@ -72,7 +72,7 @@ export default function HandDamage() {
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card, closed</h2>
             <div className="relative h-[20rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={WIGHT} square={WIGHT.position} hp={WIGHT.hp!} mayMove gmView onClose={noop} />
+              <TokenDetailsCard token={WIGHT} hp={WIGHT.hp!} mayMove gmView onClose={noop} />
             </div>
           </section>
           <section className="flex flex-col gap-2">
@@ -90,7 +90,7 @@ export default function HandDamage() {
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card, docked (compact layout)</h2>
             <div className="max-w-[22rem]">
-              <TokenDetailsCard token={WIGHT} square={WIGHT.position} hp={WIGHT.hp!} mayMove gmView docked onClose={noop} />
+              <TokenDetailsCard token={WIGHT} hp={WIGHT.hp!} mayMove gmView docked onClose={noop} />
             </div>
           </section>
           <section className="flex flex-col gap-2">

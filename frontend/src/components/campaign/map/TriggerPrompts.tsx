@@ -18,6 +18,7 @@
 // they are kept by id; a card the server no longer holds goes when answered.
 // ============================================
 
+import { HiddenMark } from '@/components/ui/HiddenMark';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -49,7 +50,7 @@ import type { DamageType, EffectCondition } from '@/utils/rules/effects/model';
 import { TableTrapNotices } from './TrapNotices';
 import { triggerParts } from './areaWords';
 
-/** The Hidden pill's slot, the same in every card. */
+/** The Hidden mark's slot, the same in every card. */
 const PILL_SLOT = 72;
 
 export interface TriggerCardState {
@@ -325,7 +326,7 @@ export function TriggerCard({ card, dealt, onClose }: { card: TriggerCardState; 
             ...triggerParts(null, null, fired.save ? { ability: fired.save.ability, dc: fired.save.dc } : null),
             (fired.conditionAlways ?? fired.condition) && capital((fired.conditionAlways ?? fired.condition)!),
           ].filter(Boolean)}
-          slots={[{ width: PILL_SLOT, node: fired.hidden && <StatusPill size="md" tone="warn" className="w-full justify-center">Hidden</StatusPill> }]}
+          slots={[{ width: PILL_SLOT, node: fired.hidden && <HiddenMark /> }]}
         />
       )}
       primary={{ label: 'Resolve', onClick: () => void answer('resolve'), disabled: busy }}

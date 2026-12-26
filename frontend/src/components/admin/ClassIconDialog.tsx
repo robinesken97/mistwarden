@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-11.
-/** Change icon: a class's, species' or feat's symbol, one of its kind's drawings or Auto. */
+/** Change icon: a class's, species' or feat's symbol, one of its kind's drawings or Default. */
 
 import { useState } from 'react';
 import Modal, { ModalLead } from '@/components/ui/Modal';
@@ -13,9 +13,9 @@ import { Shapes } from 'lucide-react';
 
 const CELL = 'flex h-[88px] flex-col items-center justify-center gap-2 rounded-xl border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 const KINDS = {
-  class: { keys: CLASS_ICON_KEYS, auto: 'From name', lead: 'Auto uses the icon for the class name, or the generic one.', src: (icon: string) => classSymbol({ name: '', icon }).src, save: (id: string, icon: string | null) => api.setClassIcon(id, icon) },
-  species: { keys: SRD_SPECIES_NAMES, auto: 'From name', lead: 'Auto uses the icon for the species name, or the generic one.', src: (icon: string) => originSymbol('species', { name: '', icon }).src, save: (id: string, icon: string | null) => api.setOptionIcon('species', id, icon) },
-  feat: { keys: FEAT_ICONS, auto: 'From text', lead: 'Auto picks the icon from what the feat does.', src: (icon: string) => originSymbol('feat', { name: '', icon }).src, save: (id: string, icon: string | null) => api.setOptionIcon('feat', id, icon) },
+  class: { keys: CLASS_ICON_KEYS, auto: 'From name', lead: 'Default uses the icon for the class name, or the generic one.', src: (icon: string) => classSymbol({ name: '', icon }).src, save: (id: string, icon: string | null) => api.setClassIcon(id, icon) },
+  species: { keys: SRD_SPECIES_NAMES, auto: 'From name', lead: 'Default uses the icon for the species name, or the generic one.', src: (icon: string) => originSymbol('species', { name: '', icon }).src, save: (id: string, icon: string | null) => api.setOptionIcon('species', id, icon) },
+  feat: { keys: FEAT_ICONS, auto: 'From text', lead: 'Default picks the icon from what the feat does.', src: (icon: string) => originSymbol('feat', { name: '', icon }).src, save: (id: string, icon: string | null) => api.setOptionIcon('feat', id, icon) },
 };
 const keyLabel = (key: string) => (key === 'armour' ? 'Armor' : key.replace(/(^|-)./g, (m) => m.toUpperCase()));
 
@@ -71,7 +71,7 @@ export default function ClassIconDialog({ kind = 'class', row, onClose, onSaved 
               className={cn(CELL, on ? 'border-2 border-brand bg-brand/15' : 'border-ink/15 bg-surface-light hover:bg-brand/10')}
             >
               {key === null
-                ? <span className="flex h-[26px] items-center text-base font-semibold text-ink">Auto</span>
+                ? <span className="flex h-[26px] items-center text-base font-semibold text-ink">Default</span>
                 : <img src={src(key)} alt="" className="size-[26px]" draggable={false} />}
               <span className="text-[13px] text-ink-muted">{key === null ? auto : keyLabel(key)}</span>
             </button>

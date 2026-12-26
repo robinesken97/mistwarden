@@ -178,7 +178,7 @@ describe('Place area on an item', () => {
     wrap(<PlaceItemArea name="Wand of Web" symbol={symbol} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Place area of Wand of Web' }));
     window.removeEventListener(PLACE_SPELL_AREA_EVENT, placed);
-    expect(screen.getByText('1 charge casts Web, save DC 15. Opens Spell area with Web filled in')).toBeTruthy();
+    expect(screen.getByText('1 charge casts Web, save DC 15. Opens Spell area with Web filled in.')).toBeTruthy();
     expect((placed.mock.calls[0][0] as CustomEvent<SpellAoE>).detail).toMatchObject({
       spellId: 'web', difficult: true, config: { shape: 'cube', sizeFt: 20 }, fromItem: { name: 'Wand of Web', parts: ['1 charge', 'Web', 'DC 15'] },
     });
