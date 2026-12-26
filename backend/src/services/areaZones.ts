@@ -1279,7 +1279,7 @@ export async function zonesAfterCharacter(io: Server, campaignId: string, charac
   const maps = await prisma.map.findMany({ where: { campaignId, tokens: { array_contains: [{ characterId }] } }, select: { id: true, tokens: true } });
   if (maps.length === 0) return;
   // A sheet changes often and a party stands on many maps: only where an area lies or an aura is or was.
-  const areas = await prisma.mapArea.findMany({ where: { mapId: { in: maps.map((m) => m.id) }, kind: 'area' }, select: { mapId: true } });
+  const areas = await prisma.mapArea.findMany({ where: { mapId: { in: maps.map((m) => m.id) } }, select: { mapId: true } });
   await zonesAfterSides(io, campaignId, new Set([...areas.map((a) => a.mapId), ...(await featureAuraMaps(campaignId, maps))]));
 }
 
