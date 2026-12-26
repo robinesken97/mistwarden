@@ -14,7 +14,8 @@
 // changes no id, so a drag asks for nothing.
 //
 // What a turn hook says (`effect.hook`) is shown as a toast, for the DM with a
-// button where there is one thing to do about it (tableNotices.ts), and so are
+// button where there is one thing to do about it (tableNotices.ts), for its
+// player too where it names an effect that may be over, and so are
 // the server's other notices: a death that ends attunements, a curse, a
 // question about an item.
 // ============================================
@@ -26,7 +27,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectHookEvent, EffectsStateEvent } from '@/types/effects';
 import type { CharacterDiedEvent, CurseNoticeEvent, CurseRevealedEvent, IdentifyAskedEvent } from '@/types/tableCards';
-import { curseText, diedText, hookAction, identifyText, revealedText, secretsText } from './tableNotices';
+import { curseText, diedText, endAction, hookAction, identifyText, revealedText, secretsText } from './tableNotices';
 
 /** How long the page waits after the tokens change before it asks again, so a burst of changes asks once. */
 const ASK_AGAIN_MS = 400;
@@ -48,7 +49,7 @@ export function useEffectsSync() {
       useGameStore.getState().setEffects(event.effects);
     };
     const handleHook = (event: EffectHookEvent) => {
-      const action = dm.current.isGm ? hookAction(socket, event, dm.current.automation, (why) => showToast(why, 'error')) : undefined;
+      const action = event.ends ? endAction(socket, event.effect, event.ends) : dm.current.isGm ? hookAction(socket, event, dm.current.automation, (why) => showToast(why, 'error')) : undefined;
       if (action) showToast(event.text, 'info', NOTICE_WITH_BUTTON_MS, action);
       else showToast(event.text, 'info', NOTICE_MS);
     };

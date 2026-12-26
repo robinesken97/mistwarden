@@ -6,6 +6,8 @@
  * One that ends as its holder is incapacitated or silenced (Countercharm) goes the same way, by `endStates`: from
  * services/bindingConditions.ts settleIncapacitated, and as a Silence is put on it (services/effects.ts).
  *
+ * One that ends as its holder's turn passes idle (Rage) goes the same way, from services/featureTurn.ts.
+ *
  * One that ends as its holder attacks or harms an enemy with a spell (Sanctuary) is ended by services/wards.ts.
  *
  * `endStatesOfUnconscious` ends them there and then: the table's rows, and the entries a player keeps by hand on the sheet's
@@ -20,7 +22,7 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { toJson } from '../utils/prisma-json';
-import { readEffects, type Effect } from '../utils/rules/effects/model';
+import { readEffects, type Effect, type StateEnd } from '../utils/rules/effects/model';
 import { switchableStates } from '../utils/rules/effects/evaluate';
 import { endsUnconscious, isRageName } from '../utils/rules/effects/states';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
@@ -28,9 +30,9 @@ import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { tell } from './effectClock';
 import { endRows, inForce, sendEffectsState } from './effects';
 
-/** What a creature has come to: who falls unconscious is incapacitated too. */
-type Come = 'unconscious' | 'incapacitated' | 'silenced' | 'harming';
-const OVER: Record<Come, string> = { unconscious: 'is over: its holder fell unconscious', incapacitated: 'is over: its holder is incapacitated', silenced: 'is over: its holder is silenced', harming: 'is over: its holder attacked, or cast a spell on an enemy' };
+/** What a creature has come to: who falls unconscious is incapacitated too. A lost speed ends no effect, its state only stops counting (states.ts statesOn). */
+type Come = Exclude<StateEnd, 'speedZero'>;
+const OVER: Record<Come, string> = { idle: 'is over: no attack on an enemy and no damage taken since its holder\'s last turn', unconscious: 'is over: its holder fell unconscious', incapacitated: 'is over: its holder is incapacitated', silenced: 'is over: its holder is silenced', harming: 'is over: its holder attacked, or cast a spell on an enemy' };
 /** Whether a state's effect ends with it: a Rage only as its holder falls unconscious. */
 const endsWith = (come: Come) => (effect: Pick<Effect, 'name' | 'inState'>): boolean => (come === 'unconscious' ? endsUnconscious(effect) : effect.inState?.ends?.includes(come) === true);
 
@@ -42,7 +44,7 @@ function withoutStates(sheet: unknown, come: Come): { sheet: Record<string, unkn
   const states = new Set(switchableStates(data).filter((s) => endsWith(come)(s.effect)).map((s) => key(s.name)));
   // One with numbers of its own switches no state on (states.ts statesOn).
   const plain = (e: NonNullable<(typeof list)[number]>) => !(Array.isArray(e.modifiers) && e.modifiers.length > 0) && !e.acBonus && typeof e.acBase !== 'number';
-  const rage = (e: NonNullable<(typeof list)[number]>) => come === 'unconscious' && isRageName(e.name);
+  const rage = (e: NonNullable<(typeof list)[number]>) => (come === 'unconscious' || come === 'idle') && isRageName(e.name);
   const over = list.filter((e) => !!e && plain(e) && (rage(e) || states.has(key(e.name))));
   const kept = list.filter((e) => !!e && rage(e) && !plain(e)).map((e) => String(e!.name));
   return over.length === 0 && kept.length === 0 ? null : { kept, sheet: { ...data, activeEffects: list.filter((e) => !over.includes(e)) }, names: over.map((e) => String(e!.name)) };

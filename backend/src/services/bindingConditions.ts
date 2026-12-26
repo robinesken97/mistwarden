@@ -16,6 +16,7 @@
  *   grapples nobody. `automation.concentration` `auto` ends the concentration; `suggest` and `manual` say it to the
  *   owner and the DM once, as a failed save leaves it to them. A grapple ends in every mode, as it does when the target
  *   is moved out of reach (services/reactions.ts).
+ *   An opportunity attack card for or against a creature at 0 hit points goes too (services/reactions.ts).
  *   Not for a creature that is only away (`gone`, Hurl Through Hell): the DM is told and decides.
  *   The DM's word on where a charm or a fear comes from goes with the condition (services/bindingSources.ts).
  *
@@ -34,6 +35,7 @@ import { makesDeathSave, sheetIsDead, type DeathSaves } from '../utils/rules/hit
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { sheetConditions } from '../utils/sheetConditions';
 import type { Token } from '../websocket/shared';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { closeRollProposals } from './deathSaveProposals';
 import { sheetReadByAll } from './sheetHp';
@@ -45,6 +47,7 @@ import { clearEffectConditions, onCharacter, type EndedRow } from './effectCondi
 import { endConcentrationOf } from './concentration';
 import { concentrationMode } from './creatureConcentration';
 import { endStates, endStatesOfUnconscious } from './unconsciousStates';
+import { dropMootOpportunities } from './reactions';
 
 /** The row that keeps a character unconscious at 0 hit points. Not named after the condition, which the sheet lists on its own. */
 export const AT_ZERO = {
@@ -207,6 +210,7 @@ export async function settleIncapacitated(campaignId: string, creature: Creature
     if ('characterId' in creature) await settleSheet(campaignId, creature.characterId);
     else await settleToken(campaignId, creature.tokenId);
   });
+  await dropMootOpportunities(campaignId);
 }
 
 /** Whether a creature is incapacitated by nothing but an effect that took it away (model.ts `gone`): not ticked by hand, nor by another effect. */
@@ -305,6 +309,6 @@ let unhook: (() => void) | null = null;
 export function registerBindingHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated(({ campaignId, characterId, gameSystem }) => {
-    if (gameSystem === 'FIFTH_EDITION') void settleHitPoints(campaignId, characterId);
+    if (gameSystem === 'FIFTH_EDITION') inBackground('conditions.hitPoints', async () => { await settleHitPoints(campaignId, characterId); });
   });
 }

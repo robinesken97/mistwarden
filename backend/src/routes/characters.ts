@@ -59,6 +59,7 @@ import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
 import { isRaging } from '../utils/rules/effects/turn';
+import { hitPointsFell, stirred } from '../services/idleTurn';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { attunementFullReason, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
@@ -1170,6 +1171,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         const before = await areasOfRecast(campaignId, id, character.data, sheetData);
         if (before.length) await endAreas(getSocketInstance(), campaignId, before);
       });
+    }
+
+    // Hit points a save lowered are damage (services/idleTurn.ts).
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
+      if (hitPointsFell(character.data, updatedCharacter.data)) stirred(updatedCharacter.campaignId, { characterId: id });
     }
 
     // To 0 hit points, or up from it: unconscious or awake (services/bindingConditions.ts), and the answer holds the sheet as it is then.

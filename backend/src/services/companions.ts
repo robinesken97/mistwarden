@@ -21,6 +21,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { ChangedOnly } from '../websocket/changedOnly';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { sendMapNow } from './creatureCombat';
 import { resendInitiativeState } from './initiative';
@@ -91,6 +92,6 @@ let unhook: (() => void) | null = null;
 export function registerCompanionHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated((event) => {
-    if (event.gameSystem === 'FIFTH_EDITION') void companionsAfterCharacter(event.campaignId, event.characterId);
+    if (event.gameSystem === 'FIFTH_EDITION') inBackground('companions', async () => { await companionsAfterCharacter(event.campaignId, event.characterId); });
   });
 }

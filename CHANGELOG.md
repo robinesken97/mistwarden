@@ -14,6 +14,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A picker without a search field stands closer under its head and over its buttons.
 - The roll pickers grow with the screen's height, the saved rolls menu with their names. A price of several coins stands as its coins, and a spell without an area has no **Map area** row (its symbol is the area tool's).
 
+### Changed (states of features)
+- **Use** on **Rage** starts the rage for the whole table: it takes the use and the bonus action, shows on the token for its minute, and gives the damage, the advantage and the resistances on every device. The damage switch at the attack is on by itself while it lasts. The rage ends when you fall unconscious, or at the end of a turn with no attack and no damage taken since the last one (not with **Persistent Rage**). Where the app cannot know that, as with real dice, damage by hand or **Next round**, the rage stays on, and you and the DM get a note with **End rage**.
+- **Undo** on the same row takes a rage back with its use and its bonus action until your next turn starts. After that the button reads **End**.
+- **Sacred Weapon**, **Holy Nimbus**, **Empty Body**, **Countercharm**, **Draconic Presence**, **Elemental Affinity**, **Tranquility** and **Hide in Plain Sight** work the same way, each with its own cost and action. **Bardic Inspiration** takes the bonus action.
+
+### Fixed (exhaustion and reaction cards)
+- Exhaustion slows a speed typed by hand too, on the sheet and on the map.
+- The card for an opportunity attack closes when either creature drops to 0 hit points or leaves the map.
+
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.
 - **Fast Hands**: Sleight of Hand and thieves' tools as a bonus action, and basic poison or a thrown flask from the inventory's menu.
