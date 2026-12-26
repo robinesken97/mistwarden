@@ -144,7 +144,7 @@ export default function ConfirmDialog({
         </>
       }
     >
-      {list ? <ListBody lead={message} problem={problem}>{thing && <ul><li data-row-item=""><SheetRow {...thing} /></li></ul>}{children}</ListBody> : (
+      {list ? <ListBody lead={message} problem={problem}>{thing && <ul className="mt-3"><li data-row-item=""><SheetRow {...thing} /></li></ul>}{children}</ListBody> : (
       <div className="space-y-u12">
         {/* First line trimmed to its capitals, so the 16 px under the head's line are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
         {/* The quiet question's is muted and trimmed at both ends, as its sketch has it. */}

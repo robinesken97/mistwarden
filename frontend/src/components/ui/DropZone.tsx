@@ -17,7 +17,7 @@ export default function DropZone({ dragging, chosen, note, className, ...props }
     <button
       type="button"
       className={cn(
-        'flex w-full flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-8 text-center text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
+        'flex w-full flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-6 text-center text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
         dragging ? 'border-brand bg-fill' : 'border-ink/35 hover:border-ink/60',
         className,
       )}

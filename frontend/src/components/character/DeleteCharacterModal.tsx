@@ -120,7 +120,7 @@ export default function DeleteCharacterModal({
               ? `This character is assigned to ${campaign.name}. This cannot be undone.`
               : 'This cannot be undone.'}
       >
-        <ul>
+        <ul className="mt-3">
           <li data-row-item="">
             <Row lead={<span className="size-10"><Avatar name={character.name} /></span>} title={character.name} line={classes.length
               ? <span className="library-row-parts">{classes.map((c) => <span key={c.name}><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>)}<span>{gameSystemName(character.gameSystem)}</span></span>

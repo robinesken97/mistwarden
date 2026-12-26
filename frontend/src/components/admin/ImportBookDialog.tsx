@@ -281,14 +281,17 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
                   }))}
                 />
               </div>
-              <PictureGroup
-                name="Warnings"
-                count={check.warnings.length}
-                more={check.warnings.length - MAX_WARNINGS_SHOWN}
-                rows={check.warnings.slice(0, MAX_WARNINGS_SHOWN).map((w, i) => ({
-                  id: String(i), lead: <RingSymbol><TriangleAlert /></RingSymbol>, title: w.name, line: <span className="break-words">{w.where}: {w.text}</span>,
-                }))}
-              />
+              {/* A row stands before it: its 12 px of air are part of the head's 28. */}
+              <div className="[--sub-air:var(--row-air)]">
+                <PictureGroup
+                  name="Warnings"
+                  count={check.warnings.length}
+                  more={check.warnings.length - MAX_WARNINGS_SHOWN}
+                  rows={check.warnings.slice(0, MAX_WARNINGS_SHOWN).map((w, i) => ({
+                    id: String(i), lead: <RingSymbol><TriangleAlert /></RingSymbol>, title: w.name, line: <span className="break-words">{w.where}: {w.text}</span>,
+                  }))}
+                />
+              </div>
             </div>
           )}
         </BlockStack>
