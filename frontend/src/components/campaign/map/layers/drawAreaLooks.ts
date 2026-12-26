@@ -133,9 +133,10 @@ export function drawRim(ctx: CanvasRenderingContext2D, outline: AreaOutline, rgb
     // The clip keeps the outline as the current path: filled and stroked as it is.
     ctx.fillStyle = withAlpha(rgb, 0.05 * strength);
     ctx.fill();
-    for (const w of [1.3, 0.85, 0.5, 0.25]) {
-      ctx.lineWidth = w * cell * 2;
-      ctx.strokeStyle = withAlpha(rgb, 0.075 * strength);
+    // Twelve thin steps, denser at the edge: a few wide ones show as nested bands.
+    for (let i = 12; i > 0; i--) {
+      ctx.lineWidth = 1.3 * (i / 12) ** 1.6 * cell * 2;
+      ctx.strokeStyle = withAlpha(rgb, 0.026 * strength);
       ctx.stroke();
     }
   });
@@ -256,25 +257,50 @@ function vines(d: LookDraw) {
   }
 }
 
+/** Where the thorn twigs of an area grow: none closer to another than half a square, most near the edge. */
+export function thornSpots(outline: AreaOutline, cell: number, seed: string): { x: number; y: number; depth: number; turn: number }[] {
+  const r = rng(hashId(seed));
+  const n = Math.min(160, Math.round((sizeOf(outline) / cell) ** 2 * 4));
+  const spots: { x: number; y: number; depth: number; turn: number }[] = [];
+  for (let i = 0; i < n * 2 && spots.length < n; i++) {
+    const depth = 0.08 + r() ** 3 * 0.5, p = inward(outline, r(), depth), turn = r() * TAU;
+    if (spots.every((o) => Math.hypot(o.x - p.x, o.y - p.y) >= cell / 2)) spots.push({ x: p.x, y: p.y, depth, turn });
+  }
+  return spots;
+}
+
+/** Thorn twigs: a bent stem with three hooked spikes, turned each its own way. */
 function thorns(d: LookDraw) {
   const { ctx, outline, cell } = d;
-  const r = rng(hashId(d.seed));
-  const n = Math.min(160, Math.round((sizeOf(outline) / cell) ** 2 * 9));
-  for (let i = 0; i < n; i++) {
-    const depth = r() * r(), p = inward(outline, r(), depth), s = cell * (0.1 + r() * 0.08), a = r() * TAU;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const { x, y, depth, turn } of thornSpots(outline, cell, d.seed)) {
+    const ux = Math.cos(turn), uy = Math.sin(turn), s = cell * 0.2, a = 1 - depth * 0.5;
+    // `along` the stem and `off` to its side, in map pixels.
+    const at = (along: number, off: number) => [x + ux * along - uy * off, y + uy * along + ux * off] as const;
     ctx.beginPath();
-    for (let k = 0; k < 3; k++) {
-      const tip = a + (k * TAU) / 3;
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x + Math.cos(tip) * s, p.y + Math.sin(tip) * s);
-    }
-    ctx.lineCap = 'round';
+    ctx.moveTo(...at(-s, 0));
+    ctx.quadraticCurveTo(...at(0, s * 0.45), ...at(s, 0));
     ctx.lineWidth = cell * 0.075;
-    ctx.strokeStyle = withAlpha('20 18 10', 0.8 * (1 - depth * 0.6));
+    ctx.strokeStyle = withAlpha('20 18 10', 0.85 * a);
     ctx.stroke();
-    ctx.lineWidth = cell * 0.028;
-    ctx.strokeStyle = withAlpha(LOOK_RGB.spikeGrowth, 0.95 * (1 - depth * 0.6));
+    ctx.lineWidth = cell * 0.035;
+    ctx.strokeStyle = withAlpha(LOOK_RGB.spikeGrowth, 0.95 * a);
     ctx.stroke();
+    ctx.beginPath();
+    for (const [along, side] of [[-0.55, 1], [0, -1], [0.45, 1]]) {
+      // The stem's own height there, so a spike grows out of it.
+      const off = s * 0.225 * (1 - along * along);
+      ctx.moveTo(...at(s * (along - 0.2), off));
+      ctx.lineTo(...at(s * (along + 0.5), off + side * s * 0.7));
+      ctx.lineTo(...at(s * (along + 0.2), off));
+      ctx.closePath();
+    }
+    ctx.lineWidth = cell * 0.035;
+    ctx.strokeStyle = withAlpha('20 18 10', 0.85 * a);
+    ctx.stroke();
+    ctx.fillStyle = withAlpha(LOOK_RGB.spikeGrowth, 0.95 * a);
+    ctx.fill();
   }
 }
 
@@ -436,21 +462,27 @@ function depth(pts: Pt[], m: Pt): number {
 }
 
 /**
- * Calm the middle of an element's effect already drawn on `ctx` (nothing else may lie beneath it):
- * nested copies of the shape each take a share of what is there, so the colour stays at the edge.
- * A shape with corners is inset by the same distance from every side, takes more (its effect runs across its middle)
- * and in twice the steps, or the copies' sides would show.
+ * Calm the middle of an element's effect already drawn on `ctx` (nothing else may lie beneath it),
+ * so the colour stays at the edge: a circle by one radial gradient, a shape with corners by twenty
+ * copies of itself, each inset a little further from every side (fewer would show as bands).
  */
 export function clearMiddle(ctx: CanvasRenderingContext2D, outline: AreaOutline) {
   const m = centreOf(outline);
-  const pts = outline.kind === 'circle' ? null : corners(outline);
-  const r = pts ? depth(pts, m) : 0;
   ctx.save();
   ctx.globalCompositeOperation = 'destination-out';
-  ctx.fillStyle = pts ? 'rgba(0, 0, 0, 0.29)' : 'rgba(0, 0, 0, 0.3)';
-  for (const k of pts ? [0.85, 0.77, 0.69, 0.61, 0.53, 0.45] : [0.85, 0.65, 0.45]) {
-    traceArea(ctx, outline.kind === 'circle' ? { ...outline, radius: outline.radius * k } : { kind: 'polygon', points: inset(pts!, r * (1 - k)) });
+  if (outline.kind === 'circle') {
+    const g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, outline.radius);
+    for (const [at, a] of [[0, 0.66], [0.4, 0.63], [0.55, 0.5], [0.7, 0.33], [0.82, 0.16], [0.94, 0]]) g.addColorStop(at, `rgba(0, 0, 0, ${a})`);
+    ctx.fillStyle = g;
+    traceArea(ctx, outline);
     ctx.fill();
+  } else {
+    const pts = corners(outline), r = depth(pts, m);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.1)';
+    for (let i = 0; i < 20; i++) {
+      traceArea(ctx, { kind: 'polygon', points: inset(pts, r * (0.1 + i * 0.03)) });
+      ctx.fill();
+    }
   }
   ctx.restore();
 }

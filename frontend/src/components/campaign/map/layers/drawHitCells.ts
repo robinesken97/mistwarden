@@ -75,6 +75,33 @@ export function boundaryLoops(cells: readonly Pt[], frame: GridFrame): Loop[] {
   return loops;
 }
 
+/** A loop cut to the box from (0, 0) to (w, h) (Sutherland-Hodgman). */
+function cutTo(loop: Loop, w: number, h: number): Loop {
+  let pts = [...loop];
+  for (const [axis, limit, side] of [[0, 0, 1], [0, w, -1], [1, 0, 1], [1, h, -1]] as const) {
+    const inside = (p: Loop[number]) => (p[axis] - limit) * side >= 0;
+    pts = pts.flatMap((b, i) => {
+      const a = pts[(i + pts.length - 1) % pts.length];
+      if (inside(a) === inside(b)) return inside(b) ? [b] : [];
+      const k = (limit - a[axis]) / (b[axis] - a[axis]);
+      const cross = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k] as const;
+      return inside(b) ? [cross, b] : [cross];
+    });
+  }
+  return pts;
+}
+
+/**
+ * The loops to draw round what an outline hits. A hex the map's edge cuts is no square of the map (nobody
+ * stands there, so hitCells leaves it out), but it is lit as far as the map goes, or it reads as missed.
+ */
+function litLoops(outline: AreaOutline, frame: AreaFrame, shape: string, setting: AreaHitSetting): Loop[] {
+  if (!isHexGrid(frame)) return boundaryLoops(hitCells(outline, frame, shape, setting), frame);
+  const w = frame.width * frame.gridSize, h = frame.height * frame.gridSize;
+  const reaches = (cell: Pt) => corners(cell, frame).some(([x, y]) => x > 0.01 && x < w - 0.01 && y > 0.01 && y < h - 0.01);
+  return boundaryLoops(hitCells(outline, frame, shape, setting, reaches), frame).map((loop) => cutTo(loop, w, h));
+}
+
 /** What the last few shapes lit, so a repaint of the same aim or the same move target (a new object each time) works nothing out again. */
 const recent = new Map<string, Loop[]>();
 const RECENT = 8;
@@ -85,7 +112,7 @@ export function hitLoops(outline: AreaOutline, frame: AreaFrame, shape: string, 
   const key = `${JSON.stringify(outline)}|${shape}|${setting}|${frameKey(frame)}`;
   const had = recent.get(key);
   if (had) return had;
-  const loops = boundaryLoops(hitCells(outline, frame, shape, setting), frame);
+  const loops = litLoops(outline, frame, shape, setting);
   recent.set(key, loops);
   if (recent.size > RECENT) recent.delete(recent.keys().next().value!);
   return loops;

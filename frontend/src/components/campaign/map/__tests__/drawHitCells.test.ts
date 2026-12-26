@@ -2,6 +2,7 @@
 /** "Squares that are hit": the loops round the lit squares, their memo, and the layers that draw them (switch on) or leave them out (off). */
 import { describe, it, expect, vi } from 'vitest';
 import { areaPath, hitCells, type AreaFrame } from '../aoeGeometry';
+import { cellCentre } from '@/utils/tokenCentre';
 import { AREA_ELEMENT_STYLES, drawAreas } from '../layers/drawAreas';
 import { drawAoEOverlay } from '../layers/drawOverlays';
 import { areaHitLoops, boundaryLoops, darkLine, drawHitLoops, hitLoops, relLuminance, type Loop } from '../layers/drawHitCells';
@@ -99,6 +100,20 @@ describe('the lit squares of an area', () => {
     const first = hitLoops(outline, f, 'sphere', 'touch');
     expect(hitLoops({ ...outline }, { ...f }, 'sphere', 'touch')).toBe(first);
     expect(hitLoops(outline, f, 'sphere', 'centre')).not.toBe(first);
+  });
+
+  it('light a hex the map\'s edge cuts as far as the map goes, without counting it', () => {
+    const f = frame({ gridType: 'hexPointy' });
+    // A circle that touches the left edge: every other row ends there in half a hex.
+    const outline = { kind: 'circle' as const, centre: { x: 150, y: 300 }, radius: 150 };
+    const loops = hitLoops(outline, f, 'sphere', 'touch');
+    const lit = (x: number, y: number) => loops.reduce((n, l) => n + l.filter(([ax, ay], i) => {
+      const [bx, by] = l[(i + 1) % l.length];
+      return (ay > y) !== (by > y) && x < ax + ((y - ay) / (by - ay)) * (bx - ax);
+    }).length, 0) % 2 === 1;
+    for (let y = 271; y <= 331; y += 6) expect(lit(3, y)).toBe(true);
+    expect(Math.min(...loops.flat().map(([x]) => x))).toBe(0);
+    expect(hitCells(outline, f, 'sphere', 'touch').every((c) => cellCentre(c, f).x > 0)).toBe(true);
   });
 
   it('are none on a map with no grid, and one loop per hex group on a hex map', () => {

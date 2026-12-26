@@ -721,8 +721,10 @@ export function areaPlace(outline: AreaOutline, frame: GridFrame, token: Centred
  * marks for an area, an aura or a shape being aimed. `hit` is the campaign
  * setting: under `touch` the shape's own rule (shapeHit, a line's by
  * `frame.lineHit`), under `centre` each cell's centre. An aura passes `centre`.
+ * `keep` (hex only): which positions count as on the map, for a drawing that
+ * also lights the hexes the map's edge cuts.
  */
-export function hitCells(outline: AreaOutline, frame: GridFrame & Pick<AreaFrame, 'lineHit'>, shape: string, hit: AreaHitSetting): Pt[] {
+export function hitCells(outline: AreaOutline, frame: GridFrame & Pick<AreaFrame, 'lineHit'>, shape: string, hit: AreaHitSetting, keep: (cell: Pt) => boolean = (cell) => cellOnMap(cell, frame)): Pt[] {
   const rule: AreaHit = hit === 'touch' ? shapeHit(shape, frame) : 'centre';
   const box = areaBounds(outline);
   const out: Pt[] = [];
@@ -747,7 +749,7 @@ export function hitCells(outline: AreaOutline, frame: GridFrame & Pick<AreaFrame
   const ys = corners.map((c) => c.y);
   for (let x = Math.min(...xs) - 1; x <= Math.max(...xs) + 1; x++) {
     for (let y = Math.min(...ys) - 1; y <= Math.max(...ys) + 1; y++) {
-      if (cellOnMap({ x, y }, frame) && cellTouched(outline, frame, { x, y }, rule)) out.push({ x, y });
+      if (keep({ x, y }) && cellTouched(outline, frame, { x, y }, rule)) out.push({ x, y });
     }
   }
   return out;
