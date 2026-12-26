@@ -264,6 +264,34 @@ describe('the area layer', () => {
     vi.restoreAllMocks();
   });
 
+  it('fades its name, its dots and its lit squares together with the outline', () => {
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const { ctx } = overlay();
+    // What each stroke, dot and word was drawn at; the recording context keeps no stack of its own.
+    const drawn: Array<[string, number]> = [];
+    const stack: number[] = [];
+    const real = Object.fromEntries((['save', 'restore', 'fillText', 'arc', 'stroke'] as const).map((n) => [n, ctx[n] as (...args: unknown[]) => void]));
+    Object.assign(ctx, {
+      globalAlpha: 1,
+      save: () => { stack.push(ctx.globalAlpha); real.save(); },
+      restore: () => { real.restore(); ctx.globalAlpha = stack.pop() ?? 1; },
+      ...Object.fromEntries(['fillText', 'arc', 'stroke'].map((n) => [n, (...args: unknown[]) => { drawn.push([n, ctx.globalAlpha]); real[n](...args); }])),
+    });
+    const state = { areas: [area('fire', { id: 'cast:e1', spellId: 'f' })], frame: frame(), showGmOnly: false, now: null, motion: true, selectedId: null, highlighted: [], visible: null, show: { auras: true, zones: true, names: true, dots: true, hits: true }, dotTokens: [{ x: 200, y: 140, r: 20 }], cache: createAreaFxCache(), spells: new Map([['f', { name: 'Fireball', instant: true }]]) };
+    drawAreas(ctx, state, viewport);
+    drawAreas(ctx, { ...state, areas: [] }, viewport);
+    drawn.length = 0;
+    clock.mockReturnValue(1150);
+    drawAreas(ctx, { ...state, areas: [] }, viewport);
+    expect([...new Set(drawn.map(([n]) => n))].sort()).toEqual(['arc', 'fillText', 'stroke']);
+    expect(drawn.filter(([, alpha]) => alpha !== 0.5)).toEqual([]);
+    drawn.length = 0;
+    clock.mockReturnValue(1300);
+    drawAreas(ctx, { ...state, areas: [] }, viewport);
+    expect(drawn).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
   it('draws a plain template on a map without a grid size', () => {
     const { ctx, fills } = overlay();
     const state = { areas: [area('fire')], frame: frame({ gridSize: 0 }), showGmOnly: false, now: 1234, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };

@@ -237,8 +237,8 @@ interface Kept {
   seen: Set<string>;
   /** The side each plate is on, by area id; 'aim' is the template being aimed. */
   sides: Map<string, PlateSide>;
-  /** The outlines of the instant casts drawn, by area id; `gone` once the area left the map and its outline fades. */
-  outlines: Map<string, { area: MapArea; outline: AreaOutline; rgb: string; gone?: number }>;
+  /** The instant casts drawn, by area id, with the name's tip; `gone` once the area left the map and they fade. */
+  outlines: Map<string, { area: MapArea; path: ReturnType<typeof placedAreaPath>; rgb: string; plate?: () => void; gone?: number }>;
 }
 const keptBy = new WeakMap<AreaFxCache, Kept>();
 function keptFor(cache: AreaFxCache): Kept {
@@ -348,7 +348,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   const kept = keptFor(fx);
   const buffer = groundBuffer(ctx, kept);
   const ground = buffer ?? ctx;
-  const dotAreas: Array<{ outline: AreaOutline; box: Box; hit: CreatureHit; colour: string }> = [];
+  const dotAreas: Array<{ outline: AreaOutline; box: Box; hit: CreatureHit; colour: string; alpha?: number }> = [];
   const over: Array<() => void> = [];
   const shown = state.areas.filter((area) => {
     // A trigger hidden from the players is the DM's alone, so not drawn in the DM's preview as a player (p10).
@@ -481,7 +481,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
 
   // An instant cast's outline does not blink away once its damage is dealt: it fades (reduced motion: it just goes).
   for (const { area, path, spell, rgb } of entries) {
-    if (spell?.instant && area.id.startsWith('cast:')) kept.outlines.set(area.id, { area, outline: path.outline, rgb });
+    if (spell?.instant && area.id.startsWith('cast:')) kept.outlines.set(area.id, { area, path, rgb });
   }
   const held = new Set(state.areas.map((a) => a.id));
   for (const [id, o] of kept.outlines) {
@@ -492,11 +492,27 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       kept.outlines.delete(id);
       continue;
     }
+    const { area, path, rgb, plate } = o;
     onGround(ctx, fx, state, zoom, (g) => {
       g.globalAlpha = left;
-      drawEdge(g, o.outline, o.rgb, zoom, { dash: o.area.audience === 'GM' ? [6, 4] : undefined });
-      if (fogged(o.area)) state.fog!.punch(g);
+      drawEdge(g, path.outline, rgb, zoom, { dash: area.audience === 'GM' ? [6, 4] : undefined });
+      if (state.show?.hits) drawHitLoops(g, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap, path.outline);
+      // The fog takes out all of it, not the faded share.
+      g.globalAlpha = 1;
+      if (fogged(area)) state.fog!.punch(g);
     });
+    // Its dots and its name go with it.
+    if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, box: areaBounds(path.hit), hit: areaHitFor(area, state.frame), colour: withAlpha(rgb, 0.95), alpha: left });
+    if (plate && state.show?.names !== false) {
+      const fading = () => {
+        ctx.save();
+        ctx.globalAlpha = left;
+        plate();
+        ctx.restore();
+      };
+      if (state.plates) state.plates.push(fading);
+      else fading();
+    }
     state.again?.();
   }
 
@@ -565,6 +581,8 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
         drawMapTip(ctx, text, x, y, fontSize, 1 / zoom, { edge: !look && areaStyle(area.element) === AREA_ELEMENT_STYLES.none ? undefined : withAlpha(rgb, 0.95) });
         ctx.restore();
       };
+      const fade = kept.outlines.get(area.id);
+      if (fade) fade.plate = plate;
       if (state.plates) state.plates.push(plate);
       else plate();
     }
@@ -584,15 +602,15 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       const at = drawnAt(t);
       if (!t.mine && covered(at)) continue;
       // An area whose box the token's box does not reach cannot hit it: most pairs end here, before the squares are tested.
-      const colours = dotAreas
+      const stood = dotAreas
         .filter((a) => t.x + t.r > a.box.minX && t.x - t.r < a.box.maxX && t.y + t.r > a.box.minY && t.y - t.r < a.box.maxY)
         .filter((a) => (t.position ? areaHitsToken(a.outline, state.frame, { position: t.position, size: t.size }, a.hit) : pointInArea(a.outline, t)))
-        .map((a) => a.colour)
         .slice(0, 3);
       const d = Math.max(7 / zoom, t.r * 0.5);
-      colours.forEach((colour, i) => {
+      stood.forEach(({ colour, alpha }, i) => {
+        ctx.globalAlpha = alpha ?? 1;
         ctx.beginPath();
-        ctx.arc(at.x + t.r * 0.9 - (colours.length - 1 - i) * (d + 2 / zoom), at.y - t.r * 0.9, d / 2, 0, TAU);
+        ctx.arc(at.x + t.r * 0.9 - (stood.length - 1 - i) * (d + 2 / zoom), at.y - t.r * 0.9, d / 2, 0, TAU);
         ctx.fillStyle = colour;
         ctx.fill();
         ctx.strokeStyle = dotRim();
