@@ -1,17 +1,15 @@
 // ============================================
 // AssetPicker
-// The labelled shell around AssetGrid: a Browse/Upload header, a search
-// box, the selected-asset preview row, and the collapsible grid itself.
-//
-// Used where an asset is chosen as part of a form — the map create/edit
-// dialogs and the creature editor. The token panels use AssetGrid
-// directly, because they supply their own surrounding layout.
+// The one picture field of a form (Robin's E9): label, a round (token) or 3:2
+// preview, Upload, Browse assets and Remove, with the grid opening under it.
+// Used by the scene windows, the creature and template editors and the token
+// form.
 // ============================================
 
 import { useState } from 'react';
 import { assetDirectory } from '@/utils/assetUrl';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, Image as ImageIcon, Search, Upload } from 'lucide-react';
+import { Image as ImageIcon, Search, Upload } from 'lucide-react';
 import { api } from '@/services/api';
 import type { Asset } from '@/types';
 import { AssetType, AssetScope } from '@/types';
@@ -20,7 +18,6 @@ import AssetGrid from '@/components/assets/AssetGrid';
 import { Button } from '@/components/ui';
 import { cn } from '@/utils/cn';
 import { Block } from '@/components/ui/Block';
-import { Row } from '@/components/ui/Row';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import FramedPicture from '@/components/assets/FramedPicture';
 
@@ -44,12 +41,9 @@ export interface AssetPickerProps {
   searchPlaceholder?: string;
   emptyMessage?: string;
   columns?: 3 | 4 | 5;
-  /**
-   * The scene windows' look (sketch bibliothek/7b-scenes-forms): the picture itself in a 3:2
-   * box over one button. The grid, Upload and Clear open under it, across the whole row
-   * of a `sm:grid-cols-3` parent.
-   */
+  /** One of several pictures beside each other: the grid opens across the whole row of a `sm:grid-cols-3` parent. */
   tile?: boolean;
+  onLoadError?: (error: unknown) => void;
 }
 
 export default function AssetPicker({
@@ -66,6 +60,7 @@ export default function AssetPicker({
   emptyMessage,
   columns = 3,
   tile = false,
+  onLoadError,
 }: AssetPickerProps) {
   const [expanded, setExpanded] = useState(false);
   const [search, setSearch] = useState('');
@@ -89,9 +84,10 @@ export default function AssetPicker({
   const dir = assetDirectory(type);
 
   // Pre-locked to this asset type, and to the campaign or the personal library unless it offers the choice of both.
-  const uploadModal = allowUpload && (
+  // Mounted only while open: it needs the signed-in user, which a form without an upload does not.
+  const uploadModal = allowUpload && uploadModalOpen && (
     <AssetUploadModal
-      isOpen={uploadModalOpen}
+      isOpen
       onClose={() => setUploadModalOpen(false)}
       onSuccess={handleUploadSuccess}
       defaultType={type}
@@ -111,17 +107,12 @@ export default function AssetPicker({
           className={cn('overflow-hidden', tile && 'col-span-full sm:order-last')}
         >
           <Block>
-            {tile && (allowUpload || selectedAssetId) && (
-              <div className="grid grid-flow-col auto-cols-fr gap-2">
-                {allowUpload && <Button type="button" onClick={() => setUploadModalOpen(true)} variant="soft" icon={Upload} className="px-2!">Upload</Button>}
-                {selectedAssetId && <Button type="button" onClick={() => onSelect(null)} variant="soft" className="px-2! text-danger-ink!">Clear</Button>}
-              </div>
-            )}
             <div className="relative">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
               <input
                 type="text"
                 placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="input-field pl-8! text-sm"
@@ -141,6 +132,7 @@ export default function AssetPicker({
               showNames
               emptyMessage={emptyMessage}
               onAssetsLoaded={remember}
+              onLoadError={onLoadError}
             />
           </Block>
         </motion.div>
@@ -148,85 +140,54 @@ export default function AssetPicker({
     </AnimatePresence>
   );
 
-  if (tile) {
-    const picture = selectedAssetId
-      ? <img src={api.getAssetThumbnailUrl(selectedAssetId, dir === 'tokens' ? 'tokens' : 'maps')} alt={selectedAsset?.name ?? 'Selected asset'} className="size-full object-cover" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
-      : <ImageIcon className="size-6 text-ink-muted" aria-hidden="true" />;
-    const action = selectedAssetId ? 'Change' : 'Browse assets';
-    return (
-      <>
-        <Block className="min-w-0">
-          <FieldLabel as="div">
-            {label}
-            {optional && ' (optional)'}
-          </FieldLabel>
-          <div className={cn('flex aspect-3/2 max-h-37 w-full items-center justify-center overflow-hidden rounded-[10px] border', selectedAssetId ? 'border-ink/18' : 'border-dashed border-ink/20')}>
-            {picture}
-          </div>
-          <Button type="button" variant="soft" icon={selectedAssetId ? undefined : ImageIcon} aria-label={`${action}: ${label}`} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="mt-[-0.25rem] w-full px-2! [&_svg]:size-5!">
-            {expanded ? 'Hide' : action}
-          </Button>
-          {uploadModal}
-        </Block>
-        {browse}
-      </>
-    );
-  }
-
+  const round = dir === 'tokens';
+  const name = selectedAsset?.name ?? 'Selected asset';
   return (
-    <Block>
-      <div className="relative flex items-center justify-between">
-        <FieldLabel>
+    <>
+      <Block className="min-w-0">
+        <FieldLabel as="div">
           {label}
           {required && <span className="text-danger-ink ml-1">*</span>}
           {optional && <> <span className="font-normal text-ink-muted">(optional)</span></>}
         </FieldLabel>
-        {/* The label keeps its line. Clear's 44 px area ends at the buttons below (12 px under the label), so it overlaps none; its word stands on the label's centre line. */}
+        {/* Driven by the id alone, so a chosen picture shows before the grid was ever opened. */}
+        <div className={cn(
+          'flex items-center justify-center overflow-hidden border',
+          round ? 'mx-auto size-24 rounded-full' : 'aspect-3/2 max-h-37 w-full rounded-[10px]',
+          selectedAssetId ? 'border-ink/18' : 'border-dashed border-ink/20',
+        )}>
+          {selectedAssetId ? (
+            <FramedPicture
+              src={api.getAssetThumbnailUrl(selectedAssetId, round ? 'tokens' : 'maps')}
+              framingOf={round ? selectedAssetId : null}
+              alt={name}
+              className="size-full object-cover"
+              onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
+            />
+          ) : (
+            <ImageIcon className="size-6 text-ink-muted" aria-hidden="true" />
+          )}
+        </div>
+        {selectedAsset && <p className="text-center text-sm text-ink-muted [overflow-wrap:anywhere]">{selectedAsset.name}</p>}
+        {/* Side by side where there is room, one under the other in a narrow column. */}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2">
+          {allowUpload && (
+            <Button type="button" variant="soft" icon={Upload} aria-label={tile ? `Upload: ${label}` : undefined} onClick={() => setUploadModalOpen(true)} className="px-2! whitespace-nowrap">
+              Upload
+            </Button>
+          )}
+          <Button type="button" variant="soft" icon={ImageIcon} aria-label={tile ? `${expanded ? 'Hide' : 'Browse assets'}: ${label}` : undefined} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="px-2! whitespace-nowrap">
+            {expanded ? 'Hide' : 'Browse assets'}
+          </Button>
+        </div>
         {selectedAssetId && (
-          <button
-            type="button"
-            onClick={() => onSelect(null)}
-            className="absolute right-0 -bottom-3 inline-flex h-11 min-w-11 items-center justify-end pt-2.5 text-sm text-danger-ink"
-          >
-            <span className="[text-box:trim-both_cap_alphabetic]">Clear</span>
-          </button>
-        )}
-      </div>
-      {/* Regular secondary buttons in a row of their own that fills the width (style B), so the label keeps its line at 360 px. */}
-      <div className="grid grid-flow-col auto-cols-fr gap-2">
-        {allowUpload && (
-          <Button type="button" onClick={() => setUploadModalOpen(true)} variant="secondary" icon={Upload} className="px-2! whitespace-nowrap">
-            Upload
+          <Button type="button" variant="soft" aria-label={tile ? `Remove: ${label}` : undefined} onClick={() => onSelect(null)} className="w-full text-danger-ink!">
+            Remove
           </Button>
         )}
-        <Button type="button" onClick={() => setExpanded((v) => !v)} variant="secondary" className="px-2! whitespace-nowrap">
-          {expanded ? 'Hide' : 'Browse assets'}
-        </Button>
-      </div>
-
-      {uploadModal}
-
-      {/* Selected preview — driven by the id alone, so an already-chosen
-          asset shows immediately instead of only after the grid is opened.
-          The name fills in once the grid has loaded and can supply it. */}
-      {selectedAssetId && (
-        <Row
-          flush
-          lead={
-            <FramedPicture
-              src={api.getAssetUrl(selectedAssetId, dir)}
-              framingOf={dir === 'tokens' ? selectedAssetId : null}
-              alt={selectedAsset?.name ?? 'Selected asset'}
-              className="size-10 object-cover rounded-lg"
-              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-            />
-          }
-          title={selectedAsset?.name ?? 'Selected'}
-          trailing={<Check className="w-5 h-5 text-brand-ink shrink-0" />}
-        />
-      )}
-
+        {uploadModal}
+      </Block>
       {browse}
-    </Block>
+    </>
   );
 }

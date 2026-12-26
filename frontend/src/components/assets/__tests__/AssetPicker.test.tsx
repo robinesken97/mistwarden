@@ -58,15 +58,14 @@ it('keeps naming the chosen asset after a search that leaves it out', async () =
   expect(screen.getByText('Cavern')).toBeInTheDocument();
 });
 
-it('as a tile shows the thumbnail, and keeps Upload and Clear behind Change', () => {
+it('shows the thumbnail, never the full picture, and offers Upload, Browse assets and Remove', () => {
   listAssets.mockResolvedValue({ assets: [], pagination: { page: 1, limit: 50, total: 0, totalPages: 0 } });
   const onSelect = vi.fn();
   render(<AssetPicker tile label="Map image" type={AssetType.MAP} selectedAssetId="m1" onSelect={onSelect} />);
   // Never the full picture: a map can be 160 MP.
   expect(screen.getByRole('img')).toHaveAttribute('src', '/api/assets/maps/m1/thumbnail');
-  expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Change: Map image' }));
-  expect(screen.getByRole('button', { name: 'Upload' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+  expect(screen.getByRole('button', { name: 'Upload: Map image' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Browse assets: Map image' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove: Map image' }));
   expect(onSelect).toHaveBeenCalledWith(null);
 });

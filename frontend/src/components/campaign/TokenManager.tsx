@@ -7,7 +7,7 @@ import { cn } from '@/utils/cn';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DISPOSITION_PICKED, DISPOSITION_WORDS } from '@/utils/tokenColours';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   Loader2,
   Eye,
@@ -18,8 +18,6 @@ import {
   Trash2,
   ChevronRight,
   Plus,
-  Upload,
-  Check,
   Heart,
   Zap,
 } from 'lucide-react';
@@ -27,22 +25,20 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
 import api from '@/services/api';
 import type { Asset, CreateTokenRequest, Token, TokenDisplayMode } from '@/types';
-import { AssetType, AssetScope, TokenLayer, TokenType, TokenDisposition } from '@/types';
+import { AssetType, TokenLayer, TokenType, TokenDisposition } from '@/types';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { apiErrorMessage } from '@/utils/errors';
+import AssetPicker from '@/components/assets/AssetPicker';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
 import { IconButton, Select } from '@/components/ui';
-import AssetGrid from '@/components/assets/AssetGrid';
-import { ASSET_TILE_CHECK, ASSET_TILE_PICKED, assetTileClass } from '@/components/assets/assetTile';
 import TokenVisionField, { squaresForFeet, useSheetDarkvisionFeet } from './TokenVisionField';
 import TokenLightField from './TokenLightField';
 import type { CarriedLight } from '@/types/walls';
 import RemoveTokenDialog from './RemoveTokenDialog';
 import { setTokenFlag, showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
-import { assetNameFrom } from '@/utils/assetName';
 import FramedPicture from '@/components/assets/FramedPicture';
 import LibraryRow, { useLibraryColumns } from './LibraryRow';
 import { TokenSymbolAvatar } from './TokenSymbol';
@@ -89,15 +85,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
   // Manager lists tokens by name/flags — no need to re-render on moves.
   const tokens = useTokenListIgnoringMovement();
 
-  // ── Asset picker state ──
-  // The picker grid fetches and searches the pictures itself; these are what
-  // was typed into its search box, and pictures uploaded here, shown first.
-  const [pictureSearch, setPictureSearch] = useState('');
-  const [uploadedPictures, setUploadedPictures] = useState<Asset[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // ── Add-token form state ──
   const [tokenName, setTokenName] = useState('');
@@ -188,34 +176,6 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
     if (!tokenName) setTokenName(asset.name || asset.originalName || '');
   };
 
-  const handleFileChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !campaign) return;
-    // Reset file input so the same file can be re-uploaded if needed
-    e.target.value = '';
-
-    setIsUploading(true);
-    setUploadError(null);
-
-    const baseName = file.name.replace(/\.[^.]+$/, '');
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('type', AssetType.TOKEN);
-    formData.append('scope', AssetScope.CAMPAIGN);
-    formData.append('campaignId', campaign.id);
-    formData.append('name', assetNameFrom(baseName));
-
-    try {
-      const { asset } = await api.uploadAsset(formData);
-      setUploadedPictures((prev) => [asset, ...prev]);
-      setSelectedAsset(asset);
-      setTokenName((prev) => prev || asset.name || baseName);
-    } catch (err) {
-      setUploadError(apiErrorMessage(err) || 'Upload failed — check file type and size.');
-    } finally {
-      setIsUploading(false);
-    }
-  }, [campaign]);
 
   const handleAddToken = useCallback(async () => {
     if (!campaign || !viewedMap || !tokenName.trim()) return;
@@ -454,69 +414,20 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
             </Block>
           )}
 
-          {/* Asset picker grid */}
-          <div className="mb-u24">
-            {/* Hidden file input for inline upload */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={handleFileChange}
-            />
-
-            <div className="flex items-center justify-between gap-u8 mb-u8">
-              <p className="text-xs text-stone-gray">Token image (optional)</p>
-              <IconButton
-                icon={isUploading ? Loader2 : Upload}
-                label={isUploading ? 'Uploading.' : 'Upload'}
-                showLabel
-                onClick={() => fileInputRef.current?.click()}
-                disabled={isUploading}
-                title="Upload a new token image"
-                className={isUploading ? '[&>svg]:animate-spin' : undefined}
-              />
-            </div>
-            {uploadError && (
-              <p className="text-xs text-danger-ink mb-u8">{uploadError}</p>
-            )}
-            <input
-              type="search"
-              value={pictureSearch}
-              onChange={(e) => setPictureSearch(e.target.value)}
-              aria-label="Search token pictures"
-              placeholder="Search by name or tag"
-              className="input-field w-full text-sm mb-u8"
-            />
-            <AssetGrid
+          <Block className="mb-u24">
+            <AssetPicker
+              label="Token image"
+              optional
               type={AssetType.TOKEN}
-              search={pictureSearch}
-              prepend={uploadedPictures}
-              onLoadError={() => setError('Failed to load token assets.')}
-              emptyMessage="No token pictures yet. Upload one above, or add some in the Asset Library."
-              selectedId={selectedAsset?.id ?? null}
+              campaignId={campaign?.id}
+              selectedAssetId={selectedAsset?.id ?? null}
               onSelect={(asset) => (asset ? handleSelectAsset(asset) : setSelectedAsset(null))}
               columns={4}
-              // Two whole rows and the top of a third, so it reads as a list that scrolls.
-              maxHeightClass="max-h-56"
-              leadingItem={
-                <button
-                  type="button"
-                  onClick={() => setSelectedAsset(null)}
-                  title="Use colored-letter placeholder"
-                  className={assetTileClass(!selectedAsset)}
-                >
-                  {/* A circle the size of the token pictures' (shown whole, 4 px in from the tile), with its name in it. */}
-                  <span className="absolute inset-1 flex items-center justify-center rounded-full border-[3px] border-ink-muted/40 bg-ink-muted/15 text-sm font-medium text-ink-secondary">None</span>
-                  {!selectedAsset && (
-                    <span className={ASSET_TILE_PICKED}>
-                      <Check className={`size-4 ${ASSET_TILE_CHECK}`} />
-                    </span>
-                  )}
-                </button>
-              }
+              searchPlaceholder="Search by name or tag"
+              emptyMessage="No token pictures yet. Upload one above, or add some in the Asset Library."
+              onLoadError={() => setError('Failed to load token assets.')}
             />
-          </div>
+          </Block>
 
           {/* Token Name */}
           <Block className="mb-u24">
