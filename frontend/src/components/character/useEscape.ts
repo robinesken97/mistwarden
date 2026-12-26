@@ -50,7 +50,7 @@ const isGrapple = ({ effect }: EffectView) => effect.source.kind === 'condition'
   && effect.modifiers.some((m) => m.kind === 'condition' && m.condition === 'grappled');
 
 /** Whether a check frees from it: it says so, or it is a grapple. */
-export const mayEscape = (view: EffectView): boolean => !view.pending && (!!view.effect.escape || isGrapple(view));
+export const mayEscape = (view: EffectView): boolean => !view.pending && (!!view.effect.escape || !!view.canEscape || isGrapple(view));
 
 /** "Escape the net", or "Escape" where the source is only the condition's name. */
 export function escapeWords(view: EffectView): string {

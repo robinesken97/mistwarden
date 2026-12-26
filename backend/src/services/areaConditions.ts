@@ -40,6 +40,8 @@ interface SpellAreaCondition {
   damage?: { dice: string; type: DamageType };
   /** What an action buys against the caster's spell save DC to get free. */
   escape?: string;
+  /** The ability of that check; none where the spell leaves the choice of Strength or Dexterity. */
+  escapeAbility?: AbilityKey;
   /** Entering it asks only on the creature's own turn (Web: "enters them during its turn"). */
   ownTurnOnly?: true;
   /** One already held takes the damage at a turn's start, without a save (Black Tentacles). */
@@ -48,8 +50,8 @@ interface SpellAreaCondition {
 
 /** The SRD 5.1 spells whose area gives a condition on a failed save, by name. */
 export const SPELL_AREA_CONDITIONS: Readonly<Record<string, SpellAreaCondition>> = {
-  entangle: { condition: 'restrained', lasts: 'area', save: 'str', when: 'appear', escape: 'Strength check' },
-  web: { condition: 'restrained', lasts: 'inside', save: 'dex', when: 'enter', escape: 'Strength check', ownTurnOnly: true },
+  entangle: { condition: 'restrained', lasts: 'area', save: 'str', when: 'appear', escape: 'Strength check', escapeAbility: 'str' },
+  web: { condition: 'restrained', lasts: 'inside', save: 'dex', when: 'enter', escape: 'Strength check', escapeAbility: 'str', ownTurnOnly: true },
   grease: { condition: 'prone', lasts: 'removed', save: 'dex', when: 'appearEnterTurnEnd' },
   'sleet storm': { condition: 'prone', lasts: 'removed', save: 'dex', when: 'enter' },
   'black tentacles': { condition: 'restrained', lasts: 'area', save: 'dex', when: 'enter', damage: { dice: '3d6', type: 'bludgeoning' }, escape: 'Strength or Dexterity check', heldTakesDamage: true },
@@ -153,7 +155,7 @@ export const trapEscape = (area: Pick<MapArea, 'escapeAbility' | 'escapeDc' | 'c
 
 /**
  * Put the area's condition on the creature: in force, or `pending` for the DM to accept. Nothing where it holds one
- * already (conditionHeld), nor a second proposal beside one that waits; one in force takes a waiting one's place. `dc`: of the save that ends it, the caster's spell save DC where null. Answers whether a row
+ * already (conditionHeld), nor a second proposal beside one that waits; one in force takes a waiting one's place. `dc`: the area's, of the save that ends it and of a spell's check to get free; the caster's spell save DC where null. Answers whether a row
  * was made. Under the map's lock, so two moves at once make one.
  */
 export async function giveAreaCondition(
@@ -161,9 +163,10 @@ export async function giveAreaCondition(
 ): Promise<boolean> {
   const condition = area.condition as EffectCondition;
   const gm = await prisma.campaignMembership.findFirst({ where: { campaignId, role: 'GM' }, select: { userId: true } });
-  const spellEscape = spellAreaCondition(await areaSpellName(prisma, area))?.escape;
+  const spell = spellAreaCondition(await areaSpellName(prisma, area));
+  const spellEscape = spell?.escape;
   // A trap's own check frees from the condition no save prevents, else from the save's: the effect carries it (`escape`), and its DC goes to
-  // who controls the creature it holds (services/effects.ts projectEffects). A spell's area only says so: its DC is the caster's.
+  // who controls the creature it holds (services/effects.ts projectEffects). A spell's is against the area's DC, a save DC (`ofSave`).
   const escape = trapEscape(area, condition) ? `${ABILITY_LABELS[area.escapeAbility as AbilityKey]} check to get free`
     : spellEscape && `${spellEscape} against the spell save DC. On a success you are free`;
   const rounds = area.conditionLasts === 'rounds' || area.conditionLasts === 'save' ? area.conditionRounds : null;
@@ -171,11 +174,14 @@ export async function giveAreaCondition(
     ...(escape ? [{ at: 'turnStart' as const, of: 'target' as const, action: { prompt: `${name}: you may use your action for a ${escape}` } }] : []),
     ...(area.conditionSave ? [{ at: 'turnEnd' as const, of: 'target' as const, action: { save: { ability: area.conditionSave as AbilityKey, dc: dc ?? ('sourceSpellDC' as const) }, onSuccess: 'end' as const } }] : []),
   ];
+  const free: Effect['escape'] = trapEscape(area, condition) ? { dc: area.escapeDc!, ability: area.escapeAbility as AbilityKey }
+    : spellEscape && spell.condition === condition && dc !== null ? { dc, ...(spell.escapeAbility && { ability: spell.escapeAbility }), ofSave: true }
+      : undefined;
   const effect: Effect = {
     name, source: { kind: 'area', name, id: conditionSourceId(bond, area.id) }, modifiers: [{ kind: 'condition', condition }], tone: 'harmful',
     ...(rounds && { duration: { rounds } }),
     ...(hooks.length > 0 && { hooks }),
-    ...(trapEscape(area, condition) && { escape: { dc: area.escapeDc!, ability: area.escapeAbility as AbilityKey } }),
+    ...(free && { escape: free }),
   };
   const id = randomUUID();
   const made = await withMapsLocked([area.mapId], async (tx) => {
