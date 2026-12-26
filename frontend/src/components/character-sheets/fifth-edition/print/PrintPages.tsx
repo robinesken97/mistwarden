@@ -18,13 +18,16 @@ import { evenSymbols } from './PrintSymbol';
 export type Deck = { head: ReactNode; again: ReactNode; cards: ReadonlyArray<(width: CardWidth) => ReactNode> };
 /** Lists under each other, each in two columns over the full width (utils/printSpells columnLists); `tail` under the last row of all. */
 export type ColumnsBlock = { lists: ReadonlyArray<{ head: ReactNode; again: ReactNode; items: readonly ReactNode[] }>; tail: ReactNode };
+/** An empty row to write in, as often as it fits on the page after what stands before and behind it. */
+export type Fill = { fill: ReactNode };
 /** A head alone, which never opens a page. */
 export type Bare = { bare: ReactNode };
-export type PrintBlock = ReactNode | Deck | Bare | ColumnsBlock;
+export type PrintBlock = ReactNode | Deck | Bare | ColumnsBlock | Fill;
 export type Section<B = PrintBlock> = { blocks: B[]; heads: Map<B, ReactNode> };
 
 const isDeck = (block: PrintBlock): block is Deck => !!block && typeof block === 'object' && 'cards' in block;
 const isBare = (block: PrintBlock): block is Bare => !!block && typeof block === 'object' && 'bare' in block;
+const isFill = (block: PrintBlock): block is Fill => !!block && typeof block === 'object' && 'fill' in block;
 const isColumns = (block: PrintBlock): block is ColumnsBlock => !!block && typeof block === 'object' && 'lists' in block;
 const half = (left: readonly ReactNode[], right: readonly ReactNode[]) => <div className="pp-columns"><ul className="pp-feats">{left}</ul><ul className="pp-feats">{right}</ul></div>;
 /** The space under a row of cards (styles/print.css .pp-card-row), in px, rounded up. */
@@ -113,6 +116,16 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
       });
       return;
     }
+    if (isFill(node)) {
+      const height = size(`fill-${at}`);
+      // What follows in its group keeps its place under the rows.
+      let behind = 0;
+      for (let j = at + 1; j < blocks.length && !blocks[j]!.starts; j++) behind += size(`block-${j}`);
+      const left = room - soFar().used;
+      const count = height ? Math.max(0, Math.floor((left - (behind <= left ? behind : 0)) / height)) : 0;
+      for (let n = 0; n < count; n++) pieces.push({ at: `filled-${at}-${n}`, node: node.fill, height, starts: false, lead: 0, offFirst: false, bare: false, again: head });
+      return;
+    }
     if (!isDeck(node)) {
       pieces.push({ at: `block-${at}`, node: isBare(node) ? node.bare : node, height: size(`block-${at}`), starts, lead: size(`lead-${at}`), offFirst: off, bare: isBare(node), again: head });
       return;
@@ -124,7 +137,7 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
     deckRows(cards, { used, room, head: headHeight, again: size(`again-${at}`), gap: ROW_GAP }).forEach((row, r) => {
       const height = row.height + ROW_GAP + (r === 0 ? headHeight : 0);
       pieces.push({
-        at: `row-${at}-${r}`, height, starts: false, lead: r === 0 ? 0 : size(`again-${at}`), offFirst: off && r === 0, bare: false, again: r === 0 ? undefined : node.again,
+        at: `row-${at}-${r}`, height, starts: false, lead: r === 0 ? size(`lead-${at}`) : size(`again-${at}`), offFirst: off && r === 0, bare: false, again: r === 0 ? head : node.again,
         node: (
           <>
             {r === 0 && node.head}
@@ -156,11 +169,12 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
           </Fragment>
         ) : isDeck(node) ? (
           <Fragment key={at}>
+            {head && measured(`lead-${at}`, head)}
             {measured(`head-${at}`, node.head)}
             {measured(`again-${at}`, node.again)}
             {node.cards.flatMap((card, c) => CARD_WIDTHS.map((w) => measured(`card-${at}-${c}-${w}`, card(w), 'pp-card-row pp-card-probe')))}
           </Fragment>
-        ) : head && measured(`lead-${at}`, head)))}
+        ) : isFill(node) ? measured(`fill-${at}`, node.fill) : head && measured(`lead-${at}`, head)))}
         {room > 0 && probe}
       </div>
       {pages.map((page, i) => (

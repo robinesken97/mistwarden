@@ -94,7 +94,7 @@ function classSample(id: string, name: string, race: string, classes: Array<[str
     // `die` is the first class's; a second class brings its own.
     armorClass: 16, hp: { current: 0, maximum: level * (die / 2 + 3), temporary: 0 }, hitDice: classes.flatMap(([cls, n], i) => hitDice(`d${i === 0 ? die : SECOND_DIE[cls] ?? CLASSES[cls]?.die ?? 8}`, n, cls)),
     skills: { athletics: { proficient: true }, insight: { proficient: true }, perception: { proficient: true } },
-    attacks: [attack('Longsword', 6, '1d8+3', 'slashing'), attack('Javelin', 6, '1d6+3', 'piercing', { properties: ['thrown 30/120'] })],
+    attacks: [attack('+1 Longsword', 7, '1d8+4', 'slashing', { properties: ['versatile'] }), attack('Javelin', 6, '1d6+3', 'piercing', { properties: ['thrown 30/120'] })],
     proficiencies: { armor: 'Light armor, medium armor', weapons: 'Simple weapons, martial weapons', tools: 'None', languages: 'Common, Dwarvish' }, ...more,
   });
   const entries: unknown[] = [];
@@ -189,10 +189,10 @@ const veteran = classSample('veteran', 'Tamsin Reed', 'Lightfoot Halfling', [['P
     spells: ['Fire Bolt', 'Light', 'Mage Hand', 'Prestidigitation', 'Bless', 'Cure Wounds', 'Divine Favor', 'Magic Missile', 'Shield', 'Aid', 'Lesser Restoration', 'Misty Step', 'Scorching Ray', 'Fireball', 'Revivify']
       .map((name) => srdRow(name, { prepared: ['Bless', 'Cure Wounds', 'Aid', 'Lesser Restoration'].includes(name) })),
   },
-  inventory: [...['Longsword', 'Javelin', 'Chain Mail', 'Shield', 'Holy Symbol', 'Backpack', 'Bedroll', 'Mess Kit', 'Tinderbox', 'Torch', 'Rations', 'Waterskin', 'Hempen Rope', 'Potion of Healing']
-    .map((name, i) => item(name, { kind: { ...KINDS, 'Potion of Healing': 'potion' }[name] ?? 'gear', quantity: i > 8 ? i - 7 : 1, ...(i < 4 && { equippable: true, equipped: true }), ...(name === 'Potion of Healing' && { useRoll: '2d4+2', heals: true }), ...LIBRARY_DATA[name] })),
-    item('Ring of Jumping', { kind: 'ring', weight: 0, requiresAttunement: true, attuned: true, notes: 'Warm to the touch near water.' }),
-    item('Cloak of Protection', { kind: 'wondrous', libraryItemId: 'cloak', equippable: true, equipped: true, requiresAttunement: true, attuned: true }),
+  inventory: [...Object.entries({ '+1 Longsword': [3, 1], Javelin: [2, 4], 'Chain Mail': [55, 1], Shield: [6, 1], 'Holy Symbol': [1, 1], Backpack: [5, 1], Bedroll: [7, 1], 'Mess Kit': [1, 1], Tinderbox: [1, 1], Torch: [1, 10], Rations: [2, 5], Waterskin: [5, 1], 'Hempen Rope': [10, 1], 'Potion of Healing': [0.5, 2] })
+    .map(([name, [weight, quantity]], i) => item(name, { kind: { ...KINDS, '+1 Longsword': 'weapon', 'Potion of Healing': 'potion' }[name] ?? 'gear', weight, quantity, ...(i < 4 && { equippable: true, equipped: true }), ...(name === '+1 Longsword' && { libraryItemId: 'plus1', subtype: 'Martial Melee Weapons' }), ...(name === 'Potion of Healing' && { libraryItemId: 'healing', useRoll: '2d4+2', heals: true }), ...LIBRARY_DATA[name] })),
+    item('Ring of Jumping', { kind: 'ring', libraryItemId: 'jumping', weight: 0, requiresAttunement: true, attuned: true, notes: 'Warm to the touch near water.' }),
+    item('Cloak of Protection', { kind: 'wondrous', libraryItemId: 'cloak', weight: 1, equippable: true, equipped: true, requiresAttunement: true, attuned: true }),
     item('Wand of Magic Missiles', { kind: 'wand', libraryItemId: 'wand', charges: { max: 7, used: 2, recharge: 'dawn', rechargeRoll: '1d6+1' } }),
     item('Bag of Holding', { kind: 'wondrous', libraryItemId: 'bag', weight: 15 })],
   currency: { pp: 2, gp: 145, ep: 0, sp: 30, cp: 12 },
@@ -234,7 +234,8 @@ const hoard = classSample('hoard', 'Mother Ansa', 'Hill Dwarf', [['Cleric', 9]],
   spellcasting: { class: 'Cleric', ability: 'wisdom', slots: slots([4, 3, 3, 3, 1]), spells: CLERIC.map((name) => srdRow(name, ['Bless', 'Cure Wounds'].includes(name) ? { alwaysPrepared: true } : {})) },
   inventory: [...PACK, ...PACK.slice(5, 23), 'Amulet of Health'].map((name, i) => item(name, {
     kind: name === 'Amulet of Health' ? 'wondrous' : KINDS[name] ?? 'gear', quantity: i > 20 ? (i % 4) + 1 : 1,
-    ...(i < 3 && { equippable: true, equipped: true }), ...(name === 'Ring of Jumping' && { requiresAttunement: true, attuned: true }),
+    ...(i < 3 && { equippable: true, equipped: true }), ...(name === 'Ring of Jumping' && { libraryItemId: 'jumping', requiresAttunement: true, attuned: true }),
+    ...(name === 'Amulet of Health' && { libraryItemId: 'amulet' }),
     notes: i % 9 === 0 ? 'Marked with the sign of the lantern.' : '',
   })),
   currency: { pp: 2, gp: 1450, ep: 0, sp: 86, cp: 14 }, backstory: LONG.repeat(5),
@@ -259,12 +260,17 @@ const twin = classSample('twin', 'Brother Teck', 'Human', [['Cleric', 5], ['Wiza
 CHARACTERS.twin = { ...twin, campaignId: 'dev-print' };
 
 
-// The veteran's magic items as the library has them, their texts from the SRD 5.1.
+// The magic items of the veteran and the hoard as the library has them, their texts from the SRD 5.1.
 const MAGIC_ITEMS = ([
+  ['plus1', '+1 Longsword', 'weapon', 'uncommon', false, 'You have a +1 bonus to attack and damage rolls made with this magic weapon.'],
   ['cloak', 'Cloak of Protection', 'wondrous', 'uncommon', true, 'You gain a +1 bonus to AC and saving throws while you wear this cloak.'],
   ['wand', 'Wand of Magic Missiles', 'wand', 'uncommon', false, 'This wand has 7 charges. While holding it, you can use an action to expend 1 or more of its charges to cast the magic missile spell from it. For 1 charge, you cast the 1st-level version of the spell. You can increase the spell slot level by one for each additional charge you expend.\n\nThe wand regains 1d6 + 1 expended charges daily at dawn. If you expend the wand\u2019s last charge, roll a d20. On a 1, the wand crumbles into ashes and is destroyed.'],
   ['bag', 'Bag of Holding', 'wondrous', 'uncommon', false, 'This bag has an interior space considerably larger than its outside dimensions, roughly 2 feet in diameter at the mouth and 4 feet deep. The bag can hold up to 500 pounds, not exceeding a volume of 64 cubic feet. The bag weighs 15 pounds, regardless of its contents. Retrieving an item from the bag requires an action.\n\nIf the bag is overloaded, pierced, or torn, it ruptures and is destroyed, and its contents are scattered in the Astral Plane. If the bag is turned inside out, its contents spill forth, unharmed, but the bag must be put right before it can be used again. Breathing creatures inside the bag can survive up to a number of minutes equal to 10 divided by the number of creatures (minimum 1 minute), after which time they begin to suffocate.\n\nPlacing a bag of holding inside an extradimensional space created by a handy haversack, portable hole, or similar item instantly destroys both items and opens a gate to the Astral Plane. The gate originates where the one item was placed inside the other. Any creature within 10 feet of the gate is sucked through it to a random location on the Astral Plane. The gate then closes. The gate is one-way only and can\u2019t be reopened.'],
-] as const).map(([id, name, kind, rarity, requiresAttunement, description]) => ({ id, name, source: 'srd', campaignId: null, baseItemId: null, kind, subtype: null, rarity, requiresAttunement, attunementNote: null, updatedAt: '2026-12-26', description }));
+  ['jumping', 'Ring of Jumping', 'ring', 'uncommon', true, 'While wearing this ring, you can cast the jump spell from it as a bonus action at will, but can target only yourself when you do so.'],
+  ['healing', 'Potion of Healing', 'potion', 'common', false, 'A character who drinks the magical red fluid in this vial regains 2d4 + 2 hit points. Drinking or administering a potion takes an action.'],
+  ['amulet', 'Amulet of Health', 'wondrous', 'rare', true, 'Your Constitution score is 19 while you wear this amulet. It has no effect on you if your Constitution is already 19 or higher.'],
+] as const).map(([id, name, kind, rarity, requiresAttunement, description]) => ({ id, name, source: 'srd', campaignId: null, baseItemId: null, kind, subtype: null, rarity, requiresAttunement, attunementNote: null, updatedAt: '2026-12-26', description,
+  damage: id === 'plus1' ? '1d8 slashing' : null, properties: id === 'plus1' ? ['versatile'] : [], bonus: id === 'plus1' ? 1 : null }));
 
 const answers = api as unknown as Record<string, unknown>;
 answers.listCampaignItems = async () => MAGIC_ITEMS;

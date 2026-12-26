@@ -85,6 +85,9 @@ function PrintView({ character }: { character: Character }) {
   const [params, setParams] = useSearchParams();
   const part = pick<Part>(params.get('show'), PARTS, 'sheet');
   const art = params.get('art') !== 'off';
+  const write = params.get('room') !== 'off';
+  // The dev page's switch between the two forms of the inventory, until one is chosen.
+  const items = params.get('items') === 'b' ? 'b' : 'a';
   const size = pick<PaperSize>(params.get('paper'), SIZES, defaultPaper());
   const measures = PAPERS[size];
   const { spells, ready: spellsReady } = usePrintSpells(character);
@@ -164,6 +167,12 @@ function PrintView({ character }: { character: Character }) {
                 <OnOff label="Artwork" checked={art} onChange={(on) => set('art', on ? 'on' : 'off')} />
               </div>
             </div>
+            <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
+              <FieldLabel as="div">Room to write</FieldLabel>
+              <div className="flex h-10 items-center pointer-coarse:h-12">
+                <OnOff label="Room to write" checked={write} onChange={(on) => set('room', on ? 'on' : 'off')} />
+              </div>
+            </div>
             <Button type="button" variant="soft-accent" icon={Printer} onClick={() => window.print()} disabled={!ready} className="md:ml-auto">
               {ready ? 'Print' : 'Loading'}
             </Button>
@@ -188,7 +197,7 @@ function PrintView({ character }: { character: Character }) {
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-zoom': paperZoom(room, measures.sheet) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {part !== 'spells' && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
+            {part !== 'spells' && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} items={items} write={write} />}
             {part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>

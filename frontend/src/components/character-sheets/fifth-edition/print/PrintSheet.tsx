@@ -104,7 +104,7 @@ function hitDiceRows(data: FifthEditionCharacterData, classes: number): Array<{ 
 }
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
-export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
+export function PrintSheet({ character, derived, linked, texts = [], rulesTexts = [], itemTexts, art = true, paper = 'a4', spells, grappleSave = false, items = 'a', write = true }: { character: Character; grappleSave?: boolean; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; /** The library's own words of a feature it gave (useOriginTexts). */ rulesTexts?: ReadonlyArray<string | null | undefined>; texts?: ReadonlyArray<Found | null | undefined>; /** The linked items' descriptions, by inventory row. */ itemTexts?: ReadonlyArray<string | null>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[]; /** The inventory's form, until one is chosen. */ items?: 'a' | 'b'; /** Empty rows, coin lines and a notes page. */ write?: boolean }) {
   const data = character.data as FifthEditionCharacterData;
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
@@ -385,7 +385,9 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
   const later = joinSections([
     { blocks: [actionLists(data, { extraAttack: perAction > 1, twoWeapon: mods.some(({ modifier: m }) => m.kind === 'offhandAbility'), grappleSave, casts: casting.blocks.length > 0, speed: Number.parseInt(String(fifthEditionSpeed(data, undefined, mods).value ?? data.speed), 10) || undefined })], heads: new Map() },
     section('features', 'Features & Traits', featureText),
-    equipmentSection(character, linked, itemTexts),
+  ]);
+  const carried = equipmentSection(character, linked, itemTexts, { variant: items, write });
+  const after = joinSections([
     section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),
     section('traits', 'Personality', traits.length > 0 ? [
       <div key="traits" className="pp-quad print-keep">
@@ -409,6 +411,14 @@ export function PrintSheet({ character, derived, linked, texts = [], rulesTexts 
     casting,
   ]);
 
-  // One flow: every block right under the one before, a new page only where the old one is full.
-  return <PrintPages art={art} paper={paper} groups={[[...first, ...later.blocks]]} heads={later.heads} probe={probe} offFirst={casting.blocks[0]} />;
+  const heads = joinSections([later, carried, after]).heads;
+  // One flow: every block right under the one before, a new page only where the old one is full. With room to write,
+  // the Equipment has pages of its own, filled to their frame, and a page of ruled lines ends the print.
+  const groups = !write ? [[...first, ...later.blocks, ...carried.blocks, ...after.blocks]] : [
+    [...first, ...later.blocks],
+    carried.blocks,
+    after.blocks,
+    [<h2 key="notes" className="pp-h print-heading">Notes</h2>, { fill: <div className="pp-note-line" /> }],
+  ];
+  return <PrintPages art={art} paper={paper} groups={groups} heads={heads} probe={probe} offFirst={casting.blocks[0]} />;
 }
