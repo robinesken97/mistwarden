@@ -139,7 +139,7 @@ describe('Bring everyone here', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Bring everyone here' });
     expect(h.getMap).toHaveBeenCalledWith('campaign-1', 'village');
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Hero' }));
-    await act(async () => { fireEvent.click(within(dialog).getByText('Switch Map')); });
+    await act(async () => { fireEvent.click(within(dialog).getByText('Switch map')); });
     expect(h.moveTokens).toHaveBeenCalledWith('campaign-1', 'village', ['hero'], 'crypt');
     expect(h.setCurrentMap).toHaveBeenCalledWith('campaign-1', 'crypt');
     await waitFor(() => expect(h.showTableMap).toHaveBeenCalledWith(expect.objectContaining({ id: 'crypt' })));
@@ -151,7 +151,7 @@ describe('Bring everyone here', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Bring everyone here' })); });
     const dialog = await screen.findByRole('dialog', { name: 'Bring everyone here' });
     expect(h.asked).not.toHaveBeenCalled();
-    await act(async () => { fireEvent.click(within(dialog).getByText('Switch Map')); });
+    await act(async () => { fireEvent.click(within(dialog).getByText('Switch map')); });
     expect(h.asked).toHaveBeenCalledWith({ kind: 'bring-everyone', toMapId: 'crypt' });
     expect(h.moveTokens).not.toHaveBeenCalled();
     expect(h.setCurrentMap).not.toHaveBeenCalled();

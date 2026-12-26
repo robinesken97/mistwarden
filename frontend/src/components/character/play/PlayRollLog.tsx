@@ -66,7 +66,7 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
         <Fragment key={i}>
           {(() => {
             const text = short && i === 1 ? part.text.trimStart() : part.text;
-            return part.kind === 'who' ? <Who>{text}</Who> : part.kind === 'what' ? <What>{text}</What> : <span className="text-ink-muted">{text}</span>;
+            return part.kind === 'who' ? <Who log>{text}</Who> : part.kind === 'what' ? <What>{text}</What> : <span className="text-ink-muted">{text}</span>;
           })()}
         </Fragment>
       ))}
@@ -107,7 +107,7 @@ function EventBar({ event, sheetName }: { event: CombatEventSent; sheetName?: st
   const total = (head.damage ?? head.roll)?.total;
   return (
     <>
-      <span className={`min-w-0 flex-1 text-sm ${CAP}`}>{actor && actor !== sheetName && <><Who>{actor}</Who>{' '}</>}<EventLine head={head} /></span>
+      <span className={`min-w-0 flex-1 text-sm ${CAP}`}>{actor && actor !== sheetName && <><Who log>{actor}</Who>{' '}</>}<EventLine head={head} /></span>
       {total !== undefined && <span className={`shrink-0 text-base font-bold [font-variant-numeric:lining-nums_tabular-nums] ${CAP}`}>{total}</span>}
     </>
   );
@@ -152,7 +152,7 @@ function LineCard({ entry, onResultColumn }: { entry: LineEntry; onResultColumn:
         <div className="row-text">
           <div className="row-title flex items-start gap-2 text-base">
             <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
-              {entry.who && <Who>{entry.who}</Who>}
+              {entry.who && <Who log>{entry.who}</Who>}
               <span className={cn('whitespace-nowrap text-sm font-normal text-ink-muted', entry.who && 'ml-2', TIME_LINE)}>{stamp(entry.timestamp)}</span>
             </span>
           </div>
@@ -217,7 +217,7 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
           <span className={`min-w-0 flex-1 text-sm ${CAP}`}><LineText text={newest.text} who={newest.who} short /></span>
         ) : (
           <>
-            <span className={`min-w-0 flex-1 text-sm font-bold ${CAP}`}>{subject && subject !== sheetName && <><Who>{subject}</Who>{' '}</>}{rollName(newest.roll)}</span>
+            <span className={`min-w-0 flex-1 text-sm font-bold ${CAP}`}>{subject && subject !== sheetName && <><Who log>{subject}</Who>{' '}</>}{rollName(newest.roll)}</span>
             <span className={`shrink-0 text-base font-bold [font-variant-numeric:lining-nums_tabular-nums] ${CAP}`}>{newest.roll.result}</span>
           </>
         )}

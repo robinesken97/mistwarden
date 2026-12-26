@@ -44,7 +44,7 @@ import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { draconicAncestryType } from './spellMods';
-import { endsUnconscious, isRageName, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
+import { endsUnconscious, isRageName, RAGE_STATE, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
 
 /** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
 export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string }
@@ -86,8 +86,10 @@ export function counting(applied: readonly Effect[] | undefined): Effect[] {
  * armor where it beats the usual one (Mage Armor: 13 + Dexterity), `acBonus`
  * adds to the Armor Class. No migration: stored effects keep both.
  * An entry named as a spell that runs on the table with modifiers (`counted`, Bless) is that spell: only the table's counts.
+ * One that switches a state of `features` on (Rage) gives what they say, and no defense by its name beside it.
  */
-function activeEffectModifiers(data: unknown, counted: readonly Effect[]): SourcedModifier[] {
+function activeEffectModifiers(data: unknown, counted: readonly Effect[], features: readonly Effect[]): SourcedModifier[] {
+  const switches = (name: string) => features.some(({ state, name: own }) => !!state && (state.key === RAGE_STATE ? isRageName(name) : own.trim().toLowerCase() === name.toLowerCase()));
   const running = new Set(counted.filter((e) => isRunningSpell(e) && e.modifiers.length > 0).map((e) => e.name.trim().toLowerCase()));
   return list(rec(data).activeEffects).flatMap((raw) => {
     const e = rec(raw);
@@ -101,7 +103,7 @@ function activeEffectModifiers(data: unknown, counted: readonly Effect[]): Sourc
     if (typeof e.acBonus === 'number' && e.acBonus !== 0) mods.push({ kind: 'bonus', target: 'ac', amount: e.acBonus });
     for (const m of list(e.modifiers)) if (rec(m).kind) mods.push(m as Modifier);
     // Added by name (Rage, Stoneskin): the defenses the SRD gives it, where the effect lists no modifiers of its own.
-    if (list(e.modifiers).length === 0) mods.push(...namedDefenseModifiers(name));
+    if (list(e.modifiers).length === 0 && !switches(name)) mods.push(...namedDefenseModifiers(name));
     return mods.map((modifier) => ({ source, effectName: name, modifier }));
   });
 }
@@ -234,11 +236,14 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
 }
 
 /** The states the sheet's features can switch on, each key once, with the effect that does it: what `effect.apply` puts on the holder. */
-export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost }> {
+export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true }> {
   const out = new Map<string, ReturnType<typeof switchableStates>[number]>();
   for (const definition of featureEffects(data, listedFeatures(data))) {
     const effect = definition.off ? undefined : stateEffect(definition);
-    if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, { key: effect.inState.key, name: effect.name, effect, ...(definition.state?.cost && { cost: definition.state.cost }) });
+    if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, {
+      key: effect.inState.key, name: effect.name, effect, ...(definition.state?.cost && { cost: definition.state.cost }),
+      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }),
+    });
   }
   return [...out.values()];
 }
@@ -300,7 +305,8 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   const features = featureEffects(data, entries);
   const out: SourcedModifier[] = sourced(features);
   const applied = stillOn(data, counting(input.applied));
-  out.push(...activeEffectModifiers(data, applied));
+  // Another mind in the form has no features to switch on.
+  out.push(...activeEffectModifiers(data, applied, input.mind === 'form' ? [] : features));
   for (const row of rowsInUse(data)) {
     const rowName = named(row.name, 'Item');
     const ownAc = typeof row.acBonus === 'number' && row.acBonus !== 0;

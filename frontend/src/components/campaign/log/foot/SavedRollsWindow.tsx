@@ -7,6 +7,9 @@ import { Input } from '@/components/ui/Input';
 import { Row } from '@/components/ui/Row';
 import { BlockHeader } from '@/components/ui/Block';
 import { PartsLine } from '@/components/ui/TermParts';
+import DiceTerm from '@/components/ui/DiceTerm';
+import { RollSymbol } from '../parts';
+import { savedRollSymbol } from '../rollEntry';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
@@ -67,17 +70,7 @@ export default function SavedRollsWindow({ open, onClose, saved, initialExpressi
       <Modal mid open={open} onClose={close} title="Saved rolls" icon={List} panelClassName="w-full max-w-sm p-u16 border-float-edge bg-surface"
         fitContent
         footer={(
-          // Add and Done stay in sight; the rolls and the form scroll above them.
-          // px-0!: the footer pads its direct children on a phone, which is meant for buttons, not for this wrapper.
-          <div className="flex w-full flex-col gap-u16 px-0!">
-            <div className="flex gap-u8">
-              {editing && <Button type="button" variant="soft" className="flex-1" onClick={reset}>Cancel</Button>}
-              <Button type="button" variant="soft" className="flex-1 disabled:bg-fill-on disabled:text-ink-muted disabled:opacity-100!" disabled={!ready} loading={saving} onClick={() => void save()}>
-                {editing ? 'Save' : 'Add'}
-              </Button>
-            </div>
-            <Button type="button" variant="soft-accent" className="w-full" onClick={close}>Done</Button>
-          </div>
+          <Button type="button" variant="soft-accent" className="w-full" onClick={close}>Done</Button>
         )}>
         {/* -mt-u16: the head's own gap, so a group head brings its 28 px inside the scroll area. */}
         <div ref={scrollRef} className={cn('-mx-u16 -mt-u16 flex min-h-0 flex-col overflow-y-auto px-u16', scrollFade(more, { axis: 'y' }))}>
@@ -96,8 +89,9 @@ export default function SavedRollsWindow({ open, onClose, saved, initialExpressi
                   <Row
                     key={macro.id}
                     as="li"
+                    lead={<span aria-hidden="true" className="grid size-10 place-items-center *:size-5!"><RollSymbol symbol={savedRollSymbol(macro)} /></span>}
                     title={<span className="font-semibold">{macro.name}</span>}
-                    line={<PartsLine parts={[macro.expression, macro.characterName, macro.purpose].filter((p): p is string => !!p)} />}
+                    line={<PartsLine spoken parts={[<DiceTerm key="dice" groups={[{ expression: macro.expression }]} tap={false} />, ...[macro.characterName, macro.purpose].filter((p): p is string => !!p)]} />}
                     trailing={(
                       <ScenesMenu
                         label={`More for ${macro.name}`}
@@ -135,6 +129,13 @@ export default function SavedRollsWindow({ open, onClose, saved, initialExpressi
                   />
                 </label>
               ))}
+              {/* The form's own button stands with its fields, not beside Done, which closes the window. */}
+              <div className="flex gap-u8">
+                {editing && <Button type="button" variant="soft" className="flex-1" onClick={reset}>Cancel</Button>}
+                <Button type="button" variant="soft" className="flex-1 disabled:bg-fill-on disabled:text-ink-muted disabled:opacity-100!" disabled={!ready} loading={saving} onClick={() => void save()}>
+                  {editing ? 'Save' : 'Add'}
+                </Button>
+              </div>
             </div>
           </div>
         </div>

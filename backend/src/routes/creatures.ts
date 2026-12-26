@@ -27,6 +27,7 @@ import { GAME_SYSTEM_NOT_SUPPORTED, SUPPORTED_GAME_SYSTEMS } from '../game-syste
 import logger from '../utils/logger';
 import { escapeLikePattern } from '../utils/likePattern';
 import { creatureKind } from '../utils/creatureKind';
+import { noClassSentence, unknownGrowthClasses } from '../utils/companionGrowth';
 
 const router = Router({ mergeParams: true });
 
@@ -37,6 +38,15 @@ const router = Router({ mergeParams: true });
  * writing a creature twice by the lock inside seedSrdCreatures.
  */
 let seedInProgress = false;
+
+/** The sentence for a word in a growth that is no class of the rules or of this campaign's library, or null; one `stored` names already passes. */
+async function growthRefusal(campaignId: string, statBlock: unknown, stored?: unknown): Promise<string | null> {
+  if (!unknownGrowthClasses(statBlock, []).length) return null;
+  const library = (await prisma.classTemplate.findMany({ where: { OR: [{ campaignId: null }, { campaignId }] }, select: { name: true } })).map((c) => c.name);
+  const held = new Set(unknownGrowthClasses(stored, []).map(([, name]) => name));
+  const found = unknownGrowthClasses(statBlock, library).find(([, name]) => !held.has(name));
+  return found ? noClassSentence(found[1]) : null;
+}
 
 // ============================================
 // SEED STATUS — GET /seed/status
@@ -324,6 +334,8 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
       });
     }
     const data = parsed.data;
+    const noClass = await growthRefusal(campaignId, data.statBlock);
+    if (noClass) return res.status(400).json({ error: 'Validation Error', message: noClass });
 
     // A picture the GM may read: a creature's picture counts as the campaign using it.
     const imageUrl = normalizeAssetUrl(data.imageUrl || null, 'tokens');
@@ -403,6 +415,9 @@ router.put('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (existing.campaignId !== campaignId) {
       return res.status(403).json({ error: 'Forbidden', message: 'Cannot edit creatures from another campaign' });
     }
+
+    const noClass = await growthRefusal(campaignId, data.statBlock, existing.statBlock);
+    if (noClass) return res.status(400).json({ error: 'Validation Error', message: noClass });
 
     // A new picture the GM may read; the one already stored may stay.
     const nextImageUrl = data.imageUrl === undefined ? undefined : data.imageUrl ? normalizeAssetUrl(data.imageUrl, 'tokens') : null;

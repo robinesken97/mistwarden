@@ -22,6 +22,7 @@ import type { Coin, GiveLootRequest, TableRoll } from '@/types/rollTables';
 import { apiErrorMessage } from '@/utils/errors';
 import { randomId } from '@/utils/uuid';
 import { PartsLine } from '@/components/ui/TermParts';
+import { formatCount } from '@/utils/format';
 
 const COINS: readonly Coin[] = ['pp', 'gp', 'ep', 'sp', 'cp'];
 const times = (name: string, count: number) => (count === 1 ? name : `${name} × ${count}`);
@@ -67,7 +68,7 @@ export default function RollTableResult({ campaignId, name, roll, share, gives, 
             <Button type="button" variant="soft-accent" onClick={onRoll} loading={rolling}>{share ? 'Roll and tell' : 'Roll again'}</Button>
           </>
         )}>
-        <ListBody lead={<span role="status">{`${cameUp(roll)} ${roll.shared ? 'The table reads it in the chat.' : 'Only you see it, “Roll and tell” posts it in the chat.'}`}</span>} problem={problem ?? roll.shareError}>
+        <ListBody lead={<span role="status">{`${cameUp(roll)} ${roll.shared ? 'The table reads it in the chat.' : 'Only you see it, "Roll and tell" posts it in the chat.'}`}</span>} problem={problem ?? roll.shareError}>
           <Rolled roll={roll} />
         </ListBody>
       </Modal>
@@ -158,11 +159,11 @@ function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
               ),
             }))} />
         )}
-        <ListGroup name="Items" note={nobodys > 0 ? nobodys === 1 ? '1 thing goes to nobody yet.' : `${nobodys.toLocaleString()} things go to nobody yet.` : undefined} rows={items.map((item, i) => ({
+        <ListGroup name="Items" note={nobodys > 0 ? nobodys === 1 ? '1 thing goes to nobody yet.' : `${formatCount(nobodys)} things go to nobody yet.` : undefined} rows={items.map((item, i) => ({
           id: String(i),
           title: item.name,
           symbol: item.value === undefined ? <Package className="size-5" aria-hidden="true" /> : <Coins className="size-5" aria-hidden="true" />,
-          parts: [`× ${item.count}`, ...(item.value === undefined ? [] : [`${item.value.toLocaleString()} gp each`])],
+          parts: [`× ${item.count}`, ...(item.value === undefined ? [] : [`${formatCount(item.value)} gp each`])],
           trailing: (
             <Select aria-label={`Who gets ${item.name}`} value={who[i] ?? ''} onChange={(e) => setWho({ ...who, [i]: e.target.value })} className={`${SELECT_BOX} w-32!`}>
               <option value="">Nobody</option>

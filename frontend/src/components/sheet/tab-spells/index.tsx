@@ -143,7 +143,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const attackBonus = fifthEditionSpellAttackBonus(data);
   const ability = spellcastingAbilityKey(data.spellcasting?.ability) as Ability | null | undefined;
   const recovery = arcaneRecovery(data);
-  const rage = rageCastingHint(data);
+  const rage = rageCastingHint(data, core.mods.applied.filter((v) => !v.pending).map((v) => v.effect));
   const held = data.concentration ?? null;
   const heldElsewhere = held && !rows.some((row) => concentratesOnRow(held, row)) ? held : null;
   // Two or more casting classes: the head, the rows and preparing go class by class. A typed maximum stays one for all.

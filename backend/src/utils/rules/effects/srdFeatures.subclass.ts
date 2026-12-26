@@ -17,7 +17,7 @@ const presence = (option: 'Awe' | 'Fear', gives: 'charmed' | 'frightened'): Effe
   const key = `draconic-${option.toLowerCase()}`;
   return {
     name: `Draconic Presence (${option})`, source: { kind: 'feature', name: 'Draconic Presence' }, tone: 'beneficial',
-    state: { key, duration: { rounds: 10 }, ends: ['incapacitated'], cost: { from: ['Sorcery Points', 'Font of Magic'], amount: 5 }, concentration: true },
+    state: { key, duration: { rounds: 10 }, ends: ['incapacitated'], cost: { from: ['Sorcery Points', 'Font of Magic'], amount: 5 }, action: 'action', concentration: true },
     modifiers: [{ kind: 'aura', feet: 60, reach: 'enemies', grants: { save: { ability: 'wis', dc: 'spellDC', class: 'sorcerer', gives, immuneRounds: 14400 } }, when: [`state:${key}`] }],
   };
 };
@@ -72,7 +72,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:oath of devotion:channel divinity: sacred weapon': {
     effects: [{
       name: 'Sacred Weapon', source: { kind: 'feature', name: 'Sacred Weapon' }, tone: 'beneficial',
-      state: { key: 'sacred-weapon', duration: { rounds: 10 }, ends: ['unconscious'] },
+      state: { key: 'sacred-weapon', duration: { rounds: 10 }, ends: ['unconscious'], cost: { from: 'Channel Divinity' }, action: 'action' },
       modifiers: [
         ...(['attack.melee', 'attack.ranged'] as const).map((target) => ({ kind: 'bonus' as const, target, amount: { ability: 'cha' as const, min: 1 }, onWeapon: 'sacredWeapon' as const, when: ['state:sacred-weapon' as const] })),
         { kind: 'magicStrikes', onWeapon: 'sacredWeapon', when: ['state:sacred-weapon'] },
@@ -97,7 +97,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: 1, recharge: 'long' },
     effects: [{
       name: 'Holy Nimbus', source: { kind: 'feature', name: 'Holy Nimbus' }, tone: 'beneficial',
-      state: { key: 'holy-nimbus', duration: { rounds: 10 } },
+      state: { key: 'holy-nimbus', duration: { rounds: 10 }, action: 'action' },
       modifiers: [
         { kind: 'aura', feet: 30, reach: 'enemies', grants: { turns: [{ at: 'turnStart', damage: 10, type: 'radiant' }] }, when: ['state:holy-nimbus'] },
         { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['state:holy-nimbus', 'vsFiendUndeadSpell'] },
@@ -140,12 +140,12 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // creature that succeeds on this saving throw is immune to your aura for 24 hours."
   'subclass:draconic bloodline:draconic presence': { effects: [presence('Awe', 'charmed'), presence('Fear', 'frightened')] },
   // Elemental Affinity (Draconic Bloodline, 6th level): the Charisma modifier on one damage roll of a spell of the ancestry's damage type.
-  // The type is read from a listed "Dragon Ancestor (Red)" or "Elemental Affinity (Fire)"; without one the bonus is not counted. The sorcery
-  // point that buys resistance to that type for 1 hour is spent on the counter; the state is switched on as Rage is.
+  // The type is read from a listed "Dragon Ancestor (Red)" or "Elemental Affinity (Fire)"; without one the bonus is not counted. A sorcery
+  // point buys resistance to that type for 1 hour, with the spell and for no action of its own.
   'subclass:draconic bloodline:elemental affinity': {
     effects: [{
       name: 'Elemental Affinity', source: { kind: 'feature', name: 'Elemental Affinity' }, tone: 'beneficial',
-      state: { key: 'elemental-affinity', duration: { rounds: 600 } },
+      state: { key: 'elemental-affinity', duration: { rounds: 600 }, cost: { from: ['Sorcery Points', 'Font of Magic'], amount: 1 } },
       modifiers: [
         { kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'cha' }, type: 'ancestry' } },
         { kind: 'resist', damage: [], ofAncestry: true, level: 'resistance', when: ['state:elemental-affinity'] },

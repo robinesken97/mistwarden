@@ -84,6 +84,8 @@ export interface AttackBlockProps {
   heldRiders: readonly AttackRider[];
   riderContext: RiderContext;
   mods: readonly SourcedModifier[];
+  /** The table's effects on the character, for a rider that is on while a state is (Rage). */
+  applied?: readonly EffectView[];
   reckless?: { on: boolean; held: boolean; refused: string | null; set: (on: boolean) => void };
   sheet?: FifthEditionCharacterData;
   hints?: string[];
@@ -176,7 +178,8 @@ export default function AttackBlock(p: AttackBlockProps) {
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = useState<Record<string, boolean>>({});
   const { asOption, attrs: reachAndRange } = weaponRoll(attack, derived, mods);
-  const offers = attackOptions(asOption, mods).filter((o) => !o.reckless || reckless);
+  // A variant row costs a bonus action: an attack that takes the whole action is not offered there.
+  const offers = attackOptions(asOption, mods).filter((o) => (!o.reckless || reckless) && !(p.variant && o.sweep));
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
   const onOffers = offers.filter(isOptionOn);
   const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit || kill);
@@ -194,7 +197,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const shown = riders.filter((r) => r.effectId);
   const held = derived?.spellAttack ? [] : heldRiders;
   const weapon = derived ?? typedWeaponAttack(attack.name);
-  const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, sheet) : [];
+  const menu = weapon && !derived?.spellAttack ? addableRiders(weapon, sheet, p.applied) : [];
   // Real dice: no damage roll spends a pick, so its switch does, and the pick holds for the turn it was made in, whichever way the
   // switch stands by then. One switched on with app dice has cost nothing and goes off with real dice.
   const byHand = !!p.realDice && !!live?.recordRiders;

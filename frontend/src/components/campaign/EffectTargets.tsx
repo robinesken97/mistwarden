@@ -5,6 +5,7 @@
 // Cancel gives back the targets as they were when it opened.
 // ============================================
 
+import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { useState } from 'react';
 import { CircleUserRound, Plus, X } from 'lucide-react';
 import { TokenType, type Token } from '@/types';
@@ -35,6 +36,20 @@ const DONE_QUERY = { isLoading: false, isError: false, error: null };
 /** A target: its name and a remove button, 44 px; Add target is the same chip with a plus. */
 export const CHIP = 'inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-ink/30 text-base text-ink transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
+/** A chosen creature: its token's ring, its name and a remove button. */
+export function TargetChip({ token, characterId, name, onRemove }: { token: Token | undefined; /** A character without a token on the map. */ characterId?: string; name: string; onRemove: () => void }) {
+  return (
+    <li className={`${CHIP} pr-1.5 pl-1.5`}>
+      <TokenSymbolAvatar token={token} name={name} characterId={characterId} type={token ? token.type : 'player'} disposition={token?.disposition ?? null} className="size-8" />
+      <span className={CAP}>{name}</span>
+      <button type="button" aria-label={`Remove ${name}`} onClick={onRemove}
+        className="hit-44 grid size-8 place-items-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
+        <X className="size-3.5" aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
 export default function EffectTargets({ targetIds, onChange }: { targetIds: string[]; onChange: (ids: string[]) => void }) {
   const tokens = useGameStore((s) => s.tokens);
   const [picking, setPicking] = useState(false);
@@ -53,13 +68,7 @@ export default function EffectTargets({ targetIds, onChange }: { targetIds: stri
       <BlockHeader tone="sub" as="div" count={targets.length}>Targets</BlockHeader>
       <ul aria-label="Targets" className="flex flex-wrap justify-center gap-2">
         {targets.map((t) => (
-          <li key={t.id} className={`${CHIP} pr-1.5 pl-4`}>
-            <span className={CAP}>{tokenDisplayName(t)}</span>
-            <button type="button" aria-label={`Remove ${tokenDisplayName(t)}`} onClick={() => onChange(targetIds.filter((id) => id !== t.id))}
-              className="grid size-8 place-items-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
-              <X className="size-3.5" aria-hidden="true" />
-            </button>
-          </li>
+          <TargetChip key={t.id} token={t} name={tokenDisplayName(t)} onRemove={() => onChange(targetIds.filter((id) => id !== t.id))} />
         ))}
         {targets.length < TARGETS_MAX && (
           <li>

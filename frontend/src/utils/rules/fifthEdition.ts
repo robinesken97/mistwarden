@@ -1235,8 +1235,24 @@ export function sheetSpeedLoad(data: unknown, rules: Pick<TableRules, 'encumbran
   };
 }
 
-/** A speed typed by hand with the load on it, as the worked-out one takes it. */
-export const loadedSpeed = (feet: number, load: SpeedLoad): number => Math.min(load.over ? OVER_CAPACITY_SPEED : Infinity, Math.max(0, feet - load.feet));
+/**
+ * The terms so far with what slows every speed at the table, in this order: the load's feet, exhaustion by the campaign's
+ * rule where one is given, and the cap over the carrying capacity. For the speed worked out and for one typed by hand.
+ */
+function slowedTerms(terms: BreakdownTerm[], data: unknown, exhaustionRule: ExhaustionRule | undefined, load: SpeedLoad): BreakdownTerm[] {
+  const out = [...terms];
+  if (load.feet > 0 && sum(out) > 0) out.push({ label: load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load.feet, sum(out)) });
+  const before = Math.max(0, sum(out));
+  const level = exhaustionLevel(recOf(data).exhaustionLevel);
+  const slowed = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) - before : 0;
+  if (slowed) out.push({ label: `Exhaustion ${level}`, amount: slowed });
+  if (load.over && sum(out) > OVER_CAPACITY_SPEED) out.push({ label: 'Over the carrying capacity', amount: OVER_CAPACITY_SPEED - sum(out) });
+  return out;
+}
+
+/** A speed typed by hand as it counts at the table: the load and exhaustion on it, as the worked-out one takes them. */
+export const typedSpeed = (feet: number, data: unknown, exhaustionRule: ExhaustionRule | undefined, load: SpeedLoad): Breakdown =>
+  breakdown(slowedTerms([{ label: 'Set by hand', amount: feet, base: true }], data, exhaustionRule, load));
 
 /** How many magic items a creature may be attuned to (SRD 5.1, "Attunement"). */
 export const ATTUNEMENT_BASE = 3;
@@ -1928,16 +1944,11 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
     const scaled = factor < 1 && factor > 0 ? Math.floor((now * factor) / 5) * 5 : now * factor;
     if (scaled !== now) terms.push({ label: `${labels.join(', ')} (×${factor})`, amount: scaled - now });
   }
-  if (load.feet > 0 && sum(terms) > 0) terms.push({ label: load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load.feet, sum(terms)) });
-  const before = sum(terms);
-  const level = exhaustionLevel(recOf(data).exhaustionLevel);
-  const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
-  const withExhaustion = slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms;
-  if (load.over && sum(withExhaustion) > OVER_CAPACITY_SPEED) withExhaustion.push({ label: 'Over the carrying capacity', amount: OVER_CAPACITY_SPEED - sum(withExhaustion) });
+  const slowed = slowedTerms(terms, data, exhaustionRule, load);
   // At the table (a rule given), a condition that makes the speed 0 takes what is left, bonuses included ("can't benefit from any bonus to its speed").
   const stopped = exhaustionRule ? speedZeroCondition(recOf(data).conditions) : null;
-  const left = sum(withExhaustion);
-  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left, kind: 'condition' }] : withExhaustion);
+  const left = sum(slowed);
+  return breakdown(stopped && left > 0 ? [...slowed, { label: stopped, amount: -left, kind: 'condition' }] : slowed);
 }
 
 /**
@@ -3007,7 +3018,7 @@ export function creatureTypeWord(text: string | undefined): string | null {
  *
  * An ability's `bonus` may have a least amount, `min` (Lifedrinker: 1). `when`: the sheet tags and the states
  * (`state:<key>`, effects/states.ts) that must hold, else the rider is not offered (Rage: no heavy armor). `always`: on from the start where the attack allows it, for a rider that
- * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). Read on a feature's
+ * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). A state there (`state:rage`): from the start while it is on, else a switch as any other. Read on a feature's
  * `rider` block, not on an effect's rider modifier.
  */
 export interface DamageRider {
@@ -3023,7 +3034,7 @@ export interface DamageRider {
   when?: Array<SheetTag | StateTag>;
   /** Only on the weapon marked so, or on any while none is (effects/attacks.ts countsForWeapon): Lifedrinker, the pact weapon. */
   onWeapon?: WeaponMark;
-  always?: true;
+  always?: true | StateTag;
 }
 
 /** `state:<key>`: a state a rider or a modifier waits for (effects/states.ts). */
@@ -3088,9 +3099,9 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     if (!(WEAPON_MARKS as readonly unknown[]).includes(r.onWeapon)) return undefined;
     rider.onWeapon = r.onWeapon as WeaponMark;
   }
-  if (r.always === true) {
+  if (r.always === true || isStateWhen(r.always)) {
     if (rider.slot || rider.oncePer) return undefined;
-    rider.always = true;
+    rider.always = r.always;
   }
   return rider;
 }

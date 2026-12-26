@@ -26,6 +26,14 @@ describe('speedsOf', () => {
     expect(speedsOf(none, sheet({ baseSpeed: 30, speedMode: 'computed' }), [effect('Wings', [{ kind: 'set', target: 'speed.fly', value: 60 }])], {}).fly).toBe(60);
   });
 
+  it('counts exhaustion on a typed speed too, after the table\'s effects, by the campaign\'s rule', () => {
+    const typed = (exhaustionLevel: number) => sheet({ speed: 25, speedMode: 'manual', exhaustionLevel });
+    const walk = (level: number, effects: Effect[] = [], rules: object = {}) => speedsOf(creature(), typed(level), effects, rules).walk;
+    expect([1, 2, 4, 5].map((level) => walk(level))).toEqual([25, 12, 12, 0]);
+    expect(walk(2, [HASTE])).toBe(25);
+    expect(walk(2, [], { exhaustion: '2024-stacking' })).toBe(15);
+  });
+
   it('reads a Fantasy d20 sheet', () => {
     expect(speedsOf(creature(), sheet({ speed: { land: 25, other: ['fly 40 feet'] } }, 'FANTASY_D20'), [], {})).toMatchObject({ walk: 25, fly: 40 });
   });

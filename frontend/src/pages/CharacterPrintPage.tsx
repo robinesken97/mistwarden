@@ -5,7 +5,7 @@
 // preview again). Anyone the server lets read the character may print it.
 // ============================================
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { Ellipsis, FileText, Loader2, Printer } from 'lucide-react';
 import characterService from '@/services/character.service';
@@ -25,7 +25,7 @@ import { useQuery } from '@tanstack/react-query';
 import campaignService from '@/services/campaign.service';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
-import { PAPERS, defaultPaper, type PaperSize } from '@/utils/printSpells';
+import { PAPERS, paperZoom, defaultPaper, type PaperSize } from '@/utils/printSpells';
 import { useItemTexts, useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
@@ -112,7 +112,20 @@ function PrintView({ character }: { character: Character }) {
   }, [character.name, part]);
 
   const form = useFormPdf(character, derived);
-  const paper = useScrollMore<HTMLDivElement>(undefined, 'y');
+  const preview = useRef<HTMLDivElement>(null);
+  const paper = useScrollMore<HTMLDivElement>(preview, 'y');
+  // A phone shows the whole page smaller, never cut off: the preview's room, less its 16 px on each side.
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const box = preview.current;
+    if (!box) return;
+    const measure = () => setRoom(box.clientWidth - 32);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, []);
   const classes = sheetClassLevels(data).map((c) => `${c.name} ${c.level}`).join(' / ');
 
   // One board: what to print on top, the paper under it, which alone scrolls from a tablet up.
@@ -172,7 +185,7 @@ function PrintView({ character }: { character: Character }) {
           <div
             className="print-root"
             data-art={art || undefined}
-            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
+            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-zoom': paperZoom(room, measures.sheet) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
             {part !== 'spells' && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} rulesTexts={rulesTexts} itemTexts={itemTexts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}

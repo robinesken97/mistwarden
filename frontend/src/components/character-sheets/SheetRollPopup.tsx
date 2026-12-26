@@ -28,7 +28,7 @@
  */
 
 import { useEffect, useId, useLayoutEffect, useState, type ReactElement } from 'react';
-import { Dices, X, Zap } from 'lucide-react';
+import { Dices, Star, X, Zap } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import IconButton from '@/components/ui/IconButton';
@@ -42,7 +42,6 @@ import { DieIcon } from '@/components/ui/DieButton';
 import RollEntry from '@/components/ui/RollEntry';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import AutomationHint from '@/components/ui/AutomationHint';
-import StateIcon from '@/components/ui/StateIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
@@ -442,7 +441,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
             setByApp={appProne}
           >
             {onInspiredAdvantage && modes && (
-              <SituationRow icon={<StateIcon name="boon" size={20} />} name="Inspiration" meta={[labels.advantage, 'Uses it']} on={inspired} onChange={setInspired} />
+              <SituationRow icon={<Star aria-hidden="true" className="size-5" />} name="Inspiration" meta={[labels.advantage, 'Uses it']} on={inspired} onChange={setInspired} />
             )}
           </RollSituationRows>
         </Block>

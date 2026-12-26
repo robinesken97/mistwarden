@@ -79,6 +79,7 @@ import { forceMove, playersSeeing, sightAudience } from './forcedMove';
 // A cycle (bindingSources.ts reads this file), used at call time only.
 import { againstCharmer } from './bindingSources';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
+import { diceSaid, stirred } from './idleTurn';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
@@ -298,6 +299,7 @@ const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.camp
 export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string; spent?: boolean }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
+  if (actor.role !== 'GM') diceSaid(actor.campaignId, { tokenId: data.tokenId }, data.dice);
   const settings = await campaignSettings(actor.campaignId);
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
   if (surprised) return refuse(surprised);
@@ -753,6 +755,7 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   contests.set(held.contest.id, held);
   // A grapple and a shove are attacks: they give the position away.
   await bestEffort('stealth.attack', () => endHiding(actor.campaignId, attacker, 'attack'));
+  stirred(actor.campaignId, { tokenId: attacker.id });
   wardsAnswered(actor.campaignId, attacker.id);
   await bestEffort('combat.ward', () => endWardOf(io, actor.campaignId, attacker, 'attack', null));
   await sendContest(io, held);

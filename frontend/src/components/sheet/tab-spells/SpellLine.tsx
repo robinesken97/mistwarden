@@ -252,9 +252,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
       {end && !prepare && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'w-auto self-start px-4 text-sm'), children: <span className={TRIM}>Cast again</span> })}
       {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
       {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
-      {live && spell.concentration && (running
-        ? <p className={cn(TRIM, 'text-ink-muted')}>Concentrating on this spell.</p>
-        : <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>)}
+      {live && spell.concentration && !running && <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>}
       <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
       {live?.changeSpells && !innate && (
         <SheetRowButton className="mt-1 w-auto! self-start px-4! text-danger-ink!" onBlur={remove.reset}

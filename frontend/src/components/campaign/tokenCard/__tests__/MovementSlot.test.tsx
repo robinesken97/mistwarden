@@ -47,8 +47,7 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
   it('says the feet moved of the speed and what is left in words, and Dash at double it', () => {
     fight({ movementFt: 30 });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
-    expect(screen.getByText('30 of 40 ft')).toBeInTheDocument();
-    expect(screen.getByText('Left 10 ft')).toBeInTheDocument();
+    expect(screen.getByText('10 of 40 ft left')).toBeInTheDocument();
     expect(screen.getByRole('meter', { name: 'Movement used' })).toHaveAttribute('aria-valuenow', '30');
     expect(screen.getByText('80 ft')).toBeInTheDocument();
   });
@@ -64,21 +63,18 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
   it('says nothing is left, never less, where the speed dropped in the middle of the turn', () => {
     fight({ movementFt: 30, budgetFt: 20 });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
-    expect(screen.getByText('30 of 20 ft')).toBeInTheDocument();
-    expect(screen.getByText('Left 0 ft')).toHaveClass('text-warning-ink');
+    expect(screen.getByText('0 of 20 ft left')).toHaveClass('text-warning-ink');
     expect(screen.queryByText(/Over by/)).toBeNull();
   });
 
   it('shows nothing moved, a doubled budget with Dash, and a speed of 0', () => {
     fight({ movementFt: 0, dashed: true });
     const { unmount } = render(<MovementSlot token={ogre} gmView interactive docked={false} />);
-    expect(screen.getByText('0 of 80 ft')).toBeInTheDocument();
-    expect(screen.getByText('Left 80 ft')).toHaveClass('text-success-ink');
+    expect(screen.getByText('80 of 80 ft left')).toHaveClass('text-success-ink');
     unmount();
     fight({ movementFt: 0, budgetFt: 0 });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
-    expect(screen.getByText('0 of 0 ft')).toBeInTheDocument();
-    expect(screen.getByText('Left 0 ft')).toHaveClass('text-warning-ink');
+    expect(screen.getByText('0 of 0 ft left')).toHaveClass('text-warning-ink');
     expect(screen.queryByRole('meter')).toBeNull();
   });
 
@@ -91,7 +87,7 @@ describe('the token card movement block (mock move-tele 4 to 7)', () => {
     cleanup();
     fight({ movementFt: 0, dashed: true, action: true });
     render(<MovementSlot token={ogre} gmView interactive docked={false} />);
-    expect(screen.getByText('Left 80 ft')).toBeInTheDocument();
+    expect(screen.getByText('80 of 80 ft left')).toBeInTheDocument();
     expect(screen.getByText('Action used')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Undo Dash' })).toHaveTextContent('Undo');
   });
