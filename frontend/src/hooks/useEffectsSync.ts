@@ -49,7 +49,7 @@ export function useEffectsSync() {
       useGameStore.getState().setEffects(event.effects);
     };
     const handleHook = (event: EffectHookEvent) => {
-      const action = event.ends ? endAction(socket, event.effect, event.ends) : dm.current.isGm ? hookAction(socket, event, dm.current.automation, (why) => showToast(why, 'error')) : undefined;
+      const action = event.ends ? endAction(socket, { ...event, ends: event.ends }) : dm.current.isGm ? hookAction(socket, event, dm.current.automation, (why) => showToast(why, 'error')) : undefined;
       if (action) showToast(event.text, 'info', NOTICE_WITH_BUTTON_MS, action);
       else showToast(event.text, 'info', NOTICE_MS);
     };

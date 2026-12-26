@@ -1009,6 +1009,11 @@ class SocketClient {
     return this.askAndSayRefusal<DoneAck>('effect.end', { id, ...(undo && { undo }) });
   }
 
+  /** End the rage a character's sheet keeps by hand; it has no effect at the table. */
+  endSheetRage(characterId: string): Promise<DoneAck | { ok: false; error: string }> {
+    return this.askAndSayRefusal<DoneAck>('effect.end', { id: 'sheet:rage', characterId });
+  }
+
   /** The GM puts a player's proposed effect in force. Resolves once the server answered. */
   emitEffectAccept(id: string): Promise<DoneAck | { ok: false; error: string }> {
     return this.askAndSayRefusal<DoneAck>('effect.accept', { id });

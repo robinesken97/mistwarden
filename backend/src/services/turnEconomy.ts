@@ -79,7 +79,7 @@ import { forceMove, playersSeeing, sightAudience } from './forcedMove';
 // A cycle (bindingSources.ts reads this file), used at call time only.
 import { againstCharmer } from './bindingSources';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
-import { diceSaid, stirred } from './idleTurn';
+import { byHand, spentElsewhere, stirred } from './idleTurn';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
@@ -299,7 +299,7 @@ const asRules = (actor: EconomyActor): EffectMember => ({ campaignId: actor.camp
 export async function useStandardAction(io: Server, actor: EconomyActor, data: EconomyUse): Promise<Outcome<{ economy: TurnEconomy; warning?: string; spent?: boolean }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
-  if (actor.role !== 'GM') diceSaid(actor.campaignId, { tokenId: data.tokenId }, data.dice);
+  if (actor.role !== 'GM' && data.dice === 'hand') byHand(actor.campaignId, { tokenId: data.tokenId });
   const settings = await campaignSettings(actor.campaignId);
   const surprised = surpriseRefusal(combatantOf(actor.campaignId, data.tokenId), settings.rules, 'act');
   if (surprised) return refuse(surprised);
@@ -337,6 +337,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     };
   });
   if (!changed.ok) return changed;
+  if (spend) spentElsewhere(actor.campaignId, data.tokenId, slot);
   await resendInitiativeState(io, actor.campaignId);
   if (data.action === 'dodge') {
     const applied = await applyEffect(io, asRules(actor), {
@@ -533,6 +534,7 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
     return next;
   });
   if (!changed.ok) return changed;
+  if (patch.action || patch.bonus || patch.reaction) byHand(actor.campaignId, { tokenId: data.tokenId });
   if (surprised !== undefined) markSurprised(actor.campaignId, data.tokenId, surprised);
   await resendInitiativeState(io, actor.campaignId);
   // A spell dropped here is held by no concentration any more (services/heldSpells.ts).

@@ -96,6 +96,27 @@ describe('the combat event methods', () => {
     expect(current().asked.map((a) => a.data)).toEqual(payloads['reaction.resolve']);
   });
 
+  it('says with End turn and the standard actions where the character\'s player rolls, and nothing of a creature without a sheet', async () => {
+    const { useGameStore } = await import('@/stores/gameStore');
+    useGameStore.setState((s) => ({ combat: { ...s.combat, combatants: [{ tokenId: 'pc', characterId: 'char-1' }, { tokenId: 'orc', characterId: null }] as never } }));
+    for (const [tokenId, realDice] of [['pc', false], ['pc', true], ['orc', true]] as const) {
+      localStorage.setItem('sheet-view:char-1', JSON.stringify({ realDice }));
+      await client.takeStandardAction({ tokenId, action: 'dash' });
+      await client.emitInitiativeEndTurn({ tokenId, turnId: 'turn-1' });
+    }
+    localStorage.clear();
+    const sent = (event: string) => current().asked.filter((a) => a.event === event).map((a) => a.data);
+    expect(sent('economy.use')).toEqual(payloads['economy.use']);
+    expect(sent('initiative.endTurn')).toEqual(payloads['initiative.endTurn']);
+  });
+
+  it('ends an effect by its id, takes one back, and ends the rage a sheet keeps by hand', async () => {
+    await client.emitEffectEnd('effect-1');
+    await client.emitEffectEnd('effect-1', true);
+    await client.endSheetRage('char-1');
+    expect(current().asked).toEqual(payloads['effect.end'].map((data) => ({ event: 'effect.end', data })));
+  });
+
   it('says a refusal once through the error listeners and hands it back', async () => {
     current().answer = { ok: false, error: 'The caster cannot cast in this form' };
     expect(await client.requestCombat(payloads['combat.request'][0] as CombatRequest)).toEqual({ ok: false, error: 'The caster cannot cast in this form' });

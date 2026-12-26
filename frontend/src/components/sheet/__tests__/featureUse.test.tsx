@@ -527,6 +527,17 @@ describe('the states of features', () => {
     expect(button('Use Holy Nimbus')).toBeDisabled();
   });
 
+  it('Use says where the dice are rolled, so the server ends no rage it cannot see kept up', async () => {
+    for (const [realDice, dice] of [[false, 'screen'], [true, 'hand']] as const) {
+      localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice }));
+      show(barbarian(0));
+      await userEvent.click(button('Use Rage'));
+      expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ dice }));
+      cleanup();
+    }
+    localStorage.clear();
+  });
+
   it('Rage: Use, then Undo while it can be taken back, then End, whatever uses are left', async () => {
     show(barbarian(0));
     await userEvent.click(button('Use Rage'));

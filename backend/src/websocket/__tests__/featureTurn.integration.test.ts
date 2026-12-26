@@ -145,7 +145,8 @@ describe('a rage at the end of the turn', () => {
   it('ends where the clock is on auto and nothing kept it up, one kept by hand too', async () => {
     await setSheet(barbarian(5));
     await start();
-    expect(await player.timeout(5000).emitWithAck('initiative.endTurn', { tokenId: 'tokA', turnId: getState(campaignId).turnId, dice: 'screen' })).toMatchObject({ ok: true });
+    setState(campaignId, { ...getState(campaignId), dice: { tokA: 'screen' } });
+    expect(await player.timeout(5000).emitWithAck('initiative.endTurn', { tokenId: 'tokA', turnId: getState(campaignId).turnId })).toMatchObject({ ok: true });
     await heard();
     expect(toGm.map((h) => h.text)).toEqual([expect.stringMatching(/^Rage: is over: no attack on an enemy and no damage taken/)]);
     expect((await stored() as { activeEffects?: unknown[] }).activeEffects).toEqual([]);

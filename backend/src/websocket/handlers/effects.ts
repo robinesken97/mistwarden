@@ -14,6 +14,7 @@ import logger from '../../utils/logger';
 import { ConditionSourceSchema, EffectApplySchema, EffectDispelSchema, EffectEndSchema, EffectHideSchema, EffectIdSchema, EffectMarkSchema, TimePassSchema } from '../../validators/effects';
 import { holdCastEffect } from '../../services/combatEvents';
 import { switchOn, undoSwitch } from '../../services/featureStates';
+import { endSheetRage, SHEET_RAGE } from '../../services/unconsciousStates';
 import { acceptEffect, endEffect, markEffect, sendEffectsState, setEffectHidden, type EffectMember, type EffectsRecipient } from '../../services/effects';
 import { passTime } from '../../services/effectClock';
 import { dispelEffect } from '../../services/effectDispel';
@@ -69,7 +70,8 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
       if (!withinCeiling(socket, 'effect.end', ack)) return;
       const parsed = EffectEndSchema.safeParse(data);
       if (!parsed.success) return refuse('id (string) is required');
-      const outcome = parsed.data.undo ? await undoSwitch(io, member(), parsed.data.id) : await endEffect(io, member(), parsed.data.id);
+      const { characterId, undo } = parsed.data;
+      const outcome = characterId && parsed.data.id === SHEET_RAGE ? await endSheetRage(member(), characterId) : undo ? await undoSwitch(io, member(), parsed.data.id) : await endEffect(io, member(), parsed.data.id);
       if (!outcome.ok) return refuse(outcome.error);
       ack?.({ ok: true });
     } catch (error) {

@@ -43,7 +43,7 @@ import { rollOneDie } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { applyEffect, endRows, inForce, mayEnd, resendEffects, type EffectMember, type EffectOutcome } from './effects';
 import { featureUser } from './featureHeal';
-import { diceSaid } from './idleTurn';
+import { byHand } from './idleTurn';
 import { resendInitiativeState } from './initiative';
 import { emitHitPoints } from './sheetHp';
 import { formOf } from './transform';
@@ -91,7 +91,7 @@ export async function switchOn(io: Server, member: EffectMember, data: EffectApp
   const barred = await spendRefusal(member, holder.id, 'the features');
   if (barred) return { ok: false, error: barred.error };
   if (formOf(sheetAsRead(holder.gameSystem, holder.data))?.mind === 'form') return { ok: false, error: 'A creature in that form does not have its own features' };
-  if (!gm) diceSaid(campaignId, { characterId: holder.id }, data.dice);
+  if (!gm && data.dice === 'hand') byHand(campaignId, { characterId: holder.id });
   const user = state.action ? await featureUser(member, holder.id) : null;
   if (user && !user.ok) return user;
   const warnings = [...(user?.warnings ?? [])];

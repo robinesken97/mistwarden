@@ -83,7 +83,7 @@ import { DiceRollSchema } from '../validators/dice';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
-import { stirred } from './idleTurn';
+import { attackMade, byHand } from './idleTurn';
 import { readerOf, creatureToldTo, hasToken, sheetReadByAll, sheetReadRule, type CreatureTold, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
 import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
@@ -530,7 +530,10 @@ export async function rollForMember(
     if (critMin < 20) facts.critMin = critMin;
   }
   // An attack rolled from the sheet, with no target named (services/idleTurn.ts).
-  if (kind === 'attack' && !combat) stirred(roller.campaignId, { tokenId: token?.id, characterId: madeFor });
+  const who = { tokenId: token?.id, characterId: madeFor };
+  if (kind === 'attack' && !combat) attackMade(roller.campaignId, who, parsed.data.expression);
+  // A check, a save or an initiative that is a bare number was rolled at the table and typed in (services/typedRolls.ts).
+  else if ((kind === 'check' || kind === 'save' || kind === 'initiative') && !/d\d/i.test(parsed.data.expression)) byHand(roller.campaignId, who);
   if (moment) facts.fight = await storedFight(roller.campaignId, moment, {
     userId: roller.userId, tokenId: token?.id, characterId: madeFor, namedTo: (namedRead ?? (token && combat?.audience.namedTo?.(token.id)))?.list,
   });

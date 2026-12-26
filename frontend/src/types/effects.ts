@@ -69,7 +69,7 @@ export interface EffectHookEvent {
   text: string;
   characterId?: string;
   tokenId?: string;
-  /** The effect one press ends, for the DM and the player alike: a rage that may be over. */
+  /** The effect one press ends, for the DM and the player alike: a rage that may be over. `sheet:rage`: the one the sheet of `characterId` keeps by hand. */
   ends?: string;
 }
 
