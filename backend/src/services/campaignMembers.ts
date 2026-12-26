@@ -109,7 +109,7 @@ export async function tellTableMemberLeft(userId: string, campaignId: string, re
   // Worked out after the clear, so the set no longer counts them.
   await broadcastPresence(campaignId);
   announceRosterChange(userId, [campaignId], 'member.left');
-  await effectsLeft(behind.effects, 'member left');
+  await effectsLeft(behind.effects);
   await releaseControlOf(campaignId, userId);
   await formsLeft(behind.forms);
   // Their tokens stay, and no player controls them now.

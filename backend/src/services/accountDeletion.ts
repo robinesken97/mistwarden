@@ -242,7 +242,7 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
     return { deleted: true, campaignIds, personal, leftPersonal, playlistIds, forms, effects, email: account?.email ?? '' };
   }, { timeout: DELETION_TIMEOUT_MS, maxWait: DELETION_MAX_WAIT_MS }).then(async (result) => {
     if (!result.deleted) return result;
-    await effectsLeft(result.effects, 'account deleted');
+    await effectsLeft(result.effects);
     await formsLeft(result.forms);
     if (result.playlistIds.length > 0) {
       try {

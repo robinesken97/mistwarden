@@ -23,13 +23,13 @@ import logger from '../utils/logger';
 import { readTokens } from '../utils/prisma-json';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { endAreas } from './areaZones';
-import { afterLifecycle, clearEffectConditions, endEffectsOfCharacter, type EndedRow } from './effects';
+import { clearEffectConditions, endEffectsOfCharacter, resendEffects, type EndedRow } from './effects';
 import { loseHeldSpells } from './heldSpells';
 import { skipCardsOf } from './reactions';
 import { summonsAfterCharacter } from './summons';
 
 /** What ended with one character, for effectsLeft once the transaction has committed. */
-export interface LeftEffects { campaignId: string; characterId: string; count: number; ended: EndedRow[] }
+export interface LeftEffects { campaignId: string; characterId: string; ended: EndedRow[] }
 
 /** End the effects of every character `where` names that is in a campaign, inside the transaction that takes them out of it. */
 export async function endEffectsLeaving(tx: Prisma.TransactionClient, where: Prisma.CharacterWhereInput): Promise<LeftEffects[]> {
@@ -37,17 +37,19 @@ export async function endEffectsLeaving(tx: Prisma.TransactionClient, where: Pri
   for (const { id: characterId, campaignId } of await tx.character.findMany({ where, select: { id: true, campaignId: true }, orderBy: { id: 'asc' } })) {
     if (!campaignId) continue;
     const ended: EndedRow[] = [];
-    left.push({ campaignId, characterId, count: await endEffectsOfCharacter(characterId, campaignId, tx, ended), ended });
+    await endEffectsOfCharacter(characterId, campaignId, tx, ended);
+    left.push({ campaignId, characterId, ended });
   }
   return left;
 }
 
 /** What follows once they are out, at the table left behind (the head of this file). Never throws: the change it follows stands. */
-export async function effectsLeft(left: readonly LeftEffects[], what: string): Promise<void> {
-  for (const { campaignId, characterId, count, ended } of left) {
+export async function effectsLeft(left: readonly LeftEffects[]): Promise<void> {
+  for (const { campaignId, characterId, ended } of left) {
     try {
       const io = getSocketInstance();
-      await afterLifecycle(campaignId, what, count);
+      // Whether anything ended or not: sent only then, it would tell the players of an effect the DM hides.
+      await resendEffects(campaignId, io);
       await clearEffectConditions(ended);
       await bestEffort('character left: areas', async () => {
         const areas = await prisma.mapArea.findMany({ where: { concentrationOf: characterId, map: { campaignId } } });

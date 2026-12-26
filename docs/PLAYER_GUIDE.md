@@ -245,6 +245,7 @@ do not need to ask the DM.
 | Your characters in it | On **My Characters**, yours as before, in no campaign |
 | Your tokens on its maps | They stay where they are; only the DM can move or remove them |
 | Your place in the initiative order | It stays until the DM removes it |
+| What your characters had going | It ends: spells they cast on others or held by concentration, with their areas and summoned creatures, grapples, control they had taken, a readied spell and their open reaction cards |
 | Your notes and saved rolls | Kept, and readable from your dashboard under **Campaigns you have left** (see [If you leave or are removed](#if-you-leave-or-are-removed)) |
 
 To come back, ask the DM to invite you again. Your notes and saved rolls are

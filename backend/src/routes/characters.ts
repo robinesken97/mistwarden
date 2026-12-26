@@ -1734,7 +1734,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
       return { deletedFrom: held?.campaignId ?? null, effects };
     });
     if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId, character.npc);
-    await effectsLeft(effects, 'character deleted');
+    await effectsLeft(effects);
 
     return res.status(200).json({
       message: 'Character deleted successfully',
@@ -1857,7 +1857,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
       });
 
       if (leftCampaignId) await announceCharacter(leftCampaignId, 'character.unassigned', id, ownerId);
-      await effectsLeft(effects, 'character unassigned');
+      await effectsLeft(effects);
       await formsLeft(forms);
 
       return res.status(200).json({
@@ -1948,7 +1948,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
 
     // Both campaigns' open pages follow: the one it left, and the one it joined.
     if (fromCampaignId && fromCampaignId !== campaignId) await announceCharacter(fromCampaignId, 'character.unassigned', id, userId);
-    await effectsLeft(effects, 'character moved');
+    await effectsLeft(effects);
     await formsLeft(forms);
     await announceCharacter(campaignId, 'character.assigned', id, userId);
     // Mistwarden, 2026-12-05: tokens of it already on the campaign's maps
