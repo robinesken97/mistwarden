@@ -35,14 +35,15 @@ import {
 import { TWO_HANDED_LINE, twoHandedMelee } from '@/utils/combatRequests';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { castTurnKey } from '@/utils/spellTurn';
-import { attackDamageRoll, attackFacts, attackRollDice, sheetDerivedAttacks, sheetRiders } from '@/utils/sheetAttacks';
+import { attackDamageRoll, attackFacts, attackRollDice, sheetDerivedAttacks, sheetRiders, sweepParts } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
 import { ArmorNoCasting, DamageTypeName, castBlockOf, useSpellCast, type CastBlock } from './useSpellCast';
 import type { SheetLive } from '../sheetLive';
 import type { SpellSummary } from '@/types/spells';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
-import { effectLeft } from '@/utils/effectView';
+import { effectLeft, timeSpan } from '@/utils/effectView';
+import { ROUNDS_PER_DAY } from '@/utils/rules/effects/chance';
 import { effectState, knownStateIcon } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
@@ -164,7 +165,7 @@ function riderTime(view: EffectView | undefined): string | undefined {
   if (!view) return undefined;
   const r = view.remainingRounds;
   if (r === null) return effectLeft(view);
-  return r > 10 ? `${Math.ceil(r / 10)} min` : `${r} ${r === 1 ? 'round' : 'rounds'}`;
+  return r > 10 && r < ROUNDS_PER_DAY ? `${Math.ceil(r / 10)} min` : timeSpan(r);
 }
 
 /** What a rider row needs of the table: its effect row (time, symbol) and the name of the creature a mark is on. */
@@ -389,6 +390,7 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
     // Each part fits one line at 360 px.
     ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
+    ...(offer.sweep ? sweepParts(offer.sweep) : []),
     ...(off ? [<span key="off" className="text-warning-ink">{off}</span>] : []),
   ];
   return (

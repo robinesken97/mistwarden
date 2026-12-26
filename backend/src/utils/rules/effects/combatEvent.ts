@@ -222,6 +222,8 @@ export interface CombatFollowUp {
   damage?: { rollId: string | null; parts: HitPart[] };
   effect?: unknown;
   clock?: 'source' | 'target';
+  /** Its effect is a mark the creature does not notice, on one creature at a time (model.ts Trigger `mark`). */
+  mark?: true;
   /** Feet it is pushed straight away from the attacker as the event is applied. */
   push?: number;
 }
@@ -316,7 +318,8 @@ export type CombatEventStage = (typeof COMBAT_EVENT_STAGES)[number];
 
 /** What a passed save does to the damage, and where that was read: the spell's library row, the placed area, the GM, the actor's feature, or none of them (`default`: half, as areas always did). */
 export interface CombatOnSuccess {
-  damage: 'half' | 'none';
+  /** `full`: the damage is what a success takes, as a failure does more (Quivering Palm). */
+  damage: 'half' | 'none' | 'full';
   from: 'spell' | 'area' | 'gm' | 'feature' | 'default';
 }
 
@@ -425,7 +428,11 @@ export interface CombatEvent {
    * The feature of the actor's sheet that asks for these saves, by name; sent as the spell's name is. `effect` (what a failure
    * leaves) and `immunity` (what a success leaves, for the DM to know) are GMs only: whole Effects (model.ts), read back through readEffects.
    */
-  feature?: { name: string; effect?: unknown; immunity?: unknown };
+  feature?: { name: string; effect?: unknown; immunity?: unknown; /** Server only: a failure takes the creature to 0 hit points. */ toZero?: true };
+  /** Server only: an attack that missed and may be repeated against another creature (services/combatEvents.ts openMissedWindow), as it was asked for and by whom. */
+  redirect?: { request: unknown; by: { userId: string; role: 'GM' | 'PLAYER' } };
+  /** Server only: this attack is such a repeat. */
+  redirected?: true;
   /** GMs only: the flask of the actor's inventory this attack throws (services/thrownFlasks.ts), taken from it when it was asked for. */
   flask?: ThrownFlask;
   /** Server only: the attack is a melee weapon's, by the range its request names. */
@@ -491,7 +498,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** GMs only. */
@@ -528,7 +535,15 @@ export interface CombatAttackRequest {
    * stands as sent (an advantage and a disadvantage cancelled in it already, or its roller picked the mode). The dice effects on
    * the actor add (Bless, Bane) are the server's to add: one that stands here already counts once.
    */
-  roll: { expression: string; settled?: true };
+  roll: {
+    expression: string; settled?: true;
+    /**
+     * What of the d20's mode is the attacker's own, whoever it attacks (its conditions, its sheet's features, water): sent beside a d20
+     * that is not plain where `conditionsOnRolls` is auto and the mode was not picked by hand. Read where the attack is repeated against
+     * another creature (Stand Against the Tide): the first target's part is dropped and the new one's added. Trusted as the modifiers are.
+     */
+    own?: { adv?: true; dis?: true };
+  };
   /**
    * The damage to roll on a hit, as dice.roll takes it; the server rolls it per the attack automation. `weapon`: a melee
    * weapon's damage (its own dice the first part), for the extra dice of a critical hit (Brutal Critical, Savage Attacks).
@@ -562,6 +577,11 @@ export interface CombatAttackRequest {
    * reaction not spent this round. The server marks it spent, and gives it back where the attack cannot be rolled.
    */
   reaction?: true;
+  /**
+   * One of the attacks a feature of this name makes against each creature near for the whole action (model.ts `sweep`: Whirlwind
+   * Attack, Volley), each a request of its own. The server reads from the sheet whether it has the feature, and counts them.
+   */
+  sweep?: string;
   /**
    * Stop after a hit (or one the server cannot decide): the event waits with `awaitsDamage`, `damage` is rolled once
    * `combat.damage` says what is added to it. Ignored without `damage` or where the campaign's damage is rolled by hand.
@@ -605,7 +625,7 @@ export interface CombatSaveRequest {
   dc?: number;
   damage?: { expression: string; parts?: DamageRollPart[] };
   /** GM only: what a passed save does where the spell's row does not say. */
-  onSuccess?: 'half' | 'none';
+  onSuccess?: 'half' | 'none' | 'full';
   /** The stat block entry of the actor that asks for the save, by name: what else a failed one does follows from its text. */
   action?: { name: string };
   /** `castAbility`: which of the sheet's spells of that name is cast, where they differ in it (utils/rules/spellAbility.ts); one the sheet does not have counts for nothing. */

@@ -16,6 +16,9 @@ import ActionIcon from '@/components/ui/ActionIcon';
 import { escapeWords, holdSymbol, useEscape } from '@/components/character/useEscape';
 import MoveButton from '@/components/character/MoveButton';
 import { useBonusMoves } from '@/components/character/useBonusMoves';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
+import { itemSymbol } from '@/utils/libraryRowContent';
 import type { ActionIconName } from '@/components/campaign/map/actionIconData';
 import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
@@ -44,6 +47,11 @@ import type { SheetCore } from '../model/core';
 /** The buttons of the sketch; every other action is behind More. */
 const FRONT = ['dash', 'disengage', 'dodge'] as const;
 const isFront = (key: TurnRowKey) => (FRONT as readonly string[]).includes(key);
+/** The checks Fast Hands takes as the bonus action (SRD 5.1); the check itself is rolled from the skill as any. */
+const CHECKS = [
+  { key: 'sleightOfHand', name: 'Sleight of Hand', symbol: <SKILL_ICONS.sleightOfHand aria-hidden="true" className="size-5" /> },
+  { key: 'thievesTools', name: 'Thieves\' Tools', symbol: <SymbolGlyph src={itemSymbol('tool', { name: 'Thieves\' Tools' }).src} className="size-5" /> },
+] as const;
 /** The sketch's `.btn`: 44 px, radius 10, 600, a 20 px symbol 8 px before the word. */
 const BUTTON = 'h-11 w-full rounded-[0.625rem] px-3 text-sm font-semibold';
 
@@ -215,6 +223,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
   };
 
   const rest = TURN_ROWS.filter((row) => !isFront(row.key));
+  const checks = CHECKS.filter((c) => turn.gives.has(c.key));
   // An action in force behind More is shown without a press.
   const open = more ?? (hiding.total !== null || rest.some((row) => activeUntil(row.key, economy, false)));
   return (
@@ -272,6 +281,12 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
           </div>
         );
       })}
+      {open && checks.map((c) => (
+        <div key={c.key} data-turn-action={c.key} className="border-t border-hairline last:[&_.row]:pb-0!">
+          <SheetRow symbol={c.symbol} title={c.name} dim={dim} mark="bonus" parts={['Then roll the check.']}
+            trailing={<SheetRowButton aria-label={`Use ${c.name}`} disabled={economy.bonus && mode !== 'manual'} onClick={() => void socket.takeStandardAction({ tokenId, action: c.key, slot: 'bonus' }).then(said)}>Use</SheetRowButton>} />
+        </div>
+      ))}
     </div>
   );
 }

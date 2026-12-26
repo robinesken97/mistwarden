@@ -332,7 +332,7 @@ export interface PressSend {
   /** A spell: the sheet's cast, spent once on an ok answer (combatCast.ts). Never for a feature's save, whose use the server takes. */
   cast?: { spell: (targets: readonly string[]) => CastRequest; run: (request: CastRequest) => void | Promise<unknown>; /** Why the sheet could not pay for it, asked before anything is sent: the server takes a cast whatever the sheet has left. */ problem?: (request: CastRequest) => string | null };
   /** Once, after an ok answer: what goes with the attack as after today's roll (ammunition, Reckless, the effects in `spent`). */
-  after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[]) => void;
+  after?: (built: Extract<PressBuilt, { ok: true }>, eventIds: string[], ki?: boolean) => void;
   /** Agreed to before the choice: the sheet asked about the material that is missing. */
   agreed?: boolean;
 }
@@ -376,7 +376,7 @@ export function sendPress({ pressed, ask, turn, cast, after, agreed }: PressSend
     }
     kept.answered({ taken: sent.ok });
     if (!sent.ok) return { ok: false, error: sent.error, ...(sent.anyway && { anyway: sent.anyway }) };
-    after?.(built, sent.eventIds);
+    after?.(built, sent.eventIds, first?.ok ? first.ki : undefined);
     const said = [first?.ok && first.repeated && EARLIER_COUNTED, sent.warning, sent.refused, sent.unspent && SLOT_BY_HAND].flatMap((text) => (text ? [text.replace(/\.$/, '')] : [])).join('. ');
     return { ok: true, eventIds: sent.eventIds, ...(said && { warning: `${said}.` }) };
   };

@@ -58,7 +58,7 @@ import { gmRoller, rollForMember } from './dice';
 import { runHook, tell, type HookRow } from './effectClock';
 // Cycles (both reach this file), used at call time only.
 import { endConcentrationOf, type NewConcentration } from './concentration';
-import { begun, dismissSave, heldUp, sameSpell, rollSave } from './creatureConcentration';
+import { begun, dismissSave, endedByCast, heldUp, rollSave, sameSpell } from './creatureConcentration';
 // A cycle (initiative.ts imports this file), used at call time only.
 import { resendInitiativeState } from './initiative';
 
@@ -235,8 +235,9 @@ export async function updateConcentration(io: Server, campaignId: string, mapId:
   else if (change.start) {
     const cast = { name: change.start.spell, id: change.start.librarySpellId };
     const now = found.creature.concentration;
+    const again = !!now && sameSpell(now, cast);
     // The spell it held for its casting is cast now: what was put down for it meanwhile stays.
-    const held = now?.holding && sameSpell(now, cast) ? { effects: [], areas: [] } : await heldUp(campaignId, tokenId);
+    const held = again && now.holding ? { effects: [], areas: [] } : await endedByCast(await heldUp(campaignId, tokenId), again);
     await endConcentrationOf(campaignId, { tokenId }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, cast), held });
   } else if (!(await endConcentrationOf(campaignId, { tokenId }, () => true)).ended) refused = { error: 'It concentrates on nothing' };
   return refused ?? readCreature(campaignId, mapId, tokenId);

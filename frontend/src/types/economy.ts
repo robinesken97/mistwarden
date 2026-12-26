@@ -59,6 +59,8 @@ export interface TurnEconomy {
   attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
   /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
   bonusAttacks?: { left: number; of: number };
+  /** This turn's Flurry of Blows strikes, by combat event id (backend websocket/initiativeState.ts). */
+  flurry?: string[];
   /** The extra action of Haste is used this turn. */
   hasteUsed?: true;
   /** Action Surge used this turn. */
@@ -96,6 +98,8 @@ export interface CountedAct {
   spell?: 'bonus' | 'cantrip' | 'other';
   group?: string;
   rays?: number;
+  /** One of the attacks of Whirlwind Attack or Volley: the feature, and the token attacked. */
+  sweep?: { feature: string; target: string };
   frenzy?: string;
   /** The feature that opened this bonus action attack, shove or grapple; to the DM alone. */
   unlocked?: string;

@@ -331,4 +331,49 @@ describe('a creature\'s spells in its block', () => {
     show({}, { unread: true });
     expect(screen.getByText('A spell list of this stat block could not be read. Count it by hand.')).toBeTruthy();
   });
+
+  const concentratesOn = (spell: string) => useGameStore.getState().setTokens([{ ...token('mage', 1), creatureState: { concentration: { spell } } } as Token, token('orc', 2)], 'm');
+  const fogStart = { mapId: 'm', tokenId: 'mage', concentration: { start: { spell: 'Fog Cloud', librarySpellId: 'fo' } } };
+
+  it('begins the concentration of a spell cast without a target', async () => {
+    useGameStore.getState().setTokens([token('mage', 1), token('orc', 2)], 'm');
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(socket.updateCreature).toHaveBeenCalledWith(fogStart));
+  });
+
+  it('starts nothing where that spell is the one held, begun by the area placed for it', async () => {
+    concentratesOn('Fog Cloud');
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(stepSpell).toHaveBeenCalled());
+    expect(socket.updateCreature).not.toHaveBeenCalled();
+  });
+
+  it('asks first where another spell is held, and "Keep it" keeps it', async () => {
+    concentratesOn('Bane');
+    show();
+    await press('Cast Fog Cloud');
+    await screen.findByText('End concentration on Bane?');
+    expect(stepSpell).not.toHaveBeenCalled();
+    await press('Keep it');
+    await waitFor(() => expect(stepSpell).toHaveBeenCalledWith('fog cloud', 1));
+    expect(socket.updateCreature).not.toHaveBeenCalled();
+  });
+
+  it('"End it" begins the new one, and by hand nothing is asked or started', async () => {
+    concentratesOn('Bane');
+    show();
+    await press('Cast Fog Cloud');
+    await screen.findByText('End concentration on Bane?');
+    await press('End it');
+    await waitFor(() => expect(socket.updateCreature).toHaveBeenCalledWith(fogStart));
+    cleanup();
+    vi.clearAllMocks();
+    campaign.campaign.automation = { concentration: 'manual' };
+    show();
+    await press('Cast Fog Cloud');
+    await waitFor(() => expect(stepSpell).toHaveBeenCalled());
+    expect(socket.updateCreature).not.toHaveBeenCalled();
+  });
 });
