@@ -363,6 +363,22 @@ export async function castInFormRefusal(campaignId: string, spell: NonNullable<C
   return components.has('M') && !castsInBeastShape(sheet, sheetSpellsNamed(sheet, spell)[0] ?? { name: spell.name }, row) ? `${NO_CAST_IN_FORM}: Beast Spells provides no material components` : null;
 }
 
+/**
+ * castInFormRefusal for `effect.apply`: why a player may not put on the effect of a spell their own character casts in a form,
+ * or null. A spell held since before the form (readied, its casting under way) goes on.
+ */
+export async function effectInFormRefusal(member: EffectMember, data: EffectApply): Promise<string | null> {
+  const { sourceCharacterId: id, effect: { source } } = data;
+  if (member.role === 'GM' || source.kind !== 'spell' || !id) return null;
+  const caster = await prisma.character.findFirst({ where: { id, campaignId: member.campaignId, userId: member.userId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } });
+  const sheet = caster && sheetAsRead('FIFTH_EDITION', caster.data) as { concentration?: { holding?: unknown } | null };
+  const form = formOf(sheet);
+  if (!form) return null;
+  const held = sheet?.concentration;
+  if (held?.holding && concentratesOn({ concentration: { ...held, holding: undefined } }, source)) return null;
+  return castInFormRefusal(member.campaignId, { name: source.name }, sheet, form.mind, false);
+}
+
 /** The druid's Beast Spells: 18th level in the class, or the feature on the sheet's list. */
 function hasBeastSpells(sheet: unknown): boolean {
   if (sheetClassLevel(sheet, 'druid') >= 18 && !replacedFeatures(sheet).has('druid:beast spells')) return true;

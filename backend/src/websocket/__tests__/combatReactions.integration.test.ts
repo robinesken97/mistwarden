@@ -487,6 +487,43 @@ describe('a creature in a form', () => {
     expect(await ask('gm', 'combat.request', request)).toEqual({ ok: false, error: 'A creature in a form cannot cast spells' });
   });
 
+  it('refuses a player the effect of a spell their character casts in a form, as it refuses the cast; a held spell, a running concentration and the DM go on', async () => {
+    const refused = { ok: false, error: 'A creature in a form cannot cast spells' };
+    const effect = (name: string, kind = 'spell') => ({ name, source: { kind, name }, modifiers: [], duration: { rounds: 10 } });
+    const put = (who: 'alice' | 'gm', given: object = effect('Spiritual Weapon')) => ask(who, 'effect.apply', { targets: [{ characterId: wizardId }], sourceCharacterId: wizardId, effect: given });
+    const holds = (concentration: object) => ({ ...wizard(), concentration: { startedAt: 1, ...concentration } });
+    try {
+      for (const mind of ['own', 'form'] as const) {
+        await setSheet(wizardId, formed(wizard(), mind));
+        expect(await put('alice')).toEqual(refused);
+        expect(await prisma.activeEffect.count({ where: { campaignId, targetCharacterId: wizardId } })).toBe(0);
+        // No spell is cast by a feature's effect, nor by the DM's hand.
+        expect(await put('alice', effect('Keen Senses', 'feature'))).toMatchObject({ ok: true });
+        expect(await put('gm')).toMatchObject({ ok: true });
+        await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+        // Readied or begun before the form: that spell alone.
+        for (const holding of ['readied', 'casting']) {
+          await setSheet(wizardId, formed(holds({ spell: 'Spiritual Weapon', holding }), mind));
+          expect(await put('alice')).toMatchObject({ ok: true });
+          expect(await put('alice', effect('Mage Armor'))).toEqual(refused);
+        }
+        // Concentrated on: goes on in Wild Shape, not in Polymorph.
+        await setSheet(wizardId, formed(holds({ spell: 'Blur' }), mind));
+        if (mind === 'own') expect(await put('alice', effect('Blur'))).toMatchObject({ ok: true });
+        else expect(await put('alice', effect('Blur'))).toEqual(refused);
+        await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+      }
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: { castInForm: true } } });
+      expect(await put('alice')).toMatchObject({ ok: true });
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+      await setSheet(wizardId, wizard());
+      expect(await put('alice')).toMatchObject({ ok: true });
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
+      await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+    }
+  });
+
   it('Beast Spells (druid 18th level): a spell of only verbal and somatic components in Wild Shape, never a material one, an unknown one or in Polymorph', async () => {
     // The GM's combat.request ceiling is 10 a second, and the tests before ask quickly.
     await new Promise((r) => setTimeout(r, 1000));
