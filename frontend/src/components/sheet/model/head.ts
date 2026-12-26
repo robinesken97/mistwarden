@@ -149,7 +149,7 @@ function formLine({ form, formView }: SheetCore): string[] {
 /** A figure to read, with a true minus sign as the sketches set it; a roll's expression keeps the hyphen. */
 const shown = (n: number) => formatModifier(n).replace('-', '\u2212');
 
-/** The turn as the server keeps it: spent or not (no counts yet); movement only where it is counted. */
+/** The turn as the server keeps it: spent or not (no counts yet); movement only where it is counted and the reader is told the budget (null: an unknown speed). */
 function turnModel({ combatant, movementCounted }: HeadInput): Turn | undefined {
   if (!combatant) return undefined;
   const economy = combatant.economy;
@@ -158,7 +158,7 @@ function turnModel({ combatant, movementCounted }: HeadInput): Turn | undefined 
     action: left(economy?.action),
     bonus: left(economy?.bonus),
     reaction: left(economy?.reaction),
-    ...(movementCounted && { movement: turnMovement(economy?.budgetFt, economy?.movementFt ?? 0) }),
+    ...(movementCounted && economy?.budgetFt !== undefined && { movement: turnMovement(economy?.budgetFt, economy?.movementFt ?? 0) }),
   };
 }
 
