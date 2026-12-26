@@ -11,6 +11,7 @@
 //   the DM's menus: right-click a character, or "..." on Jonas (a player with no character) and Kai (a spectator), then "Make DM" for its question
 //   ?open=0,2                 the rows whose stepper starts open (by their place in the list)
 //   ?state=empty|error|loading   the roster's other states
+//   ?sketch&dead             Maren is dead, not dying
 //   ?extra                    a long name, a character with no hit points, one of another system, three-digit hit points
 //   ?tall                     the panel tall enough for every row (the pictures)
 //   ?nodm                     no Dungeon Master row (a roster with only players)
@@ -63,7 +64,7 @@ const SKETCH: RosterMember[] = [
   person('dm', 'Hanna', CampaignRole.GM),
   person('p1', 'Jonas', CampaignRole.PLAYER, [hero('char-aldric', 'Aldric', 'p1', { current: 38, max: 44, temp: 5 })]),
   person('p2', 'Mira', CampaignRole.PLAYER, [hero('char-ilse', 'Ilse', 'p2', { current: 17, max: 38, temp: 0 })]),
-  person('p3', 'Tomasz', CampaignRole.PLAYER, [hero('char-maren', 'Maren', 'p3', { current: 0, max: 31, temp: 0 })]),
+  person('p3', 'Tomasz', CampaignRole.PLAYER, [hero('char-maren', 'Maren', 'p3', { current: 0, max: 31, temp: 0, ...(query.has('dead') ? { dead: true } : {}) })]),
   person('p4', 'Lukas', CampaignRole.PLAYER, [hero('char-cedric', 'Sir Cedric of the Harbour Watch', 'p4', { current: 52, max: 52, temp: 0 })]),
   person('p5', 'Felix', CampaignRole.PLAYER),
   person('s1', 'Nadia', CampaignRole.SPECTATOR),

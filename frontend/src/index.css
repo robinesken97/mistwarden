@@ -1166,6 +1166,10 @@ select:not([multiple], [size]) {
 :has(+ [data-modal-foot]) > .row-list:last-child, .row-list:has(+ [data-modal-foot]) { margin-bottom: 0; }
 /* A list dialog that ends in a row (common/ChangeList ListScroll, the token question's list): 16 px from that row's ink to the buttons, 12 of them the row's own air. */
 :has(> [data-list-scroll]:last-child > .row-group:last-child > ul > li:last-child > :is(.row, [data-row-item]:not([data-open])), > [data-list-rows]) + [data-modal-foot] { padding-top: calc(var(--spacing-u16) - var(--row-air)); }
+/* A closed group head that ends a window over its buttons (npcEditor/FoldHead): its tap area reaches 4 px under the words, the
+   scroller's own padding, not 16, or the scrolled end stands 28 px of ink over the buttons instead of 16. shortcut: the area
+   is 36 px tall there, not 44; the head above stands 40 px away. */
+:has(+ [data-modal-foot]) .group-head:last-child .hit-44::after { top: auto; bottom: -.25rem; height: 2.25rem; transform: translateX(-50%); }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
 .block-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
 /* A segment's or a tab's words (ui/ChoiceSegments SEGMENT_LABEL): cap-trimmed, so they centre on their capitals in WebKit

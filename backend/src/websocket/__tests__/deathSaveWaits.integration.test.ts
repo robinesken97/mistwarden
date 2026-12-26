@@ -125,7 +125,8 @@ it('refuses the next roll while one waits, to the player and the DM, and rolls n
   await refused(owner);
   await refused(gm);
   expect((await proposals()).map((p) => p.id)).toEqual([id]);
-  expect(await logged()).toBe(0);
+  // The first, typed roll stands in the log; the refused ones add nothing.
+  expect(await logged()).toBe(1);
 });
 
 it('makes one proposal and one logged roll of two rolls at the same moment', async () => {

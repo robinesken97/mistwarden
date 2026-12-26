@@ -553,6 +553,11 @@ export function useCharacterHp(): Record<string, CharacterHpInfo> {
   return useGameStore((s) => s.characterHp);
 }
 
+/** Whether the character is dead, as far as this member is told (with its hit points). */
+export function useCharacterDead(characterId: string | null | undefined): boolean {
+  return useGameStore((s) => !!(characterId && s.characterHp[characterId]?.dead));
+}
+
 /** The symbol each character's class gives its token, by character id. */
 export function useCharacterIcons(): Record<string, TokenIcon> {
   return useGameStore((s) => s.characterIcons);

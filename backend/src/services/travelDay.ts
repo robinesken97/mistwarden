@@ -198,7 +198,7 @@ async function store(campaignId: string, userId: string, dayId: string, writes: 
       const [was, now] = [await bonusOf(sheet), await bonusOf(tired)];
       // Exhaustion 4 halves the maximum, and the current hit points stay within it. No damage: no concentration save.
       const data = withinMaximum(tired, now);
-      updated.push({ character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }), hitPoints: was !== now || data !== tired });
+      updated.push({ character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } }), hitPoints: was !== now || data !== tired || sheetIsDead(data) !== sheetIsDead(sheet) });
       outcomes.set(characterId, { status: 'applied' });
     }
     return before === 0;

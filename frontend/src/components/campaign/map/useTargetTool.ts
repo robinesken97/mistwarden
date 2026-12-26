@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 // ============================================
 // First the action, then the target: the map's side of stores/targetStore.ts. While a choice stands on this map a press
-// takes the creature under it and does nothing else: no selection, no card, no token moved, no door opened; a drag pans.
+// takes the creature under it and does nothing else: no selection, no card, no token moved, no door opened (and a
+// selection from before is let go); a drag pans.
 // A right click that did not drag, or a long press on a creature, is not the choice's: it opens the creature as it does
 // with no choice. A right drag pans.
 // The keys step a cursor over the same creatures and take the one it stands on. An area is placed with the AoE template.
@@ -14,6 +15,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 import type { Token } from '@/types';
 import type { ContextMap } from '@/utils/rules/targetContext';
 import { cancelTargets, clearTargetResult, pressTarget, rollWithoutTarget, tableSeen, takesCreatures, useTargets, type TargetChoice } from '@/stores/targetStore';
+import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { isAnyTrapOpen } from '@/hooks/useFocusTrap';
 import { keyBelongsToMap, mapKeyAction } from './keyboard';
@@ -138,6 +140,8 @@ export function useTargetTool({
       press.current = null;
       if (!takes || !id) return;
       setPicked(id);
+      // A token selected before would bring its card and bar back the moment the choice ends, as if the tap had opened them.
+      useGameStore.getState().selectToken(null);
       pressTarget(id);
     },
     cancel() { press.current = null; },

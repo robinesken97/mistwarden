@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-06.
 /** The builder's last three steps: equipment, spells, name and picture (sketch nacht/skizzen/bauen). */
 
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { ImageIcon, Weight } from 'lucide-react';
 import { CoinIcon } from '@/components/ui/Price';
 import { Input, Select } from '@/components/ui/Input';
@@ -9,7 +9,7 @@ import { BlockRows } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { SymbolDisc, SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { RarityRing } from '@/components/campaign/LibraryRow';
 import { ItemPicker, pickerSubtitle, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SpellStep, type SpellDraft } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
@@ -23,7 +23,8 @@ import { cn } from '@/utils/cn';
 import { classPickerIds, levelInWords } from '@/utils/spells';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { offerLine, spellSlotsFor, type ClassProgression } from '@/utils/levelUp';
-import { lessonSpells, spellsByLevel, type BuilderState, type Lesson } from '@/utils/characterBuilder';
+import { lessonSpells, spellsByLevel, weaponSlots, type BuilderState, type Lesson, type WeaponSlot } from '@/utils/characterBuilder';
+import { weaponsFor } from '@/utils/startingGear';
 import { armorOf } from '@/utils/rules/fifthEdition';
 import { libraryRowData } from '@/utils/libraryRows';
 import { ORDINAL } from '@/utils/featureUses';
@@ -47,12 +48,43 @@ function Option({ campaignId, name, selected, onClick }: { campaignId: string | 
   return <ChoiceRow radio lead={item ? <RarityRing item={item} /> : <SymbolDisc {...itemSymbol('')} className="size-10" />} title={name} selected={selected} onClick={onClick} />;
 }
 
+/** The weapons of a line that names a kind: one select for each, of the library's. Nothing where it has none. */
+function WeaponPicks({ campaignId, state, set, slots }: StepProps & { slots: WeaponSlot[] }) {
+  const items = useCampaignItemsQuery(campaignId, true).data ?? [];
+  const fields = slots.flatMap(({ key, n, kind }) => {
+    const weapons = weaponsFor(items, kind);
+    if (!weapons.length) return [];
+    const name = `${kind.category}${kind.reach ? ` ${kind.reach}` : ''} weapon`;
+    // The line picked above names the kind. The boxes stand under each other: half the column is too narrow for "Crossbow, heavy".
+    const label = kind.count > 1 ? `${['First', 'Second'][n] ?? n + 1} weapon` : `${name.charAt(0).toUpperCase()}${name.slice(1)}`;
+    const id = `builder-weapon-${key.replace(/\W+/g, '-')}-${n}`;
+    const pick = (itemId: string) => {
+      const row = weapons.find((w) => w.id === itemId);
+      const next = Array.from({ length: kind.count }, (_, i) => state.weaponPicks?.[key]?.[i] ?? null);
+      next[n] = row ? { name: row.name, quantity: 1, libraryItemId: row.id, ...libraryRowData(row) } : null;
+      set({ weaponPicks: { ...state.weaponPicks, [key]: next } });
+    };
+    return [(
+      <EditorField key={`${key}-${n}`} label={label} htmlFor={id}>
+        <Select id={id} aria-label={label} value={state.weaponPicks?.[key]?.[n]?.libraryItemId ?? ''} onChange={(e) => pick(e.target.value)} className={SELECT_BOX}
+          optionIcon={(v, closed) => { const row = weapons.find((w) => w.id === v); return row && <SymbolGlyph src={itemSymbol(row.kind, row).src} className={closed ? 'size-3.5' : 'size-4'} />; }}>
+          <option value="">Choose</option>
+          {weapons.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+        </Select>
+      </EditorField>
+    )];
+  });
+  return fields.length ? <div className="field-row mt-4 grid gap-6">{fields}</div> : null;
+}
+
 export function EquipmentStep({ state, set, campaignId, prog, className, background, showWeight = true }: StepProps & { prog: ClassProgression | undefined; className: string; background: BackgroundRow | undefined; /** The campaign tracks encumbrance (p12). */ showWeight?: boolean }) {
   /** The items as the library picker opened over them, which its Cancel gives back; null while it is closed. */
   const [before, setBefore] = useState<BuilderState['items'] | null>(null);
   const lines = prog?.startingEquipment ?? [];
   const fixed = lines.flatMap((options) => (options.length === 1 ? options : []));
   const gold = state.gold ?? background?.data.gold ?? 0;
+  const slots = weaponSlots(lines, state.equipmentChoices);
+  const picks = (line: number) => <WeaponPicks campaignId={campaignId} state={state} set={set} slots={slots.filter((s) => s.line === line)} />;
   const aside = (
     <>
       <RowGroup title="More equipment">
@@ -90,12 +122,14 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
                     ))}
                   </ChoiceList>
                 </div>
+                {picks(i)}
               </RowGroup>
             );
           })}
           {fixed.length > 0 && (
             <RowGroup title="Always yours" as="div">
               <BlockRows>{fixed.map((item, i) => <ItemEntry key={i} campaignId={campaignId} name={item} showWeight={showWeight} />)}</BlockRows>
+              {lines.map((options, i) => (options.length === 1 ? <Fragment key={i}>{picks(i)}</Fragment> : null))}
             </RowGroup>
           )}
         </div>
@@ -171,7 +205,8 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);
   const listed = empty || state.spells.length > 0;
   const groups = spellsByLevel(state.spells).map((group, i) => (
-    <RowGroup key={group.level} as="div" note={caster && i === 0 ? why : undefined}
+    // Side by side, the second column keeps the same room under its first head, so both columns' rows and hairlines stand on one line.
+    <RowGroup key={group.level} as="div" note={!caster ? undefined : i === 0 ? why : i === 1 && wide ? <span aria-hidden="true" className="invisible">{why}</span> : undefined}
       title={group.level === 0 ? 'Cantrips' : ORDINAL[group.level - 1] ? `${ORDINAL[group.level - 1]} level` : levelInWords(group.level)}
       count={group.level === 0 && row?.cantripsKnown ? `${group.spells.length} of ${row.cantripsKnown}` : group.spells.length}>
       <BlockRows>

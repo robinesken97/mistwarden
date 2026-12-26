@@ -181,7 +181,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
     ...(state.spells.length ? [{ key: 'sp', lead: disc(Sparkles), title: 'Spells', text: state.spells.length === 1 ? '1 spell' : `${state.spells.length} spells` }] : []),
   ];
 
-  const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices, preview.lessons);
+  const open = openChoices(state, numbers, prog, grantOffers, (backgroundRow?.data.languageChoices ?? 0) + (numbers.languageChoices ?? 0), choices, preview.lessons, itemRows);
   const marks = STEPS.map((s) => (skipped.has(s.id) ? 'skipped' as const : visited.has(s.id) ? 'done' as const : undefined));
   // A phone's head names only what is chosen.
   const yet = (what: string) => (phone ? '' : `No ${what} yet`);
@@ -196,7 +196,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
   return (
     <>
       <StepFrame title="New character" icon={User} steps={STEPS.map((s) => ({ ...s, icon: stepIcon(s.icon) }))} index={index} marks={marks}
-        open={{ 4: open.skills, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
+        open={{ 4: open.skills, 5: open.gear, 6: open.spells }} facts={facts} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close} note={leftOutNote(made.leftOut)}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
           : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
