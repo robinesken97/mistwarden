@@ -888,6 +888,26 @@ it('armor that takes a number off a weapon hit does so for an attack, not for a 
   expect([await taken(), await taken({ traits: { magical: true } }), await taken({ weapon: undefined, spell: { name: 'Test Thorns', slotLevel: 1 } })]).toEqual([7, 10, 10]);
 });
 
+it('a weapon whose dice are rolled twice does so once a turn, never its rider dice and never a spell', async () => {
+  await place({ guard: { statBlock: { ...WEAK, hitPoints: 500 } } });
+  await prisma.activeEffect.create({ data: { campaignId, targetTokenId: 'ghoul', appliedById: ids.gm, effect: toJson({ name: 'Test Fury', source: { kind: 'manual', name: 'Test Fury' }, modifiers: [{ kind: 'weaponDiceTwice' }] }) } });
+  const turn = (turnId: string) => setState(campaignId, { active: true, round: 1, currentTokenId: 'ghoul', turnId, combatants: [combatant('ghoul'), combatant('guard')] });
+  // Each die shows more than the one before it, so a second roll always counts.
+  const again = async (over: object = {}) => {
+    let n = 0;
+    const spy = jest.spyOn(Math, 'random').mockImplementation(() => (n++ % 90) / 100);
+    const event = await eventAt(await strike('ghoul', 'Bite', { damage: { expression: '1d100+1d100', parts: [{ expression: '1d100', type: 'piercing' }, { expression: '1d100', type: 'fire' }], weapon: true }, ...over }), 'applied');
+    spy.mockRestore();
+    const rolls = ((await prisma.diceRoll.findFirst({ where: { campaignId, id: event.damage!.rollId! } }))!.breakdown as { rolls: Array<{ rerolls?: unknown[] }> }).rolls.filter((r) => 'results' in r);
+    return rolls.map((r) => r.rerolls?.length ?? 0);
+  };
+  turn('t1');
+  expect([await again(), await again()]).toEqual([[1, 0], [0, 0]]);
+  turn('t2');
+  expect(await again({ weapon: undefined, spell: { name: 'Test Thorns', slotLevel: 1 } })).toEqual([0, 0]);
+  expect(await again()).toEqual([1, 0]);
+});
+
 describe('a rage whose bearer drops to 0 hit points', () => {
   const rage = (hidden = false) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: ids.gm, hidden, remainingRounds: 10, effect: toJson({ name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance' }], duration: { rounds: 10 } }) } });
   const change = (delta: number) => sockets.gm.timeout(10000).emitWithAck('character.hp.update', { characterId: heroId, delta });

@@ -295,7 +295,9 @@ export type Modifier =
   /** Damage of these types from a nonmagical weapon attack is so much less, once per hit, before the resistances (res.ts hitAfterDefenses). */
   | { kind: 'weaponHitReduce'; amount: number; damage: DamageType[]; when?: Array<SheetTag | StateTag> }
   /** In medium armor, up to how much of the Dexterity modifier counts for its Armor Class, and that it gives no disadvantage on Stealth checks (fifthEdition.ts, evaluate.ts armorRollModifiers). */
-  | { kind: 'mediumArmor'; dexCap?: number; quiet?: true };
+  | { kind: 'mediumArmor'; dexCap?: number; quiet?: true }
+  /** Once a turn, the weapon's damage dice of a melee weapon hit are rolled twice and the higher total counts (services/combatEvents.ts diceTwice). */
+  | { kind: 'weaponDiceTwice'; when?: StateTag[] };
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
  * Sacred Weapon. A modifier or rider with `onWeapon` is that weapon's alone, and any weapon's while none is marked (attacks.ts modsForWeapon).
@@ -366,7 +368,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward', 'weaponHitReduce', 'mediumArmor'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'attackOption', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice'];
 
 /**
  * A spell modifier, by what it does:

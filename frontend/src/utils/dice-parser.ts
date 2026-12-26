@@ -142,6 +142,13 @@ export type RerollRule = (sides: number, value: number, at: { term: number }) =>
 /** The least each die of a dice term counts as, and the rule that says so; null where none does. Asked after a reroll. */
 export type LeastDie = (at: { term: number }) => { value: number; reason: string } | null;
 
+/** A dice term rolled a second time as a whole: the higher total stands, each die it changed listed in `rerolls` under the rule's name. */
+function higherOfTwo(first: DiceRoll, second: DiceRoll, reason: string): DiceRoll {
+  if (second.total! <= first.total!) return first;
+  const changed = first.results!.flatMap((from, index) => (from === second.results![index] ? [] : [{ index, from, to: second.results![index], reason }]));
+  return { ...second, rerolls: [...(first.rerolls ?? []), ...changed] };
+}
+
 /** Roll a dice term, the `term`-th of its expression. */
 function rollDiceTerm(term: DiceTerm, random: () => number, reroll?: RerollRule, at = { term: 0 }, least?: LeastDie): DiceRoll {
   const floor = least?.(at) ?? null;
@@ -311,9 +318,10 @@ const ranges: Arithmetic<Range> = {
  * @param random Where each die's result comes from; set results only for the practice campaign's sample rolls
  * @param reroll Which dice are rolled again, once (a feature's reroll rule); each is listed in its term's `rerolls`
  * @param least The least a die counts as (a feature's rule for its spells' damage), listed there too where it changes one
+ * @param twice The rule that rolls the first dice term twice for the higher total (a weapon's own damage dice)
  * @returns RollResult with detailed breakdown
  */
-export function rollDice(expression: string, random: () => number = Math.random, reroll?: RerollRule, least?: LeastDie): RollResult {
+export function rollDice(expression: string, random: () => number = Math.random, reroll?: RerollRule, least?: LeastDie, twice?: string): RollResult {
   // Validation
   if (!expression || expression.trim().length === 0) {
     throw new DiceParserError('Empty expression');
@@ -388,7 +396,9 @@ export function rollDice(expression: string, random: () => number = Math.random,
         values.set(index, read);
         formulaParts.push(read.toString());
       } else {
-        const diceRoll = rollDiceTerm(read, random, reroll, { term: diceTerm++ }, least);
+        const at = { term: diceTerm++ };
+        const roll = () => rollDiceTerm(read, random, reroll, at, least);
+        const diceRoll = twice && at.term === 0 ? higherOfTwo(roll(), roll(), twice) : roll();
         rolls.push(diceRoll);
         values.set(index, diceRoll.total!);
         formulaParts.push(diceRoll.total!.toString());

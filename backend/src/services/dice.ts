@@ -163,6 +163,8 @@ export interface CombatRoll {
   reroll?: (sides: number, value: number, at: { term: number }) => string | null;
   /** The caster's modifiers where the damage is its spell's: one may say the least a die counts as (res.ts leastDamageDie). */
   spellOf?: readonly SourcedModifier[];
+  /** The feature that rolls the first dice twice for the higher total (combatEvents.ts diceTwice). */
+  twice?: string;
 }
 
 /** How long after a cast its own damage or healing still stands with it. */
@@ -539,7 +541,7 @@ export async function rollForMember(
   const casts = combat?.spellOf ?? (ruled && kind === 'damage' && parsed.data.castEventId ? await attackerModifiers(roller.campaignId, { id: token?.id ?? '', characterId: ruled }) : undefined);
   // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads (asked here
   // where the roll names no character), keeps it.
-  const plainReason = (rerolls.length > 0 || !!combat?.reroll || !!floor || !!casts?.length) && (masked || !!sheet || !namedAll || !!audience?.shapeOnly.length || (!!ruled && ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled))));
+  const plainReason = (rerolls.length > 0 || !!combat?.reroll || !!floor || !!casts?.length || !!combat?.twice) && (masked || !!sheet || !namedAll || !!audience?.shapeOnly.length || (!!ruled && ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled))));
   if (plainReason) rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
   const castReroll: CombatRoll['reroll'] = plainReason ? (sides, value, at) => combat?.reroll?.(sides, value, at) && 'Reroll' || null : combat?.reroll;
   // A weapon's rule keeps to the weapon's own dice, the first typed part: a rider's (Divine Smite) are never rolled again.
@@ -550,7 +552,7 @@ export async function rollForMember(
   const leastOf = casts?.length ? typesOfDice(parsed.data.damageParts, parsed.data.expression).map((type) => leastDamageDie(casts, type)).map((l) => l && (plainReason ? { ...l, reason: 'Minimum' } : l)) : [];
   const diceRolled = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
     ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value, types[at.term]) : null) ?? castReroll?.(sides, value, at) ?? null
-    : undefined, leastOf.some(Boolean) ? (at) => leastOf[at.term] ?? null : undefined);
+    : undefined, leastOf.some(Boolean) ? (at) => leastOf[at.term] ?? null : undefined, combat?.twice && (plainReason ? 'Reroll' : combat.twice));
   const rollResult = floor ? withD20Floor(diceRolled, plainReason ? { ...floor, reason: 'Minimum' } : floor) : diceRolled;
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
   const purposeFor = (whole: boolean) => {

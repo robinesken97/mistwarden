@@ -869,7 +869,7 @@ function turnOf(campaignId: string, tokens: readonly Token[], mapId: string): { 
 }
 
 /** Roll an event's own dice (its attack, its damage) as the asker, stored with it and sent to its audience; `reroll` before the cast's own (Empowered Spell). */
-async function rollFor(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], data: Record<string, unknown>, cast?: CastDice | null, reroll?: CombatRoll['reroll'], spellOf?: CombatRoll['spellOf']) {
+async function rollFor(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], data: Record<string, unknown>, cast?: CastDice | null, reroll?: CombatRoll['reroll'], more?: Pick<CombatRoll, 'spellOf' | 'twice'>) {
   // Named as a roll from the sheet or token is (dice.roll): services/dice.ts sends a sheet's name only to who reads it whole, the token's to the rest.
   const sheetName = asked.actor?.characterId
     ? (await prisma.character.findFirst({ where: { id: asked.actor.characterId, campaignId: asked.member.campaignId }, select: { name: true } }))?.name
@@ -880,7 +880,7 @@ async function rollFor(io: Server, asked: EventRoller, eventId: string, audience
     ...data,
     ...(asked.actor && { tokenId: asked.actor.id, mapId: asked.table.map.id, characterName: sheetName ?? tokenDisplayName(asked.actor) }),
     ...(asked.actor?.characterId && asked.member.role !== 'GM' && { characterId: asked.actor.characterId }),
-  }, undefined, cast?.overchannel ? AT_MOST : undefined, { combatEventId: eventId, audience, ...(rerolls && { reroll: rerolls }), ...(spellOf && { spellOf }), ...(asked.alsoNames && { alsoNames: asked.alsoNames }) });
+  }, undefined, cast?.overchannel ? AT_MOST : undefined, { combatEventId: eventId, audience, ...(rerolls && { reroll: rerolls }), ...more, ...(asked.alsoNames && { alsoNames: asked.alsoNames }) });
   return rolled.ok ? rolled.roll : null;
 }
 
@@ -888,7 +888,7 @@ async function rollFor(io: Server, asked: EventRoller, eventId: string, audience
  * The damage the request names, rolled once for every target (doubled dice on a critical hit, `extra` more of the
  * first die: critDiceOf), by type.
  */
-async function rollDamage(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<ReturnType<typeof damageOf>>, name: string, critical: boolean, secret: boolean, traits: HitTraits, extra = 0, cast?: CastDice | null, reroll?: CombatRoll['reroll']) {
+async function rollDamage(io: Server, asked: EventRoller, eventId: string, audience: CombatRoll['audience'], damage: NonNullable<ReturnType<typeof damageOf>>, name: string, critical: boolean, secret: boolean, traits: HitTraits, extra = 0, cast?: CastDice | null, reroll?: CombatRoll['reroll'], again?: string) {
   const twice = (e: string, more = 0) => (critical ? critExpression(e, more) : e);
   const roll = await rollFor(io, asked, eventId, audience, {
     expression: twice(damage.expression, extra), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}${cast?.overchannel ? ` (${OVERCHANNEL}: most damage)` : ''}`, label: name,
@@ -897,7 +897,7 @@ async function rollDamage(io: Server, asked: EventRoller, eventId: string, audie
     ...(damage.terms && { terms: damage.terms.map((t) => (t.dice ? { ...t, dice: twice(t.dice) } : t)) }),
     // No `weapon` for the dice service: it would reroll every die of the roll, a rider's too (gripReroll keeps to the weapon's).
     ...(secret && { secret: true }),
-  }, cast, reroll, traits.spell && asked.actor ? await attackerModifiers(asked.member.campaignId, asked.actor) : undefined);
+  }, cast, reroll, { ...(traits.spell && asked.actor && { spellOf: await attackerModifiers(asked.member.campaignId, asked.actor) }), ...(again && { twice: again }) });
   if (!roll) return null;
   const parts = damageByType({ result: roll.result, kind: 'damage', breakdown: roll.breakdown }) ?? [{ amount: roll.result, type: null }];
   // Damage is never below 0 ("1d4-5"), as a stored event reads it back.
@@ -1761,13 +1761,29 @@ async function rollHit(io: Server, asked: EventRoller, event: CombatEvent, hit: 
   const all = [own, ...riders].join(' + ');
   // A roll's purpose has a limit (validators/diceLimits.ts): too many riders for it go unnamed.
   const name = all.length <= MAX_ROLL_CHARACTER_NAME_LENGTH ? all : own;
-  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, await gripReroll(asked.actor, event, hit));
+  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, await gripReroll(asked.actor, event, hit), await diceTwice(campaignId, asked.actor, event, hit));
   if (!rolled) return false;
   event.damage = rolled;
   if (hit.knockOut) target.knockOut = true;
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
   await damageTarget(campaignId, event, token, target, rolled.parts, 'half', hit.traits, acts, hit.knockOut === true);
   return true;
+}
+
+/** The turn each creature last rolled a weapon's dice twice in, by campaign and token (diceTwice). */
+const rolledTwice = new Map<string, string>();
+
+/**
+ * The feature that rolls this melee weapon hit's own dice twice (model.ts `weaponDiceTwice`), once a turn; outside a fight, each time.
+ * shortcut: it goes to the first such hit of a turn, and a restart of the server forgets it; ask on the hit once players want to save it.
+ */
+async function diceTwice(campaignId: string, actor: Token | null, event: CombatEvent, { damage, weaponAttack, turnId }: CombatHit): Promise<string | undefined> {
+  if (!actor || event.spell || !damage.weapon || weaponAttack?.thrown || !/^\d*d\d/i.test(damage.parts?.[0]?.expression ?? damage.expression)) return undefined;
+  const key = `${campaignId}:${actor.id}`;
+  if (turnId && rolledTwice.get(key) === turnId) return undefined;
+  const by = (await attackerModifiers(campaignId, actor)).find((m) => m.modifier.kind === 'weaponDiceTwice')?.source.name;
+  if (by && turnId) rolledTwice.set(key, turnId);
+  return by;
 }
 
 /** The hit stands and its damage is asked for: the event waits for `combat.damage` or the GM's `combat.resolve`. */

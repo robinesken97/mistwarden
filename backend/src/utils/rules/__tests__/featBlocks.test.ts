@@ -84,3 +84,11 @@ it('medium armor counts more Dexterity and is quiet, other armor is as it was', 
   expect(read(half, eased)).toEqual([18, 0]);
   expect(read(loud, eased)).toEqual([18, 1]);
 });
+
+it('the first dice rolled twice keep the higher total', () => {
+  const faces = (...values: number[]) => () => (values.shift()! - 1) / 6;
+  const higher = rollDice('2d6+1d6', faces(2, 3, 2, 6, 1), undefined, undefined, 'Test Drill');
+  expect([higher.total, higher.rolls[0].results, higher.rolls[0].rerolls]).toEqual([9, [2, 6], [{ index: 1, from: 3, to: 6, reason: 'Test Drill' }]]);
+  const kept = rollDice('2d6', faces(5, 5, 6, 1), undefined, undefined, 'Test Drill');
+  expect([kept.total, kept.rolls[0].rerolls]).toEqual([10, undefined]);
+});
