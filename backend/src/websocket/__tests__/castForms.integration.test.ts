@@ -572,6 +572,16 @@ describe('a creature with a stat block and no sheet', () => {
     isItself(await mage(), 40);
   });
 
+  it('a cast that asks about its target ends no other creature\'s left over form', async () => {
+    await with_({});
+    await turned('wolf');
+    const orphan = { ...(await mage()), id: 'orphan', name: 'Orphan', position: { x: 8, y: 1 } };
+    await put([...(await stored()), { ...orphan, turned: { ...orphan.turned!, effectId: 'gone' } }]);
+    const eventId = await landed('alice', ['mage']);
+    await ask('alice', 'character.form.options', { cast: { eventId, tokenId: 'mage' } });
+    expect((await stored()).find((t) => t.id === 'orphan')?.turned).toBeDefined();
+  });
+
   it('is limited to a rating below 1 as to any other', async () => {
     await with_({ statBlock: { ...block, challengeRating: '1/8' } });
     const rat = await prisma.creatureTemplate.create({ data: { name: `Rat ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1/8', creatureType: 'Tiny beast', size: { width: 1, height: 1 }, statBlock: { ac: 10, hpMax: 1, speed: '20 ft.', abilities: block.abilities } } });

@@ -107,7 +107,7 @@ async function askedOf(member: FormMember, cast: WaitingCast): Promise<Asked | {
   if (!found) return { gone: event };
   if (!gm && !(await seenBy(campaignId, [{ userId: member.userId, role: 'PLAYER' }])).get(member.userId)?.tokenIds.has(cast.tokenId)) return null;
   if (found.token.turned) {
-    await endTokenFormsWithoutRow({ id: found.mapId });
+    await endTokenFormsWithoutRow({ id: found.mapId }, cast.tokenId);
     found = (await mapOfToken(campaignId, cast.tokenId)) ?? found;
   }
   const { mapId, token: target } = found;

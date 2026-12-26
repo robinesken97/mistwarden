@@ -586,9 +586,9 @@ async function endTokenForm(io: Server, campaignId: string, tokenId: string, eff
  * End every such form on these maps whose row is gone: the row goes first and the token after it, so a server stopped
  * between the two leaves a creature that nothing would turn back. Called at the start, and before a spell asks what its target is.
  */
-export async function endTokenFormsWithoutRow(where: Prisma.MapWhereInput = {}): Promise<void> {
+export async function endTokenFormsWithoutRow(where: Prisma.MapWhereInput = {}, tokenId?: string): Promise<void> {
   const maps = await prisma.map.findMany({ where, select: { campaignId: true, tokens: true } });
-  const turned = maps.flatMap((m) => readTokens(m.tokens).flatMap((t) => (t.turned ? [{ campaignId: m.campaignId, tokenId: t.id, effectId: t.turned.effectId }] : [])));
+  const turned = maps.flatMap((m) => readTokens(m.tokens).flatMap((t) => (t.turned && (!tokenId || t.id === tokenId) ? [{ campaignId: m.campaignId, tokenId: t.id, effectId: t.turned.effectId }] : [])));
   if (turned.length === 0) return;
   const rows = new Set((await prisma.activeEffect.findMany({ where: { id: { in: turned.map((t) => t.effectId) } }, select: { id: true } })).map((r) => r.id));
   for (const t of turned) if (!rows.has(t.effectId)) await endTokenForm(getSocketInstance(), t.campaignId, t.tokenId, t.effectId, 'ended');
