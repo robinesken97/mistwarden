@@ -572,7 +572,7 @@ export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
  * - `sees`: the holder sees the creature that set it off;
  * - `attack`: only a melee or only a ranged attack, `weapon`: only a weapon's (a spell attack is none);
  * - `shield`: the holder has a shield in use; `wields`: a weapon with this property;
- * - `costs`: the feature of this name, or this one itself, has a use left; the reaction takes it;
+ * - `costs`: the feature of this name, or this one itself, has a use left; the reaction takes it, with `onMiss` (of `ac` alone) only where it turns the hit into a miss;
  * - `unlessShared`, at `allyAttacked` alone: the creature attacked has no reaction of this name itself.
  */
 export interface ReactionNeeds {
@@ -583,6 +583,7 @@ export interface ReactionNeeds {
   shield?: true;
   wields?: WeaponProperty;
   costs?: string;
+  onMiss?: true;
   toAttacker?: true;
   unlessShared?: true;
 }

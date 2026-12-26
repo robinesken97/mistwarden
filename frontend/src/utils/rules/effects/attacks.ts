@@ -409,7 +409,7 @@ function storedFor(stored: readonly StoredAttackRow[], name: string, origin: Att
 function featureDie(attack: FeatureAttack, data: unknown): { count: number; sides: number } | undefined {
   const count = formulaValue(attack.die?.count, data);
   const sides = formulaValue(attack.die?.sides, data);
-  return count >= 1 && (DICE_SIDES as readonly number[]).includes(sides) ? { count, sides } : undefined;
+  return count >= 1 && (sides === 1 || (DICE_SIDES as readonly number[]).includes(sides)) ? { count, sides } : undefined;
 }
 
 const abilityTerm = (data: unknown, key: AbilityKey): BreakdownTerm => abilityTermOf(key, abilityKeyModifier(data, key));
@@ -948,7 +948,8 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       ability: bestAbility(sheet, abilities),
       proficient: true,
       magic: 0,
-      dice: `${die.count}d${die.sides}`,
+      // A die of one side is a flat number, as a plain unarmed strike's 1 is.
+      dice: die.sides === 1 ? String(die.count) : `${die.count}d${die.sides}`,
       damageType: attack.damageType,
       range: typeof attack.range === 'number' ? attack.range : 5,
       properties: [...(attack.properties ?? [])],

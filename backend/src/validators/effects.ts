@@ -329,7 +329,8 @@ const modifierUnion = z.discriminatedUnion('kind', [
       z.object({ on: z.literal('attacked'), do: z.literal('d20'), free: z.literal(true).optional(), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('missed'), do: z.literal('redirect'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
-      z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }), rounds: whole(1, 10).optional(), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }), rounds: whole(1, 10).optional(), onMiss: z.literal(true).optional(), ...reactionNeeds }).strict()
+        .refine((r) => !r.onMiss || !!r.costs, { error: 'onMiss says when its cost is taken' }),
       z.object({ on: z.literal('hit'), do: z.literal('halve'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('hit'), do: z.literal('reroll'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('hit'), do: z.literal('reduce'), amount: formulaSchema.optional(), dice: diceFormula.optional(), ...reactionNeeds }).strict()

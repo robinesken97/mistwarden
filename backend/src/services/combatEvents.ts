@@ -3170,7 +3170,7 @@ async function payReaction(io: Server, campaignId: string, card: ReactionOffer, 
   const late = offerLate(card.id) || isFree(option);
   const marked = late ? { ok: true as const } : changeEconomy(campaignId, token.id, (e) => (e.reaction ? 'The reaction is used this round' : { ...e, reaction: true }));
   if (!marked.ok) return marked;
-  const { payer } = option;
+  const payer = option.hook.onMiss ? undefined : option.payer;
   if (sheet && (payer || (slotLevel !== undefined && slotsOnCastMode(automation) === 'auto'))) {
     const taken = await prisma.$transaction((tx) => (payer ? takeNamedCost(tx, sheet.id, { from: payer }) : takeSpellSlot(tx, sheet.id, slotLevel!)));
     if (!taken.ok) {
@@ -3304,7 +3304,13 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     if (ac !== null) target.ac = ac;
     add(target, { ...(ac !== null && { ac }) });
     // A critical hit (a natural 20, the attacker's crit range) hits whatever the AC; any other hit below the new AC misses.
-    if (ac !== null && !target.critical && event.roll && event.roll.total < ac) hitToMiss(event, target);
+    if (ac !== null && !target.critical && event.roll && event.roll.total < ac) {
+      hitToMiss(event, target);
+      if (hook.onMiss && option.payer && sheet) {
+        const taken = await prisma.$transaction((tx) => takeNamedCost(tx, sheet.id, { from: option.payer! }));
+        if (taken.ok) await emitCharacterUpdated(campaignId, taken.character, { characterId: taken.character.id, userId: actor?.userId ?? taken.character.userId, tokensChanged: false });
+      }
+    }
     // The turn may begin during the reads above: asked again, and no row once late.
     const effect = offerLate(card.id) ? undefined : reactionEffect(option, sheet?.data);
     // The bonus for the rest of the round, on the reactor's clock, as Dodge puts its effect on (services/turnEconomy.ts).

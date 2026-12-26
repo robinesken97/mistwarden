@@ -231,6 +231,10 @@ describe('deriveAttacks', () => {
       expect(deriveAll(fighter(5), fangs)[0].damageRoll).toBe('1d8+2');
       expect(manualAttackRow(deriveAll(fighter(5), fangs)[0])).toMatchObject({ name: 'Bite', properties: ['reach'], derivedFrom: { feature: 'Fangs' }, mode: 'manual' });
     });
+    it('a die of one side is a flat number, by level too', () => {
+      const touch: Effect[] = [{ name: 'Touch', source: { kind: 'feature', name: 'Touch' }, modifiers: [{ kind: 'attack', attack: { name: 'Touch', abilities: ['str'], die: { count: 1, sides: 1 }, damageType: 'necrotic' } }] }];
+      expect(deriveAll(sheet([], { stats: scores(16) }), touch)[0]).toMatchObject({ name: 'Touch', attackBonus: 6, damageRoll: '4' });
+    });
     it('a feature the sheet stores with its own effects gives the same row, properties and condition kept', () => {
       const stored = (inventory: unknown[] = []) => ({ ...fighter(4), inventory, featuresAndTraits: [{ name: 'Fangs', effects: fangs.map((e) => ({ ...e, modifiers: e.modifiers.map((m) => (m.kind === 'attack' ? { ...m, attack: { ...m.attack, when: ['noShield'] } } : m)) })) }] });
       expect(deriveAll(stored())[0]).toMatchObject({ name: 'Bite', properties: ['reach'], range: 10, derivedFrom: { feature: 'Fangs' } });

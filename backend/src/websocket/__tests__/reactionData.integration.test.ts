@@ -364,6 +364,22 @@ describe('a finesse weapon wielded', () => {
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
   });
 
+  it('with `onMiss` its use is gone only where the attack misses by it', async () => {
+    const used = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: aliceId } })).data as unknown as { featuresAndTraits: Array<{ uses: { used: number } }> }).featuresAndTraits[0].uses.used;
+    const howl = ward([reaction({ on: 'hit', do: 'ac', amount: { proficiency: true }, costs: NAME, onMiss: true })], plain(), { entry: { uses: { max: 1, used: 0, recharge: 'long' } } });
+    for (const [expression, outcome, spent] of [['1d1+17', 'hit', 0], ['1d1+15', 'miss', 1]] as const) {
+      clear();
+      fight();
+      await setSheet(aliceId, howl);
+      const { eventId } = await orcAttack('pc', {}, expression);
+      await until(() => offersTo('alice').length === 1, 'the card');
+      expect(await use('alice')).toEqual({ ok: true });
+      await settled(eventId!);
+      expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome });
+      expect(await used()).toBe(spent);
+    }
+  });
+
   it('is asked for: none in hand, or another weapon, offers nothing', async () => {
     for (const inventory of [[], [armed('Rapier', { equipped: false })], [armed('Greatsword')]]) {
       await setSheet(aliceId, parry(inventory));
