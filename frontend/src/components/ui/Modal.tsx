@@ -202,6 +202,8 @@ const CLOSE_BASE = cn(
   'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
 );
 export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
+/** The X in a head row that is not Modal's own (the sheet editor's): no move to the dialog's edge. */
+export const CLOSE_BUTTON_FLUSH = CLOSE_BASE;
 /** A head button beside the X (Modal's `headActions`): the X's size, ink and hover. */
 export const HEAD_ACTION = CLOSE_BASE;
 

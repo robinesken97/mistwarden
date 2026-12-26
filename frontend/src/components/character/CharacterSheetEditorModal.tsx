@@ -2,6 +2,7 @@
  * Character Sheet Editor Modal
  */
 
+import { CLOSE_BUTTON_FLUSH } from '@/components/ui/Modal';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, AlertTriangle, ScrollText } from 'lucide-react';
@@ -233,13 +234,8 @@ export default function CharacterSheetEditorModal({
               <DialogHeading icon={ScrollText} title="Edit character" subtitle={character.name} />
             </div>
           )}
-          <button
-            onClick={handleCancel}
-            aria-label="Close dialog"
-            className="touch-target inline-flex items-center justify-center p-2 rounded-lg hover:bg-stone-gray/10 transition-colors"
-            disabled={saving}
-          >
-            <X className="w-5 h-5 text-stone-gray" />
+          <button type="button" onClick={handleCancel} aria-label="Close dialog" className={CLOSE_BUTTON_FLUSH} disabled={saving}>
+            <X />
           </button>
         </div>
 

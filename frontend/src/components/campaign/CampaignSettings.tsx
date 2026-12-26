@@ -705,7 +705,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
             {isGmViewer && (
               <RowGroup title="Invitations" icon={Mail}>
                 {invitations.length === 0 ? (
-                  <Row title="No open invitations" off />
+                  <Row title="No open invitations." off />
                 ) : (
                   <ul>
                     {invitations.map((invitation) => (

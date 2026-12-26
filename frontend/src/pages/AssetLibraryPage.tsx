@@ -202,8 +202,8 @@ export default function AssetLibraryPage() {
           ))}
         </div>
 
-        <div className="pt-2">
-          <LibraryFilterRow inline>
+        <div className="border-b border-hairline pt-2 pb-3">
+          <LibraryFilterRow>
             <FilterSelect aria-label="Type" short={TYPES.find(([value]) => value === selectedType)![1]} widest={TYPES.map(([, label]) => label)} value={selectedType === 'all' ? '' : selectedType} onChange={(e) => setSelectedType((e.target.value || 'all') as AssetType | 'all')}>
               {TYPES.map(([value, label]) => <option key={value} value={value === 'all' ? '' : value}>{label}</option>)}
             </FilterSelect>
@@ -231,8 +231,7 @@ export default function AssetLibraryPage() {
           </LibraryFilterRow>
         </div>
 
-        {/* The filter row's own box already holds 16 px under its words, of the head's 28. */}
-        <RowGroup className="[&>.group-head]:[--sub-above:1rem]" title="Assets" icon={Layers} headAs="h2" count={loading || assetsQuery.isError ? undefined : selectedTags.length > 0 ? `${filteredAssets.length} of ${totalCount}` : totalCount}>
+        <RowGroup title="Assets" icon={Layers} headAs="h2" count={loading || assetsQuery.isError ? undefined : selectedTags.length > 0 ? `${filteredAssets.length} of ${totalCount}` : totalCount}>
           {loading ? (
             <>
               <span role="status" className="sr-only">Loading assets</span>
