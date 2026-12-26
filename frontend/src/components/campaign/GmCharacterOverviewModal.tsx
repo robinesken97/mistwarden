@@ -140,7 +140,7 @@ function Stat({ icon, label, said, name, nameNote, children }: { icon: React.Rea
 const KIND_INK: Readonly<Record<StateKind, string>> = { harmful: 'text-danger-ink', beneficial: 'text-success-ink', neutral: 'text-info-ink' };
 
 /** An 18 px state symbol before its word in a line of parts, centred on the word's capitals. */
-const STATE_SYMBOL = 'mr-1.5 inline-block [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
+const STATE_SYMBOL = 'ink-gap mr-1.5 inline-block [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
 
 /** A section: a group head over its content. */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {

@@ -177,7 +177,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           <Figure label="Save DC" icon={<ShieldCheck aria-hidden="true" />} value={saveDC ?? '-'} parts={breakdownText(fifthEditionSpellSaveDCBreakdown(data), 'score')} />
           <Figure label="Attack" icon={<DieIcon face={20} size={14} className="text-ink-muted" />} value={attackBonus >= 0 ? `+${attackBonus}` : attackBonus} parts={breakdownText(fifthEditionSpellAttackBreakdown(data))} />
           {ability && (
-            <Figure label="Ability" value={<><AbilityIcon ability={ability} size={18} /><span className={TRIM}>{abilityCode(ability)}</span></>}
+            <Figure label="Ability" value={<><AbilityIcon ability={ability} size={18} className="ink-gap" /><span className={TRIM}>{abilityCode(ability)}</span></>}
               icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>} />
           )}
           {prepares && (

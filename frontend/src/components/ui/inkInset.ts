@@ -13,7 +13,7 @@
 export const INK_LEAD_HEAD = 'ml-[calc(var(--ink-lead,0)*-1.25rem)]';
 
 /** Sets `--ink-lead` and `--ink-tail` (the ink's left and right inset, fractions of the width) on the svg; false where it has no drawn size to read (not rendered yet). */
-function measure(svg: SVGSVGElement): boolean {
+export function measure(svg: SVGSVGElement): boolean {
   const view = svg.viewBox.baseVal;
   if (!view || !view.width) return false;
   let left = Infinity, right = -Infinity;
@@ -24,7 +24,10 @@ function measure(svg: SVGSVGElement): boolean {
     } catch { /* not drawn */ }
   }
   if (!Number.isFinite(left)) return false;
-  const stroke = parseFloat(getComputedStyle(svg).strokeWidth) || 0;
+  const style = getComputedStyle(svg);
+  // A non-scaling stroke is set in screen px, not in view box units.
+  const scale = svg.querySelector('[vector-effect="non-scaling-stroke"]') ? view.width / (parseFloat(style.width) || view.width) : 1;
+  const stroke = (parseFloat(style.strokeWidth) || 0) * scale;
   svg.style.setProperty('--ink-lead', String(Math.max(0, (left - view.x - stroke / 2) / view.width)));
   svg.style.setProperty('--ink-tail', String(Math.max(0, (view.x + view.width - right - stroke / 2) / view.width)));
   return true;

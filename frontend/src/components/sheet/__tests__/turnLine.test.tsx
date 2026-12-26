@@ -43,8 +43,8 @@ it('offers Fly while an effect gives the speed', () => {
 it('says how far and how high the creature jumps, with and without a run', () => {
   draw()();
   // Aldric's Strength is 18.
-  expect(screen.getByText('Long jump 18 ft').parentElement?.textContent).toBe('Long jump 18 ft9 ft standing');
-  expect(screen.getByText('High jump 7 ft').parentElement?.textContent).toBe('High jump 7 ft3 ft standing');
+  expect(screen.getByText('Long 18 ft').parentElement?.textContent).toBe('Long 18 ft9 ft standing');
+  expect(screen.getByText('High 7 ft').parentElement?.textContent).toBe('High 7 ft3 ft standing');
 });
 
 it('gives a reader nothing to press', () => {

@@ -78,7 +78,7 @@ export function Ask({ ring, symbol, title, parts, line, onClose, closeLabel = 'D
 }) {
   return (
     <div role="status" className="flex flex-col gap-4 border-t border-hairline bg-fill p-4">
-      <div className={cn('flex items-center gap-3', onClose && 'min-h-11')}>
+      <div className="flex items-center gap-3">
         <span className={cn('grid size-10 shrink-0 place-items-center rounded-full border-[1.5px]', ring)}>{symbol}</span>
         {/* Two lines 12 px of ink apart, the block centred on the ring. */}
         <div className="flex min-w-0 flex-1 flex-col gap-3">
@@ -86,8 +86,8 @@ export function Ask({ ring, symbol, title, parts, line, onClose, closeLabel = 'D
           {parts && <PartsLine spoken parts={parts} className="text-ink-muted" />}
           {line && <p className={cn('text-sm text-ink-muted', INK)}>{line}</p>}
         </div>
-        {/* The sketch's `.ask .hd`: a 44 px line, the glyph 20 px, 4 px from the card's edge. The wrapper takes the margin: the button's tooltip wraps it. */}
-        {onClose && <span className="-mr-3 flex w-11 justify-center"><IconButton icon={X} label={closeLabel} size="hit" ghost className="[&>svg]:size-5" onClick={onClose} /></span>}
+        {/* The sketch's `.ask .hd`: a 44 px line, the glyph 20 px, 4 px from the card's edge; its 44 px overhang the 40 px ring's line, so the card's 16 stay. The wrapper takes the margin: the button's tooltip wraps it. */}
+        {onClose && <span className="-my-0.5 -mr-3 flex w-11 justify-center"><IconButton icon={X} label={closeLabel} size="hit" ghost className="[&>svg]:size-5" onClick={onClose} /></span>}
       </div>
       <div className="grid grid-flow-col gap-2 [grid-auto-columns:minmax(0,1fr)] empty:hidden">{children}</div>
     </div>

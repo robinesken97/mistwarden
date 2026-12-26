@@ -164,6 +164,16 @@ describe('the contest and reaction cards', () => {
     expect(ok).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', purpose: 'Longsword Attack', tokenId: 'brann', mapId: 'm1', characterId: 'char-brann' }));
   });
 
+  it('holds Attack back until the reactor\'s sheet is here, and says where to roll it after a failed read', async () => {
+    const offer: ReactionOffer = { id: 'r1', kind: 'opportunityAttack', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: '', mode: 'auto', expiresAt: null };
+    let fail!: (error: Error) => void;
+    vi.spyOn(api, 'getCharacter').mockReturnValue(new Promise((_, reject) => { fail = reject; }));
+    render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ToastProvider><ReactionCard offer={offer} isGm={false} /></ToastProvider></QueryClientProvider>);
+    expect(await screen.findByRole('button', { name: 'Attack' })).toBeDisabled();
+    await act(async () => fail(new Error('gone')));
+    expect(await screen.findByText('Roll it from the sheet.')).toBeTruthy();
+  });
+
   // On the map the attack is a combat event, as a row of the sheet sends it: the server takes it for the opportunity attack.
   const passing: ReactionOffer = { id: 'r1', kind: 'opportunityAttack', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: '', mode: 'auto', expiresAt: null };
 

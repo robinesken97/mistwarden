@@ -11,7 +11,7 @@ import AbilityWord from './AbilityWord';
 import ElementIcon from './ElementIcon';
 
 /** A 16 px symbol lifted onto the capitals of the line it stands in (Safari 17 has no `cap` unit: .35 em is their middle there). */
-export const ICON_ON_CAPS_16 = '[vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
+export const ICON_ON_CAPS_16 = 'ink-gap [vertical-align:calc(.35em-8px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
 
 /**
  * The gap from a DC to the ability it is against ("DC 15 [symbol] DEX"), the one value for every such pair (Robin 18.12., the save card:
