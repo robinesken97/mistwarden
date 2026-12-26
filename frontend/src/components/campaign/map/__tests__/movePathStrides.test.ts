@@ -50,8 +50,9 @@ describe("the ruler's difficult terrain on a turn the server says none slows it"
     const economy = { action: true, bonus: false, reaction: false, movementFt: 0, budgetFt: 60, dashed: true, strides: 'all' };
     useGameStore.setState({ combat: { ...before, active: true, currentTokenId: 't1', combatants: [{ tokenId: 't1', economy }] } as never });
     const web = new Set(['2,0']);
-    const { result } = renderHook(() => useMovePath(map, tokens, origin, null, web, true, undefined, undefined, { cells: web, costs: new Map() }));
+    const { result } = renderHook(() => useMovePath(map, tokens, origin, null, web, true, new Map([['2,0', 4]]), undefined, { cells: web, costs: new Map([['2,0', 4]]) }));
     expect(result.current?.rules.difficult?.size).toBe(0);
+    expect(result.current?.rules.costly?.size).toBe(0);
     act(() => useGameStore.setState({ combat: before }));
   });
 });

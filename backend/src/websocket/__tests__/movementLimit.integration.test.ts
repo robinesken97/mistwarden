@@ -232,9 +232,9 @@ describe('a move on the creature\'s own turn', () => {
     const had = (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as object;
     await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...had, featuresAndTraits: [feature] }) } });
     await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([2, 3, 4, 5, 6, 7].map((x) => ({ x, y: 1 }))) } });
-    const web = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 925, sizeFt: 5, label: 'Web', difficultTerrain: true } });
+    const web = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 925, sizeFt: 5, label: 'Web', difficultTerrain: true, movementCost: 4 } });
     try {
-      expect(await drop(player, 'brann', { x: 7, y: 1 })).toContain('60 ft');
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toContain('70 ft');
       expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash', slot: 'action' })).ok).toBe(true);
       const told: TurnEconomy[] = [];
       const listen = (s: { combatants: Array<{ tokenId: string; economy: TurnEconomy }> }) => told.push(s.combatants.find((c) => c.tokenId === 'brann')!.economy);

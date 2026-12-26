@@ -139,7 +139,7 @@ export function useMovePath(
   const sheetStrides = useSheetStrides(moved ? null : token?.characterId, socket);
   const strides = moved ? moved.strides : sheetStrides;
   const difficult = useMemo(() => (strides === 'all' ? NO_CELLS : strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells])), [strides, magic.cells, cells, areaCells]);
-  const ground = strides === true ? magic.costs : costly;
+  const ground = strides === 'all' ? NO_COSTS : strides ? magic.costs : costly;
   // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.
   const dragging = !!moved && !!token && halved.has(token.id);
   const feetPerSquare = (map?.feetPerSquare || 5) * (dragging ? 2 : 1);

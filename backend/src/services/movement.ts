@@ -259,7 +259,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   }
   const mover = (await readMovers(tx, campaignId, [token], map.campaign.rules)).get(token.id)!;
   const { strides } = mover;
-  // No difficult terrain slows it on a turn it dashes, creatures in the way included; an area's own dearer foot (`costly`) stays.
+  // No difficult terrain slows it on a turn it dashes, creatures in the way and an area's dearer foot (`costly`) included.
   const acting = getState(campaignId).combatants.find((c) => c.tokenId === token.id);
   const runs = mover.runs && !!acting && !!economyOf(acting).dashed;
   const feetPerSquare = map.feetPerSquare || 5;
@@ -291,7 +291,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
   const areas = strides ? map.areas.filter(areaIsMagical) : map.areas;
   const terrain = new Set(runs ? [] : [...(strides ? [] : difficultCellSet(map.difficultCells)), ...areaDifficultCells(areas, frame)]);
   const inTheWay = !strides && !runs && crossed.some(counts) ? new Set([...terrain, ...others.filter(counts).flatMap(cellsOf)]) : null;
-  const costly = areaMovementCosts(areas, frame);
+  const costly = areaMovementCosts(runs ? [] : areas, frame);
   // shortcut: the drop says only where the move ends, so the straight line is counted; a walk around difficult terrain counts as if through it until the drag's path reaches the server.
   const rulesOf = (slowed: boolean, difficult: ReadonlySet<string>, dear: ReadonlyMap<string, number>): MoveRules =>
     ({ feetPerSquare, diagonalRule: map.diagonalRule === 'alternating' ? 'alternating' : 'flat', difficult, costly: dear, size: token.size, slowed });
