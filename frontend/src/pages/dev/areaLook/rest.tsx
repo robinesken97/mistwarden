@@ -54,7 +54,7 @@ const TILES: Array<[string, Paint]> = [
     } as unknown as MapArea], frame: FRAME, showGmOnly: true, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache(),
   }, vp)],
   ['Lichtringe (Spielleitung)', (ctx, vp) => drawLightIcons(ctx, {
-    lights: [{ id: 'l', x: 210, y: 140, brightRadius: 1, dimRadius: 2, color: '#f59e0b', enabled: true } as unknown as LightSource],
+    lights: [{ id: 'l', x: 210, y: 140, brightRadius: 0.8, dimRadius: 1.6, color: '#f59e0b', enabled: true } as unknown as LightSource],
     selectedLightId: 'l', lightMode: 'light-select', isGM: true,
   }, vp)],
 ];
