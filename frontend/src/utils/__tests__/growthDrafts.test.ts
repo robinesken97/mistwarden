@@ -7,7 +7,7 @@ const stored: CompanionGrowth = { ac: { sum: [11, { proficiency: true }] }, hpMa
 
 describe('growth drafts', () => {
   it('shows each number as text', () => {
-    expect(growthDrafts(stored)).toEqual({ ac: '11 + PB', hpMax: '5 + 5 x ranger level', attack: '', saveDc: 'Set by an import.', damage: '', owner: 'c1' });
+    expect(growthDrafts(stored)).toEqual({ ac: '11 + PB', hpMax: '5 + 5 x Ranger level', attack: '', saveDc: 'Set by an import.', damage: '', owner: 'c1' });
   });
 
   it('writes what the importer reads back as the same formula', () => {
@@ -34,7 +34,7 @@ describe('growth drafts', () => {
   it('writes and reads the two words, "+" and "at least"', () => {
     const grows: CompanionGrowth = { ac: { add: { proficiency: true } }, hpMax: { atLeast: { class: 'ranger', times: 4 } }, attack: { add: { sum: [{ proficiency: true }, 1] } } };
     const drafts = growthDrafts(grows);
-    expect([drafts.ac, drafts.hpMax, drafts.attack]).toEqual(['+ PB', 'at least 4 x ranger level', '+ PB + 1']);
+    expect([drafts.ac, drafts.hpMax, drafts.attack]).toEqual(['+ PB', 'at least 4 x Ranger level', '+ PB + 1']);
     expect(growthFromDrafts(undefined, drafts)).toEqual({ growth: grows });
   });
 

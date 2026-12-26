@@ -164,7 +164,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         ))}
       </div>
 
-      <RowGroup title="Hit Dice" note="One row per class. Die is a single hit die (a fighter's is d10) and Max is how many of them you have at your level. Left counts down as you spend them on a short rest.">
+      <RowGroup title="Hit Dice" note="One row per class. Die is a single hit die (a Fighter's is d10) and Max is how many of them you have at your level. Left counts down as you spend them on a short rest.">
         {hitDice.length === 0 && <NoRows>No hit dice yet. Add one for each class you have levels in.</NoRows>}
         {hitDice.map((die, i) => {
           const expression = die.die ?? (die.total ? hitDieExpression(die, data.stats?.constitution?.modifier ?? 0) ?? '' : '');
@@ -186,7 +186,7 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
                 <TextEntry label="Class" id={`hit-die-${i}-class`} icon={classIcon(die.class)} aria-label={`Class of hit dice ${i + 1}`} placeholder="Fighter" maxLength={SHEET_SHORT_TEXT_MAX}
                   autoFocus={!die.class} onFocus={() => setOpenDie(i)} value={die.class} onChange={(value) => update(`hitDice.${i}.class`, value)} error={error} />
                 <TextEntry label="Die" id={`hit-die-${i}-die`} aria-label={`Hit die of row ${i + 1}`} maxLength={FIFTH_EDITION_HIT_DIE_MAX}
-                  title="One hit die, d10 for a fighter. Something like 2d6 works too if your game uses it."
+                  title="One hit die, d10 for a Fighter. Something like 2d6 works too if your game uses it."
                   value={expression} onChange={(value) => update(`hitDice.${i}.die`, value)} />
               </div>
               <div className="field-row grid grid-cols-2 gap-x-2">

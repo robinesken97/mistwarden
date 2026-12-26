@@ -8905,7 +8905,7 @@ describe('companions that grow, a natural 1 and a feature that works once, by a 
   });
 
   it('a natural 1 is told to the attacker\'s player and the DM, one of the DM\'s creature to the DM alone', () => {
-    const says = (of: Record<Who, Array<[string, unknown]>>) => WHO.filter((who) => of[who].some(([e, p]) => e === 'effect.hook' && (p as { text: string }).text.startsWith(`${BLADE}: natural 1`)));
+    const says = (of: Record<Who, Array<[string, unknown]>>) => WHO.filter((who) => of[who].some(([e, p]) => e === 'effect.hook' && (p as { text: string }).text.startsWith(`${BLADE}: Natural 1`)));
     expect([says(burnt), says(secret)]).toEqual([['gm', 'alice'], ['gm']]);
   });
 

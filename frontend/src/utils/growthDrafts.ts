@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-26.
 /**
  * A stat block's `growth` (backend/src/utils/companionGrowth.ts) as the creature editor's text fields hold it: each number as
- * the importer's trait writes it ("+ PB", "at least 4 x ranger level"), read back with the same reader. A field left as it was
+ * the importer's trait writes it ("+ PB", "at least 4 x Ranger level"), read back with the same reader. A field left as it was
  * opened keeps the stored formula, also one no text can write (a table, a minimum), so an unchanged save changes nothing.
  */
 
@@ -32,7 +32,7 @@ export function formulaText(formula: Formula): string | null {
     const name = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(formula.ability)];
     return only('ability') ? `${name.replace(/^./, (c) => c.toUpperCase())} modifier` : null;
   }
-  return only('class', 'times') ? `${times(formula.times)}${formula.class === ANY_CLASS ? '' : `${formula.class} `}level` : null;
+  return only('class', 'times') ? `${times(formula.times)}${formula.class === ANY_CLASS ? '' : `${formula.class.replace(/\b[a-z]/g, (c) => c.toUpperCase())} `}level` : null;
 }
 
 /** A field's text for a stored number: with its word, and only where that reads back. */
