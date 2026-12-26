@@ -503,10 +503,10 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         {tabs}
       </div>
       {/* Its scroll padding brings a focused control in with its ring, not cut off at the edge. */}
-      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16', 'pb-u16', tabs ? 'pt-u8' : 'pt-u24', scrollFade(more))}>
+      <div ref={bodyCue} data-card-body="" className={cn('-mx-u16 flex min-h-0 flex-col gap-u8 overflow-y-auto overscroll-contain scroll-py-u8 px-u16', !foot && 'pb-u16', tabs ? 'pt-u8' : 'pt-u24', scrollFade(more))}>
         {children}
       </div>
-      {foot && <div className="flex shrink-0 flex-col pb-u16">{foot}</div>}
+      {foot && <div className="flex shrink-0 flex-col py-u16">{foot}</div>}
     </section>
   );
 }
