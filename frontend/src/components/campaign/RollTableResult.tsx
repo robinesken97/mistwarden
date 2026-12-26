@@ -91,7 +91,7 @@ function Rolled({ roll }: { roll: TableRoll }) {
 
 /** A character's coins: the number, then the coin with its unit (rules §5, variant D). */
 const coinAmount = (coin: Coin, amount: string) => (
-  <span className="inline-flex items-center gap-1.5 whitespace-nowrap align-middle"><span className="[text-box:trim-both_cap_alphabetic]">{amount}</span> <UnitCoin coin={coin} size={24} /></span>
+  <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><span className="[text-box:trim-both_cap_alphabetic]">{amount}</span> <UnitCoin coin={coin} size={24} /></span>
 );
 
 function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
@@ -159,7 +159,7 @@ function Treasure({ campaignId, name, roll, found, onGiven, onClose }: {
               bare: true,
               trailing: (
                 <div className="flex items-center gap-4">
-                  <Value words>{shareOf(c.id).length ? <PartsLine spoken center parts={shareOf(c.id).map(([coin, n]) => coinAmount(coin, `+${n}`))} /> : coinAmount(found[0][0], '0')}</Value>
+                  <Value words>{shareOf(c.id).length ? <PartsLine spoken center className="text-base!" parts={shareOf(c.id).map(([coin, n]) => coinAmount(coin, `+${n}`))} /> : coinAmount(found[0][0], '0')}</Value>
                   <OnOff label={`${c.name} shares the coins`} checked={sharing.includes(c)} onChange={(on) => setOut(on ? out.filter((id) => id !== c.id) : [...out, c.id])} />
                 </div>
               ),
