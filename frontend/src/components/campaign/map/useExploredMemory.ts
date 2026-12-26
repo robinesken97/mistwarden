@@ -75,10 +75,13 @@ export function useExploredMemory(
   joinedEpoch: number
 ) {
   const [held, setHeld] = useState<ExploredMemory | null>(null);
-  // Seen since the last request: the answer can have been read before it was stored.
+  // While a request is unanswered, what is seen meanwhile: the answer can have
+  // been read before that was stored. A whole memory nobody asked for (the
+  // map's picture was resized) stands alone: the places held before are wrong.
+  const awaiting = useRef(false);
   const since = useRef<ExploredMemory | null>(null);
   const add = useCallback((more: ExploredMemory) => {
-    since.current = since.current && sameRaster(since.current, more) ? withParts(since.current, more) : more;
+    if (awaiting.current) since.current = since.current && sameRaster(since.current, more) ? withParts(since.current, more) : more;
     setHeld((prev) => prev && withParts(prev, more));
   }, []);
 
@@ -96,6 +99,7 @@ export function useExploredMemory(
   const rows = raster?.rows;
   useEffect(() => {
     if (!mapId || !active || !exploringAs || !joinedEpoch) return;
+    awaiting.current = true;
     since.current = null;
     socket?.getSocket()?.emit('exploration:request', { mapId, userId: exploringAs });
   }, [socket, mapId, cols, rows, active, exploringAs, joinedEpoch]);
@@ -123,9 +127,11 @@ export function useExploredMemory(
       if (data.mapId !== mapId) return;
       if (data.userId !== null && data.userId !== exploringAs) return;
       const memory = memoryIn(data);
-      if (data.userId === null) since.current = null;
-      if (data.whole) setHeld(since.current ? withParts(memory, since.current) : memory);
-      else add(memory);
+      if (!data.whole) return add(memory);
+      const meanwhile = data.userId === null ? null : since.current;
+      since.current = null;
+      if (data.userId !== null) awaiting.current = false;
+      setHeld(meanwhile ? withParts(memory, meanwhile) : memory);
     };
     live.on('exploration:state', onState);
     return () => { live.off('exploration:state', onState); };

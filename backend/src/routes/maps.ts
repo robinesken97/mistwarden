@@ -83,7 +83,7 @@ import { controlSavesOnDamage } from '../services/effectControl';
 import { grownToken } from '../services/companions';
 import { afterSummonMarked, castSummons, isStoredSummon, planSummon, summonDisposition, writeSummonClock, type SummonPlan } from '../services/summons';
 import { AreaAddEventSchema, AreaRemoveEventSchema, AreaClearEventSchema, AREA_SHARE_FULL } from '../validators/areas';
-import { resetExploration } from '../websocket/handlers/exploration';
+import { forgetQueuedReveals, resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
@@ -1664,6 +1664,7 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
         await broadcastFogState(getSocketInstance(), campaignId, id, loadFogState(updatedMap, updatedMap.fogData as FogState | null));
       } catch { /* non-fatal */ }
     }
+    if (fogMoved.fog) forgetQueuedReveals(id);
     for (const { userId, memory } of fogMoved.explored) {
       try {
         await broadcastExplorationState(getSocketInstance(), campaignId, id, userId, memory);

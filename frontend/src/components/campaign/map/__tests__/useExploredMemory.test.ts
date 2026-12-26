@@ -120,6 +120,21 @@ describe('useExploredMemory', () => {
     expect(held(hook.result.current.explored)).toEqual([]);
   });
 
+  // The DM changes the size of the map's picture: the server sends the ground
+  // moved to its new places, with the raster unchanged and nobody asking.
+  it('takes a whole memory nobody asked for in place of what was seen before it', () => {
+    const s = fakeSocket();
+    const hook = renderHook(() => useExploredMemory(s.source, 'map-1', RASTER, true, 'alice', 1));
+    s.deliver(sent('alice', [1]));
+    act(() => hook.result.current.addExplored(memory([5, 6])));
+    s.deliver(sent('alice', [5, 6], false));
+    s.deliver(sent('alice', [10, 11]));
+    expect(held(hook.result.current.explored)).toEqual([10, 11]);
+    act(() => hook.result.current.addExplored(memory([12])));
+    s.deliver(sent('alice', [20]));
+    expect(held(hook.result.current.explored)).toEqual([20]);
+  });
+
   it('reads the plain bits a dense memory is sent as', () => {
     const s = fakeSocket();
     const hook = renderHook(() => useExploredMemory(s.source, 'map-1', RASTER, true, 'alice', 1));

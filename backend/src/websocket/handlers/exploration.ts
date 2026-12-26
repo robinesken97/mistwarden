@@ -35,8 +35,10 @@ const MAP_SELECT = {
  * Reports a second, per user, all their tabs together. A page reports at
  * most every 300 ms per tab, in one part unless what it saw takes more than
  * MAX_EXPLORATION_REPORT_NUMBERS numbers to say, so this leaves room for a
- * dozen tabs or devices. The parts of a dropped report are never
- * remembered, since the page does not send them again.
+ * dozen tabs or devices.
+ * shortcut: the parts of a dropped report are remembered only once the page
+ * loads the map again and still sees them; let the page join or repeat reports
+ * when one look can take more than 65 of them.
  */
 export const REVEALS_PER_SECOND = 65;
 
@@ -141,8 +143,8 @@ async function writeQueuedReveal(io: Server, key: string, queued: QueuedReveal):
   }
 }
 
-/** Drop what is waiting to be written for a map, when the GM forgets its memory. */
-function forgetQueuedReveals(mapId: string): void {
+/** Drop what is waiting to be written for a map, when the GM forgets its memory or its ground moved under the parts. */
+export function forgetQueuedReveals(mapId: string): void {
   for (const [key, queued] of queuedReveals) {
     if (queued.mapId !== mapId) continue;
     queued.timer?.cancel();
@@ -192,6 +194,9 @@ export function registerExplorationHandlers(io: Server, socket: AuthenticatedSoc
       if (!socket.campaignId || !socket.userId) return;
       if (!explorationRevealLimiter.check(limiterKey(socket), REVEALS_PER_SECOND, 1000)) return;
 
+      // A page loaded before memory had parts reports whole squares (`cells`), by itself as its player
+      // moves: dropped without an error until it is loaded again.
+      if (typeof data === 'object' && data !== null && 'cells' in data) return;
       const parsed = ExplorationRevealSchema.safeParse(data);
       if (!parsed.success) {
         socket.emit('error', { message: parsed.error.issues[0]?.message ?? 'Invalid exploration data' });

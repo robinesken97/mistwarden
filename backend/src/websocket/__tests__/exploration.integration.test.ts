@@ -130,6 +130,16 @@ describe('exploration:reveal', () => {
     p1.disconnect();
   });
 
+  // A page left open across the update that brought the parts reports squares.
+  it('drops the old form of a report quietly', async () => {
+    const p1 = await server.connectAndAuth(p1Cookie, campaignId);
+    const quiet = expectNoEvent(p1, 'error', 500);
+    p1.emit('exploration:reveal', { mapId, cells: [0, 1, 12] });
+    await quiet;
+    expect(await prisma.mapExploration.count({ where: { mapId } })).toBe(0);
+    p1.disconnect();
+  });
+
   it('drops a flood silently', async () => {
     const p1 = await server.connectAndAuth(p1Cookie, campaignId);
     const states: StateEvent[] = [];
