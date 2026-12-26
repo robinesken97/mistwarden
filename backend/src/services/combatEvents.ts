@@ -160,7 +160,7 @@ import { creatureTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
-import { applyEffect, campaignEffectsMode, drawnFor, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
+import { applyEffect, campaignEffectsMode, drawnBy, drawnFor, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -541,7 +541,7 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
   const maps = mapIds.length === 0 ? [] : await prisma.map.findMany({ where: { id: { in: mapIds }, campaignId }, select: MAP_SELECT });
   const tables = new Map(maps.map((map) => [map.id, { map, tokens: readTokens(map.tokens) }]));
   const players = new Map(members.flatMap((m) => (m.userId && m.role !== 'GM' ? [[m.userId, m.role ?? 'SPECTATOR'] as const] : [])));
-  const seen: Map<string, Seen> = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
+  const seen: Map<string, Seen> = await drawnBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
   const sheets = (await prisma.character.findMany({
     where: { campaignId, id: { in: [...new Set(events.flatMap(eventSheetIds))] } },
     select: { id: true, userId: true },
@@ -618,16 +618,28 @@ export async function sendCombatEvent(io: Server, campaignId: string, event: Com
   const viewerOf = await viewersFor(campaignId, event, members);
   const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
   const copies = new Map(members.map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
+  const ended = await outlinesEnded(event.id, [...copies].flatMap(([userId, copy]) => (copy || gms.has(userId) ? [] : [userId])))
+    .catch((err) => { logger.warn('combat event: whose outline ended not read', { err, campaignId, eventId: event.id }); return new Map<string, CombatEventSent>(); });
   // A copy that could not be kept is no reason to tell the table nothing.
-  await keepTold(event.id, [...copies].filter(([userId]) => !gms.has(userId)))
+  await keepTold(event.id, [...copies, ...ended].filter(([userId]) => !gms.has(userId)))
     .catch((err) => logger.warn('combat event: what was told not kept', { err, campaignId, eventId: event.id }));
   await noteOutcome(io, campaignId, event, copies);
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { userId = '', role } = s as unknown as AuthenticatedFields;
-    const sent = copies.get(userId);
+    const sent = copies.get(userId) ?? ended.get(userId);
     // A GM made a player since the memberships were read is not sent the GM's copy.
     if (sent && (role === 'GM' || !gms.has(userId))) s.emit('combat.event', sent);
   }
+}
+
+/**
+ * Of these members, who are sent nothing of the event now, those whose last copy still shows its area: that same copy without
+ * it, by user id. It ends the outline on their map and tells nothing but that; who was never shown one hears nothing.
+ */
+async function outlinesEnded(eventId: string, userIds: readonly string[]): Promise<Map<string, CombatEventSent>> {
+  const rows = await prisma.$queryRaw<Array<{ userId: string; copy: CombatEventSent }>>`
+    SELECT key AS "userId", value - 'area' AS copy FROM "CombatEvent", jsonb_each("told") WHERE id = ${eventId} AND key = ANY(${userIds}) AND value -> 'area' IS NOT NULL`;
+  return new Map(rows.map(({ userId, copy }) => [userId, copy]));
 }
 
 /**
@@ -645,7 +657,10 @@ async function sendShape(io: Server, campaignId: string, event: CombatEvent): Pr
       const { userId = '', role } = s as unknown as AuthenticatedFields;
       const { area, spell, feature, secret } = copies.get(userId) ?? {};
       if (!area || (role !== 'GM' && gms.has(userId))) continue;
-      const moment: CombatAreaMoment = { eventId: event.id, area, ...(spell && { spell }), ...(feature && { feature: { name: feature.name } }), secret: secret === true };
+      const moment: CombatAreaMoment = {
+        eventId: event.id, area, ...(spell && { spell }), ...(feature && { feature: { name: feature.name } }), secret: secret === true,
+        ...(role === 'GM' && event.actor && { actorTokenId: event.actor.tokenId }),
+      };
       s.emit('combat.area', moment);
     }
   });
@@ -687,7 +702,7 @@ async function toldOf(campaignId: string, userId: string, events: ReadonlyMap<st
   return new Map(rows.map(({ id, copy }) => {
     const event = events.get(id)!;
     if (copy && !event.awaitsDamage) { delete copy.awaitsDamage; delete copy.damageQuestion; }
-    if (copy && !shapeStands(event)) delete copy.area;
+    if (copy && !(event.area && shapeStands(event))) delete copy.area;
     if (copy && !event.targets.some((t) => t.pending)) for (const target of copy.targets) delete target.pending;
     return [id, copy];
   }));
@@ -1661,7 +1676,7 @@ async function promptSave(io: Server, campaignId: string, event: CombatEvent, ta
 async function promptOf(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<(role: string | undefined) => CombatSavePrompt> {
   const against = event.against?.kind === 'dc' ? event.against : null;
   // Who asks, by a name the creature's player may know: a creature they are not sent is unknown, and what it casts with it.
-  const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
+  const seen = token.controlledBy ? (await drawnBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
   const known = !event.actor || seen?.tokenIds.has(event.actor.tokenId) === true;
   const by = event.actor ? (known ? event.actor.name : UNKNOWN_CREATURE) : null;
   return (role) => ({
@@ -2104,7 +2119,7 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
   let offered = 0;
   for (const { target, token, options } of cards) {
     // The attacker by a name the creature's player may know (as a save's prompt names it).
-    const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
+    const seen = token.controlledBy ? (await drawnBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
     const known = !token.controlledBy || (!!event.actor && seen?.tokenIds.has(event.actor.tokenId) === true);
     // What hit: as the creature's player may know it, and for the GMs by its own name. No name: it is not told.
     const wordsOf = (name: string | undefined): OfferWords => ({
@@ -2159,7 +2174,7 @@ async function answerersOf(campaignId: string, event: CombatEvent, on: (typeof A
     const options = open.length > 0 ? await neededHold(campaignId, event, on, token, open, actor, attacked || actor) : [];
     if (options.length === 0) continue;
     // A creature its player is not sent is not told of by a card, however near it stands.
-    if (attacked && token.controlledBy && !(await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy)?.tokenIds.has(attacked.id)) continue;
+    if (attacked && token.controlledBy && !(await drawnBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy)?.tokenIds.has(attacked.id)) continue;
     found.push({ token, options });
   }
   return found;
@@ -2433,7 +2448,7 @@ async function openSavedWindow(io: Server, campaignId: string, event: CombatEven
   for (const { token, options } of cards) {
     const reactor = creatureOf(token, event.targets[0].creature.mapId);
     // Who asked for the save, as the creature's player may know it (as a hit's card names the attacker).
-    const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
+    const seen = token.controlledBy ? (await drawnBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
     const known = !!event.actor && (!token.controlledBy || seen?.tokenIds.has(event.actor.tokenId) === true);
     const wordsOf = (who: string, name: string | undefined): OfferWords => ({
       triggerTokenId: name ? event.actor!.tokenId : null, triggerName: name ?? (event.actor ? UNKNOWN_CREATURE : null),

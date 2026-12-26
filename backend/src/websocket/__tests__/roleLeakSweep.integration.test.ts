@@ -3663,15 +3663,15 @@ describe('a cloud of fog with two creatures in it', () => {
 
 /**
  * A cast's area as the maps draw it (`combat.area`, `combat.event` area), on the lit map of the cloud above: a hidden creature casts over
- * a player's, the orc over the hidden one alone, and the orc over nobody.
+ * a player's, the orc over the hidden one alone, and the orc over nobody, then again from under the manual fog.
  */
 describe('an area over a hidden creature, over nobody, and by a hidden caster', () => {
   const swept = {} as Record<Who, Array<[string, unknown]>>;
-  const ids3 = { hiddenCaster: '', overHidden: '', overNobody: '' };
+  const ids3 = { hiddenCaster: '', overHidden: '', overNobody: '', underFog: '' };
   const shapes = (who: Who, id: string) => swept[who].filter(([, p]) => (p as { area?: unknown; eventId?: string; id?: string }).area && [(p as { eventId?: string }).eventId, (p as { id?: string }).id].includes(id)).map(([e]) => e);
-  let before: { tokens: Prisma.InputJsonValue };
+  let before: { tokens: Prisma.InputJsonValue; fogEnabled: boolean; fogData: Prisma.InputJsonValue };
   beforeAll(async () => {
-    before = { tokens: (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens as Prisma.InputJsonValue };
+    before = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, fogEnabled: true, fogData: true } }) as typeof before;
     const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 1], orc: [1, 4], warden: [9, 1], [HIDDEN_TOKEN]: [6, 6] };
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, position: { x: at[t.id][0], y: at[t.id][1] } }))) } });
     await barrier();
@@ -3688,6 +3688,8 @@ describe('an area over a hidden creature, over nobody, and by a hidden caster', 
     ids3.hiddenCaster = await cast(HIDDEN_TOKEN, [9, 9], { targetTokenIds: ['orc'] });
     ids3.overHidden = await cast('orc', [6, 6]);
     ids3.overNobody = await cast('orc', [4, 8]);
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: noFog({ x: at.orc[0], y: at.orc[1] }) } });
+    ids3.underFog = await cast('orc', [4, 8]);
     await until(() => !!last('gm', ids3.overHidden), 'the GM\'s events');
     await barrier();
     for (const who of WHO) swept[who] = [...heard[who]];
@@ -3699,12 +3701,13 @@ describe('an area over a hidden creature, over nobody, and by a hidden caster', 
     await barrier();
   });
 
-  it('shows the GM all three', () => {
+  it('shows the GM all four', () => {
     for (const id of Object.values(ids3)) expect(shapes('gm', id)).toContain('combat.area');
   });
 
   it.each(MEMBERS)('%s is sent neither the hidden caster\'s area nor a sign that the other held anybody', (who) => {
     expect(shapes(who, ids3.hiddenCaster)).toEqual([]);
+    expect(JSON.stringify(swept[who])).not.toContain(ids3.underFog);
     // Carl and the spectator see nothing on this map, the casting orc neither.
     const heardIt = who === 'alice' || who === 'bob' ? ['combat.area'] : [];
     expect(shapes(who, ids3.overHidden)).toEqual(heardIt);

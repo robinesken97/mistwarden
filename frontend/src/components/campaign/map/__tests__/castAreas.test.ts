@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-25.
 /** The areas of casts beside the placed ones (map/castAreas.ts): what bursts, what stands, what is drawn once. */
 import { describe, it, expect } from 'vitest';
-import { castAreas, elementByName } from '../castAreas';
+import { castAreas, elementByName, shownInPreview } from '../castAreas';
 import type { MapArea } from '@/types/areas';
 import type { CombatAreaMoment, CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
@@ -11,6 +11,8 @@ const shape = { mapId: 'm', shape: 'sphere' as const, anchorX: 325, anchorY: 325
 const event = (over: Partial<CombatEventSent> = {}) => ({
   id: 'e1', kind: 'save', stage: 'resolved', secret: false, round: 3, createdAt: '2026-12-25T11:59:00.000Z', spell: { name: 'Fireball' }, area: shape, ...over,
 }) as CombatEventSent;
+/** When it came to this page, minutes before now (the store's `at`). */
+const came = (minutes: number) => ({ at: NOW - minutes * 60_000 });
 const moment = (over: Partial<CombatAreaMoment> = {}) => ({ eventId: 'e1', area: shape, spell: { name: 'Fireball' }, secret: false, at: NOW - 100, ...over }) as CombatAreaMoment & { at: number };
 const library = [{ name: 'Fireball', element: 'fire', duration: 'Instantaneous' }, { name: 'Web', element: 'none', duration: 'Concentration, up to 1 hour' }] as never[];
 const template = (over: Partial<MapArea> = {}) => ({ id: 'a1', kind: 'area', label: 'Fireball', spellId: null, anchorX: 325, anchorY: 325, ...over }) as MapArea;
@@ -41,7 +43,25 @@ describe('castAreas', () => {
   it('leaves by itself two rounds on, or after ten minutes, where nobody ended it', () => {
     expect(cast([event({ round: 2 })]).areas).toHaveLength(1);
     expect(cast([event({ round: 1 })]).areas).toEqual([]);
-    expect(cast([event({ round: null, createdAt: '2026-12-25T11:49:00.000Z' })]).areas).toEqual([]);
+    expect(cast([event({ round: null, ...came(11) })]).areas).toEqual([]);
+    expect(cast([event({ round: null, ...came(9) })]).areas).toHaveLength(1);
+  });
+
+  it('stands where this device\'s clock is an hour from the server\'s, either way', () => {
+    for (const createdAt of ['2026-12-25T11:00:00.000Z', '2026-12-25T13:00:00.000Z']) expect(cast([event({ createdAt, ...came(1) })]).areas).toHaveLength(1);
+    // Ahead of it, and too long here: gone all the same.
+    expect(cast([event({ createdAt: '2026-12-25T13:00:00.000Z', ...came(11) })]).areas).toEqual([]);
+  });
+
+  it('is left out of the DM\'s preview where the previewed player is not drawn its caster, by its event or by the moment alone', () => {
+    const shown = (from: ReturnType<typeof cast>, ...drawn: string[]) => shownInPreview([template(), ...from.areas], from.casters, drawn.map((id) => ({ id }))).map((a) => a.id);
+    const actor = { tokenId: 'orc', mapId: 'm', name: 'Orc' };
+    for (const from of [cast([event({ actor })]), cast([], [moment({ actorTokenId: 'orc' })])]) {
+      expect(shown(from, 'pc')).toEqual(['a1']);
+      expect(shown(from, 'pc', 'orc')).toEqual(['a1', 'cast:e1']);
+    }
+    // No creature behind it: nothing to go by.
+    expect(shown(cast([event({ actor: null })]), 'pc')).toEqual(['a1', 'cast:e1']);
   });
 
   it('gives way to the area placed there for the same spell, except for an instant spell\'s burst', () => {

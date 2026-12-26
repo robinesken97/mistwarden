@@ -20,8 +20,8 @@ import type { ReactionOffer } from '@/types/economy';
 export const MAX_EVENTS = 200;
 
 export interface CombatEventsState {
-  /** By id, as last sent. */
-  events: Record<string, CombatEventSent>;
+  /** By id, as last sent; one with an area with when that first came (Date.now()). */
+  events: Record<string, CombatEventSent & { at?: number }>;
   /** The open save prompts, by `promptKey`. */
   prompts: Record<string, CombatSavePrompt>;
   /** The open reaction cards (`reaction.offer`), by id. */
@@ -61,8 +61,8 @@ export const behind = (event: CombatEventSent, kept: CombatEventSent | undefined
   && !(event.awaitsDamage && kept.stage === 'awaitingReaction' && !kept.damage);
 
 /** `events` with `event` put in, the oldest dropped past MAX_EVENTS. */
-function withEvent(events: Record<string, CombatEventSent>, event: CombatEventSent): Record<string, CombatEventSent> {
-  const next = { ...events, [event.id]: event };
+function withEvent(events: CombatEventsState['events'], event: CombatEventSent): CombatEventsState['events'] {
+  const next = { ...events, [event.id]: event.area ? { ...event, at: events[event.id]?.at ?? Date.now() } : event };
   const ids = Object.keys(next);
   if (ids.length <= MAX_EVENTS) return next;
   const oldest = ids.sort((a, b) => next[a].createdAt.localeCompare(next[b].createdAt)).slice(0, ids.length - MAX_EVENTS);
