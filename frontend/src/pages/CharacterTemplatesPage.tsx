@@ -9,7 +9,7 @@
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Copy, Plus, RefreshCw, Search, Upload } from 'lucide-react';
+import { Copy, Plus, RefreshCw, Search, Trash2, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCharacterTemplatesQuery, storeCharacterInList } from '@/hooks/queries';
@@ -179,11 +179,7 @@ export default function CharacterTemplatesPage() {
       ) : templates.length === 0 ? (
         <EmptyState
           icon={filtered ? <Search className="size-10 text-ink-muted" aria-hidden="true" /> : undefined}
-          title={filtered ? 'No templates match your filters.' : 'No templates yet'}
-          description={filtered
-            ? 'Try clearing the search or filters.'
-            : 'Publish a starter sheet so others can build a character from it. Useful for players who are new to the system, or who have not joined your campaign yet.'}
-          action={!filtered && <Button variant="soft-accent" icon={Plus} onClick={() => setShowCreate(true)}>New template</Button>}
+          title={filtered ? 'No templates match your filters.' : 'No templates yet.'}
         />
       ) : (
         groups.map((group) => (
@@ -272,14 +268,12 @@ export default function CharacterTemplatesPage() {
 
       <ConfirmDialog
         isOpen={deleting !== null}
-        title="Delete this template?"
-        message={
-          deleting
-            ? `“${deleting.name}” will be removed for everyone. Characters already created from it are unaffected.`
-            : ''
-        }
+        title="Delete template"
+        subtitle={deleting?.name}
+        icon={Trash2}
+        message="It is removed for everyone. Characters already created from it are unaffected."
         confirmLabel="Delete"
-        variant="quiet"
+        variant="danger"
         isLoading={isDeleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleting(null)}

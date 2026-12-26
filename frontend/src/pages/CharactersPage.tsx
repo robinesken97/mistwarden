@@ -251,7 +251,7 @@ export default function CharactersPage() {
         </ScenesMenu>
       )}
     >
-      {/* Nothing to bring in or add to while the list is empty: the empty state holds the one way on. */}
+      {/* Import and Create stand here for an empty list too, so the empty state below repeats neither. */}
       {!loading && (
         <div className="flex gap-2 pt-4 max-md:*:flex-1">
           <Button variant="soft" icon={Upload} onClick={() => setShowImportModal(true)}>Import</Button>
@@ -282,11 +282,7 @@ export default function CharactersPage() {
       )}
 
       {!loading && !error && characters.length === 0 && (
-        <EmptyState
-          title="No characters yet"
-          description="Create your first character to get started. You can create characters for any of your campaigns or prepare them for future adventures."
-          action={<Button variant="soft-accent" icon={Plus} onClick={() => setShowChooser(true)}>Create your first character</Button>}
-        />
+        <EmptyState title="No characters yet." />
       )}
 
       {!loading && [...groups].map(([key, group]) => (

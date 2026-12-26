@@ -26,5 +26,5 @@ import DashboardPage from '../DashboardPage';
 
 it('names the Dungeon Master in full where a newcomer first reads of the role', () => {
   render(<DashboardPage />);
-  expect(screen.getByText(/As its Dungeon Master \(DM\), you'll be able to invite players/)).toBeTruthy();
+  expect(screen.getByText(/its Dungeon Master \(DM\)/)).toBeTruthy();
 });
