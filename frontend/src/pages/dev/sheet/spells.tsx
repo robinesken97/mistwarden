@@ -142,7 +142,7 @@ const healing = [
   spell('Healing Word', 1, '60 feet', 'Instantaneous', { s: 'E', castingTime: '1 bonus action', components: 'V', healing: '1d4+mod', higherLevel: '1d4' }),
   guidingBolt,
 ];
-const moonlit = { name: 'Moonlit Pact', effects: [{ name: 'Moonlit Pact', source: { kind: 'feature', name: 'Moonlit Pact' }, modifiers: [{ kind: 'spell', spell: 'Faerie Fire', level: 1, ability: 'cha', uses: { max: 1, recharge: 'long' } }] }] };
+const moonlit = { name: 'Moonlit Pact', effects: [{ name: 'Moonlit Pact', source: { kind: 'feature', name: 'Moonlit Pact' }, modifiers: [{ kind: 'spell', spell: 'Faerie Fire', level: 1, ability: 'cha', uses: { max: 1, recharge: 'long' } }, { kind: 'spell', pick: { id: 'cantrip', level: 0, list: 'druid' }, noSlot: true, ability: 'cha' }, { kind: 'spell', pick: { id: 'first', level: 1, schools: ['divination', 'enchantment'] }, noSlot: true, ability: 'cha', uses: { max: 1, recharge: 'long' } }] }] };
 
 // Class lists for the picker of a character with two casting classes.
 const LISTS: Record<string, string[]> = {
