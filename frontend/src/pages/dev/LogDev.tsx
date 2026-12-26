@@ -9,6 +9,7 @@
 //   &parts rolls that say what their bonus is made of: a skill, a save with Bless, an attack with its damage, a long list; &others as everyone else is sent them, with &events the hit's;
 //   &cases the list's edges: twelve parts with a die taken off and a long name, and a critical hit's doubled dice;
 //   &row=r2 (keys, by comma) rows open at first;
+//   &cast the rolls of the README's cast (themes/readmeScenes.ts);
 //   &five five rolls; &types the rolls of every shape of the right column, and a cast;
 //   &events combat events between ordinary rolls, as the GM is sent them (&events=caster, target or onlooker: as that player is)
 // Names: invented.
@@ -80,6 +81,14 @@ const PLAY_PARTS: PlayLogEntry[] = [
   roll(3, 5, 'Tamsin', 'Longsword Attack', '1d20+7', [die(20, [12]), { type: 'modifier', value: 7 }], 19, { kind: 'attack', label: 'Longsword', terms: [STR, PROFICIENT, term('Magic weapon', 1, 'item', 'weapon')] }),
   roll(5, 5, 'Tamsin', 'Longsword Damage (slashing)', '1d8+5', [die(8, [6]), { type: 'modifier', value: 5 }], 11, { kind: 'damage', label: 'Longsword (slashing)', terms: [STR, term('Magic weapon', 1, 'item', 'weapon')] }),
 ];
+/** ?cast: the fight of the README's pictures, its party at level 9 (Bless running, Aura of Protection +3). */
+const [PROF9, AURA] = [term('Proficiency', 4, 'proficiency'), term('Aura of Protection', 3, 'feature', 'class:paladin')];
+const PLAY_CAST: PlayLogEntry[] = [
+  roll(4, 3, 'Tamsin', 'Cone of Cold damage (cold)', '8d8', [die(8, [6, 3, 8, 4, 7, 2, 5, 4])], 39, { kind: 'damage', label: 'Cone of Cold (cold)' }),
+  roll(5, 2, 'Maren', 'Dexterity Saving Throw', '1d20+1d4+4', [die(20, [12]), die(4, [2]), { type: 'modifier', value: 4 }], 18, { kind: 'save', label: 'Dexterity', terms: [term('Dexterity', 1, 'ability', 'dexterity'), AURA, BLESS] }),
+  roll(6, 1, 'Aldric', 'Longsword Attack', '1d20+1d4+8', [die(20, [14]), die(4, [3]), { type: 'modifier', value: 8 }], 25, { kind: 'attack', label: 'Longsword', terms: [STR, PROF9, BLESS] }),
+  roll(7, 1, 'Aldric', 'Longsword Damage (slashing)', '1d8+6', [die(8, [6]), { type: 'modifier', value: 6 }], 12, { kind: 'damage', label: 'Longsword (slashing)', terms: [STR, term('Dueling', 2, 'feature', 'class:paladin')] }),
+];
 /** ?parts&events: the hit's two rolls. */
 /** ?cases. */
 const PLAY_CASES: PlayLogEntry[] = [
@@ -106,7 +115,7 @@ const EVENTS_FOR = has('events') ? SAMPLE_VIEWERS.find((v) => v === QUERY.get('e
 const PLAY_LONG: PlayLogEntry[] = Array.from({ length: 50 }, (_, i) => ({ ...PLAY[i % PLAY.length], key: `p${i}` }) as PlayLogEntry);
 
 function Play() {
-  const entries = useMemo(() => (EVENTS_FOR ? sampleRolls(EVENTS_FOR).map((r): PlayLogEntry => ({ key: r.id as string, kind: 'roll', roll: has('parts') ? { ...r, ...HIT_ROLLS[r.id as string] } : r })) : has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : has('cases') ? PLAY_CASES : has('parts') ? (has('others') ? PLAY_PARTS.map((e) => (e.kind === 'roll' ? { ...e, roll: { ...e.roll, terms: undefined } } : e)) : PLAY_PARTS) : has('kinds') ? PLAY_KINDS : has('types') ? PLAY_TYPES : PLAY), []);
+  const entries = useMemo(() => (EVENTS_FOR ? sampleRolls(EVENTS_FOR).map((r): PlayLogEntry => ({ key: r.id as string, kind: 'roll', roll: has('parts') ? { ...r, ...HIT_ROLLS[r.id as string] } : r })) : has('empty') ? [] : has('long') ? PLAY_LONG : has('five') ? PLAY_FIVE : has('cases') ? PLAY_CASES : has('cast') ? PLAY_CAST : has('parts') ? (has('others') ? PLAY_PARTS.map((e) => (e.kind === 'roll' ? { ...e, roll: { ...e.roll, terms: undefined } } : e)) : PLAY_PARTS) : has('kinds') ? PLAY_KINDS : has('types') ? PLAY_TYPES : PLAY), []);
   useDrive(() => { if (has('open')) document.querySelector<HTMLElement>('[data-play-log] button[aria-expanded]')?.click(); });
   // The play page's frame (CharacterPlayPage.tsx 196 to 204): main, a back-link row, the bar, then the sheet.
   return (

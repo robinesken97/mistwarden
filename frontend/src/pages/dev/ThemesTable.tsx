@@ -7,7 +7,7 @@
 //   ?theme=<id>      a preset theme, set with applyThemeColors (all of it)
 //   ?ground=dungeon|meadow
 //   ?tab=<rail word>  which tab is open on the left (default party); handouts has the sketch's own content
-//   ?scene=fight|night|spells   the README's scenes (themes/readmeScenes.ts): their map, creatures, areas and lights
+//   ?scene=fight|night         the README's scenes (themes/readmeScenes.ts): their cast, map, areas and lights
 //   ?player          the table as a player sees it
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
@@ -74,7 +74,7 @@ import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, 
 import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
-import { readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
+import { castSheet, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 
 const Q = new URLSearchParams(window.location.search);
 const THEME = Q.get('theme') ?? 'mistwarden';
@@ -94,11 +94,12 @@ localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party:
 // ?tab=sheet: whose sheets there are, and the one last open here.
 const SHEET = TAB === 'sheet' ? Q.get('sheet') ?? 'own' : null;
 const hp = (current: number, maximum: number) => ({ hp: { current, maximum, temporary: 0 }, armorClass: 16 });
-const SHEETS = ([
+// A README scene (?scene=) shows the README's cast.
+const SHEETS = (SCENE ? ([['Aldric', 'p1'], ['Maren', 'p2'], ['Odo', 'p3']] as const).map(([name, userId]) => [castSheet(name), userId] as const) : ([
   [paladin(SHEET === 'down' ? 0 : 38), 'p1'],
   [sampleSheet('Maren', 'Fighter', 5, [16, 13, 14, 10, 12, 8], [0, 2], hp(27, 31)), SHEET === 'two' ? 'p1' : 'p2'],
   [sampleSheet('Odo', 'Rogue', 5, [10, 16, 12, 13, 11, 14], [1, 3], hp(9, 22)), 'p3'],
-] as const).map(([character, userId]) => ({ ...character, userId, campaignId: CAMPAIGN_ID, updatedAt: '1' }));
+] as const)).map(([character, userId]) => ({ ...character, userId, campaignId: CAMPAIGN_ID, updatedAt: '1' }));
 if (SHEET) {
   const key = `mistwarden.sheet.${CAMPAIGN_ID}.${PLAYER ? 'p1' : 'dm'}`;
   if (SHEET === 'empty' || PLAYER) localStorage.removeItem(key);
@@ -318,7 +319,8 @@ const seed = () => {
         economy: SHEET ? { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } : { action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 },
       })),
     },
-    ...(SHEET && { effects: [...new Map(EFFECTS.map((e) => [e.id, e])).values()] }),
+    // In a scene the cast has one effect: Bless, which Aldric concentrates on.
+    ...(SHEET && { effects: [...new Map(EFFECTS.filter((e) => !SCENE || e.id === 'Bless').map((e) => [e.id, SCENE ? { ...e, concentration: true, sourceCharacterId: 'Aldric' } : e])).values()] }),
   } as never);
   useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
 };

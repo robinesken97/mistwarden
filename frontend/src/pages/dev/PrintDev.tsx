@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-25.
-/** /dev/print/:id (blank-sheet (the sheet to fill in) | blank | small | large | caster | veteran | hoard (40 items, 30 spells) | barbarian-fighter | diviner | <class>-5 | <class>-11): the print page on sample characters, without a server. */
+/** /dev/print/:id (blank-sheet (the sheet to fill in) | blank | small | large | caster | veteran | hoard (40 items, 30 spells) | barbarian-fighter | diviner | <class>-5 | <class>-11 | readme (the Aldric of the README's pictures)): the print page on sample characters, without a server. */
 
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import CharacterPrintPage from '@/pages/CharacterPrintPage';
@@ -11,6 +11,7 @@ import type { Character } from '@/types';
 import { mappedEntry } from '@/utils/rules/effects/resync';
 import type { FeatureOrigin } from '@/utils/rules/effects/srdFeatures';
 import { sheet } from './sheet/aldric';
+import { castSheet } from './themes/readmeScenes';
 import spells from './sheet/spells';
 import { SRD_LIST, SRD_SPELLS, srdRow } from './printSpellTexts';
 
@@ -86,6 +87,12 @@ const CHARACTERS: Record<string, Character> = {
     },
   } as Character,
 };
+
+const readme = castSheet('Aldric');
+CHARACTERS.readme = { ...readme, id: 'readme', data: {
+  ...(readme.data as object), playerName: 'Sam', alignment: 'Lawful good',
+  proficiencies: { armor: 'All armor, shields', weapons: 'Simple weapons, martial weapons', tools: 'None', languages: 'Common, Elvish' },
+} } as Character;
 
 const SECOND_DIE: Record<string, number> = { Fighter: 10, Sorcerer: 6, Wizard: 6 };
 

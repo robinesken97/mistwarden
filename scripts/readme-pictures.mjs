@@ -27,7 +27,7 @@ async function open(path, width, height, storage = {}) {
   await context.addInitScript((entries) => { for (const [k, v] of entries) localStorage.setItem(k, v); }, Object.entries(storage));
   const page = await context.newPage();
   page.on('pageerror', (e) => { console.error(path, e.message); process.exitCode = 1; });
-  await page.goto(new URL(path, base).href, { waitUntil: 'load', timeout: 120_000 });
+  await page.goto(new URL(path, base).href, { waitUntil: 'networkidle', timeout: 120_000 });
   await page.waitForTimeout(3500);
   return page;
 }
@@ -69,8 +69,8 @@ async function mapAt(page, rows) {
 }
 
 /** The table of a scene (pages/dev/themes/readmeScenes.ts) with its map's top left corner at `at`. */
-async function scene(name, { tab, width, height, zoom, at: [left, top], rows = 18, fold = false, player = false }) {
-  const page = await open(`/dev/themes-table?scene=${name}&tab=${tab}&reaction=0&rail=none${player ? '&player' : ''}`, width, height);
+async function scene(name, { tab, width, height, zoom, at: [left, top], rows = 16, fold = false, player = false, layout }) {
+  const page = await open(`/dev/themes-table?scene=${name}&tab=${tab}&reaction=0&rail=none${player ? '&player' : ''}${layout ? `&layout=${layout}` : ''}`, width, height);
   await page.keyboard.press('Escape');
   if (fold) await page.getByRole('button', { name: 'Fold panel' }).click();
   await page.getByRole('button', { name: 'Fit map' }).click();
@@ -80,6 +80,7 @@ async function scene(name, { tab, width, height, zoom, at: [left, top], rows = 1
   // The wheel drags the map.
   await page.mouse.move(...was.from);
   await page.mouse.wheel(was.left - left, was.top - top);
+  await page.keyboard.press('Escape'); // closes the toolbar of a selected token
   await page.mouse.move(200, 32); // on the header: no tooltip and no readout stays
   await page.waitForTimeout(1500);
   return page;
@@ -100,18 +101,18 @@ const element = async (path, width, height, selector) => (await open(path, width
 
 /** Aim, burst and outline of an area as an animated WebP, from the dev page that draws it at any time. */
 async function film(webp) {
-  const page = await open('/dev/area-look?view=builtFilm', 600, 700);
+  const page = await open('/dev/area-look?view=readmeFilm', 700, 500);
   const frames = [];
   for (let i = 0; 0.4 + i / 12 <= 8.2; i++) {
     const png = await page.evaluate(async (t) => {
       const image = new Image();
       image.src = window.areaFrame(t);
       await image.decode();
-      const width = 720;
+      const width = 1000;
       const canvas = Object.assign(document.createElement('canvas'), { width, height: Math.round((width * image.height) / image.width) });
       const ctx = canvas.getContext('2d');
       ctx.beginPath();
-      ctx.roundRect(1, 1, canvas.width - 2, canvas.height - 2, 24);
+      ctx.roundRect(1, 1, canvas.width - 2, canvas.height - 2, 32);
       ctx.save();
       ctx.clip();
       ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
@@ -124,7 +125,7 @@ async function film(webp) {
     frames.push(join(tmp, `frame-${String(i).padStart(3, '0')}.png`));
     writeFileSync(frames[i], Buffer.from(png, 'base64'));
   }
-  execFileSync('img2webp', ['-loop', '0', '-d', '83', '-lossy', '-q', '70', '-m', '6', ...frames, '-o', webp]);
+  execFileSync('img2webp', ['-loop', '0', '-d', '83', '-lossy', '-q', '60', '-m', '4', ...frames, '-o', webp]);
 }
 
 /** Sets pictures side by side on the app's page colour, all at one height unless `height` is null. */
@@ -141,41 +142,34 @@ async function beside(shots, { height, columns = shots.length, width = 1600 }) {
 
 // name -> [width of the written picture, how to take it]; no width: the film, which writes its own file
 const PICTURES = {
-  table: [1920, async () => (await scene('fight', { tab: 'initiative', width: 1280, height: 880, zoom: 7, at: [-52, -70] })).screenshot()],
-  map: [1600, async () => beside([
-    await (await scene('night', { tab: 'party', width: 1280, height: 820, zoom: 4, at: [350, 20], rows: 15, player: true }))
-      .screenshot({ clip: { x: 484, y: 64, width: 728, height: 700 } }),
-    await (async () => {
-      const page = await open('/dev/heads-x?c=atmo', 1280, 820);
-      await page.evaluate(() => document.activeElement?.blur());
-      return page.screenshot({ clip: { x: 830, y: 0, width: 450, height: 820 } });
-    })(),
-  ], { height: 700 })],
-  spells: [1600, async () => (await scene('spells', { tab: 'initiative', width: 1280, height: 820, zoom: 5, at: [-130, -100], fold: true }))
-    .screenshot({ clip: { x: 170, y: 65, width: 1040, height: 665 } })],
+  table: [1920, async () => (await scene('fight', { tab: 'initiative', width: 1280, height: 880, zoom: 7, at: [0, -30] })).screenshot()],
+  // The player's night, the whole map and nothing else: a window wide enough that no card lies on it.
+  map: [1600, async () => (await scene('night', { tab: 'party', width: 1400, height: 1000, zoom: 0, at: [120, 90], player: true, fold: true }))
+    .screenshot({ clip: { x: 120, y: 90, width: 1160, height: 773 } })],
   aim: [null, film],
-  log: [1600, async () => beside([
-    await (await scene('fight', { tab: 'initiative', width: 1280, height: 880, zoom: 0, at: [500, 100] }))
-      .screenshot({ clip: { x: 95, y: 68, width: 384, height: 802 } }),
-    await (await open('/dev/log?parts&open&row=r9,r4', 420, 1400)).screenshot({ clip: { x: 18, y: 105, width: 385, height: 740 } }),
-  ], { height: 802 })],
-  sheet: [1600, () => whole('/dev/play/aldric', 1280, 820)],
+  log: [800, async () => (await open('/dev/log?cast&open&row=r6,r7', 420, 1400)).screenshot({ clip: { x: 18, y: 105, width: 385, height: 730 } })],
+  sheet: [1600, async () => (await open('/dev/play/readme', 1280, 900)).screenshot({ clip: { x: 16, y: 64, width: 1248, height: 820 } })],
   builder: [1600, () => whole('/dev/builder?step=3', 1180, 820)],
-  print: [1600, async () => {
-    const page = await open('/dev/print/veteran', 820, 1400);
-    const sheets = page.locator('.print-page');
-    return beside([
-      await sheets.first().screenshot(),
-      await sheets.filter({ hasText: 'Weapons and Armor' }).first().screenshot(),
-      await element('/dev/act?cards=check-dc', 440, 900, 'section[data-card-state] > :not(a)'),
-    ], { columns: 3 });
+  // Tall enough that the preview's fade at the window's foot lies below the page.
+  print: [1200, async () => {
+    const page = await open('/dev/print/readme', 820, 1600);
+    const box = await page.locator('.print-page').first().boundingBox();
+    // Whole pixels inside the page: an element screenshot rounds outwards and takes a line of the preview with it.
+    return page.screenshot({ clip: { x: Math.ceil(box.x), y: Math.ceil(box.y), width: Math.floor(box.width), height: Math.floor(box.height) } });
   }],
-  books: [1600, async () => beside([
-    await element('/dev/table-dialogs?c=book-import', 900, 900, '[role=dialog]'),
-    await element('/dev/library?tab=items', 900, 900, 'main section'),
-  ], { height: 800 })],
+  books: [1600, async () => {
+    const dialog = await open('/dev/table-dialogs?c=book-import&form', 900, 900);
+    await dialog.getByRole('button', { name: 'Check import', disabled: false }).waitFor(); // the dev page fills the form itself
+    await dialog.waitForTimeout(500);
+    await dialog.addStyleTag({ content: '[role=dialog] :focus-visible > svg { outline: none !important }' }); // no focus ring on the X
+    return beside([
+      await dialog.locator('[role=dialog]').first().screenshot(),
+      await element('/dev/library?tab=items', 900, 900, 'main section'),
+    ], { height: 800 });
+  }],
   devices: [1600, async () => beside([
-    await calm('/dev/themes-table?scene=fight&layout=tablet&tab=initiative&reaction=0', 820, 1180),
+    // Zoomed until the map's height fills the iPad.
+    await (await scene('fight', { tab: 'party', width: 820, height: 1180, zoom: 3, at: [-500, -80], layout: 'tablet' })).screenshot(),
     await calm('/dev/themes-table?scene=fight&layout=phone&tab=sheet&reaction=0', 390, 844),
   ], { height: 900 })],
 };

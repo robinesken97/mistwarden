@@ -671,7 +671,7 @@ Renaming a character on its sheet renames it everywhere: your library, the edito
 
 ### Levelling up (5E)
 
-For a character in a campaign, choose **Level up** in the sheet's **...** menu. It goes through what the new level brings, one step at a time: the class, hit points (the average or a roll), new features, ability scores or a feat, and spells, with a summary before **Advance to level** saves it. **Undo level-up** in the same menu takes the last level back. If your campaign counts experience points, or your DM approves level-ups, the button stays greyed out and says what it is waiting for.
+For a character in a campaign, choose **Level up** in the sheet's **...** menu. It goes through what the new level brings, one step at a time: the class, hit points (the average or a roll), new features, ability scores or a feat, and spells, with a summary before **Advance to level** saves it. **Undo level-up** in the same menu takes the last level back. The button is greyed out only while experience points or your DM's approval are missing, and says what it is waiting for.
 
 You can also set the numbers by hand. Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to switch back to it.
 
