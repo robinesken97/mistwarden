@@ -29,9 +29,6 @@ export const AUTOMATION_DEFAULTS: AutomationValues = {
 /** The choices of the time to react, for its row. */
 export const REACTION_TIMEOUT_OPTIONS = [['none', 'No limit'], ['30s', '30 s'], ['60s', '1 min']] as const;
 
-/** The rules the table already follows; the others say "Coming" on their tile. Only what code reads counts. */
-export const AUTOMATION_LIVE: ReadonlySet<AutomationKey> = new Set<AutomationKey>(['slotsOnCast', 'concentration', 'deathSaves', 'conditionsOnRolls', 'effects', 'standardActions', 'opportunityAttacks', 'equipSlots', 'attackDamage', 'ammoCharges', 'movement']);
-
 /**
  * Rules whose tile has no mode: nothing reads the stored mode, and the table does the work whatever it says.
  * Damage defenses (#245): a hit that names its damage type is always cut by the sheet's, the stat block's and the effects' resistances,

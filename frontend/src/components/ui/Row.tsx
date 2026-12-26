@@ -30,7 +30,7 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   line?: ReactNode;
   /** The second line's id, for a control it describes. */
   lineId?: string;
-  /** A status word ("Coming") at the start of the second line, a short hairline before the rest: no box over the capitals. */
+  /** A status word ("Always on") at the start of the second line, a short hairline before the rest: no box over the capitals. */
   tag?: ReactNode;
   /** Pilot (rules "Small status tags", the open pill): a muted pill beside the title, overhanging its capitals as a BlockHeader's icon does. */
   pill?: ReactNode;

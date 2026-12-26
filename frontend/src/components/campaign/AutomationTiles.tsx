@@ -1,8 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 /**
  * The Rules tab's automation pieces, exported so other boards can reuse them:
- * the preset control, one rule as a row (name, a "Coming" tag where nothing
- * reads the rule yet, the one-line note, the modes as segments at the right; "Always on" where there is no mode)
+ * the preset control, one rule as a row (name, the one-line note, the modes as segments at the right; "Always on" where there is no mode)
  * and a group of rows. They hold no state: the host saves
  * what onChange hands over.
  */
@@ -12,7 +11,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
 import { BLOCK_ROW, RowLabel, SEG } from '@/components/ui/SettingsBlocks';
 import {
-  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_LIVE, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, AUTOMATION_TWO_STATE, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
+  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, AUTOMATION_TWO_STATE, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
 } from '@/constants/automation';
 import type { AutomationKey, AutomationValues } from '@/constants/automation';
 
@@ -45,11 +44,10 @@ export function AutomationRuleRow({ ruleKey, label, note, values, onChange }: {
   ruleKey: AutomationKey; label: string; note: string; values: AutomationValues; onChange: (next: AutomationValues) => void;
 }) {
   const always = AUTOMATION_ALWAYS.has(ruleKey);
-  const coming = !always && !AUTOMATION_LIVE.has(ruleKey);
   return (
     <div className={BLOCK_ROW}>
-      {/* Nothing to choose where it is always on: the table does it whatever a stored mode says (constants/automation.ts), so the word starts the second line, as "Coming" does. */}
-      <RowLabel label={label} hint={note} tag={always ? 'Always on' : coming ? 'Coming' : undefined} />
+      {/* Nothing to choose where it is always on: the table does it whatever a stored mode says (constants/automation.ts), so the word starts the second line. */}
+      <RowLabel label={label} hint={note} tag={always ? 'Always on' : undefined} />
       {always ? null : ruleKey === 'dice' ? (
         <ChoiceSegments label={label} hideLabel value={values.dice} options={DICE_OPTIONS} className={SEG} onChange={(dice) => onChange({ ...values, dice })} />
       ) : (
