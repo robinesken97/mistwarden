@@ -48,10 +48,10 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit();
   };
 
-  // A group of its own, on the text line of the sections above (px-3), its parts 12 px apart. No line of its own over the head:
+  // A group of its own, on the text line of the sections above (px-4), its parts 12 px apart. No line of its own over the head:
   // the sections fade out above it (PICKER_SCROLL).
   return (
-    <div className="flex shrink-0 flex-col gap-3 px-3 pb-4">
+    <div className="flex shrink-0 flex-col gap-3 px-4 pb-4">
       <BlockHeader as="div" tone="sub" className="[--sub-above:1rem] [--sub-has:.75rem]">Custom roll</BlockHeader>
       <div className="flex gap-u8">
         <Input

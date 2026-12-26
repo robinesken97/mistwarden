@@ -128,7 +128,7 @@ interface SectionProps {
 }
 
 /** A roll's row; in the compact layout's sheet, 44 px tall or more. */
-const ROLL_ROW = 'w-full flex items-center gap-2 px-3 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left';
+const ROLL_ROW = 'w-full flex items-center gap-2 px-4 py-1.5 text-sm text-stone-gray hover:bg-moss-green/10 transition-colors text-left';
 const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`;
 
 /** The choice that rolls in the mode the character's conditions give. */
@@ -140,7 +140,7 @@ const Section: React.FC<SectionProps> = ({ title, rolls, inventory, mode: _mode,
   return (
     // The last row's own air counts to the 28 px over the next head.
     <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
-      <BlockHeader tone="sub" as="h4" className={cn('px-3', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>{title}</BlockHeader>
+      <BlockHeader tone="sub" as="h4" className={cn('px-4', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>{title}</BlockHeader>
       {rolls.map((opt, i) => {
         const fails = failsFor?.(opt);
         const row = (
@@ -359,7 +359,7 @@ export default function CharacterRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && !loading && hasAnyRolls && (
-        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-3 py-1">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-hairline px-4 py-1">
           <span className="text-sm font-semibold text-ink [text-box:trim-both_cap_alphabetic]">Roll mode</span>
           <Select aria-label="Roll mode" value={chosen} onChange={(e) => setMode(e.target.value as RollMode | 'rules')} className={cn(MODE_SELECT, chosen !== 'normal' && chosen !== 'rules' && 'text-warning-ink')}>
             {(rulesChoice ? (['rules', ...ROLL_MODES] as const) : ROLL_MODES).map((m) => <option key={m} value={m}>{m === 'rules' ? RULES_LABEL : modeLabels[m]}</option>)}
@@ -372,7 +372,7 @@ export default function CharacterRollPicker({
         {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup
             draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
         {rulesCount && !loading && (frightened || attacks || sunlight) && (
-          <div data-roll-situation className="px-3 not-last:-mb-(--row-air)">
+          <div data-roll-situation className="px-4 not-last:-mb-(--row-air)">
             <BlockHeader tone="sub" as="h4" className="[--sub-has:var(--row-air)]">Situation</BlockHeader>
             <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} sunlight={sunlight} />
           </div>
@@ -384,7 +384,7 @@ export default function CharacterRollPicker({
         )}
 
         {error && (
-          <div className="px-3 py-4 text-sm text-danger-ink text-center">{error}</div>
+          <div className="px-4 py-4 text-sm text-danger-ink text-center">{error}</div>
         )}
 
         {/* Initiative — offered only while this token is in the initiative
@@ -394,7 +394,7 @@ export default function CharacterRollPicker({
             having filled the sheet in. */}
         {!loading && !error && onRollInitiative && (
           <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
-            <BlockHeader tone="sub" as="h4" icon={Zap} className={cn('px-3', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>Initiative</BlockHeader>
+            <BlockHeader tone="sub" as="h4" icon={Zap} className={cn('px-4', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>Initiative</BlockHeader>
             <button
               onClick={() => void rollInitiative()}
               className={rollRow(compact)}
@@ -414,7 +414,7 @@ export default function CharacterRollPicker({
         )}
 
         {!loading && !error && !hasAnyRolls && (
-          <div className="px-3 py-6 text-sm text-warm-gray text-center">
+          <div className="px-4 py-6 text-sm text-warm-gray text-center">
             No rollable stats found for this character.
             <br />
             <span className="text-xs">Make sure the character sheet is filled in.</span>
