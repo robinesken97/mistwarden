@@ -131,6 +131,7 @@ import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { damageByType, MAX_PARTS } from '../utils/rules/effects/damageParts';
+import type { RollTerm } from '../utils/rules/effects/rollTerms';
 import { COVER_BONUS, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { attackDamageMode, HEAVY_FOR_SMALL } from '../utils/rules/attackAutomation';
 import { ABOUT_TARGET, allyNearTarget, attackSituation, autoCritReason, isAwkwardLance, LANCE_TOO_CLOSE, targetContext, targetReasons, tokenDistanceFt } from '../utils/rules/targetContext';
@@ -802,6 +803,7 @@ async function rollDamage(io: Server, asked: EventRoller, eventId: string, audie
     expression: twice(damage.expression, extra), kind: 'damage', purpose: `${name} damage${critical ? ' (Critical)' : ''}${cast?.overchannel ? ` (${OVERCHANNEL}: most damage)` : ''}`, label: name,
     // The extra dice are the weapon's, so on its part (the first) only, as attacks.ts attackDamage puts them.
     ...(damage.parts && { damageParts: damage.parts.map((p, i) => ({ ...p, expression: twice(p.expression, i === 0 ? extra : 0) })) }),
+    ...(damage.terms && { terms: damage.terms.map((t) => (t.dice ? { ...t, dice: twice(t.dice) } : t)) }),
     // No `weapon` for the dice service: it would reroll every die of the roll, a rider's too (gripReroll keeps to the weapon's).
     ...(secret && { secret: true }),
   }, cast, reroll);
@@ -1260,7 +1262,7 @@ async function carryOut(
     return { ok: true };
   }
   const audience = await audiences(campaignId, event);
-  if (request.kind === 'heal' && !(await rollHealing(io, asked, event, request.heal.expression, audience.event, cast))) {
+  if (request.kind === 'heal' && !(await rollHealing(io, asked, event, request.heal, audience.event, cast))) {
     await prisma.combatEvent.delete({ where: { id: event.id } });
     return refuse('The healing could not be rolled');
   }
@@ -1390,10 +1392,10 @@ function badDice(expressions: readonly string[]): string | null {
 }
 
 /** Roll a heal request once for every target and settle it. An undead or a construct is given none by the server: most healing has no effect on one (SRD 5.1, Cure Wounds), a potion does, so it is the GM's to give by hand. */
-async function rollHealing(io: Server, asked: Asked, event: CombatEvent, expression: string, audience: CombatRoll['audience'], cast: CastDice | null): Promise<boolean> {
+async function rollHealing(io: Server, asked: Asked, event: CombatEvent, { expression, terms }: { expression: string; terms?: RollTerm[] }, audience: CombatRoll['audience'], cast: CastDice | null): Promise<boolean> {
   const named = labelOf(event.spell?.name);
   const roll = await rollFor(io, asked, event.id, audience, {
-    expression, kind: 'heal', purpose: named ? `${named} healing` : 'Healing', label: named ?? 'Healing', ...(event.secret && { secret: true }),
+    expression, terms, kind: 'heal', purpose: named ? `${named} healing` : 'Healing', label: named ?? 'Healing', ...(event.secret && { secret: true }),
   }, cast);
   if (!roll) return false;
   // Never below 0 ("1d4-5"), as damage.
@@ -1430,8 +1432,10 @@ async function resolveAttack(
   const close = hindered !== ruled && lanceTooClose(asked, token, request);
   const dice = await effectDice(asked, event, request, token, actorSheet, audience.event);
   const d20s = heavy || escapes || close || warded || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  // The dice the server adds join the request's terms; one only the DM knows of is not named to a player.
+  const terms = request.roll.terms && [...request.roll.terms, ...dice.filter((d) => d.from !== 'dm' || asked.member.role === 'GM').map((d) => ({ label: d.name, amount: 0, kind: 'effect' as const, dice: d.dice }))];
   const roll = await rollFor(io, asked, event.id, audience.event, {
-    expression: withEffectDice(d20s, dice.map((d) => d.dice)), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
+    expression: withEffectDice(d20s, dice.map((d) => d.dice)), terms, kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
   const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(close ? [LANCE_TOO_CLOSE] : []), ...(warded ? ['Protected against creatures of its type'] : [])];

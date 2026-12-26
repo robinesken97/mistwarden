@@ -817,6 +817,10 @@ export interface RollModeResult {
   reasons: RollModeReason[];
 }
 
+/** What a ruled d20 (rollModeFor) adds to its roll, as a term of it: the 2024 exhaustion penalty; none where it adds nothing. */
+export const ruledTerms = (ruled: Pick<RollModeResult, 'modifier'> | null | undefined): BreakdownTerm[] =>
+  (ruled?.modifier ? [{ label: 'Exhaustion', amount: ruled.modifier, kind: 'condition', key: 'exhaustion' }] : []);
+
 /**
  * The mode a d20 roll is made in once conditions and exhaustion are counted,
  * with the reasons. Any number of advantages and disadvantages together

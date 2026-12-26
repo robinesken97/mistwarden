@@ -100,6 +100,8 @@ export const DiceRollSchema = z.object(
     // A damage roll's typed parts, in the order of the expression. Never a reason to refuse the roll: the service
     // keeps them where they fit it and drops them otherwise (rules/effects/damageParts.ts).
     damageParts: z.unknown().optional(),
+    // What the flat bonus is made of, kept and dropped likewise (rules/effects/rollTerms.ts).
+    terms: z.unknown().optional(),
   },
   { error: 'Dice expression required' }
 );

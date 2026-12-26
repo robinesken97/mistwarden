@@ -15,6 +15,7 @@
 import { THROWN_FLASKS } from '../utils/rules/gearRules';
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
+import { readRollTerms } from '../utils/rules/effects/rollTerms';
 import { D20_PICKS } from '../utils/rules/effects/reactions';
 import { DAMAGE_TYPES, EFFECT_CONDITIONS, REACTION_ATTACKS } from '../utils/rules/effects/model';
 import { METAMAGIC, OVERCHANNEL } from '../utils/rules/effects/castingOptions';
@@ -52,6 +53,8 @@ const damageType = z.enum(DAMAGE_TYPES);
 const storedType = damageType.nullable().optional().transform((t) => t ?? null);
 /** At most rules/effects/damageParts.ts MAX_PARTS; the dice service drops parts that do not fit the expression. */
 const damageParts = z.array(z.object({ expression, type: damageType.nullable() }).strict()).min(1).max(8);
+/** What a roll's flat bonus is made of, for its log row (rules/effects/rollTerms.ts); left out, never refused, where it is no such list. */
+const rollTerms = z.unknown().transform((raw) => readRollTerms(raw) ?? undefined);
 const spell = z.object({ id: id.optional(), name, slotLevel: whole(1, 9).optional() }).strict();
 /** The weapon an attack is made with, by name (the log's "attacks with Longsword"). */
 // Trimmed, and refused where nothing is left: the name labels the rolls (the sheet trims it too, combatRequests.ts).
@@ -75,7 +78,7 @@ const breakdown = z
   .refine((parts) => JSON.stringify(parts).length <= BREAKDOWN_MAX_CHARS, { error: `breakdown must be ${BREAKDOWN_MAX_CHARS} characters of JSON or fewer` });
 
 /** What an attack's damage roll is made of, as the request sends it and as a hit keeps it (CombatHit). */
-const attackDamage = z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict();
+const attackDamage = z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional(), terms: rollTerms.optional() }).strict();
 const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional(), thrown: z.boolean().optional() }).strict();
 
 /** What a cast is made from besides the sheet's prepared spells: none of these asks for a prepared one. */
@@ -99,7 +102,7 @@ const CombatAttackRequestSchema = z.object({
   mapId: id,
   actorTokenId: id,
   targetTokenId: id,
-  roll: z.object({ expression, settled: z.literal(true).optional(), own: z.object({ adv: z.literal(true).optional(), dis: z.literal(true).optional() }).strict().optional() }).strict(),
+  roll: z.object({ expression, terms: rollTerms.optional(), settled: z.literal(true).optional(), own: z.object({ adv: z.literal(true).optional(), dis: z.literal(true).optional() }).strict().optional() }).strict(),
   damage: attackDamage.optional(),
   traits: traits.optional(),
   cover: z.enum(['half', 'threeQuarters']).optional(),
@@ -144,7 +147,7 @@ const CombatSaveRequestSchema = z.object({
   place: z.object({ anchorX: coordinate, anchorY: coordinate, angle: z.number().finite().min(-2 * Math.PI).max(2 * Math.PI).optional() }).strict().optional(),
   abilities: abilities.optional(),
   dc: whole(1, 40).optional(),
-  damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
+  damage: z.object({ expression, parts: damageParts.optional(), terms: rollTerms.optional() }).strict().optional(),
   onSuccess: z.enum(['half', 'none', 'full']).optional(),
   action: weapon.optional(),
   spell: spell.extend({ castAbility: ability.optional() }).optional(),
@@ -160,7 +163,7 @@ const CombatSaveRequestSchema = z.object({
 
 const plainRequest = { ...turnFields, mapId: id, actorTokenId: id, casting: casting.optional(), secret: z.boolean().optional() };
 const someTokenIds = tokenIds.refine((ids) => ids.length > 0, { error: 'Pick a target first' });
-const CombatHealRequestSchema = z.object({ kind: z.literal('heal'), ...plainRequest, targetTokenIds: someTokenIds, heal: z.object({ expression }).strict(), spell: spell.optional() }).strict();
+const CombatHealRequestSchema = z.object({ kind: z.literal('heal'), ...plainRequest, targetTokenIds: someTokenIds, heal: z.object({ expression, terms: rollTerms.optional() }).strict(), spell: spell.optional() }).strict();
 const CombatEffectRequestSchema = z.object({ kind: z.literal('effect'), ...plainRequest, targetTokenIds: someTokenIds, spell }).strict();
 const said = z.object({ from: name.optional(), options: z.array(z.enum([...METAMAGIC, OVERCHANNEL])).max(METAMAGIC.length + 1).optional() }).strict();
 const CombatCastRequestSchema = z.object({ kind: z.literal('cast'), ...plainRequest, targetTokenIds: tokenIds, spell, said: said.optional() }).strict();
