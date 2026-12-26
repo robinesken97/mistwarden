@@ -63,7 +63,7 @@ const spell = (id: string, name: string, level: number, school: string, range: s
 } as unknown as SpellSummary);
 const SPELL_NAMES: Array<[string, number, string, string]> = [
   ['Fire Bolt', 0, 'evocation', '120 feet'], ['Mage Hand', 0, 'conjuration', '30 feet'], ['Magic Missile', 1, 'evocation', '120 feet'], ['Cure Wounds', 1, 'evocation', 'Touch'],
-  ['Sleep', 1, 'enchantment', '90 feet'], ['Invisibility', 2, 'illusion', 'Touch'], ['Fireball', 3, 'evocation', '150 feet'], ['Polymorph', 4, 'transmutation', '60 feet'],
+  ['Branding Smite', 2, 'evocation', 'Self'], ['Sleep', 1, 'enchantment', '90 feet'], ['Invisibility', 2, 'illusion', 'Touch'], ['Fireball', 3, 'evocation', '150 feet'], ['Polymorph', 4, 'transmutation', '60 feet'],
 ];
 const SPELLS: SpellSummary[] = [
   ...SPELL_NAMES.map(([name, level, school, range], i) => spell(`srd-${i}`, name, level, school, range, 'srd')),
