@@ -257,7 +257,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
           </span>
         )}
         open={open} onToggle={linked ? () => setOpen((now) => !now) : undefined}
-        details={linked ? { school: kind, facts, text: full.data?.description ? <div className="break-words"><Markdown terms>{full.data.description}</Markdown></div> : full.isLoading ? 'Loading description...' : undefined } : undefined}
+        details={linked ? { school: kind, facts, text: full.data?.description ? <div className="break-words"><Markdown terms>{full.data.description}</Markdown></div> : full.isLoading ? 'Loading description.' : undefined } : undefined}
       />
       {ask && !out && (
         <CastPopover anchor={trigger} title={`Cast ${title}`} symbol={spellSymbol({ ...row.spell, school: school ?? '' })} menu={ask.step === 'menu'} shows={ask.step} onClose={() => setAsk(null)}

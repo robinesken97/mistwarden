@@ -222,7 +222,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const body = (
     <div className="flex flex-col gap-3">
       {offReason && <p data-cast-off="" className="text-ink-muted">{offReason}</p>}
-      {linked && full.isLoading && <p className="text-ink-muted">Loading description...</p>}
+      {linked && full.isLoading && <p className="text-ink-muted">Loading description.</p>}
       {text && <div className={prose}><Markdown terms figures={figures}>{text}</Markdown></div>}
       {linked && spell.description && <p className="whitespace-pre-wrap"><RuleText text={spell.description} /></p>}
       {linked && full.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
