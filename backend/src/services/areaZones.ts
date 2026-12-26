@@ -1031,6 +1031,7 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
  * These areas of a map are about to end: a condition one of them holds a creature by goes on by another area of the same
  * caster's spell that holds the creature too (Web cast again over the old one). That one asked no save of it, as it was
  * held already (conditionHeld). Only between two areas the same members are sent.
+ * shortcut: the area cast again goes on holding the creature without its new save; ask that save at the cast if it is ever wanted.
  */
 async function passOnConditions(campaignId: string, mapId: string, ending: readonly MapArea[]): Promise<void> {
   const bound = ending.filter((a) => a.condition && a.concentrationOf);
