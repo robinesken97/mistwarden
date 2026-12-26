@@ -23,9 +23,12 @@
  * user id.
  */
 
+import { DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
+import { MAX_CHAT_MESSAGE_LENGTH } from '@/constants/chatLimits';
 import { CampaignRole } from '@/types';
 import type { CampaignMembership, Character } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
+import { dayText } from '@/utils/format';
 
 /** A member someone may whisper to, with the name the chat shows for them. */
 export interface WhisperTarget {
@@ -35,10 +38,8 @@ export interface WhisperTarget {
   displayName: string;
 }
 
-/** The day a member joined, short, as the browser writes dates: "3 Oct" or "Oct 3". */
-export function joinedDay(joinedAt: string): string {
-  return new Date(joinedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-}
+/** The day a member joined: "3 Oct". */
+export const joinedDay = (joinedAt: string): string => dayText(joinedAt);
 
 /** A name as two are compared: case and surrounding space ignored. */
 const sameAs = (name: string) => name.trim().toLowerCase();
@@ -165,4 +166,44 @@ export function slashWhisperRefusal(read: Exclude<SlashWhisper, { kind: 'none' }
 /** Members in the order the To list shows them: by name as shown, then by id. */
 export function byLabel(a: WhisperTarget, b: WhisperTarget): number {
   return a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) || a.userId.localeCompare(b.userId);
+}
+
+// Used by the log's message box.
+
+/** Shown under the box once a message is this close to the limit. */
+export const LENGTH_WARNING_AT = MAX_CHAT_MESSAGE_LENGTH - 200;
+
+/** Room in the box for `/whisper <name> ` (or `/w`) ahead of a whisper's message, since the server counts the message alone. */
+export const WHISPER_PREFIX_ROOM = '/whisper '.length + DISPLAY_NAME_MAX_LENGTH + 1;
+
+/** How the box sends and breaks lines: its title and its description. */
+export const CHAT_KEYS_HINT = 'Press Enter to send, Shift+Enter for new line.';
+
+/**
+ * What the box's text (trimmed) sends and to whom: `/w <name> <message>` whispers this one message, else the chosen
+ * recipient gets it. What cannot be read as that is refused: it stays in the box and goes to no one.
+ */
+export function addressed(text: string, to: string | null, others: readonly WhisperTarget[]): { content: string; to: string | null } | { refusal: string } {
+  const slash = readSlashWhisper(text, others);
+  if (slash.kind === 'to' && slash.content) return { content: slash.content, to: slash.userId };
+  if (slash.kind !== 'none') return { refusal: slashWhisperRefusal(slash) };
+  return { content: text, to };
+}
+
+/**
+ * What the box says about its text as it is typed: the length the server counts, a `/w` it cannot read, and who the
+ * message will reach (whoever a typed `/w` names, whatever was chosen, or else the choice).
+ */
+export function draftWhisper(input: string, others: readonly WhisperTarget[], targets: ReadonlyMap<string, WhisperTarget>, recipient: { id: string; name: string } | null) {
+  // Trimmed at the start as sending trims it, so a line break before "/w" cannot hide the whisper.
+  const slashInBox = isSlashWhisper(input.trimStart());
+  const typed = slashInBox ? readSlashWhisper(input.trim(), others) : null;
+  const typedTarget = typed?.kind === 'to' ? targets.get(typed.userId) : undefined;
+  const typingRefusal = typed && (typed.kind === 'several' || typed.kind === 'nobody') ? slashWhisperRefusal(typed) : null;
+  const goesTo: { id: string; name: string; gone: boolean } | null = typedTarget
+    ? { id: typedTarget.userId, name: typedTarget.label, gone: false }
+    : typingRefusal || !recipient
+      ? null
+      : { id: recipient.id, name: targets.get(recipient.id)?.label ?? recipient.name, gone: !targets.has(recipient.id) };
+  return { slashInBox, countedLength: typed?.kind === 'to' ? typed.content.length : input.length, typingRefusal, goesTo };
 }

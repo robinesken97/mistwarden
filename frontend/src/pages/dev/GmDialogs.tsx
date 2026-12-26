@@ -9,6 +9,7 @@
 //   c=import    state: (none: drop area) | reading | preview | long | importing | done | report | error | refused
 //   c=end       state: (none) | hour (exactly one hour) | long (a long number and a long session) | busy (ending)
 //   c=invite    state: (none) | results | chosen | many (twelve short names) | long | more | none | short | error | email | sending
+//   c=overview  state: (none: four characters) | approval (level-ups need approval) | points (inspiration as points) | loading | error | empty
 //   c=editmap   state: (none) | lit (dynamic lighting on)
 //   c=createmap state: (none: from a picture) | draw (a drawn map)
 //   c=creatures state: (none: SRD creatures, favorites) | long | many (thirty creatures) | empty | admin (SRD not imported, may import) | user (not imported, may not) | error
@@ -29,6 +30,8 @@ import InvitePlayerModal from '@/components/campaign/InvitePlayerModal';
 import EditMapModal from '@/components/campaign/EditMapModal';
 import CreateMapModal from '@/components/campaign/CreateMapModal';
 import CreatureLibrary from '@/components/campaign/CreatureLibrary';
+import GmCharacterOverviewModal from '@/components/campaign/GmCharacterOverviewModal';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const WHICH = QUERY.get('c') ?? 'vibe';
@@ -148,6 +151,39 @@ stub.getAssetUrl = () => PICTURE;
 stub.listAssets = async () => ({ assets: [], total: 0, page: 1, pageSize: 20 });
 const MAP = { id: 'm1', campaignId: CAMPAIGN_ID, name: 'The Lantern Cellar', imageUrl: '/api/assets/maps/a1', baseLayerUrl: '/api/assets/maps/a1', spiritLayerUrl: null, width: 20, height: 14, gridSize: 70, gridType: 'square', feetPerSquare: 5, diagonalRule: 'flat', drawnBackground: null, lightingEnabled: STATE === 'lit', fogEnabled: true, globalIllumination: true, explorationEnabled: true } as never;
 
+const hero = (id: string, name: string, owner: string, cls: string, hp: [number, number, number], die: string, over: Record<string, unknown> = {}) => ({
+  id, name, campaignId: CAMPAIGN_ID, gameSystem: 'FIFTH_EDITION', tokenImageUrl: null, levelUpApproved: id === 'h2',
+  owner: { id: `p-${id}`, displayName: owner, avatarUrl: null },
+  data: {
+    characterName: name, class: cls, level: 5, proficiencyBonus: 3, armorClass: 18, hp: { current: hp[0], maximum: hp[1], temporary: hp[2] },
+    stats: { wisdom: { score: 14, modifier: 2 } }, skills: { perception: { proficient: true } },
+    hitDice: [{ class: cls, die, maximum: 5, remaining: 4 }], conditions: [], ...over,
+  },
+});
+const slots = (...pairs: [number, number][]) => ({ slots: Object.fromEntries(pairs.map(([total, expended], i) => [i + 1, { total, expended }])) });
+const HEROES = [
+  hero('h1', 'Maren', 'Jonas', 'Paladin', [38, 44, 5], 'd10', { conditions: ['Poisoned'], spellcasting: slots([4, 1], [2, 0]) }),
+  hero('h2', 'Bram', 'Alex', 'Fighter', [0, 52, 0], 'd10', { inspiration: true }),
+  hero('h3', 'Mira', 'Sam', 'Wizard', [9, 26, 0], 'd6', { spellcasting: slots([4, 3], [3, 1], [2, 0]) }),
+  hero('h4', STATE === 'long' ? 'Ashwick-Thornbury of the Seven Lanterns' : 'Sil', 'Robin', 'Rogue', [31, 33, 0], 'd8'),
+];
+stub.getCampaignCharacterOverview = async () => {
+  if (STATE === 'loading') return new Promise(() => {});
+  if (STATE === 'error') throw new Error('x');
+  return { characters: STATE === 'empty' ? [] : HEROES };
+};
+stub.updateCharacter = async (id: string, patch: { data: unknown }) => ({ character: { ...HEROES.find((h) => h.id === id)!, data: patch.data } });
+stub.setCharacterLevelUpApproval = async (id: string, levelUpApproved: boolean) => ({ character: { ...HEROES.find((h) => h.id === id)!, levelUpApproved } });
+
+function Overview() {
+  useEffect(() => { void wait(1500).then(ready); }, []);
+  return (
+    <WebSocketContext.Provider value={{ socket: null } as never}>
+      <GmCharacterOverviewModal open campaignId={CAMPAIGN_ID} requireLevelUpApproval={STATE === 'approval'} inspirationAsPoints={STATE === 'points'} onClose={noop} onOpenCharacter={noop} />
+    </WebSocketContext.Provider>
+  );
+}
+
 // ── The dialogs ──────────────────────────────────────────
 
 function Vibe() {
@@ -231,7 +267,7 @@ function Frame({ children }: { children: ReactNode }) {
 export default function GmDialogs() {
   return (
     <Frame>
-      {WHICH === 'editmap' ? <EditMap /> : WHICH === 'createmap' ? <CreateMap /> : WHICH === 'import' ? <Import /> : WHICH === 'end' ? <End /> : WHICH === 'invite' ? <Invite /> : WHICH === 'creatures' ? <Creatures /> : <Vibe />}
+      {WHICH === 'editmap' ? <EditMap /> : WHICH === 'createmap' ? <CreateMap /> : WHICH === 'import' ? <Import /> : WHICH === 'end' ? <End /> : WHICH === 'invite' ? <Invite /> : WHICH === 'creatures' ? <Creatures /> : WHICH === 'overview' ? <Overview /> : <Vibe />}
     </Frame>
   );
 }

@@ -42,9 +42,58 @@ export type AreaEffect = (typeof AREA_EFFECTS)[number];
 export const AREA_KINDS = ['area', 'trigger'] as const;
 export type AreaKind = (typeof AREA_KINDS)[number];
 
+/**
+ * When an area's dice are dealt (services/areaZones.ts):
+ * - `enter`: on entering it and at the start of a turn inside (Cloudkill, Spirit Guardians);
+ * - `moved`: for every 5 feet a creature travels inside it, counted along its path (Spike Growth);
+ * - `turnEnd`: to a creature that ends its turn within the area's size in feet of its square (the one its anchor lies in: the area
+ *   stands in a square, drawn as the square's sphere with its reach round it, utils/areaGeometry.ts turnEndStand), and to one it is
+ *   rammed into as it is moved (Flaming Sphere);
+ * - `appear`: only to the creatures inside as it appears (Entangle);
+ * - `appearEnterTurnEnd`: to the creatures inside as it appears, on entering it, and to one that ends its turn inside, never at a turn's
+ *   start (Grease).
+ */
+export const AREA_DAMAGE_WHEN = ['enter', 'moved', 'turnEnd', 'appear', 'appearEnterTurnEnd'] as const;
+export type AreaDamageWhen = (typeof AREA_DAMAGE_WHEN)[number];
+
+/**
+ * How long the condition of a failed save lasts (services/areaConditions.ts):
+ * - `inside`: while the creature is inside the area (Web); also where none is named;
+ * - `area`: until the area ends, wherever the creature is (Entangle);
+ * - `rounds`: a number of rounds (`conditionRounds`);
+ * - `save`: until a save at the end of one of its turns succeeds (`conditionSave`), or `conditionRounds` pass where given;
+ * - `removed`: until it is taken off (Grease: prone, until the creature stands up).
+ */
+export const AREA_CONDITION_LASTS = ['inside', 'area', 'rounds', 'save', 'removed'] as const;
+export type AreaConditionLasts = (typeof AREA_CONDITION_LASTS)[number];
+
+/**
+ * The SRD spells whose area gives a condition on a failed save, with that save: the card sends a typed DC for one though
+ * it deals no dice. What each gives is the server's table (backend services/areaConditions.ts).
+ */
+export const CONDITION_AREA_SAVES: Readonly<Record<string, 'str' | 'dex'>> = {
+  entangle: 'str', web: 'dex', grease: 'dex', 'sleet storm': 'dex', 'black tentacles': 'dex',
+};
+
 /** Whom a trigger fires for: any creature, or one kind (its `triggerCreatureType`). */
 export const TRIGGER_FIRES_ON = ['any', 'kind'] as const;
 export type TriggerFiresOn = (typeof TRIGGER_FIRES_ON)[number];
+
+/**
+ * What sets a trigger off (Glyph of Warding: "a creature entering the glyph's area or another creature opening the
+ * warded object"): `enter`, a creature moving in; `door`, its door (`triggerDoorId`) opened; `manual`, the GM,
+ * for a chest or a book opened, which the map does not know of.
+ */
+export const TRIGGER_ON = ['enter', 'door', 'manual'] as const;
+export type TriggerOn = (typeof TRIGGER_ON)[number];
+
+/** Whom a trap's attack rolls are made against: the creature it deals to, or for each roll one picked at random within its range. */
+export const TRAP_ATTACK_TARGETS = ['trigger', 'random'] as const;
+export type TrapAttackTargets = (typeof TRAP_ATTACK_TARGETS)[number];
+
+/** What a passed save leaves of a trap's damage: `full`, the save does not touch it. */
+export const DAMAGE_ON_SAVE = ['half', 'none', 'full'] as const;
+export type DamageOnSave = (typeof DAMAGE_ON_SAVE)[number];
 
 export const AREA_LIMITS = {
   /**
@@ -68,4 +117,28 @@ export const AREA_LIMITS = {
   /** A save DC. */
   minSaveDc: 1,
   maxSaveDc: 30,
+  /** The DC to detect, disable or dispel a trap. */
+  minTrapDc: 1,
+  maxTrapDc: 30,
+  /** A trap's attack rolls: the bonus of each, and how many it makes. */
+  minAttackBonus: -5,
+  maxAttackBonus: 20,
+  maxAttacks: 10,
+  /** Feet a trap drops a creature: up to what deals the most falling damage. */
+  minFallFt: 10,
+  maxFallFt: 200,
+  /** Feet of movement one foot inside an area may cost: difficult terrain's 2 up to Plant Growth's 4. */
+  minMovementCost: 2,
+  maxMovementCost: 4,
+  /**
+   * The spell level a trigger may hold (Glyph of Warding's spell glyph): 3rd
+   * or lower, or up to the level of a higher slot the glyph is cast with.
+   */
+  minStoredSpellLevel: 1,
+  maxStoredSpellLevel: 3,
+  /** The slot a spell glyph is cast with, above the 3rd level it holds a spell of anyway. */
+  minGlyphSlotLevel: 3,
+  maxGlyphSlotLevel: 9,
+  /** Characters in the name of the spell a trigger holds. */
+  maxStoredSpellNameLength: 60,
 } as const;

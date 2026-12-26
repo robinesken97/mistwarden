@@ -22,7 +22,9 @@ import api from '@/services/api';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { libraryChanged, linkedItem, linkedSpell, itemSummary, noSemicolons } from '@/utils/libraryRows';
 import { apiErrorStatus } from '@/utils/errors';
-import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
+import { sheetSpellSymbol } from '@/utils/sheetAttacks';
+import type { SpellSymbolSpec } from '@/utils/libraryRowContent';
+import type { FifthEditionCharacterData, FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -44,11 +46,16 @@ export function useLibraryReadable(campaignId: string | null): boolean {
 /** What a sheet's links resolve to, one per row (null for a row typed by hand, a link gone, or one still read); `loading` until every read settled. */
 export interface LinkedRows<T> { linked: (T | null)[]; loading: boolean }
 
+/** A row to link: by its id, or (`byName`, for a spell a feature gives, which the sheet holds no row of) by the spell's name. */
+export type SpellLinkRow = Pick<FifthEditionSpell, 'librarySpellId'> & { byName?: string };
+
+const spellNamed = (spells: readonly SpellSummary[], name: string): SpellSummary | null => spells.find((s) => s.name.toLowerCase() === name.toLowerCase()) ?? null;
+
 /** The library spell each row links to, as this reader may read it. */
-export function useLinkedSpells(campaignId: string | null, rows: readonly Pick<FifthEditionSpell, 'librarySpellId'>[]): LinkedRows<SpellSummary> {
+export function useLinkedSpells(campaignId: string | null, rows: readonly SpellLinkRow[]): LinkedRows<SpellSummary> {
   const readable = useLibraryReadable(campaignId);
-  const list = useCampaignSpellsQuery(campaignId, readable && rows.some((row) => row.librarySpellId));
-  const fromList = rows.map((row) => (list.data ? linkedSpell(list.data, row) : null));
+  const list = useCampaignSpellsQuery(campaignId, readable && rows.some((row) => row.librarySpellId || row.byName));
+  const fromList = rows.map((row) => (list.data ? (row.byName ? spellNamed(list.data, row.byName) : linkedSpell(list.data, row)) : null));
   const missing = list.data ? [...new Set(rows.flatMap((row, i) => (row.librarySpellId && !fromList[i] ? [row.librarySpellId] : [])))] : [];
   // The library's own detail view reads the same key, so a spell read there is reused.
   const reads = useQueries({
@@ -64,6 +71,20 @@ export function useLinkedSpells(campaignId: string | null, rows: readonly Pick<F
     linked: rows.map((row, i) => fromList[i] ?? (row.librarySpellId ? byId.get(row.librarySpellId) ?? null : null)),
     loading: list.isLoading || reads.some((read) => read.isLoading),
   };
+}
+
+type SymbolOf = (name: string) => SpellSymbolSpec | undefined;
+interface SpellSymbolsProps { campaignId: string | null; data: FifthEditionCharacterData; children: (symbolOf: SymbolOf) => React.ReactElement }
+
+function LinkedSymbols({ campaignId, data, children }: SpellSymbolsProps) {
+  const { linked } = useLinkedSpells(campaignId, data.spellcasting?.spells ?? []);
+  return children((name) => sheetSpellSymbol(data, name, linked));
+}
+
+/** Hands `children` the sheet's spells as the Spells tab draws them, by name; the library is read only where a spell links to it. */
+export function SpellSymbols(props: SpellSymbolsProps) {
+  const linked = useLibraryReadable(props.campaignId) && !!props.data.spellcasting?.spells?.some((spell) => spell.librarySpellId);
+  return linked ? <LinkedSymbols {...props} /> : props.children((name) => sheetSpellSymbol(props.data, name));
 }
 
 /** The library item each row links to: by its root (the campaign's override where there is one), else the row applied. */
@@ -93,6 +114,20 @@ export function useLinkedItems(campaignId: string | null, rows: readonly FifthEd
     linked: rows.map((row, i) => fromList[i] ?? (linked(row) ? byIds.get(ids(row).join(' ')) ?? null : null)),
     loading: list.isLoading || reads.some((read) => read.isLoading),
   };
+}
+
+/** The linked items' descriptions as the opened Inventory row reads them: null where there is none, or the server keeps it from this reader. */
+export function useItemTexts(campaignId: string | null, items: ReadonlyArray<ItemSummary | null>): { texts: (string | null)[]; loading: boolean } {
+  const reads = useQueries({
+    queries: items.map((item) => ({
+      queryKey: ['campaign-item', campaignId, item?.id, item?.updatedAt],
+      queryFn: () => api.getCampaignItem(campaignId, item!.id),
+      enabled: !!item,
+      retry: false,
+      staleTime: READ_AGAIN_AFTER,
+    })),
+  });
+  return { texts: reads.map((read) => read.data?.description || null), loading: reads.some((read) => read.isLoading) };
 }
 
 export function LinkedItem({ campaignId, row, onApply }: {
@@ -162,7 +197,7 @@ function LinkedRow({ name, changed, onApply, children }: { name: string; changed
 }
 
 /** The item as the library has it now, its description read from the server. */
-export function ItemDetails({ campaignId, item }: { campaignId: string | null; item: ItemSummary }) {
+function ItemDetails({ campaignId, item }: { campaignId: string | null; item: ItemSummary }) {
   const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
   const facts: Array<[string, string | null]> = [
     ['Type', [item.subtype ?? item.kind, item.rarity].filter(Boolean).join(', ')],
@@ -176,9 +211,18 @@ export function ItemDetails({ campaignId, item }: { campaignId: string | null; i
           <div key={k} className="contents"><dt className="text-ink-muted">{k}</dt><dd className="text-ink">{v}</dd></div>
         ))}
       </dl>
-      {full.isLoading && <p className="text-xs text-ink-muted">Loading description...</p>}
-      {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown>{full.data.description}</Markdown></div>}
+      {full.isLoading && <p className="text-xs text-ink-muted">Loading description.</p>}
+      {full.data?.description && <div className="prose-notes text-xs text-ink"><Markdown terms>{full.data.description}</Markdown></div>}
       {full.data && full.data.description === null && <p className="text-xs text-ink-muted italic">Description available to the DM</p>}
     </div>
   );
 }
+
+const ItemRows: React.FC<{ campaignId: string | null; rows: FifthEditionInventoryItem[]; children: (linked: (ItemSummary | null)[]) => React.ReactNode }> = ({ campaignId, rows, children }) =>
+  <>{children(useLinkedItems(campaignId, rows).linked)}</>;
+
+/** `children` with the library item of each row. Reads the links only where there are some, so a sheet without a campaign never asks the server. */
+export const WithLinkedItems: typeof ItemRows = (props) =>
+  (useLibraryReadable(props.campaignId) && props.rows.some((row) => row.libraryItemId || row.libraryAppliedId)
+    ? <ItemRows {...props} />
+    : <>{props.children(props.rows.map(() => null))}</>);

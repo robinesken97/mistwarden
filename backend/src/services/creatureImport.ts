@@ -8,7 +8,12 @@
  *
  * A creature is the same one again where its tag and its name, case and
  * punctuation aside, are (normaliseCreatureName): importing a file twice
- * updates the creatures in place, keeping their ids, favourites and pictures.
+ * updates the creatures in place, keeping their ids, favourites and pictures,
+ * when asked to (replaceExisting); else it leaves them as they are (Mistwarden,
+ * 2026-12-18: stored entries may have been corrected by hand), except that one
+ * with no description, lair actions or regional effects is given the file's
+ * (2026-12-23 and 2026-12-25); replacing one, a file with no description leaves
+ * the stored one.
  * One of the SRD's name is another creature: both are kept, and the list
  * puts the imported one first.
  */
@@ -22,7 +27,9 @@ import { normalizeAssetUrl } from '../utils/asset-urls';
 import { issueMessages } from '../validators/issueMessages';
 import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { EditionSchema, SourceNameSchema } from '../validators/librarySources';
-import { readStatBlockMarkdown, normaliseCreatureName, HeadingNotFoundError, type MarkdownBlockRow } from './statblockMarkdown';
+import { MAX_STAT_BLOCK_LENGTH } from '../validators/statBlock';
+import { readStatBlockMarkdown, normaliseCreatureName, HeadingNotFoundError, type MarkdownBlockRow, type ReadCreature } from './statblockMarkdown';
+import { GROWTH_TRAIT, noClassYetSentence, unknownGrowthClasses } from '../utils/companionGrowth';
 
 /** What an imported creature's source starts with; the tag follows. */
 export const IMPORT_SOURCE_PREFIX = 'custom:';
@@ -44,6 +51,15 @@ export const ImportSourceFields = {
   name: SourceNameSchema.optional(),
 };
 
+/**
+ * Whether an import may overwrite an entry already stored under its tag (the
+ * same name). Off unless asked: an administrator may have corrected the stored
+ * text or fields by hand, and a re-import would undo that. Without it such an
+ * entry is reported `kept` and left as it is; one whose content is the same is
+ * `unchanged`. Added for Mistwarden on 2026-12-18.
+ */
+export const ReplaceExistingField = { replaceExisting: z.boolean().optional() };
+
 /** A report row that stored a row under the tag, or found it stored: the import then records its source. */
 export const storedUnder = (row: { status: string }): boolean => row.status !== 'skipped' && row.status !== 'error';
 
@@ -52,6 +68,7 @@ export const ImportMarkdownSchema = z.object({
   ...ImportSourceFields,
   onlyUnderHeading: z.string().max(200).optional(),
   dryRun: z.boolean().optional(),
+  ...ReplaceExistingField,
 });
 
 export interface ImportOutcome {
@@ -59,8 +76,17 @@ export interface ImportOutcome {
   body: unknown;
 }
 
+/** What the file holds for a creature beside its stat block, stored or not. */
+interface LoreCounts {
+  /** The lines starting "- " in its lair actions, and in its regional effects. */
+  lairActionItems: number;
+  regionalEffectItems: number;
+  /** In characters. */
+  descriptionLength: number;
+}
+
 type ReportRow =
-  | { line: number; name: string; status: 'imported' | 'updated'; warnings: string[] }
+  | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] } & LoreCounts
   | { line: number; name: string; status: 'skipped'; reason: string }
   | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] };
 
@@ -70,11 +96,18 @@ const IMPORT_WRITE_TIMEOUT_MS = 120_000;
 
 const refused = (message: string): ImportOutcome => ({ status: 400, body: { error: 'Validation Error', message } });
 
+/** Says which growth numbers name a class that neither the rules nor the instance's library has; the formula stays. */
+function warnUnknownClasses({ creature, warnings }: Extract<MarkdownBlockRow, { status: 'creature' }>, library: readonly string[]): void {
+  const names = new Set(unknownGrowthClasses(creature.statBlock, library).map(([, name]) => name));
+  const trait = (creature.statBlock.traits as Array<{ name: string }> | undefined)?.find((t) => GROWTH_TRAIT.test(t.name));
+  for (const name of names) warnings.push(`"${trait?.name}": ${noClassYetSentence(name)}`);
+}
+
 /** Read a file's stat blocks and, unless it is a dry run, store them under the tag. */
 export async function importCreatureMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, edition, name, onlyUnderHeading, dryRun = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, onlyUnderHeading, dryRun = false, replaceExisting = false } = parsed.data;
 
   let read: ReturnType<typeof readStatBlockMarkdown>;
   try {
@@ -84,6 +117,12 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
     throw error;
   }
   const source = importSource(sourceTag);
+  // The library is asked only for a growth that names a class the rules do not have.
+  const named = read.rows.filter((row): row is Extract<MarkdownBlockRow, { status: 'creature' }> => row.status === 'creature' && unknownGrowthClasses(row.creature.statBlock, []).length > 0);
+  if (named.length) {
+    const library = (await prisma.classTemplate.findMany({ where: { campaignId: null }, select: { name: true } })).map((c) => c.name);
+    for (const row of named) warnUnknownClasses(row, library);
+  }
 
   const run = async (db: Prisma.TransactionClient): Promise<ReportRow[]> => {
     const existing = await db.creatureTemplate.findMany({ where: { source, campaignId: null }, select: { id: true, name: true } });
@@ -92,7 +131,7 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
     const rows: ReportRow[] = [];
     const toCreate: Prisma.CreatureTemplateCreateManyInput[] = [];
     for (const row of read.rows) {
-      const out = await place(db, row, source, byName, seen, dryRun, toCreate);
+      const out = await place(db, row, source, byName, seen, dryRun, replaceExisting, toCreate);
       rows.push(out);
     }
     if (!dryRun && toCreate.length) await db.creatureTemplate.createMany({ data: toCreate });
@@ -116,11 +155,19 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
       edition,
       dryRun,
       armorClassLines: read.armorClassLines,
-      counts: { imported: count('imported'), updated: count('updated'), skipped: count('skipped'), errors: count('error') },
+      replaceExisting,
+      counts: {
+        imported: count('imported'), updated: count('updated'), kept: count('kept'), skipped: count('skipped'), errors: count('error'),
+        // For how many creatures the file holds a description (the report's rows are the file's, in order).
+        descriptions: read.rows.filter((r, i) => r.status === 'creature' && !!r.creature.statBlock.description && rows[i].status !== 'skipped').length,
+      },
       rows,
     },
   };
 }
+
+const itemsOf = (entries: Array<{ description: string }> | undefined): number =>
+  (entries ?? []).reduce((sum, e) => sum + e.description.split('\n').filter((l) => l.startsWith('- ')).length, 0);
 
 /** One block's row in the report, written unless this is a dry run. */
 async function place(
@@ -130,6 +177,7 @@ async function place(
   byName: Map<string, string>,
   seen: Set<string>,
   dryRun: boolean,
+  replaceExisting: boolean,
   toCreate: Prisma.CreatureTemplateCreateManyInput[],
 ): Promise<ReportRow> {
   if (row.status === 'skipped') return { line: row.line, name: row.name, status: 'skipped', reason: row.reason };
@@ -140,6 +188,12 @@ async function place(
   seen.add(key);
 
   const c = row.creature;
+  const report = (status: 'imported' | 'updated' | 'kept', warnings: string[]): ReportRow => ({
+    line: row.line, name: row.name, status, warnings,
+    lairActionItems: itemsOf(c.statBlock.lairActions),
+    regionalEffectItems: itemsOf(c.statBlock.regionalEffects),
+    descriptionLength: c.statBlock.description?.length ?? 0,
+  });
   const fields = {
     name: c.name,
     gameSystem: c.gameSystem ?? null,
@@ -150,13 +204,56 @@ async function place(
     size: toJson(c.size),
   };
   const id = byName.get(key);
+  if (id && !replaceExisting) {
+    const added = await addMissingLore(db, id, c.statBlock, dryRun);
+    return added.length
+      ? report('updated', [...row.warnings, `Added ${new Intl.ListFormat('en', { style: 'long' }).format(added)}; the rest stays as stored`])
+      : report('kept', row.warnings);
+  }
   if (id) {
+    const warnings = [...row.warnings];
+    // A file with no description leaves the stored one, as it may have been written by hand.
+    if (c.statBlock.description === undefined) {
+      const stored = await db.creatureTemplate.findUnique({ where: { id }, select: { statBlock: true } });
+      const description = (stored?.statBlock as { description?: unknown } | null | undefined)?.description;
+      if (typeof description === 'string') {
+        const kept = { ...c.statBlock, description };
+        if (fits(kept)) fields.statBlock = toJson(kept);
+        else warnings.push('Left out the stored description: with it the stat block is too large');
+      }
+    }
     // The picture, placement defaults and favourites stay as they are.
     if (!dryRun) await db.creatureTemplate.update({ where: { id }, data: fields });
-    return { line: row.line, name: row.name, status: 'updated', warnings: row.warnings };
+    return report('updated', warnings);
   }
   toCreate.push({ ...fields, id: randomUUID(), source, campaignId: null, createdById: null, imageUrl: null, disposition: 'hostile', displayMode: 'pog' });
-  return { line: row.line, name: row.name, status: 'imported', warnings: row.warnings };
+  return report('imported', row.warnings);
+}
+
+const fits = (statBlock: object): boolean => JSON.stringify(statBlock).length <= MAX_STAT_BLOCK_LENGTH;
+
+const LORE_FIELDS = [['description', 'the description'], ['lairActions', 'the lair actions'], ['regionalEffects', 'the regional effects']] as const;
+
+/**
+ * Give a stored creature the description, lair actions and regional effects it has none of, and touch nothing else;
+ * says which it gave. A field it holds, an emptied one too, was written or cleared by someone and stays.
+ */
+async function addMissingLore(db: Prisma.TransactionClient, id: string, read: ReadCreature['statBlock'], dryRun: boolean): Promise<string[]> {
+  if (!LORE_FIELDS.some(([field]) => read[field]?.length)) return [];
+  // Read here, not with the names, so that a correction saved meanwhile is what gets written back.
+  const stored = await db.creatureTemplate.findUnique({ where: { id }, select: { statBlock: true } });
+  let block = stored?.statBlock as Record<string, unknown> | null | undefined;
+  if (!block) return [];
+  const added: string[] = [];
+  for (const [field, label] of LORE_FIELDS) {
+    if (!read[field]?.length || block[field] !== undefined) continue;
+    const filled: Record<string, unknown> = { ...block, [field]: read[field] };
+    if (!fits(filled)) continue;
+    block = filled;
+    added.push(label);
+  }
+  if (added.length && !dryRun) await db.creatureTemplate.update({ where: { id }, data: { statBlock: toJson(block) } });
+  return added;
 }
 
 /** Delete every creature imported under the tag. */

@@ -97,12 +97,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -214,7 +213,7 @@ describe('the wall tools on a map of 5,000 walls', () => {
   it('draw no door along a wall that would make more, and leave the wall whole', () => {
     render(<MapCanvas />);
     wallTool('Draw');
-    chooseOption(screen.getByRole('combobox', { name: 'Draw type' }), 'door-closed');
+    chooseOption(screen.getByRole('combobox', { name: 'New walls' }), 'door-closed');
 
     click(px(100, 100));
     click(px(150, 100));
@@ -268,7 +267,7 @@ describe('the light tool on a map of 200 lights', () => {
 
     expect(sentOf('light:add')).toEqual([]);
     expect(screen.getByText(TOO_MANY_LIGHTS_MESSAGE)).toBeInTheDocument();
-    expect(lightsShown()).toContain(`(${MAP_LIMITS.maxLightSources})`);
+    expect(lightsShown()).toBe(`Lights, ${MAP_LIMITS.maxLightSources}`);
   });
 });
 
@@ -323,12 +322,12 @@ describe('a wall or light the server refuses', () => {
     render(<MapCanvas />);
     gmMode('Lights', 'Place');
     click(px(260, 240));
-    expect(lightsShown()).toContain('(2)');
+    expect(lightsShown()).toBe('Lights, 2');
 
     answerLast('light:add', { ok: false, error: TOO_MANY_LIGHTS_MESSAGE });
 
     expect(screen.getByText(TOO_MANY_LIGHTS_MESSAGE)).toBeInTheDocument();
-    expect(lightsShown()).toContain('(1)');
+    expect(lightsShown()).toBe('Lights, 1');
   });
 });
 
@@ -365,9 +364,9 @@ describe('a wall or light the server never answers', () => {
     unanswered(() => click(px(260, 240)));
 
     expect(screen.getByText(NO_ANSWER_MESSAGE)).toBeInTheDocument();
-    expect(lightsShown()).toContain('(1)');
+    expect(lightsShown()).toBe('Lights, 1');
     answerLast('light:add', { ok: true });
-    expect(lightsShown()).toContain('(1)');
+    expect(lightsShown()).toBe('Lights, 1');
   });
 
   // The timers outlived the page: the answer came after the test environment
@@ -466,6 +465,8 @@ describe('a refusal and the lists the page sent after it', () => {
     drag(px(150, 100), px(150, 150));
 
     answerLast('walls:replace', { ok: false, error: 'A wall is outside the map' });
+    // The moved wall is chosen, so the card is about it: let go before the next tool.
+    fireEvent.keyDown(document.body, { key: 'Escape' });
     closePolygon();
 
     expect(lastList().find((w) => w.id === 'a1')).toMatchObject({ y1: 100, y2: 100 });

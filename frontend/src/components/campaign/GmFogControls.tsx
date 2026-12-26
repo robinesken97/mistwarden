@@ -7,12 +7,10 @@
  * nothing that would change what players see.
  */
 
-import { Redo2, Undo2 } from 'lucide-react';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
-import { useAskTwice } from '@/hooks/useAskTwice';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { ButtonRow, CardButton, GroupHeading, Seg, Sep, type SegOption } from './map/cardParts';
+import { ButtonRow, CardButton, CardMore, GroupHeading, Seg, type SegOption } from './map/cardParts';
 
 export type FogToolMode = 'fog-reveal' | 'fog-hide' | null;
 
@@ -76,9 +74,6 @@ export default function GmFogControls({
   onUndo,
   onRedo,
 }: GmFogControlsProps) {
-  const revealAll = useAskTwice(onRevealAll);
-  const hideAll = useAskTwice(onHideAll);
-  const reset = useAskTwice(() => onResetExploration?.());
   const verb = fogMode === 'fog-reveal' ? 'reveal' : 'hide';
 
   return (
@@ -86,7 +81,7 @@ export default function GmFogControls({
       <GroupHeading>For everyone on this scene</GroupHeading>
       {/* A settings row as Terrain's (terrain mock 5); off, its line says what players see, and that the reveals are kept. */}
       <BlockRows>
-        <BlockRow label="Fog" hint={fogEnabled ? 'Players see only what is revealed' : 'Off. Players see the whole map, lighting still applies. What you revealed is kept'}>
+        <BlockRow label="Fog" hint={fogEnabled ? 'Players see only what is revealed.' : 'Off. Players see the whole map, lighting still applies. What you revealed is kept.'}>
           {/* Off puts an armed tool down first: a reveal box dragged with fog off would change nothing players can see. */}
           <OnOff
             label="Fog"
@@ -100,7 +95,6 @@ export default function GmFogControls({
       </BlockRows>
 
       {fogEnabled && (<>
-        <Sep />
         {/* Disarm: a press on the chosen mode again. */}
         <Seg label="Mode" options={MODES} value={fogMode} onChange={onFogModeChange} deselect />
         {onFogShapeChange && <Seg label="Shape" options={SHAPES} value={fogShape} onChange={(v) => v && onFogShapeChange(v)} />}
@@ -112,47 +106,29 @@ export default function GmFogControls({
             {fogShape === 'brush'
               ? <>Paint over the map to {verb} what the brush touches.</>
               : fogShape === 'lasso'
-                ? <>Draw round an area; letting go {fogMode === 'fog-reveal' ? 'reveals' : 'hides'} what is inside.</>
-                : <>Drag a box over the map. The selection snaps to whole squares; click a single square to {verb} just that one.</>}
+                ? <>Draw round an area. Letting go {fogMode === 'fog-reveal' ? 'reveals' : 'hides'} what is inside.</>
+                : <>Drag a box over the map. The selection snaps to whole squares. Click a single square to {verb} just that one.</>}
             {' '}Esc or right-drag cancels.
           </Hint>
         )}
-        <Sep />
-        <ButtonRow>
-          <CardButton
-            onClick={revealAll.press}
-            onBlur={revealAll.reset}
-            title={revealAll.asking ? 'Press again to confirm: reveal the entire map' : 'Reveal all: show the entire map to players'}
-          >
-            {revealAll.asking ? 'Confirm?' : 'Reveal all'}
-          </CardButton>
-          <CardButton
-            onClick={hideAll.press}
-            onBlur={hideAll.reset}
-            title={hideAll.asking ? 'Press again to confirm: hide the entire map' : 'Hide all: cover the entire map with fog'}
-          >
-            {hideAll.asking ? 'Confirm?' : 'Hide all'}
-          </CardButton>
-        </ButtonRow>
-        {(onUndo || onRedo) && (
-          <ButtonRow>
-            <CardButton onClick={() => onUndo?.()} disabled={!canUndo} icon={Undo2} title="Undo your last fog change (Ctrl+Z)">Undo</CardButton>
-            <CardButton onClick={() => onRedo?.()} disabled={!canRedo} icon={Redo2} title="Redo your fog change (Ctrl+Shift+Z or Ctrl+Y)">Redo</CardButton>
-          </ButtonRow>
-        )}
       </>)}
 
-      {/* Explored memory is separate from fog: it is what players' own
-          vision has uncovered on a lit map, and only the DM can forget it. */}
-      {onResetExploration && (
-        <CardButton
-          onClick={reset.press}
-          onBlur={reset.reset}
-          title={reset.asking ? 'Press again to confirm: forget what every player has seen' : 'Reset explored areas: players forget what they have seen of this map; their view now is unchanged'}
-        >
-          {reset.asking ? 'Confirm?' : 'Reset explored areas'}
-        </CardButton>
-      )}
+      {/* Undo | Redo, and behind "...": the whole map at once, and what players remember of it. */}
+      <ButtonRow
+        more={<CardMore actions={[
+          ...(fogEnabled ? [
+            { id: 'reveal', label: 'Reveal all', ask: 'Press again to reveal all.', run: onRevealAll },
+            { id: 'hide', label: 'Hide all', ask: 'Press again to hide all.', run: onHideAll },
+          ] : []),
+          // Explored memory is separate from fog: it is what players' own vision has uncovered on a lit map, and only the DM can forget it.
+          ...(onResetExploration ? [{ id: 'reset', label: 'Reset explored areas', ask: 'Press again to reset explored areas.', run: onResetExploration }] : []),
+        ]} />}
+      >
+        {fogEnabled && (onUndo || onRedo) && (<>
+          <CardButton onClick={() => onUndo?.()} disabled={!canUndo} title="Undo your last fog change (Ctrl+Z).">Undo</CardButton>
+          <CardButton onClick={() => onRedo?.()} disabled={!canRedo} title="Redo your fog change (Ctrl+Shift+Z or Ctrl+Y).">Redo</CardButton>
+        </>)}
+      </ButtonRow>
     </>
   );
 }

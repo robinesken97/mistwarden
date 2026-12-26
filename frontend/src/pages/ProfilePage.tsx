@@ -2,6 +2,7 @@
 // Profile Page
 // Protected route - requires authentication
 // Modified for Mistwarden on 2026-12-15: the sections stand in the shared BLOCKS rhythm, their rows are the app's row.
+// Modified for Mistwarden on 2026-12-25: the shared page frame, two columns of row groups; edit, avatar and two-factor actions behind "...".
 // Modified for Mistwarden on 2026-11-24: Mistwarden is the fallback theme.
 // ============================================
 
@@ -21,15 +22,18 @@ import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
 import {
   Upload,
   Loader2,
-  CheckCircle,
-  User,
-  AlertTriangle,
-  Eye,
-  EyeOff,
-  ArrowLeft,
+  UserRound,
+  Trash2,
+  KeyRound,
   ZoomIn,
   ZoomOut,
-  Move,
+  Image as ImageIcon,
+  NotebookPen,
+  MessageSquare,
+  FileText,
+  HardDrive,
+  LibraryBig,
+  Crown,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
@@ -40,9 +44,14 @@ import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { apiErrorMessage } from '@/utils/errors';
 import { isStrongPassword } from '@/utils/validation';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
-import { Block, BlockStack } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { BLOCK_ROW, BLOCKS, CAP, FieldLabel, SettingsCard } from '@/components/ui/SettingsBlocks';
+import { RingSymbol } from '@/components/common/ChangeList';
+import { FIELD, SettingsField } from '@/components/ui/SettingsBlocks';
+import PageFrame from '@/components/ui/PageFrame';
+import PasswordInput from '@/components/profile/PasswordInput';
+import { useRowMenu } from '@/components/campaign/panelList';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
+import { EndMore } from '@/components/common/rowParts';
 
 /** How long a dragged custom colour has to stay put before it is saved. */
 const PREFS_SAVE_DELAY_MS = 400;
@@ -218,17 +227,17 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
   };
 
   // The window fits a phone 360 px tall on its side, with a finger as the
-  // pointer. Modal is at most 90dvh (324 px there); its padding (24 px from
-  // 640 px wide), border and header (the 44 px close button and 16 px below
-  // it) take 110, leaving 214 for the picture beside its controls. The
-  // picture takes 90dvh less 7.5rem, 204; the controls are the 44 px slider,
-  // the hint and the buttons in one 44 px row, 12 px apart, so they stay
-  // shorter. Held upright the controls go under the picture: the padding,
-  // border and header take 94 on a phone, and the controls with the gap
-  // above them at most 176, so the picture takes 90dvh less 18rem (288), and
-  // at most the width there is. The test of this window holds the classes.
+  // pointer. Modal is at most 90dvh (324 px there); its padding (16 px) and
+  // head (the 40 px tile, 16 px, the line, 16 px) take 105, leaving 219 for
+  // the picture beside its controls. The picture takes 90dvh less 8.75rem,
+  // 184; the controls are the 44 px slider, the hint and the buttons in one
+  // 44 px row, 12 px apart, so they stay shorter. Held upright the controls go
+  // under the picture: padding and head take 105, and the controls with the
+  // gap above them at most 176, so the picture takes 90dvh less 18.75rem
+  // (300), and at most the width there is. The test of this window holds the
+  // classes.
   return (
-    <Modal open onClose={onClose} title="Crop Avatar" size={sideways ? 'lg' : 'sm'}>
+    <Modal icon={ImageIcon} open onClose={onClose} title="Crop avatar" size={sideways ? 'lg' : 'sm'}>
       <div className={sideways ? 'flex items-center gap-4' : 'space-y-4'}>
         <div className={sideways ? 'shrink-0' : 'flex justify-center'}>
           {/* A surface of its own for the arrow keys, as the map is: a screen
@@ -249,7 +258,7 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
               'relative aspect-square rounded-full overflow-hidden border-2 border-moss-green/30',
               'touch-none cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand',
               // The dialog's head is a 44 px row since 2026-12-14 (Modal): 12 px more than the 32 px it was, taken from the picture.
-              sideways ? 'w-[min(300px,calc(90dvh-8.25rem))]' : 'w-[min(300px,100%,calc(90dvh-18.25rem))]'
+              sideways ? 'w-[min(300px,calc(90dvh-8.75rem))]' : 'w-[min(300px,100%,calc(90dvh-18.75rem))]'
             )}
           >
             <canvas
@@ -283,56 +292,18 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
             />
             <ZoomIn className="w-4 h-4 text-stone-gray shrink-0" aria-hidden="true" />
           </div>
-          <p id={hintId} className="text-xs text-warm-gray text-center flex items-center justify-center gap-1">
-            <Move className="w-3 h-3 shrink-0" aria-hidden="true" />
-            Saved as 512×512 JPEG. Drag the picture or use the arrow keys to move it; slide to zoom.
+          <p id={hintId} className="text-sm text-ink-muted">
+            Saved as 512 by 512 JPEG. Drag the picture or use the arrow keys to move it, slide to zoom.
           </p>
           <div className={DIALOG_ACTIONS}>
-            <Button onClick={onClose} variant="secondary" className="touch-target">Cancel</Button>
-            <Button onClick={handleConfirm} disabled={!imgLoaded} className="touch-target">
-              Apply & Upload
+            <Button onClick={onClose} variant="soft">Cancel</Button>
+            <Button onClick={handleConfirm} disabled={!imgLoaded} variant="soft-accent">
+              Apply and upload
             </Button>
           </div>
         </div>
       </div>
     </Modal>
-  );
-}
-
-// ============================================
-// Inline section helpers
-// ============================================
-
-function SaveBar({
-  onSave,
-  onCancel,
-  saving,
-  success,
-  error,
-}: {
-  onSave: () => void;
-  onCancel: () => void;
-  saving: boolean;
-  success: string;
-  error: string;
-}) {
-  return (
-    <div className="flex items-center gap-3 pt-4 border-t border-moss-green/10 mt-4">
-      {error && <p className="text-xs text-danger-ink flex-1">{error}</p>}
-      {success && (
-        <p className="text-xs text-brand-ink flex items-center gap-1 flex-1">
-          <CheckCircle className="w-3.5 h-3.5" /> {success}
-        </p>
-      )}
-      {!error && !success && <span className="flex-1" />}
-      <Button type="button" onClick={onCancel} disabled={saving} variant="secondary" className="text-sm py-1.5 px-3">
-        Cancel
-      </Button>
-      <Button type="button" onClick={onSave} disabled={saving} className="text-sm py-1.5 px-3 flex items-center gap-2">
-        {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-        Save Changes
-      </Button>
-    </div>
   );
 }
 
@@ -366,8 +337,8 @@ export default function ProfilePage() {
   const [pwCurrent, setPwCurrent] = useState('');
   const [pwNew, setPwNew] = useState('');
   const [pwConfirm, setPwConfirm] = useState('');
-  const [showPwCurrent, setShowPwCurrent] = useState(false);
-  const [showPwNew, setShowPwNew] = useState(false);
+  const [emailOpen, setEmailOpen] = useState(false);
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
   const [pwSaving, setPwSaving] = useState(false);
   const [pwSuccess, setPwSuccess] = useState('');
   const [pwError, setPwError] = useState('');
@@ -430,7 +401,7 @@ export default function ProfilePage() {
   const saveProfile = async () => {
     const trimmedName = displayName.trim();
     if (trimmedName.length < DISPLAY_NAME_MIN_LENGTH) {
-      setProfileError('Display name is required');
+      setProfileError('Display name is required.');
       return;
     }
     if (trimmedName.length > DISPLAY_NAME_MAX_LENGTH) {
@@ -438,7 +409,7 @@ export default function ProfilePage() {
       return;
     }
     if (bio.length > 500) {
-      setProfileError('Bio must be 500 characters or less');
+      setProfileError('Bio must be 500 characters or less.');
       return;
     }
 
@@ -453,7 +424,7 @@ export default function ProfilePage() {
       setProfileSuccess('Profile updated!');
       setTimeout(() => { setProfileSuccess(''); setEditingProfile(false); }, 1500);
     } catch (err) {
-      setProfileError(apiErrorMessage(err) || 'Failed to update profile');
+      setProfileError(apiErrorMessage(err) || 'Failed to update profile.');
     } finally {
       setProfileSaving(false);
     }
@@ -467,13 +438,13 @@ export default function ProfilePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setAvatarError('Please select an image file (JPEG, PNG, or WebP)');
+      setAvatarError('Please select an image file (JPEG, PNG, or WebP).');
       return;
     }
     // Generous bound on the source image — it is cropped and re-encoded below,
     // and the result is checked against the server's AVATAR limit before upload.
     if (file.size > 10 * 1024 * 1024) {
-      setAvatarError('Image must be smaller than 10MB');
+      setAvatarError('Image must be smaller than 10MB.');
       return;
     }
     setAvatarError('');
@@ -509,7 +480,7 @@ export default function ProfilePage() {
       setAvatarSuccess('Avatar updated!');
       setTimeout(() => setAvatarSuccess(''), 3000);
     } catch (err) {
-      setAvatarError(apiErrorMessage(err) || 'Failed to upload avatar');
+      setAvatarError(apiErrorMessage(err) || 'Failed to upload avatar.');
       setAvatarPreview(null);
     } finally {
       setAvatarUploading(false);
@@ -527,7 +498,7 @@ export default function ProfilePage() {
       setAvatarSuccess('Avatar removed');
       setTimeout(() => setAvatarSuccess(''), 3000);
     } catch (err) {
-      setAvatarError(apiErrorMessage(err) || 'Failed to remove avatar');
+      setAvatarError(apiErrorMessage(err) || 'Failed to remove avatar.');
     } finally {
       setAvatarUploading(false);
     }
@@ -542,10 +513,10 @@ export default function ProfilePage() {
     setPwError('');
     setPwSuccess('');
 
-    if (!pwCurrent) { setPwError('Current password is required'); return; }
-    if (!isStrongPassword(pwNew)) { setPwError('New password must be at least 12 characters with uppercase, lowercase, number, and special character'); return; }
-    if (pwNew !== pwConfirm) { setPwError('Passwords do not match'); return; }
-    if (pwNew === pwCurrent) { setPwError('New password must differ from current password'); return; }
+    if (!pwCurrent) { setPwError('Current password is required.'); return; }
+    if (!isStrongPassword(pwNew)) { setPwError('New password must be at least 12 characters with uppercase, lowercase, number, and special character.'); return; }
+    if (pwNew !== pwConfirm) { setPwError('Passwords do not match.'); return; }
+    if (pwNew === pwCurrent) { setPwError('New password must differ from current password.'); return; }
 
     setPwSaving(true);
     try {
@@ -556,7 +527,7 @@ export default function ProfilePage() {
       setPwConfirm('');
       setTimeout(() => setPwSuccess(''), 4000);
     } catch (err) {
-      setPwError(apiErrorMessage(err) || 'Failed to change password');
+      setPwError(apiErrorMessage(err) || 'Failed to change password.');
     } finally {
       setPwSaving(false);
     }
@@ -576,7 +547,7 @@ export default function ProfilePage() {
         prefsRef.current = fetched ?? {};
         setPrefs(prefsRef.current);
       } catch (err) {
-        if (!cancelled) setPrefsError(apiErrorMessage(err) || 'Failed to load preferences');
+        if (!cancelled) setPrefsError(apiErrorMessage(err) || 'Failed to load preferences.');
       } finally {
         if (!cancelled) setPrefsLoaded(true);
       }
@@ -608,7 +579,7 @@ export default function ProfilePage() {
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
         savedTimerRef.current = setTimeout(() => setPrefsSaved(false), 2000);
       } catch (err) {
-        if (count === saveCountRef.current) setPrefsError(apiErrorMessage(err) || 'Failed to save preferences');
+        if (count === saveCountRef.current) setPrefsError(apiErrorMessage(err) || 'Failed to save preferences.');
       } finally {
         if (count === saveCountRef.current) setPrefsSaving(false);
       }
@@ -677,7 +648,7 @@ export default function ProfilePage() {
       return;
     }
     if (!deletePassword) {
-      setDeleteError('Password is required');
+      setDeleteError('Password is required.');
       return;
     }
     setDeleting(true);
@@ -686,7 +657,7 @@ export default function ProfilePage() {
       await logout();
       navigate('/auth/login');
     } catch (err) {
-      setDeleteError(apiErrorMessage(err) || 'Failed to delete account');
+      setDeleteError(apiErrorMessage(err) || 'Failed to delete account.');
     } finally {
       setDeleting(false);
     }
@@ -702,285 +673,166 @@ export default function ProfilePage() {
   // Render
   // ──────────────────────────────────────────
 
+  const pickAvatar = () => fileInputRef.current?.click();
+  const removable = Boolean(avatarDisplayUrl && !avatarPreview);
+  const role = user?.platformRole ? user.platformRole.charAt(0) + user.platformRole.slice(1).toLowerCase() : '';
+
   return (
-    <div className="min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
-      {/* Header */}
-      <header className="bg-moss-green/10 border-b border-moss-green/20">
-        <div className="max-w-4xl mx-auto px-4 py-5 flex items-center gap-4">
-          <Button onClick={() => navigate('/dashboard')} variant="secondary" className="flex items-center gap-2">
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            <span className="max-sm:sr-only">Dashboard</span>
-          </Button>
-          <div>
-            <h1 className="text-2xl font-bold text-brand-ink font-heading">Profile & Settings</h1>
-            <p className="text-sm text-warm-gray">Manage your account and preferences</p>
-          </div>
-        </div>
-      </header>
-
-      <main id="main-content" className={cn('max-w-4xl mx-auto px-4 py-8', BLOCKS)}>
-
-        {/* ── Profile Information ── */}
-        <SettingsCard
-          title="Profile Information"
-          action={!editingProfile && (
-            <Button onClick={startEditProfile} variant="secondary" className="text-sm py-1.5 px-3">
-              Edit
-            </Button>
-          )}
-        >
-          <div className="flex items-start gap-6">
-            {/* Avatar */}
-            <div className="shrink-0">
-              {/* A button, so Tab reaches it and the focus comes back to it
-                  when Crop Avatar closes; the file box itself is hidden. */}
-              <button
-                type="button"
-                aria-label={avatarDisplayUrl ? 'Change avatar' : 'Choose avatar'}
-                className="relative group block cursor-pointer rounded-full focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                {avatarDisplayUrl ? (
-                  <img
-                    src={avatarDisplayUrl}
-                    alt=""
-                    className="w-20 h-20 rounded-full object-cover border-2 border-moss-green/30"
+    <PageFrame
+      icon={UserRound}
+      title="Profile & Settings"
+      subtitle="Manage your account and preferences."
+      name="Dashboard"
+      back={{ label: 'Dashboard', onClick: () => navigate('/dashboard') }}
+    >
+      <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
+        <div className="min-w-0">
+          <RowGroup title="Profile information" icon={UserRound} headAs="h2" {...handlers}>
+            {editingProfile ? (
+              <form onSubmit={(e) => { e.preventDefault(); void saveProfile(); }}>
+                <SettingsField label="Display name" htmlFor="profile-display-name" className="fields-mid">
+                  <input
+                    id="profile-display-name"
+                    type="text"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    maxLength={DISPLAY_NAME_MAX_LENGTH}
+                    className={`input-field ${FIELD}`}
+                    autoFocus
                   />
-                ) : (
-                  <div className="w-20 h-20 rounded-full bg-moss-green/20 flex items-center justify-center border-2 border-moss-green/30">
-                    <User className="w-9 h-9 text-brand-ink" aria-hidden="true" />
-                  </div>
-                )}
-                <div className="absolute inset-0 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity flex items-center justify-center">
-                  {avatarUploading ? (
-                    <Loader2 className="w-6 h-6 text-white animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Upload className="w-6 h-6 text-white" aria-hidden="true" />
-                  )}
+                  <p className="text-right text-sm text-ink-muted">{displayName.length} of {DISPLAY_NAME_MAX_LENGTH}</p>
+                </SettingsField>
+                <SettingsField label={<>Bio <span className="font-normal text-ink-muted">(optional)</span></>} htmlFor="profile-bio" className="fields-mid">
+                  <textarea
+                    id="profile-bio"
+                    value={bio}
+                    onChange={(e) => setBio(e.target.value)}
+                    maxLength={500}
+                    rows={5}
+                    placeholder="Tell the table a bit about yourself."
+                    className={cn('input-field', FIELD, 'resize-none')}
+                  />
+                  <p className="text-right text-sm text-ink-muted">{bio.length} of 500</p>
+                </SettingsField>
+                {profileError && <p role="alert" className="pt-3 text-sm text-danger-ink">{profileError}</p>}
+                {profileSuccess && <p role="status" className="pt-3 text-sm text-success-ink">{profileSuccess}</p>}
+                <div className="flex gap-2 pt-4 *:flex-1">
+                  <Button type="button" variant="soft" onClick={cancelEditProfile} disabled={profileSaving}>Cancel</Button>
+                  <Button type="submit" variant="soft-accent" loading={profileSaving}>Save changes</Button>
                 </div>
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleAvatarFileChange}
-                className="hidden"
-              />
-              {avatarDisplayUrl && !avatarPreview && (
-                <button
-                  type="button"
-                  onClick={handleRemoveAvatar}
-                  disabled={avatarUploading}
-                  className="mt-2 block w-20 text-center text-xs text-stone-gray hover:text-danger-ink underline disabled:opacity-50"
-                >
-                  Remove Avatar
-                </button>
-              )}
-              {avatarError && <p className="mt-1 text-xs text-danger-ink max-w-20">{avatarError}</p>}
-              {avatarSuccess && (
-                <p className="mt-1 text-xs text-brand-ink flex items-center gap-1">
-                  <CheckCircle className="w-3 h-3" /> {avatarSuccess}
-                </p>
-              )}
-            </div>
-
-            {/* Fields */}
-            <BlockStack className="flex-1">
-              {/* Display name */}
-              <Block>
-                <FieldLabel htmlFor="profile-display-name">Display Name</FieldLabel>
-                {editingProfile ? (
-                  <>
-                    <input
-                      id="profile-display-name"
-                      type="text"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      maxLength={DISPLAY_NAME_MAX_LENGTH}
-                      className="input-field w-full"
-                      autoFocus
-                    />
-                    <p className={cn('text-xs text-warm-gray text-right', CAP)}>{displayName.length}/{DISPLAY_NAME_MAX_LENGTH}</p>
-                  </>
-                ) : (
-                  <p className={cn('text-brand-ink font-medium', CAP)}>{user?.displayName}</p>
+              </form>
+            ) : (
+              <>
+                {!emailOpen && (
+                  <Row
+                    data-menu="me"
+                    lead={(
+                      // A button, so Tab reaches it and the focus comes back to it when the crop window closes.
+                      <button
+                        type="button"
+                        aria-label={avatarDisplayUrl ? 'Change avatar' : 'Choose avatar'}
+                        onClick={pickAvatar}
+                        className="group touch-hit relative grid size-10 cursor-pointer place-items-center overflow-hidden rounded-full bg-fill text-base font-bold text-ink-secondary focus-visible:outline-2 focus-visible:outline-brand"
+                      >
+                        {avatarDisplayUrl
+                          ? <img src={avatarDisplayUrl} alt="" className="size-full object-cover" />
+                          : <span aria-hidden="true">{user?.displayName.charAt(0).toUpperCase()}</span>}
+                        <span className={cn('absolute inset-0 grid place-items-center bg-black/50 text-white opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100', avatarUploading && 'opacity-100')}>
+                          {avatarUploading
+                            ? <Loader2 className="size-5 animate-spin" aria-hidden="true" />
+                            : <Upload className="size-5" aria-hidden="true" />}
+                        </span>
+                      </button>
+                    )}
+                    title={<span className="wrap-anywhere">{user?.displayName}</span>}
+                    line={<span className="wrap-anywhere">{user?.bio || 'No bio yet.'}</span>}
+                    trailing={<EndMore name={user?.displayName ?? ''} menuKey="me" open={menu?.key === 'me'} onPress={toggleMenu} />}
+                  />
                 )}
-              </Block>
-
-              {/* Email */}
-              <Block>
-                <FieldLabel>Email</FieldLabel>
-                <p className={cn('text-brand-ink break-all', CAP)}>{user?.email}</p>
                 {user && (
                   <ChangeEmailForm
                     userId={user.id}
                     currentEmail={user.email}
                     sendsEmail={serverConfig?.smtp?.configured}
                     onChanged={refreshUser}
+                    onOpenChange={setEmailOpen}
                   />
                 )}
-              </Block>
+                {!emailOpen && <Row title="Platform role" trailing={<span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{role}</span>} />}
+              </>
+            )}
+            {avatarError && <p role="alert" className="pt-3 text-sm text-danger-ink">{avatarError}</p>}
+            {avatarSuccess && <p role="status" className="pt-3 text-sm text-success-ink">{avatarSuccess}</p>}
+          </RowGroup>
 
-              {/* Role (read-only) */}
-              <Block>
-                <FieldLabel>Platform Role</FieldLabel>
-                <span className="self-start px-2 py-0.5 rounded-sm text-xs font-medium bg-moss-green/10 text-brand-ink border border-moss-green/20">
-                  {user?.platformRole}
-                </span>
-              </Block>
+          <MFASection>
+            <Row
+              title={<span role="heading" aria-level={3}>Sign out</span>}
+              line="End your current session."
+              trailing={<Button onClick={handleLogout} variant="soft" className="touch-hit h-10!">Sign out</Button>}
+            />
+          </MFASection>
 
-              {/* Bio */}
-              <Block>
-                <FieldLabel>Bio <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
-                {editingProfile ? (
-                  <>
-                    <textarea
-                      value={bio}
-                      onChange={(e) => setBio(e.target.value)}
-                      maxLength={500}
-                      rows={3}
-                      placeholder="Tell the table a bit about yourself..."
-                      className="input-field w-full resize-none text-sm"
-                    />
-                    <p className={cn('text-xs text-warm-gray text-right', CAP)}>{bio.length}/500</p>
-                  </>
-                ) : (
-                  <p className={cn('text-sm text-warm-gray', CAP)}>
-                    {user?.bio || <span className="italic">No bio yet.</span>}
-                  </p>
-                )}
-              </Block>
-
-              {/* Save bar */}
-              {editingProfile && (
-                <SaveBar
-                  onSave={saveProfile}
-                  onCancel={cancelEditProfile}
-                  saving={profileSaving}
-                  success={profileSuccess}
-                  error={profileError}
+          <RowGroup
+            title="Change password"
+            icon={KeyRound}
+            headAs="h2"
+            note={pwError
+              ? <span role="alert" className="text-danger-ink">{pwError}</span>
+              : pwSuccess ? <span role="status" className="text-success-ink">{pwSuccess}</span> : undefined}
+          >
+            <form onSubmit={handleChangePassword}>
+              <SettingsField label="Current password" htmlFor="profile-pw-current">
+                <PasswordInput
+                  id="profile-pw-current"
+                  what="current password"
+                  value={pwCurrent}
+                  onChange={(e) => setPwCurrent(e.target.value)}
+                  placeholder="Current password"
+                  autoComplete="current-password"
                 />
-              )}
-            </BlockStack>
-          </div>
-        </SettingsCard>
-
-        {/* ── Security ── */}
-        <SettingsCard title="Security">
-          {/* MFA */}
-          <div className={BLOCK_ROW}>
-            <MFASection />
-          </div>
-
-          <RowGroup title="Change Password" className="row-group-ruled">
-            <form onSubmit={handleChangePassword} className="space-y-6 max-w-sm">
-              {pwError && (
-                <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{pwError}</div>
-              )}
-              {pwSuccess && (
-                <div className="p-3 rounded-lg bg-success/10 border border-success/30 text-sm text-success-ink flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4" /> {pwSuccess}
-                </div>
-              )}
-
-              <Block>
-                <FieldLabel>Current Password</FieldLabel>
-                <div className="relative">
-                  <input
-                    type={showPwCurrent ? 'text' : 'password'}
-                    value={pwCurrent}
-                    onChange={(e) => setPwCurrent(e.target.value)}
-                    className="input-field w-full pr-10"
-                    placeholder="Current password"
-                    autoComplete="current-password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPwCurrent((v) => !v)}
-                    className="touch-target inline-flex items-center justify-center absolute right-0 top-1/2 -translate-y-1/2 px-3 text-stone-gray hover:text-stone-gray"
-                    aria-label={showPwCurrent ? 'Hide current password' : 'Show current password'}
-                  >
-                    {showPwCurrent ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
-                  </button>
-                </div>
-              </Block>
-
-              <Block>
-                <FieldLabel>New Password</FieldLabel>
-                <div className="relative">
-                  <input
-                    type={showPwNew ? 'text' : 'password'}
-                    value={pwNew}
-                    onChange={(e) => setPwNew(e.target.value)}
-                    className="input-field w-full pr-10"
-                    placeholder="At least 12 characters"
-                    autoComplete="new-password"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPwNew((v) => !v)}
-                    className="touch-target inline-flex items-center justify-center absolute right-0 top-1/2 -translate-y-1/2 px-3 text-stone-gray hover:text-stone-gray"
-                    aria-label={showPwNew ? 'Hide new password' : 'Show new password'}
-                  >
-                    {showPwNew ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
-                  </button>
-                </div>
-              </Block>
-
-              <Block>
-                <FieldLabel>Confirm New Password</FieldLabel>
+              </SettingsField>
+              <SettingsField label="New password" htmlFor="profile-pw-new">
+                <PasswordInput
+                  id="profile-pw-new"
+                  what="new password"
+                  value={pwNew}
+                  onChange={(e) => setPwNew(e.target.value)}
+                  placeholder="At least 12 characters"
+                  autoComplete="new-password"
+                />
+              </SettingsField>
+              <SettingsField label="Confirm new password" htmlFor="profile-pw-confirm">
                 <input
+                  id="profile-pw-confirm"
                   type="password"
                   value={pwConfirm}
                   onChange={(e) => setPwConfirm(e.target.value)}
-                  className={`input-field w-full ${pwConfirm && pwNew !== pwConfirm ? 'border-danger/60' : ''}`}
+                  className={cn('input-field', FIELD, pwConfirm && pwNew !== pwConfirm && 'border-danger/60')}
                   placeholder="Repeat new password"
                   autoComplete="new-password"
                 />
-                {pwConfirm && pwNew !== pwConfirm && (
-                  <p className={cn('text-xs text-danger-ink', CAP)}>Passwords do not match</p>
-                )}
-              </Block>
-
+                {pwConfirm && pwNew !== pwConfirm && <p className="text-sm text-danger-ink">Passwords do not match.</p>}
+              </SettingsField>
               <Button
                 type="submit"
-                disabled={pwSaving || !pwCurrent || !pwNew || !pwConfirm}
-                className="text-sm py-2 px-4 flex items-center gap-2"
+                variant={pwCurrent && pwNew && pwConfirm ? 'soft-accent' : 'soft'}
+                loading={pwSaving}
+                disabled={!pwCurrent || !pwNew || !pwConfirm}
+                className="mt-4 w-full"
               >
-                {pwSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-                {pwSaving ? 'Changing...' : 'Change Password'}
+                {pwSaving ? 'Changing' : 'Change password'}
               </Button>
             </form>
           </RowGroup>
-        </SettingsCard>
+        </div>
 
-        {/* ── Appearance + Preferences ── */}
-        <SettingsCard
-          title="Appearance"
-          note="Pick your theme and font — saved automatically to your account."
-          action={(prefsSaving || prefsSaved) && (
-            <div className="flex h-11 items-center gap-2">
-              {prefsSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-warm-gray" />}
-              {prefsSaved && !prefsSaving && (
-                <p className="text-xs text-brand-ink flex items-center gap-1">
-                  <CheckCircle className="w-3.5 h-3.5" /> Saved
-                </p>
-              )}
-            </div>
-          )}
-        >
-          <div className="space-y-6">
-
-          {prefsError && (
-            <div className="bg-danger/10 border border-danger/30 text-danger-ink rounded-lg p-3 text-sm">
-              {prefsError}
-            </div>
-          )}
-
+        <div className="min-w-0">
+          {prefsError && <p role="alert" className="pt-7 text-sm text-danger-ink">{prefsError}</p>}
           {!prefsLoaded ? (
-            <div className="flex items-center gap-2 py-6 text-sm text-warm-gray">
-              <Loader2 className="w-4 h-4 animate-spin" /> Loading your preferences…
-            </div>
+            <RowGroup title="Color theme" headAs="h2">
+              <p className="text-sm text-ink-muted">Loading your preferences</p>
+            </RowGroup>
           ) : (
             <ThemePicker
               themeId={prefs.themeId ?? systemAppearance?.themeId ?? 'mistwarden'}
@@ -991,6 +843,7 @@ export default function ProfilePage() {
                     ? (systemAppearance.customThemeColors as unknown as ThemePickerColors)
                     : DEFAULT_CUSTOM_COLORS))
               }
+              note={prefsSaving ? 'Saving your choice.' : prefsSaved ? 'Saved.' : 'Saved to your account as soon as you pick.'}
               onChange={(next) => {
                 const updates: Partial<UserPreferences> = {
                   themeId: next.themeId,
@@ -1006,119 +859,113 @@ export default function ProfilePage() {
               }}
             />
           )}
-          </div>
-        </SettingsCard>
 
-        {/* ── Danger Zone ── */}
-        <SettingsCard title="Danger Zone" tone="danger">
-          <div>
-            {/* Logout */}
-            <Row
-              title={<span role="heading" aria-level={3}>Sign Out</span>}
-              line="End your current session."
-              trailing={(
-                <Button onClick={handleLogout} variant="secondary" className="text-sm py-1.5 px-3">
-                  Sign Out
-                </Button>
-              )}
-            />
-
-            {/* Delete account */}
-            <Row
-              title={<span role="heading" aria-level={3} className="text-danger-ink">Delete Account</span>}
-              line="Permanently delete your account, characters, personal notes and personal files. This cannot be undone."
-              trailing={!deleteConfirmOpen && (
-                <button
-                  onClick={() => setDeleteConfirmOpen(true)}
-                  className="touch-target shrink-0 text-sm py-1.5 px-3 rounded-lg border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors font-medium"
-                >
-                  Delete Account
-                </button>
-              )}
-            />
-
-            {deleteConfirmOpen && (
-              <form onSubmit={handleDeleteAccount} className="space-y-3 p-4 rounded-lg bg-danger/10 border border-danger/30">
-                <div className="flex items-start gap-3">
-                  <AlertTriangle className="w-5 h-5 text-danger-ink shrink-0 mt-0.5" />
-                  <div className="text-sm text-danger-ink space-y-1">
-                    <p className="font-semibold">This will permanently delete:</p>
-                    <ul className="list-disc list-inside text-xs space-y-0.5">
-                      <li>Your account and profile</li>
-                      <li>Your characters, personal notes and saved rolls</li>
-                      <li>Your avatar, and the personal files you uploaded that nothing uses</li>
-                    </ul>
-                    <p className="text-xs">
-                      Your chat messages and dice rolls stay where they are, a whisper still read by the other person in
-                      it, and the files you uploaded into a campaign
-                      and documents you shared into one stay there, no longer linked to you. A personal file a campaign
-                      still uses stays on the server with no owner, and the campaign cannot show it again until an
-                      administrator moves it there.
-                      Character templates you published stay in the shared library, and token templates and creatures
-                      you made stay in their campaigns, no longer linked to you; delete any you want gone first.
-                      A campaign you own passes to whoever is running it as DM; one you run yourself has to be handed
-                      to another DM, or deleted, first.
-                    </p>
+          <RowGroup
+            title="Delete account"
+            icon={Trash2}
+            headAs="h2"
+            className="[&>.group-head_.group-word_*]:text-danger-ink!"
+            note={deleteConfirmOpen
+              ? 'This cannot be undone. What stays is no longer linked to you.'
+              : 'Permanently delete your account, characters, personal notes and personal files. This cannot be undone.'}
+          >
+            {!deleteConfirmOpen ? (
+              <Button variant="soft" icon={Trash2} onClick={() => setDeleteConfirmOpen(true)} className="w-full text-danger-ink!">
+                Delete account
+              </Button>
+            ) : (
+              <form onSubmit={handleDeleteAccount}>
+                <RowGroup title="Deleted">
+                  <div className="row-list">
+                    <Row lead={<RingSymbol><UserRound /></RingSymbol>} title="Your account and profile" />
+                    <Row lead={<RingSymbol><NotebookPen /></RingSymbol>} title="Characters, personal notes and saved rolls" />
+                    <Row lead={<RingSymbol><ImageIcon /></RingSymbol>} title="Your avatar and unused files" line="Personal files you uploaded that nothing uses." />
                   </div>
-                </div>
-
-                {deleteError && (
-                  <p className="text-sm text-danger-ink bg-danger/10 border border-danger/30 rounded-sm p-2">{deleteError}</p>
-                )}
-
-                <Block>
-                  <FieldLabel>
-                    Type <strong>DELETE</strong> to confirm
-                  </FieldLabel>
+                </RowGroup>
+                <RowGroup title="Stays">
+                  <div className="row-list pb-7">
+                    <Row lead={<RingSymbol><MessageSquare /></RingSymbol>} title="Chat messages and dice rolls" line="They stay where they are. A whisper is still read by the other person in it." />
+                    <Row lead={<RingSymbol><FileText /></RingSymbol>} title="Files and documents in campaigns" line="Files you uploaded into a campaign and documents you shared into one stay there." />
+                    <Row lead={<RingSymbol><HardDrive /></RingSymbol>} title="Personal files a campaign uses" line="They stay on the server with no owner. The campaign cannot show them again until an administrator moves them there." />
+                    <Row lead={<RingSymbol><LibraryBig /></RingSymbol>} title="Templates and creatures" line="Character templates you published stay in the shared library, and token templates and creatures you made stay in their campaigns. Delete any you want gone first." />
+                    <Row lead={<RingSymbol><Crown /></RingSymbol>} title="Campaigns you own" line="They pass to whoever runs them as DM. One you run yourself has to be handed to another DM, or deleted, first." />
+                  </div>
+                </RowGroup>
+                {deleteError && <p role="alert" className="pb-6 text-sm text-danger-ink">{deleteError}</p>}
+                <SettingsField label={<>Type <strong>DELETE</strong> to confirm</>} htmlFor="profile-delete-word">
                   <input
+                    id="profile-delete-word"
                     type="text"
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}
-                    className="input-field w-full border-danger/30 focus:ring-danger"
+                    className={`input-field ${FIELD}`}
                     placeholder="DELETE"
                     autoComplete="off"
                   />
-                </Block>
-
-                <Block>
-                  <FieldLabel>Your Password</FieldLabel>
+                </SettingsField>
+                <SettingsField label="Your password" htmlFor="profile-delete-password">
                   <input
+                    id="profile-delete-password"
                     type="password"
                     value={deletePassword}
                     onChange={(e) => setDeletePassword(e.target.value)}
-                    className="input-field w-full border-danger/30 focus:ring-danger"
+                    className={`input-field ${FIELD}`}
                     placeholder="Enter your password"
                     autoComplete="current-password"
                   />
-                </Block>
-
-                <div className="flex gap-2 pt-1">
+                </SettingsField>
+                <div className={cn(DIALOG_ACTIONS, 'pt-4')}>
                   <Button
                     type="button"
+                    variant="soft"
                     onClick={() => { setDeleteConfirmOpen(false); setDeletePassword(''); setDeleteConfirmText(''); setDeleteError(''); }}
                     disabled={deleting}
-                    variant="secondary" className="flex-1 text-sm"
                   >
                     Cancel
                   </Button>
-                  <button
+                  <Button
                     type="submit"
-                    disabled={deleting || deleteConfirmText !== 'DELETE' || !deletePassword}
-                    className="flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-lg bg-danger-fill hover:bg-danger-fill text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    variant="danger"
+                    loading={deleting}
+                    disabled={deleteConfirmText !== 'DELETE' || !deletePassword}
                   >
-                    {deleting && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {deleting ? 'Deleting...' : 'Delete My Account'}
-                  </button>
+                    {deleting ? 'Deleting' : 'Delete my account'}
+                  </Button>
                 </div>
               </form>
             )}
-          </div>
-        </SettingsCard>
-      </main>
+          </RowGroup>
+        </div>
+      </div>
 
-      <footer className="max-w-4xl mx-auto px-4 pb-8 flex justify-center">
+      <div className="flex justify-center pt-6 pb-4">
         <AboutButton />
-      </footer>
+      </div>
+
+      {menu && (
+        <ScenesMenu
+          key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+          label={`More for ${user?.displayName}`}
+          sheetTitle={user?.displayName}
+          asPanel
+          items={[
+            { kind: 'command', id: 'edit', label: 'Edit profile', run: startEditProfile },
+            { kind: 'command', id: 'avatar', label: avatarDisplayUrl ? 'Change avatar' : 'Choose avatar', disabled: avatarUploading, run: pickAvatar },
+            ...(removable ? [{ kind: 'command' as const, id: 'remove', label: 'Remove avatar', tone: 'danger' as const, disabled: avatarUploading, run: () => void handleRemoveAvatar() }] : []),
+          ]}
+          opened={menu}
+          align={menu.align}
+          onClose={() => setMenu(null)}
+        />
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        onChange={handleAvatarFileChange}
+        className="hidden"
+      />
 
       {/* Avatar crop modal (portal-like rendering — outside section flow) */}
       {cropSrc && (
@@ -1128,6 +975,6 @@ export default function ProfilePage() {
           onClose={() => setCropSrc(null)}
         />
       )}
-    </div>
+    </PageFrame>
   );
 }

@@ -63,7 +63,7 @@ beforeEach(() => {
 describe('Remove in the quick editor', () => {
   it('asks first, naming the token, and Cancel keeps it and the editor open', async () => {
     renderEditor();
-    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from map' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Remove token' });
     expect(dialog).toHaveTextContent('Goblin');
@@ -76,7 +76,7 @@ describe('Remove in the quick editor', () => {
 
   it('removes the token and closes the editor once confirmed', async () => {
     renderEditor();
-    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from map' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove token' })).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(api.deleteToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin'));
@@ -88,7 +88,7 @@ describe('Remove in the quick editor', () => {
   it('says so when the server refuses', async () => {
     api.deleteToken.mockRejectedValue({ response: { status: 403, data: { message: 'Only the DM can remove tokens' } } });
     renderEditor();
-    await userEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from map' }));
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Remove token' })).getByRole('button', { name: 'Remove' }));
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only the DM can remove tokens', 'error'));

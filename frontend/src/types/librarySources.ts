@@ -23,7 +23,8 @@ export interface LibrarySource {
   edition: LibraryEdition;
   builtIn: boolean;
   importedAt: string;
-  counts: LibrarySourceCounts;
+  /** `tables`: the random tables an administrator stored; absent from an older server, which has none. */
+  counts: LibrarySourceCounts & { tables?: number };
 }
 
 /** A source as a campaign lists it: whether it is allowed there, and whether that is the default for the editions. */
@@ -54,12 +55,28 @@ export interface BookImportBody {
   edition: LibraryEdition;
   name?: string;
   dryRun?: boolean;
+  /** Overwrite entries already stored under the tag; without it they are reported kept and left as stored (Mistwarden, 2026-12-18). */
+  replaceExisting?: boolean;
 }
 
-/** The part of an import's report the Import book dialog reads; creatures and spells report no `unchanged`. */
+/** One row of an import's report, as the Import book dialog lists its warnings. Added for Mistwarden on 2026-12-18. */
+export interface BookImportRow {
+  line?: number;
+  name: string;
+  status: string;
+  warnings?: string[];
+  /** Creatures only, what the file holds for one: the entries of its lair actions and regional effects, and its description's characters. */
+  lairActionItems?: number; regionalEffectItems?: number; descriptionLength?: number;
+}
+
+/** The part of an import's report the Import book dialog reads; creatures report no `unchanged`. */
 export interface BookImportReport {
   dryRun: boolean;
-  counts: { imported: number; updated: number; unchanged?: number; skipped: number; errors: number };
+  /** `descriptions`: creatures only, for how many the file holds a description. */
+  counts: { imported: number; updated: number; unchanged?: number; kept?: number; skipped: number; errors: number; descriptions?: number };
+  rows?: BookImportRow[];
+  /** Feats only: the file marks each feat with a line of its own, so none of them is another kind's heading. */
+  marked?: boolean;
 }
 
 export interface AdminLibrary {
@@ -96,4 +113,24 @@ export interface RuleParams {
   equipCostWorn?: 'none' | 'bonus' | 'action';
   freeWeaponChanges?: 0 | 1 | 2;
   armorInCombat?: boolean;
+  // Table rules, house settings as well; left out, utils/rules/tableRules.ts has the SRD value.
+  restVariant?: 'normal' | 'gritty' | 'epic';
+  longRestHealing?: 'full' | 'slow' | 'none';
+  levelUpHp?: 'choose' | 'average' | 'roll' | 'rerollOnes';
+  freeFeatAtLevel1?: boolean;
+  multiclassMinimums?: boolean;
+  encumbrance?: 'simple' | 'variant';
+  unseenKillFeatures?: boolean;
+  playersPushFreely?: boolean;
+  castInForm?: boolean;
+  waterCombat?: boolean;
+  waterFire?: boolean;
+  longCasting?: boolean;
+  longRestLimit?: boolean;
+  instantDeath?: boolean;
+  materialComponents?: 'off' | 'costly' | 'all';
+  coinWeight?: boolean;
+  areaHit?: 'touch' | 'centre';
+  lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
+  wallsStopAreas?: boolean;
 }

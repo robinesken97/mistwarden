@@ -93,14 +93,14 @@ export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, s
       <div className="space-y-2">
         {inventory.length === 0 && (
           <div className="text-center py-8 text-ink-muted italic">
-            No items in inventory
+            No items in inventory.
           </div>
         )}
 
         {inventory.map((item, index) => (
           <div
             key={`${item.name}-${index}`}
-            className="bg-paper border border-ink/10 rounded-lg p-3 shadow-xs hover:shadow-md transition-shadow"
+            className="bg-paper border border-hairline rounded-lg p-3 shadow-xs hover:shadow-md transition-shadow"
           >
             <div className="flex items-start justify-between">
               {/* Item Info */}

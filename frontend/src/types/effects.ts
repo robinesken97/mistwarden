@@ -1,4 +1,5 @@
 // Added for Mistwarden on 2026-12-12.
+import type { TypedRoll } from '@/types';
 import type { DamageType, Effect } from '@/utils/rules/effects/model';
 import type { PartDefense } from '@/utils/rules/effects/res';
 
@@ -7,6 +8,11 @@ import type { PartDefense } from '@/utils/rules/effects/res';
  * on the server): on a character or on a token that has none, with what is
  * left of its rounds. The GM's copy also says where it came from.
  */
+/** `effect.escape`: whether the creature is free, and the check's total against its `dc` (none for a grapple's contest). `local`: no answer came, so it may have been rolled. */
+/** What the server would roll for a check thrown by hand (`ask`): nothing is rolled or spent. `floor`: a lower d20 counts as this. */
+export type AskedThrow = { ok: true; expression: string; floor?: number; purpose?: string } | { ok: false; error: string; local?: true };
+export type EscapeAck = { ok: true; free: boolean; total: number; dc?: number; warning?: string } | { ok: false; error: string; local?: true };
+
 export interface EffectView {
   id: string;
   targetCharacterId?: string;
@@ -28,8 +34,14 @@ export interface EffectView {
   clockTokenId?: string;
   /** The control it hands over (Dominate Person); absent for an effect that hands over none, or one whose control has ended. */
   control?: EffectControlView;
+  /** A feature's state that this member may still take back, with what it took (`effect.end` with `undo`). */
+  canUndo?: true;
   /** This member may hand the creature back (`effect.giveBack`): its controller, or the GM. */
   canGiveBack?: true;
+  /** May try to get free, of a DC that is not sent (a spell's save DC). */
+  canEscape?: true;
+  /** Your own character's effect carries a mark, on a creature you are not sent: that one is set, never whose. */
+  marked?: true;
 }
 
 /**
@@ -59,10 +71,13 @@ export interface EffectHookEvent {
   text: string;
   characterId?: string;
   tokenId?: string;
+  /** The effect one press ends, for the DM and the player alike: a rage that may be over. `sheet:rage`: the one the sheet of `characterId` keeps by hand. */
+  ends?: string;
 }
 
 /** What `time.pass` takes. */
-export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long' };
+/** `anyway`: a long rest also where a character finished one within 24 hours. */
+export type TimePassRequest = { minutes: number } | { rest: 'short' | 'long'; anyway?: true };
 
 /** A creature named to the server: a character, or a token without one. */
 export type CreatureRef = { characterId: string } | { tokenId: string };
@@ -78,11 +93,15 @@ export interface EffectApplyRequest {
   effect: Effect;
   /** The creature an `onlyMarked` rider holds against (Hunter's Mark). */
   markTarget?: CreatureRef;
+  /** The cast this is the caster's own effect of: put on once that cast stands, not at all if it is countered. */
+  castEventId?: string;
   sourceCharacterId?: string;
   /** GM only. */
   sourceTokenId?: string;
   /** GM only: whose turn start counts the rounds; the caster's where left out. */
   clockTokenId?: string;
+  /** With a feature's state: where the player rolls (utils/diceWord.ts). */
+  dice?: 'screen' | 'hand';
   /** Held by the source's concentration; needs a source. */
   concentration?: boolean;
   /** GM only: DM only, never sent to a player. */
@@ -106,17 +125,17 @@ export interface EffectControlRequest {
 }
 
 /** `effect.apply`'s answer: the ids of the rows in force and of those held for the GM. */
-export type EffectApplyAck = { ok: true; applied: string[]; pending: string[] } | { ok: false; error: string };
+export type EffectApplyAck = { ok: true; applied: string[]; pending: string[]; /** What the rules say of a feature's state that went on all the same. */ warning?: string } | { ok: false; error: string; /** Not the server's answer (no connection, none in time). */ local?: true };
 
 /** `effect.giveBack`'s answer; the new state comes as `effects.state` and the map. */
 export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };
 
 /** `effect.mark`'s answer: where the mark is now (a character's id, or a token's). */
 export type EffectMarkAck = { ok: true; markTargetId: string } | { ok: false; error: string };
-/** `effect.dispel`'s answer (backend services/effectDispel.ts): whether it ended, and the check where one was rolled. */
-export type EffectDispelAck = { ok: true; ended: boolean; check?: { dc: number; total: number; bonus: number } } | { ok: false; error: string };
+/** `effect.dispel`'s answer (backend services/effectDispel.ts): whether it ended, and the check where one was rolled, its `dc` only to who is told the spell's level. */
+export type EffectDispelAck = { ok: true; ended: boolean; check?: { dc?: number; total: number; bonus: number } } | { ok: false; error: string };
 /** `effect.dispel`: Dispel Magic on one effect, with a slot of 3rd to 9th level, from a caster's sheet. */
-export interface EffectDispelRequest { id: string; slotLevel: number; casterCharacterId?: string; spellLevel?: number; checkBonus?: number; /** The caster's sheet spent the slot already (Dispel Magic cast from its spell list): nothing more is spent. */ slotSpent?: boolean }
+export interface EffectDispelRequest { id: string; slotLevel: number; casterCharacterId?: string; spellLevel?: number; checkBonus?: number; /** The caster's sheet spent the slot already (Dispel Magic cast from its spell list): nothing more is spent. */ slotSpent?: boolean; /** The check thrown by hand, used where one is needed. */ typed?: TypedRoll }
 
 /**
  * `token.damage` (GM only): one typed hit on a token without a sheet. One part per damage type
@@ -131,8 +150,14 @@ export interface TokenDamageRequest {
   magical?: boolean;
   silvered?: boolean;
   adamantine?: boolean;
+  /** A spell deals it. */
+  spell?: boolean;
+  /** False: no attack deals it (a fall, a trap's save). */
+  attack?: boolean;
   /** The character whose hit this is: a kill is told as `creature.reducedToZero` and its kill hooks act (backend services/featureKill.ts). */
   attackerCharacterId?: string;
+  /** The `shareId` of the `area.damage` this applies. */
+  shareId?: string;
 }
 
 /** What a hit on a token met: each typed part after the defenses, their result lines ("Resisted: piercing ×½ (10 → 5)"), and (GM only) stat block text the rules could not read. */

@@ -30,10 +30,11 @@
  *                 There is NO initiative roll. See the note on HORROR_D100.
  */
 
-import { abilityModifier, breakdown, sheetAbilityScore, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
+import { abilityModifier, abilityTermOf, breakdown, formAbility, sheetAbilityScore, sheetAsStored, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, ruledTerms, type Breakdown, type BreakdownTerm } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
-import { checkTerms, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
+import { checkTerms, collectModifiers, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
+import { heavyLoad, tableRulesOf } from './tableRules';
 
 // ---------------------------------------------------------------------------
 // Result type
@@ -54,6 +55,8 @@ export type InitiativeResolution =
       expression: string;
       /** Short human label for a menu or log, e.g. "1d20+3". */
       label: string;
+      /** What its modifier is made of; absent where nothing is known of it. */
+      terms?: BreakdownTerm[];
     }
   | {
       kind: 'fixed';
@@ -83,11 +86,15 @@ function rec(value: unknown): Record<string, unknown> | null {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
 }
 
-/** A d20 roll with the given total modifier, two d20s keeping the higher with advantage. */
-function d20With(modifier: number, advantage = false): InitiativeResolution {
-  const expression = `${advantage ? '2d20kh1' : '1d20'}${formatModifier(modifier)}`;
-  return { kind: 'roll', expression, label: expression };
+/** A d20 roll in a mode with the given total modifier: two d20s keeping the higher or the lower. */
+function d20In(mode: 'advantage' | 'disadvantage' | 'normal', modifier: number, terms?: BreakdownTerm[]): InitiativeResolution {
+  const die = mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  const expression = `${die}${formatModifier(modifier)}`;
+  return { kind: 'roll', expression, label: expression, ...(terms?.length && { terms }) };
 }
+
+/** A d20 roll with the given total modifier, two d20s keeping the higher with advantage. */
+const d20With = (modifier: number, advantage = false, terms?: BreakdownTerm[]): InitiativeResolution => d20In(advantage ? 'advantage' : 'normal', modifier, terms);
 
 // ---------------------------------------------------------------------------
 // 5E
@@ -118,7 +125,7 @@ export function fifthEditionInitiativeModifier(data: unknown, mods: readonly Sou
 /** The initiative modifier with its terms: Dexterity, the other bonus, then the terms of effects (the checks of Dexterity and `initiative` bonuses, a half proficiency). */
 export function fifthEditionInitiativeBreakdown(data: unknown, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   return breakdown([
-    { label: 'Dexterity', amount: fifthEditionDexModifier(data) },
+    abilityTermOf('dexterity', fifthEditionDexModifier(data)),
     { label: 'Other', amount: fifthEditionEffectiveInitiativeBonus(data) },
     ...checkTerms(data, 'dex', mods, ['initiative']),
   ]);
@@ -126,6 +133,23 @@ export function fifthEditionInitiativeBreakdown(data: unknown, mods: readonly So
 
 /** What a sheet's initiative roll is, for the effects that name it: a Dexterity check of its own. */
 export const INITIATIVE_ROLL = { kind: 'check', ability: 'dex', skill: 'initiative' } as const;
+
+/**
+ * A 5E sheet as a form (Wild Shape, Polymorph) reads it for initiative: the form's Dexterity, and no total stored for the
+ * own shape (a typed `initiative` without `initiativeBonus` reads as that total less the Dexterity in force). A set
+ * `initiativeBonus` stays where the form keeps the mind. `dexterity` is the form's score; absent, the one of the copy the
+ * form keeps (`hp.form.creature`). Without a form or a score, the sheet as it is.
+ */
+export function formInitiativeSheet<T>(data: T, dexterity?: number): T {
+  const d = rec(data);
+  const form = rec(rec(d?.hp)?.form);
+  const score = dexterity ?? rec(rec(rec(form?.creature)?.statBlock)?.abilities)?.dex;
+  if (!d || typeof form?.current !== 'number' || typeof score !== 'number') return data;
+  return {
+    ...d, stats: { ...rec(d.stats), dexterity: formAbility(score) },
+    initiative: undefined, ...(form.mind === 'form' && { initiativeBonus: 0 }),
+  } as T;
+}
 
 /**
  * The Dexterity modifier a 5E sheet implies.
@@ -166,7 +190,7 @@ function fifthEditionEffectiveInitiativeBonus(data: unknown): number {
   // reading: the old code ignored this field when rolling anyway, so there is
   // no previous roll behaviour to preserve, only the displayed number.
   if (typeof d.initiative === 'number' && Number.isFinite(d.initiative) && d.initiative !== 0) {
-    return d.initiative - fifthEditionDexModifier(d);
+    return d.initiative - fifthEditionDexModifier(sheetAsStored(d));
   }
   return 0;
 }
@@ -306,28 +330,35 @@ export function resolveCharacterInitiative(
    * roll takes the mode the rules give (rollModeFor), as the sheet's own
    * Initiative tile does. Absent, the sheet's advantage alone, as before.
    */
-  table?: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[] }
+  table?: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[]; /** Campaign.trackEncumbrance: a heavy load (encumbrance variant) counts only where weight does. Counted as tracked where absent. */ trackEncumbrance?: boolean },
+  /** The Dexterity score of the form the character is in, as the library has it now (formInitiativeSheet). */
+  formDexterity?: number
 ): InitiativeResolution | null {
   if (!data) return null;
 
   switch (gameSystem) {
     case 'FIFTH_EDITION': {
+      const sheet = formInitiativeSheet(data, formDexterity);
+      const d = rec(sheet);
+      // In a form the gear is out, and a form that takes the mind leaves no feature either (collectModifiers `mind`).
+      const form = rec(rec(d?.hp)?.form);
+      const mods = collectModifiers({ sheet, mind: typeof form?.current !== 'number' ? undefined : form.mind === 'form' ? 'form' : 'own' });
+      const worked = fifthEditionInitiativeBreakdown(sheet, mods);
       if (!table || conditionsOnRollsMode(table.automation) !== 'auto') {
-        return d20With(fifthEditionInitiativeModifier(data), fifthEditionInitiativeAdvantage(data) === 'advantage');
+        return d20With(worked.total, fifthEditionInitiativeAdvantage(sheet) === 'advantage', worked.terms);
       }
-      const d = rec(data);
       const ruled = rollModeFor({
         kind: 'check',
         ability: 'dexterity',
         conditions: [...(Array.isArray(d?.conditions) ? d.conditions : []), ...(table.tokenConditions ?? [])],
         exhaustion: d?.exhaustionLevel,
         exhaustionRule: exhaustionRuleOf(table.rules),
+        // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
+        heavyLoad: typeof (d?.hp as { form?: { current?: unknown } } | undefined)?.form?.current !== 'number' && heavyLoad(tableRulesOf(table.rules), table.trackEncumbrance ?? true, d?.inventory, typeof (d?.stats as { strength?: { score?: unknown } } | undefined)?.strength?.score === 'number' ? sheetAbilityScore(sheet, 'strength', (d!.stats as { strength: { score: number } }).strength.score) : 0, d?.currency),
         chosenMode: d?.initiativeAdvantage === true ? 'advantage' : undefined,
-        extra: sheetRollReasons(data, INITIATIVE_ROLL, sheetModifiers(data)),
+        extra: sheetRollReasons(sheet, INITIATIVE_ROLL, mods),
       });
-      const die = ruled.mode === 'advantage' ? '2d20kh1' : ruled.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-      const expression = `${die}${formatModifier(fifthEditionInitiativeModifier(data) + ruled.modifier)}`;
-      return { kind: 'roll', expression, label: expression };
+      return d20In(ruled.mode, worked.total + ruled.modifier, [...worked.terms, ...ruledTerms(ruled)]);
     }
 
     case 'FANTASY_D20':
@@ -360,10 +391,15 @@ export function resolveCharacterInitiative(
  * its scores are on that system's scale, and a Horror d100 DEX of 80 read
  * as a 5E score would be +35. A label an older version wrote names its
  * system as the new one does (legacy/gameSystemAliases.ts).
+ *
+ * With `table`, the token's conditions count as a character's do: the mode the
+ * rules give where conditionsOnRolls is auto (a poisoned goblin's two d20s,
+ * the lower kept). Absent, the plain roll.
  */
 export function resolveStatBlockInitiative(
   gameSystem: string | null | undefined,
-  statBlock: unknown
+  statBlock: unknown,
+  table?: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[] }
 ): InitiativeResolution | null {
   if (gameSystem !== 'FIFTH_EDITION') return null;
   const block = rec(statBlock);
@@ -373,7 +409,43 @@ export function resolveStatBlockInitiative(
   }
   const abilities = rec(block?.abilities);
   if (!abilities || typeof abilities.dex !== 'number') return null;
-  return d20With(abilityModifier(abilities.dex));
+  const modifier = abilityModifier(abilities.dex);
+  const terms = [abilityTermOf('dexterity', modifier)];
+  if (!table || conditionsOnRollsMode(table.automation) !== 'auto') return d20With(modifier, false, terms);
+  const ruled = rollModeFor({
+    kind: 'check',
+    ability: 'dexterity',
+    conditions: [...(table.tokenConditions ?? [])],
+    exhaustionRule: exhaustionRuleOf(table.rules),
+  });
+  return d20In(ruled.mode, modifier + ruled.modifier, [...terms, ...ruledTerms(ruled)]);
+}
+
+/** A token as a group's roll reads it: its character, its library creature, and what it rolls. */
+export interface InitiativeMember {
+  tokenId: string;
+  characterId?: string | null;
+  creatureTemplateId?: string | null;
+  /** The resolved dice, modifier and mode included. */
+  expression: string;
+}
+
+/**
+ * Who rolls together (SRD 5.1, Initiative: "The GM makes one roll for an
+ * entire group of identical creatures"): tokens without a character, of the
+ * same library creature and with the same dice. A character, and a token of
+ * no library creature, rolls alone. In the order given, a group where its
+ * first member stands.
+ */
+export function initiativeGroups<T extends InitiativeMember>(members: readonly T[]): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const m of members) {
+    const key = m.characterId || !m.creatureTemplateId ? `one ${m.tokenId}` : `all ${m.creatureTemplateId} ${m.expression}`;
+    const group = groups.get(key);
+    if (group) group.push(m);
+    else groups.set(key, [m]);
+  }
+  return [...groups.values()];
 }
 
 /** The expression a caller should use when nothing system-specific applies. */

@@ -253,6 +253,27 @@ export function nearestHexOnMap(cell: Point, frame: GridFrame): Point {
   return best ? fromLattice(a, best.p, best.l) : { x, y };
 }
 
+/**
+ * Calculate grid distance in feet between two positions.
+ * flat: Chebyshev — every diagonal costs the same as a straight move (5E)
+ * alternating: every second diagonal costs two squares instead of one (Fantasy d20:
+ * 5 ft, then 10 ft, on 5 ft squares)
+ */
+export function calcGridDistance(
+  dx: number,
+  dy: number,
+  feetPerSquare: number,
+  diagonalRule: 'flat' | 'alternating'
+): number {
+  if (diagonalRule === 'alternating') {
+    const diag = Math.min(dx, dy);
+    const straight = Math.max(dx, dy) - diag;
+    const diagCost = (diag + Math.floor(diag / 2)) * feetPerSquare;
+    return diagCost + straight * feetPerSquare;
+  }
+  return Math.max(dx, dy) * feetPerSquare;
+}
+
 /** Hexes between two cells on a hex map, each step to a neighbour one. */
 export function hexDistance(from: Point, to: Point, frame: GridFrame): number {
   const a = hexAxes(frame);
@@ -263,6 +284,23 @@ export function hexDistance(from: Point, to: Point, frame: GridFrame): number {
   const dq = at.q - af.q;
   const dr = at.r - af.r;
   return (Math.abs(dq) + Math.abs(dr) + Math.abs(dq + dr)) / 2;
+}
+
+/**
+ * The direction of a move that keeps to one straight line of cells (along a row, a column or a diagonal; on hexes along
+ * one of their three axes), as one step of it; null for any other move and for none.
+ */
+export function straightDirection(from: Point, to: Point, frame: GridFrame): Point | null {
+  let [x, y] = [to.x - from.x, to.y - from.y];
+  if (isHexGrid(frame)) {
+    const a = hexAxes(frame);
+    const f = toLattice(a, from);
+    const t = toLattice(a, to);
+    const [af, at] = [axial(f.p, f.l), axial(t.p, t.l)];
+    [x, y] = [at.q - af.q, at.r - af.r];
+    if (x !== 0 && y !== 0 && x + y !== 0) return null;
+  } else if (x !== 0 && y !== 0 && Math.abs(x) !== Math.abs(y)) return null;
+  return x === 0 && y === 0 ? null : { x: Math.sign(x), y: Math.sign(y) };
 }
 
 /**

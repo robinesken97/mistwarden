@@ -25,10 +25,10 @@ export type ScrollMore = 'none' | 'start' | 'end' | 'both';
 export type ScrollAxis = 'x' | 'y';
 
 /** Which ends of `row` have more beyond them, as it is scrolled now. */
-export function scrollMore(row: HTMLElement, axis: ScrollAxis = 'x'): ScrollMore {
+export function scrollMore(row: HTMLElement, axis: ScrollAxis = 'x', slack = 1): ScrollMore {
   const [at, shown, all] = axis === 'y' ? [row.scrollTop, row.clientHeight, row.scrollHeight] : [row.scrollLeft, row.clientWidth, row.scrollWidth];
   const start = at > 1;
-  const end = at + shown < all - 1;
+  const end = at + shown < all - slack;
   return start && end ? 'both' : start ? 'start' : end ? 'end' : 'none';
 }
 
@@ -64,9 +64,10 @@ export function scrollFade(more: ScrollMore, { belowLg = false, axis = 'x' }: { 
  * Which ends of a sideways row have more past them, followed as it scrolls,
  * as it or the window resizes, and as its items change (one is added, or a
  * label changes). Put `ref` on the row; `rowRef`, given, is kept pointing at
- * it too.
+ * it too. `slack` is what may be hidden at the far end without a fade: a
+ * list whose last row's air alone is cut has no more to show.
  */
-export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null>, axis: ScrollAxis = 'x'): { ref: RefCallback<T>; more: ScrollMore } {
+export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null>, axis: ScrollAxis = 'x', slack = 1): { ref: RefCallback<T>; more: ScrollMore } {
   const [row, setRow] = useState<T | null>(null);
   const [more, setMore] = useState<ScrollMore>('none');
 
@@ -80,19 +81,20 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
       setMore('none');
       return undefined;
     }
-    const measure = () => setMore(scrollMore(row, axis));
+    const measure = () => setMore(scrollMore(row, axis, slack));
     measure();
     row.addEventListener('scroll', measure, { passive: true });
     const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     resized?.observe(row);
     const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(measure);
-    changed?.observe(row, { childList: true, subtree: true, characterData: true });
+    // `hidden` too: a tab panel shown in another's place changes what there is to scroll.
+    changed?.observe(row, { childList: true, subtree: true, characterData: true, attributeFilter: ['hidden'] });
     return () => {
       row.removeEventListener('scroll', measure);
       resized?.disconnect();
       changed?.disconnect();
     };
-  }, [row, axis]);
+  }, [row, axis, slack]);
 
   return { ref, more };
 }

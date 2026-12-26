@@ -64,7 +64,7 @@ export function ForetoldRolls({ name, values, actions }: { name: string; values:
       {values.length === 0 && <span className={cn('text-sm text-ink-muted whitespace-nowrap', EX)}>None left</span>}
       {values.map((value, i) => (actions ? (
         <button key={`${i}-${value}`} type="button" aria-pressed={armed === value}
-          aria-label={`Foretold ${value}`} title="Pick it to replace someone else's d20, or use it from a roll's menu"
+          aria-label={`Foretold ${value}`} title="Pick it to replace someone else's d20, or use it from a roll's menu."
           onClick={() => setArmed(armed === value ? null : value)}
           className={cn(SHEET_PILL, 'min-w-11 shrink-0 px-0 lining-nums tabular-nums', armed === value ? SHEET_PILL_ON : SHEET_PILL_OFF)}>
           <span className={CAP}>{value}</span>

@@ -16,7 +16,8 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { render, screen, fireEvent, act, waitFor, createEvent } from '@testing-library/react';
 import { TokenLayer, TokenType, type CampaignMap, type Token } from '@/types';
 import { mouse, contact } from '@/test/pointer';
-import { useTableChrome } from '@/stores/tableChromeStore';
+import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
+import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -62,6 +63,8 @@ const h = vi.hoisted(() => {
   };
 });
 
+// No QueryClientProvider here: no area in this file follows a character, so the card reads no library rows.
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedSpells: () => ({ linked: [], loading: false }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -121,12 +124,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -144,6 +146,7 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
 import { gmMode } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
@@ -242,9 +245,15 @@ afterEach(() => {
 
 /** Opens or closes As player's list in the top bar. */
 const asPlayer = () => fireEvent.click(screen.getByRole('button', { name: 'View' }));
+/** Opens the View list's Players or Tokens, if `who` stands in one of them. */
+const openLookGroup = (who: string) => {
+  if (who === 'Alice') fireEvent.click(screen.getByRole('button', { name: 'Players' }));
+  if (who === 'Goblin') fireEvent.click(screen.getByRole('button', { name: 'Tokens' }));
+};
 /** Starts Player Preview as `who`, a row of As player's list. */
 async function previewAs(who: string) {
   asPlayer();
+  openLookGroup(who);
   fireEvent.click(screen.getByRole('button', { name: who }));
   // The list closes a moment after the row's click (TopBarMenu).
   await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
@@ -462,7 +471,7 @@ describe('an Escape something else on the page used', () => {
     show(goblin());
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
     fireEvent.contextMenu(surface(), at(0, 19));
-    fireEvent.click(screen.getByText('Roll...'));
+    fireEvent.click(menuRow('Roll'));
     expect(screen.getByPlaceholderText('e.g. 2d6+3')).toBeInTheDocument();
 
     fireEvent.keyDown(document.body, { key: 'Escape' });
@@ -909,8 +918,8 @@ describe('Enter', () => {
 
     await act(async () => { press('Enter'); });
 
-    const first = screen.getByText('Rotate Left');
-    const menu = first.parentElement as HTMLElement;
+    const first = menuRow('Roll');
+    const menu = first.closest<HTMLElement>('.fixed')!;
     // The token's centre: x 2.5 squares, and 1.5 squares down from the top.
     expect(menu.style.left).toBe('125px');
     expect(menu.style.top).toBe('75px');
@@ -922,7 +931,7 @@ describe('Enter', () => {
     show(token('tok-goblin', 'Goblin', 2, 18));
     select('tok-goblin');
     await act(async () => { press('Enter'); });
-    const first = screen.getByText('Rotate Left');
+    const first = menuRow('Roll');
 
     expect(pressOn(first, 'Enter', { repeat: true })).toBe(true);
     expect(pressOn(first, 'Enter')).toBe(false);
@@ -936,7 +945,7 @@ describe('Enter', () => {
 
     await act(async () => { press('Enter'); });
 
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
   });
 
   it('closes on Escape and hands the keys back to the map', async () => {
@@ -947,7 +956,7 @@ describe('Enter', () => {
 
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
 
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(theMap());
     expect(selected()).toBe('tok-goblin');
   });
@@ -980,7 +989,7 @@ describe('Enter on a token out of sight', () => {
   }
 
   const menuAt = () => {
-    const menu = screen.getByText('Rotate Left').parentElement as HTMLElement;
+    const menu = menuRow('Rotate').closest<HTMLElement>('.fixed')!;
     return { left: parseFloat(menu.style.left), top: parseFloat(menu.style.top) };
   };
 
@@ -1028,6 +1037,185 @@ describe('Enter on a token out of sight', () => {
   });
 });
 
+// What lies over the map (tableChromeStore's mapCover): fit, zoom, the pan into
+// view and everything the map places keep to the uncovered part.
+describe('with part of the map covered', () => {
+  const page = { left: 100, top: 50, width: 800, height: 600 };
+  afterEach(() => { page.height = 600; });
+  /** Uncovered: x 100 to 600 and y 60 to 560 of the canvas. */
+  const cover = { top: 60, right: 200, bottom: 40, left: 100 };
+  const rectOf = (r: { left: number; top: number; width: number; height: number }) =>
+    ({ ...r, right: r.left + r.width, bottom: r.top + r.height, x: r.left, y: r.top, toJSON: () => ({}) }) as DOMRect;
+  const originalDiv = HTMLDivElement.prototype.getBoundingClientRect;
+  const originalCanvas = HTMLCanvasElement.prototype.getBoundingClientRect;
+  beforeEach(() => {
+    HTMLDivElement.prototype.getBoundingClientRect = function (this: HTMLDivElement) {
+      return this.querySelector('canvas') ? rectOf(page) : rectOf({ left: 0, top: 0, width: 160, height: 240 });
+    };
+    HTMLCanvasElement.prototype.getBoundingClientRect = () => rectOf(page);
+    useTableChrome.setState({ mapCover: cover });
+  });
+  afterEach(() => {
+    HTMLDivElement.prototype.getBoundingClientRect = originalDiv;
+    HTMLCanvasElement.prototype.getBoundingClientRect = originalCanvas;
+    useTableChrome.setState({ mapCover: NO_COVER });
+  });
+
+  const menuAt = async () => {
+    await act(async () => { press('Enter'); });
+    const menu = menuRow('Rotate').closest<HTMLElement>('.fixed')!;
+    return [parseFloat(menu.style.left), parseFloat(menu.style.top)];
+  };
+  const zoomShown = () => screen.getByRole('button', { name: /^Zoom \d+%/ }).textContent;
+  const railColumns = () => screen.getByRole('navigation', { name: 'Map tools' }).getAttribute('data-rail-columns');
+
+  it.each([
+    // The 20 by 20 map at 45% in the middle of the uncovered 500 by 500; 54% in the whole 800 by 600.
+    ['the uncovered part', cover, '45%', [100 + 125 + 56.25, 50 + 85 + 56.25]],
+    ['the whole canvas with nothing over it', NO_COVER, '54%', [100 + 130 + 67.5, 50 + 30 + 67.5]],
+  ])('fits the map to %s', async (_what, over, zoom, menu) => {
+    useTableChrome.setState({ mapCover: over });
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 2, 17));
+    select('tok-goblin');
+
+    press('0', { ctrlKey: true });
+
+    expect(zoomShown()).toBe(zoom);
+    expect(await menuAt()).toEqual(menu);
+  });
+
+  it('leaves the view alone when the cover changes', async () => {
+    useTableChrome.setState({ mapCover: NO_COVER });
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 2, 17));
+    select('tok-goblin');
+    press('0', { ctrlKey: true });
+    const before = [zoomShown(), await menuAt()];
+    await act(async () => { press('Escape'); });
+
+    act(() => { useTableChrome.setState({ mapCover: { ...NO_COVER, right: 200, bottom: 40 } }); });
+
+    expect([zoomShown(), await menuAt()]).toEqual(before);
+  });
+
+  it('zooms about the middle of the uncovered part', async () => {
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 2, 17));
+    select('tok-goblin');
+    press('0', { ctrlKey: true });
+
+    press('+', { ctrlKey: true });
+
+    // (350, 310) of the canvas is the map's middle before and after.
+    const [left, top] = await menuAt();
+    expect(left).toBeCloseTo(100 + 350 - 375 * 0.495);
+    expect(top).toBeCloseTo(50 + 310 - 375 * 0.495);
+  });
+
+  it.each([['the uncovered part', cover, '2%'], ['the whole canvas', NO_COVER, '3%']])(
+    'lets a large map zoom out as far as fits it in %s', (_what, over, zoom) => {
+      useTableChrome.setState({ mapCover: over });
+      h.set({ currentMap: mapNamed('map-a', { width: 400, height: 400 }) });
+      render(<MapCanvas />);
+
+      press('0', { ctrlKey: true });
+
+      expect(zoomShown()).toBe(zoom);
+    });
+
+  it('pans a token under the top or the left out from under it', async () => {
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 0, 19));
+    select('tok-goblin');
+
+    // Two squares in from the uncovered part's corner.
+    expect(await menuAt()).toEqual([100 + 200, 50 + 160]);
+  });
+
+  it('pans a token under the right or the bottom out from under it', () => {
+    render(<MapCanvas />);
+    show(token('far', 'Far Scout', 15, 8));
+
+    press('.');
+
+    mouse.move(surface(), { clientX: page.left + 500, clientY: page.top + 460 });
+    expect(screen.getByText('Far Scout')).toBeInTheDocument();
+  });
+
+  it('gives the selected token its action bar only where the token is uncovered', () => {
+    render(<MapCanvas />);
+    show(token('under', 'Hidden Scout', 0, 19), token('open', 'Open Scout', 4, 15));
+
+    select('under');
+    expect(screen.queryByRole('toolbar', { name: 'Hidden Scout actions' })).toBeNull();
+    select('open');
+    expect(screen.getByRole('toolbar', { name: 'Open Scout actions' })).toBeInTheDocument();
+  });
+
+  it('counts two stat block slots only where the uncovered part is 800 wide', () => {
+    useTableChrome.setState({ mapCover: NO_COVER });
+    render(<MapCanvas />);
+    expect(useStatBlockCards.getState().slots).toBe(2);
+
+    act(() => { useTableChrome.setState({ mapCover: { ...NO_COVER, right: 200 } }); });
+
+    expect(useStatBlockCards.getState().slots).toBe(1);
+  });
+
+  it('keeps the rail and the top band clear, in two columns where the height left is short', () => {
+    useTableChrome.setState({ mapCover: NO_COVER });
+    // Tall enough for the GM's rail in one column.
+    page.height = 900;
+    render(<MapCanvas />);
+    const nav = () => screen.getByRole('navigation', { name: 'Map tools' });
+    expect(railColumns()).toBe('1');
+    expect(nav().style.marginTop).toBe('');
+    expect(nav().style.marginRight).toBe('');
+
+    act(() => { useTableChrome.setState({ mapCover: { top: 300, right: 30, bottom: 200, left: 20 } }); });
+
+    expect(railColumns()).toBe('2');
+    expect(nav()).toHaveStyle({ marginTop: '300px', marginRight: '30px' });
+    const band = document.querySelector<HTMLElement>('.top-2.left-2.flex-wrap')!;
+    expect(band).toHaveStyle({ marginTop: '300px', marginLeft: '20px', marginRight: '30px' });
+  });
+
+  it('stands its corner panel in the uncovered part', () => {
+    render(<MapCanvas />);
+
+    mouse.move(surface(), { clientX: page.left + 300, clientY: page.top + 300 });
+
+    const panel = document.querySelector<HTMLElement>('.glass-panel.bottom-2.left-2')!;
+    // And left of the rail, which stands 8 px in from the free part's edge.
+    expect(panel.parentElement).toHaveStyle({ top: '60px', right: `${200 + 8 + useTableChrome.getState().rail}px`, bottom: '40px', left: '100px' });
+    expect(useTableChrome.getState().rail).toBeGreaterThan(0);
+  });
+
+  it('stands the stat block cards clear of all four sides', () => {
+    useTableChrome.setState({ mapCover: NO_COVER });
+    render(<MapCanvas />);
+    const statBlock = { abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } } as Token['statBlock'];
+    show(token('tok-goblin', 'Goblin', 2, 17, { statBlock }));
+    act(() => { useStatBlockCards.getState().open('tok-goblin'); });
+    const cards = () => document.querySelector<HTMLElement>('[data-stat-cards]')!.style;
+    const [top, right, bottom] = [cards().top, cards().right, cards().bottom].map(parseFloat);
+
+    act(() => { useTableChrome.setState({ mapCover: cover }); });
+
+    expect([cards().top, cards().right, cards().bottom].map(parseFloat)).toEqual([top + 60, right + 200, bottom + 40]);
+    act(() => { useStatBlockCards.getState().close('tok-goblin'); });
+  });
+
+  it('centres its words in the uncovered part, on a ground over the whole map', () => {
+    h.set({ currentMap: null });
+    render(<MapCanvas />);
+
+    const words = screen.getByText('No map loaded').closest<HTMLElement>('.inset-0')!;
+    expect(words).toHaveStyle({ padding: '60px 200px 40px 100px' });
+  });
+});
+
 describe('Escape', () => {
   it('lets go of one thing a press: the menu, the carried token, the tool, then the selection', async () => {
     render(<MapCanvas />);
@@ -1037,10 +1225,10 @@ describe('Escape', () => {
     mouse.move(surface(), at(6, 14), 1);
     fireEvent.click(screen.getByRole('button', { name: 'Spell area' }));
     await act(async () => { press('Enter'); });
-    expect(screen.getByText('Rotate Left')).toBeInTheDocument();
+    expect(menuRow('Rotate')).toBeInTheDocument();
 
     press('Escape');
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     expect(sentOf('token.move')).toHaveLength(1); // the frame to (6, 14) only
 
     press('Escape');
@@ -1134,7 +1322,7 @@ describe('the token keys and the rest of the page', () => {
     pressOn(document.body, 'Enter');
 
     expect(sentOf('token.move.end')).toEqual([]);
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
   });
 
   it('leave an arrow to a scrolling panel that has the focus', () => {
@@ -1174,14 +1362,14 @@ describe('the token keys and the rest of the page', () => {
     select('tok-goblin');
 
     await act(async () => { press('Enter'); });
-    expect(document.activeElement).toBe(screen.getByText('Rotate Left'));
-    fireEvent.click(screen.getByText('Add to Initiative'));
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(document.activeElement).toBe(menuRow('Roll'));
+    fireEvent.click(menuRow('Add to Initiative'));
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(theMap());
 
     await act(async () => { press('Enter'); });
     fireEvent.click(document.body);
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(theMap());
   });
 });
@@ -1269,7 +1457,7 @@ describe('a selection the screen does not draw', () => {
     fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
 
     // Now nothing is revealed: Brannoc is under fog, and the player's own token still shows.
-    fire('fog:cells', { mapId: 'map-a', revealedCells: [] });
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [], tokens: { appeared: [], gone: ['tok-bran'] } });
     await act(async () => { press('Enter'); });
 
     expect(screen.queryByText('View Character Sheet')).not.toBeInTheDocument();
@@ -1293,7 +1481,7 @@ describe('a selection the screen does not draw', () => {
 
     expect(sentOf('token.move.end')).toEqual([]);
     expect(h.updateToken).not.toHaveBeenCalled();
-    expect(screen.queryByText('Rotate Left')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
   });
 });
 
@@ -1376,9 +1564,9 @@ describe('turning while the session is paused or ended', () => {
 
     // Neither token's menu offers a turn.
     fireEvent.contextMenu(surface(), at(2, 10));
-    expect(screen.queryByText('Rotate Right')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
     fireEvent.contextMenu(surface(), at(6, 10));
-    expect(screen.queryByText('Rotate Right')).not.toBeInTheDocument();
+    expect(screen.queryByText('Rotate')).not.toBeInTheDocument();
   });
 
   it('lets the DM turn any token at any time', async () => {
@@ -1390,7 +1578,7 @@ describe('turning while the session is paused or ended', () => {
     await act(async () => { press(']'); });
     expect(h.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { rotation: 45 });
     fireEvent.contextMenu(surface(), at(0, 19));
-    expect(screen.getByText('Rotate Right')).toBeInTheDocument();
+    expect(menuRow('Rotate')).toBeInTheDocument();
   });
 });
 
@@ -1523,5 +1711,40 @@ describe('the ? key', () => {
 
     expect(onShowShortcuts).not.toHaveBeenCalled();
     chat.remove();
+  });
+});
+
+describe('arrows with a submenu of the token menu open', () => {
+  const openSize = () => {
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 5, 10));
+    select('tok-goblin');
+    theMap().focus();
+    press('Enter');
+    fireEvent.click(screen.getByRole('button', { name: /^Size/ }));
+    return screen.getByRole('group', { name: 'Size' });
+  };
+
+  it('move no token from a choice', () => {
+    const submenu = openSize();
+    const choice = submenu.querySelector('button')!;
+    choice.focus();
+    for (const key of ['ArrowRight', 'ArrowLeft', 'ArrowDown', 'ArrowUp']) pressOn(document.activeElement!, key);
+    expect(sentOf('token.move.end')).toEqual([]);
+  });
+
+  it('move no token where the focus stayed on the map, as after a click that gives a button none', () => {
+    openSize();
+    theMap().focus();
+    for (const key of ['ArrowRight', 'ArrowDown']) pressOn(theMap(), key);
+    expect(sentOf('token.move.end')).toEqual([]);
+  });
+
+  it('move no token from the menu itself', () => {
+    const submenu = openSize();
+    submenu.setAttribute('tabindex', '-1');
+    submenu.focus();
+    for (const key of ['ArrowRight', 'ArrowDown']) pressOn(submenu, key);
+    expect(sentOf('token.move.end')).toEqual([]);
   });
 });

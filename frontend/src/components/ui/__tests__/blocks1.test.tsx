@@ -14,6 +14,7 @@ import DamageTypeIcon from '../DamageTypeIcon';
 import DamageTypeSelect from '../DamageTypeSelect';
 import StateIcon from '../StateIcon';
 import Price from '../Price';
+import { BlockHeader } from '../Block';
 import { Row } from '../Row';
 import QuantitySelect from '../QuantitySelect';
 import Button from '../Button';
@@ -28,17 +29,21 @@ const campaign = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign.value }));
 
 describe('dice', () => {
-  it('draws the approved d4, a solid seen from the side, not the old flat triangle', () => {
-    render(<DieButton expression="1d4+2" />);
-    const paths = screen.getByRole('button', { name: 'Roll 1d4 +2' }).querySelectorAll('path');
-    expect(paths[0]).toHaveAttribute('d', 'M12 2.5 21 17.5 12 21.5 3 17.5Z');
-    expect(paths[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+  it('draws the die the formula rolls, filled, without a number', () => {
+    render(<><DieButton expression="1d4+2" /><DieButton expression="2d6" /></>);
+    const d4 = screen.getByRole('button', { name: 'Roll 1d4 + 2' }).querySelector('svg');
+    expect(d4).toHaveAttribute('data-die', '4');
+    expect(d4).toHaveAttribute('fill', 'currentColor');
+    // The drawings' own boxes: each die centred on its ink.
+    expect(d4).toHaveAttribute('viewBox', '-0.8 -4.05 37.6 37.6');
+    // The small d6 has its pips, so it is no empty checkbox.
+    expect(screen.getByRole('button', { name: 'Roll 2d6' }).querySelectorAll('circle')).toHaveLength(5);
   });
 
   it('shows two d20 with advantage or disadvantage, and says so', () => {
     render(<><DieButton expression="1d20+7" mode="adv" /><DieButton expression="1d20+7" mode="dis" /></>);
-    expect(screen.getByRole('button', { name: 'Roll 1d20 +7 with advantage' }).querySelectorAll('svg')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Roll 1d20 +7 with disadvantage' }).querySelectorAll('svg')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Roll 1d20 + 7 with advantage' }).querySelectorAll('svg')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Roll 1d20 + 7 with disadvantage' }).querySelectorAll('svg')).toHaveLength(2);
   });
 
   it('has a die on its own for chips and rider rows, named when it stands for a term', () => {
@@ -106,12 +111,20 @@ describe('price', () => {
     rerender(<Price costCp={null} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('puts one minus sign before the first coin of an amount below 0, the coin still its metal', () => {
+    const { container, rerender } = render(<Price costCp={-150} named />);
+    expect(container).toHaveTextContent('\u221215 sp');
+    expect(screen.getByRole('img', { name: 'Silver' })).toBeInTheDocument();
+    rerender(<Price costCp={-520} exact around={20} />);
+    expect(container.textContent).toBe('\u22125GP2SP');
+  });
 });
 
 describe('price in a row', () => {
   it('shows the price with no rarity pill; inside the row button the coin is decoration, no tab stop, and a press opens the row', async () => {
     const onToggle = vi.fn();
-    render(<ul><ItemRow symbol={<RarityRing kind="weapon" rarity="rare" />} name="Flame Tongue" parts={['Weapon']} rarity="Rare" price={<Price costCp={500000} />} expanded={false} onToggle={onToggle} /></ul>);
+    render(<ul><ItemRow symbol={<RarityRing item={{ kind: "weapon", rarity: "rare" }} />} name="Flame Tongue" parts={['Weapon']} rarity="Rare" price={<Price costCp={500000} />} expanded={false} onToggle={onToggle} /></ul>);
     const row = screen.getByRole('button', { name: /Flame Tongue/ });
     expect(row.querySelector('.library-row-type')).toBeNull();
     expect(row.querySelector('.library-row-price')).toHaveTextContent('5k gp');
@@ -215,5 +228,27 @@ describe('the row (ui/Row)', () => {
     expect(row().className).toBe('row row-lead row-grip row-fill before:bg-fill');
     expect([...row().children].map((child) => child.className)).toEqual(['row-ring', 'row-text', 'row-trail', 'row-acts']);
     expect(screen.getByRole('button', { name: 'Roll' }).parentElement).toHaveClass('row-acts');
+  });
+});
+
+describe('group head', () => {
+  it('stands between two hidden lines, its words the heading, the end beside them', () => {
+    const { container } = render(<BlockHeader tone="sub" count={2} end="Level 5">Wizard</BlockHeader>);
+    const head = container.firstElementChild!;
+    expect(head).toHaveClass('row-sub', 'group-head');
+    expect(head.querySelectorAll('.group-line[aria-hidden="true"]')).toHaveLength(2);
+    expect(screen.getByRole('heading')).toHaveTextContent('Wizard2');
+    expect(screen.getByRole('heading')).not.toHaveTextContent('Level 5');
+  });
+
+  it('is muted and regular at 14, the small head over the abilities and saves', () => {
+    const { container } = render(<BlockHeader tone="sub" size={14}>Saves</BlockHeader>);
+    expect(container.firstElementChild).toHaveClass('group-head', 'text-sm', 'font-normal', 'text-ink-muted');
+  });
+
+  it('keeps the row without lines in a menu', () => {
+    const { container } = render(<BlockHeader tone="menu">Party</BlockHeader>);
+    expect(container.querySelector('.group-line')).toBeNull();
+    expect(container.firstElementChild).toHaveClass('row-sub');
   });
 });

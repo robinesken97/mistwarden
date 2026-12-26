@@ -12,7 +12,7 @@ import { getUploadLimit, formatUploadLimit } from './uploadLimits';
 
 /** Why a file cannot be a token picture, or null when it can. */
 export function tokenPictureProblem(file: File, serverConfig: ServerConfig | undefined): string | null {
-  if (!file.type.startsWith('image/')) return 'Please select an image file';
+  if (!file.type.startsWith('image/')) return 'Please select an image file.';
   const limit = getUploadLimit(serverConfig, AssetType.TOKEN);
   if (file.size > limit) return `Image must be smaller than ${formatUploadLimit(limit)}`;
   return null;

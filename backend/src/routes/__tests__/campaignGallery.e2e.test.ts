@@ -18,11 +18,10 @@ process.env.UPLOAD_DIR = UPLOAD_DIR;
 
 jest.mock('../../websocket/utils', () => ({
   ...jest.requireActual('../../websocket/utils'),
-  broadcastToCampaign: jest.fn(),
   broadcastToUser: jest.fn(),
 }));
 
-import { broadcastToCampaign, broadcastToUser } from '../../websocket/utils';
+import { broadcastToUser } from '../../websocket/utils';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 
@@ -89,6 +88,10 @@ const opens = async (who: 'a' | 'b') => ({
 });
 const change = (body: object) => agents.gm.patch(`/api/campaigns/${campaignId}/gallery/${pictureId}`).send(body);
 
+/** Who was sent `event` since the last clearing, by id, and what. */
+const toldOf = (event: string) =>
+  jest.mocked(broadcastToUser).mock.calls.filter((call) => call[1] === event).map(([to, , payload]) => [to, payload] as const).sort(([a], [b]) => (a < b ? -1 : 1));
+
 describe('the campaign gallery', () => {
   it('files a picture for the DM and shows it to nobody yet', async () => {
     const res = await agents.gm.post(`/api/campaigns/${campaignId}/gallery`).send({ assetId, name: 'The crypt', folder: 'Act 1' });
@@ -106,15 +109,14 @@ describe('the campaign gallery', () => {
   it('shows a picture to the chosen player alone', async () => {
     jest.mocked(broadcastToUser).mockClear();
     expect((await change({ shownTo: [ids.a] })).status).toBe(200);
-    // Only A is told to open it, with no folder in what they are sent.
-    expect(jest.mocked(broadcastToUser).mock.calls).toEqual([
-      [ids.a, 'gallery.shown', { campaignId, picture: expect.not.objectContaining({ folder: expect.anything() }) }],
-    ]);
-    expect(broadcastToCampaign).toHaveBeenCalledWith(campaignId, 'gallery.changed', { campaignId });
+    // Only A is told to open it, with no folder in what they are sent; B is told nothing.
+    expect(toldOf('gallery.shown')).toEqual([[ids.a, { campaignId, picture: expect.not.objectContaining({ folder: expect.anything() }) }]]);
+    expect(toldOf('gallery.changed')).toEqual([ids.gm, ids.a].sort().map((id) => [id, { campaignId }]));
     // Saving it again opens nothing new.
     jest.mocked(broadcastToUser).mockClear();
     expect((await change({ shownTo: [ids.a], name: 'The crypt' })).status).toBe(200);
-    expect(broadcastToUser).not.toHaveBeenCalled();
+    expect(toldOf('gallery.shown')).toEqual([]);
+    expect(toldOf('gallery.changed').map(([id]) => id)).toEqual([ids.gm]);
     expect((await gallery('a')).body.pictures).toEqual([expect.objectContaining({ id: pictureId, name: 'The crypt' })]);
     expect((await gallery('a')).body.pictures[0]).not.toHaveProperty('folder');
     expect(await opens('a')).toEqual({ file: 200, thumbnail: 200 });
@@ -127,7 +129,7 @@ describe('the campaign gallery', () => {
   it('shows a picture to every player, and hides it again', async () => {
     jest.mocked(broadcastToUser).mockClear();
     expect((await change({ shownTo: [], shownToAll: true })).status).toBe(200);
-    expect(jest.mocked(broadcastToUser).mock.calls.map((c) => c[0])).toEqual([ids.b]);
+    expect(toldOf('gallery.shown').map(([id]) => id)).toEqual([ids.b]);
     expect(await opens('b')).toEqual({ file: 200, thumbnail: 200 });
     expect((await change({ shownToAll: false })).status).toBe(200);
     for (const who of ['a', 'b'] as const) {
@@ -154,7 +156,115 @@ describe('the campaign gallery', () => {
 
   it('hides the picture again when it leaves the gallery', async () => {
     expect((await change({ shownToAll: true })).status).toBe(200);
+    jest.mocked(broadcastToUser).mockClear();
     expect((await agents.gm.delete(`/api/campaigns/${campaignId}/gallery/${pictureId}`)).status).toBe(200);
+    // Their list lost it, so they are told too.
+    expect(toldOf('gallery.changed').map(([id]) => id)).toEqual(expect.arrayContaining([ids.gm, ids.a, ids.b]));
     expect(await opens('a')).toEqual({ file: 404, thumbnail: 404 });
+  });
+});
+
+/** Since when each player sees a picture (utils/shownAt.ts): each is told their own date, and nothing of another's. */
+describe('when a picture was shown to them', () => {
+  const EARLIER = '2026-02-01T10:00:00.000Z';
+  const LATER = '2026-02-02T10:00:00.000Z';
+  const PLAYER_KEYS = ['assetId', 'id', 'name', 'shownAt', 'thumbnailUrl', 'url'];
+  let started: string;
+
+  beforeEach(async () => {
+    await prisma.campaignMembership.updateMany({ where: { campaignId }, data: { joinedAt: new Date('2026-01-01T00:00:00Z') } });
+    await prisma.galleryPicture.deleteMany({ where: { campaignId } });
+    const res = await agents.gm.post(`/api/campaigns/${campaignId}/gallery`).send({ assetId, name: 'The crypt', folder: 'Act 1' });
+    pictureId = res.body.picture.id;
+    started = new Date().toISOString();
+    jest.mocked(broadcastToUser).mockClear();
+  });
+  /** Its dates as stored, set to known ones. */
+  const stored = (data: { shownToAll?: boolean; shownTo?: string[]; shownAt?: Record<string, string | null> }) => prisma.galleryPicture.update({ where: { id: pictureId }, data });
+  const answer = async (who: 'a' | 'b') => (await gallery(who)).body;
+  const dateOf = async (who: 'a' | 'b'): Promise<string | null> => (await answer(who)).pictures[0].shownAt;
+  const isNew = (date: string | null) => expect(date! >= started).toBe(true);
+
+  it('renamed, refiled, its folder renamed or shown to a second player: the first one is answered as before', async () => {
+    await stored({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
+    const before = await answer('a');
+    expect(before.pictures[0].shownAt).toBe(EARLIER);
+    expect((await agents.gm.patch(`/api/campaigns/${campaignId}/gallery/folders/rename`).send({ from: 'Act 1', to: 'Act 2' })).status).toBe(200);
+    expect((await change({ folder: 'Act 3' })).status).toBe(200);
+    expect((await change({ shownTo: [ids.a, ids.b] })).status).toBe(200);
+    expect(await answer('a')).toEqual(before);
+    isNew(await dateOf('b'));
+    jest.mocked(broadcastToUser).mockClear();
+    expect((await change({ name: 'The vault' })).status).toBe(200);
+    // The name is in their list, so those who see it are told.
+    expect(toldOf('gallery.changed').map(([id]) => id)).toEqual([ids.gm, ids.a, ids.b].sort());
+    expect(await dateOf('a')).toBe(EARLIER);
+  });
+
+  it('shown to one and then to all, he keeps his date, also when it is narrowed to him again', async () => {
+    await stored({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
+    await change({ shownToAll: true });
+    expect(await dateOf('a')).toBe(EARLIER);
+    isNew(await dateOf('b'));
+    // Everyone sees it already: a list beside that changes nothing.
+    const before = await answer('b');
+    await change({ shownTo: [ids.a] });
+    expect(await answer('b')).toEqual(before);
+    await change({ shownToAll: false });
+    expect(await dateOf('a')).toBe(EARLIER);
+  });
+
+  it('hidden and shown again, it has a new date', async () => {
+    await stored({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
+    await change({ shownTo: [] });
+    await change({ shownTo: [ids.a] });
+    isNew(await dateOf('a'));
+  });
+
+  it('shown before the dates were kept: none for who saw it, one for whoever is shown it now', async () => {
+    await stored({ shownTo: [ids.a] });
+    expect(await dateOf('a')).toBeNull();
+    await change({ shownToAll: true });
+    expect(await dateOf('a')).toBeNull();
+    isNew(await dateOf('b'));
+  });
+
+  it('a member who joined later sees it since they joined', async () => {
+    await stored({ shownToAll: true, shownAt: { '*': EARLIER } });
+    await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids.b }, data: { joinedAt: new Date(LATER) } });
+    expect([await dateOf('a'), await dateOf('b')]).toEqual([EARLIER, LATER]);
+  });
+
+  it('lists the newest first and what has no date last', async () => {
+    const more = await Promise.all(['Old', 'Newer'].map((name) => prisma.asset.create({ data: {
+      type: 'MAP', scope: 'CAMPAIGN', campaignId, uploadedById: ids.gm, filename: 'x.png', originalName: 'x.png', mimeType: 'image/png', fileSize: 1, filePath: '/nonexistent/x.png', name,
+    } })));
+    await stored({ shownToAll: true, shownAt: { '*': EARLIER } });
+    await prisma.galleryPicture.create({ data: { campaignId, assetId: more[0].id, name: 'Old', shownToAll: true } });
+    await prisma.galleryPicture.create({ data: { campaignId, assetId: more[1].id, name: 'Newer', shownToAll: true, shownAt: { '*': LATER } } });
+    // The oldest is the last one the DM touched.
+    await change({ name: 'The old crypt' });
+    expect((await answer('a')).pictures.map((p: { name: string }) => p.name)).toEqual(['Newer', 'The old crypt', 'Old']);
+  });
+
+  it('tells a player one date and no other name, in the list and as it is shown', async () => {
+    await stored({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
+    await change({ shownTo: [ids.a, ids.b] });
+    const [[to, payload], ...others] = toldOf('gallery.shown') as unknown as Array<[string, { picture: { shownAt: string } }]>;
+    expect([to, others]).toEqual([ids.b, []]);
+    expect(Object.keys(payload.picture).sort()).toEqual(PLAYER_KEYS);
+    expect(payload.picture.shownAt).toBe(await dateOf('b'));
+    for (const who of ['a', 'b'] as const) {
+      const body = await answer(who);
+      expect(Object.keys(body.pictures[0]).sort()).toEqual(PLAYER_KEYS);
+      expect(JSON.stringify(body)).not.toMatch(new RegExp(`${ids.a}|${ids.b}|updatedAt|createdAt`));
+    }
+    expect(JSON.stringify((await gallery('gm')).body)).not.toContain('shownAt');
+  });
+
+  it('two changes at once lose no date', async () => {
+    await Promise.all([change({ shownTo: [ids.a] }), change({ shownTo: [ids.a, ids.b] }), change({ name: 'The deep crypt' })]);
+    const row = await prisma.galleryPicture.findUniqueOrThrow({ where: { id: pictureId }, omit: { shownAt: false } });
+    expect(Object.keys(row.shownAt as object).sort()).toEqual([...row.shownTo].sort());
   });
 });

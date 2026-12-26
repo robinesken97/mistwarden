@@ -6,10 +6,10 @@
  * are glyphs and borders, as a browser leaves backgrounds out by default.
  *
  * Page breaks: a part starts a new page (.print-page), a box never splits
- * (.print-keep), a heading stays with what follows (.print-heading), and a
- * page of nine cards ends its page (.print-card-page). Sizes are in mm and fit
- * both A4 and Letter at the 10 mm margin, with room to spare: an iPad's Safari
- * prints with margins and a header and footer of its own.
+ * (.print-keep), and a heading stays with what follows (.print-heading). Sizes are in mm; the
+ * paper's measures and the @page rule of the chosen paper come from the page
+ * (utils/printSpells PAPERS). The spellbook fits both A4 and Letter at a 10 mm
+ * margin with room to spare.
  */
 
 @page {
@@ -17,6 +17,16 @@
 }
 
 @media print {
+  /* The screen's frame is as tall as the window: on paper the pages run on. */
+  div:has(> [data-print-page]) {
+    display: block;
+    height: auto;
+    padding: 0;
+  }
+  :root {
+    /* A dark theme's colour scheme would paint the page margins dark. */
+    color-scheme: light !important;
+  }
   html,
   body {
     background: #fff !important;
@@ -28,10 +38,24 @@
 }
 
 .print-root {
-  --pp-ink: #1c1a17;
-  --pp-muted: #5c5650;
-  --pp-rule: #8a8178;
-  --pp-accent: #6b3f1d;
+  --pp-ink: #111;
+  --pp-muted: #555;
+  --pp-rule: #aaa;
+  /* The app's own parts (dice terms, damage symbols) print black, whatever the theme. */
+  --color-ink: var(--pp-ink);
+  --color-ink-secondary: #333;
+  --color-ink-muted: var(--pp-muted);
+  --color-dt-acid: var(--pp-ink);
+  --color-dt-cold: var(--pp-ink);
+  --color-dt-fire: var(--pp-ink);
+  --color-dt-force: var(--pp-ink);
+  --color-dt-lightning: var(--pp-ink);
+  --color-dt-necrotic: var(--pp-ink);
+  --color-dt-poison: var(--pp-ink);
+  --color-dt-psychic: var(--pp-ink);
+  --color-dt-radiant: var(--pp-ink);
+  --color-dt-thunder: var(--pp-ink);
+  font-family: var(--font-body);
   color: var(--pp-ink);
   font-size: 10pt;
   line-height: 1.35;
@@ -41,16 +65,29 @@
   margin: 0 0 1.5mm;
 }
 
+/* A heading inside a feature's or a spell's text takes the sheet's own font: the app's heading font is not the paper's. */
+.print-root :where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-body);
+}
+
 .print-paper {
   background: #fff;
   color: var(--pp-ink);
   width: 100%;
-  max-width: 210mm;
+  max-width: var(--pp-sheet, 210mm);
   margin: 0 auto 6mm;
-  padding: 10mm;
+  padding: var(--pp-margin, 10mm);
   box-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
-  /* On a phone the paper is narrower than its tables: it scrolls inside itself, never the page. */
+  /* A table wider than the page scrolls inside the paper, never the page. */
   overflow-x: auto;
+}
+
+/* On screen the paper keeps its real width, so it breaks as printed, and shrinks to the room it has. */
+@media screen {
+  .print-paper {
+    width: var(--pp-sheet, 210mm);
+    zoom: var(--pp-zoom, 1);
+  }
 }
 
 @media print {
@@ -63,6 +100,135 @@
   }
 }
 
+/*
+ * Artwork (the page's switch): lilac heads and marks, damage symbols in the
+ * app's hues darkened to at least 3:1 on white, text black as before. Without
+ * it the sheet is plain black and white.
+ */
+.print-root[data-art] {
+  --pp-head: #6552ad;
+}
+.print-root[data-art] :is(.pp-h, .pp-card-name),
+.print-root[data-art] .pp-h .pp-ico svg {
+  color: var(--pp-head) !important;
+}
+.print-root[data-art] .pp-mark i[data-on] {
+  border-color: var(--pp-head);
+}
+.print-root[data-art] :is([data-damage='acid'], [aria-label='Acid']) svg { color: #78983f !important; }
+.print-root[data-art] :is([data-damage='bludgeoning'], [aria-label='Bludgeoning']) svg { color: #7a5a2e !important; }
+.print-root[data-art] :is([data-damage='cold'], [aria-label='Cold']) svg { color: #6194bb !important; }
+.print-root[data-art] :is([data-damage='fire'], [aria-label='Fire']) svg { color: #d4501c !important; }
+.print-root[data-art] :is([data-damage='force'], [aria-label='Force']) svg { color: #be282d !important; }
+.print-root[data-art] :is([data-damage='lightning'], [aria-label='Lightning']) svg { color: #b28806 !important; }
+.print-root[data-art] :is([data-damage='necrotic'], [aria-label='Necrotic']) svg { color: #987ee3 !important; }
+.print-root[data-art] :is([data-damage='piercing'], [aria-label='Piercing']) svg { color: #a8562a !important; }
+.print-root[data-art] :is([data-damage='poison'], [aria-label='Poison']) svg { color: #629e0d !important; }
+.print-root[data-art] :is([data-damage='psychic'], [aria-label='Psychic']) svg { color: #ec4899 !important; }
+.print-root[data-art] :is([data-damage='radiant'], [aria-label='Radiant']) svg { color: #b9820f !important; }
+.print-root[data-art] :is([data-damage='slashing'], [aria-label='Slashing']) svg { color: #b3403a !important; }
+.print-root[data-art] :is([data-damage='thunder'], [aria-label='Thunder']) svg { color: #a02864 !important; }
+
+/*
+ * A framed page: a box of known height that fills the paper, the art behind
+ * what it holds, 5 mm and more between its lines and the text. A block taller
+ * than a page flows outside any frame, at the same width.
+ */
+.pp-framed,
+.pp-unframed {
+  width: var(--pp-width, 193mm);
+  padding-inline: 8mm;
+  box-sizing: border-box;
+}
+.pp-framed {
+  position: relative;
+  isolation: isolate;
+  height: var(--pp-height, 279mm);
+  padding-block: 11mm 9mm;
+  break-inside: avoid;
+}
+/* A block's height must not depend on where it lands, or measuring and packing loop: no first-on-page rules. */
+.pp-block {
+  display: flow-root;
+}
+/* Margins do not collapse from one block into the next: a text's gap stands above the next text, not above a head. */
+.pp-block > :is(p, .pp-md):first-child {
+  margin-top: 1.5mm;
+}
+.pp-block > p:last-child {
+  margin-bottom: 0;
+}
+/* Framed pages are narrower: the tiles stay in one row, so that page one holds on one sheet. */
+.pp-framed .pp-tiles {
+  grid-template-columns: var(--pp-cols);
+  gap: 1.5mm;
+}
+.pp-framed .pp-tile {
+  padding-inline: 0.5mm;
+  /* The moon sets behind a tile, not through it. */
+  background: #fff;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+/* The head ends before the moon (PrintArt, the first page's). */
+.print-root[data-art] .pp-framed .pp-head > :not(.pp-tiles) {
+  padding-right: 32mm;
+}
+/* The height the blocks of one page may take together, measured: the box less its padding and a little for a printer's rounding. */
+.pp-room {
+  position: absolute;
+  visibility: hidden;
+  height: calc(var(--pp-height, 279mm) - 21mm);
+}
+/* The head a next page repeats, measured unseen. */
+/* Laid out to be measured, at no height of its own: it would add empty sheets at the end. */
+.pp-framed.pp-lead-room {
+  position: absolute;
+  visibility: hidden;
+  height: 0;
+  overflow: hidden;
+  padding-block: 0;
+}
+.pp-pages + .print-page {
+  break-before: page;
+}
+.pp-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  fill: none;
+}
+.pp-art .pp-line,
+.pp-art .pp-line-thin {
+  stroke: var(--pp-head);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pp-art .pp-line-thin {
+  stroke: #b3a7dd;
+  stroke-width: 0.8;
+}
+.pp-art .pp-flame {
+  fill: #d8871a;
+}
+.pp-art .pp-symbols {
+  color: var(--pp-head);
+  fill: currentColor;
+}
+.pp-art .pp-moon { fill: #f8f1e2; }
+.pp-art .pp-moon-core { fill: #f7e7c6; }
+.pp-art .pp-far { fill: #f3f0fb; }
+.pp-art .pp-tower { fill: #ddd6f0; }
+/* The tower stands up into the last block's text on a full page: faded, so that the words stay clear of it. */
+.pp-art .pp-tower { opacity: 0.45; }
+.pp-art .pp-window { opacity: 0.25; }
+.pp-art .pp-near { fill: #e9e4f6; }
+.pp-art .pp-window { fill: #f0b557; }
+.pp-art .pp-mist { fill: #fff; opacity: 0.75; }
+
 /* Breaks. */
 .print-page + .print-page {
   break-before: page;
@@ -73,36 +239,357 @@
 .print-heading {
   break-after: avoid;
 }
-.print-card-page:not(:last-child) {
-  break-after: page;
-}
 
-/* Type. */
+/* Type: the app's own, in black. */
 .pp-title {
-  font-family: var(--font-heading, serif);
-  font-size: 22pt;
+  /* A very long single word as a name breaks rather than leaving the frame. */
+  overflow-wrap: anywhere;
+  min-width: 0;
+  font-size: 18pt;
   line-height: 1.1;
-  font-weight: 600;
-  color: var(--pp-accent);
+  font-weight: 700;
 }
 .pp-subtitle {
-  font-style: italic;
+  margin-top: 0.75mm;
+  color: var(--pp-muted);
+}
+/* The player beside the name, after a hairline as tall as the name's capitals; trimmed to their capitals, both share the middle. */
+.pp-last {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.pp-last span {
+  text-box: trim-both cap alphabetic;
+}
+.pp-player {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  margin-left: 3mm;
+  padding-left: 3mm;
+  border-left: 0.75pt solid var(--pp-rule);
+  font-size: 10pt;
+  font-weight: 400;
   color: var(--pp-muted);
 }
 .pp-label {
   font-size: 7pt;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.05em;
+  font-weight: 700;
   text-transform: uppercase;
+}
+.pp-label svg {
+  display: inline-block;
+  width: 9pt !important;
+  height: 9pt !important;
+  /* 6 px of ink to the word. */
+  margin-right: 5px;
+  vertical-align: -1.75pt;
+}
+/* A group head: line, word, line. Borders, as a browser leaves backgrounds out. */
+.pp-h {
+  font-family: var(--font-body);
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  font-size: 11pt;
+  font-weight: 600;
+  color: #444;
+  /* 12 px of ink to the first line under it; boxes and two-line rows start at another height. */
+  margin: 4mm 0 1.3mm;
+}
+/* The small words of a head stand on the middle of its capitals: half of 11 pt less 8 pt, at 0.727 em a capital. */
+.pp-h .pp-small {
+  vertical-align: 1.1pt;
+}
+.pp-h:has(+ .pp-abilities) {
+  margin-bottom: 2mm;
+}
+.pp-h::before,
+.pp-h::after {
+  content: '';
+  flex: 1;
+  border-top: 0.75pt solid var(--pp-rule);
+}
+.pp-h .pp-ico {
+  width: 11pt;
+  height: 11pt;
+}
+
+/* Symbols, black, a word's size; 6 px to the word. */
+.pp-ico {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  /* Whole pixels: a printed drawing is rounded to them (levelSymbols). */
+  width: round(1.15em, 1px);
+  height: round(1.15em, 1px);
+  margin-right: 1.25mm;
+  vertical-align: -0.2em;
+  color: var(--pp-ink);
+  /* The drawing's line breaks stay out of a feature's pre-line text. */
+  white-space: normal;
+}
+.pp-ico > svg {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+}
+.pp-ico svg {
+  color: var(--pp-ink) !important;
+}
+.pp-stat {
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  width: round(1.2em, 1px);
+  height: round(1.2em, 1px);
+  margin-right: 0.75mm;
+  vertical-align: -0.2em;
+}
+.pp-one {
+  white-space: nowrap;
+}
+/* Short single lines in the middle under their head: no hairline before a line's first part. */
+.pp-mid {
+  text-align: center;
+}
+.pp-mid .pp-parts {
+  display: flex;
+  justify-content: center;
+  margin-left: 0;
+  clip-path: none;
+}
+.pp-mid strong + .pp-parts {
+  display: inline-flex;
+}
+.pp-mid .pp-parts > :first-child {
+  border-left: 0;
+}
+/* Page one's Combat and Proficiencies, as the Skills: symbol | name | circles or words | whose. */
+.pp-crows {
+  display: grid;
+  grid-template-columns: auto 7em 1fr auto;
+}
+.pp-crow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  /* The Skills' row step, so the two columns' lines stand level. */
+  min-height: 1.35em;
+}
+/* Where nobody is named, the words run into that column. */
+.pp-crow > :nth-child(3):last-child {
+  grid-column: 3 / -1;
+}
+.pp-crow .pp-circles {
+  flex-wrap: wrap;
+  justify-self: start;
+}
+.pp-crow .pp-marked {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5mm;
+}
+/* The class and its slots on one line. */
+.pp-castline {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0 5mm;
+}
+.pp-slots {
+  display: inline-flex;
+  align-items: center;
+}
+.pp-slots .pp-parts {
+  display: inline-flex;
+}
+
+.pp-castline strong + .pp-ico {
+  margin-left: 1mm;
+}
+
+/* What is ticked or written in by hand: circles, boxes, the two fields of the hit points. */
+.pp-circles {
+  display: inline-flex;
+  gap: 3px;
+  vertical-align: -0.1em;
+}
+.pp-circles i {
+  width: 11px;
+  height: 11px;
+  border: 0.75pt solid var(--pp-ink);
+  border-radius: 50%;
+}
+.pp-write {
+  display: inline-block;
+  width: 8mm;
+  height: 4.4mm;
+  margin-right: 1mm;
+  border: 0.75pt solid var(--pp-ink);
+  border-radius: 1mm;
+  vertical-align: -1.2mm;
+}
+.pp-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  height: 9mm;
+  margin-top: 0.5mm;
+}
+.pp-fields span {
+  align-self: end;
+  line-height: 1;
+}
+.pp-fields span + span {
+  align-self: stretch;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  border-left: 0.75pt solid var(--pp-rule);
+}
+
+/* Page one's features: one row each, symbol and name at the left, the field at the right, its sentence under both, in two columns under one head. */
+.pp-feats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 9pt;
+  display: grid;
+  /* The shorter of two columns keeps its rows' heights. */
+  align-content: start;
+}
+.pp-feats li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  align-content: start;
+  gap: 0 2mm;
+  padding-block: 0.6mm;
+  border-bottom: 0.5pt solid #ddd;
+  line-height: 1.2;
+}
+.pp-feat-name .pp-ico + span > [role='img'] > .pp-ico {
+  margin: 0 0 0 1mm;
+}
+.pp-feat-line {
+  grid-column: 1 / -1;
+  padding-left: 5mm;
+  font-size: 7.5pt;
   color: var(--pp-muted);
 }
-.pp-h {
-  font-family: var(--font-heading, serif);
-  font-size: 12pt;
-  font-weight: 600;
-  color: var(--pp-accent);
-  border-bottom: 1.5pt solid var(--pp-accent);
-  margin: 4mm 0 2mm;
-  padding-bottom: 0.5mm;
+.pp-field {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1.5mm;
+  white-space: nowrap;
+}
+/* The last part's figure ends where every other field ends. */
+.pp-field .pp-parts {
+  margin-right: -6px;
+}
+.pp-field .pp-write {
+  vertical-align: middle;
+  /* The box never makes its line taller: "of 35" stays on the baseline of the words beside it. */
+  margin-block: -1.2mm;
+}
+/* The box hangs under its baseline, so the sentence below keeps clear of it. */
+.pp-feats li:has(.pp-write) .pp-feat-line {
+  margin-top: 0.7mm;
+}
+.pp-flowroot {
+  display: flow-root;
+}
+p.pp-marks.pp-marks-left {
+  justify-content: flex-start;
+  margin-top: 1.5mm;
+}
+/* A text with Markdown marks: its first paragraph runs on behind the name. */
+.pp-md.pp-text {
+  white-space: normal;
+  margin-bottom: 1.5mm;
+}
+.pp-md p:first-of-type {
+  display: inline;
+}
+/* A boxed story has nothing before its words: every paragraph a block, so that a column's first one keeps its gap too. */
+.pp-box.pp-md p:first-of-type {
+  display: block;
+}
+.pp-md :is(ul, ol) {
+  margin: 0 0 1mm;
+  padding-left: 5mm;
+  list-style: revert;
+}
+/* The fight's column holds the hit dice line and the attacks: a little wider than the skills'. */
+.pp-columns.pp-fight {
+  grid-template-columns: 4fr 5fr;
+}
+
+/* Trained at a glance: an empty ring, a full dot for proficiency, a full square for expertise, and the whole row bold. Borders, as a browser leaves backgrounds out. */
+.pp-mark {
+  display: inline-flex;
+  align-items: center;
+}
+.pp-mark i {
+  width: 2.6mm;
+  height: 2.6mm;
+  border: 0.75pt solid var(--pp-ink);
+  border-radius: 50%;
+}
+.pp-mark i[data-on] {
+  width: 0;
+  height: 0;
+  border-width: 1.3mm;
+}
+.pp-mark i[data-on='expert'] {
+  border-radius: 0;
+}
+.pp-checklist .pp-mark {
+  flex: 0 0 2.6mm;
+}
+.pp-checklist li[data-trained] {
+  font-weight: 700;
+}
+.pp-checklist li[data-trained] .pp-muted {
+  color: var(--pp-ink);
+}
+
+/* A skill's ability: a column of its own beside the bonus, symbol under symbol. */
+.pp-checklist .pp-of + .pp-num {
+  margin-left: 0;
+}
+.pp-of {
+  margin-left: auto;
+  width: 13mm;
+  white-space: nowrap;
+}
+.pp-of .pp-ico {
+  width: 1.3em;
+  margin-right: 0.75mm;
+}
+
+/* Parts of one line with a short hairline between them; the one a line starts with is clipped off. */
+.pp-parts {
+  display: flex;
+  flex-wrap: wrap;
+  margin-left: -7px;
+  clip-path: inset(0 0 0 7px);
+}
+.pp-parts > span {
+  border-left: 0.75pt solid var(--pp-rule);
+  padding: 0 6px;
+  line-height: 1.2;
+  margin: 0.5px 0;
+}
+/* After a bold word the line goes on beside it. */
+p > strong + .pp-parts {
+  display: inline-flex;
+  vertical-align: baseline;
 }
 .pp-muted {
   color: var(--pp-muted);
@@ -112,6 +599,22 @@
 }
 .pp-text {
   white-space: pre-line;
+}
+
+.pp-entries {
+  margin: 0;
+  padding-left: 3.5mm;
+  list-style: disc;
+  text-align: left;
+}
+.pp-entries li + li {
+  margin-top: 1mm;
+}
+.pp-entries li::marker {
+  color: var(--pp-head);
+}
+.pp-quad .pp-text[data-long] {
+  text-align: left;
 }
 
 /* Boxes and grids. */
@@ -129,10 +632,39 @@
 .pp-tile {
   text-align: center;
 }
+.pp-tile .pp-label {
+  white-space: nowrap;
+}
+/* Six tiles and more are too narrow for the labels' size and letter spacing. */
+.pp-tiles[data-tight] .pp-label {
+  font-size: 6.4pt;
+  letter-spacing: 0;
+}
+.pp-tiles[data-tight] .pp-label svg {
+  width: 8pt !important;
+  height: 8pt !important;
+  margin-right: 4px;
+}
+.pp-tiles .pp-tile {
+  display: flex;
+  flex-direction: column;
+}
+/* The row is as high as the hit points' fields: a figure, or a figure with its note, stands in the middle of the room under the label. */
+.pp-tile-mid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1mm;
+  /* The box's own air below, once more above. */
+  padding-top: 1.5mm;
+}
+/* As large as an ability's score. */
 .pp-tile-value {
-  font-family: var(--font-heading, serif);
-  font-size: 14pt;
-  font-weight: 600;
+  font-size: 16pt;
+  font-weight: 700;
+  line-height: 0.8;
+  text-box: trim-both cap alphabetic;
 }
 .pp-abilities {
   display: grid;
@@ -141,14 +673,13 @@
 }
 .pp-ability {
   text-align: center;
-  border: 1pt solid var(--pp-accent);
-  border-radius: 2mm 2mm 8mm 8mm;
-  padding: 1.5mm 1mm 2.5mm;
+  border: 0.75pt solid var(--pp-rule);
+  border-radius: 2mm;
+  padding: 1.5mm 1mm;
 }
 .pp-ability-score {
-  font-family: var(--font-heading, serif);
   font-size: 16pt;
-  font-weight: 600;
+  font-weight: 700;
 }
 .pp-columns {
   display: grid;
@@ -159,16 +690,15 @@
   list-style: none;
   margin: 0;
   padding: 0;
-  columns: 2;
-  column-gap: 6mm;
 }
 .pp-checklist li {
   display: flex;
   gap: 1.5mm;
-  break-inside: avoid;
 }
 .pp-checklist .pp-num {
   margin-left: auto;
+  min-width: 7mm;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .pp-table {
@@ -179,95 +709,689 @@
 .pp-table th {
   text-align: left;
   font-weight: 600;
-  color: var(--pp-accent);
-  border-bottom: 1pt solid var(--pp-accent);
+  color: var(--pp-muted);
+  border-bottom: 0.75pt solid var(--pp-rule);
   padding: 0.5mm 1mm;
 }
+/* What the marks say, under the list. */
+p.pp-marks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2mm 4mm;
+  margin-top: 3mm;
+  font-size: 7.5pt;
+  line-height: 1;
+  color: var(--pp-muted);
+}
+.pp-facts {
+  white-space: nowrap;
+}
+.pp-facts > .pp-ico {
+  margin: 0 0 0 0.5mm;
+}
+.pp-marks .pp-ico {
+  margin-right: 0;
+}
+/* Four equal columns, the symbols under each other, every line equally far from the next. */
+p.pp-marks-grid {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 2mm;
+  padding-inline: 1mm;
+}
+.pp-marks > span {
+  height: 3.5mm;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 1mm;
+}
+
+/* The attacks' values stand on their column's middle, under their heads. */
+.pp-values :is(th, td) {
+  text-align: center;
+}
+/* The symbols under each other at the left, the names on the column's middle; the column takes what the values leave. */
+.pp-table .pp-weapon {
+  position: relative;
+  width: 46%;
+  padding-inline: 5.5mm;
+  text-wrap: balance;
+}
+.pp-weapon > .pp-ico {
+  position: absolute;
+  left: 1mm;
+  top: 50%;
+  translate: 0 -50%;
+}
+.pp-table.pp-values td {
+  vertical-align: middle;
+}
 .pp-table td {
-  border-bottom: 0.5pt solid #d8d2ca;
+  border-bottom: 0.5pt solid #ddd;
   padding: 0.75mm 1mm;
   vertical-align: top;
 }
 .pp-table tr {
   break-inside: avoid;
 }
-.pp-dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.5mm 3mm;
-  margin: 0;
+/* Spellcasting of three classes and more. */
+.pp-casting :is(th, td) {
+  text-align: center;
+  white-space: nowrap;
 }
-.pp-dl dt {
-  font-weight: 600;
-  color: var(--pp-accent);
-}
-.pp-dl dd {
-  margin: 0;
+.pp-table.pp-casting .pp-weapon {
+  width: 30%;
 }
 
-/* Spellbook: the list. */
-.pp-spell {
-  margin-bottom: 3mm;
+/* A text over its whole width, or in two columns that end level (print/PrintFlow). */
+.pp-flow-cols {
+  display: none;
 }
-.pp-spell-name {
-  font-weight: 700;
-  font-size: 11pt;
+.pp-flow[data-split] > .pp-flow-src {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
-.pp-spell-meta {
-  font-size: 8.5pt;
-  color: var(--pp-muted);
+.pp-flow[data-split] > .pp-flow-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4mm;
+  align-items: start;
+}
+.pp-flow > div > div > :last-child {
+  margin-bottom: 0;
 }
 
-/* Spellbook: cards, nine to a page, about 61 by 66 mm (three rows fit an iPad's print). */
-.print-card-page {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  grid-auto-rows: 66mm;
+/* Equipment: coins at the head, then small group lines over rows of two things each. */
+.pp-coins {
+  margin-bottom: 2mm;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1mm 5mm;
+}
+.pp-coins > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5mm;
+}
+.pp-coins > span > .pp-ico,
+.pp-coins [role='img'] > .pp-ico {
+  margin-right: 0;
+}
+/* To write by hand: a line under each coin, empty rows at least 7 mm high, ruled pages. */
+.pp-write-line {
+  display: block;
+  height: 6mm;
+  border-bottom: 0.5pt solid #999;
+}
+.pp-card > .pp-write-line {
+  height: 7mm;
+}
+.pp-coins[data-write] {
+  align-items: flex-start;
+  margin-bottom: 5mm;
+}
+/* The load and the attunement stand on the coins' line, not between coin and line. */
+.pp-coins[data-write] > .pp-one {
+  height: 24px;
+}
+/* An empty card's name is written on the hairline under its head. */
+.pp-name-space {
+  display: block;
+  width: 100%;
+  height: 6mm;
+}
+.pp-coins > .pp-coin {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+.pp-coin > span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1.5mm;
+}
+.pp-blank > .pp-inv,
+.pp-gear.pp-blank > .pp-gear-item {
+  box-sizing: border-box;
+  height: 7.5mm;
+}
+.pp-blank > .pp-inv {
+  align-items: center;
+}
+.pp-note-line {
+  height: 8mm;
+  border-bottom: 0.5pt solid #ccc;
+}
+/* A browser leaves backgrounds out by default, and a coin is nothing else. */
+.pp-coins span {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.pp-sub {
+  display: flex;
+  align-items: center;
   gap: 3mm;
+  margin: 2.5mm 0 1mm;
+  font-family: var(--font-body);
+  font-size: 9pt;
+  font-weight: 600;
+  color: #444;
 }
-.pp-card {
+.pp-sub::before,
+.pp-sub::after {
+  content: '';
+  flex: 1;
+  border-top: 0.5pt solid var(--pp-rule);
+}
+/* Equipment: one list, every item on the same columns (the head's too), in the look of the Attacks table. */
+.pp-inv {
+  display: grid;
+  grid-template-columns: 15mm 48mm minmax(0, 1fr) 13mm;
+  column-gap: 2mm;
+  align-items: baseline;
+  font-size: 9pt;
+  padding: 0.8mm 1mm;
+}
+.pp-inv[data-weighs] {
+  grid-template-columns: 15mm 48mm minmax(0, 1fr) 13mm 14mm;
+}
+.pp-inv-head {
+  font-weight: 600;
+  color: var(--pp-muted);
+  border-bottom: 0.75pt solid var(--pp-rule);
+  padding-block: 0.5mm;
+}
+.pp-inv-head .pp-inv-item-head {
+  padding-left: 5mm;
+}
+.pp-inv-item {
+  border-bottom: 0.5pt solid #ddd;
+}
+.pp-inv-tick {
+  display: flex;
+  justify-content: center;
+}
+.pp-inv-name {
+  display: grid;
+  grid-template-columns: 5mm minmax(0, 1fr);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.pp-inv-name .pp-ico {
+  margin-right: 0;
+}
+.pp-inv-weight {
+  text-align: right;
+  white-space: nowrap;
+  color: var(--pp-muted);
+  font-variant-numeric: tabular-nums;
+}
+.pp-inv-half {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2mm;
+  min-width: 0;
+}
+/* The coin of a price is a background, which a browser leaves out. */
+.pp-inv i[class*='bg-coin'] {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.pp-capital {
+  text-transform: capitalize;
+}
+.pp-charges .pp-circles {
+  margin-left: 1mm;
+}
+/* Under a magic item's name its rarity and kind. */
+.pp-inv-line {
+  padding-left: 5mm;
+  font-size: 8pt;
+}
+.pp-inv-text {
+  font-size: 8pt;
+}
+.pp-inv-text p {
+  margin-top: 0.8mm;
+}
+/* Gear in three equal columns. */
+.pp-gear {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: 4mm;
+  font-size: 9pt;
+}
+.pp-gear-item {
+  border-bottom: 0.5pt solid #ddd;
+  padding: 0.8mm 1mm;
+}
+.pp-gear-about {
+  padding-left: 5mm;
+  font-size: 8pt;
+}
+/* A magic item's circles, then its values, centred as the card is; a hairline under them. */
+.pp-card-facts {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
-  border: 1pt solid var(--pp-accent);
+  align-items: center;
+  border-bottom: 0.75pt solid var(--pp-rule);
+  padding-bottom: 1mm;
+  margin-bottom: 1mm;
+  font-size: 8pt;
+}
+[data-item-card] .pp-parts {
+  justify-content: center;
+  margin-left: 0;
+  clip-path: none;
+}
+/* A third of the page is narrow: damage, die and two-handed die stay on one line. */
+[data-item-card] .pp-parts > span {
+  padding-inline: 5px;
+}
+[data-item-card] .pp-parts > [data-first] {
+  border-left-color: transparent;
+}
+/* The Treasure's lines, 8 mm apart as the notes': the text's column and a narrow one for what it is worth, as wide as Weight's. */
+.pp-treasure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14mm;
+  column-gap: 4mm;
+  padding-inline: 1mm;
+  font-size: 9pt;
+  text-align: left;
+}
+.pp-treasure.pp-inv-head {
+  text-align: right;
+}
+.pp-treasure:not(.pp-inv-head) > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  min-height: 8mm;
+  border-bottom: 0.5pt solid #ccc;
+}
+.pp-treasure p {
+  margin: 0;
+  padding-block: 1mm 0.8mm;
+}
+/* Under an item, from the names' line: the curse and the player's note. */
+.pp-inv-about {
+  padding: 0 1mm 0.8mm calc(1mm + 15mm + 2mm + 5mm);
+  font-size: 8pt;
+}
+.pp-inv-about > * + * {
+  margin-top: 0.8mm;
+}
+/* Personality: four tiles, two by two. */
+.pp-quad {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2mm;
+}
+.pp-framed .pp-quad .pp-tile {
+  padding-inline: 2mm;
+}
+.pp-quad .pp-text {
+  margin-top: 1mm;
+}
+.pp-box > :last-child {
+  margin-bottom: 0;
+}
+
+/*
+ * Cards of spells and magic items in rows that fill the width, on a grid of sixths: thirds,
+ * halves, two thirds and a third, or one card over all of it. The cards of a
+ * row are equally high.
+ */
+.pp-card-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 3mm;
+  margin-bottom: 3mm;
+}
+/* Measured unseen, a card at one width: as high as its own text. */
+.pp-card-probe {
+  align-items: start;
+  margin: 0;
+}
+.pp-card[data-span='2'] { grid-column: span 2; }
+.pp-card[data-span='3'] { grid-column: span 3; }
+.pp-card[data-span='4'] { grid-column: span 4; }
+.pp-card[data-span='6'] { grid-column: span 6; }
+.pp-card {
+  position: relative;
+  border: 0.75pt solid var(--pp-rule);
   border-radius: 3mm;
   padding: 2mm 2.5mm;
   font-size: 7.5pt;
   line-height: 1.3;
 }
+.pp-card-head,
+.pp-card-stats {
+  text-align: center;
+}
 .pp-card-head {
-  border-bottom: 1pt solid var(--pp-accent);
+  border-bottom: 0.75pt solid var(--pp-rule);
   padding-bottom: 1mm;
   margin-bottom: 1mm;
 }
 .pp-card-name {
-  font-family: var(--font-heading, serif);
   font-size: 11pt;
   line-height: 1.15;
-  font-weight: 600;
-  color: var(--pp-accent);
+  font-weight: 700;
+}
+/* The circle to tick and "Always": in the name's first line, at the card's left. */
+.pp-card-name[data-ticked] {
+  display: grid;
+  grid-template-columns: 5mm 1fr 5mm;
+  align-items: baseline;
+}
+.pp-card-name[data-ticked='always'] {
+  grid-template-columns: 8mm 1fr 8mm;
+}
+.pp-tick {
+  text-align: left;
+}
+/* The circle's middle half a capital over the name's baseline. */
+.pp-tick .pp-circles {
+  vertical-align: calc(0.5cap - 1.6mm);
+}
+.pp-tick .pp-circles i {
+  width: 3.2mm;
+  height: 3.2mm;
+}
+.pp-tick > .pp-muted {
+  font-size: 6.5pt;
 }
 .pp-card-stats {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.5mm 2mm;
+  margin-bottom: 1mm;
+  border-bottom: 0.75pt solid var(--pp-rule);
+  padding-bottom: 1mm;
+}
+/* From two thirds on the facts in one line (a half does not hold the four labels). */
+.pp-card:is([data-span='4'], [data-span='6']) .pp-card-stats {
+  grid-template-columns: repeat(4, 1fr);
+}
+/* 6 px of ink from the school to its marks. */
+.pp-card-line > [role='img'] {
+  margin-left: 6px;
+}
+.pp-card-line > [role='img'] .pp-ico {
+  margin-right: 0;
+}
+/* Centred as a whole, its parts from the left: the hairline a line starts with stays clipped off (.pp-parts). */
+.pp-center,
+.pp-card-cast {
+  display: flex;
+  justify-content: center;
   margin-bottom: 1.5mm;
 }
-.pp-card-text {
-  flex: 1;
-  overflow: hidden;
-  white-space: pre-line;
+/*
+ * Running text is justified with hyphens, everywhere on the paper alike (Robin 25.12.). A tile's short word, values and tables stay as they are.
+ * shortcut: the browser hyphenates by the page's language, English; a story in another language breaks by English rules until a sheet knows its own.
+ */
+:is(.pp-md, .pp-entries, .pp-card-text, .pp-feat-line, .pp-quad .pp-text[data-long], .pp-text:not(.pp-quad .pp-text)) {
+  text-align: justify;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  /* Never two letters alone, never three hyphens under each other. */
+  -webkit-hyphenate-limit-before: 3;
+  -webkit-hyphenate-limit-after: 3;
+  -webkit-hyphenate-limit-lines: 2;
+  hyphenate-limit-chars: 6 3 3;
+  /* No `text-wrap: pretty`: Safari then hyphenates nothing. */
 }
-.pp-card-foot {
-  margin-top: 1mm;
-  font-size: 6.5pt;
-  color: var(--pp-muted);
+/* A paragraph the second column goes on with: its last line here is none of its own. */
+.pp-flow-cols > [data-goes-on] > :last-child {
+  text-align-last: justify;
 }
-.pp-tag {
+/* The rule terms' symbols and the sheet's numbers in a text, at the words' own size, on the middle of their capitals (ui/RuleText). */
+.print-root :is([data-rule-term], [data-rule-figure], [data-dice-term]) :is(svg, .bg-current) {
+  width: 1.3em !important;
+  height: 1.3em !important;
+  margin: -0.2em 0.35em -0.2em 0 !important;
   display: inline-block;
+  vertical-align: calc(0.5cap - 0.45em) !important;
+}
+/* The gem's holder: its drawing alone stands in the line. */
+.print-root [data-rule-term='spellSlot'] > span {
+  display: contents;
+}
+.print-root [data-rule-figure] {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+/* The line between two parts, as strong as the paper's other rules. */
+.print-root [data-rule-figure] .bg-hairline {
+  background: var(--pp-rule);
+}
+.print-root [data-rule-figure] .sr-only {
+  display: none;
+}
+/* A table in a text holds the narrowest card. */
+.pp-card-text table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 6.5pt;
+  overflow-wrap: break-word; /* not anywhere: that squeezes a column to one letter */
+}
+.pp-card-text :is(th, td) {
+  border-bottom: 0.5pt solid #ddd;
+  padding: 0.25mm 0.5mm;
+  text-align: left;
+  vertical-align: top;
+}
+/* Levels with slots and no spell: their heads side by side. */
+/* Two a row, so that the lines beside a word never shrink to stubs; an odd last one takes the row. */
+.pp-bare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 6mm;
+}
+.pp-bare > .pp-h:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.pp-card-text :is(p, ul, ol, table) {
+  margin: 0 0 1mm;
+}
+.pp-card-text :is(ul, ol) {
+  padding-left: 4mm;
+  list-style: revert;
+}
+.pp-card-text > * > :last-child,
+.pp-card-text > :last-child {
+  margin-bottom: 0;
+}
+.pp-card .pp-ico,
+.pp-card .pp-stat {
+  margin-block: -0.4em 0;
+}
+/* A warlock's pact slots, apart from the others of their level. */
+/* A level's head: 12 px of ink from the word to its slots, the circles standing on the baseline, a capital's height as they are. */
+.pp-level,
+.pp-pact {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2.9mm;
+}
+.pp-pact {
+  margin-left: 1.1mm;
+}
+/* Two casting classes, each in its half. */
+.pp-casters {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.pp-casters > p {
+  padding-inline: 2mm;
+}
+.pp-casters > p:nth-child(even) {
+  border-left: 0.75pt solid var(--pp-rule);
+}
+/* A half holds its line: centred, a wrapped line would start with a hairline. */
+.pp-casters .pp-parts {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+.pp-casters .pp-parts > span {
+  padding-inline: 4px;
+}
+
+/*
+ * The sheet to fill in by hand (print/BlankSheet): six fixed pages, lines 7 mm and more apart.
+ */
+.pp-blank-sheet .pp-framed {
+  display: flex;
+  flex-direction: column;
+}
+.pp-blank-sheet .pp-framed > * {
+  flex: none;
+}
+.pp-blank-sheet .pp-stretch {
+  display: flex;
+  flex-direction: column;
+}
+/* Takes what is left; the rows lie over it, so that they never make it higher, and the last is cut off. */
+.pp-blank-sheet .pp-framed > .pp-lines,
+.pp-blank-sheet .pp-stretch > .pp-lines {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+.pp-lines > div {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+.pp-entry {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.5mm;
+  height: 8mm;
+  white-space: nowrap;
+}
+.pp-entry > i {
+  flex: 1;
+  border-bottom: 0.5pt solid #999;
+}
+.pp-identity,
+.pp-casting-line {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 6mm;
+}
+.pp-casting-line {
+  grid-template-columns: 1.4fr 1fr 1fr 1fr;
+  column-gap: 4mm;
+}
+.pp-slot-lines {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  column-gap: 5mm;
+}
+/* What A4 has over Letter (21 mm) goes into the tiles, the skill rows and the attack rows. */
+.pp-blank-sheet .pp-fields {
+  height: calc(12mm + (var(--pp-height) - 258mm) / 2);
+}
+/* The load's line at the coins' height, its unit behind it. */
+.pp-blank-sheet .pp-coin > span:first-child {
+  height: 24px;
+}
+.pp-coin > .pp-weigh {
+  display: flex;
+  justify-content: flex-start;
+  align-items: flex-end;
+  gap: 1mm;
+  height: 6mm;
+  line-height: 1;
+}
+.pp-weigh > i {
+  flex: 1;
+}
+.pp-blank-sheet .pp-hp {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+.pp-blank-sheet .pp-hp span + span {
+  align-self: stretch;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  border-left: 0.75pt solid var(--pp-rule);
+}
+.pp-score {
+  display: block;
+  height: 11mm;
+  margin: 1.5mm 1.5mm 0;
   border: 0.75pt solid var(--pp-rule);
-  border-radius: 1mm;
-  padding: 0 1mm;
-  font-size: 7pt;
+  border-radius: 1.5mm;
+}
+.pp-score.pp-mod {
+  height: 7mm;
+  margin-inline: 4mm;
+}
+.pp-save {
+  display: flex;
+  align-items: center;
+  gap: 1mm;
+  height: 7mm;
+}
+.pp-save .pp-ico {
+  margin-right: 0;
+}
+.pp-save > i,
+.pp-blank-sheet .pp-checklist li > i {
+  flex: 1;
+  height: 4.5mm;
+  border-bottom: 0.5pt solid #999;
+}
+.pp-blank-sheet .pp-checklist li {
+  align-items: center;
+  height: calc(7mm + (var(--pp-height) - 258mm) / 36);
+}
+.pp-blank-sheet .pp-checklist li > i {
+  flex: 0 0 10mm;
   margin-left: 1mm;
+}
+.pp-square .pp-circles i {
+  border-radius: 0;
+}
+.pp-blank-sheet .pp-crow {
+  min-height: 7mm;
+}
+.pp-attack-row {
+  height: calc(8mm + (var(--pp-height) - 258mm) / 10);
+}
+.pp-quad .pp-note-line {
+  height: 7mm;
+}
+.pp-spell-row {
+  display: grid;
+  grid-template-columns: 15mm 11mm minmax(0, 1.5fr) 22mm 17mm 21mm minmax(0, 1fr);
+  column-gap: 2mm;
+  padding-inline: 1mm;
+  font-size: 9pt;
+}
+.pp-spell-row.pp-inv-head {
+  font-size: 9pt;
+}
+.pp-spell-row > :first-child {
+  text-align: center;
+}
+.pp-spell-blank {
+  align-items: center;
+  height: 8mm;
+  border-bottom: 0.5pt solid #ddd;
 }

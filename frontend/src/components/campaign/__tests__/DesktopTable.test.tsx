@@ -5,14 +5,21 @@
  * not connected.
  */
 
+import { createPortal } from 'react-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
+import { GM_TOUR, PLAYER_TOUR } from '../tour/tourSteps';
+import { holdNotices, useHeld } from '@/components/ui/noticeFold';
+import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
-import { LIBRARY_KEY, openLibrary, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import { LIBRARY_KEY, NO_COVER, openLibrary, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, NowPlaying } from '@/types';
+import { useOpenSheet } from '@/stores/openSheetStore';
+import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
+import { cancelTargets, chooseTargets, clearTargetResult, useTargets, type TargetChoice } from '@/stores/targetStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 
 const state = vi.hoisted(() => ({
@@ -20,12 +27,15 @@ const state = vi.hoisted(() => ({
   status: 'connected',
   ai: false,
   leavePage: (() => undefined) as (to: string) => void,
+  keyboard: 0,
   infoProps: [] as Array<{ onLeft?: unknown }>,
 }));
 
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => state.keyboard }));
 vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => state.leavePage }));
 vi.mock('@/components/ConnectionStatus', () => ({ default: () => <div>Connection status</div> }));
 vi.mock('@/components/campaign/CampaignInfo', () => ({
@@ -51,18 +61,27 @@ function stubWidth(wide: boolean) {
   }));
 }
 
-function renderTable({ isOwner = false, layout }: { isOwner?: boolean; layout?: 'phone' | 'tablet' } = {}) {
+/** The sheet and its target bar, which stands in the table's place for it where there is one (sheet/target/TargetBar.tsx). */
+function SheetPart() {
+  const name = useTargets((s) => (s.choice ?? s.result)?.source.name);
+  const slot = useTableChrome((s) => s.targetFootSlot);
+  const bar = name && <div data-target-bar="" role="group" aria-label="Target" tabIndex={-1}>{name}<button type="button" onClick={cancelTargets}>Cancel the choice</button></div>;
+  return <div data-testid="sheet-part">Sheet part{slot ? createPortal(bar, slot) : bar}</div>;
+}
+
+function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?: boolean; layout?: 'phone' | 'tablet'; status?: string; gameSystem?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
     onOpenShortcuts: vi.fn(),
     onLeft: vi.fn(),
   };
-  render(
-    <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, party: <div>Party part</div> }}>
-      <DesktopTable layout={layout} campaign={campaign} isOwner={isOwner} {...props} />
-    </TableHosts>,
+  const table = (as = layout) => (
+    <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, sheet: <SheetPart />, party: <div>Party part</div> }}>
+      <DesktopTable layout={as} campaign={{ ...campaign, ...(status && { status }), ...(gameSystem && { gameSystem }) } as Campaign} isOwner={isOwner} {...props} />
+    </TableHosts>
   );
-  return props;
+  const { rerender } = render(table());
+  return { ...props, turn: (as: 'phone' | 'tablet') => rerender(table(as)) };
 }
 
 const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
@@ -85,7 +104,8 @@ beforeEach(() => {
   useAtmosphereStore.getState().reset();
   window.localStorage.clear();
   useGameStore.getState().clearGameState();
-  useTableChrome.setState({ library: null, libraryTab: null });
+  useTableChrome.setState({ library: null, libraryTab: null, waiting: 0 });
+  useOpenSheet.setState({ asked: null, raised: 0, shown: null });
   stubWidth(false);
 });
 
@@ -98,23 +118,33 @@ describe('the tabs and their panel', () => {
   it('starts folded below 1,280 px wide, with no tab selected', () => {
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Dice', 'Chat', 'Notes', 'Gallery', 'Scenes', 'Library', 'Documents', 'Table']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Scenes', 'Library', 'Session']);
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
   });
 
-  it('draws a line between the groups: play, reading, prep, reference, the table', () => {
+  it('draws a line between the groups: party, play, reading, prep, the session', () => {
     renderTable();
     const before = (name: string) => tab(name).previousElementSibling?.getAttribute('role');
-    expect(['Notes', 'Scenes', 'Documents', 'Table'].map(before)).toEqual([null, null, null, null]);
-    expect(['Initiative', 'Dice', 'Chat', 'Gallery', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab', 'tab', 'tab']);
+    expect(['Initiative', 'Notes', 'Scenes', 'Session'].map(before)).toEqual([null, null, null, null]);
+    expect(['Log', 'Handouts', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab']);
   });
 
-  it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes tab to the DM only, not to %s', (role) => {
+  it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes and Session tabs to the DM only, not to %s', (role) => {
     state.role = role;
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Dice', 'Chat', 'Notes', 'Gallery', 'Library', 'Documents', 'Table']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library']);
+  });
+
+  it('opens the Log for a player whose device remembers the Session tab, and keeps it for the DM', () => {
+    useGameStore.getState().setSessionTab('session');
+    renderTable();
+    expect(useGameStore.getState().sessionTab).toBe('session');
+    cleanup();
+    state.role = 'PLAYER';
+    renderTable();
+    expect(useGameStore.getState().sessionTab).toBe('log');
   });
 
   it('opens the Scenes panel from its tab, shows it selected, and closes it on a second press', () => {
@@ -130,28 +160,28 @@ describe('the tabs and their panel', () => {
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
     // Nothing about it is stored as the open tab.
-    expect(useGameStore.getState().sessionTab).toBe('chat');
+    expect(useGameStore.getState().sessionTab).toBe('log');
   });
 
   it('starts open on the chosen tab from 1,280 px wide', () => {
     stubWidth(true);
     renderTable();
-    expect(selectedTabs()).toEqual([tab('Chat')]);
+    expect(selectedTabs()).toEqual([tab('Log')]);
     expect(folded()).toBe(false);
   });
 
   it('opens on a tab pressed, folds when it is pressed again, and shows Party in its own slot', () => {
     renderTable();
-    fireEvent.click(tab('Dice'));
-    expect(selectedTabs()).toEqual([tab('Dice')]);
+    fireEvent.click(tab('Log'));
+    expect(selectedTabs()).toEqual([tab('Log')]);
     expect(folded()).toBe(false);
-    expect(useGameStore.getState().sessionTab).toBe('dice');
+    expect(useGameStore.getState().sessionTab).toBe('log');
     expect(useGameStore.getState().sessionShown).toBe(true);
 
-    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Log'));
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
-    // Folded, what arrives in the chat counts as unread.
+    // Folded, what arrives in the log counts as unread.
     expect(useGameStore.getState().sessionShown).toBe(false);
 
     fireEvent.click(tab('Party'));
@@ -160,6 +190,13 @@ describe('the tabs and their panel', () => {
     expect(partySlot.className.split(/\s+/)).not.toContain('invisible');
     expect(screen.getByText('Session part').closest('.absolute')!.className.split(/\s+/)).toContain('invisible');
     expect(useGameStore.getState().sessionShown).toBe(false);
+    // The roster drops a number typed and never applied once the tab is off the screen: another tab, or folded.
+    expect(useTableChrome.getState().partyShown).toBe(true);
+    fireEvent.click(tab('Log'));
+    expect(useTableChrome.getState().partyShown).toBe(false);
+    fireEvent.click(tab('Party'));
+    fireEvent.click(tab('Party'));
+    expect(useTableChrome.getState().partyShown).toBe(false);
   });
 
   it('folds on the panel’s Fold button, and keeps the choice for the next visit', () => {
@@ -180,42 +217,380 @@ describe('the tabs and their panel', () => {
   });
 });
 
+describe('the character sheet', () => {
+  const FIFTH = { gameSystem: 'FIFTH_EDITION' };
+  const shown = () => useTableChrome.getState().sheetShown;
+  const raise = () => act(() => useOpenSheet.setState((s) => ({ raised: s.raised + 1, shown: { name: 'Odo', player: true } })));
+
+  it('is the first tab at a 5E table, for the DM and players alone', () => {
+    const first = () => screen.getAllByRole('tab')[0].getAttribute('id');
+    renderTable(FIFTH);
+    expect(first()).toBe('session-tab-sheet');
+    for (const [role, more] of [['SPECTATOR', FIFTH], ['PLAYER', { gameSystem: 'FLEXIBLE' }]] as const) {
+      cleanup();
+      state.role = role;
+      renderTable(more);
+      expect(first()).toBe('session-tab-party');
+    }
+    cleanup();
+    renderTable(FIFTH);
+    expect(first()).toBe('session-tab-sheet');
+  });
+
+  it('comes up when one is asked for, over a Library panel too', () => {
+    renderTable(FIFTH);
+    act(() => openLibrary('spells'));
+    raise();
+    expect(folded()).toBe(false);
+    expect(selectedTabs().map((t) => t.id)).toEqual(['session-tab-sheet']);
+    expect(shown()).toBe(true);
+    fireEvent.click(tab('Party'));
+    expect(shown()).toBe(false);
+    raise();
+    expect(shown()).toBe(true);
+  });
+
+  it.each(['tablet', 'phone'] as const)('comes up at the middle height on a %s, in front of what waits', (layout) => {
+    renderTable({ ...FIFTH, layout });
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    raise();
+    expect(panel().dataset.dockSize).toBe('mid');
+    expect(shown()).toBe(true);
+  });
+
+  it('stays shown as the tablet turns, and does not come up over a folded dock from Party', () => {
+    const { turn } = renderTable(FIFTH);
+    raise();
+    turn('tablet');
+    expect(shown()).toBe(true);
+    cleanup();
+    localStorage.clear();
+    const party = renderTable(FIFTH);
+    fireEvent.click(tab('Party'));
+    party.turn('tablet');
+    expect(shown()).toBe(false);
+    expect(panel().dataset.dockSize).toBe('folded');
+  });
+
+  it('shows for a reader without the tab, and the Log comes back without a sheet', () => {
+    state.role = 'SPECTATOR';
+    renderTable(FIFTH);
+    raise();
+    expect(selectedTabs()).toHaveLength(0);
+    expect(folded()).toBe(false);
+    act(() => useOpenSheet.setState({ shown: null }));
+    expect(selectedTabs()).toHaveLength(1);
+  });
+
+  it('stays beside the map while an area is placed, and folds where it lies on it', () => {
+    renderTable(FIFTH);
+    raise();
+    act(() => { window.dispatchEvent(new CustomEvent(PLACE_SPELL_AREA_EVENT)); });
+    expect(folded()).toBe(false);
+    cleanup();
+    renderTable({ ...FIFTH, layout: 'tablet' });
+    raise();
+    act(() => { window.dispatchEvent(new CustomEvent(PLACE_SPELL_AREA_EVENT)); });
+    expect(panel().dataset.dockSize).toBe('folded');
+    expect(shown()).toBe(false);
+  });
+});
+
+describe('while an action’s targets are chosen', () => {
+  const FIFTH = { gameSystem: 'FIFTH_EDITION' };
+  const choose = (more: Partial<TargetChoice> = {}) => act(() => chooseTargets({
+    mapId: 'm', actorTokenId: 'pc', secret: false, source: { key: 'sword', name: 'Longsword', symbol: null }, need: { kind: 'one' }, reachFt: null, self: false,
+    send: async () => ({ ok: true, eventIds: [] }), without: vi.fn(), ...more,
+  }));
+  const bar = () => screen.queryByRole('group', { name: 'Target' });
+  const size = () => panel().dataset.dockSize;
+  beforeEach(() => {
+    useTargets.setState({ choice: null, marks: [], result: null, refusal: null, sending: false });
+    useTableChrome.setState({ sheetShown: false });
+  });
+
+  it.each(['phone', 'tablet'] as const)('a %s’s panel folds, its bar stands over the tabs, and X opens the panel at its old size', (layout) => {
+    renderTable({ ...FIFTH, layout });
+    act(() => useOpenSheet.setState((s) => ({ raised: s.raised + 1, shown: { name: 'Odo', player: true } })));
+    const before = size();
+    choose();
+    expect(size()).toBe('folded');
+    expect(bar()).toHaveTextContent('Longsword');
+    expect(panel()).not.toContainElement(bar());
+    fireEvent.click(within(bar()!).getByRole('button', { name: 'Cancel the choice' }));
+    expect(size()).toBe(before);
+    expect(bar()).toBeNull();
+  });
+
+  it('after the roll the panel stays folded until the result is put away', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Handouts'));
+    choose();
+    act(() => useTargets.setState({ choice: null, result: { source: { key: 'sword', name: 'Longsword', symbol: null }, actorTokenId: 'pc', targets: ['orc'], eventIds: ['e'] } }));
+    expect(size()).toBe('folded');
+    act(clearTargetResult);
+    expect(size()).toBe('mid');
+  });
+
+  it('a panel opened by hand meanwhile keeps the bar at its foot, and one that was folded stays so', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Initiative'));
+    choose();
+    fireEvent.click(tab('Initiative'));
+    expect(panel()).toContainElement(bar());
+    fireEvent.click(tab('Initiative'));
+    act(cancelTargets);
+    expect(size()).toBe('folded');
+  });
+
+  it('beside the map the panel stays; the sheet carries the bar itself', () => {
+    renderTable(FIFTH);
+    fireEvent.click(tab('Initiative'));
+    choose();
+    expect(folded()).toBe(false);
+    expect(panel()).toContainElement(bar());
+    act(() => useOpenSheet.setState((s) => ({ raised: s.raised + 1, shown: { name: 'Odo', player: true } })));
+    expect(screen.getByTestId('sheet-part')).toContainElement(bar());
+  });
+
+  it('gives the keyboard to the bar and back to the pressed row, once that can be reached', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Handouts'));
+    const row = within(panel()).getByRole('button', { name: 'Fold panel' });
+    act(() => row.focus());
+    vi.spyOn(row, 'matches').mockImplementation((s) => s === ':focus-visible' || Element.prototype.matches.call(row, s));
+    choose();
+    expect(bar()).toHaveFocus();
+    act(cancelTargets);
+    expect(row).toHaveFocus();
+  });
+});
+
 describe('the dock', () => {
   const dockSize = () => panel().dataset.dockSize;
 
-  it('opens tall on a phone when a tab is tapped, and folds on a second tap', () => {
+  it('opens at rest on a phone when a tab is tapped, and folds on a second tap', () => {
     renderTable({ layout: 'phone' });
     expect(dockSize()).toBe('folded');
-    fireEvent.click(tab('Gallery'));
-    expect(dockSize()).toBe('tall');
-    fireEvent.click(tab('Gallery'));
-    expect(dockSize()).toBe('folded');
-  });
-
-  it('has no grip on a phone: the panel is full height and its X closes it', () => {
-    renderTable({ layout: 'phone' });
-    fireEvent.click(tab('Gallery'));
-    expect(screen.queryByRole('button', { name: 'Panel height' })).toBeNull();
-    expect(panel()).toHaveClass('fixed');
-  });
-
-  it('opens at 40 % on a tablet, as before', () => {
-    renderTable({ layout: 'tablet' });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     expect(dockSize()).toBe('mid');
+    fireEvent.click(tab('Handouts'));
+    expect(dockSize()).toBe('folded');
   });
 
-  it("gives a tablet's Library sheet the dock's grip and size, and a phone's none", () => {
+  it('is a sheet with a grip on a phone, pulled up by key, and its X closes it', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Handouts'));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
+    expect(dockSize()).toBe('tall');
+    fireEvent.click(screen.getByRole('button', { name: 'Fold panel' }));
+    expect(dockSize()).toBe('folded');
+  });
+
+  it('folds the panel on a phone at the browser’s Back', async () => {
+    // Earlier tests' own Back lands first, then an unmarked entry to come back to.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    window.history.pushState(null, '');
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Handouts'));
+    act(() => { window.history.back(); });
+    await waitFor(() => expect(dockSize()).toBe('folded'));
+  });
+
+  // The shell has padded the notch already (index.css); a second time put the cards a notch too low.
+  it('leaves the notch to the shell: the top cards and the paused banner add none of their own', () => {
+    state.role = 'PLAYER';
+    renderTable({ layout: 'phone', status: 'PAUSED' });
+    const header = document.querySelector('header')!;
+    const banner = document.querySelector('[data-table-card].absolute.top-17')!;
+    expect(header).toHaveClass('top-2');
+    expect(banner).not.toBeNull();
+    for (const el of [header, banner]) expect(`${el.className} ${el.getAttribute('style') ?? ''}`).not.toContain('safe-area-inset-top');
+    state.role = 'GM';
+  });
+
+  it('stands a phone’s sheet on the keyboard', () => {
+    state.keyboard = 300;
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Handouts'));
+    expect(panel().style.bottom).toContain('300px');
+    state.keyboard = 0;
+  });
+
+  it('opens the tall sheet on a tablet without a saved size, 662 px', () => {
     renderTable({ layout: 'tablet' });
-    fireEvent.click(tab('Documents'));
-    const sheet = screen.getByRole('dialog', { name: 'Documents' });
-    expect(sheet.dataset.dockSize).toBe('mid');
-    fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
+    fireEvent.click(tab('Handouts'));
+    expect(dockSize()).toBe('tall');
+    expect(panel().style.height).toBe('41.375rem');
+  });
+
+  it("keeps a tablet's sheet clear of the two columns of tools, on both sides so it stays centred", () => {
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Handouts'));
+    const beside = (2 * (8 + railWidth(2, 44) + 8)) / 16;
+    expect(panel()).toHaveClass(`max-w-[min(30rem,calc(100%-${beside}rem))]`);
+  });
+
+  it('shows no session status while the connection is lost', () => {
+    state.status = 'disconnected';
+    renderTable({ layout: 'tablet' });
+    expect(screen.queryByRole('img', { name: 'Live' })).toBeNull();
+    expect(screen.queryByText('Live')).toBeNull();
+    state.status = 'connected';
+  });
+
+  it('keeps the size the user saved when a tablet opens a tab', () => {
+    localStorage.setItem('mistwarden.tableDock', JSON.stringify({ open: false, party: false, size: 'mid' }));
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Handouts'));
+    expect(dockSize()).toBe('mid');
+    localStorage.removeItem('mistwarden.tableDock');
+  });
+
+  it("gives the Library sheet the dock's grip and size, a phone's too", () => {
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Library'));
+    const sheet = screen.getByRole('dialog', { name: 'Library' });
     expect(sheet.dataset.dockSize).toBe('tall');
+    fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
+    expect(sheet.dataset.dockSize).toBe('mid');
     cleanup();
     renderTable({ layout: 'phone' });
-    act(() => openLibrary('documents'));
-    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Panel height' })).toBeNull();
+    act(() => openLibrary('spells'));
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Panel height' })).toBeInTheDocument();
+  });
+});
+
+describe('a phone’s open panel while prompts wait', () => {
+  afterEach(() => { act(() => { holdNotices(null); useTableChrome.setState({ waiting: 0 }); }); });
+  const folded = () => screen.getByText('Session part').closest('[inert]') !== null;
+
+  it('is its head alone, and a press on the head opens it again, still mounted', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Log'));
+    const body = screen.getByText('Session part');
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    expect(folded()).toBe(true);
+    fireEvent.click(screen.getByRole('heading', { name: 'Log' }));
+    expect(folded()).toBe(false);
+    expect(screen.getByText('Session part')).toBe(body);
+  });
+
+  it('opens whole from its tab, and is marked so that typing in it keeps it open', () => {
+    renderTable({ layout: 'phone' });
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    fireEvent.click(tab('Log'));
+    expect(folded()).toBe(false);
+    expect(panel()).toHaveAttribute('data-holds', 'sheet');
+    // The tab pressed again folds it, as ever.
+    fireEvent.click(tab('Log'));
+    expect(panel()).toHaveAttribute('inert');
+  });
+
+  it('counts nothing as read while the log is hidden behind its head', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Log'));
+    expect(useGameStore.getState().sessionShown).toBe(true);
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    expect(useGameStore.getState().sessionShown).toBe(false);
+    act(() => useGameStore.getState().countUnreadChat());
+    expect(useGameStore.getState().unreadChat).toBe(1);
+    fireEvent.click(screen.getByRole('heading', { name: 'Log' }));
+    expect(useGameStore.getState().sessionShown).toBe(true);
+    expect(useGameStore.getState().unreadChat).toBe(0);
+  });
+
+  it('opens from the tab of a folded panel, and folded again leaves the cards open', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Log'));
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    fireEvent.click(tab('Log'));
+    expect(folded()).toBe(false);
+    expect(panel()).not.toHaveAttribute('inert');
+    fireEvent.click(tab('Log'));
+    expect(panel()).toHaveAttribute('inert');
+    // Nothing stands in front of the cards any more: the newest one opens again.
+    expect(renderHook(() => useHeld()).result.current).toBeNull();
+  });
+});
+
+describe('what lies over the map', () => {
+  const cover = () => useTableChrome.getState().mapCover;
+  // jsdom lays nothing out: the boxes of an iPad, the sheet from 400 and the tab card from 700 in a room 1000 high.
+  const layOut = () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-dock-size') ? 400 : this.getAttribute('role') === 'tablist' ? 700 : 8;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(52);
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tablist' ? 8 : 94;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tablist' ? 78 : 384;
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(1000);
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('is the cards on a phone too: the top cards, and the sheet or the tab card from the foot', () => {
+    layOut();
+    renderTable({ layout: 'phone' });
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 300 });
+    fireEvent.click(tab('Handouts'));
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
+  });
+
+  it('is the cards on the iPad: the top cards, and the sheet or the tab card from the foot', () => {
+    layOut();
+    renderTable({ layout: 'tablet' });
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 300 });
+    fireEvent.click(tab('Handouts'));
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
+  });
+
+  it('counts no bar over the tabs where a creature’s own stands in its block', () => {
+    layOut();
+    // The hidden card: only its empty slot in it.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.childElementCount === 1 && !this.firstElementChild!.childNodes.length ? 0 : 52;
+    });
+    useGameStore.setState({ tokens: { orc: { id: 'orc', name: 'Orc' } as never } });
+    renderTable({ layout: 'tablet' });
+    act(() => chooseTargets({ mapId: 'm', actorTokenId: 'orc', secret: false, source: { key: 'axe', name: 'Greataxe', symbol: null, sheet: 'orc' }, need: { kind: 'one' }, reachFt: null, self: false, send: async () => ({ ok: true, eventIds: [] }), without: vi.fn() }));
+    expect(cover().bottom).toBe(300);
+    act(cancelTargets);
+  });
+
+  it.each([
+    ['SPECTATOR', 'Session is paused.'],
+    ['PLAYER', 'Session is paused. Token movement is disabled, and rolls from the Log tab stay on your own screen.'],
+  ])('says to a %s what the pause stops for them, and no more', (role, words) => {
+    state.role = role;
+    renderTable({ status: 'PAUSED' });
+    expect(screen.getByText(/^Session is paused/).textContent).toBe(words);
+  });
+
+  it('takes a player’s paused banner under the top cards, and gives the room back with it', () => {
+    layOut();
+    state.role = 'PLAYER';
+    renderTable({ status: 'PAUSED' });
+    // The cards end at 60; the banner is 52 tall and stands 8 under them.
+    expect(cover().top).toBe(120);
+    cleanup();
+    expect(useTableChrome.getState().banner).toBe(0);
+  });
+
+  it('leaves the map’s box as it is when a panel opens on the wide layout', () => {
+    layOut();
+    renderTable();
+    const map = () => document.querySelector('main')!;
+    const before = { parent: map().parentElement, look: map().className };
+    expect(before.look.split(' ')).toEqual(expect.arrayContaining(['absolute', 'inset-0']));
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, left: 86 });
+    fireEvent.click(tab('Handouts'));
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, left: 478 });
+    expect({ parent: map().parentElement, look: map().className }).toEqual(before);
   });
 });
 
@@ -227,21 +602,21 @@ describe('the panel header', () => {
     return { title: heading.textContent, subtitle: row.querySelector('p')?.textContent, icon: row.querySelector('[aria-hidden="true"] > svg') };
   };
 
-  it('gives Gallery and Dice the tall header: the tab’s icon in a hidden tile, the title as the heading, a line under it', () => {
+  it('gives Handouts and Log the tall header: the tab’s icon in a hidden tile, the title as the heading, a line under it', () => {
     renderTable();
-    fireEvent.click(tab('Gallery'));
-    expect(header()).toMatchObject({ title: 'Gallery', subtitle: 'Pictures to show the table' });
+    fireEvent.click(tab('Handouts'));
+    expect(header()).toMatchObject({ title: 'Handouts', subtitle: 'What you show your players' });
     expect(header().icon).toHaveClass('lucide-images');
-    fireEvent.click(tab('Dice'));
-    expect(header()).toMatchObject({ title: 'Dice', subtitle: 'Rolls and the roll log' });
+    fireEvent.click(tab('Log'));
+    expect(header()).toMatchObject({ title: 'Log', subtitle: 'Rolls and messages' });
     expect(header().icon).toHaveClass('lucide-dices');
   });
 
-  it("words a player's Gallery from their side", () => {
+  it("words a player's Handouts from their side", () => {
     state.role = 'PLAYER';
     renderTable();
-    fireEvent.click(tab('Gallery'));
-    expect(header()).toMatchObject({ title: 'Gallery', subtitle: 'Pictures the DM shows you' });
+    fireEvent.click(tab('Handouts'));
+    expect(header()).toMatchObject({ title: 'Handouts', subtitle: 'What the DM shows you' });
   });
 });
 
@@ -279,25 +654,44 @@ describe('the Library tabs', () => {
     expect(tab('Library')).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('opens Documents for everyone, and a session tab shows its own panel in its place', () => {
+  it('takes a Library tab back out of the way when a session tab is pressed', () => {
     state.role = 'PLAYER';
     renderTable();
-    fireEvent.click(tab('Documents'));
-    expect(useTableChrome.getState().library).toBe('documents');
-    expect(selectedTabs()).toEqual([tab('Documents')]);
-    expect(panel()).toHaveAccessibleName('Documents');
+    fireEvent.click(tab('Library'));
+    expect(selectedTabs()).toEqual([tab('Library')]);
     // Not stored as the open tab: a reload opens the session panel that was.
-    expect(useGameStore.getState().sessionTab).toBe('chat');
+    expect(useGameStore.getState().sessionTab).toBe('log');
 
-    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Log'));
     expect(useTableChrome.getState().library).toBeNull();
-    expect(selectedTabs()).toEqual([tab('Dice')]);
+    expect(selectedTabs()).toEqual([tab('Log')]);
+  });
+
+  // The Documents panel of an earlier visit is Handouts now, for both roles, with the panel folded or not.
+  it.each([['GM', true], ['GM', false], ['PLAYER', true], ['PLAYER', false]] as const)('opens Handouts for a %s whose device last showed Documents (panel folded: %s)', (role, isFolded) => {
+    state.role = role;
+    window.localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: !isFolded, party: false }));
+    window.localStorage.setItem(LIBRARY_KEY, JSON.stringify({ library: 'documents', libraryTab: null }));
+    useTableChrome.setState(storedLibrary());
+    renderTable();
+    expect(useTableChrome.getState().library).toBeNull();
+    expect(useGameStore.getState().sessionTab).toBe('handouts');
+    expect(selectedTabs()).toEqual([tab('Handouts')]);
+    expect(folded()).toBe(false);
+  });
+
+  it("gives a player on a phone the Library as a tab, and no tiles in ⋯", () => {
+    state.role = 'PLAYER';
+    renderTable({ layout: 'phone' });
+    expect(screen.getAllByRole('tab').map((t) => t.textContent))
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library']);
+    expect(within(openList('More')).queryByRole('button', { name: 'Spells' })).toBeNull();
   });
 
   it('moves along the column with the arrows, opening a Library tab as it reaches it', () => {
     renderTable();
-    fireEvent.click(tab('Gallery'));
-    fireEvent.keyDown(tab('Gallery'), { key: 'ArrowDown' });
+    fireEvent.click(tab('Handouts'));
+    fireEvent.keyDown(tab('Handouts'), { key: 'ArrowDown' });
     expect(useTableChrome.getState().library).toBe('scenes');
     expect(document.activeElement).toBe(tab('Scenes'));
   });
@@ -308,7 +702,7 @@ describe('the top bar buttons', () => {
     const props = renderTable();
     fireEvent.click(screen.getByRole('button', { name: 'Atmosphere' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('atmosphere');
-    fireEvent.click(screen.getByRole('button', { name: 'Campaign Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign settings' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('settings');
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
     expect(props.onOpenShortcuts).toHaveBeenCalledTimes(1);
@@ -341,7 +735,7 @@ describe('the top bar buttons', () => {
     renderTable();
     expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Atmosphere' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Campaign Settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Campaign settings' })).toBeNull();
   });
 });
 
@@ -354,15 +748,21 @@ describe('the ⋯ list', () => {
     expect(rowNames(openList('More'))).toEqual(everyone);
   });
 
-  it("gives a player only everyone's rows", () => {
-    state.role = 'PLAYER';
+  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s everyone's rows and Leave campaign after them, which asks first", async (role) => {
+    state.role = role;
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(everyone);
+    expect(rowNames(openList('More'))).toEqual([...everyone, 'Leave campaign']);
+    fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
+    await listClosed('More');
+    // The question outlives the menu that asked it.
+    const ask = screen.getByRole('dialog', { name: 'Leave Test?' });
+    expect(within(ask).getByRole('button', { name: 'Leave campaign' })).toBeTruthy();
   });
 
   it('gives an owner who is not running the table Owner Settings first', () => {
     state.role = 'PLAYER';
     const props = renderTable({ isOwner: true });
+    // Never Leave campaign: the server refuses the owner, as it does the DM.
     expect(rowNames(openList('More'))).toEqual(['Owner Settings', ...everyone]);
     fireEvent.click(screen.getByRole('button', { name: 'Owner Settings' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('settings');
@@ -425,11 +825,65 @@ describe('the top bar', () => {
     expect(screen.queryByText('Connection status') !== null).toBe(shown);
   });
 
+  it.each([['PLAYER', false], ['GM', true]])('keeps the time of day on the narrowest card for a %s: hidden %s', (role, hidden) => {
+    state.role = role;
+    render(
+      <TableHosts parts={{ map: <div />, session: <div />, party: <div /> }}>
+        <DesktopTable layout="phone" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />
+      </TableHosts>,
+    );
+    const time = screen.getByText('Time of day:').parentElement!;
+    expect(time.className.includes('@max-[15.5rem]:hidden')).toBe(hidden);
+  });
+
   it('asks the page to leave for the dashboard', () => {
     const leave = vi.fn();
     state.leavePage = leave;
     renderTable();
     fireEvent.click(screen.getByRole('button', { name: 'Dashboard' }));
     expect(leave).toHaveBeenCalledWith('/dashboard');
+  });
+});
+
+describe('the tour’s anchors', () => {
+  const sources = import.meta.glob<string>(['../**/*.tsx', '!../**/__tests__/**'], { query: '?raw', import: 'default', eager: true });
+  const written = Object.values(sources).join('\n');
+  // What the page's own parts carry, which the table only places (mocked here), by how their source names it.
+  const PARTS: Record<string, RegExp> = {
+    map: /data-tour="map"/, grid: /tour="grid"/, aoe: /tour="aoe"/, 'gm-tools': /tour="gm-tools"/, fog: /tour: 'fog'/, walls: /tour: 'walls'/, lights: /tour: 'lights'/,
+    'as-player': /tour="as-player"/, 'token-roster': /data-tour="token-roster"/, 'start-session': /data-tour="start-session"/,
+    'panel-log': /data-tour="panel-log"/, 'panel-initiative': /data-tour="panel-initiative"/, 'panel-handouts': /data-tour="panel-handouts"/, 'panel-session': /data-tour="panel-session"/,
+  };
+  const inDom = () => Array.from(document.querySelectorAll('[data-tour]')).flatMap((el) => el.getAttribute('data-tour')!.split(' '));
+
+  it('writes every anchor of the page’s parts', () => {
+    for (const [anchor, source] of Object.entries(PARTS)) expect(written, anchor).toMatch(source);
+  });
+
+  it.each(['wide', 'tablet', 'phone', 'phone-landscape'] as const)('has a target for every step of both tours in the %s layout', (layout) => {
+    for (const [role, tour] of [['GM', GM_TOUR], ['PLAYER', PLAYER_TOUR]] as const) {
+      state.role = role;
+      stubWidth(layout === 'wide');
+      renderTable({ gameSystem: 'FIFTH_EDITION', layout: layout === 'wide' ? undefined : layout as 'phone' });
+      const found = new Set([...Object.keys(PARTS), ...inDom()]);
+      fireEvent.click(screen.getByRole('button', { name: 'More' }));
+      inDom().forEach((anchor) => found.add(anchor));
+      // The Library tab's own Tokens tab, drawn inside the panel it opens.
+      if (found.has('tab-library') && /tour: 'tool-tokens'/.test(written)) found.add('tool-tokens');
+      for (const step of tour.filter((s) => s.targets.length > 0)) {
+        expect(step.targets.some((anchor) => found.has(anchor)), `${role} ${step.id}: ${step.targets.join(', ')}`).toBe(true);
+      }
+      cleanup();
+    }
+  });
+
+  it.each(['tablet', 'phone', 'phone-landscape'] as const)('lets the tour fold an open panel on a %s, and not beside the map', (layout) => {
+    renderTable({ gameSystem: 'FIFTH_EDITION', layout: layout as 'phone' });
+    fireEvent.click(tab('Log'));
+    expect(inDom()).toContain('fold-panel');
+    cleanup();
+    stubWidth(true);
+    renderTable({ gameSystem: 'FIFTH_EDITION' });
+    expect(inDom()).not.toContain('fold-panel');
   });
 });

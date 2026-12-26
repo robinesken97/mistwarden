@@ -16,6 +16,9 @@ import type { NpcStatBlock } from '@/types';
 
 export type NameDescription = { name: string; description: string };
 
+/** An entry's name as a stat block prints it before its text: with a full stop, unless it ends a sentence itself ("Lost, Friend?"). */
+export const runInName = (name: string): string => (/[.?!]$/.test(name) ? name : `${name}.`);
+
 /**
  * The subset of a stat block the creature editor form actually renders.
  * Anything absent from this interface is, by definition, carried over from the
@@ -41,6 +44,7 @@ export interface CreatureFormFields {
   conditionImmunities: string;
   senses: string;
   languages: string;
+  description: string;
 }
 
 /** Drop entries where both the name and description are blank. */
@@ -95,5 +99,7 @@ export function buildCreatureStatBlock(
     conditionImmunities: form.conditionImmunities || undefined,
     senses: form.senses || undefined,
     languages: form.languages || undefined,
+    // An emptied one stays as '': a later import fills only a creature with no such field.
+    description: form.description || (source?.description !== undefined ? '' : undefined),
   };
 }

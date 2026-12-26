@@ -31,6 +31,8 @@
  * then current hit points. Healing never refills it.
  */
 
+import { currentHpInPlay } from '../characterHp';
+
 export interface HitPoints {
   current: number;
   max: number;
@@ -40,16 +42,26 @@ export interface HitPoints {
 /**
  * `hp` after a change of `delta`: negative is damage, positive healing.
  * Current hit points stay between 0 and the maximum; temporary hit points
- * fall to 0 once spent.
+ * fall to 0 once spent. What else `hp` holds stays (a companion's `owed`, companionGrowth.ts).
  */
 export function applyHitPointChange(hp: HitPoints, delta: number): HitPoints {
   const temp = Math.max(0, hp.temp);
   const absorbed = delta < 0 ? Math.min(temp, -delta) : 0;
   return {
+    ...hp,
     current: Math.max(0, Math.min(hp.max, hp.current + delta + absorbed)),
-    max: hp.max,
     temp: temp - absorbed,
   };
+}
+
+/**
+ * A token's hit points after `change` (validators/tokens.ts TokenHpChange),
+ * worked on the hit points stored now, so two changes made at once both count.
+ */
+export function applyTokenHpChange(hp: HitPoints, change: { delta: number } | { temp: number } | { current: number }): HitPoints {
+  if ('delta' in change) return applyHitPointChange(hp, change.delta);
+  if ('temp' in change) return { ...hp, temp: Math.max(0, change.temp) };
+  return { ...hp, current: Math.max(0, Math.min(hp.max, change.current)) };
 }
 
 /**
@@ -143,9 +155,27 @@ export function deathSaveStatus(saves: DeathSaves | null | undefined, exhaustion
   return { dead, stable: !dead && (saves?.successes ?? 0) >= 3 };
 }
 
+/**
+ * Whether healing cannot help this 5E sheet: exhaustion 6, or three failures at 0 hit points (deathSaveStatus). Counters
+ * left at three above 0 hit points (a table that marks them by hand) kill nobody. SRD 5.1, "Damage and Healing": "A creature
+ * that has died can't regain hit points until magic such as the revivify spell has restored it to life."
+ */
+export function sheetIsDead(sheet: unknown): boolean {
+  const s = sheet as { hp?: { current?: unknown; maximum?: unknown } | null; deathSaves?: DeathSaves; exhaustionLevel?: unknown } | null | undefined;
+  if (diedOfExhaustion(s?.exhaustionLevel)) return true;
+  return (currentHpInPlay(s?.hp) ?? 1) <= 0 && deathSaveStatus(s?.deathSaves).dead;
+}
+
+/** What healing by a spell or an effect says of a dead creature, after its own name. */
+export const DEAD_HEALS_NOTHING = 'heals nothing: a dead creature regains no hit points';
+
+/** What a player who heals a dead character is told. */
+export const DEAD_NOT_HEALED = 'This character is dead: healing does not bring it back. The DM can revive it.';
+
 /** Whether a sheet with these hit points and counters makes death saves: at 0, neither dead (exhaustion 6 included) nor stable. */
-export function makesDeathSave(hp: { current?: unknown; maximum?: unknown } | null | undefined, saves: DeathSaves | null | undefined, exhaustion?: unknown): boolean {
-  if (typeof hp?.maximum !== 'number' || hp.current !== 0) return false;
+export function makesDeathSave(hp: { current?: unknown; maximum?: unknown; form?: unknown } | null | undefined, saves: DeathSaves | null | undefined, exhaustion?: unknown): boolean {
+  // In a form (Wild Shape, Polymorph) its hit points are the ones in play: none is made while it stands (characterHp.ts).
+  if (typeof hp?.maximum !== 'number' || currentHpInPlay(hp) !== 0) return false;
   const { dead, stable } = deathSaveStatus(saves, exhaustion);
   return !dead && !stable;
 }

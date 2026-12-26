@@ -1,11 +1,12 @@
 # Backend tests that read files under frontend/ (frontend/src and frontend/e2e),
-# one path per line, relative to backend/.
+# CHANGELOG.md or THIRD_PARTY_CREDITS.md, one path per line, relative to backend/.
 #
 # CI runs them in the always-on "Cross-project checks" job and leaves them out
 # of the sharded run (jest.sequencer.js), so a pull request into dev that
-# touches only frontend/src can skip the backend jobs without any of these
-# going unrun. A new test that names frontend/src or frontend/e2e goes here;
+# touches only frontend/src and those two files can skip the backend jobs
+# without any of these going unrun. A new test that names one of them goes here;
 # src/__tests__/crossProjectTests.test.ts fails until it does.
+src/__tests__/crossProjectTests.test.ts
 src/__tests__/documentedFacts.test.ts
 src/__tests__/keepInStep.test.ts
 src/__tests__/storedNames.test.ts
@@ -14,19 +15,32 @@ src/__tests__/thirdPartyLicences.test.ts
 src/__tests__/tokenEffectNames.test.ts
 src/legacy/__tests__/horrorD100Sheet.test.ts
 src/services/__tests__/spellAreaPresets.test.ts
+src/services/__tests__/srdLibraryFixture.test.ts
 src/utils/__tests__/characterHp.test.ts
 src/utils/__tests__/featureEntries.test.ts
 src/utils/__tests__/gameSystemCompatibility.test.ts
 src/utils/__tests__/sheetConditions.test.ts
 src/utils/__tests__/styleAllowlists.test.ts
 src/utils/__tests__/visionParity.test.ts
+src/utils/__tests__/xpAward.test.ts
+src/utils/rules/__tests__/castingTime.test.ts
 src/utils/rules/__tests__/conditionSources.test.ts
+src/utils/rules/__tests__/dayRules.test.ts
 src/utils/rules/__tests__/effectsParity.test.ts
 src/utils/rules/__tests__/equipCosts.test.ts
 src/utils/rules/__tests__/fifthEdition.test.ts
+src/utils/rules/__tests__/gearRules.test.ts
 src/utils/rules/__tests__/hitPoints.test.ts
 src/utils/rules/__tests__/horrorD100.test.ts
+src/utils/rules/__tests__/itemUse.test.ts
+src/utils/rules/__tests__/spellAbility.test.ts
+src/utils/rules/__tests__/spellComponents.test.ts
+src/utils/rules/__tests__/tableRules.test.ts
+src/utils/rules/__tests__/transform.test.ts
+src/utils/rules/__tests__/worldRules.test.ts
+src/validators/__tests__/clientPayloads.test.ts
+src/validators/__tests__/combatRequestFixtures.test.ts
 src/validators/__tests__/documents.test.ts
 src/validators/__tests__/effects.test.ts
-src/validators/__tests__/rollKinds.test.ts
+src/validators/game-systems/__tests__/multiclassRules.test.ts
 src/validators/game-systems/__tests__/storedSheetFixtures.test.ts

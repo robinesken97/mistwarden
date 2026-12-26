@@ -37,10 +37,14 @@ import { findUses, isAssetInUse, type FoundUse } from './assetUsage';
 import { writeSystemLog } from './systemLog';
 import { deleteFile } from '../utils/fileUtils';
 import { removeMapPictureVariants } from '../utils/mapPicture';
+import { effectsLeft, endEffectsLeaving, type LeftEffects } from './characterLeaving';
+import { releaseControlOf } from './effectControl';
+import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
 import { destroyUserLoginSessions } from './sessionStore';
 import { isOnlyAdmin } from './platformAdmins';
 import { inSerializableTransaction } from '../utils/serializable';
+import { takeOffDocumentLists } from '../utils/documentViewers';
 import { getSocketInstance } from '../websocket/utils';
 import { playlistDeletedEverywhere } from './nowPlaying';
 
@@ -132,7 +136,7 @@ async function personalUploadUses(userId: string): Promise<Map<string, FoundUse[
 export async function deleteAccount(userId: string): Promise<AccountDeletion> {
   type Inside =
     | Exclude<AccountDeletion, { deleted: true }>
-    | (Extract<AccountDeletion, { deleted: true }> & { email: string; leftPersonal: LeftPersonal[]; playlistIds: string[] });
+    | (Extract<AccountDeletion, { deleted: true }> & { email: string; leftPersonal: LeftPersonal[]; playlistIds: string[]; forms: LeftForm[]; effects: LeftEffects[] });
   const usesRead = await personalUploadUses(userId);
   return inSerializableTransaction(async (tx): Promise<Inside> => {
     const account = await tx.user.findUnique({ where: { id: userId }, select: { platformRole: true, email: true } });
@@ -187,6 +191,7 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
     // The campaigns they were in, read before the cascade removes the rows.
     const campaignIds = (await tx.campaignMembership.findMany({ where: { userId }, select: { campaignId: true } }))
       .map((m) => m.campaignId);
+    await takeOffDocumentLists(tx, userId, campaignIds);
     // Their personal uploads, read while the rows still name them.
     const uploads = await tx.asset.findMany({
       where: { uploadedById: userId, scope: 'USER' },
@@ -231,10 +236,16 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
     await destroyUserLoginSessions(userId, undefined, tx);
     // Their own playlists go with the row; read first, to stop them where a handover left them playing.
     const playlistIds = (await tx.atmospherePlaylist.findMany({ where: { ownerUserId: userId }, select: { id: true } })).map((p) => p.id);
+    // Their characters go with the row; the tokens left on the maps look as before their forms, and what they set in motion ends.
+    const forms = await endFormsLeaving(tx, { userId });
+    const effects = await endEffectsLeaving(tx, { userId });
     await tx.user.delete({ where: { id: userId } });
-    return { deleted: true, campaignIds, personal, leftPersonal, playlistIds, email: account?.email ?? '' };
+    return { deleted: true, campaignIds, personal, leftPersonal, playlistIds, forms, effects, email: account?.email ?? '' };
   }, { timeout: DELETION_TIMEOUT_MS, maxWait: DELETION_MAX_WAIT_MS }).then(async (result) => {
     if (!result.deleted) return result;
+    await effectsLeft(result.effects);
+    for (const id of result.campaignIds) await releaseControlOf(id, userId);
+    await formsLeft(result.forms);
     if (result.playlistIds.length > 0) {
       try {
         const io = getSocketInstance();

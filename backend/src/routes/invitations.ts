@@ -12,7 +12,9 @@ import logger from '../utils/logger';
 import { acceptInvitationSchema } from '../validators/invitations';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { clearGmNotes } from '../utils/gmNotes';
+import { dropItemSecretsOfOthers } from '../services/itemSecrets';
 import { dropLinksOnMove } from '../services/itemLinks';
+import { endFormsLeaving, formsLeft, type LeftForm } from '../services/transform';
 import { standingInvitation } from '../utils/invitationState';
 import { followTokensOnJoin } from './characters';
 
@@ -73,7 +75,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     }));
   } catch (error) {
     logger.error('Error fetching invitations', { err: error });
-    return res.status(500).json({ message: 'Failed to fetch invitations' });
+    return res.status(500).json({ message: 'Failed to fetch invitations.' });
   }
 });
 
@@ -152,6 +154,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
     // the writes themselves: the invitation is accepted only while it is still
     // pending, and a character is brought only while it is still in no
     // campaign. Either failing undoes the rest.
+    const forms: LeftForm[] = [];
     const result = await prisma
       .$transaction(async (tx) => {
         const accepted = await tx.campaignInvitation.updateMany({
@@ -173,8 +176,10 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
         // Assign characters to campaign. Each leaves any GM's Notes
         // behind: they belong to the GM of a campaign it was in before.
         if (characterIds.length > 0) {
+          forms.push(...(await endFormsLeaving(tx, { id: { in: characterIds }, userId, campaignId: null })));
           for (const characterId of characterIds) {
             await clearGmNotes(tx, characterId);
+            await dropItemSecretsOfOthers(tx, characterId, invitation.campaignId);
             await dropLinksOnMove(tx, characterId, invitation.campaignId, { userId, isGm: false });
           }
           const assigned = await tx.character.updateMany({
@@ -185,6 +190,8 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
             },
             data: {
               campaignId: invitation.campaignId,
+              // Brought by a player: player's characters (Character.npc), whatever they were elsewhere.
+              npc: false,
             },
           });
           if (assigned.count !== characterIds.length) {
@@ -213,6 +220,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
       // Don't fail the request if broadcast fails
     }
 
+    await formsLeft(forms);
     for (const characterId of characterIds) await followTokensOnJoin(invitation.campaignId, characterId);
 
     return res.json({
@@ -221,7 +229,7 @@ router.post('/:id/accept', authenticated, async (req: AuthenticatedRequest, res:
     });
   } catch (error) {
     logger.error('Error accepting invitation', { err: error });
-    return res.status(500).json({ message: 'Failed to accept invitation' });
+    return res.status(500).json({ message: 'Failed to accept invitation.' });
   }
 });
 
@@ -257,7 +265,7 @@ router.post('/:id/decline', authenticated, async (req: AuthenticatedRequest, res
     return res.json({ message: 'Invitation declined' });
   } catch (error) {
     logger.error('Error declining invitation', { err: error });
-    return res.status(500).json({ message: 'Failed to decline invitation' });
+    return res.status(500).json({ message: 'Failed to decline invitation.' });
   }
 });
 

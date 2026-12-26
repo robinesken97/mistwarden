@@ -8,12 +8,14 @@ import { prisma } from '../../config/database';
 import { FogOperationSchema } from '../../validators/walls';
 import type { FogState } from '../../types/walls';
 import logger from '../../utils/logger';
-import { fogOperationLimiter, limiterKey, stateRequestAllowed, loadFogState, applyWsFogOperation, revealedCellIndices, broadcastFogState, FogTooLargeError } from '../shared';
+import { fogOperationLimiter, limiterKey, stateRequestAllowed, loadFogState, applyWsFogOperation, revealedCellIndices, FogTooLargeError } from '../shared';
 import { emitNewestState } from '../outgoingQueue';
 import { toJson } from '../../utils/prisma-json';
 import { canReadMap } from '../../services/permissions';
 import { bestEffort } from '../utils';
-import { withMapsLocked } from '../../utils/mapTokens';
+import { writeThenSend } from '../../utils/mapTokens';
+import { GRID_FRAME_SELECT } from '../../validators/maps';
+import { afterFogChange, fogChange, sendFogChange, type FogChange } from '../../services/fogChange';
 
 export function registerFogHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
@@ -49,34 +51,37 @@ export function registerFogHandlers(io: Server, socket: AuthenticatedSocket): vo
       // writing the earlier one's cells away.
       const campaignId = socket.campaignId;
       const op = parsed.data;
-      const outcome = await withMapsLocked([mapId], async (tx): Promise<{ refused: string } | { fog: FogState }> => {
+      const outcome = await writeThenSend(mapId, async (tx): Promise<{ refused: string } | { fog: FogState; change: FogChange }> => {
         const map = await tx.map.findUnique({
           where: { id: mapId },
-          select: { campaignId: true, fogData: true, fogEnabled: true, width: true, height: true, gridSize: true },
+          select: { campaignId: true, ...GRID_FRAME_SELECT, fogData: true, fogEnabled: true },
         });
         if (!map || map.campaignId !== campaignId) return { refused: 'Map not found' };
         // The map's flag is the single source of truth for whether fog applies.
         if (!map.fogEnabled) return { refused: 'Fog of war is off for this map' };
 
         const fog: FogState = loadFogState(map, map.fogData as FogState | null);
+        const before = { ...map, fogData: { ...fog, revealed: [...fog.revealed] } };
         applyWsFogOperation(fog, op);
         await tx.map.update({ where: { id: mapId }, data: { fogData: toJson(fog) } });
-        return { fog };
+        return { fog, change: await fogChange(tx, mapId, before) };
+      }, async (written, turn) => {
+        // Saved: failing to tell the table is logged, not reported as failed.
+        if (!('refused' in written)) await bestEffort('fog:cells', () => sendFogChange(io, campaignId, mapId, written.fog, written.change, turn));
       });
       if ('refused' in outcome) {
         socket.emit('error', { message: outcome.refused });
         return;
       }
 
-      // Saved: failing to tell the table is logged, not reported as failed.
-      await bestEffort('fog:cells', () => broadcastFogState(io, campaignId, mapId, outcome.fog));
+      await afterFogChange(io, campaignId, mapId, outcome.change);
     } catch (error) {
       if (error instanceof FogTooLargeError) {
         socket.emit('error', { message: error.message });
         return;
       }
       logger.error('fog:operation failed', { err: error });
-      socket.emit('error', { message: 'Failed to apply fog operation' });
+      socket.emit('error', { message: 'Failed to apply fog operation.' });
     }
   });
 

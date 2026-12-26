@@ -4,23 +4,26 @@
  *
  * Confirmation modal for ending a session.
  * Allows GM to choose whether to save game state and add session notes.
- * Shows session summary (duration, session number).
+ * The session and how long it ran stand under the title
+ * (nacht/skizzen/leiste-neu/3a, 2026-12-23).
  */
 
 import { useState } from 'react';
-import { Square, Clock, Hash } from 'lucide-react';
+import { Hourglass, Square } from 'lucide-react';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { cn } from '@/utils/cn';
 import { Block, BlockStack, Button, Hint, Modal, Textarea } from '@/components/ui';
-import { FactTile, FactTiles } from '@/components/ui/Block';
-import { RowGroup } from '@/components/ui/Row';
+import { ModalLead } from '@/components/ui/Modal';
 import { formatDuration } from '@/utils/format';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import type { OpenSession } from '@/types';
 
 const FORM_ID = 'end-session-form';
 const NOTES_ID = 'end-session-notes';
 
-/** How long ago, in milliseconds, the session started. */
-function timeSince(startedAt: string): number {
-  return Date.now() - new Date(startedAt).getTime();
+/** How long, in milliseconds, the session has been open. */
+function timePlayed({ startedAt, closedMs = 0 }: OpenSession): number {
+  return Date.now() - new Date(startedAt).getTime() - closedMs;
 }
 
 // ============================================
@@ -28,14 +31,12 @@ function timeSince(startedAt: string): number {
 // ============================================
 
 interface EndSessionModalProps {
-  session: {
-    id: string;
-    sessionNumber: number;
-    startedAt: string;
-  };
+  session: OpenSession;
   onConfirm: (saveState: boolean, notes: string) => Promise<void>;
   onClose: () => void;
   isSubmitting: boolean;
+  /** Why the last try to end it failed; the dialog stays open with what was typed. */
+  error?: string;
 }
 
 // ============================================
@@ -47,11 +48,12 @@ export default function EndSessionModal({
   onConfirm,
   onClose,
   isSubmitting,
+  error,
 }: EndSessionModalProps) {
   const [saveState, setSaveState] = useState(true);
-  const [notes, setNotes] = useState('');
+  const [notes, setNotes] = useState(session.notes ?? '');
 
-  const duration = formatDuration(timeSince(session.startedAt), 'hoursMinutes');
+  const duration = formatDuration(timePlayed(session), 'words');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,47 +61,39 @@ export default function EndSessionModal({
   };
 
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
-      title="End Session"
+      title="End session"
+      subtitle={[`Session ${session.sessionNumber}`, <><Hourglass aria-hidden="true" className={cn('mr-1 inline-block size-4.5', ICON_ON_CAPS_18)} />{duration}</>]}
       icon={Square}
       size="sm"
       closeDisabled={isSubmitting}
       footer={
         <>
-          <Button type="button" onClick={onClose} disabled={isSubmitting} variant="secondary">
+          <Button type="button" onClick={onClose} disabled={isSubmitting} variant="soft">
             Cancel
           </Button>
           {/* The footer stands outside the form, so the one submit button names it: Enter in the form still ends the session, and only this button submits. */}
-          {/* [C] 9.25rem: as wide as "End Session" (146 px), so Cancel stays where it is while it ends. */}
-          <Button type="submit" form={FORM_ID} variant="danger" loading={isSubmitting} icon={Square} className="min-w-37!">
-            {isSubmitting ? 'Ending' : 'End Session'}
+          <Button type="submit" form={FORM_ID} variant="soft" loading={isSubmitting} className="text-danger-ink!">
+            {isSubmitting ? 'Ending' : 'End session'}
           </Button>
         </>
       }
     >
       <form id={FORM_ID} onSubmit={handleSubmit}>
         <BlockStack>
-          <Hint>Campaign will become inactive until the next session.</Hint>
-
-          {/* Session Summary */}
-          <RowGroup as="div" headAs="div" title="Session summary">
-            <FactTiles>
-              <FactTile icon={Hash} label="Session" value={`#${session.sessionNumber}`} />
-              <FactTile icon={Clock} label="Duration" value={duration} />
-            </FactTiles>
-          </RowGroup>
+          <ModalLead className="mb-0!">The campaign stays inactive until the next session.</ModalLead>
 
           {/* Save State Toggle */}
-          <SettingsRow bare label="Save game state" hint="Keeps a snapshot of the current map's tokens, the time of day and the spirit layer with this session's record. Play always continues from the live table." hintId="end-session-save-hint">
+          <SettingsRow bare label="Save game state" hint={<span className="block text-balance">Keeps the tokens of the current map, the time of day and the spirit layer with this session’s record. Play always continues from the live table.</span>} hintId="end-session-save-hint">
             <OnOff label="Save game state" checked={saveState} onChange={setSaveState} disabled={isSubmitting} describedBy="end-session-save-hint" />
           </SettingsRow>
 
           {/* Session Notes */}
           <Block>
             <FieldLabel htmlFor={NOTES_ID}>
-              Session Notes <span className="font-normal text-ink-muted">(optional)</span>
+              Session notes <span className="font-normal text-ink-muted">(optional)</span>
             </FieldLabel>
             <Textarea
               id={NOTES_ID}
@@ -108,16 +102,14 @@ export default function EndSessionModal({
               disabled={isSubmitting}
               rows={3}
               maxLength={2000}
-              placeholder="What happened this session? Any notes for next time..."
-              className="text-sm"
+              placeholder="What happened this session? Any notes for next time."
+              className="h-24 rounded-[10px]! border-ink/20! bg-surface-dark! p-3! text-base leading-6"
             />
-            <Hint className="text-right">{notes.length}/2000</Hint>
-            <Hint>
-              Saved with this session and shown to everyone in the campaign under
-              <span className="font-medium"> Session → Past Sessions</span>, so your players
-              can read back what happened.
-            </Hint>
+            <Hint className="text-right">{notes.length} / 2000</Hint>
+            <Hint className="text-wrap!">Saved with this session. Everyone in the campaign can read it in Notes → Sessions.</Hint>
           </Block>
+
+          {error && <Hint role="alert" className="text-danger-ink!">{error}</Hint>}
         </BlockStack>
       </form>
     </Modal>

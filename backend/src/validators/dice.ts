@@ -37,6 +37,9 @@ export const DiceRollSchema = z.object(
     // whether it is hidden off the token itself (services/dice.ts).
     tokenId: z.string({ error: 'tokenId must be text' }).max(100, { error: 'tokenId must be 100 characters or fewer' }).nullish(),
     mapId: z.string({ error: 'mapId must be text' }).max(100, { error: 'mapId must be 100 characters or fewer' }).nullish(),
+    // The sheet the roll is made from, of any game system: says whose roll it is, so that the name goes only to who may
+    // know it (services/dice.ts), and changes nothing about the dice. `characterId` below is the reroll rules'.
+    sheetId: z.string({ error: 'sheetId must be text' }).min(1).max(100).nullish(),
     // A foretold d20 of this character spent as the roll's d20 (services/dice.ts, utils/foretold.ts).
     foretold: z
       .object(
@@ -89,9 +92,19 @@ export const DiceRollSchema = z.object(
         { error: 'dieAction must be { characterId, featureIndex, featureName }' }
       )
       .nullish(),
+    // An attack roll's: the sheet's attack it is made with, whose ammunition it fires (services/itemUse.ts fireShot). A second
+    // roll of the same attack (an extra d20, a reroll) names none. Never a reason to refuse the roll.
+    shot: z.object({ characterId: z.string().min(1).max(100), attack: z.string().min(1).max(200) }).nullish().catch(undefined),
+    // The attack roll this damage belongs to. Never a reason to refuse the roll: one that is no such roll of this
+    // roller's is dropped (services/dice.ts attackOf).
+    attackRollId: z.string().max(100).nullish().catch(undefined),
+    // The told cast this damage or healing belongs to, likewise dropped where it does not fit (services/dice.ts castOf).
+    castEventId: z.string().max(100).nullish().catch(undefined),
     // A damage roll's typed parts, in the order of the expression. Never a reason to refuse the roll: the service
     // keeps them where they fit it and drops them otherwise (rules/effects/damageParts.ts).
     damageParts: z.unknown().optional(),
+    // What the flat bonus is made of, kept and dropped likewise (rules/effects/rollTerms.ts).
+    terms: z.unknown().optional(),
   },
   { error: 'Dice expression required' }
 );

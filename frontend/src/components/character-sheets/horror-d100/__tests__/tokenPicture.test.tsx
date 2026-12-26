@@ -27,7 +27,7 @@ describe('the token picture', () => {
   it('refuses a file that is not a picture', async () => {
     render(<HorrorD100CharacterEditor character={horrorD100Character()} onSave={vi.fn().mockResolvedValue(undefined)} onCancel={vi.fn()} />);
     pick(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
-    expect(await screen.findByText('Please select an image file')).toBeInTheDocument();
+    expect(await screen.findByText('Please select an image file.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(uploadAsset).not.toHaveBeenCalled());
   });

@@ -23,18 +23,29 @@ export interface AutomationHintProps {
   ruleKey: AutomationKey;
   /** What the app did, one short sentence; "Set by the app." by default. */
   children?: ReactNode;
+  /** A full stop after the tile's name, where the text before it is sentences. */
+  stop?: boolean;
 }
 
-export default function AutomationHint({ ruleKey, children = 'Set by the app.' }: AutomationHintProps) {
+/** The rule's tile name, as the link (DM) or the plain words (player): for a note that carries it inside its own text. */
+export function AutomationLink({ ruleKey }: { ruleKey: AutomationKey }) {
   const words = `Automation, ${tileLabel(ruleKey)}`;
   const routed = useInRouterContext();
+  return routed ? <RulesLink words={words} /> : <PlainWords words={words} />;
+}
+
+/** The link's look as plain words. An inline block, as the button is: where it does not fit on the line it moves down whole, so the tile's name is not broken. */
+const PlainWords = ({ words }: { words: string }) => <span className="inline-block text-left font-semibold text-accent-ink">{words}</span>;
+
+export default function AutomationHint({ ruleKey, children = 'Set by the app.', stop }: AutomationHintProps) {
   return (
-    <p className="flex items-start gap-1.5 text-sm text-ink-muted">
+    <p className="automation-hint flex items-start gap-1.5 text-sm text-ink-muted">
       {/* The 14 px glyph centred on the first line's capitals: its box reaches half the difference above and below them, so a one-line note is as tall as its words. */}
       <GlyphIcon glyph={SPARK} size={14} className="my-[calc((1cap_-_14px)/2)] shrink-0 text-accent-ink" />
       <span className="hint min-w-0 text-sm">
         {children}{' '}
-        {routed ? <RulesLink words={words} /> : <span className="font-semibold text-accent-ink">{words}</span>}
+        {/* Held together, so the stop never starts a line. */}
+        {stop ? <span className="whitespace-nowrap"><AutomationLink ruleKey={ruleKey} />.</span> : <AutomationLink ruleKey={ruleKey} />}
       </span>
     </p>
   );
@@ -44,12 +55,12 @@ function RulesLink({ words }: { words: string }) {
   const navigate = useNavigate();
   const ctx = useOptionalCampaign();
   const campaignId = ctx?.campaign?.id;
-  if (!campaignId || ctx?.userRole !== 'GM') return <span className="font-semibold text-accent-ink">{words}</span>;
+  if (!campaignId || ctx?.userRole !== 'GM') return <PlainWords words={words} />;
   return (
     <button
       type="button"
       onClick={() => navigate(`/campaigns/${campaignId}/settings`, { state: { fromTable: true, tab: 'rules' } })}
-      className="touch-hit font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
+      className="touch-hit text-left font-semibold text-accent-ink hover:underline focus-visible:outline-2 focus-visible:outline-brand"
     >
       {words}
     </button>

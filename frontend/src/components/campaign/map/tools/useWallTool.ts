@@ -11,6 +11,7 @@ import type { WallSegment, WallType } from '@/types/walls';
 import type { WallToolMode, GmWallControlsProps } from '@/components/campaign/GmWallControls';
 import { douglasPeucker, edgeSnapPoints } from '@/utils/geometry';
 import { randomId } from '@/utils/uuid';
+import { doorLockOf, withDoorLock, withWallType } from '@/utils/doorLocks';
 import { TOO_MANY_WALLS_MESSAGE } from '@/constants/mapLimits';
 import { carryChange } from '@/hooks/useWallHistory';
 import { rectFromDrag, segmentsInRect } from '../mapSelection';
@@ -84,6 +85,11 @@ function withEndpointsAt(
     if (targetSet.has(`${s.id}:end`)) seg = { ...seg, x2: x, y2: y };
     return seg;
   });
+}
+
+/** The two halves of a wall split at a point. Each keeps what the wall holds: a door's lock, and that it is secret. */
+export function splitWall(wall: WallSegment, at: { x: number; y: number }): [WallSegment, WallSegment] {
+  return [{ ...wall, id: randomId(), x2: at.x, y2: at.y }, { ...wall, id: randomId(), x1: at.x, y1: at.y }];
 }
 
 export function useWallTool({
@@ -619,8 +625,7 @@ export function useWallTool({
           const dA = Math.hypot(cp.x - hit.x1, cp.y - hit.y1);
           const dB = Math.hypot(cp.x - hit.x2, cp.y - hit.y2);
           if (dA < 10 || dB < 10) return true;
-          const segA: WallSegment = { id: randomId(), x1: hit.x1, y1: hit.y1, x2: cp.x, y2: cp.y, type: hit.type };
-          const segB: WallSegment = { id: randomId(), x1: cp.x, y1: cp.y, x2: hit.x2, y2: hit.y2, type: hit.type };
+          const [segA, segB] = splitWall(hit, cp);
           const newSegs = wallSegments.filter((s) => s.id !== hit.id).concat(segA, segB);
           if (!roomFor(wallSegments.length, newSegs.length)) return true;
           pushWallHistory(newSegs);
@@ -1010,8 +1015,18 @@ export function useWallTool({
       // Applies to everything selected, so a boxful of walls can become
       // windows in one go.
       commitWalls(wallSegments.map((s) =>
-        selectedWallIds.has(s.id) ? { ...s, type: newType } : s
+        selectedWallIds.has(s.id) ? withWallType(s, newType) : s
       ));
+    },
+    // One door selected: its lock (D3).
+    selectedDoorLock: (() => {
+      if (selectedWallIds.size !== 1) return null;
+      const one = wallSegments.find((s) => selectedWallIds.has(s.id));
+      return one ? doorLockOf(one) : null;
+    })(),
+    onSelectedDoorLockChange: (change) => {
+      if (selectedWallIds.size !== 1 || !currentMap) return;
+      commitWalls(wallSegments.map((s) => (selectedWallIds.has(s.id) ? withDoorLock(s, change) : s)));
     },
     selectedCount: selectedWallIds.size,
     onDeleteSelected: deleteSelectedWalls,

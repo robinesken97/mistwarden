@@ -15,7 +15,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import { chooseOption } from '@/test/select';
+import { resyncFeatures } from '@/utils/rules/effects/resync';
 import type { Character } from '../../../../types';
+import { openNth } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
@@ -68,15 +70,23 @@ function renderFeaturesTab(sheet: Record<string, unknown>) {
       onCancel={vi.fn()}
     />
   );
-  fireEvent.click(screen.getByRole('tab', { name: 'Features' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Features' }));
   return result;
 }
 
-/** Every feature-name box currently on screen, in order. */
+/** Every feature's name, row by row. */
 function featureNames(): string[] {
-  return screen
-    .getAllByLabelText(/^Feature \d+ name$/)
-    .map((input) => (input as HTMLInputElement).value);
+  const rows = document.querySelectorAll('button[aria-expanded]:not([role=combobox])').length;
+  return Array.from({ length: rows }, (_, i) => {
+    openNth(i + 1);
+    return (screen.getByLabelText(/^Feature \d+ name$/) as HTMLInputElement).value;
+  });
+}
+
+/** The box of one feature, its row opened. */
+function box(label: string): HTMLElement {
+  openNth(Number(/\d+/.exec(label)![0]));
+  return screen.getByLabelText(label);
 }
 
 describe('Add Feature', () => {
@@ -85,7 +95,7 @@ describe('Add Feature', () => {
 
     expect(featureNames()).toEqual(['MarshKin-Amphibious']);
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Add Feature' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a feature' }));
 
     expect(featureNames()).toEqual(['MarshKin-Amphibious', '']);
   });
@@ -93,16 +103,16 @@ describe('Add Feature', () => {
   it('adds a row to a sheet that has no features at all', () => {
     renderFeaturesTab({});
 
-    expect(screen.getByText('No features added yet')).toBeTruthy();
+    expect(screen.getByText('No features added yet.')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: '+ Add Feature' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a feature' }));
 
     expect(featureNames()).toEqual(['']);
   });
 
   it('adds several rows in a row', () => {
     renderFeaturesTab({});
-    const add = screen.getByRole('button', { name: '+ Add Feature' });
+    const add = screen.getByRole('button', { name: 'Add a feature' });
 
     fireEvent.click(add);
     fireEvent.click(add);
@@ -113,9 +123,9 @@ describe('Add Feature', () => {
 
   it('keeps the row while a name is typed into it', () => {
     renderFeaturesTab({});
-    fireEvent.click(screen.getByRole('button', { name: '+ Add Feature' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a feature' }));
 
-    const input = screen.getByLabelText('Feature 1 name');
+    const input = box('Feature 1 name');
     fireEvent.change(input, { target: { value: 'MarshKin-Frog Leap' } });
 
     expect(featureNames()).toEqual(['MarshKin-Frog Leap']);
@@ -124,9 +134,9 @@ describe('Add Feature', () => {
   it('lets a description be typed on a row whose name is still blank', () => {
     // The description box is on the same row, so it has to survive too.
     renderFeaturesTab({});
-    fireEvent.click(screen.getByRole('button', { name: '+ Add Feature' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a feature' }));
 
-    const description = screen.getByLabelText('Feature 1 description');
+    const description = box('Feature 1 description');
     fireEvent.change(description, { target: { value: 'Typed before the name.' } });
 
     expect((description as HTMLTextAreaElement).value).toBe('Typed before the name.');
@@ -137,6 +147,7 @@ describe('removing a feature', () => {
   it('removes the row that was clicked', () => {
     renderFeaturesTab({ featuresAndTraits: ['First', 'Second', 'Third'] });
 
+    openNth(2);
     fireEvent.click(screen.getByRole('button', { name: 'Remove Second' }));
 
     expect(featureNames()).toEqual(['First', 'Third']);
@@ -152,6 +163,7 @@ describe('removing a feature', () => {
 
     expect(featureNames()).toEqual(['Mine', 'Second Wind']);
 
+    openNth(2);
     fireEvent.click(screen.getByRole('button', { name: 'Remove Second Wind' }));
 
     expect(featureNames()).toEqual(['Mine']);
@@ -181,7 +193,7 @@ describe('what the editor starts with', () => {
     });
 
     expect(featureNames()).toEqual(['Second Wind']);
-    expect((screen.getByLabelText('Feature 1 description') as HTMLTextAreaElement).value).toBe(
+    expect((box('Feature 1 description') as HTMLTextAreaElement).value).toBe(
       'Regain 1d10 + fighter level.'
     );
   });
@@ -203,7 +215,7 @@ describe('saving', () => {
         onCancel={vi.fn()}
       />
     );
-    fireEvent.click(screen.getByRole('tab', { name: 'Features' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Features' }));
     expect(featureNames()).toEqual(['Ability Score Improvement', 'Ability Score Improvement']);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -221,21 +233,21 @@ describe("a feature's uses (Mistwarden, 2026-12-06)", () => {
   it('are set by hand with their recharge, kept on save, and cleared with 0', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<FifthEditionCharacterEditor character={characterWith({ featuresAndTraits: ['Second Wind', { name: 'Rage', description: '', uses: { max: 2, used: 1, recharge: 'long' } }] })} onSave={onSave} onCancel={vi.fn()} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Features' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Features' }));
 
-    expect(screen.getByLabelText('Feature 2 uses')).toHaveValue(2);
-    expect(screen.getByLabelText('Feature 1 recharge')).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Feature 1 uses'), { target: { value: '1' } });
-    fireEvent.blur(screen.getByLabelText('Feature 1 uses'));
-    chooseOption(screen.getByLabelText('Feature 1 recharge'), 'short');
-    fireEvent.change(screen.getByLabelText('Feature 2 uses'), { target: { value: '0' } });
-    fireEvent.blur(screen.getByLabelText('Feature 2 uses'));
+    expect(box('Feature 2 uses')).toHaveValue(2);
+    expect(box('Feature 1 recharge')).toBeDisabled();
+    fireEvent.change(box('Feature 1 uses'), { target: { value: '1' } });
+    fireEvent.blur(box('Feature 1 uses'));
+    chooseOption(box('Feature 1 recharge'), 'short');
+    fireEvent.change(box('Feature 2 uses'), { target: { value: '0' } });
+    fireEvent.blur(box('Feature 2 uses'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect((onSave.mock.calls[0][0] as Record<string, unknown>).featuresAndTraits).toEqual([
-      { name: 'Second Wind', description: '', uses: { max: 1, used: 0, recharge: 'short' } },
-      { name: 'Rage', description: '' },
+      { name: 'Second Wind', description: '', uses: { max: 1, used: 0, recharge: 'short' }, blocksMode: { uses: 'manual' } },
+      { name: 'Rage', description: '', blocksMode: { uses: 'manual' } },
     ]);
   });
 });
@@ -244,23 +256,56 @@ describe("a feature's foretold rolls", () => {
   it('are a count the owner sets by hand, never one the editor sets, kept with the d20s on save, and cleared with 0', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<FifthEditionCharacterEditor character={characterWith({ featuresAndTraits: ['Second Wind', { name: 'Foreseer', description: '', foretold: { count: 2 } }], foretoldRolls: [3, 17] })} onSave={onSave} onCancel={vi.fn()} />);
-    fireEvent.click(screen.getByRole('tab', { name: 'Features' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Features' }));
 
-    expect(screen.getByLabelText('Feature 1 foretold rolls')).toHaveValue(0);
-    expect(screen.getByLabelText('Feature 2 foretold rolls')).toHaveValue(2);
-    fireEvent.change(screen.getByLabelText('Feature 2 foretold rolls'), { target: { value: '3' } });
-    fireEvent.blur(screen.getByLabelText('Feature 2 foretold rolls'));
+    expect(box('Feature 1 foretold rolls')).toHaveValue(0);
+    expect(box('Feature 2 foretold rolls')).toHaveValue(2);
+    fireEvent.change(box('Feature 2 foretold rolls'), { target: { value: '3' } });
+    fireEvent.blur(box('Feature 2 foretold rolls'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     let saved = onSave.mock.calls[0][0] as Record<string, unknown>;
     expect(saved.featuresAndTraits).toEqual([{ name: 'Second Wind', description: '' }, { name: 'Foreseer', description: '', foretold: { count: 3 } }]);
     expect(saved.foretoldRolls).toEqual([3, 17]);
 
-    fireEvent.change(screen.getByLabelText('Feature 2 foretold rolls'), { target: { value: '0' } });
-    fireEvent.blur(screen.getByLabelText('Feature 2 foretold rolls'));
+    fireEvent.change(box('Feature 2 foretold rolls'), { target: { value: '0' } });
+    fireEvent.blur(box('Feature 2 foretold rolls'));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
     saved = onSave.mock.calls[1][0] as Record<string, unknown>;
     expect(saved.featuresAndTraits).toEqual([{ name: 'Second Wind', description: '' }, { name: 'Foreseer', description: '' }]);
+  });
+});
+
+describe('"Update features" after a count typed by hand', () => {
+  const surge = {
+    name: 'Action Surge', description: '', origin: { kind: 'class', owner: 'Fighter', level: 2 },
+    uses: { max: 1, used: 0, recharge: 'short' }, blocksMode: { uses: 'computed' },
+  };
+  const sheet = { level: 5, classes: [{ name: 'Fighter', level: 5 }] };
+  const sync = (features: unknown[]) => (resyncFeatures({ ...sheet, featuresAndTraits: features }, [], { classes: [], races: [], backgrounds: [], feats: [] } as never).sheet as { featuresAndTraits: Array<{ uses?: object }> }).featuresAndTraits[0].uses;
+  const saved = async (edit: () => void) => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<FifthEditionCharacterEditor character={characterWith({ ...sheet, featuresAndTraits: [surge] })} onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Features' }));
+    edit();
+    fireEvent.click(screen.getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    return (onSave.mock.calls[0][0] as { featuresAndTraits: unknown[] }).featuresAndTraits;
+  };
+
+  it('keeps the count', async () => {
+    // Untouched, the library's count is written.
+    expect(sync([{ ...surge, uses: { ...surge.uses, max: 3 } }])).toMatchObject({ max: 1 });
+    const features = await saved(() => {
+      fireEvent.change(box('Feature 1 uses'), { target: { value: '3' } });
+      fireEvent.blur(box('Feature 1 uses'));
+    });
+    expect(sync(features)).toMatchObject({ max: 3 });
+  });
+
+  it('keeps the recharge', async () => {
+    const features = await saved(() => chooseOption(box('Feature 1 recharge'), 'Dawn'));
+    expect(sync(features)).toMatchObject({ max: 1, recharge: 'dawn' });
   });
 });

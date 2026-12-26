@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The sheet window and the editor window, for a character stored with a game
- * system this build does not have, such as the value of one CozyVTT no longer
+ * system this build does not have, such as the value of one the app no longer
  * supports, and the template editor for a template stored so. Each shows the
  * line saying why, naming a character or a template as it is one, and the
  * data as a Flexible sheet that cannot be changed: the server refuses to save
@@ -13,6 +14,8 @@ import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
 import CharacterTemplateEditorModal from '../CharacterTemplateEditorModal';
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
@@ -22,8 +25,8 @@ vi.mock('@/services/api', () => ({
 }));
 
 const CODE = 'SOMETHING_ELSE';
-const NOTICE = 'This character was made for a game system Mistwarden no longer supports. Its data is kept; you can export or delete it.';
-const TEMPLATE_NOTICE = 'This template was made for a game system Mistwarden no longer supports. Its data is kept; you can delete it.';
+const NOTICE = 'This character was made for a game system Mistwarden no longer supports. Its data is kept. You can export or delete it.';
+const TEMPLATE_NOTICE = 'This template was made for a game system Mistwarden no longer supports. Its data is kept. You can delete it.';
 
 const character: Character = {
   id: 'char-1', userId: 'owner', name: 'Old Hero', gameSystem: CODE as GameSystem, campaignId: 'camp-1', tokenImageUrl: null,

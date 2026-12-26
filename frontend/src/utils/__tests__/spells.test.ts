@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { areaInWords, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, withFallbackArea, withoutHigherLevels } from '../spells';
+import { areaInWords, higherLevelsText, joinComponents, readTargetBase, readTargetScaling, resolveSpellByName, spellAoE, spellRangeKind, spellOnClassList, splitComponents, withFallbackArea, withoutHigherLevels } from '../spells';
 import type { SpellArea } from '@/types/spells';
 import type { AreaElement } from '@/constants/areaLimits';
 
@@ -58,6 +58,14 @@ describe('spellAoE', () => {
   it('gives nothing for a spell without one', () => {
     expect(spellAoE({ id: 's', name: 'Magic Missile', area: null, element: 'none' })).toBeNull();
   });
+  // Decided (backend areaZones.ts, 2026-12-19): a library row with no duration is not read as instantaneous. The area
+  // keeps the spell's dice and save and gets no clock: it lasts until the DM ends it, or sets its rounds by hand.
+  it('keeps the dice of a spell whose library row names no duration, with no clock', () => {
+    for (const duration of [undefined, null, '']) {
+      expect(spellAoE({ id: 'ip', name: 'Insect Plague', area: { shape: 'sphere', sizeFt: 20 }, element: 'none', duration, damage: '4d10 piercing', saveAbility: 'constitution' })?.zone)
+        .toEqual({ rounds: null, damage: '4d10', damageType: 'piercing', saveAbility: 'con' });
+    }
+  });
 });
 
 describe('areaInWords', () => {
@@ -93,6 +101,33 @@ describe('withoutHigherLevels', () => {
   });
 });
 
+describe('higherLevelsText', () => {
+  it('returns the paragraph after the heading, plain', () => {
+    expect(higherLevelsText('It holds.\n\n**At Higher Levels.** When you cast this spell using a slot of 3rd level or higher, you can target one additional humanoid for each slot level above 2nd.'))
+      .toBe('When you cast this spell using a slot of 3rd level or higher, you can target one additional humanoid for each slot level above 2nd.');
+    expect(higherLevelsText('No heading here.')).toBeNull();
+    expect(higherLevelsText(null)).toBeNull();
+  });
+});
+
+describe('readTargetScaling', () => {
+  it('reads one more creature per slot level, and nothing else', () => {
+    expect(readTargetScaling('you can target one additional humanoid for each slot level above 2nd')).toEqual({ per: 1, kind: 'humanoid' });
+    expect(readTargetScaling('you can target two additional creatures for each slot level above 1st')).toEqual({ per: 2, kind: 'creature' });
+    expect(readTargetScaling('the damage increases by 1d6 for each slot level above 3rd')).toBeNull();
+  });
+});
+
+describe('readTargetBase', () => {
+  it('reads the count a spell starts with, and guesses none', () => {
+    expect(readTargetBase('You bless up to three creatures of your choice within range.', 'creature')).toBe(3);
+    expect(readTargetBase('Choose a humanoid that you can see within range.', 'humanoid')).toBe(1);
+    // Acid Splash: the most it may be.
+    expect(readTargetBase('Choose one creature within range, or choose two creatures within range that are within 5 feet of each other.', 'creature')).toBe(2);
+    expect(readTargetBase('Creatures in a 20-foot cube must save.', 'humanoid')).toBeNull();
+  });
+});
+
 describe('spellOnClassList', () => {
   it('finds a class on a spell\'s lists, in any case', () => {
     expect(spellOnClassList({ classes: ['Bard', 'Wizard'] }, 'wizard')).toBe(true);
@@ -102,5 +137,27 @@ describe('spellOnClassList', () => {
   it('puts a spell with no list recorded on none', () => {
     expect(spellOnClassList({}, 'Wizard')).toBe(false);
     expect(spellOnClassList({ classes: [] }, 'Wizard')).toBe(false);
+  });
+});
+
+describe('splitComponents and joinComponents', () => {
+  it.each([
+    ['V, S, M (a pearl worth at least 100 gp)', 'V, S, M', 'a pearl worth at least 100 gp'],
+    ['V, M (a pinch (or two) of salt)', 'V, M', 'a pinch (or two) of salt'],
+    ['V, S', 'V, S', ''],
+    ['V, S, M', 'V, S, M', ''],
+    // Not the material alone: it stays as it is written.
+    ['V (sung), S', 'V (sung), S', ''],
+    ['S, M (a feather) or a focus', 'S, M (a feather) or a focus', ''],
+  ])('reads %s and writes it back', (line, components, material) => {
+    expect(splitComponents(line)).toEqual({ components, material });
+    expect(joinComponents(components, material)).toBe(line);
+  });
+
+  it('gives a material the M it needs, and keeps one typed among the letters', () => {
+    expect(joinComponents('V, S', ' a feather ')).toBe('V, S, M (a feather)');
+    expect(joinComponents('', 'a feather')).toBe('M (a feather)');
+    expect(joinComponents('V, M (salt)', 'a feather')).toBe('V, M (salt, a feather)');
+    expect(splitComponents(null)).toEqual({ components: '', material: '' });
   });
 });

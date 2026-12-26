@@ -7,13 +7,17 @@
 // own area for the DM tools, a dialog for the party overview and Campaign
 // info. The socket is never connected: buttons that send over it do nothing.
 //
-//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end; ?open=prepared: not started;
-//                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them; ?look=row: a phone's
-//                                           die and bin beside the row's end, else one ... menu)
+//   ?c=initiative&state=empty|filled|long   Combat tab (?player: a player's; ?open=add | end | pass; ?open=prepared: not started; ?open=start: not started and the Start Combat dialog (who is surprised) open;
+//                                           ?pics: every other fighter, the one in turn included, with a picture; ?n=24: that many fighters, with an 18-letter name among them)
+//   ?c=initiative&open=skip                 (GM) the server refuses Next Turn for an open reaction card: the Skip and pass dialog
+//   ?c=initiative&open=check | stealth | xp   the DM's windows: Ask for a check, Compare Stealth (state=empty: nobody hides), Award XP; &refuse: the server refuses each
+//   ?c=initiative&open=menu&first           the same on the fight's first turn: Previous turn is off
+//   ?c=initiative&open=menu                 the "..." menu of the fight; with prepared's data: ?c=initiative&open=preparedMenu (Roll for all as groups)
+//   ?c=initiative&open=prepared&rate=step | below | refused   how hard the fight is, over Start combat (left out: no encounter budget, no line)
 //   ?c=tools[&open=hidden]                  GmToolPanelContainer over the map, with Mapmaker in it
-//   ?c=overview&state=empty|filled|long|error   Party overview dialog
+//   ?c=overview&state=empty|filled|long|error   Party overview dialog (?points: inspiration as points, the − count + in the row)
 //   ?c=session&open=prep | running | paused | end   Session tab (?player; state=empty|long|error for the history)
-//   ?c=info (?player)                        Campaign info dialog
+//   ?c=info (?player; ?role=plain: no pill; ?role=pill-baseline: the pill's word on the label's baseline; ?role=pill-up1 / pill-up2: the pill 1 / 2 px higher)  Campaign info dialog
 //   ?c=roster&state=empty|filled|long        Tokens, in the Party tab (GM only)
 //   ?sheet                                   (with ?c=initiative) the phone's real panel: the Initiative tab's panel as SessionPanels draws it, in DesktopTable's phone dock (full width, from the top to the 57 px tab row,
 //                                           tall header, finger-controls), whose class strings are copied from DesktopTable (checked 2026-12-16 against dev 60ebee1e), not imported
@@ -40,15 +44,13 @@ import { PanelHeader } from '@/components/ui/PanelHeader';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { WIDE_TAB_LOOKS, wideTabSubtitle } from '@/components/campaign/sessionTabs';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Info as InfoIcon } from 'lucide-react';
 import { CAMPAIGN_ID, ONLY, OPEN, PLAYER, Page, PanelBody, Rail, STATE, TOKENS, Table, noop, token, usePress } from './panelHarness';
 
 const NAME_CAP = 12;
 const params = new URLSearchParams(window.location.search);
 /** ?n=24: that many fighters, whatever the state holds. */
 const COUNT = Number(params.get('n')) || 0;
-/** ?look=row: the phone's die and bin beside the row's end, not in one ... menu. */
-const LOOK = params.get('look') === 'row' ? 'row' : 'menu';
 /** ?pics: every other fighter (the second, the one in turn, included) has a picture (a drawn disc) instead of the token's symbol. */
 const PICS = params.has('pics');
 /** ?sheet: the tracker in the phone's real panel (see Sheet below), not in the dev rail. */
@@ -58,19 +60,44 @@ const picture = (i: number) => (PICS && i % 2 === 1 ? `data:image/svg+xml,${enco
 const LONG_NAMES: Record<number, string> = { 1: 'Frost Giant Raider', 3: 'Thornwhisperwarden' };
 // The tokens carry the names too, so the row's menu names the same fighter.
 if (COUNT) TOKENS.filter((t) => t.type !== 'object').forEach((t, i) => { if (LONG_NAMES[i]) t.name = LONG_NAMES[i]; });
+/** ?data=sketch: the fight of the approved sketch (nacht/skizzen/tisch-panels/4-initiative), to lay the built panel over it. */
+const SKETCH = params.get('data') === 'sketch';
+/** ?data=sketch&dead: Maren is dead, not dying. */
+const DEAD = params.has('dead');
+if (DEAD) useGameStore.setState({ characterHp: { 'char-maren': { current: 0, max: 31, temp: 0, dead: true } } });
+const SKETCH_VALUES = [19, 17, 15, 12, 9, 8, null];
+if (SKETCH) {
+  const one = (id: string, name: string, pc: boolean, hp: object, extra: Partial<Token> = {}) => token(id, name, pc ? TokenType.PLAYER : TokenType.NPC, pc ? TokenDisposition.FRIENDLY : TokenDisposition.HOSTILE, { hp: { temp: 0, ...hp }, ...extra } as Partial<Token>);
+  TOKENS.splice(0, TOKENS.length,
+    one('aldric', 'Aldric', true, { current: 38, max: 44, temp: 5 }),
+    one('captain', 'Bandit Captain', false, { current: 21, max: 65 }),
+    one('ilse', 'Ilse', true, { current: 17, max: 38, form: { current: 30, max: 34 } }),
+    one('maren', 'Maren', true, { current: 0, max: 31 }),
+    one('cultist', 'Cultist Fanatic', false, { current: 33, max: 33 }),
+    one('cedric', 'Sir Cedric of the Harbour Watch', true, { current: 52, max: 52 }),
+    one('bandit', 'Bandit', false, { current: 11, max: 11 }, { visible: false }),
+  );
+}
 /** The fight: the player characters and what they face, in initiative order, the first not yet started in `prepared`. */
 const combat = (): CombatState => {
   const entries = COUNT ? TOKENS.filter((t) => t.type !== 'object').slice(0, COUNT) : TOKENS.slice(0, STATE === 'long' ? TOKENS.length : NAME_CAP).filter((t) => t.type !== 'object');
+  if (SKETCH) return {
+    active: OPEN !== 'prepared' && OPEN !== 'start', round: 2, currentTokenId: 'ilse', deathSaveRolled: false,
+    combatants: TOKENS.map((t, i) => ({
+      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: SKETCH_VALUES[i], hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
+      type: t.type === 'player' ? 'player' as const : 'npc' as const, disposition: t.disposition as 'friendly' | 'hostile', characterId: DEAD && t.id === 'maren' ? 'char-maren' : null, ...(t.id === 'maren' ? { down: true } : {}),
+    })),
+  };
   return {
-    active: STATE !== 'empty' && OPEN !== 'prepared', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
+    active: STATE !== 'empty' && OPEN !== 'prepared' && OPEN !== 'preparedMenu' && OPEN !== 'start', round: params.has('first') ? 1 : 3, currentTokenId: entries[params.has('first') ? 0 : 1]?.id ?? null, deathSaveRolled: false,
     combatants: STATE === 'empty' ? [] : entries.map((t, i) => ({
-      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: picture(i), initiative: OPEN === 'prepared' && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
+      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: picture(i), initiative: (OPEN === 'prepared' || OPEN === 'preparedMenu') && i > 2 ? null : 24 - i, hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
       type: (t.type === 'player' ? 'player' : 'npc') as 'player' | 'npc', disposition: (t.disposition ?? null) as 'friendly' | 'hostile' | null, characterId: t.characterId ?? null,
       ...(i === 5 ? { surprised: true as const } : {}), ...(i === 2 ? { down: true } : {}),
     })),
   };
 };
-useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: combat(), effects: [] } as never);
+useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: combat(), effects: SKETCH ? [{ id: 'held', pending: false, targetTokenId: 'cultist', control: { controlledBy: 'p2' }, effect: { off: true } }] : [] } as never);
 
 // The roster alone also shows a token whose identity is obscured, and one hidden and obscured.
 if (ONLY === 'roster' && STATE === 'filled') {
@@ -85,13 +112,14 @@ if (ONLY === 'roster' && STATE === 'filled') {
 
 /** The open session began 95 minutes before the page. */
 const STARTED = new Date(Date.now() - 95 * 60_000).toISOString();
-const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End Session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }] };
+const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End session' }], add: [{ name: 'Add combatant' }], endCombat: [{ name: 'More for the fight' }, { name: 'End combat' }], skip: [{ name: 'Next turn' }], start: [{ name: 'Start combat' }], pass: [{ name: 'More for the fight' }, { name: 'Pass time' }],
+  menu: [{ name: 'More for the fight' }], preparedMenu: [{ name: 'More for the fight' }], check: [{ name: 'More for the fight' }, { name: 'Ask for a check' }], stealth: [{ name: 'More for the fight' }, { name: 'Compare Stealth' }], xp: [{ name: 'More for the fight' }, { name: 'Award XP' }] };
 
 function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);
   return (
     <Rail label={`Combat tab, ${PLAYER ? 'player' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`}>
-      <PanelBody scrolls><InitiativeTracker phoneActions={LOOK} /></PanelBody>
+      <div className="absolute inset-0"><InitiativeTracker /></div>
     </Rail>
   );
 }
@@ -99,8 +127,8 @@ function Initiative() {
 /**
  * The phone's panel as DesktopTable draws it on layout 'phone': a section from the screen's top to the 57 px tab row, full
  * width (SHEET_WIDTH), rounded top, the tall header with the fold button, and under it the session slot (`finger-controls`)
- * holding the Initiative tab's panel as SessionPanels draws it (`absolute inset-0 p-4 overflow-y-auto scroll-py-u8`; SessionPanels itself
- * cannot be mounted here: its Dice and Chat panels read the server). The tab row is an empty bar of its
+ * holding the Initiative tab's panel as SessionPanels draws it (`absolute inset-0 overflow-hidden`; SessionPanels itself
+ * cannot be mounted here: its panels read the server). The tab row is an empty bar of its
  * height. Mock-only: the bar's tabs.
  */
 function Sheet() {
@@ -113,9 +141,9 @@ function Sheet() {
   const look = WIDE_TAB_LOOKS.initiative;
   return (
     <LayoutProvider compact layout="phone">
-      <section aria-label={look.label} className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-50 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]">
+      <section aria-label={look.label} className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-50 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-t border-float-edge bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]">
         <PanelHeader
-          className="border-b border-ink/10"
+          className="border-b border-hairline"
           icon={look.icon}
           title={look.label}
           subtitle={wideTabSubtitle('initiative', !PLAYER)}
@@ -128,11 +156,11 @@ function Sheet() {
         />
         <div className="relative min-h-0 flex-1">
           <div className="absolute inset-0 finger-controls">
-            <div id="session-tabpanel-initiative" role="tabpanel" aria-labelledby="session-tab-initiative" className="absolute inset-0 p-4 overflow-y-auto scroll-py-u8"><InitiativeTracker phoneActions={LOOK} /></div>
+            <div id="session-tabpanel-initiative" role="tabpanel" aria-labelledby="session-tab-initiative" className="absolute inset-0 overflow-hidden"><InitiativeTracker /></div>
           </div>
         </div>
       </section>
-      <nav aria-hidden="true" className="fixed inset-x-0 bottom-0 z-50 h-[calc(57px+env(safe-area-inset-bottom))] border-t border-brand/20 bg-surface" />
+      <nav aria-hidden="true" className="fixed inset-x-0 bottom-0 z-50 h-[calc(57px+env(safe-area-inset-bottom))] border-t border-hairline bg-surface" />
     </LayoutProvider>
   );
 }
@@ -157,9 +185,9 @@ function Tools() {
   const [settings, setSettings] = useState<PaintSettings>(DEFAULT_PAINT_SETTINGS);
   return (
     <section className="flex flex-col gap-2">
-      <p className="text-sm text-ink-muted">DM tools stack over the map, with Mapmaker in it{OPEN === 'hidden' ? ', hidden' : ''}</p>
+      <p className="text-sm text-ink-muted">Mapmaker's card over the map{OPEN === 'hidden' ? ', hidden' : ''}</p>
       <div ref={box} className="relative h-[40rem] overflow-hidden rounded-xl bg-[#14161b]">
-        <GmToolPanelContainer containerRef={box} hidden={OPEN === 'hidden'} label={OPEN === 'labelled' ? 'DM tools' : null} onHide={noop}>
+        <GmToolPanelContainer containerRef={box} hidden={OPEN === 'hidden'}>
           <PaintControls settings={settings} onSettingsChange={(patch) => setSettings((s) => ({ ...s, ...patch }))} canUndo canRedo={false} onUndo={noop} onRedo={noop}
             unsaved onSave={noop} onDownload={noop} saving={false} onClose={noop} />
         </GmToolPanelContainer>
@@ -172,7 +200,7 @@ function Tools() {
 
 function Info() {
   return (
-    <Modal open onClose={noop} title="Campaign info" size="sm">
+    <Modal icon={InfoIcon} open onClose={noop} title="Campaign info" size="sm">
       <CampaignInfo onLeft={noop} />
     </Modal>
   );
@@ -200,7 +228,8 @@ function Roster() {
 const INDEX: Array<[string, string]> = [
   ['initiative, filled', '?c=initiative'], ['initiative, empty', '?c=initiative&state=empty'], ['initiative, long', '?c=initiative&state=long'], ['initiative, not started', '?c=initiative&open=prepared'],
   ['initiative, player', '?c=initiative&player'], ['initiative, add dialog', '?c=initiative&open=add'], ['initiative, end combat', '?c=initiative&open=endCombat'],
-  ['tools', '?c=tools'], ['tools, labelled', '?c=tools&open=labelled'], ['overview, filled', '?c=overview'], ['overview, empty', '?c=overview&state=empty'], ['overview, long', '?c=overview&state=long'], ['overview, error', '?c=overview&state=error'],
+  ['initiative, ask for a check', '?c=initiative&open=check'], ['initiative, compare Stealth', '?c=initiative&open=stealth'], ['initiative, award XP', '?c=initiative&open=xp'], ['initiative, who is surprised', '?c=initiative&open=start'], ['initiative, how hard the fight is', '?c=initiative&open=prepared&rate=step'], ['initiative, menu before the fight', '?c=initiative&open=preparedMenu'],
+  ['tools', '?c=tools'], ['tools, labelled', '?c=tools&open=labelled'], ['overview, filled', '?c=overview'], ['overview, empty', '?c=overview&state=empty'], ['overview, long', '?c=overview&state=long'], ['overview, error', '?c=overview&state=error'], ['overview, inspiration as points', '?c=overview&points'],
   ['session, preparation', '?c=session&open=prep'], ['session, running', '?c=session&open=running'], ['session, paused', '?c=session&open=paused'], ['session, end dialog', '?c=session&open=end'],
   ['session, empty history', '?c=session&open=running&state=empty'], ['session, long history', '?c=session&open=running&state=long'], ['session, history error', '?c=session&open=running&state=error'], ['session, player', '?c=session&open=running&player'],
   ['level-up head', '?c=levelup'], ['info', '?c=info'], ['info, player', '?c=info&player'], ['roster, filled', '?c=roster'], ['roster, empty', '?c=roster&state=empty'], ['roster, long', '?c=roster&state=long'],
@@ -214,7 +243,7 @@ export default function Combat() {
       <Page title="Combat and session (dev)">
         {which === 'initiative' && (SHEET ? <Sheet /> : <Initiative />)}
         {which === 'tools' && <Tools />}
-        {which === 'overview' && <GmCharacterOverviewModal open campaignId={CAMPAIGN_ID} requireLevelUpApproval onClose={noop} />}
+        {which === 'overview' && <GmCharacterOverviewModal open campaignId={CAMPAIGN_ID} requireLevelUpApproval inspirationAsPoints={params.has('points')} onClose={noop} />}
         {which === 'session' && <Session session={session} />}
         {which === 'info' && <Info />}
         {which === 'levelup' && <LevelUp />}

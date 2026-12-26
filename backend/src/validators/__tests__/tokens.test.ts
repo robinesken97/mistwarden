@@ -22,6 +22,17 @@ const refused = (body: Record<string, unknown>) => {
 };
 
 describe('validateTokenShapes', () => {
+  // Mistwarden, 2026-12-25.
+  it('takes what an object is made of, each value within its bounds and nothing else', () => {
+    const object = { substance: 'stone', sturdiness: 'resilient', ac: 18, damageThreshold: 10, breakDc: 25, takesAreas: true };
+    expect(validateTokenShapes({ object })).toMatchObject({ ok: true, value: { object } });
+    expect(validateTokenShapes({ object: null })).toMatchObject({ ok: true, value: { object: null } });
+    expect(validateTokenShapes({})).not.toHaveProperty('value.object');
+    for (const bad of [{ substance: 'cheese' }, { sturdiness: 'firm' }, { ac: 0 }, { damageThreshold: 101 }, { damageThreshold: -1 }, { breakDc: 0 }, { breakDc: 31 }, { takesAreas: 'yes' }, { hp: 5 }]) {
+      expect(validateTokenShapes({ object: { ...object, ...bad } })).toMatchObject({ ok: false, message: expect.stringMatching(/object/) });
+    }
+  });
+
   describe('position', () => {
     it('is rebuilt from x and y, so nothing sent alongside them is stored', () => {
       expect(ok({ position: { x: 1, y: 2, junk: 'x'.repeat(2000), nested: { a: [1] } } }).position).toEqual({ x: 1, y: 2 });
@@ -145,5 +156,32 @@ describe('DM-only conditions (Mistwarden, 2026-12-13)', () => {
     expect(validateTokenShapes({ elevation: 30 })).toMatchObject({ ok: true, value: { elevation: 30 } });
     expect(validateTokenShapes({ elevation: -5 }).ok).toBe(false);
     expect(validateTokenShapes({ elevation: 2.5 }).ok).toBe(false);
+  });
+});
+
+describe('the spell that summoned a token (Mistwarden, 2026-12-25)', () => {
+  const summon = { casterCharacterId: '3b0f1c1e-6f0e-4b52-9d8d-0a1b2c3d4e5f', spell: 'Conjure Animals', concentration: true };
+
+  it('takes who cast what, trims the name, and null for none', () => {
+    const full = { ...summon, casterTokenId: 'tok-1', slotLevel: 5, rounds: 600 };
+    expect(validateTokenShapes({ summon: { ...full, spell: ' Conjure Animals ' } })).toMatchObject({ ok: true, value: { summon: full } });
+    expect(validateTokenShapes({ summon: null })).toMatchObject({ ok: true, value: { summon: null } });
+    expect(validateTokenShapes({})).not.toHaveProperty('value.summon');
+  });
+
+  it('takes the fields the server stores, which a copy of a token sends back', () => {
+    expect(validateTokenShapes({ summon: { ...summon, casterTokenId: null, slotLevel: null, effectId: null, castAt: null, released: true } }).ok).toBe(true);
+  });
+
+  it.each([
+    ['no caster', { casterCharacterId: undefined }], ['a caster that is no id', { casterCharacterId: 'someone' }], ['no spell', { spell: ' ' }], ['a long name', { spell: 'x'.repeat(101) }],
+    ['slot 0', { slotLevel: 0 }], ['slot 10', { slotLevel: 10 }], ['half a slot', { slotLevel: 1.5 }], ['a word for concentration', { concentration: 'yes' }],
+    ['no rounds left', { rounds: 0 }], ['too many rounds', { rounds: 14401 }], ['a field it does not know', { note: 'x' }],
+  ])('refuses %s', (_what, change) => {
+    expect(validateTokenShapes({ summon: { ...summon, ...change } })).toMatchObject({ ok: false, message: expect.stringMatching(/summon/) });
+  });
+
+  it.each([['x'], [[summon]], [true]])('refuses %j', (value) => {
+    expect(validateTokenShapes({ summon: value }).ok).toBe(false);
   });
 });

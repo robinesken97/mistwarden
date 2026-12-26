@@ -18,12 +18,28 @@
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { toJson } from '../../utils/prisma-json';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
+import { lastingEntry } from '../../utils/rules/effects/lasting';
+import { setState as putState, getState, clearState, type CombatantEntry } from '../initiativeState';
+import { forgetSentOrders } from '../../services/initiative';
+import { getSocketInstance } from '../utils';
+import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
+import { tellDeath } from '../../services/deathNotice';
+import { tellCurses } from '../../services/itemCurses';
+import { tellSecretsChanged } from '../../services/itemSecrets';
+import { clearEventPrompts } from '../../services/eventPrompts';
+import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
+import { RateLimiter } from '../shared';
+
+/** A fight put in place without a send: what each was sent before says nothing of it. */
+const setState: typeof putState = (...of) => { forgetSentOrders(); putState(...of); };
 
 jest.setTimeout(30000);
 
@@ -40,40 +56,98 @@ const tokenA = randomUUID();
 const tokenB = randomUUID();
 /** On the map and not in the fight, so the GM can add it. */
 const tokenC = randomUUID();
+/** On the token layer, so the player is sent it: the target of the combat events below. */
+const tokenD = randomUUID();
 /** A player's proposed effect waiting for the GM, made fresh before each test (the GM's accept uses it up). */
 let pendingEffectId = '';
+/** A cleric's token, and the card of its Turn Undead that waits for the GM (services/turnUndead.ts), made fresh before each test. */
+const tokenE = randomUUID();
+let clericId = '';
+let turnCardId = '';
+/** A check asked of token D (services/rollRequests.ts) that waits for its roll, made fresh before each test. */
+let checkId = '';
+/** A hidden trap (services/trapDetection.ts), made fresh before each test. */
+const trapId = randomUUID();
+/** A disease on token C for affliction.advance, made fresh before each test. */
+let afflictionRowId = '';
+/** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
+const waitingEventId = randomUUID();
+const resolvedEventId = randomUUID();
+/** The player's character with one lasting change (services/lastingChanges.ts), as before each test. */
+let characterId = '';
+const lasting = lastingEntry({ kind: 'hpMax', reduceBy: 2 }, { id: randomUUID(), source: 'Wraith', ends: 'removeCurse', givenAt: '2026-12-21T10:00:00.000Z' });
+const playerSheet = () => toJson({ characterName: 'Aria', hp: { current: 10, maximum: 20, temporary: 0 }, activeEffects: [lasting] });
 const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
+/** A door with a mundane lock, for Knock: players are sent it as a closed door. */
+const lockedDoorId = randomUUID();
+const lockedDoor = { id: lockedDoorId, x1: 300, y1: 100, x2: 400, y2: 100, type: 'door-locked', lockDc: 15 };
+/** A secret door (services/trapDetection.ts noticeDoor): players are sent it as a wall. */
+const secretDoorId = randomUUID();
+const secretDoor = { id: secretDoorId, x1: 500, y1: 100, x2: 600, y2: 100, type: 'door-locked', secret: true, findDc: 15 };
 const light = { id: lightId, x: 300, y: 300, brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true };
 const token = (id: string) => ({ id, name: id, x: 1, y: 1, size: 1, imageUrl: '', type: 'npc', visible: true });
+/** Token B is a stat block creature with legendary actions, for the GM's own creature events. */
+const creatureB = () => ({
+  ...token(tokenB),
+  statBlock: {
+    ac: 10, speed: '30 ft.', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+    legendaryDescription: 'The creature can take 3 legendary actions, choosing from the options below.',
+    legendaryActions: [{ name: 'Detect', description: 'The creature makes a Wisdom (Perception) check.' }],
+  },
+});
+/** Token C is an undead that running water harms, beside the cleric. */
+const undeadC = () => ({
+  ...token(tokenC), layer: 'token', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, hp: { current: 9, max: 9, temp: 0 },
+  statBlock: { creatureType: 'Medium undead', traits: [{ name: 'Vampire Weaknesses', description: 'SRD 5.1' }] },
+});
+const clericE = () => ({ ...token(tokenE), type: 'player', layer: 'token', position: { x: 2, y: 1 }, size: { width: 1, height: 1 }, characterId: clericId });
 const entry = (tokenId: string, initiative: number): CombatantEntry => ({
   tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc', disposition: null, characterId: null,
 });
 
 /** What the map holds at the start of every test, with one drawing (below). */
 const MAP_CONTENTS = {
-  tokens: toJson([token(tokenA), token(tokenB), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]),
-  wallSegments: toJson([wall]),
+  tokens: toJson([token(tokenA), creatureB(), undeadC()]),
+  wallSegments: toJson([wall, lockedDoor, secretDoor]),
   lights: toJson([light]),
   fogData: Prisma.DbNull,
 };
 
 /** One payload per GM-only event, naming things that exist. */
 const PAYLOADS: Record<string, () => unknown> = {
+  'affliction.advance': () => ({ id: afflictionRowId, result: 'failure' }),
+  'affliction.apply': () => ({ affliction: 'sewer-plague', targets: [{ tokenId: tokenB }] }),
   'atmosphere.audio.set': () => ({ assetId: null }),
   'atmosphere.control': () => ({ action: 'volume', value: 0.3 }),
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
+  'breath.out': () => ({ tokenId: tokenB }),
+  'character.lasting.end': () => ({ characterId, id: lasting.id }),
+  'character.lasting.give': () => ({ characterId, change: { kind: 'hpMax', reduceBy: 1 }, source: 'Vampire bite', ends: 'manual' }),
   'dice.clearHistory': () => undefined,
+  'door.knock': () => ({ mapId, doorId: lockedDoorId }),
+  'door.notice': () => ({ mapId, wallId: secretDoorId }),
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
+  'check.close': () => ({ requestId: checkId }),
+  'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
+  'combat.apply': () => ({ eventId: resolvedEventId }),
+  'combat.resolve': () => ({ eventId: waitingEventId }),
+  'condition.source': () => ({ tokenId: tokenB, condition: 'frightened', sourceTokenId: null }),
   'effect.accept': () => ({ id: pendingEffectId }),
   'effect.hide': () => ({ id: pendingEffectId, hidden: false }),
+  'event.prompt.close': () => ({ id: randomUUID() }),
   'exploration:reset': () => ({ mapId }),
   'fog:operation': () => ({ mapId, operation: { op: 'reveal_all' } }),
   'initiative.add': () => ({ tokenId: tokenC, mapId }),
   'initiative.end': () => undefined,
+  'initiative.lair.set': () => ({ tokenId: tokenB, inLair: true }),
+  'initiative.lair.use': () => ({ tokenId: tokenB, action: 'Soot falls' }),
   'initiative.next': () => undefined,
+  'initiative.nextRound': () => undefined,
+  'initiative.previous': () => undefined,
   'initiative.remove': () => ({ tokenId: tokenA }),
   'initiative.reorder': () => ({ orderedTokenIds: [tokenB, tokenA] }),
   'initiative.set': () => ({ tokenId: tokenA, mapId, value: 20 }),
+  'initiative.rollGroup': () => ({ mapId, tokenIds: [tokenA, tokenB] }),
   'initiative.start': () => undefined,
   'light:add': () => ({ mapId, light: { ...light, id: randomUUID() } }),
   'light:remove': () => ({ mapId, lightId }),
@@ -84,8 +158,18 @@ const PAYLOADS: Record<string, () => unknown> = {
   'spirit_layer.style_change': () => ({ style: 'ethereal' }),
   'spirit_layer.toggle': () => ({ visible: true }),
   'spirit_layer.token.toggle': () => ({ mapId, tokenId: tokenA, visible: false }),
+  'stealth.compare': () => ({}),
+  'surprise.suggest': () => ({}),
   'time.pass': () => ({ minutes: 1 }),
+  'token.creature.get': () => ({ mapId, tokenId: tokenB }),
+  'token.creature.update': () => ({ mapId, tokenId: tokenB, legendary: { spend: 'Detect' } }),
   'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
+  'trap.disarm': () => ({ areaId: trapId, tokenId: tokenA, total: 20, how: 'tools' }),
+  'trap.notice': () => ({ areaId: trapId }),
+  'trap.sense': () => ({ tokenId: tokenA }),
+  'trap.state': () => ({ areaId: trapId, disabled: true }),
+  'undead.turn.resolve': () => ({ id: turnCardId, choice: 'skip' }),
+  'undead.weakness': () => ({ mapId, tokenId: tokenC, weakness: 'runningWater' }),
   'vibe.update': () => ({ period: 'night' }),
   'wall:add': () => ({ mapId, segment: { ...wall, id: randomUUID(), x2: 250 } }),
   'wall:remove': () => ({ mapId, segmentId: wallId }),
@@ -97,11 +181,21 @@ const PAYLOADS: Record<string, () => unknown> = {
  * here, so a payload that the handler refuses from the GM too fails below.
  */
 const REACHES_TABLE_AS: Record<string, string> = {
+  'affliction.advance': 'effects.state',
+  'affliction.apply': 'effects.state',
   'atmosphere.audio.set': 'atmosphere.audio.updated',
   'atmosphere.control': 'atmosphere.state',
   'atmosphere.effect.set': 'atmosphere.effect.updated',
+  'character.lasting.end': 'character.updated',
+  'character.lasting.give': 'character.updated',
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
+  // Token D is the player's too: its player is sent the prompt, and told that it is over.
+  'check.close': 'check.over',
+  'check.request': 'check.prompt',
+  'combat.apply': 'combat.event',
+  'combat.resolve': 'combat.event',
+  'condition.source': 'effects.state',
   'effect.accept': 'effects.state',
   'effect.hide': 'effects.state',
   'exploration:reset': 'exploration:state',
@@ -109,9 +203,12 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'initiative.add': 'initiative.state',
   'initiative.end': 'initiative.state',
   'initiative.next': 'initiative.state',
+  'initiative.nextRound': 'initiative.state',
+  'initiative.previous': 'initiative.state',
   'initiative.remove': 'initiative.state',
   'initiative.reorder': 'initiative.state',
   'initiative.set': 'initiative.state',
+  'initiative.rollGroup': 'initiative.state',
   'initiative.start': 'initiative.state',
   'light:add': 'light:added',
   'light:remove': 'light:removed',
@@ -125,11 +222,24 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'spirit_layer.token.toggle': 'map.changed',
   'time.pass': 'effects.state',
   'token.damage': 'map.changed',
+  'undead.weakness': 'map.changed',
   'vibe.update': 'vibe.updated',
   'wall:add': 'wall:added',
   'wall:remove': 'wall:removed',
   'walls:replace': 'walls:replaced',
 };
+
+/**
+ * GM-only events the table never hears of: the GM's own view and change of a
+ * stat block creature's state (handlers/creatureCombat.ts), which no player is
+ * ever sent, and Knock on a locked door, which players were sent as closed
+ * before and still see closed after (services/doorLocks.ts), who notices a
+ * hidden creature or would be surprised (services/stealth.ts), and a Turn
+ * Undead card let pass (services/turnUndead.ts), a stat block creature out of breath (services/suffocating.ts), what the DM asks and changes of a trap the players do not have
+ * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
+ * GM and sent to the GM's pages alone.
+ */
+const GM_ALONE = ['breath.out', 'door.knock', 'door.notice', 'event.prompt.close', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -139,17 +249,31 @@ function gmOnlyInGuide(): string[] {
 
 /** Everything the refusals could have changed, as stored. */
 async function snapshot(): Promise<string> {
-  const [campaign, map, rolls, drawings] = await Promise.all([
+  const [campaign, map, rolls, drawings, events, character] = await Promise.all([
     prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } }),
     prisma.map.findUniqueOrThrow({ where: { id: mapId } }),
     prisma.diceRoll.count({ where: { campaignId } }),
     prisma.mapDrawing.count({ where: { mapId } }),
+    prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, data: true } }),
+    prisma.character.findUniqueOrThrow({ where: { id: characterId } }),
   ]);
-  return JSON.stringify({ campaign, map, rolls, drawings, combat: getState(campaignId) });
+  return JSON.stringify({ character, campaign, map, rolls, drawings, events, combat: getState(campaignId), checks: await openRollRequests(campaignId, 'GM', userIds[0]) });
 }
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
 const PRESENCE = new Set(['user.joined', 'user.left', 'presence.state']);
+
+/** A joined socket. This file joins more often than one user may in a short while: on a fast machine a join waits for its turn. */
+async function join(cookie: string): Promise<ClientSocket> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await server.connectAndAuth(cookie, campaignId);
+    } catch (error) {
+      if (tries >= 20 || !/Too many attempts to join/.test(String(error))) throw error;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+}
 
 /** Every event a socket receives from now on, presence aside. */
 function record(client: ClientSocket): string[] {
@@ -172,6 +296,10 @@ beforeAll(async () => {
   await prisma.campaignMembership.createMany({
     data: roles.map((role, i) => ({ userId: users[i].id, campaignId, role, characterIds: [] })),
   });
+  characterId = (await prisma.character.create({ data: { userId: users[1].id, campaignId, name: 'Aria', gameSystem: 'FIFTH_EDITION', data: playerSheet() } })).id;
+  clericId = (await prisma.character.create({
+    data: { userId: users[0].id, campaignId, name: 'Cleric', gameSystem: 'FIFTH_EDITION', data: { class: 'Cleric', level: 2, hp: { maximum: 9, current: 9, temporary: 0 } } },
+  })).id;
   mapId = (await prisma.map.create({
     data: {
       campaignId, name: 'GM only', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x',
@@ -186,28 +314,55 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  // Every case joins anew: more joins in ten seconds than one user is allowed, and no limit is what this file is about.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   // Token A is the player's, for the reaction card ready.fire offers.
-  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, token(tokenB), { ...token(tokenC), hp: { current: 9, max: 9, temp: 0 } }]) } });
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1], layer: 'token', position: { x: 5, y: 5 }, size: { width: 1, height: 1 } }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
+  await prisma.mapArea.deleteMany({ where: { mapId } });
+  await prisma.mapArea.create({ data: { id: trapId, mapId, authorId: userIds[0], shape: 'cube', anchorX: 525, anchorY: 525, sizeFt: 5, kind: 'trigger', hiddenFromPlayers: true, detectDc: 15, disableDc: 15 } });
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
   })).id;
+  await prisma.character.update({ where: { id: characterId }, data: { data: playerSheet() } });
+  afflictionRowId = (await prisma.activeEffect.create({
+    data: { campaignId, targetTokenId: tokenC, hidden: true, effect: { name: 'Sewer Plague', source: { kind: 'condition', name: 'Sewer Plague', id: 'aff:sewer-plague;x=1' }, modifiers: [] } },
+  })).id;
+  await prisma.combatEvent.deleteMany({ where: { campaignId } });
+  const combatEvent = (id: string, stage: string, target: object) => ({
+    id, kind: 'save', stage, groupId: null, actor: null, against: { kind: 'dc', dc: 10, ability: 'dex' }, round: null, turn: null, secret: false,
+    createdAt: new Date().toISOString(), targets: [{ creature: { tokenId: tokenD, mapId, name: tokenD }, ...target }],
+  });
+  await prisma.combatEvent.createMany({ data: [
+    { id: waitingEventId, campaignId, data: combatEvent(waitingEventId, 'rolled', { pending: true }) },
+    { id: resolvedEventId, campaignId, data: combatEvent(resolvedEventId, 'resolved', { outcome: 'fail', damage: { amount: 0, applied: false, defenses: [] } }) },
+  ] });
   clearState(campaignId);
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
     { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },
     entry(tokenB, 10),
-  ] });
+  ], lairs: { [tokenB]: {} }, lairRound: 1 });
+  clearTurnings();
+  await turnUndead(getSocketInstance(), { campaignId, userId: userIds[0], role: 'GM' }, { mapId, tokenId: tokenE }, () => {});
+  turnCardId = openTurnCards(campaignId, 'GM')[0].id!;
+  clearRollRequests();
+  const asked = await requestCheck(getSocketInstance(), { campaignId, userId: userIds[0], role: 'GM' }, { targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } });
+  if (!asked.ok) throw new Error(asked.error);
+  checkId = asked.request.requestId;
 });
 
 afterAll(async () => {
   await server.close();
+  clearTurnings();
+  clearRollRequests();
   clearState(campaignId);
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.$disconnect();
@@ -218,15 +373,15 @@ it('has a payload for every event the guide marks DM only, and none for any othe
 });
 
 it('knows what the table hears from the DM for every one of those events', () => {
-  expect(Object.keys(REACHES_TABLE_AS).sort()).toEqual(Object.keys(PAYLOADS).sort());
+  expect([...Object.keys(REACHES_TABLE_AS), ...GM_ALONE].sort()).toEqual(Object.keys(PAYLOADS).sort());
 });
 
 describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
   it('is refused every DM-only event, and nobody else hears of it or sees it stored', async () => {
-    const gm = await server.connectAndAuth(cookies.GM, campaignId);
+    const gm = await join(cookies.GM);
     const otherRole = role === 'PLAYER' ? 'SPECTATOR' : 'PLAYER';
-    const other = await server.connectAndAuth(cookies[otherRole], campaignId);
-    const sender = await server.connectAndAuth(cookies[role], campaignId);
+    const other = await join(cookies[otherRole]);
+    const sender = await join(cookies[role]);
     const heardByGm = record(gm);
     const heardByOther = record(other);
     const before = await snapshot();
@@ -254,8 +409,8 @@ describe('the DM, sending the same payloads', () => {
   let player: ClientSocket;
 
   beforeEach(async () => {
-    gm = await server.connectAndAuth(cookies.GM, campaignId);
-    player = await server.connectAndAuth(cookies.PLAYER, campaignId);
+    gm = await join(cookies.GM);
+    player = await join(cookies.PLAYER);
   });
 
   afterEach(() => {
@@ -264,6 +419,8 @@ describe('the DM, sending the same payloads', () => {
   });
 
   it.each(Object.entries(REACHES_TABLE_AS))('%s reaches the table as %s, with no error', async (event, broadcast) => {
+    // The fight stands at its first turn, which has none before it.
+    if (event === 'initiative.previous') setState(campaignId, { ...getState(campaignId), currentTokenId: tokenB });
     // Whichever comes first: the table hearing it, or the GM being told no.
     const outcome = new Promise<string>((resolve) => {
       const timer = setTimeout(() => resolve('neither'), 3000);
@@ -274,6 +431,14 @@ describe('the DM, sending the same payloads', () => {
     expect(await outcome).toBe(broadcast);
   });
 
+  it.each(GM_ALONE)('%s is answered to the DM, and the table hears nothing of it', async (event) => {
+    const heard = record(player);
+    const answer = await new Promise<{ ok: boolean }>((resolve) => gm.emit(event, PAYLOADS[event](), resolve));
+    expect(answer).toMatchObject({ ok: true });
+    await expectNoEvent(player, 'never-sent', 400);
+    expect(heard).toEqual([]);
+  });
+
   it('initiative.reorder puts the combatants in the order sent', async () => {
     const state = waitForEvent<{ combatants: Array<{ tokenId: string }> }>(gm, 'initiative.state');
     gm.emit('initiative.reorder', PAYLOADS['initiative.reorder']());
@@ -281,10 +446,118 @@ describe('the DM, sending the same payloads', () => {
   });
 });
 
+describe('door.noticed', () => {
+  it('reaches the DM as a character passes a secret door, and neither the player nor a spectator', async () => {
+    const [gm, player, spectator] = [await server.connectAndAuth(cookies.GM, campaignId), await server.connectAndAuth(cookies.PLAYER, campaignId), await server.connectAndAuth(cookies.SPECTATOR, campaignId)];
+    const heard = [record(player), record(spectator)];
+    const noticed = waitForEvent(gm, 'door.noticed');
+    // Token D is the player's; its passive cannot be read, so the DM is asked to judge.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 10, y: 14 }, size: { width: 1, height: 1 } }]) } });
+    player.emit('token.move.start', { tokenId: tokenD, mapId });
+    player.emit('token.move.end', { tokenId: tokenD, mapId, x: 10, y: 15 });
+    expect(await noticed).toMatchObject({ mapId, wallId: secretDoorId, characters: [{ tokenId: tokenD, notices: null }] });
+    await expectNoEvent(player, 'never-sent', 400);
+    for (const events of heard) expect(events.filter((e) => e.startsWith('door.'))).toEqual([]);
+    for (const client of [gm, player, spectator]) client.disconnect();
+  });
+});
+
+/** Events the server sends to the DMs alone, whoever set them off (services/itemSecrets.ts). */
+describe('what only the DM is sent of an item its player does not know', () => {
+  it('a player\'s question and a changed list reach the DM, and neither the player nor a spectator', async () => {
+    // Members of their own: the tests above come close to how often one user may join a campaign in ten seconds.
+    const [dmId, ownerId, watcherId] = await Promise.all((['GM', 'PLAYER', 'SPECTATOR'] as const).map(async (role) => {
+      const { id } = await prisma.user.create({ data: { email: `itemonly-${role}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: role } });
+      userIds.push(id);
+      await prisma.campaignMembership.create({ data: { userId: id, campaignId, role, characterIds: [] } });
+      return id;
+    }));
+    const hero = await prisma.character.create({
+      data: { userId: ownerId, campaignId, name: 'Hero', gameSystem: 'FIFTH_EDITION', data: { inventory: [{ name: 'Odd ring' }] } },
+    });
+    const gm = await server.connectAndAuth(await server.loginAs(dmId), campaignId);
+    const player = await server.connectAndAuth(await server.loginAs(ownerId), campaignId);
+    const spectator = await server.connectAndAuth(await server.loginAs(watcherId), campaignId);
+    const heard = [record(player), record(spectator)];
+
+    const asked = waitForEvent(gm, 'item.identify.asked');
+    expect(await player.timeout(3000).emitWithAck('item.identify.ask', { characterId: hero.id, inventoryIndex: 0, name: 'Odd ring' })).toEqual({ ok: true, asked: true });
+    expect(await asked).toMatchObject({ characterId: hero.id, name: 'Odd ring', secretIds: [] });
+    const changed = waitForEvent(gm, 'item.secrets.changed');
+    await tellSecretsChanged(campaignId, hero.id);
+    expect(await changed).toEqual({ characterId: hero.id });
+    const notice = waitForEvent(gm, 'item.curse.notice');
+    await tellCurses(campaignId, hero, [{ event: 'notice', payload: { name: 'Odd ring', secretId: hero.id, revealOn: 'attune', why: 'unclear' } }]);
+    expect(await notice).toMatchObject({ characterId: hero.id, name: 'Odd ring' });
+    const died = waitForEvent(gm, 'character.died');
+    const attuned = { inventory: [{ name: 'Odd ring', attuned: true }] };
+    await tellDeath(campaignId, hero.id, attuned, { ...attuned, exhaustionLevel: 6 });
+    expect(await died).toEqual({ characterId: hero.id, attuned: 1 });
+    await expectNoEvent(player, 'never-sent', 300);
+    expect(heard).toEqual([[], []]);
+
+    for (const client of [gm, player, spectator]) client.disconnect();
+    await prisma.character.delete({ where: { id: hero.id } });
+  });
+});
+
+/** After a save of a scene's conditions (routes/maps.ts tellGmsScene). */
+describe('what only the DM is sent of the conditions of a scene', () => {
+  it('a changed list with an entry kept from the players reaches the DM, and neither the player nor a spectator', async () => {
+    // Members of their own, as above.
+    const [dmId, ...others] = await Promise.all((['GM', 'PLAYER', 'SPECTATOR'] as const).map(async (role) => {
+      const { id } = await createTestUser({ email: `sceneonly-${role.toLowerCase()}-${runId}@test.mistwarden.local`, displayName: role });
+      userIds.push(id);
+      await prisma.campaignMembership.create({ data: { userId: id, campaignId, role, characterIds: [] } });
+      return id;
+    }));
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: `sceneonly-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    const gm = await server.connectAndAuth(await server.loginAs(dmId), campaignId);
+    const members = await Promise.all(others.map(async (id) => server.connectAndAuth(await server.loginAs(id), campaignId)));
+    const heard = members.map(record);
+    const sceneConditions = [{ id: 'a', label: 'Ashfall', shown: false, effects: ['hotWeather'] }];
+    const told = waitForEvent(gm, 'map:scene:updated');
+    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ sceneConditions })).status).toBe(200);
+    expect(await told).toEqual({ mapId, sceneConditions });
+    await expectNoEvent(members[0], 'never-sent', 300);
+    expect(heard).toEqual([[], []]);
+    await prisma.map.update({ where: { id: mapId }, data: { sceneConditions: [] } });
+    for (const client of [gm, ...members]) client.disconnect();
+  });
+});
+
+describe('event.prompt', () => {
+  it('reaches the DM as a creature falls, and neither the player nor a spectator', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { eventPrompts: [{ id: 'p', label: 'Falls', when: 'zero', who: 'both', on: true }] } });
+    const members = await Promise.all((['GM', 'PLAYER', 'SPECTATOR'] as const).map(async (role) => {
+      const { id } = await prisma.user.create({ data: { email: `prompt-${role}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: role } });
+      userIds.push(id);
+      await prisma.campaignMembership.create({ data: { userId: id, campaignId, role, characterIds: [] } });
+      return id;
+    }));
+    const clients: ClientSocket[] = [];
+    for (const id of members) clients.push(await server.connectAndAuth(await server.loginAs(id), campaignId));
+    const [gm, player, spectator] = clients;
+    const heard = [record(player), record(spectator)];
+    const card = waitForEvent<{ id: string }>(gm, 'event.prompt');
+    gm.emit('token.damage', { mapId, tokenId: tokenC, parts: [{ amount: 50, type: 'slashing' }] });
+    expect(await card).toMatchObject({ labels: ['Falls'], who: { tokenId: tokenC } });
+    const closed = waitForEvent(gm, 'event.prompt.close');
+    gm.emit('event.prompt.close', { id: (await card).id });
+    expect(await closed).toEqual({ id: (await card).id });
+    await expectNoEvent(player, 'never-sent', 400);
+    for (const events of heard) expect(events.filter((e) => e.startsWith('event.prompt'))).toEqual([]);
+    clearEventPrompts();
+    await prisma.campaign.update({ where: { id: campaignId }, data: { eventPrompts: [] } });
+    for (const client of clients) client.disconnect();
+  });
+});
+
 describe('ping', () => {
   it('is answered to the socket that sent it, and to nobody else', async () => {
-    const gm = await server.connectAndAuth(cookies.GM, campaignId);
-    const player = await server.connectAndAuth(cookies.PLAYER, campaignId);
+    const gm = await join(cookies.GM);
+    const player = await join(cookies.PLAYER);
     const heardByGm = record(gm);
 
     const pong = waitForEvent<{ timestamp: string }>(player, 'pong');

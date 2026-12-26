@@ -39,6 +39,7 @@ const params = typeof window !== 'undefined' ? new URLSearchParams(window.locati
 const automation = params.has('suggest') ? 'suggest' : 'auto';
 
 const EXPRESSION = '1d20+7';
+const WORKINGS = { title: 'Shortsword Attack', total: '+7', terms: [{ label: 'Dexterity', amount: 4, kind: 'ability' as const, key: 'dexterity' }, { label: 'Proficiency', amount: 3, kind: 'proficiency' as const }], notes: [], hints: [] };
 const PURPOSE = 'Shortsword Attack';
 const SHEET = { classes: [{ name: 'Rogue', level: 5 }] };
 
@@ -80,11 +81,11 @@ const GOBLIN = {
   },
 } as unknown as Token;
 
-const DICE = [{ key: 'luck', label: "Add d10 (Dark One's Own Luck, 1 left)" }, { key: 'guidance', label: 'Add d4 (Guidance from Cleo)' }];
+const DICE = [{ key: 'luck', label: "Add d10 (Dark One's Own Luck, 1 left)" }, { key: 'guidance', label: 'Add d4 (Guidance from Cleo)', drop: 'Remove the d4 (Guidance from Cleo)' }];
 
 /** The popup's frame, as SheetRollPopup draws it, standing in the page. */
 function Frame({ children }: { children: React.ReactNode }) {
-  return <div className="w-[min(25rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-ink/10 bg-paper shadow-xl">{children}</div>;
+  return <div className="fields-mid w-[min(25rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-ink/10 bg-paper shadow-xl">{children}</div>;
 }
 
 export default function RollPopups() {
@@ -108,7 +109,7 @@ export default function RollPopups() {
     return (
       <main className="min-h-page bg-canvas text-ink">
         <SheetRollPopup at={{ clientX: 16, clientY: 16 }} expression="1d20+1" purpose="Dexterity Save" breakdown="Dexterity +1 = +1" gameSystem="FIFTH_EDITION"
-          onRoll={noop} dice={DICE} onDie={noop} foretold={[17, 4]} onForetold={noop} onInspiredAdvantage={noop} onClose={noop} />
+          onRoll={noop} dice={DICE} onDie={noop} onDropDie={noop} foretold={[17, 4]} onForetold={noop} onInspiredAdvantage={noop} onClose={noop} />
       </main>
     );
   }
@@ -125,14 +126,14 @@ export default function RollPopups() {
         {!open && <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">No target</h2>
           <Frame>
-            <RollPanel expression={EXPRESSION} purpose="Attack, Shortsword +7" breakdown="Dexterity +4 + Proficiency +3 = +7" gameSystem="FIFTH_EDITION"
+            <RollPanel expression={EXPRESSION} purpose="Shortsword Attack" breakdown="Dexterity +4 + Proficiency +3 = +7" workings={WORKINGS} gameSystem="FIFTH_EDITION"
               onRoll={noop} onDone={noop} rules={rules()} table={{ ...TABLE, map: { ...TABLE.map, tokens: [ODO] } }} onInspiredAdvantage={noop} />
           </Frame>
         </section>}
         {!open && <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">Target chosen</h2>
           <Frame>
-            <RollPanel key="target" expression={EXPRESSION} purpose="Attack, Shortsword +7" breakdown="Dexterity +4 + Proficiency +3 = +7" gameSystem="FIFTH_EDITION"
+            <RollPanel key="target" expression={EXPRESSION} purpose="Shortsword Attack" breakdown="Dexterity +4 + Proficiency +3 = +7" workings={WORKINGS} gameSystem="FIFTH_EDITION"
               onRoll={noop} onDone={noop} rules={rules('odo-character')} table={TABLE} onInspiredAdvantage={noop} />
           </Frame>
         </section>}

@@ -6,8 +6,9 @@
 // Apply effect; the Bandit Captain's card as the DM sees it once Dominate
 // Person holds it; Odo's card of it with Controlling and Give back; the
 // initiative with Odo's badge. /dev/ctrl?dialog opens Apply effect filled
-// in for Dominate Person on the captain (card 2). Sample names are SRD 5.1
-// or invented.
+// in for Dominate Person on the captain (card 2); ?dialog=blindness,
+// ?dialog=energy and ?dialog=curse fill it in for a spell with options
+// (Blindness/Deafness, Protection from Energy, Bestow Curse). Sample names are SRD 5.1 or invented.
 // ============================================
 
 import { useState, type ReactNode } from 'react';
@@ -52,6 +53,17 @@ const DOMINATE_PERSON = {
   components: 'V, S', duration: 'Concentration, up to 1 minute', concentration: true, ritual: false, area: null, element: 'none', saveAbility: 'wisdom', updatedAt: '2026-12-14T00:00:00.000Z',
 } as unknown as SpellSummary;
 
+const spellSample = (id: string, name: string, level: number, school: string, duration: string, concentration: boolean, saveAbility: string | null) => ({
+  id, name, level, school, source: 'srd', gameSystem: null, campaignId: null, castingTime: '1 action', range: '30 feet',
+  components: 'V', duration, concentration, ritual: false, area: null, element: 'none', saveAbility, updatedAt: '2026-12-19T00:00:00.000Z',
+}) as unknown as SpellSummary;
+const DIALOG_SPELLS: Record<string, SpellSummary> = {
+  '': DOMINATE_PERSON,
+  blindness: spellSample('bd', 'Blindness/Deafness', 2, 'Necromancy', '1 minute', false, 'constitution'),
+  curse: spellSample('bc', 'Bestow Curse', 3, 'Necromancy', 'Concentration, up to 1 minute', true, 'wisdom'),
+  energy: spellSample('pe', 'Protection from Energy', 3, 'Abjuration', 'Concentration, up to 1 hour', true, null),
+};
+
 const COMBAT = {
   active: true, round: 3, currentTokenId: null,
   combatants: [
@@ -61,7 +73,8 @@ const COMBAT = {
   ],
 } as const;
 
-const asDialog = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('dialog');
+const dialogParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('dialog') : null;
+const asDialog = dialogParam !== null;
 const noop = () => {};
 
 /** The table around the cards: the campaign (its players) as the GM sees it, and a socket that is never connected. */
@@ -87,7 +100,7 @@ export default function Ctrl() {
     return (
       <Table gm>
         <main className="min-h-page bg-canvas p-4 text-ink">
-          <ApplyEffectDialog source={TOKENS[0]} onClose={noop} initialSpell={DOMINATE_PERSON} initialTargetIds={['captain']} />
+          <ApplyEffectDialog source={TOKENS[0]} onClose={noop} initialSpell={DIALOG_SPELLS[dialogParam ?? ''] ?? DOMINATE_PERSON} initialTargetIds={['captain']} />
         </main>
       </Table>
     );
@@ -100,14 +113,14 @@ export default function Ctrl() {
           <h2 className="text-sm text-ink-muted">Ilse, GM card</h2>
           <Table gm>
             <div className="relative h-[12rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={TOKENS[0]} square={{ x: 3, y: 4 }} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView onClose={noop} onStatBlock={noop} statBlockLabel="Sheet" />
+              <TokenDetailsCard token={TOKENS[0]} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView onClose={noop} />
             </div>
           </Table>
           <h2 className="text-sm text-ink-muted">Bandit Captain, GM card</h2>
           <Table gm>
             <div className="relative h-[36rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={TOKENS[1]} square={{ x: 3, y: 4 }} hp={{ current: 65, max: 65, temp: 0 }} mayMove gmView
-                onClose={noop} onEndEffect={noop} onAcceptEffect={noop} onStatBlock={noop} />
+              <TokenDetailsCard token={TOKENS[1]} hp={{ current: 65, max: 65, temp: 0 }} mayMove gmView
+                onClose={noop} onEndEffect={noop} onAcceptEffect={noop} />
             </div>
           </Table>
         </section>
@@ -115,12 +128,12 @@ export default function Ctrl() {
           <h2 className="text-sm text-ink-muted">Bandit Captain, Odo&apos;s card</h2>
           <Table gm={false}>
             <div className="relative h-[36rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={TOKENS[1]} square={{ x: 3, y: 4 }} hp={null} mayMove onClose={noop} onEndEffect={noop} />
+              <TokenDetailsCard token={TOKENS[1]} hp={null} mayMove onClose={noop} onEndEffect={noop} />
             </div>
           </Table>
           <h2 className="text-sm text-ink-muted">Initiative, GM</h2>
           <Table gm>
-            <div className="rounded-xl bg-surface p-4">
+            <div className="rounded-xl bg-surface">
               <InitiativeTracker />
             </div>
           </Table>

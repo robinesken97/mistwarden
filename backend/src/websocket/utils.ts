@@ -7,7 +7,7 @@ import { jsonOrNull } from '../utils/prisma-json';
 import { canReadMap } from '../services/permissions';
 import { characterForReader } from '../utils/gmNotes';
 import { hiddenLinkFilter } from '../services/itemLinks';
-import { sheetReadRule } from '../services/sheetHp';
+import { cappedForPlayers, sheetReadRule, withCurrentHp } from '../services/sheetHp';
 import type { AuthenticatedFields } from './auth';
 import { emitNewestState } from './outgoingQueue';
 import { NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
@@ -106,20 +106,23 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
 ): Promise<void> {
   const io = getSocketInstance();
   const hiding = await hiddenLinkFilter(campaignId, character.data);
+  const capped = await cappedForPlayers(campaignId, character);
   const sockets = await campaignSockets(io, campaignId);
   // The sheet only to whom may read it whole (services/sheetHp.ts). Anyone
   // else hears nothing of an NPC sheet (a change right after a hit would say
-  // it was hit), but that its tokens changed, where they are sent one.
+  // it was hit), but that its tokens changed, where they are sent one; the
+  // sheet named only where its tokens may name it (sheetIdsSentTo: its hit
+  // points are theirs), else just that the map changed.
   const rule = await sheetReadRule(campaignId, [character], sockets.map((s) => s as unknown as AuthenticatedFields));
   for (const s of sockets) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     const reader = { userId, role };
     if (!rule.whole(reader, character)) {
-      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', { characterId: character.id, tokensChanged: true });
+      if (fields.tokensChanged === true && rule.seen(reader, character)) s.emit('character.updated', rule.named(reader, character) ? { characterId: character.id, tokensChanged: true } : { tokensChanged: true });
       continue;
     }
     const isGm = role === 'GM';
-    const sent = hiding && !isGm ? { ...character, data: (await hiding(userId ?? '')) as Prisma.JsonValue } : character;
+    const sent = isGm ? character : { ...character, data: withCurrentHp(hiding ? (await hiding(userId ?? '')) as Prisma.JsonValue : character.data, capped) };
     s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm, userId ?? '') });
   }
   const characterId = (character as { id?: unknown }).id;
@@ -223,8 +226,8 @@ export async function emitToMapReaders(
 
 /**
  * emitToMapReaders, with the event and its data decided per reader from
- * their role: what a player may be sent of a map's walls and lights differs
- * from what the GM is. `sendFor` returns null for a reader who is told
+ * their role (and user id, for what depends on the tokens they are sent): what
+ * a player may be sent of a map's walls and lights differs from what the GM is. `sendFor` returns null for a reader who is told
  * nothing.
  */
 export async function emitToMapReadersAs(
@@ -232,15 +235,16 @@ export async function emitToMapReadersAs(
   campaignId: string,
   mapId: string,
   what: string,
-  sendFor: (role: string | undefined) => { event: string; data: unknown } | null
+  /** `userId`: the reader's, for what is sent per member (an area's caster, services/mapAreas.ts). */
+  sendFor: (role: string | undefined, userId: string | undefined) => { event: string; data: unknown } | null
 ): Promise<void> {
   try {
     const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
     const currentMapId = campaign?.currentMapId ?? null;
     for (const s of await campaignSockets(io, campaignId)) {
-      const role = (s as unknown as AuthenticatedFields).role;
+      const { role, userId } = s as unknown as AuthenticatedFields;
       if (!canReadMap(role, mapId, currentMapId)) continue;
-      const send = sendFor(role);
+      const send = sendFor(role, userId);
       if (!send) continue;
       // A whole list of the map's walls, lights or drawings: the newest is all a reader needs.
       if (WHOLE_LIST_EVENTS.has(send.event)) emitNewestState(s, send.event, send.data, mapId);
@@ -431,13 +435,19 @@ export async function endEveryLiveSocket(reason: string): Promise<number> {
  * System Messages
  *
  * @param campaignId - Campaign ID
- * @param content - Message content
+ * @param content - Message content; null for a line the GM alone is sent
+ *   (`gmContent`): no other member gets it, live or in the history
+ *   (logVisibility.ts messagesVisibleTo leaves out the empty line stored)
  * @param metadata - Optional metadata (e.g., { userId, action })
+ * @param gmContent - Optional fuller line for the GM: the GM's sockets and
+ *   the GM's history read it, every other member `content`. Stored in the
+ *   row's metadata as `gmContent` and never sent (gmLineFor).
  */
 export async function sendSystemMessage(
   campaignId: string,
-  content: string,
-  metadata?: Record<string, unknown>
+  content: string | null,
+  metadata?: Record<string, unknown>,
+  gmContent?: string
 ): Promise<void> {
   try {
     // Save to database
@@ -446,26 +456,29 @@ export async function sendSystemMessage(
         campaignId,
         userId: null, // System messages have no user
         type: 'SYSTEM',
-        content,
+        content: content ?? '',
         // `jsonOrNull` rather than a bare `null`: Prisma types a nullable Json
         // column as needing an explicit null sentinel, and the previous `as any`
         // was only hiding that. Verified against Postgres that a bare `null`
         // stores the JSON `null` literal — the same thing `Prisma.JsonNull`
         // stores, and *not* SQL NULL — so this is the equivalent spelling.
-        metadata: jsonOrNull(metadata),
+        metadata: jsonOrNull(gmContent === undefined ? metadata : { ...metadata, gmContent }),
       },
     });
 
     // Broadcast to campaign
     const io = getSocketInstance();
-    io.to(campaignId).emit('chat.system', {
-      id: message.id,
-      content,
-      metadata: metadata || null,
-      timestamp: message.createdAt.toISOString(),
-    });
+    const sent = { id: message.id, content, metadata: metadata || null, timestamp: message.createdAt.toISOString() };
+    if (gmContent === undefined) {
+      io.to(campaignId).emit('chat.system', sent);
+    } else {
+      for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+        const gm = (s as unknown as AuthenticatedFields).role === 'GM';
+        if (gm || content !== null) s.emit('chat.system', gm ? { ...sent, content: gmContent } : sent);
+      }
+    }
 
-    logger.info(`📢 System message to campaign ${campaignId}: ${content}`);
+    logger.info(`📢 System message to campaign ${campaignId}: ${content ?? gmContent}`);
   } catch (error) {
     // Log but never re-throw — a failed system message must not crash the server
     // (e.g. when the campaign was deleted just before the disconnect fires).
@@ -584,4 +597,22 @@ export async function clearDeletedCampaignFromLiveSockets(campaignId: string): P
     cleared += 1;
   }
   return cleared;
+}
+
+/**
+ * A stored message as one reader is sent it: a system line with a GM's
+ * version (sendSystemMessage's `gmContent`) reads that version to a GM and
+ * its plain one to everyone else, and `gmContent` itself is sent to nobody.
+ * A sheet's line not for everyone (services/chat.ts) reads to a member as
+ * they were told it then (`told`).
+ */
+export function gmLineFor<M extends { content: string; metadata: unknown }>(message: M, isGm: boolean, viewerId: string): M {
+  const meta = message.metadata;
+  if (!meta || typeof meta !== 'object' || Array.isArray(meta) || !('gmContent' in meta)) return message;
+  const { gmContent, told, sentTo, gmName, toldNames, ...rest } = meta as Record<string, unknown>;
+  const toViewer = (all: unknown) => (all && Object.hasOwn(all, viewerId) ? (all as Record<string, unknown>)[viewerId] : undefined);
+  const own = isGm ? gmContent : toViewer(told);
+  // The name the line this reader gets starts with; `sheetName` as stored is that of the line for anyone else.
+  const sheetName = (isGm ? gmName : toViewer(toldNames)) ?? rest.sheetName;
+  return { ...message, content: typeof own === 'string' ? own : message.content, metadata: !sentTo ? rest : typeof sheetName === 'string' ? { sheetName, ...(rest.secret === true && { secret: true }) } : null };
 }

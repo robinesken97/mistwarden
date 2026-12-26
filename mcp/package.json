@@ -1,6 +1,6 @@
 {
   "name": "mistwarden-mcp",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "private": true,
   "description": "MCP server that lets a coding assistant build scenes in a Mistwarden campaign as its GM",
   "license": "AGPL-3.0-only",
@@ -25,10 +25,10 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "eslint": "10.16.0",
     "typescript": "~6.0.3",
-    "typescript-eslint": "8.74.0",
+    "typescript-eslint": "8.75.0",
     "vitest": "^5.1.2"
   }
 }

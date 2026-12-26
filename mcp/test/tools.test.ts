@@ -173,8 +173,9 @@ describe('instance imports', () => {
   it('is a dry run unless asked otherwise', async () => {
     await mkdir(path.join(dir, 'files'));
     await writeFile(path.join(dir, 'files', 'beasts.md'), '### Thrumwing Drake\n');
-    const h = harness();
-    await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test', edition: '2014' });
+    const row = { line: 1, name: 'Thrumwing Drake', status: 'imported', warnings: [], lairActionItems: 3, regionalEffectItems: 2, descriptionLength: 40 };
+    const h = harness({}, { 'POST /api/creatures/import-markdown': () => ({ rows: [row] }) });
+    expect(JSON.parse((await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test', edition: '2014' })).text).rows).toEqual([row]);
     await h.call('import_creatures_markdown', { path: 'beasts.md', sourceTag: 'mcp-test', edition: '2014', dryRun: false });
     expect(h.sent('POST /api/creatures/import-markdown').map((c) => [c.body?.dryRun, c.body?.markdown, c.body?.edition])).toEqual([
       [true, '### Thrumwing Drake\n', '2014'],
@@ -236,6 +237,14 @@ describe('items', () => {
     const r = await on.call('give_item', { campaignId: C, characterId: CHAR, itemId: ITEM, quantity: 2 });
     expect(JSON.parse(r.text)).toEqual({ message: 'Item given', added: true, quantity: 2 });
     expect(on.sent(`POST /api/campaigns/${C}/characters/${CHAR}/inventory`)[0].body).toEqual({ itemId: ITEM, quantity: 2 });
+  });
+
+  it('gives an item its player does not know, with what the DM says of it and of its curse', async () => {
+    const h = harness({ coGm: true }, give);
+    for (const unidentified of [{ name: 'Slim sword' }, { name: 'Odd axe', notes: 'Notched', looksLike: ITEM, curse: { text: 'Kept close', bindsAttunement: true } }, { name: 'Black plate', curse: false }]) {
+      expect(JSON.parse((await h.call('give_item', { campaignId: C, characterId: CHAR, itemId: ITEM, unidentified })).text)).toMatchObject({ added: true });
+      expect(h.sent(`POST /api/campaigns/${C}/characters/${CHAR}/inventory`).at(-1)!.body).toEqual({ itemId: ITEM, quantity: 1, unidentified });
+    }
   });
 
   it('imports items as a dry run unless asked otherwise', async () => {
@@ -502,6 +511,17 @@ describe('token picture framing', () => {
     expect(tokens.map((t: { picture: unknown }) => t.picture)).toEqual([null, { assetId: PICTURE, ...framing }]);
     expect(h.sent('GET /api/assets/framing')).toHaveLength(1);
   });
+
+  it('list_tokens gives the darkvision that holds now: the form\'s in a form, and what an effect gives', async () => {
+    const wolf = { ...token, sightRadius: 12, formSight: { darkvision: 0, blindsight: 0, truesight: 0 } };
+    const lit = { ...wolf, id: 'aaaaaaaa-0000-4000-8000-000000000002', effectSightRadius: 6 };
+    const h = harness({}, {
+      [`GET /api/campaigns/${C}/maps/${MAP}`]: () => ({ map: { id: MAP, name: 'Crypt', width: 10, height: 10, gridSize: 50, tokens: [wolf, lit] } }),
+      'GET /api/assets/framing': () => ({ framings: {} }),
+    });
+    const tokens = JSON.parse((await h.call('list_tokens', { campaignId: C, mapId: MAP })).text);
+    expect(tokens.map((t: { darkvision: number }) => t.darkvision)).toEqual([0, 6]);
+  });
 });
 
 // Mistwarden, 2026-12-05: folders for scenes and notes.
@@ -643,5 +663,14 @@ describe('token vision on or off', () => {
     const coGm = harness({ coGm: true });
     expect((await coGm.call('update_token', { campaignId: C, mapId: MAP, tokenId: TOKEN, visionEnabled: false })).text).toMatch(/not created by this MCP server/);
     expect(coGm.sent(`PUT /api/campaigns/${C}/maps/${MAP}/tokens/${TOKEN}`)).toEqual([]);
+  });
+});
+
+describe('next_turn and an open reaction card', () => {
+  it('passes the turn as asked, and sends skipCards only when the GM passes anyway', async () => {
+    const h = harness({ coGm: true }, { [`POST /api/campaigns/${C}/initiative/next`]: () => ({ state: { round: 1 } }) });
+    await h.call('next_turn', h.parsed('next_turn', { campaignId: C }));
+    await h.call('next_turn', h.parsed('next_turn', { campaignId: C, skipCards: true }));
+    expect(h.sent(`POST /api/campaigns/${C}/initiative/next`).map((c) => c.body)).toEqual([undefined, { skipCards: true }]);
   });
 });

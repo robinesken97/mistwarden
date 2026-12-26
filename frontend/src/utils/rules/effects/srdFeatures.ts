@@ -18,12 +18,18 @@
  * - a class feature with a named class: while the sheet has that class, from
  *   `level` where given (the class line or class levels, as the Armor Class
  *   and speed always read them), whether or not the feature is listed;
+ * - a subclass feature of SRD_UNLISTED_FEATURES: also while the sheet has that class at that level with this subclass, listed or not;
  * - anything else: while the sheet lists a feature (or, for an item, holds an
  *   equipped row, attuned where it asks) of that name.
  */
 
-import type { FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
+import type { AbilityKey, FeatureBlocks, FeatureRecharge, StatMode } from '../fifthEdition';
+import { NET } from '../gearRules';
+import type { ListSpell } from '../../featureEntries';
+import type { FeatureChoice } from './choices';
+import type { ImbueSpec } from './imbue';
 import type { Effect, Formula } from './model';
+import { SRD_CHOICE_FEATURES } from './srdFeatures.choices';
 import { SRD_CLASS_FEATURES } from './srdFeatures.class';
 import { SRD_GRANT_FEATURES } from './srdFeatures.grants';
 import { SRD_SPECIES_FEATURES } from './srdFeatures.species';
@@ -40,26 +46,32 @@ export type FeatureKind = (typeof FEATURE_KINDS)[number];
 export interface FeatureOrigin { kind: FeatureKind; owner: string; level?: number }
 
 /** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
-export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects'] as const;
+export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects', 'listSpells'] as const;
 export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
 export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
 
 /**
  * The uses a feature starts with. `column` reads the count from the class
  * table the level-up reads instead (Rage: "Rages"), and only for that class;
- * `distinct` keeps one tracker per full name ("Mystic Arcanum (7th level)").
+ * `distinct` keeps one tracker per full name ("Mystic Arcanum (7th level)");
+ * `unlimitedFrom`: from that level in the class `max` counts by, nothing is counted (Rage: 20).
  */
-export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true }
+export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true; unlimitedFrom?: number }
 
 /**
  * Spells a feature lets a character learn when it is gained (the level-up's
  * spell step reads it): `pick` is the player's choice, `count` spells of at
  * most spell `level` (0 for cantrips) from the spell list of class `list`
- * where it names one; `cantrips` are given outright, by name.
+ * where it names one; `lists`: the player first chooses one of these classes,
+ * then from its list. `castable`: of a level the class can cast at its level, `level` at most (Magical Secrets; frontend
+ * utils/levelUp.ts learnOffers works it out). `withinKnown`: the class table's Spells Known counts them already; without
+ * it they come on top. `cantrips` are given outright, by name. `ability`: what
+ * the spells are cast with, whatever the character's class (a species' cantrip).
  */
 export interface LearnSpells {
-  pick?: { count: number; level: number; list?: string };
+  pick?: { count: number; level: number; castable?: true; withinKnown?: true; list?: string; lists?: string[] };
   cantrips?: string[];
+  ability?: AbilityKey;
 }
 
 export const GRANT_WHATS = ['skill', 'save', 'tool', 'weapon', 'armor', 'language'] as const;
@@ -96,13 +108,56 @@ export interface FeatureMapping extends FeatureBlocks {
    * maximum does not count (rules/fifthEdition.ts countsAsPrepared).
    */
   alwaysSpells?: AlwaysSpells[];
+  /**
+   * Spells the feature adds to the spell list of its class, by name (the Fiend's expanded spells): a class's or a subclass's
+   * to that class, any other's to every class the character casts with (rules/spellAbility.ts joinedSpells). They are offered
+   * beside the list's own and count as those do, where `alwaysSpells` are given on top. A group `{ level, spells }` joins from that
+   * level of the class on (the total level for a feature of no class).
+   */
+  listSpells?: ListSpell[];
+  /** A choice of N options from a list (choices.ts): Fighting Style, Eldritch Invocations, Draconic Ancestry. */
+  choice?: FeatureChoice;
+  /** For an option of a choice with `imbue`: what an item gains that the option is put into (imbue.ts). */
+  imbue?: ImbueSpec;
+  /** A line for the sheet about what no roll reads, its number worked out (evaluate.ts featureNotes): Slow Fall. `{n}` stands for `amount`. */
+  note?: { text: string; amount?: Formula };
+  /** The feature turns its holder into a creature from the library (Wild Shape): its limits, read by class level (rules/transform.ts). */
+  transform?: TransformLimits;
 }
 
-/** One group of always-prepared spells: the class level it comes at, and the spells by name. */
-export interface AlwaysSpells { level: number; spells: string[] }
+export const TRANSFORM_SPEEDS = ['fly', 'swim', 'climb', 'burrow'] as const;
+export type TransformSpeed = (typeof TRANSFORM_SPEEDS)[number];
+
+/**
+ * What a transforming feature allows, by the level of `class` the sheet has:
+ * `maxCr` the highest challenge rating, the last step reached; `types` the
+ * creature types (any where absent); `noSpeed` a speed the form may not have
+ * below a class level; `hoursDivisor` the hours it lasts, the class level
+ * divided by it and rounded down. Parameters, so a mapped feature of an
+ * instance can widen them (a higher challenge rating): rules/transform.ts
+ * widestLimits takes the widest of every one that applies.
+ */
+export interface TransformLimits {
+  class: string;
+  maxCr?: Array<{ level: number; cr: number }>;
+  types?: string[];
+  noSpeed?: Array<{ speed: TransformSpeed; below: number }>;
+  hoursDivisor?: number;
+}
+
+/**
+ * One group of always-prepared spells: the class level it comes at, and the spells by name. `option`: only while the feature's
+ * own `choice` has that option picked (Circle Spells: a land). `spellLevel`: theirs, where no library says it.
+ */
+export interface AlwaysSpells { level: number; spells: string[]; option?: string; spellLevel?: number }
 
 const IOUN_SCORES = { agility: 'dex', fortitude: 'con', insight: 'wis', intellect: 'int', leadership: 'cha', strength: 'str' } as const;
 const titled = (s: string) => s[0].toUpperCase() + s.slice(1);
+
+/** An SRD item that makes a score a number while it is worn: "It has no effect on you if" the score is that high already. */
+const scoreItem = (name: string, key: AbilityKey, value: number): [string, FeatureMapping] =>
+  [`item:*:${name.toLowerCase()}`, { effects: [{ name, source: { kind: 'item', name }, modifiers: [{ kind: 'set', target: `score.${key}`, value, ifHigher: true }] }] }];
+const GIANT_STRENGTH = { hill: 21, stone: 23, frost: 23, fire: 25, cloud: 27, storm: 29 } as const;
 
 const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   // Applies while equipped, and attuned where the row asks, as an item's own acBonus does.
@@ -124,6 +179,25 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   ...Object.fromEntries(Object.entries(IOUN_SCORES).map(([variant, key]) => [`item:*:ioun stone of ${variant}`, { effects: [{ name: `Ioun Stone of ${titled(variant)}`, source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: `score.${key}`, amount: 2, max: 20 }] }] }])),
   'item:*:ioun stone of protection': { effects: [{ name: 'Ioun Stone of Protection', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] }] },
   'item:*:ioun stone of mastery': { effects: [{ name: 'Ioun Stone of Mastery', source: { kind: 'item', name: 'Ioun Stone' }, modifiers: [{ kind: 'bonus', target: 'proficiencyBonus', amount: 1 }] }] },
+  // SRD 5.1, Magic Items: a score set while worn. The belt by its giant, as the row names it (itemMappingKey).
+  ...Object.fromEntries([
+    scoreItem('Gauntlets of Ogre Power', 'str', 19), scoreItem('Headband of Intellect', 'int', 19), scoreItem('Amulet of Health', 'con', 19),
+    ...Object.entries(GIANT_STRENGTH).map(([giant, value]) => scoreItem(`Belt of ${titled(giant)} Giant Strength`, 'str', value)),
+  ]),
+  // Its Constitution alone: the dwarves it impresses, the beard and what it gives to those who are no dwarf are its text, for the table.
+  'item:*:belt of dwarvenkind': {
+    effects: [{ name: 'Belt of Dwarvenkind', source: { kind: 'item', name: 'Belt of Dwarvenkind' }, modifiers: [{ kind: 'bonus', target: 'score.con', amount: 2, max: 20 }] }],
+  },
+  // SRD 5.1, Special Weapons. A hit with it alone (evaluate.ts collectTriggers); cutting it free is the DM ending the effect.
+  'item:*:net': {
+    effects: [{
+      name: 'Net', source: { kind: 'item', name: 'Net' }, modifiers: [],
+      trigger: {
+        on: 'hit', action: { modifiers: [{ kind: 'condition', condition: NET.condition }] }, maxSize: NET.sizes[NET.sizes.length - 1], needsForm: true, escape: NET.free,
+        hooks: [{ at: 'turnStart', of: 'target', action: { prompt: `Held by a net: an action and a DC ${NET.free.dc} Strength check frees it, its own or that of a creature within reach. So does ${NET.cut.damage} ${NET.cut.type} damage to the net (AC ${NET.cut.ac}), which destroys the net` } }],
+      },
+    }],
+  },
   'species:half-orc:relentless endurance': { uses: { max: 1, recharge: 'long' } },
   'species:halfling:lucky': { reroll: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 } },
   // Bonus Cantrip: one druid cantrip more.
@@ -134,11 +208,13 @@ const SRD_OTHER_FEATURES: Record<string, FeatureMapping> = {
   },
 };
 
-export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_GRANT_FEATURES, ...SRD_OTHER_FEATURES };
+export const SRD_FEATURES: Readonly<Record<string, FeatureMapping>> = { ...SRD_CLASS_FEATURES, ...SRD_SPECIES_FEATURES, ...SRD_SUBCLASS_FEATURES, ...SRD_GRANT_FEATURES, ...SRD_CHOICE_FEATURES, ...SRD_OTHER_FEATURES };
 
-/** The item key of an item row's name: "Ioun Stone (Agility)" and "Ioun Stone of Agility" are one stone, otherwise the base name. */
+/** The item key of an item row's name: "Ioun Stone (Agility)" and "Ioun Stone of Agility" are one stone, "Belt of Giant Strength (Hill)" and "Belt of Hill Giant Strength" one belt, otherwise the base name. */
 export function itemMappingKey(rowName: string): string {
   const variant = /^ioun stone\s*(?:\(\s*([a-z ]+?)\s*\)|of\s+([a-z ]+?))\s*$/i.exec(rowName.trim());
+  const belt = /^belt of (?:([a-z]+) giant strength|giant strength\s*\(\s*([a-z]+)(?: giants?)?\s*\))\s*$/i.exec(rowName.trim());
+  if (belt) return `item:*:belt of ${(belt[1] ?? belt[2]).toLowerCase()} giant strength`;
   return `item:*:${variant ? `ioun stone of ${(variant[1] ?? variant[2]).toLowerCase()}` : baseFeatureName(rowName)}`;
 }
 
@@ -151,13 +227,28 @@ export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string
 /** "Channel Divinity (2/rest)" → "channel divinity". */
 export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().replace(/\.+$/, '').trim().toLowerCase().replace(/[\u2018\u2019]/g, "'");
 
-/** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack"), where exactly one key holds that name. */
-export function srdMappingByName(name: string, kinds: readonly FeatureKind[] = FEATURE_KINDS): { key: string; mapping: FeatureMapping } | undefined {
+/** The prefixes a choice writes before its option ("Hunter's Prey: "), lower case, each with its choice's origin: read off the table, so a new choice needs no second list. */
+const OPTION_PREFIXES = new Map(Object.entries(SRD_FEATURES).flatMap(([key, { choice }]) => (choice?.prefix ? [[baseFeatureName(choice.prefix), mappingKeyParts(key)] as const] : [])));
+
+/** An entry's prefix where a choice writes it, its choice's kind and owner, and the option's base name: "Defensive Tactics: Steel Will" → hunter, "steel will". */
+export function optionNameParts(name: string): { base: string; choice?: { kind: FeatureKind; owner: string } } {
   const base = baseFeatureName(name);
-  const hits = Object.keys(SRD_FEATURES).filter((key) => {
-    const parts = mappingKeyParts(key);
-    return parts.name === base && kinds.includes(parts.kind);
-  });
+  const at = base.indexOf(':') + 1;
+  const choice = at > 0 ? OPTION_PREFIXES.get(base.slice(0, at)) : undefined;
+  return choice ? { base: base.slice(at).trim(), choice } : { base };
+}
+
+/** The table's keys by the name in them, split once: every read of a sheet's modifiers asks for each of its features. */
+const KEYS_BY_NAME = new Map<string, Array<{ key: string; kind: FeatureKind }>>();
+for (const key of Object.keys(SRD_FEATURES)) {
+  const { kind, name } = mappingKeyParts(key);
+  KEYS_BY_NAME.set(name, [...(KEYS_BY_NAME.get(name) ?? []), { key, kind }]);
+}
+
+/** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack", "Fighting Style: Archery" → "archery"), where exactly one key holds that name. */
+export function srdMappingByName(name: string, kinds: readonly FeatureKind[] = FEATURE_KINDS): { key: string; mapping: FeatureMapping } | undefined {
+  const { base } = optionNameParts(name);
+  const hits = (KEYS_BY_NAME.get(base) ?? []).filter(({ kind }) => kinds.includes(kind)).map(({ key }) => key);
   return hits.length === 1 ? { key: hits[0], mapping: SRD_FEATURES[hits[0]] } : undefined;
 }
 

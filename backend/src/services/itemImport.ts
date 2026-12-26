@@ -9,13 +9,16 @@
  * An item is the same one again where its tag and its name, case and
  * punctuation aside, are: importing a file twice updates the items in place,
  * keeping their ids, and leaves one whose content is unchanged untouched, so
- * its updatedAt says when the library last changed it.
+ * its updatedAt says when the library last changed it. Since 2026-12-18
+ * (Mistwarden) one whose content differs is only overwritten with
+ * replaceExisting; without it, it is reported kept and left as stored.
  */
 
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { prisma } from '../config/database';
+import { toJson } from '../utils/prisma-json';
 import { issueMessages } from '../validators/issueMessages';
 import { ImportMarkdownSchema, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
 import { recordLibrarySource, forgetEmptySource } from './librarySources';
@@ -32,7 +35,7 @@ const IMPORT_WRITE_TIMEOUT_MS = 120_000;
 export const ITEM_IMPORT_LOCK_KEY = 703_118_2028;
 
 type ReportRow =
-  | { line: number; name: string; status: 'imported' | 'updated' | 'unchanged'; warnings: string[] }
+  | { line: number; name: string; status: 'imported' | 'updated' | 'unchanged' | 'kept'; warnings: string[] }
   | { line: number; name: string; status: 'skipped'; reason: string }
   | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] };
 
@@ -42,7 +45,7 @@ const refused = (message: string): ImportOutcome => ({ status: 400, body: { erro
 export async function importItemMarkdown(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportItemMarkdownSchema.safeParse(input);
   if (!parsed.success) return refused(issueMessages(parsed.error));
-  const { markdown, sourceTag, edition, name, stopAtHeadings, dryRun = false } = parsed.data;
+  const { markdown, sourceTag, edition, name, stopAtHeadings, dryRun = false, replaceExisting = false } = parsed.data;
   const read = readItemMarkdown(markdown, { stopAtHeadings });
   const source = importSource(sourceTag);
 
@@ -59,7 +62,7 @@ export async function importItemMarkdown(input: unknown): Promise<ImportOutcome>
           : { line: row.line, name: row.name, status: 'error', errors: row.errors, warnings: row.warnings });
         continue;
       }
-      rows.push(await place(db, row, source, byName, seen, dryRun, toCreate));
+      rows.push(await place(db, row, source, byName, seen, dryRun, replaceExisting, toCreate));
     }
     if (!dryRun && toCreate.length) await db.itemTemplate.createMany({ data: toCreate });
     return rows;
@@ -82,7 +85,8 @@ export async function importItemMarkdown(input: unknown): Promise<ImportOutcome>
       sourceTag,
       edition,
       dryRun,
-      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), skipped: count('skipped'), errors: count('error') },
+      replaceExisting,
+      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), kept: count('kept'), skipped: count('skipped'), errors: count('error') },
       rows,
     },
   };
@@ -95,6 +99,7 @@ async function place(
   byName: Map<string, Record<string, unknown> & { id: string }>,
   seen: Set<string>,
   dryRun: boolean,
+  replaceExisting: boolean,
   toCreate: Prisma.ItemTemplateCreateManyInput[],
 ): Promise<ReportRow> {
   const key = normaliseName(row.name);
@@ -102,10 +107,15 @@ async function place(
   seen.add(key);
 
   // An import's items are every campaign's, so never hidden.
-  const fields = { ...row.item, hidden: false };
+  // Of a book's text only a marked paragraph gives effects (services/featureMarks.ts readNaturalOne): the stored ones, which somebody set, stay.
+  const { effects: marked, ...read } = row.item;
   const stored = byName.get(key);
+  const bare = !Array.isArray(stored?.effects) || stored.effects.length === 0;
+  const fields = { ...read, hidden: false, ...(marked?.length && bare && { effects: toJson(marked) as Prisma.InputJsonValue }) };
   if (stored) {
     if (sameFields(stored, fields)) return { line: row.line, name: row.name, status: 'unchanged', warnings: row.warnings };
+    // Stored entries may have been corrected by hand: overwritten only when asked (Mistwarden, 2026-12-18).
+    if (!replaceExisting) return { line: row.line, name: row.name, status: 'kept', warnings: row.warnings };
     if (!dryRun) await db.itemTemplate.update({ where: { id: stored.id }, data: fields });
     return { line: row.line, name: row.name, status: 'updated', warnings: row.warnings };
   }

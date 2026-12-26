@@ -2,7 +2,7 @@
  * A player or a spectator leaves the campaign from the Campaign Info panel.
  *
  * Only the GM could take a member out, so a spectator who no longer wanted
- * to watch had to ask for it. **Leave Campaign** asks first, then the
+ * to watch had to ask for it. **Leave campaign** asks first, then the
  * server takes them out; the GM and the owner, whom the server refuses, are
  * told how to get out instead. The tab that leaves hears it twice, from the
  * server's answer and from its socket, in either order, and says it once.
@@ -71,8 +71,8 @@ function renderOnPage() {
 }
 
 function confirmLeave() {
-  fireEvent.click(screen.getByRole('button', { name: 'Leave Campaign' }));
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave Campaign' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Leave campaign' }));
 }
 
 function socketSays(revoked: AccessRevoked) {
@@ -88,28 +88,28 @@ beforeEach(() => {
 });
 
 describe('who is offered it', () => {
-  it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR])('a %s is offered Leave Campaign', (role) => {
+  it.each([CampaignRole.PLAYER, CampaignRole.SPECTATOR])('a %s is offered Leave campaign', (role) => {
     renderAlone(role);
-    expect(screen.getByRole('button', { name: 'Leave Campaign' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Leave campaign' })).toBeInTheDocument();
   });
 
   it('the DM is told to hand the seat over first', () => {
     renderAlone(CampaignRole.GM);
-    expect(screen.queryByRole('button', { name: 'Leave Campaign' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Leave campaign' })).toBeNull();
     expect(screen.getByText(/hand the DM seat to another member first/)).toBeInTheDocument();
   });
 
   it('the owner sitting as a player is told they cannot leave, and how to delete it', () => {
     me = 'owner-1';
     renderAlone(CampaignRole.PLAYER);
-    expect(screen.queryByRole('button', { name: 'Leave Campaign' })).toBeNull();
-    expect(screen.getByText(/You own this campaign, so you cannot leave it/)).toHaveTextContent('Owner Settings');
+    expect(screen.queryByRole('button', { name: 'Leave campaign' })).toBeNull();
+    expect(screen.getByText(/You own this campaign, so you cannot leave it/)).toHaveTextContent('Delete campaign');
   });
 
   it('the owner in the DM seat is told about owning it', () => {
     me = 'owner-1';
     renderAlone(CampaignRole.GM);
-    expect(screen.getByText(/You own this campaign, so you cannot leave it/)).toHaveTextContent('Campaign Settings');
+    expect(screen.getByText(/You own this campaign, so you cannot leave it/)).toHaveTextContent('Delete campaign');
     expect(screen.queryByText(/hand the DM seat/)).toBeNull();
   });
 });
@@ -117,25 +117,25 @@ describe('who is offered it', () => {
 describe('asking first', () => {
   it('says what goes, what stays and how to come back', () => {
     renderAlone(CampaignRole.PLAYER);
-    fireEvent.click(screen.getByRole('button', { name: 'Leave Campaign' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
 
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Leave The Sunken Crown?')).toBeInTheDocument();
-    expect(dialog).toHaveTextContent('Your characters in it go back to My Characters');
-    expect(dialog).toHaveTextContent('Notes From Campaigns You Have Left');
+    expect(dialog).toHaveTextContent('Back to My characters');
+    expect(dialog).toHaveTextContent('Campaigns you have left');
     expect(dialog).toHaveTextContent('the DM has to invite you again');
   });
 
   it('sends nothing on Cancel', () => {
     const onLeft = renderAlone(CampaignRole.PLAYER);
-    fireEvent.click(screen.getByRole('button', { name: 'Leave Campaign' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
 
     expect(leaveCampaign).not.toHaveBeenCalled();
     expect(onLeft).not.toHaveBeenCalled();
   });
 
-  it('leaves on Leave Campaign, and passes on what the server said', async () => {
+  it('leaves on Leave campaign, and passes on what the server said', async () => {
     leaveCampaign.mockResolvedValue({ message: 'You left this campaign.' });
     const onLeft = renderAlone(CampaignRole.PLAYER);
 
@@ -157,7 +157,7 @@ describe('asking first', () => {
     ));
     expect(onLeft).not.toHaveBeenCalled();
     // Still offered; the dialog's own button may be fading out beside it.
-    const offered = screen.getAllByRole('button', { name: 'Leave Campaign' }).filter((b) => !b.closest('[role="dialog"]'));
+    const offered = screen.getAllByRole('button', { name: 'Leave campaign' }).filter((b) => !b.closest('[role="dialog"]'));
     expect(offered).toHaveLength(1);
   });
 });

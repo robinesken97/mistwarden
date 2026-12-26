@@ -6,9 +6,16 @@
 // this?", is each caller's own.
 // ============================================
 
+import { FileText, Map as MapIcon, Music, PawPrint, Sunset, User, UserRoundCog, CircleUser, Stamp, type LucideIcon, TriangleAlert } from 'lucide-react';
+import { ListGroup, Value } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import type { AssetUse } from '@/types';
-import { describeAssetUse } from '@/utils/assetUse';
+import type { AssetUse, AssetUseKind } from '@/types';
+import { assetUseRow } from '@/utils/assetUse';
+
+const SYMBOL: Record<AssetUseKind, LucideIcon> = {
+  map: MapIcon, token: CircleUser, character: User, characterTemplate: UserRoundCog, creature: PawPrint,
+  tokenTemplate: Stamp, campaignSetting: Music, vibePeriod: Sunset, document: FileText,
+};
 
 interface AssetInUseDialogProps {
   isOpen: boolean;
@@ -34,19 +41,26 @@ export default function AssetInUseDialog({
     <ConfirmDialog
       isOpen={isOpen}
       title="Asset is in use"
-      message={`"${assetName}" is still in use. If you delete it anyway, the file is removed for good and each place listed below is left without it.`}
+      subtitle={assetName}
+      message="This asset is still in use. If you delete it anyway, the file is removed for good and each place listed below is left without it."
       confirmLabel="Delete anyway"
+      icon={TriangleAlert}
       variant="danger"
       isLoading={isLoading}
       onConfirm={onConfirm}
       onCancel={onCancel}
+      list
     >
-      <ul className="list-disc pl-5 space-y-0.5 text-sm text-ink max-h-48 overflow-y-auto">
-        {usage.map((use, index) => (
-          <li key={index}>{describeAssetUse(use)}</li>
-        ))}
-        {omitted > 0 && <li>and {omitted} more</li>}
-      </ul>
+      <ListGroup
+        name="Used in"
+        count={usage.length + omitted}
+        more={omitted}
+        rows={usage.map((use, index) => {
+          const { title, parts, count } = assetUseRow(use);
+          const Icon = SYMBOL[use.kind];
+          return { id: String(index), symbol: <Icon aria-hidden="true" />, title, parts, trailing: count === null ? undefined : <Value>{count}</Value> };
+        })}
+      />
     </ConfirmDialog>
   );
 }

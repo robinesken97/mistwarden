@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Zap, CloudFog, Lightbulb } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
@@ -21,7 +22,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { api } from '@/services/api';
 import { GameSystem } from '@/types/gameSystem';
 import { Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Sep, Slider } from '@/components/campaign/map/cardParts';
-import { Hint } from '@/components/ui/Block';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 import { RailPopover } from '@/components/campaign/map/MapRail';
 import { GRID_SWATCHES, GRID_WIDTHS } from '@/components/campaign/map/mapControlItems';
 import GmFogControls from '@/components/campaign/GmFogControls';
@@ -63,7 +64,8 @@ const area = (id: string, over: Partial<MapArea>): MapArea => ({
   id, authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 0, anchorY: 0, angle: 0, sizeFt: 15, widthFt: null,
   exact: true, element: 'none', animated: false, label: null, spellId: null,
   followTokenId: null, remainingRounds: null, effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: false,
-  kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false,
+  movementCost: null, damageWhen: 'enter', concentrationOf: null,
+  kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
   createdAt: '2026-12-14T00:00:00.000Z', ...over,
 });
 
@@ -95,6 +97,8 @@ const SPIRIT_GUARDIANS = spellAoE({
   duration: 'Concentration, up to 10 minutes', damage: '3d8 radiant', saveAbility: 'wisdom',
 })!;
 const line = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('line');
+// ?player: the Spell area card as a player sees it, with no token on the map and no sheet, filled from Spirit Guardians.
+const player = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('player');
 const rail = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('rail');
 const noop = () => {};
 const STUB_AREAS: MapAreas = { areas: AREAS, place: noop, erase: noop, clear: noop, mayErase: () => true };
@@ -131,7 +135,7 @@ function SampleMap() {
       for (const [i, c] of centres.entries()) {
         ctx.beginPath();
         ctx.arc(c.x, c.y, c.r * 0.8, 0, Math.PI * 2);
-        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
+        ctx.fillStyle = themeRgb('bg-surface', '19 19 18');
         ctx.fill();
         ctx.lineWidth = 3 / zoom;
         ctx.strokeStyle = TOKENS[i].type === TokenType.NPC ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';
@@ -176,7 +180,7 @@ function RailCards() {
         <section className="flex flex-col gap-2">
           <h2 className="text-sm text-ink-muted">DM tools</h2>
           <RailCard title="DM tools" onClose={noop} tabs={(
-            <CardTabs label="DM tools" value={tab} onChange={setTab} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'lights', label: 'Lights (2)' }]} />
+            <CardTabs label="DM tools" value={tab} onChange={setTab} tabs={[{ value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'lights', label: 'Lights', icon: Lightbulb, count: 2 }]} />
           )}>
             {tab === 'fog'
               ? <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled onFogEnabledChange={noop} onResetExploration={noop} />
@@ -187,7 +191,7 @@ function RailCards() {
           <h2 className="text-sm text-ink-muted">Look menu, Display</h2>
           <div className="w-72 max-w-full rounded-xl border border-ink/10 bg-paper">
             <div className="flex flex-col gap-2 px-4 pt-2 pb-3">
-              <GroupHeading>Display</GroupHeading>
+              <BlockHeader as="div" tone="menu">Display</BlockHeader>
               <Binary label="Fog tint" hint="Fog as players see it, as a tint" value onChange={noop} />
               <Binary label="Hidden tokens" hint="Tokens hidden from players" off="Hidden" on="Shown" value onChange={noop} />
             </div>
@@ -199,7 +203,31 @@ function RailCards() {
 }
 
 export default function AuraZone() {
+  if (player) return <PlayerCard />;
   return rail ? <RailCards /> : <AreaCards />;
+}
+
+function PlayerCard() {
+  const queryClient = useQueryClient();
+  useState(() => { queryClient.setQueryData(queryKeys.campaignSpells('dev'), SPELLS); return null; });
+  const choices = useAreaChoices();
+  const [config, setConfig] = useState<AoEConfig>(SPIRIT_GUARDIANS.config);
+  const [snap, setSnap] = useState(true);
+  const [persist, setPersist] = useState(true);
+  return (
+    <main className="min-h-page bg-canvas p-4 text-ink">
+      <div className="max-w-[20rem]">
+        <RailCard title="Spell area" icon={Zap} onClose={noop}>
+          <SpellAreaCard
+            campaignId="dev" isGM={false} mayDraw coarsePointer={false} userId="p1" tokens={[]}
+            config={config} setConfig={setConfig} anchored={false} clearAnchor={noop}
+            snap={snap} setSnap={setSnap} persist={persist} setPersist={setPersist}
+            choices={choices} areas={STUB_AREAS} onSpell={choices.applySpell} onCleared={noop}
+          />
+        </RailCard>
+      </div>
+    </main>
+  );
 }
 
 function AreaCards() {
@@ -233,7 +261,7 @@ function AreaCards() {
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Spell area card (DM)</h2>
-            <RailCard title="Spell area" onClose={noop}>
+            <RailCard title="Spell area" icon={Zap} onClose={noop}>
               <SpellAreaCard
                 campaignId="dev" isGM mayDraw coarsePointer={false} userId="dm" tokens={TOKENS}
                 config={config} setConfig={setConfig} anchored={false} clearAnchor={noop}
@@ -246,14 +274,14 @@ function AreaCards() {
         <div className="contents">
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Display on this device</h2>
-            <div className="w-72 max-w-full rounded-xl border border-ink/10 bg-paper p-3">
+            <div data-card-body="" className="flex w-72 max-w-full flex-col rounded-xl border border-ink/10 bg-surface p-4">
               <DisplaySettings />
             </div>
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card</h2>
             <div className="relative h-[30rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={TOKENS[2]} square={{ x: 5, y: 4 }} hp={{ current: 41, max: 52, temp: 0 }} mayMove gmView onClose={noop} onEndEffect={noop} />
+              <TokenDetailsCard token={TOKENS[2]} hp={{ current: 41, max: 52, temp: 0 }} mayMove gmView onClose={noop} onEndEffect={noop} />
             </div>
           </section>
         </div>

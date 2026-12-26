@@ -1,5 +1,6 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
 /**
  * Condition abbreviations for token badges.
@@ -63,8 +64,10 @@ export const FIFTH_EDITION_CONDITIONS: readonly string[] = [
  * needs an entry in CONDITION_ABBREVIATIONS below, as a condition does.
  *
  * Rules reference: the spells Bane, Bless, Haste, Hunter's Mark and Slow;
- * the Barbarian's Rage; the Dodge action; concentration on a spell (all SRD
- * 5.1). The list follows the SRD 5.1: a token carrying any other effect,
+ * the Barbarian's Rage; the Dodge action; concentration on a spell; Squeezing
+ * into a Smaller Space, which the rolls and the cost of a move read; a gag
+ * (Components: a gagged creature cannot say a verbal component; the server's
+ * castComponents.ts refuses the cast). The list follows the SRD 5.1: a token carrying any other effect,
  * such as one offered before 1.7.0, shows it as a typed one.
  */
 export const FIFTH_EDITION_EFFECTS: readonly string[] = [
@@ -72,10 +75,12 @@ export const FIFTH_EDITION_EFFECTS: readonly string[] = [
   'Blessed',
   'Concentrating',
   'Dodging',
+  'Gagged',
   'Hasted',
   "Hunter's Mark",
   'Raging',
   'Slowed',
+  'Squeezing',
 ];
 
 /**
@@ -83,7 +88,7 @@ export const FIFTH_EDITION_EFFECTS: readonly string[] = [
  * from hit points (open d100 rules, p. 14, Hit Points and Major Wounds),
  * then the one from Sanity (p. 259, Sanity Mechanics). Major Wound,
  * Unconscious and Temporary Insanity are the rules' terms. Dying is
- * CozyVTT's label for a character at 0 hit points, who by that page dies at
+ * The app's label for a character at 0 hit points, who by that page dies at
  * the end of the following round; the rules name no such condition. The character sheet
  * ticks them by `key`; the token editor offers them by `label`. A token
  * carrying a condition offered before 1.7.0 and not listed here shows it as
@@ -152,10 +157,12 @@ export const CONDITION_ABBREVIATIONS: ReadonlyMap<string, string> = new Map(Obje
   blessed: 'BS',
   concentrating: 'CO',
   dodging: 'DO',
+  gagged: 'GA',
   hasted: 'HA',
   "hunter's mark": 'HM',
   raging: 'RG',
   slowed: 'SL',
+  squeezing: 'SQ',
 }));
 
 /**
@@ -169,6 +176,9 @@ export const CONDITION_ABBREVIATIONS: ReadonlyMap<string, string> = new Map(Obje
 export function conditionKey(name: string): string {
   return name.trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'");
 }
+
+/** The conditions of a 5E sheet that only hidden effects give, as conditionKey: the server's marks, sent to the DM alone. No field of the sheet's type, since no save takes them. */
+export const keptConditions = (sheet: object): Set<string> => new Set(((sheet as { hiddenConditions?: string[] }).hiddenConditions ?? []).map(conditionKey));
 
 /**
  * The badge text for a condition.

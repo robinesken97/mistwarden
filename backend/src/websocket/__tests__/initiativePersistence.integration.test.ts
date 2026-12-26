@@ -11,8 +11,9 @@
 
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
+import { toJson } from '../../utils/prisma-json';
 import {
-  clearAllState, clearState, flushCombatStates, getState, loadCombatStates, markPlayerRolled, playerHasRolled, setState,
+  clearAllState, clearState, deathSaveRolledNow, deathSavesOwedNow, flushCombatStates, getState, loadCombatStates, markDeathSaveRolled, markPlayerRolled, oweDeathSave, playerHasRolled, setState,
   WRITE_DELAY_MS, type CombatState,
 } from '../initiativeState';
 
@@ -26,6 +27,7 @@ const makeFight = (): CombatState => ({
   active: true,
   round: 3,
   currentTokenId: 'b',
+  turnId: 'turn-b3',
   combatants: [
     { tokenId: 'a', mapId, name: 'Ogre', imageUrl: '', initiative: 17, hp: { current: 40, max: 59, temp: 0 }, type: 'npc', disposition: 'hostile', characterId: null },
     { tokenId: 'b', mapId, name: 'Liora', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: 'friendly', characterId: 'c1' },
@@ -58,6 +60,9 @@ it('writes a change a moment later, several changes in one write', async () => {
   expect(await storedValue()).toBeNull();
   await new Promise((resolve) => setTimeout(resolve, WRITE_DELAY_MS * 4));
   expect(await storedValue()).toMatchObject({ round: 3, currentTokenId: 'b', playerRolls: ['b'] });
+  // A turn counts as play (services/sessionEnd.ts): the write stamps its time, in UTC.
+  const { combatChangedAt } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { combatChangedAt: true } });
+  expect(Math.abs(Date.now() - combatChangedAt!.getTime())).toBeLessThan(60_000);
 });
 
 it('survives a restart: a fresh copy of the module reads the fight back', async () => {
@@ -87,6 +92,59 @@ it('reloads after the memory is dropped, as a restore does', async () => {
   expect(getState(campaignId).active).toBe(false);
   await loadCombatStates();
   expect(getState(campaignId)).toEqual(fight);
+});
+
+it('keeps a death save owed from a passed turn across a restore, and forgets it with the fight', async () => {
+  setState(campaignId, structuredClone(fight));
+  oweDeathSave(campaignId, 'c1');
+  await flushCombatStates();
+  clearAllState();
+  expect(deathSavesOwedNow(campaignId)).toEqual([]);
+  await loadCombatStates();
+  expect(deathSavesOwedNow(campaignId)).toEqual(['c1']);
+  expect(getState(campaignId)).toEqual(fight);
+  clearState(campaignId);
+  expect(deathSavesOwedNow(campaignId)).toEqual([]);
+});
+
+it('stores the death saves made in the round, reads the one an older fight kept, and drops one of a token gone since', async () => {
+  const back = async (stored?: object) => {
+    if (stored) await prisma.campaign.update({ where: { id: campaignId }, data: { combatState: toJson(stored) } });
+    else await flushCombatStates();
+    clearAllState();
+    await loadCombatStates();
+  };
+  const turn = (currentTokenId: string) => setState(campaignId, { ...getState(campaignId), currentTokenId });
+  setState(campaignId, structuredClone(fight));
+  expect(markDeathSaveRolled(campaignId, 'c1')).toBe('marked');
+  turn('a');
+  await back();
+  expect(getState(campaignId)).toEqual({ ...fight, currentTokenId: 'a' });
+  expect(deathSaveRolledNow(campaignId)).toBe(false);
+  turn('b');
+  expect(deathSaveRolledNow(campaignId)).toBe(true);
+
+  await back({ ...fight, playerRolls: [], deathSaveTurn: '3/b' });
+  expect(getState(campaignId)).toEqual(fight);
+  expect(deathSaveRolledNow(campaignId)).toBe(true);
+
+  await back({ ...fight, playerRolls: [] });
+  expect(deathSaveRolledNow(campaignId)).toBe(false);
+
+  await back({ ...fight, playerRolls: [], deathSaveTurns: ['3/b', '3/gone', '2/b'] });
+  await flushCombatStates();
+  turn('b');
+  await flushCombatStates();
+  expect(await storedValue()).toMatchObject({ deathSaveTurns: ['3/b'] });
+});
+
+it('gives a fight stored before turns had ids a turn id, so its player can end the turn', async () => {
+  const { turnId: _turnId, ...older } = structuredClone(fight);
+  setState(campaignId, older);
+  await flushCombatStates();
+  clearAllState();
+  await loadCombatStates();
+  expect(getState(campaignId)).toEqual({ ...older, turnId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
 });
 
 it('stores null when the fight ends, and nothing is read back', async () => {

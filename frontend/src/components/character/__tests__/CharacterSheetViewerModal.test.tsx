@@ -11,6 +11,8 @@ import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }),
@@ -21,8 +23,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 vi.mock('@/services/api', () => ({
   api: { getUser: vi.fn().mockResolvedValue({ user: { displayName: 'Owner' } }) },
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll }: { onRoll?: (expression: string, purpose: string) => void }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onRoll }: { onRoll?: (expression: string, purpose: string) => void }) => (
     <button type="button" onClick={() => onRoll?.('1d20+3', 'Stealth')}>Stealth</button>
   ),
 }));
@@ -38,6 +40,13 @@ describe('CharacterSheetViewerModal rolls', () => {
     render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={() => {}} />);
     fireEvent.click(screen.getByText('Stealth'));
     expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ characterName: 'Shadow Assassin' }));
+  });
+
+  it('says whose sheet a 5E roll is from, for its reroll rules', () => {
+    rollDice.mockClear();
+    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={() => {}} />);
+    fireEvent.click(screen.getByText('Stealth'));
+    expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ characterId: 'char-1' }));
   });
 
   it('files the roll under the public name it was opened with', () => {

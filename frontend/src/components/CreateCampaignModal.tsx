@@ -4,7 +4,7 @@
 // ============================================
 
 import { useState, useCallback, FormEvent } from 'react';
-import { Plus } from 'lucide-react';
+import { Map as MapIcon } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
 import { GameSystem, type Campaign } from '@/types';
 import type { ContentPolicy, LibraryEdition, RuleParams } from '@/types/librarySources';
@@ -13,8 +13,8 @@ import { RuleParameterRows, RulesetSegments } from '@/components/campaign/Rulese
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
-import { FieldLabel } from '@/components/ui/SettingsBlocks';
-import { Button, Modal, Field, Input, Textarea, Select } from '@/components/ui';
+import { FIELD, FieldLabel } from '@/components/ui/SettingsBlocks';
+import { Button, Modal, SCROLL_TO_EDGE, Field, Input, Textarea, Select } from '@/components/ui';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage } from '@/utils/errors';
@@ -61,7 +61,7 @@ export default function CreateCampaignModal({
 
     // The box stops at the server's longest name; an empty one is refused here.
     if (!name.trim()) {
-      setError('Campaign name is required');
+      setError('Campaign name is required.');
       return;
     }
 
@@ -88,33 +88,33 @@ export default function CreateCampaignModal({
       // Close modal
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to create campaign');
+      setError(apiErrorMessage(err) || 'Failed to create campaign.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={handleClose}
-      title="Create Campaign"
-      icon={Plus}
+      title="Create campaign"
+      icon={MapIcon}
       closeDisabled={loading}
       fitContent
       footer={
         <>
-          <Button type="button" onClick={handleClose} disabled={loading} variant="secondary">
+          <Button type="button" onClick={handleClose} disabled={loading} variant="soft">
             Cancel
           </Button>
-          <Button type="submit" form="create-campaign-form" disabled={!name.trim()} loading={loading} icon={Plus}>
-            {loading ? 'Creating...' : 'Create Campaign'}
+          <Button type="submit" form="create-campaign-form" variant="soft-accent" disabled={!name.trim()} loading={loading}>
+            {loading ? 'Creating' : 'Create campaign'}
           </Button>
         </>
       }
     >
       {/* The body scrolls between the head and the buttons, and fades where there is more (as Assign to Campaign); 12 px of room each side for a focus ring, 4 above and below. */}
-      <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyRef} className={cn('-ml-3 -my-1 min-h-0 scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
         {/* Error Alert */}
         {error && (
           <div
@@ -128,7 +128,7 @@ export default function CreateCampaignModal({
         {/* Form */}
         <form id="create-campaign-form" onSubmit={handleSubmit} className="space-y-4">
           <BlockStack>
-            <Field label="Campaign Name" required hint={`Give your campaign a memorable name (up to ${CAMPAIGN_LIMITS.maxNameLength} characters)`}>
+            <Field label="Campaign name" hint={`Give your campaign a memorable name (up to ${CAMPAIGN_LIMITS.maxNameLength} characters).`}>
               {(field) => (
                 <Input
                   {...field}
@@ -138,16 +138,18 @@ export default function CreateCampaignModal({
                   placeholder="The Lantern Road"
                   maxLength={CAMPAIGN_LIMITS.maxNameLength}
                   disabled={loading}
+                  className={FIELD}
                   data-autofocus
                   required
                 />
               )}
             </Field>
 
-            <Field label="Game System" hint="Select the game system for this campaign. This determines character sheet layouts and validation.">
+            <Field label="Game system" hint="Select the game system for this campaign. This determines character sheet layouts and validation.">
               {(field) => (
                 <Select
                   {...field}
+                  className={cn('input-field', FIELD)}
                   value={gameSystem || ''}
                   onChange={(e) => setGameSystem((e.target.value as GameSystem) || null)}
                   disabled={loading}
@@ -166,7 +168,6 @@ export default function CreateCampaignModal({
               <Block role="group" aria-labelledby="create-ruleset">
                 <FieldLabel as="div" id="create-ruleset">Ruleset</FieldLabel>
                 <RulesetSegments
-                  className="bg-canvas! ring-1 ring-inset ring-ink/10"
                   value={ruleset}
                   onPick={(v) => {
                     if (v === 'custom') setCustomOpen(true);
@@ -177,7 +178,7 @@ export default function CreateCampaignModal({
                 {ruleset === 'custom' && (
                   <div>
                     <RuleParameterRows stacked rules={ruleValues.rules} disabled={loading} onChange={(patch) => setRuleValues((v) => ({ ...v, rules: { ...v.rules, ...patch } }))} />
-                    <div className="flex min-h-[52px] flex-col gap-2.5 border-t border-ink/10 py-3 text-[1rem] text-ink">
+                    <div className="flex min-h-[52px] flex-col gap-2.5 border-t border-hairline py-3 text-[1rem] text-ink">
                       <span className="flex flex-col gap-1">Content policy<span className="text-[13px] text-ink-muted">{CONTENT_POLICY_NOTES[ruleValues.contentPolicy]}</span></span>
                       <ChoiceSegments
                         label="Content policy"
@@ -194,29 +195,23 @@ export default function CreateCampaignModal({
               </Block>
             )}
 
-            <Field label="Description" hint="Brief overview of your campaign's story and setting">
+            <Field label="Description" hint="Brief overview of your campaign's story and setting.">
               {(field) => (
                 <Textarea
                   {...field}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="A classic fantasy adventure where heroes search for a forgotten temple..."
+                  placeholder="A classic fantasy adventure where heroes search for a forgotten temple."
                   maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
                   rows={4}
+                  className={FIELD}
                   disabled={loading}
                 />
               )}
             </Field>
           </BlockStack>
 
-          {/* Info Box */}
-          <div className="rounded-lg p-4 bg-brand/10 border border-brand/30">
-            <p className="text-sm text-ink">
-              <strong className="text-brand-ink">Note:</strong> You will be automatically assigned
-              as the Dungeon Master (DM) for this campaign. You can invite players from the campaign
-              settings page.
-            </p>
-          </div>
+          <p className="text-center text-sm text-ink-muted">You will be the DM of this campaign. You can invite players from the campaign settings.</p>
         </form>
       </div>
     </Modal>

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Move every stored character sheet onto the fields the app reads.
  *
@@ -75,7 +76,7 @@ function migrateSheet(gameSystem: string | null, data: unknown): { next: Sheet; 
       return { next: migrateHorrorD100(data, notes), notes };
     }
     default:
-      // Flexible sheets have no fixed shape, and a system CozyVTT no longer
+      // Flexible sheets have no fixed shape, and a system the app no longer
       // supports has no older shape to move from.
       return null;
   }

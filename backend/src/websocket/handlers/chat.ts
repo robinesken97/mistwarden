@@ -25,6 +25,10 @@ export interface ChatMessageBroadcast {
   /** On a whisper: the one member it is for, beside its sender, and their name. */
   recipientId?: string;
   recipientName?: string;
+  /** On a character sheet's line: the name `content` starts with, as this reader is told it. It heads the line in the log. */
+  sheetName?: string;
+  /** On a sheet's line no member but its sender is told. */
+  secret?: true;
   /** On the sender's own copy only: the `clientId` it was sent with. */
   clientId?: string;
 }
@@ -61,6 +65,8 @@ export function registerChatHandlers(io: Server, socket: AuthenticatedSocket): v
    * With a `recipientId` it is a WHISPER to that member (whisperRecipient in
    * services/permissions.ts), sent to the sender's and the recipient's
    * sockets in this campaign and to no one else, the GM included.
+   * With a `sheet` it is what that sheet did, named and sent by the server
+   * as the sheet's rolls are (services/chat.ts).
    * Answered through the acknowledgement when one is passed (see ../ack.ts).
    * SECURITY: Uses server-authenticated socket.campaignId and socket.role only.
    */
@@ -83,7 +89,7 @@ export function registerChatHandlers(io: Server, socket: AuthenticatedSocket): v
         refuse(parsed.error.issues[0]?.message ?? CHAT_CONTENT_REFUSAL);
         return;
       }
-      const { content, type: askedType, clientId, recipientId } = parsed.data;
+      const { content, type: askedType, clientId, recipientId, sheet } = parsed.data;
 
       // A message already sent under this clientId is answered, not sent again.
       if (clientId !== undefined) {
@@ -106,7 +112,7 @@ export function registerChatHandlers(io: Server, socket: AuthenticatedSocket): v
       const outcome = await sendChatMessage(
         io,
         { campaignId, userId: socket.userId!, role: socket.role },
-        { content, type: askedType, recipientId },
+        { content, type: askedType, recipientId, sheet },
         {
           clientId,
           onWrite: rememberedKey === null ? undefined : (id) => {
@@ -129,7 +135,7 @@ export function registerChatHandlers(io: Server, socket: AuthenticatedSocket): v
     } catch (error) {
       if (rememberedKey) sentByClientId.delete(rememberedKey);
       logger.error('chat.message failed', { err: error });
-      refuse('Failed to send chat message');
+      refuse('Failed to send chat message.');
     }
   });
 }

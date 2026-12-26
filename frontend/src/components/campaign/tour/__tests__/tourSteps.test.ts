@@ -111,6 +111,18 @@ describe('finding a step’s target', () => {
     expect(waited).toBe(false);
   });
 
+  it('folds or closes what lies over the map before a step about it, though its target is on screen', async () => {
+    const page = fakePage({ 'fold-panel': { shown: true }, map: { shown: true } });
+    await revealStep({ ...step(['map']), folds: true }, page.dom);
+    expect(page.pressed).toEqual(['fold-panel']);
+  });
+
+  it('folds nothing for a step about something else', async () => {
+    const page = fakePage({ 'fold-panel': { shown: true }, 'panel-log': { shown: true } });
+    await revealStep(step(['panel-log']), page.dom);
+    expect(page.pressed).toEqual([]);
+  });
+
   it('stops pressing once the tour has moved on', async () => {
     const page = fakePage({ panel: { shown: false }, tab: { shown: true } });
     await expect(revealStep(step(['panel'], ['tab']), page.dom, () => true)).resolves.toBeNull();
@@ -145,8 +157,29 @@ describe('what a step asks for', () => {
   });
 
   it('covers what each tour promises', () => {
-    expect(GM_TOUR.map((s) => s.id)).toEqual(['intro', 'map', 'grid', 'fog', 'walls', 'lights', 'tokens', 'assign', 'initiative', 'area', 'session', 'display', 'end']);
-    expect(PLAYER_TOUR.map((s) => s.id)).toEqual(['intro', 'token', 'dice', 'sheet', 'chat', 'end']);
+    expect(GM_TOUR.map((s) => s.id)).toEqual(['intro', 'map', 'grid', 'fog', 'walls', 'lights', 'tokens', 'assign', 'initiative', 'log', 'area', 'press', 'target', 'place-area', 'handouts', 'scenes', 'view', 'session', 'display', 'end']);
+    expect(PLAYER_TOUR.map((s) => s.id)).toEqual(['intro', 'token', 'press', 'log', 'sheet', 'target', 'place-area', 'turn', 'end']);
+  });
+
+  it('stays short', () => {
+    expect(GM_TOUR.length).toBeLessThanOrEqual(20);
+    expect(PLAYER_TOUR.length).toBeLessThanOrEqual(9);
+  });
+
+  it('writes its texts as the interface does: whole sentences, no dots in threes, semicolon or middle dot', () => {
+    for (const step of [...GM_TOUR, ...PLAYER_TOUR]) {
+      for (const text of [step.body, step.task, NO_TOKEN_HINT, NOT_LIVE_HINT].filter((t): t is string => !!t)) {
+        expect(text, `${step.id}: ${text}`).toMatch(/\.$/);
+        expect(text, `${step.id}: ${text}`).not.toMatch(/\.\.\.|\u2026|\u22ef|;|\u00b7/);
+      }
+      expect(step.title).not.toMatch(/\.\.\.|\u2026|;|\u00b7/);
+    }
+  });
+
+  it('asks a player to press their token also while no session is live', () => {
+    const press = PLAYER_TOUR.find((s) => s.id === 'press')!;
+    expect(stepNote(press, { practice: true, ownsToken: true, live: false })).toEqual({ kind: 'task', text: press.task });
+    expect(stepNote(press, { practice: true, ownsToken: false, live: true })).toEqual({ kind: 'hint', text: NO_TOKEN_HINT });
   });
 });
 

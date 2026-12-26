@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { planMovePath, planTips } from '../layers/drawMovePath';
 import { paintCell } from '../tools/useDifficultTool';
-import { rangeInFeet, nextTo } from '../TeleportCard';
+import { rangeInFeet } from '@/utils/spells';
+import { nextTo } from '../TeleportCard';
 import { leftChip } from '../../tokenCard/MovementSlot';
 
 const rules = (difficult: string[] = []) => ({ feetPerSquare: 5, difficult: new Set(difficult) });
@@ -39,9 +40,9 @@ describe('the measured path (mock move-tele 2)', () => {
 
 describe('the token card chip Left', () => {
   it('is green, yellow once a third or less is left, and never below 0', () => {
-    expect(leftChip(30, 0)).toEqual({ tone: 'ok', text: 'Left 30 ft' });
-    expect(leftChip(30, 20)).toEqual({ tone: 'warn', text: 'Left 10 ft' });
-    expect(leftChip(30, 45)).toEqual({ tone: 'warn', text: 'Left 0 ft' });
+    expect(leftChip(30, 0)).toEqual({ tone: 'ok', text: '30 of 30 ft left' });
+    expect(leftChip(30, 20)).toEqual({ tone: 'warn', text: '10 of 30 ft left' });
+    expect(leftChip(30, 45)).toEqual({ tone: 'warn', text: '0 of 30 ft left' });
   });
 });
 

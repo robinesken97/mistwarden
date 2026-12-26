@@ -1,14 +1,18 @@
 // Modified for Mistwarden on 2026-12-06: type and scope choices are segments in a track.
 // Modified for Mistwarden on 2026-12-04: the drawn-map tag is kept out under its old name too.
-import { useState, useRef, useCallback, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { X, Upload, FileImage, FileAudio, User, MapPin, Loader, Tag as TagIcon, Globe, Users } from 'lucide-react';
+import DropZone from '@/components/ui/DropZone';
+import { useState, useRef, useCallback, useEffect, useId } from 'react';
+import { X, Upload } from 'lucide-react';
 import { api } from '../../services/api';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
 import campaignService from '../../services/campaign.service';
-import { Button, DIALOG_ACTIONS, Modal, Select } from '@/components/ui';
+import { Button, Input, Modal, Select, Textarea } from '@/components/ui';
+import { Hint } from '@/components/ui/Block';
+import { FIELD, FieldLabel, Tag } from '@/components/ui/SettingsBlocks';
+import ChoiceSegments, { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
+import { formatFileSize } from '@/utils/format';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
 import { apiErrorMessage } from '@/utils/errors';
@@ -16,7 +20,10 @@ import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import { ASSET_LIMITS, DRAWN_MAP_TAGS, DRAWN_MAP_TAG_REFUSAL } from '@/constants/assetLimits';
 import { assetNameFrom } from '@/utils/assetName';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
-import { SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import type { HandoutRow } from '@/utils/handouts';
+
+/** Who sees a handout, as its row in Handouts names it. */
+type HandoutSeen = HandoutRow['seen'];
 
 /** A file name's extension, lower case and with its dot, or '' for none. */
 function extensionOf(fileName: string): string {
@@ -27,7 +34,8 @@ function extensionOf(fileName: string): string {
 interface AssetUploadModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSuccess: (asset: Asset) => void;
+  /** `sees`: who it was uploaded for, with `askAudience`. */
+  onSuccess: (asset: Asset, sees: HandoutSeen) => void;
   /** When set, locks the asset type and hides the type selector */
   defaultType?: AssetType;
   /** When set, locks the scope and hides the scope selector */
@@ -40,20 +48,32 @@ interface AssetUploadModalProps {
    * picture the GM may be preparing in secret, as Create Map's is.
    */
   campaignOption?: string;
+  /** A handout: the choice who sees it, the one its row in Handouts has. */
+  askAudience?: boolean;
 }
+
+/** Who sees a handout from its upload on, and what the line under the choice says. */
+const AUDIENCES: ReadonlyArray<readonly [HandoutSeen, string]> = [['everyone', 'Everyone'], ['players', 'Players'], ['hidden', 'Hidden']];
+const AUDIENCE_LINE: Record<HandoutSeen, string> = {
+  everyone: 'Everyone in the campaign sees it at once.',
+  players: 'You choose the players right after the upload.',
+  hidden: 'Only DMs see it until you show it.',
+};
 
 /** What each choice means, under it, when the dialog offers `campaignOption`. */
 const CAMPAIGN_OPTION_CHOICES = [
-  { scope: AssetScope.USER, icon: User, label: 'Personal', hint: 'Players see it once its map is on screen, while you are in the campaign.' },
-  { scope: AssetScope.CAMPAIGN, icon: Users, label: 'Campaign', hint: 'Players see it once its map is on screen, and it stays if you leave.' },
+  { scope: AssetScope.USER, label: 'Personal', hint: 'Players see it once its map is on screen, while you are in the campaign.' },
+  { scope: AssetScope.CAMPAIGN, label: 'Campaign', hint: 'Players see it once its map is on screen, and it stays if you leave.' },
 ] as const;
+
+const TYPE_OPTIONS = [[AssetType.MAP, 'Map'], [AssetType.TOKEN, 'Token'], [AssetType.AUDIO, 'Audio'], [AssetType.AVATAR, 'Avatar']] as const;
 
 /**
  * AssetUploadModal Component
  * Upload modal scope selector refactored for three-scope model
  */
 export default function AssetUploadModal({
-  isOpen, onClose, onSuccess, defaultType, defaultScope, defaultCampaignId, campaignOption,
+  isOpen, onClose, onSuccess, defaultType, defaultScope, defaultCampaignId, campaignOption, askAudience,
 }: AssetUploadModalProps) {
   const { user } = useAuth();
   const { data: serverConfig } = useServerConfigQuery();
@@ -63,6 +83,12 @@ export default function AssetUploadModal({
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const id = useId();
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  // The refusal stands at the head of a long form, and Upload is at its foot.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [error]);
 
   const isAdmin = user?.platformRole === PlatformRole.ADMIN;
   const canUploadGlobal = isAdmin || user?.globalAssetManager === true;
@@ -89,6 +115,7 @@ export default function AssetUploadModal({
   const [tagInput, setTagInput] = useState('');
   /** The last tag refused for being Paint's own. */
   const [tagKept, setTagKept] = useState(false);
+  const [sees, setSees] = useState<HandoutSeen>('everyone');
 
   // Campaign selection state
   const [allCampaigns, setAllCampaigns] = useState<Campaign[] | null>(null);
@@ -150,6 +177,7 @@ export default function AssetUploadModal({
     setDescription('');
     setTags([]);
     setTagInput('');
+    setSees('everyone');
     setSelectedCampaignId(defaultCampaignId ?? campaignOption ?? '');
     setError(null);
     setUploadProgress(0);
@@ -210,7 +238,7 @@ export default function AssetUploadModal({
     setIsDragging(false);
 
     const files = Array.from(e.dataTransfer.files);
-    if (files.length > 0) {
+    if (files.length > 0 && !uploading) {
       handleFileSelection(files[0]);
     }
   };
@@ -251,17 +279,17 @@ export default function AssetUploadModal({
 
   const handleUpload = async () => {
     if (!selectedFile) {
-      setError('Please select a file');
+      setError('Please select a file.');
       return;
     }
 
     if (!name.trim()) {
-      setError('Please enter a name for the asset');
+      setError('Please enter a name for the asset.');
       return;
     }
 
     if (assetScope === AssetScope.CAMPAIGN && !selectedCampaignId) {
-      setError('Please select a campaign');
+      setError('Please select a campaign.');
       return;
     }
 
@@ -286,6 +314,8 @@ export default function AssetUploadModal({
       if (assetScope === AssetScope.CAMPAIGN && selectedCampaignId) {
         formData.append('campaignId', selectedCampaignId);
       }
+      // For chosen players it goes up hidden, and the list of players follows: at no moment does anyone else see it.
+      if (askAudience && sees !== 'everyone') formData.append('hidden', 'true');
       formData.append('file', selectedFile);
 
       // How much has been sent, held under 100 until the server has answered:
@@ -293,15 +323,16 @@ export default function AssetUploadModal({
       const response = await api.uploadAsset(formData, (percent) => setUploadProgress(Math.min(percent, 99)));
       setUploadProgress(100);
 
+      // Held until the window closes, so that a second press does not upload twice.
       setTimeout(() => {
-        onSuccess(response.asset);
+        setUploading(false);
+        onSuccess(response.asset, sees);
         resetForm();
         onClose();
       }, 500);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to upload asset');
+      setError(apiErrorMessage(err) || 'Failed to upload asset.');
       setUploadProgress(0);
-    } finally {
       setUploading(false);
     }
   };
@@ -347,352 +378,223 @@ export default function AssetUploadModal({
 
   // Whether AVATAR type is active (scope is always USER, selector hidden)
   const isAvatarType = assetType === AssetType.AVATAR;
+  const isDocument = defaultType === AssetType.DOCUMENT;
+  const noun = isDocument ? 'document' : 'asset';
+
+  const scopeOptions = [
+    [AssetScope.USER, 'Personal'],
+    ...(hasCampaignAccess ? [[AssetScope.CAMPAIGN, 'Campaign'] as const] : []),
+    ...(canUploadGlobal ? [[AssetScope.GLOBAL, 'Global'] as const] : []),
+  ] as const;
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Upload Asset" icon={Upload} size="lg" closeDisabled={uploading}>
-          {/* Content */}
-          <div className="space-y-6">
-            {/* Locked context banner */}
-            {lockedLabel && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-moss-green/10 border border-moss-green/20 rounded-lg text-sm text-brand-ink">
-                <MapPin className="w-4 h-4 shrink-0" />
-                <span>{lockedLabel}</span>
-              </div>
-            )}
+    <Modal mid
+      open={isOpen}
+      onClose={handleClose}
+      title={isDocument ? 'Upload a document' : 'Upload asset'}
+      icon={Upload}
+      size="md"
+      closeDisabled={uploading}
+      footer={
+        <>
+          <Button onClick={handleClose} disabled={uploading} variant="secondary">
+            Cancel
+          </Button>
+          <Button onClick={handleUpload} disabled={!selectedFile || !name.trim() || uploading}>
+            Upload
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-6">
+        {error && (
+          <p ref={errorRef} role="alert" className="text-sm text-danger-ink">
+            {error}
+          </p>
+        )}
 
-            {/* Asset Type Selection — hidden when type is pre-locked */}
-            {!defaultType && (
-              <div>
-                <label className="block text-sm font-medium text-brand-ink mb-2">
-                  Asset Type
-                </label>
-                <div className={`grid grid-cols-2 sm:grid-cols-4 ${SEGMENT_TRACK}`}>
-                  {[
-                    { type: AssetType.MAP, icon: MapPin, label: 'Map' },
-                    { type: AssetType.TOKEN, icon: User, label: 'Token' },
-                    { type: AssetType.AUDIO, icon: FileAudio, label: 'Audio' },
-                    { type: AssetType.AVATAR, icon: User, label: 'Avatar' },
-                  ].map(({ type, icon: Icon, label }) => (
-                    <button
-                      key={type}
-                      onClick={() => setAssetType(type)}
-                      disabled={uploading}
-                      className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand ${
-                        assetType === type
-                          ? SEGMENT_ON
-                          : SEGMENT_OFF
-                      } disabled:opacity-50`}
-                    >
-                      <Icon className="w-6 h-6 mx-auto mb-2" />
-                      <span className="text-sm font-medium">{label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+        {/* Locked context banner */}
+        {lockedLabel && !askAudience && <Hint>{lockedLabel}.</Hint>}
 
-            {/* Personal or the one campaign, each saying what it means */}
-            {campaignOption && !defaultScope && !isAvatarType && (
-              <div>
-                <label className="block text-sm font-medium text-brand-ink mb-2">
-                  Save to
-                </label>
-                <div className={`grid grid-cols-1 sm:grid-cols-2 ${SEGMENT_TRACK}`}>
-                  {CAMPAIGN_OPTION_CHOICES.map(({ scope, icon: Icon, label, hint }) => (
-                    <button
-                      key={scope}
-                      type="button"
-                      onClick={() => setAssetScope(scope)}
-                      disabled={uploading}
-                      aria-pressed={assetScope === scope}
-                      className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand flex flex-col items-center gap-1 text-center ${
-                        assetScope === scope
-                          ? SEGMENT_ON
-                          : SEGMENT_OFF
-                      } disabled:opacity-50`}
-                    >
-                      <Icon className="w-5 h-5" />
-                      <span className="text-sm font-medium">{label}</span>
-                      <span className="text-xs text-stone-gray">{hint}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
+        {askAudience && (
+          <div className="flex flex-col gap-3">
+            <ChoiceSegments label="Who sees it" value={sees} options={AUDIENCES} onChange={setSees} disabled={uploading} describedBy={`${id}-sees`} />
+            <Hint id={`${id}-sees`} className="text-center">{AUDIENCE_LINE[sees]}</Hint>
+          </div>
+        )}
 
-            {/* Scope Selection — hidden when scope is pre-locked OR when type is AVATAR */}
-            {!campaignOption && !defaultScope && !isAvatarType && (
-              <div>
-                <label className="block text-sm font-medium text-brand-ink mb-2">
-                  Scope
-                </label>
-                <div className={`grid grid-flow-col auto-cols-fr ${SEGMENT_TRACK}`}>
-                  {/* Personal — always visible */}
-                  <button
-                    onClick={() => setAssetScope(AssetScope.USER)}
-                    disabled={uploading}
-                    className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand flex flex-col items-center gap-1 ${
-                      assetScope === AssetScope.USER
-                        ? SEGMENT_ON
-                        : SEGMENT_OFF
-                    } disabled:opacity-50`}
-                  >
-                    <User className="w-5 h-5" />
-                    <span className="text-sm font-medium">Personal</span>
-                  </button>
+        {/* Asset Type Selection: hidden when type is pre-locked */}
+        {!defaultType && (
+          <ChoiceSegments label="Type" value={assetType} options={TYPE_OPTIONS} onChange={setAssetType} disabled={uploading} />
+        )}
 
-                  {/* Campaign — only shown if user has campaigns */}
-                  {hasCampaignAccess && (
-                    <button
-                      onClick={() => setAssetScope(AssetScope.CAMPAIGN)}
-                      disabled={uploading}
-                      className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand flex flex-col items-center gap-1 ${
-                        assetScope === AssetScope.CAMPAIGN
-                          ? SEGMENT_ON
-                          : SEGMENT_OFF
-                      } disabled:opacity-50`}
-                    >
-                      <Users className="w-5 h-5" />
-                      <span className="text-sm font-medium">Campaign</span>
-                    </button>
-                  )}
-
-                  {/* Global — only for admin or globalAssetManager */}
-                  {canUploadGlobal && (
-                    <button
-                      onClick={() => setAssetScope(AssetScope.GLOBAL)}
-                      disabled={uploading}
-                      className={`p-3 rounded-lg transition-[color,background-color,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand flex flex-col items-center gap-1 ${
-                        assetScope === AssetScope.GLOBAL
-                          ? SEGMENT_ON
-                          : SEGMENT_OFF
-                      } disabled:opacity-50`}
-                    >
-                      <Globe className="w-5 h-5" />
-                      <span className="text-sm font-medium">Global</span>
-                    </button>
-                  )}
-                </div>
-                <p className="mt-2 text-xs text-stone-gray">
-                  {scopeDescriptions[assetScope]}
-                </p>
-              </div>
-            )}
-
-            {/* AVATAR auto-scope notice */}
-            {isAvatarType && !defaultScope && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-parchment/50 border border-moss-green/20 rounded-lg text-sm text-stone-gray">
-                <User className="w-4 h-4 shrink-0 text-brand-ink" />
-                <span>Avatars are always saved to your Personal library.</span>
-              </div>
-            )}
-
-            {/* Campaign Selection — shown only when scope is CAMPAIGN and campaign not pre-locked */}
-            {!defaultCampaignId && !campaignOption && assetScope === AssetScope.CAMPAIGN && (
-              <div>
-                <label className="block text-sm font-medium text-brand-ink mb-2">
-                  Select Campaign
-                </label>
-                <Select
-                  value={selectedCampaignId}
-                  onChange={(e) => setSelectedCampaignId(e.target.value)}
+        {/* Personal or the one campaign, each saying what it means */}
+        {campaignOption && !defaultScope && !isAvatarType && (
+          <div className="flex flex-col gap-3">
+            <FieldLabel as="div">Save to</FieldLabel>
+            <div className={cn('grid grid-cols-1 sm:grid-cols-2', SEGMENT_TRACK)}>
+              {CAMPAIGN_OPTION_CHOICES.map(({ scope, label, hint }) => (
+                <button
+                  key={scope}
+                  type="button"
+                  onClick={() => setAssetScope(scope)}
                   disabled={uploading}
-                  className="w-full"
+                  aria-pressed={assetScope === scope}
+                  className={cn(
+                    'flex flex-col items-center gap-1 rounded-lg p-3 text-center text-sm transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand disabled:opacity-50',
+                    assetScope === scope ? SEGMENT_ON : SEGMENT_OFF,
+                  )}
                 >
-                  <option value="">-- Select a campaign --</option>
-                  {dropdownCampaigns.map((campaign) => (
-                    <option key={campaign.id} value={campaign.id}>
-                      {campaign.name}
-                    </option>
-                  ))}
-                </Select>
-                {dropdownCampaigns.length === 0 && (
-                  <p className="mt-2 text-sm text-stone-gray">
-                    {assetType === AssetType.TOKEN
-                      ? 'You need to play in or run a campaign to upload tokens to it.'
-                      : 'You need to be a DM of a campaign to upload campaign assets.'}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* File Upload Area */}
-            <div>
-              <label className="block text-sm font-medium text-brand-ink mb-2">
-                File
-                <span className="ml-2 font-normal text-xs text-stone-gray">
-                  max {formatUploadLimit(getUploadLimit(serverConfig, assetType))}
-                </span>
-              </label>
-              <div
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                onClick={() => !uploading && fileInputRef.current?.click()}
-                className={`relative border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-all ${
-                  isDragging
-                    ? 'border-moss-green bg-moss-green/10'
-                    : selectedFile
-                    ? 'border-moss-green bg-moss-green/10'
-                    : 'border-moss-green/30 hover:border-moss-green/50'
-                } ${uploading ? 'opacity-50 cursor-not-allowed' : ''}`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  onChange={handleFileInputChange}
-                  disabled={uploading}
-                  className="hidden"
-                  accept={UPLOAD_EXTENSIONS[assetType].length > 0 ? UPLOAD_EXTENSIONS[assetType].join(',') : undefined}
-                />
-
-                {selectedFile ? (
-                  <>
-                    <FileImage className="w-12 h-12 mx-auto mb-3 text-brand-ink" />
-                    <p className="text-brand-ink font-medium">{selectedFile.name}</p>
-                    <p className="text-sm text-stone-gray mt-1">
-                      {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
-                    </p>
-                  </>
-                ) : (
-                  <>
-                    <Upload className="w-12 h-12 mx-auto mb-3 text-stone-gray/40" />
-                    <p className="text-stone-gray font-medium mb-1">Drag and drop your file here</p>
-                    <p className="text-sm text-stone-gray">or click to browse</p>
-                  </>
-                )}
-              </div>
+                  <span>{label}</span>
+                  <span className="text-xs font-normal text-ink-muted">{hint}</span>
+                </button>
+              ))}
             </div>
-
-            {/* Name */}
-            <div>
-              <label className="block text-sm font-medium text-brand-ink mb-2">Name</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                disabled={uploading}
-                maxLength={ASSET_LIMITS.maxNameLength}
-                placeholder="Enter asset name..."
-                className="w-full px-4 py-2 bg-paper-white border border-moss-green/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-moss-green text-stone-gray disabled:opacity-50"
-              />
-            </div>
-
-            {/* Description */}
-            <div>
-              <label className="block text-sm font-medium text-brand-ink mb-2">
-                Description (Optional)
-              </label>
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                disabled={uploading}
-                maxLength={ASSET_LIMITS.maxDescriptionLength}
-                placeholder="Enter asset description..."
-                rows={3}
-                className="w-full px-4 py-2 bg-paper-white border border-moss-green/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-moss-green text-stone-gray resize-none disabled:opacity-50"
-              />
-            </div>
-
-            {/* Tags */}
-            <div>
-              <label className="block text-sm font-medium text-brand-ink mb-2">
-                Tags (Optional)
-              </label>
-              <input
-                type="text"
-                value={tagInput}
-                onChange={(e) => setTagInput(e.target.value)}
-                onKeyDown={handleAddTag}
-                disabled={uploading}
-                maxLength={ASSET_LIMITS.maxTagLength}
-                placeholder="Type a tag and press Enter..."
-                className="w-full px-4 py-2 bg-paper-white border border-moss-green/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-moss-green text-stone-gray disabled:opacity-50"
-              />
-              {tagKept && (
-                <p className="text-xs text-warm-gray mt-1">
-                  {DRAWN_MAP_TAG_REFUSAL}
-                </p>
-              )}
-              {atTagLimit && (
-                <p className="text-xs text-warm-gray mt-1">
-                  An asset can have at most {ASSET_LIMITS.maxTags} tags.
-                </p>
-              )}
-              {tags.length > 0 && (
-                <div className="flex items-center gap-2 flex-wrap mt-3">
-                  {tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="inline-flex items-center gap-1 px-3 py-1 bg-warm-amber/15 text-accent-ink rounded-full text-sm"
-                    >
-                      <TagIcon className="w-3 h-3" />
-                      {tag}
-                      <button
-                        onClick={() => handleRemoveTag(tag)}
-                        disabled={uploading}
-                        className="ml-1 hover:text-danger-ink transition-colors disabled:opacity-50"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Upload Progress */}
-            {uploading && (
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-sm text-brand-ink">Uploading...</span>
-                  <span className="text-sm text-stone-gray">{uploadProgress}%</span>
-                </div>
-                <div className="w-full h-2 bg-moss-green/20 rounded-full overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${uploadProgress}%` }}
-                    className="h-full bg-moss-green"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Error Message */}
-            {error && (
-              <div role="alert" className="p-4 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
-                {error}
-              </div>
-            )}
           </div>
+        )}
 
-          {/* Footer */}
-          <div className={cn(DIALOG_ACTIONS, 'mt-u16 pt-u16 border-t border-moss-green/20')}>
-            <Button
-              onClick={handleClose}
+        {/* Scope Selection: hidden when scope is pre-locked OR when type is AVATAR */}
+        {!campaignOption && !defaultScope && !isAvatarType && (
+          <div className="flex flex-col gap-3">
+            <ChoiceSegments
+              label="Scope"
+              value={assetScope}
+              options={scopeOptions}
+              onChange={setAssetScope}
               disabled={uploading}
-              variant="secondary" className="disabled:opacity-50"
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={handleUpload}
-              disabled={!selectedFile || !name.trim() || uploading}
-              className="flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {uploading ? (
-                <>
-                  <Loader className="w-5 h-5 animate-spin" />
-                  Uploading...
-                </>
-              ) : (
-                <>
-                  <Upload className="w-5 h-5" />
-                  Upload
-                </>
-              )}
-            </Button>
+              describedBy={`${id}-scope`}
+            />
+            <Hint id={`${id}-scope`} className="text-center">{scopeDescriptions[assetScope]}</Hint>
           </div>
+        )}
+
+        {/* AVATAR auto-scope notice */}
+        {isAvatarType && !defaultScope && <Hint>Avatars are always saved to your Personal library.</Hint>}
+
+        {/* Campaign Selection: shown only when scope is CAMPAIGN and campaign not pre-locked */}
+        {!defaultCampaignId && !campaignOption && assetScope === AssetScope.CAMPAIGN && (
+          <div className="flex flex-col gap-3">
+            <FieldLabel htmlFor={`${id}-campaign`}>Campaign</FieldLabel>
+            <Select
+              id={`${id}-campaign`}
+              value={selectedCampaignId}
+              onChange={(e) => setSelectedCampaignId(e.target.value)}
+              disabled={uploading}
+              className={FIELD}
+            >
+              <option value="">Choose a campaign</option>
+              {dropdownCampaigns.map((campaign) => (
+                <option key={campaign.id} value={campaign.id}>
+                  {campaign.name}
+                </option>
+              ))}
+            </Select>
+            {dropdownCampaigns.length === 0 && (
+              <Hint>
+                {assetType === AssetType.TOKEN
+                  ? 'You need to play in or run a campaign to upload tokens to it.'
+                  : 'You need to be a DM of a campaign to upload campaign assets.'}
+              </Hint>
+            )}
+          </div>
+        )}
+
+        {/* File Upload Area */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          onChange={handleFileInputChange}
+          disabled={uploading}
+          className="hidden"
+          accept={UPLOAD_EXTENSIONS[assetType].length > 0 ? UPLOAD_EXTENSIONS[assetType].join(',') : undefined}
+        />
+        <DropZone
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
+          onClick={() => fileInputRef.current?.click()}
+          // Not disabled: a file dropped on a disabled button could open in the tab and end the upload.
+          aria-disabled={uploading}
+          dragging={isDragging}
+          chosen={selectedFile?.name}
+          note={selectedFile
+            ? formatFileSize(selectedFile.size, { largest: 'MB' })
+            : `Up to ${formatUploadLimit(getUploadLimit(serverConfig, assetType))}.`}
+        />
+
+        <div className="flex flex-col gap-3">
+          <FieldLabel htmlFor={`${id}-name`}>Name</FieldLabel>
+          <Input
+            id={`${id}-name`}
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            disabled={uploading}
+            maxLength={ASSET_LIMITS.maxNameLength}
+            placeholder={`Enter ${noun} name`}
+            className={FIELD}
+          />
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <FieldLabel htmlFor={`${id}-description`}>Description <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
+          <Textarea
+            id={`${id}-description`}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            disabled={uploading}
+            maxLength={ASSET_LIMITS.maxDescriptionLength}
+            placeholder={`Enter ${noun} description`}
+            rows={3}
+            className={cn(FIELD, 'resize-none')}
+          />
+        </div>
+
+        <div className="flex flex-col gap-3">
+          <FieldLabel htmlFor={`${id}-tags`}>Tags <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
+          <Input
+            id={`${id}-tags`}
+            type="text"
+            value={tagInput}
+            onChange={(e) => setTagInput(e.target.value)}
+            onKeyDown={handleAddTag}
+            disabled={uploading}
+            maxLength={ASSET_LIMITS.maxTagLength}
+            placeholder="Type a tag and press Enter"
+            className={FIELD}
+          />
+          {tagKept && <Hint>{DRAWN_MAP_TAG_REFUSAL}</Hint>}
+          {atTagLimit && <Hint>An asset can have at most {ASSET_LIMITS.maxTags} tags.</Hint>}
+          {tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {tags.map((tag) => (
+                <Tag key={tag}>
+                  {tag}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveTag(tag)}
+                    disabled={uploading}
+                    aria-label={`Remove tag ${tag}`}
+                    className="relative ml-1 inline-block align-middle after:absolute after:-inset-2.5 hover:text-danger-ink disabled:opacity-50"
+                  >
+                    <X className="size-3" aria-hidden="true" />
+                  </button>
+                </Tag>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Upload Progress */}
+        {uploading && (
+          <div className="flex flex-col gap-3">
+            <div role="progressbar" aria-label="Upload progress" aria-valuenow={uploadProgress} aria-valuemin={0} aria-valuemax={100} className="h-1 overflow-hidden rounded-full bg-fill">
+              <div className="h-full bg-brand transition-[width]" style={{ width: `${uploadProgress}%` }} />
+            </div>
+            <Hint>Uploading, {uploadProgress}%.</Hint>
+          </div>
+        )}
+      </div>
     </Modal>
   );
 }

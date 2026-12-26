@@ -87,6 +87,22 @@ describe('ToastContext', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(3);
   });
 
+  it('puts a toast in the place of an older one with the same id of its own, which its sender can take away', async () => {
+    const user = userEvent.setup();
+    function Named() {
+      const { showToast, dismissToast } = useToast();
+      const show = (message: string) => showToast(message, 'info', 5000, { label: 'End', onClick: () => {}, toastId: 'effect-1' });
+      return <><button onClick={() => show('First')}>First</button><button onClick={() => show('Second')}>Second</button><button onClick={() => dismissToast('effect-1')}>Take away</button></>;
+    }
+    render(<ToastProvider><Named /><ToastList /></ToastProvider>);
+
+    await user.click(screen.getByRole('button', { name: 'First' }));
+    await user.click(screen.getByRole('button', { name: 'Second' }));
+    expect(screen.getByRole('listitem').textContent).toContain('Second');
+    await user.click(screen.getByRole('button', { name: 'Take away' }));
+    expect(screen.queryByRole('listitem')).toBeNull();
+  });
+
   it('dismissToast removes a specific toast', async () => {
     const user = userEvent.setup();
     render(<ToastTestHarness message="Dismissible" />);

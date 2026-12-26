@@ -21,19 +21,21 @@ import { campaignLibrary } from '../services/librarySources';
 
 const router = Router({ mergeParams: true });
 
-const SELECT = { id: true, name: true, source: true, gameSystem: true, campaignId: true, data: true, description: true, featureTexts: true } as const;
+const SELECT = { id: true, name: true, source: true, gameSystem: true, campaignId: true, data: true, description: true, featureTexts: true, shorts: true } as const;
 
 /** The species, backgrounds and feats of a campaign (the sources it lists only), or with campaignId null of the instance alone (routes/classes.ts), as this reader may read them; with `all`, a book's row of an SRD row's name keeps both. */
 export async function characterOptions(campaignId: string | null, readsText: boolean, all = false) {
   const library = campaignId ? await campaignLibrary(campaignId) : null;
   const where = library ? { AND: [{ OR: [{ campaignId: null }, { campaignId }] }, library.hidden] } : { campaignId: null };
   const query = { where, select: SELECT, orderBy: [{ name: 'asc' as const }, { source: 'asc' as const }, { id: 'asc' as const }] };
+  // Species and feats carry the symbol an administrator picked; backgrounds have no such column.
+  const withIcon = { ...query, select: { ...SELECT, icon: true } as const };
   const [species, backgrounds, feats] = await Promise.all([
-    prisma.speciesTemplate.findMany(query),
+    prisma.speciesTemplate.findMany(withIcon),
     prisma.backgroundTemplate.findMany(query),
-    prisma.featTemplate.findMany(query),
+    prisma.featTemplate.findMany(withIcon),
   ]);
-  const forReader = <T extends { name: string; source: string; campaignId: string | null; description: string; featureTexts: unknown }>(rows: T[]) => (all ? rows : preferBookRows(rows, library?.prefers)).map((r) => classRowForReader(r, readsText));
+  const forReader = <T extends { name: string; source: string; campaignId: string | null; description: string; featureTexts: unknown; shorts: unknown }>(rows: T[]) => (all ? rows : preferBookRows(rows, library?.prefers)).map((r) => classRowForReader(r, readsText));
   return { species: forReader(species), backgrounds: forReader(backgrounds), feats: forReader(feats) };
 }
 
@@ -42,7 +44,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     return res.json(await characterOptions(req.params.campaignId, await readsSpellText(req), req.query.all === '1'));
   } catch (error) {
     logger.error('Error listing character options:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list character options' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list character options.' });
   }
 });
 

@@ -8,7 +8,7 @@
  * panels and the Party content mounted once,
  * no socket listener registered again, the open tab and the unread count, a
  * slide-over and the quick editor still open, the keyboard where it was, and
- * the chat log at its newest message.
+ * the log at its newest message.
  *
  * The parts are stand-ins that count their mounts, register one socket
  * listener each, keep a number in their own state and hold a list that
@@ -101,7 +101,7 @@ const page = vi.hoisted(() => ({
     error: null,
     userRole: 'GM',
     updateCampaignStatus: () => undefined,
-    setActiveSession: () => undefined,
+    setActiveSession: vi.fn(),
     refreshCurrentMap: () => undefined,
     catchUpAfterReconnect: () => undefined,
   },
@@ -112,6 +112,7 @@ vi.mock('react-router', () => ({ useNavigate: () => page.navigate }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: page.user }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  useOptionalCampaign: () => null,
   useCampaign: () => page.campaign,
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
@@ -119,6 +120,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: sock.client, joinedEpoch: 1, status: 'connected' }),
 }));
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
+vi.mock('@/hooks/useCombatEventsSync', () => ({ useCombatEventsSync: () => undefined }));
 vi.mock('@/hooks/useEffectsSync', () => ({ useEffectsSync: () => undefined }));
 vi.mock('@/hooks/usePresenceSync', () => ({ usePresenceSync: () => undefined }));
 vi.mock('@/hooks/useOnRejoin', () => ({ useOnRejoin: () => undefined }));
@@ -130,19 +132,18 @@ vi.mock('@/hooks/queries', async (importOriginal) => ({
 }));
 
 vi.mock('@/components/campaign/MapCanvas', standIn('Map'));
-vi.mock('@/components/campaign/ChatPanel', standIn('Chat'));
-vi.mock('@/components/campaign/DiceRoller', standIn('Dice'));
+vi.mock('@/components/campaign/log/LogPanel', standIn('Log'));
 vi.mock('@/components/campaign/InitiativeTracker', standIn('Initiative'));
 vi.mock('@/components/campaign/PersonalNotes', standIn('Notes'));
 vi.mock('@/components/campaign/VibeTracker', standIn('Vibe'));
 vi.mock('@/components/campaign/SessionControls', standIn('Controls'));
-vi.mock('@/components/campaign/SessionHistory', standIn('History'));
 // Drawn by arrangement (the compact Party sheet, or Invite Player on the wide
 // Party tab), so these are not parts held across a change and count nothing.
 vi.mock('@/components/campaign/CampaignInfo', () => ({
   default: () => <div data-testid="campaign-info" />,
   InvitePlayerButton: () => <button type="button">Invite Player</button>,
 }));
+vi.mock('@/components/sheet/SheetHost', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignRoster', standIn('Roster'));
 // The Token Roster opens a token in the quick editor, as its Edit buttons do.
 vi.mock('@/components/campaign/TokenRoster', async () => {
@@ -174,7 +175,6 @@ vi.mock('@/components/campaign/TableRefusals', nothing);
 vi.mock('@/components/campaign/CreatureLibrary', nothing);
 vi.mock('@/components/campaign/TokenTemplateLibrary', nothing);
 vi.mock('@/components/campaign/CampaignSettingsLayer', nothing);
-vi.mock('@/components/documents/CampaignDocumentsPanel', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);
 vi.mock('@/components/campaign/LeaveCampaign', nothing);
 
@@ -182,7 +182,7 @@ import CampaignPage from '../CampaignPage';
 import { useGameStore } from '@/stores/gameStore';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 
-const PARTS = ['Map', 'Chat', 'Dice', 'Initiative', 'Notes', 'Vibe', 'Controls', 'History', 'Roster', 'TokenRoster'];
+const PARTS = ['Map', 'Log', 'Initiative', 'Notes', 'Vibe', 'Controls', 'Roster', 'TokenRoster'];
 
 /**
  * A part's button, by its text: in a closed sheet it is hidden, and has no
@@ -203,7 +203,6 @@ const wideTabs = () => screen.queryByRole('tablist', { name: 'Panels' });
 const widePanel = '#wide-panel';
 const partyPanel = '#wide-panel [role="tabpanel"][aria-labelledby="session-tab-party"]';
 const info = () => screen.queryByTestId('campaign-info');
-const invite = () => screen.queryByRole('button', { name: 'Invite Player', hidden: true });
 /** Opens the Scenes tab (the GM's), which shows the Library's Scenes panel. */
 const openScenes = () => fireEvent.click(screen.getByRole('tab', { name: /^Scenes/ }));
 /** The screen turns, or the window is resized, across 1,024 px. */
@@ -257,11 +256,10 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
 
     expect(wideTabs()).not.toBeNull();
     expect(part('Map').closest('main')).not.toBeNull();
-    expect(part('Chat').closest('#session-tabpanel-chat')?.closest(widePanel)).not.toBeNull();
+    expect(part('Log').closest('#session-tabpanel-log')?.closest(widePanel)).not.toBeNull();
     expect(part('Roster').closest(partyPanel)).not.toBeNull();
     expect(screen.getByText('Edit Goblin').closest(partyPanel)).not.toBeNull();
     // Invite Player heads the wide Party tab; the Campaign Info card is in ⋯.
-    expect(invite()?.closest(partyPanel)).not.toBeNull();
     expect(info()).toBeNull();
     expect(dockPanel()).toBeNull();
   });
@@ -299,7 +297,7 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
     expect(page.className.split(/\s+/)).not.toContain('h-dvh');
   });
 
-  // The Scenes tab is the GM's; Library and Documents are everyone's. The
+  // The Scenes tab is the GM's; Library and Handouts are everyone's. The
   // page decides by the stored role, whatever the label says.
   it.each([
     ['GM', 1],
@@ -312,7 +310,7 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
       await openPage();
       expect(screen.queryAllByRole('tab', { name: /^Scenes/ })).toHaveLength(count);
       expect(screen.getByRole('tab', { name: /^Library/ })).toBeTruthy();
-      expect(screen.getByRole('tab', { name: /^Documents/ })).toBeTruthy();
+      expect(screen.getByRole('tab', { name: /^Handouts/ })).toBeTruthy();
     } finally {
       page.campaign.userRole = before;
     }
@@ -329,22 +327,21 @@ describe('the tablet arrangement, below 1,024 px', () => {
     expect(wideTabs()).toHaveAttribute('aria-orientation', 'horizontal');
     expect(part('Map').closest('main')).not.toBeNull();
     expect(dockSize()).toBe('folded');
-    expect(part('Chat').closest('#wide-panel')).toBe(dockPanel());
+    expect(part('Log').closest('#wide-panel')).toBe(dockPanel());
     expect(part('Roster').closest('#wide-panel')).toBe(dockPanel());
-    expect(invite()?.closest('#wide-panel')).toBe(dockPanel());
     expect(info()).toBeNull();
     for (const name of PARTS) expect(life.mounts[name], name).toBe(1);
   });
 
-  it('opens a tab at 40 %, folds it on a second press, and keeps the dock for the next visit', async () => {
+  it('opens a tab at the tall sheet, folds it on a second press, and keeps the dock for the next visit', async () => {
     screenWidth.state.compact = true;
     await openPage();
-    fireEvent.click(screen.getByRole('tab', { name: /^Dice/ }));
-    expect(dockSize()).toBe('mid');
-    expect(screen.getByRole('tab', { name: /^Dice/ })).toHaveAttribute('aria-selected', 'true');
-    fireEvent.click(screen.getByRole('tab', { name: /^Dice/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Notes/ }));
+    expect(dockSize()).toBe('tall');
+    expect(screen.getByRole('tab', { name: /^Notes/ })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: /^Notes/ }));
     expect(dockSize()).toBe('folded');
-    expect(JSON.parse(window.localStorage.getItem('mistwarden.tableDock')!)).toMatchObject({ open: false, size: 'mid' });
+    expect(JSON.parse(window.localStorage.getItem('mistwarden.tableDock')!)).toMatchObject({ open: false, size: 'tall' });
   });
 
   // Continue anyway, which the browser remembered. The compact arrangement
@@ -380,7 +377,7 @@ describe('a change of arrangement', () => {
     expect(dockPanel()).not.toBeNull();
     expect(part('Map')).toBe(map);
     expect(map.closest('main')).not.toBeNull();
-    expect(part('Chat').closest('#wide-panel')).toBe(dockPanel());
+    expect(part('Log').closest('#wide-panel')).toBe(dockPanel());
     expect(part('Roster').closest('#wide-panel')).toBe(dockPanel());
     expect(info()).toBeNull();
 
@@ -388,9 +385,8 @@ describe('a change of arrangement', () => {
     expect(dockPanel()).toBeNull();
     expect(wideTabs()).toHaveAttribute('aria-orientation', 'vertical');
     expect(map.closest('main')).not.toBeNull();
-    expect(part('Chat').closest(widePanel)).not.toBeNull();
+    expect(part('Log').closest(widePanel)).not.toBeNull();
     expect(part('Roster').closest(partyPanel)).not.toBeNull();
-    expect(invite()?.closest(partyPanel)).not.toBeNull();
     expect(info()).toBeNull();
 
     arrange(true);
@@ -403,9 +399,9 @@ describe('a change of arrangement', () => {
 
   it('keeps what the parts hold, the open tab, the unread count, a slide-over and the quick editor', async () => {
     await openPage();
-    fireEvent.click(part('Chat'));
+    fireEvent.click(part('Log'));
     fireEvent.click(part('Map'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Dice' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Notes' }));
     chatArrives('mara');
     expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
     openScenes();
@@ -417,34 +413,34 @@ describe('a change of arrangement', () => {
     expect(screen.getByRole('dialog', { name: 'Scenes panel' })).toBeTruthy();
     expect(screen.getByRole('dialog', { name: 'Quick edit Goblin' })).toBeTruthy();
     expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
-    expect(part('Chat').textContent).toBe('Chat pressed 1');
+    expect(part('Log').textContent).toBe('Log pressed 1');
     // The dock opens the panel the column had chosen.
-    fireEvent.click(screen.getByRole('tab', { name: /^Dice/ }));
-    expect(dockPanel()).toHaveAccessibleName('Dice');
-    expect(dockSize()).toBe('mid');
+    fireEvent.click(screen.getByRole('tab', { name: /^Notes/ }));
+    expect(dockPanel()).toHaveAccessibleName('Notes');
+    expect(dockSize()).toBe('tall');
 
     arrange(false);
-    expect(part('Chat').textContent).toBe('Chat pressed 1');
+    expect(part('Log').textContent).toBe('Log pressed 1');
     expect(part('Map').textContent).toBe('Map pressed 1');
-    expect(screen.getByRole('tab', { name: /^Dice/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: /^Notes/ }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
     // A tab shows its own panel in place of the Library's.
     expect(screen.queryByRole('dialog', { name: 'Scenes panel' })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Quick edit Goblin' })).toBeTruthy();
   });
 
-  it('counts messages on the Chat tab while the dock is folded, the chat chosen, and the column reads them back', async () => {
+  it('counts messages on the Log tab while the dock is folded, the log chosen, and the column reads them back', async () => {
     await openPage();
-    expect(useGameStore.getState().sessionTab).toBe('chat');
+    expect(useGameStore.getState().sessionTab).toBe('log');
     arrange(true);
     chatArrives('mara');
     expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
 
     // The wide panel starts folded below 1,280 px, so the count holds until
-    // the Chat tab shows the chat.
+    // the Log tab shows the log.
     arrange(false);
     expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: /^Chat/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Log/ }));
     expect(useGameStore.getState().unreadChat).toBe(0);
   });
 
@@ -460,23 +456,23 @@ describe('a change of arrangement', () => {
 
   it("opens the dock when the keyboard was in the wide panel, so the control stays in sight", async () => {
     await openPage();
-    // A folded panel is inert and holds no keyboard: open it on the chat first.
-    fireEvent.click(screen.getByRole('tab', { name: /^Chat/ }));
-    part('Chat').focus();
+    // A folded panel is inert and holds no keyboard: open it on the log first.
+    fireEvent.click(screen.getByRole('tab', { name: /^Log/ }));
+    part('Log').focus();
 
     arrange(true);
 
-    expect(dockPanel()).toContainElement(part('Chat'));
-    expect(dockSize()).toBe('mid');
+    expect(dockPanel()).toContainElement(part('Log'));
+    expect(dockSize()).toBe('tall');
     expect(dockPanel()).not.toHaveAttribute('inert');
-    expect(document.activeElement).toBe(part('Chat'));
+    expect(document.activeElement).toBe(part('Log'));
   });
 
   // At the browser floor no browser has moveBefore, and a move scrolls the
-  // chat log to its oldest message; the new box is a different height too.
-  it('keeps the chat log at its newest message', async () => {
+  // log to its oldest message; the new box is a different height too.
+  it('keeps the log at its newest message', async () => {
     await openPage();
-    const log = document.querySelector<HTMLElement>('[data-list="Chat"]')!;
+    const log = document.querySelector<HTMLElement>('[data-list="Log"]')!;
     Object.defineProperty(log, 'scrollHeight', { configurable: true, get: () => 1000 });
     Object.defineProperty(log, 'clientHeight', { configurable: true, get: () => (log.closest('[data-sheet]') ? 100 : 200) });
     log.scrollTop = 800;
@@ -486,5 +482,14 @@ describe('a change of arrangement', () => {
 
     arrange(false);
     expect(log.scrollHeight - log.scrollTop - log.clientHeight).toBeLessThanOrEqual(0);
+  });
+});
+
+describe('a session resumed or reopened', () => {
+  it('reaches the page with its notes and the time it was closed', async () => {
+    await openPage();
+    const session = { sessionNumber: 3, startedAt: '2026-10-18T18:00:00.000Z', closedMs: 3_600_000, notes: 'The ford held.' };
+    act(() => sock.handlers.get('onSessionResumed')?.forEach((fn) => (fn as (data: object) => void)({ sessionId: 's3', ...session })));
+    expect(page.campaign.setActiveSession).toHaveBeenCalledWith({ id: 's3', ...session });
   });
 });

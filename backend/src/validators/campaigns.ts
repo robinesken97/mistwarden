@@ -13,6 +13,7 @@ import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { EditionSchema } from './librarySources';
 import { OPTIONAL_RULES, type OptionalRule } from '../utils/rules/optionalRules';
 import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
+import { AREA_HITS, ENCUMBRANCES, LINE_HITS, LEVEL_UP_HPS, LONG_REST_HEALINGS, MATERIAL_COMPONENTS, REST_VARIANTS, TABLE_RULE_DEFAULTS } from '../utils/rules/tableRules';
 
 /**
  * The rule parameters of a campaign's ruleset (Campaign.rules). A parameter
@@ -20,7 +21,10 @@ import { EQUIP_RULE_DEFAULTS } from '../utils/rules/equipCosts';
  * roll rules (utils/rules/fifthEdition.ts); the rest are stored and shown only.
  * The five equip* keys are house settings, flat like the others (a PATCH
  * merges the rules one level deep) and no part of an edition: what changing
- * equipment costs in a fight (utils/rules/equipCosts.ts).
+ * equipment costs in a fight (utils/rules/equipCosts.ts). The six table rules
+ * (rests, hit points on level-up, free feat, multiclass minimums, encumbrance)
+ * are house settings the same way (utils/rules/tableRules.ts): left out, each
+ * has its SRD 5.1 value, so a stored row needs no migration.
  */
 const equipCost = (key: string) => z.enum(['none', 'bonus', 'action'], { error: `${key} must be none, bonus or action` });
 export const RulesSchema = z.object({
@@ -35,12 +39,33 @@ export const RulesSchema = z.object({
   equipCostWorn: equipCost('equipCostWorn').optional(),
   freeWeaponChanges: z.union([z.literal(0), z.literal(1), z.literal(2)], { error: 'freeWeaponChanges must be 0, 1 or 2' }).optional(),
   armorInCombat: z.boolean({ error: 'armorInCombat must be true or false' }).optional(),
+  restVariant: z.enum(REST_VARIANTS, { error: 'restVariant must be normal, gritty or epic' }).optional(),
+  // `none` is accepted as the earlier name of `slow`.
+  longRestHealing: z.enum([...LONG_REST_HEALINGS, 'none'], { error: 'longRestHealing must be full or slow' }).optional(),
+  levelUpHp: z.enum(LEVEL_UP_HPS, { error: 'levelUpHp must be choose, average, roll or rerollOnes' }).optional(),
+  freeFeatAtLevel1: z.boolean({ error: 'freeFeatAtLevel1 must be true or false' }).optional(),
+  multiclassMinimums: z.boolean({ error: 'multiclassMinimums must be true or false' }).optional(),
+  encumbrance: z.enum(ENCUMBRANCES, { error: 'encumbrance must be simple or variant' }).optional(),
+  unseenKillFeatures: z.boolean({ error: 'unseenKillFeatures must be true or false' }).optional(),
+  playersPushFreely: z.boolean({ error: 'playersPushFreely must be true or false' }).optional(),
+  castInForm: z.boolean({ error: 'castInForm must be true or false' }).optional(),
+  waterCombat: z.boolean({ error: 'waterCombat must be true or false' }).optional(),
+  waterFire: z.boolean({ error: 'waterFire must be true or false' }).optional(),
+  longCasting: z.boolean({ error: 'longCasting must be true or false' }).optional(),
+  longRestLimit: z.boolean({ error: 'longRestLimit must be true or false' }).optional(),
+  instantDeath: z.boolean({ error: 'instantDeath must be true or false' }).optional(),
+  materialComponents: z.enum(MATERIAL_COMPONENTS, { error: 'materialComponents must be off, costly or all' }).optional(),
+  coinWeight: z.boolean({ error: 'coinWeight must be true or false' }).optional(),
+  areaHit: z.enum(AREA_HITS, { error: 'areaHit must be touch or centre' }).optional(),
+  lineHit: z.enum(LINE_HITS, { error: 'lineHit must be centre, third, quarter or touch' }).optional(),
+  wallsStopAreas: z.boolean({ error: 'wallsStopAreas must be true or false' }).optional(),
 }, { error: 'rules must be an object' }).strict();
 export type CampaignRules = z.infer<typeof RulesSchema>;
 
 export const RULE_DEFAULTS: Required<CampaignRules> = {
   exhaustion: '2014-levels', surprise: '2014-skip-turn', grapple: '2014-contest', oneSlotPerTurn: false, heroicInspiration: false, bloodied: false,
   ...EQUIP_RULE_DEFAULTS,
+  ...TABLE_RULE_DEFAULTS,
 };
 
 /** The optional rules a campaign switches (Campaign.optionalRules), each on or off; one left out keeps its value (utils/rules/optionalRules.ts). */
@@ -164,12 +189,14 @@ const COOLDOWN_MESSAGE = 'chatCooldownSeconds must be an integer between 1 and 3
 /** What spending inspiration does: advantage (2014 rules), reroll (2024 rules) or both. */
 export const INSPIRATION_EFFECTS = ['advantage', 'reroll', 'both'] as const;
 export type InspirationEffect = (typeof INSPIRATION_EFFECTS)[number];
+/** What inspiration does in a new campaign of this edition (the presets of frontend utils/inspiration.ts); the column's own default is older. */
+export const defaultInspirationEffect = (edition: string | undefined): InspirationEffect => (edition === '2024' ? 'reroll' : 'advantage');
 
 /** The rules each automation setting covers (Campaign.automation), and how far the table automates it. slotsOnCast, concentration, deathSaves, conditionsOnRolls, effects, equipSlots and movement are read (schema.prisma says where). `movement` has two states, a stored suggest reads as auto (utils/movementCost.ts movementRule). */
 export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'standardActions', 'opportunityAttacks', 'reactions', 'effects', 'equipSlots', 'movement'] as const;
 /** How long a reaction card waits for its holder (automation.reactionTimeout); at the end it counts as Skip. Left out: no limit. */
 export const REACTION_TIMEOUTS = ['none', '30s', '60s'] as const;
-/** Where dice are rolled (automation.dice): in the app, or at the table. Stored only so far. */
+/** Where dice are rolled (automation.dice): in the app, or at the table (a save's d20 face is typed in only then, services/combatEvents.ts answerSave). */
 export const AUTOMATION_DICE = ['app', 'table'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
 const automationMode = z.enum(AUTOMATION_MODES, { error: 'An automation setting must be auto, suggest or manual' });
@@ -212,12 +239,14 @@ export const UpdateCampaignSchema = z.object({
   chatCooldownEnabled: z.boolean({ error: 'chatCooldownEnabled must be true or false' }).optional(),
   chatCooldownSeconds: z.number({ error: COOLDOWN_MESSAGE }).int(COOLDOWN_MESSAGE).min(1, COOLDOWN_MESSAGE).max(300, COOLDOWN_MESSAGE).optional(),
   playersMayDraw: z.boolean({ error: 'playersMayDraw must be true or false' }).optional(),
+  endSessionAfterHours: z.literal([0, 12, 24, 48], { error: 'endSessionAfterHours must be 0, 12, 24 or 48.' }).optional(),
   useCreatureSize: z.boolean({ error: 'useCreatureSize must be true or false' }).optional(),
   trackEncumbrance: z.boolean({ error: 'trackEncumbrance must be true or false' }).optional(),
   playersReadImportedTexts: z.boolean({ error: 'playersReadImportedTexts must be true or false' }).optional(),
   playersMayUseAi: z.boolean({ error: 'playersMayUseAi must be true or false' }).optional(),
   aiDraftsPerDay: z.number({ error: 'aiDraftsPerDay must be a whole number from 1 to 100' }).int('aiDraftsPerDay must be a whole number from 1 to 100').min(1, 'aiDraftsPerDay must be a whole number from 1 to 100').max(100, 'aiDraftsPerDay must be a whole number from 1 to 100').optional(),
   playersSeeDefenses: z.boolean({ error: 'playersSeeDefenses must be true or false' }).optional(),
+  playersSeeTargetNumbers: z.boolean({ error: 'playersSeeTargetNumbers must be true or false' }).optional(),
   requireLevelUpApproval: z.boolean({ error: 'requireLevelUpApproval must be true or false' }).optional(),
   inspirationAsPoints: z.boolean({ error: 'inspirationAsPoints must be true or false' }).optional(),
   inspirationEffect: z.enum(INSPIRATION_EFFECTS, { error: 'inspirationEffect must be advantage, reroll or both' }).optional(),

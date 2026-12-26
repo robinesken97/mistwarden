@@ -28,7 +28,7 @@ it('makes every item tall enough for a finger on a touch screen', () => {
   );
 
   for (const name of ['View Character Sheet', 'Remove from Campaign']) {
-    expect(screen.getByRole('button', { name }).className.split(/\s+/)).toContain('pointer-coarse:min-h-11');
+    expect(screen.getByRole('button', { name }).className.split(/\s+/)).toContain('pointer-coarse:h-11');
   }
 });
 
@@ -39,9 +39,31 @@ it('draws a disabled item dimmed, with its label, and runs nothing from it', () 
 
   const item = screen.getByRole('button', { name: 'Move up' });
   expect(item).toBeDisabled();
-  expect(item.className.split(/\s+/)).toContain('disabled:opacity-50');
+  expect(item.className.split(/\s+/)).toContain('disabled:text-ink-muted');
   item.click();
   expect(run).not.toHaveBeenCalled();
+});
+
+it('keeps a danger entry red, and a plain one in ink', () => {
+  const run = vi.fn();
+  render(<CharacterContextMenu x={10} y={10} onClose={vi.fn()} items={[
+    { kind: 'command', id: 'use', label: 'Use', run },
+    { kind: 'command', id: 'remove', label: 'Remove', tone: 'danger', run },
+  ]} />);
+  const classes = (name: string) => screen.getByRole('button', { name }).className.split(/\s+/);
+  expect(classes('Remove')).toContain('text-danger-ink');
+  expect(classes('Remove')).not.toContain('text-ink');
+  expect(classes('Use')).toContain('text-ink');
+  expect(classes('Use')).not.toContain('text-stone-gray');
+});
+
+// A spent slot's "Use" is disabled and cannot take the cursor.
+it('puts the cursor on the first entry that can be pressed', () => {
+  render(<CharacterContextMenu x={10} y={10} autoFocus onClose={vi.fn()} items={[
+    { kind: 'command', id: 'use', label: 'Use', disabled: true, run: vi.fn() },
+    { kind: 'command', id: 'undo', label: 'Undo last', run: vi.fn() },
+  ]} />);
+  expect(screen.getByRole('button', { name: 'Undo last' })).toHaveFocus();
 });
 
 // Only on a touch screen, whose items are 44 pixels: a scrolling menu would

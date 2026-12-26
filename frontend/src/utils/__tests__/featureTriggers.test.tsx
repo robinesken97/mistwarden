@@ -31,8 +31,11 @@ describe('temporary hit points from features', () => {
     const { sheet: after, changes } = takeRest(data, 'short', undefined, undefined, { effectClock: 'auto' }, one);
     expect(after.hp?.temporary).toBe(6);
     expect(changes).toContain('Second Wind Ward: 6 temporary hit points');
-    const kept = takeRest(sheet([feature('Second Wind Ward', { kind: 'tempHp', amount: 6, on: 'rest' })], 9), 'long', undefined, undefined, { effectClock: 'auto' }, one);
+    const kept = takeRest(sheet([feature('Second Wind Ward', { kind: 'tempHp', amount: 6, on: 'rest' })], 9), 'short', undefined, undefined, { effectClock: 'auto' }, one);
     expect(kept.sheet.hp?.temporary).toBe(9);
+    // A long rest ends what was held: the grant made as it ends is what remains.
+    const long = takeRest(sheet([feature('Second Wind Ward', { kind: 'tempHp', amount: 6, on: 'rest' })], 9), 'long', undefined, undefined, { effectClock: 'auto' }, one);
+    expect(long.sheet.hp?.temporary).toBe(6);
   });
 
   it('are said, not written, where the rests are by hand', () => {

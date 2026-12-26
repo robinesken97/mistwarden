@@ -30,15 +30,23 @@
  *   table, so every link opens in a new tab, with `noopener noreferrer` so the
  *   page it opens can neither reach back into this one nor learn its address.
  *
+ * With `terms` the text is a rule text (a spell, a feature, an item, a stat
+ * block): its rule terms get their symbols (ui/RuleText). Never for what a
+ * person writes to be read as written: notes, chat, handouts and documents.
+ *
  * Adding a plugin here changes every place Markdown is shown. That is the
  * point; check both when you do.
  */
 
+import { useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkBreaks from 'remark-breaks';
+import { RulePart } from '@/components/ui/RuleText';
 import { PICTURE_VERSION_QUERY } from '@/constants/assetLimits';
+import type { RuleFigures, RuleTextPart } from '@/utils/ruleTerms';
+import rehypeRuleTerms, { RULE_TERM_TAG } from '@/utils/ruleTermsMarkdown';
 
 const plugins = [remarkGfm, remarkBreaks];
 
@@ -80,14 +88,25 @@ const components: Components = {
   ),
 };
 
+const termPlugins = [rehypeRuleTerms];
+const termComponents = {
+  ...components,
+  [RULE_TERM_TAG]: ({ node }: { node: { part: RuleTextPart } }) => <RulePart {...node.part} />,
+} as Components;
+
 interface MarkdownProps {
   children: string;
+  /** A symbol before every clear rule term. */
+  terms?: boolean;
+  /** With `terms`: the reader's own numbers behind the words they belong to. Keep the object while they stay. */
+  figures?: RuleFigures;
 }
 
-export default function Markdown({ children }: MarkdownProps) {
-  return (
-    <ReactMarkdown remarkPlugins={plugins} components={components}>
+export default function Markdown({ children, terms = false, figures }: MarkdownProps) {
+  // The same element again while the text stays, so an opened text is read once however often its row is drawn.
+  return useMemo(() => (
+    <ReactMarkdown remarkPlugins={plugins} rehypePlugins={!terms ? undefined : figures ? [[rehypeRuleTerms, figures]] : termPlugins} components={terms ? termComponents : components}>
       {children}
     </ReactMarkdown>
-  );
+  ), [children, terms, figures]);
 }

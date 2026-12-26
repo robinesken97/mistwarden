@@ -19,6 +19,7 @@ const showToast = vi.fn();
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'u1', platformRole: 'USER' } }),
 }));
+vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ mascotUrl: '' }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 const doc: Asset = {
@@ -38,11 +39,12 @@ const doc: Asset = {
   canChange: true,
 };
 
+// The page asks for one scope at a time.
 vi.mock('@/hooks/queries', () => ({
-  useAssetsQuery: () => ({
-    data: { assets: [doc], pagination: { page: 1, limit: 24, total: 1, totalPages: 1 } },
-    isLoading: false,
-  }),
+  useAssetsQuery: ({ scope }: { scope: string }) => {
+    const assets = [doc].filter((d) => d.scope === scope);
+    return { data: { assets, pagination: { page: 1, limit: 24, total: assets.length, totalPages: 1 } }, isLoading: false };
+  },
 }));
 vi.mock('@/components/assets/AssetUploadModal', () => ({ default: () => null }));
 
@@ -63,6 +65,12 @@ function renderPage() {
   );
 }
 
+/** Delete stands behind the row's "...". */
+async function pressDelete() {
+  await userEvent.click(screen.getByRole('button', { name: 'More for House Rules' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   api.deleteAsset.mockResolvedValue({ message: 'ok' });
@@ -71,7 +79,7 @@ beforeEach(() => {
 describe('Documents page delete', () => {
   it('asks, then deletes a document nothing uses', async () => {
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete House Rules' }));
+    await pressDelete();
     expect(api.deleteAsset).not.toHaveBeenCalled();
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete document' })).getByRole('button', { name: 'Delete' }));
 
@@ -92,11 +100,11 @@ describe('Documents page delete', () => {
       },
     });
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete House Rules' }));
+    await pressDelete();
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete document' })).getByRole('button', { name: 'Delete' }));
 
     const warning = await screen.findByRole('dialog', { name: 'Asset is in use' });
-    expect(warning).toHaveTextContent('Ambient sound of the campaign "The Hollow Crown"');
+    expect(warning).toHaveTextContent(/The Hollow Crown.*Ambient sound of the campaign/);
     expect(showToast).not.toHaveBeenCalled();
 
     await userEvent.click(within(warning).getByRole('button', { name: 'Delete anyway' }));
@@ -107,7 +115,7 @@ describe('Documents page delete', () => {
   it('shows the server reason when the delete is refused', async () => {
     api.deleteAsset.mockRejectedValueOnce({ response: { status: 403, data: { message: 'Only the owner can delete personal assets' } } });
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete House Rules' }));
+    await pressDelete();
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete document' })).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Only the owner can delete personal assets', 'error'));

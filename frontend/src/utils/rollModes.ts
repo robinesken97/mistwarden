@@ -10,6 +10,7 @@
 
 import { withAdvantage, withDisadvantage } from './characterRolls';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, type AbilityKey } from './rules/fifthEdition';
+import { HEAVY_FOR_SMALL, heavyReason } from './rules/attackAutomation';
 import { sheetRollReasons, type SourcedModifier } from './rules/effects/evaluate';
 import type { RollSelector } from './rules/effects/model';
 import { targetReasons, type AttackTarget, type TargetContext } from './rules/targetContext';
@@ -70,7 +71,14 @@ export interface RollConditions {
   skill?: string;
   /** For an attack: the target as the map tells it (rules/targetContext.ts); its conditions count as "Target <condition>". */
   target?: AttackTarget;
+  /** Heavily encumbered under the campaign's encumbrance variant (rules/tableRules.ts heavyLoad): disadvantage on Strength, Dexterity and Constitution tests and attacks. */
+  heavyLoad?: boolean;
+  /** The attack is a spell attack: it uses the casting ability, so a heavy load does not hinder it (SRD variant: attack rolls that use Strength, Dexterity or Constitution). */
+  spellAttack?: boolean;
 }
+
+/** The attack's name in its purpose (rollPurposes.ts attackPurpose), what the sheet adds in brackets aside. */
+const attackNameIn = (purpose: string): string | undefined => /^(.+) Attack(?: \(.*)?$/.exec(purpose)?.[1];
 
 export interface RolledInMode {
   expression: string;
@@ -123,6 +131,9 @@ export function applyRollMode(
   const told = Object.fromEntries((conditions.situation?.context ?? []).map((tag) => [tag, true]));
   const fromEffects = conditions.effects?.length ? sheetRollReasons(conditions.sheet, selector, conditions.effects, told) : [];
   const fromTarget = conditions.target && conditions.kind === 'attack' ? targetReasons(conditions.target) : [];
+  // SRD 5.1, Heavy: counted whatever the target, named in the menu alone (ruleNote).
+  const attackName = conditions.kind === 'attack' && !conditions.spellAttack ? attackNameIn(purpose) : undefined;
+  const heavy = attackName ? heavyReason(conditions.sheet, attackName, conditions.effects ?? []) : null;
   const ruled = rollModeInSituation({
     kind: conditions.kind,
     ability: conditions.ability,
@@ -131,7 +142,8 @@ export function applyRollMode(
     chosenMode: mode,
     exhaustionRule: exhaustionRuleOf(conditions.rules),
     within5ft: conditions.within5ft,
-    extra: [...fromEffects, ...fromTarget],
+    extra: [...fromEffects, ...fromTarget, ...(heavy ? [heavy] : [])],
+    heavyLoad: conditions.heavyLoad && !conditions.spellAttack,
   }, conditions.situation);
   const extra = { ruledMode: ruled.mode, reasons: ruled.reasons, autoFail: ruled.autoFail };
   // The log line names what the rules did: "Sword Attack (Disadvantage: Poisoned)". A floor is no mode and a reason that waits on a context is not counted: both are in the roll's breakdown (rollNotes), not here.
@@ -147,7 +159,7 @@ export function applyRollMode(
       extra: conditions.situation.context?.length ? fromEffects : [],
     }, conditions.situation).mode : mode;
     const differs = ruled.mode !== taken || ruled.autoFail || ruled.modifier !== 0;
-    const note = differs && why.length ? `${labels[taken]}, the rules say ${ruleNote(ruled, why, labels)}` : '';
+    const note = differs && why.length ? `${labels[taken]}, the rules say ${ruleNote(ruled, why, labels) || labels[ruled.mode]}` : '';
     return { ...inMode(expression, purpose, taken, gameSystem), ...(note && { purpose: named(taken, note) }), ...extra, mode: taken };
   }
   if (ruled.autoFail) return { ...autoFailRoll(purpose, ruled.reasons), ...extra };
@@ -191,14 +203,17 @@ export function autoFailRoll(purpose: string, reasons: readonly RollModeReason[]
   return { expression: '0', purpose: `${purpose} (Automatic failure: ${why})` };
 }
 
-/** "Disadvantage: Poisoned", "Normal: Invisible, Poisoned cancel", "fails: Paralyzed", "no advantage: Elusive", "Exhaustion 2 -4". */
+/** A reason only its roller reads is not named, the mode it gives is: "Disadvantage". Others: "Disadvantage: Poisoned", "Normal: Invisible, Poisoned cancel", "fails: Paralyzed", "no advantage: Elusive", "Exhaustion 2 -4". */
 function ruleNote(ruled: { mode: RollMode; autoFail: boolean }, why: RollModeReason[], labels: Record<RollMode, string>): string {
-  const names = (effects: RollModeReason['effect'][]) => why.filter((r) => effects.includes(r.effect)).map((r) => r.label);
+  const told = why.filter((r) => r.label !== HEAVY_FOR_SMALL);
+  const kept = told.length < why.length;
+  const names = (effects: RollModeReason['effect'][]) => told.filter((r) => effects.includes(r.effect)).map((r) => r.label);
   const parts: string[] = [];
   if (ruled.autoFail) parts.push(`fails: ${names(['fail']).join(', ')}`);
   if (names(['success']).length) parts.push(`succeeds: ${names(['success']).join(', ')}`);
   const modes = names(['adv', 'dis']);
-  if (modes.length) parts.push(ruled.mode === 'normal' ? `${labels.normal}: ${modes.join(', ')} cancel` : `${labels[ruled.mode]}: ${modes.join(', ')}`);
+  // An advantage the kept reason cancels would tell of it.
+  if (kept && (ruled.mode === 'normal' || !modes.length)) { if (ruled.mode !== 'normal') parts.push(labels[ruled.mode]); } else if (modes.length) parts.push(ruled.mode === 'normal' ? `${labels.normal}: ${modes.join(', ')} cancel` : `${labels[ruled.mode]}: ${modes.join(', ')}`);
   if (names(['noAdv']).length) parts.push(`no advantage: ${names(['noAdv']).join(', ')}`);
   for (const r of why) if (r.effect === 'modifier') parts.push(`${r.label} ${r.amount}`);
   return parts.join(', ');

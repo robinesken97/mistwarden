@@ -12,7 +12,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { chooseOption } from '@/test/select';
 import ts from 'typescript';
-import GmLightControls from '../GmLightControls';
+import GmLightControls, { LIGHT_PRESETS } from '../GmLightControls';
 import { switchOf, turn } from '@/test/railCards';
 
 function renderPanel(over: Partial<{ lightCount: number; lightingEnabled: boolean; globalIllumination: boolean; lightsDecideBy: string | null }> = {}) {
@@ -80,6 +80,16 @@ describe('GmLightControls', () => {
     expect(screen.getByRole('combobox', { name: 'Preset' })).toHaveValue('Custom');
   });
 
+  it('has the SRD lights in squares, the dim radius counted from the middle, and a campfire', () => {
+    expect(LIGHT_PRESETS).toEqual([
+      { label: 'Candle', bright: 1, dim: 2 },
+      { label: 'Torch', bright: 4, dim: 8 },
+      { label: 'Lamp', bright: 3, dim: 9 },
+      { label: 'Lantern', bright: 6, dim: 12 },
+      { label: 'Campfire', bright: 8, dim: 16 },
+    ]);
+  });
+
   it('sets both radii from a preset', () => {
     const onDefaultsChange = vi.fn();
     render(<GmLightControls lightMode="light-place" onLightModeChange={vi.fn()} lightCount={0} onClearAll={vi.fn()}
@@ -105,6 +115,7 @@ describe('the light colour box', () => {
         placementDefaults={{ brightRadius: 4, dimRadius: 8, color: '#ffcc66' }}
       />
     );
+    fireEvent.click(screen.getByLabelText('Pick a custom colour'));
     return { onDefaultsChange, box: screen.getByRole('textbox', { name: 'Custom colour hex code' }) as HTMLInputElement };
   }
 

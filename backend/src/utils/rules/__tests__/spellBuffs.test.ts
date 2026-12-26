@@ -23,7 +23,7 @@ const mods = (data: unknown, ...names: string[]) => collectModifiers({ sheet: da
 describe('Aid: the hpMax target', () => {
   it('adds 5 to the maximum as a term labelled by the spell', () => {
     const data = sheet();
-    expect(hpMaxTerms(data, mods(data, 'Aid'))).toEqual([{ label: 'Aid', amount: 5 }]);
+    expect(hpMaxTerms(data, mods(data, 'Aid'))).toEqual([expect.objectContaining({ label: 'Aid', amount: 5 })]);
     expect(hpMaxBonus(data, mods(data, 'Aid'))).toBe(5);
     expect(hpMaxBonus(data, mods(data))).toBe(0);
   });
@@ -64,14 +64,14 @@ describe('SRD buff spells in the breakdowns', () => {
   it('Shield of Faith: +2 AC', () => {
     const data = sheet();
     const b = fifthEditionArmorClassBreakdown(data, mods(data, 'Shield of Faith'));
-    expect(b.terms).toContainEqual({ label: 'Shield of Faith', amount: 2 });
+    expect(b.terms).toContainEqual(expect.objectContaining({ label: 'Shield of Faith', amount: 2 }));
     expect(b.total).toBe(14);
   });
 
   it('Mage Armor: a base of 13 + Dexterity without body armor, none in armor', () => {
     const data = sheet();
     const b = fifthEditionArmorClassBreakdown(data, mods(data, 'Mage Armor'));
-    expect(b.terms).toEqual([{ label: 'Mage Armor', amount: 13 }, { label: 'Dexterity', amount: 2 }]);
+    expect(b.terms).toEqual([expect.objectContaining({ label: 'Mage Armor', amount: 13 }), expect.objectContaining({ label: 'Dexterity', amount: 2 })]);
     expect(b.total).toBe(15);
     const armored = sheet({ inventory: [{ name: 'Chain Mail', equipped: true, armor: { kind: 'heavy', base: 16 } }] });
     expect(fifthEditionArmorClassBreakdown(armored, mods(armored, 'Mage Armor')).terms.map((t) => t.label)).not.toContain('Mage Armor');
@@ -80,14 +80,14 @@ describe('SRD buff spells in the breakdowns', () => {
   it('Longstrider: +10 feet of walking speed', () => {
     const data = sheet();
     const b = fifthEditionSpeedBreakdown(data, undefined, mods(data, 'Longstrider'))!;
-    expect(b.terms).toContainEqual({ label: 'Longstrider', amount: 10 });
+    expect(b.terms).toContainEqual(expect.objectContaining({ label: 'Longstrider', amount: 10 }));
     expect(b.total).toBe(40);
   });
 
   it('Haste: +2 AC and advantage on Dexterity saving throws, not on others', () => {
     const data = sheet();
     const m = mods(data, 'Haste');
-    expect(fifthEditionArmorClassBreakdown(data, m).terms).toContainEqual({ label: 'Haste', amount: 2 });
+    expect(fifthEditionArmorClassBreakdown(data, m).terms).toContainEqual(expect.objectContaining({ label: 'Haste', amount: 2 }));
     expect(sheetRollReasons(data, { kind: 'save', ability: 'dex' }, m)).toEqual([{ label: 'Haste', effect: 'adv' }]);
     expect(sheetRollReasons(data, { kind: 'save', ability: 'wis' }, m)).toEqual([]);
   });

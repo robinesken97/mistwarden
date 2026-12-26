@@ -2,7 +2,7 @@
 /** Armor Class and speed worked out from the sheet, and a typed number always winning. */
 import { describe, it, expect } from 'vitest';
 import { armorOf, fifthEditionArmorClass, fifthEditionArmorClassBreakdown, fifthEditionSpeed, fifthEditionSpeedBreakdown } from '../rules/fifthEdition';
-import { followSheet, settleDerivedStats, toggleEquip } from '../sheetMechanics';
+import { followSheet, settleDerivedStats, toggleEquip, typeStat } from '../sheetMechanics';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
@@ -154,7 +154,7 @@ describe('a ring or cloak with a flat bonus', () => {
   });
   it('is a term of its own beside the armor', () => {
     const terms = fifthEditionArmorClassBreakdown(sheet({ inventory: [worn('Leather', { kind: 'light', base: 11 }), ring()] })).terms;
-    expect(terms[terms.length - 1]).toEqual({ label: 'Ring of Protection', amount: 1 });
+    expect(terms[terms.length - 1]).toEqual({ label: 'Ring of Protection', amount: 1, kind: 'item', key: 'ring' });
   });
 });
 
@@ -174,6 +174,17 @@ describe('class movement (SRD 5.1, Barbarian and Monk)', () => {
   });
   it('reads the level in a class from a multiclass sheet, and shows the term by its name', () => {
     const data = { classes: [{ name: 'Fighter', level: 3 }, { name: 'Monk', level: 6 }], level: 9 };
-    expect(fifthEditionSpeedBreakdown(sheet({ ...base, ...data }))?.terms).toEqual([{ label: 'Base', amount: 30 }, { label: 'Unarmored Movement', amount: 15 }]);
+    expect(fifthEditionSpeedBreakdown(sheet({ ...base, ...data }))?.terms).toEqual([{ label: 'Base', amount: 30 }, { label: 'Unarmored Movement', amount: 15, kind: 'feature', key: 'class:monk' }]);
+  });
+});
+
+describe('a number typed by hand', () => {
+  it('stays through later changes, and refuses what is no whole number', () => {
+    const typed = typeStat(sheet({ armorClass: 10, acMode: 'computed' }), 'armorClass', 19);
+    expect(typed).toMatchObject({ armorClass: 19, acMode: 'manual' });
+    expect(settleDerivedStats(typed)).toBe(typed);
+    expect(typeStat(typed, 'speed', 0)).toMatchObject({ speed: 0, speedMode: 'manual' });
+    expect(() => typeStat(typed, 'armorClass', 0)).toThrow(/1 or more/);
+    expect(() => typeStat(typed, 'speed', 2.5)).toThrow(/whole number/);
   });
 });

@@ -1,11 +1,13 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * New Character Modal
  * Modal dialog for creating a new character with game system templates
  */
 
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useState, FormEvent, useEffect, useRef } from 'react';
 import { Loader2, User, Sparkles } from 'lucide-react';
-import { Block, Hint, Modal, Select } from '@/components/ui';
+import { Block, BlockHeader, BlockStack, Hint, Modal, Select } from '@/components/ui';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { RowGroup } from '@/components/ui/Row';
 import RadioRow, { RadioList } from './RadioRow';
@@ -49,7 +51,7 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
     {
       value: 'blank',
       label: 'Blank Character Sheet',
-      description: 'Start with an empty Level 1 character',
+      description: 'Start with an empty Level 1 character.',
     },
     {
       value: 'fighter',
@@ -61,7 +63,7 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
     {
       value: 'blank',
       label: 'Blank Character Sheet',
-      description: 'Start with an empty Level 1 character',
+      description: 'Start with an empty Level 1 character.',
     },
     {
       value: 'fighter',
@@ -73,7 +75,7 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
     {
       value: 'blank',
       label: 'Blank Character Sheet',
-      description: 'Start with an empty character',
+      description: 'Start with an empty character.',
     },
     {
       value: 'privateinvestigator',
@@ -115,7 +117,7 @@ export default function NewCharacterModal({
   // The game system follows the chosen campaign's, Flexible for a campaign
   // with none: a 5E campaign and then a Flexible one left 5E chosen, with
   // nothing locking it. A new system starts from its blank sheet. A campaign
-  // of a system CozyVTT no longer supports is one with none.
+  // of a system the app no longer supports is one with none.
   const chooseCampaign = (campaignId: string | null) => {
     setSelectedCampaignId(campaignId);
     const chosen = availableCampaigns.find((c) => c.id === campaignId);
@@ -160,7 +162,7 @@ export default function NewCharacterModal({
         {
           value: 'blank',
           label: 'Blank Character',
-          description: 'Start with an empty flexible character sheet',
+          description: 'Start with an empty flexible character sheet.',
         },
         {
           value: 'basic',
@@ -198,7 +200,7 @@ export default function NewCharacterModal({
 
     // Validation
     if (name.trim().length < 2) {
-      setError('Character name must be at least 2 characters');
+      setError('Character name must be at least 2 characters.');
       return;
     }
 
@@ -273,7 +275,7 @@ export default function NewCharacterModal({
         setError(`${apiErrorMessage(err)}\n\n${errorList}`);
         console.error('Validation errors:', issues);
       } else {
-        setError(apiErrorMessage(err) || errorMessage(err) || 'Failed to create character');
+        setError(apiErrorMessage(err) || errorMessage(err) || 'Failed to create character.');
       }
     } finally {
       setLoading(false);
@@ -293,42 +295,123 @@ export default function NewCharacterModal({
 
   const isFormValid = name.trim().length >= 2;
 
+  const nameField = (
+    <>
+      <FieldLabel htmlFor="characterName">Character name</FieldLabel>
+      <input
+        type="text"
+        id="characterName"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="Aria Moonshadow"
+        disabled={loading}
+        maxLength={SHEET_NAME_MAX}
+        className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
+        data-autofocus
+        required
+      />
+      <Hint>Give your character a memorable name (2-{SHEET_NAME_MAX} characters).</Hint>
+    </>
+  );
+  const campaignField = !campaign && (
+    <Block>
+      <FieldLabel htmlFor="campaign">Campaign <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
+      <Select
+        id="campaign"
+        value={selectedCampaignId || ''}
+        onChange={(e) => chooseCampaign(e.target.value || null)}
+        disabled={loading || loadingCampaigns}
+        className={SELECT_BOX}
+      >
+        <option value="">Unassigned character</option>
+        {availableCampaigns.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+            {c.gameSystem && ` (${gameSystemName(c.gameSystem)})`}
+          </option>
+        ))}
+      </Select>
+      <Hint>Assign to a campaign now, or leave unassigned for later.</Hint>
+    </Block>
+  );
+  const systemField = (
+    <Block>
+      <FieldLabel htmlFor="gameSystem">
+        Game system{' '}
+        <span className="font-normal text-ink-muted">{isGameSystemLocked() ? '(from campaign)' : '(optional)'}</span>
+      </FieldLabel>
+      <Select
+        id="gameSystem"
+        value={gameSystem || ''}
+        onChange={(e) => {
+          setGameSystem((e.target.value as GameSystem) || null);
+          setSelectedTemplate('blank'); // Reset template when game system changes
+        }}
+        disabled={loading || isGameSystemLocked()}
+        className={SELECT_BOX}
+      >
+        <option value="">Flexible (No System)</option>
+        {GAME_SYSTEM_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </Select>
+      <Hint>{isGameSystemLocked()
+          ? 'Game system is inherited from the selected campaign.'
+          : 'Select a game system to use pre-built templates.'}</Hint>
+    </Block>
+  );
+  const templateList = (
+    <RadioList label="Character template">
+      {getTemplateOptions().map((template) => (
+        <RadioRow
+          key={template.value}
+          name="template"
+          value={template.value}
+          checked={selectedTemplate === template.value}
+          onChange={() => setSelectedTemplate(template.value)}
+          disabled={loading}
+          title={template.label}
+          line={template.description}
+          trailing={template.value !== 'blank' && <Sparkles className="size-5 text-accent-ink" aria-hidden="true" />}
+        />
+      ))}
+    </RadioList>
+  );
+  const note = (
+    <Hint className="text-center">
+      After
+      creation, the character appears in your list. Choose Edit
+      Character from its card&apos;s menu to fill in the rest of
+      its sheet.
+    </Hint>
+  );
+
   return (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={handleClose}
-      title="Create New Character"
+      title="Create new character"
       icon={User}
-      size="lg"
+      size="md"
       closeDisabled={loading}
+      // The last button of the form belongs to the footer's row: 8 px between them, as between two buttons.
+      footClassName="pt-u8!"
       footer={
         <>
           <Button type="button" onClick={handleClose} disabled={loading} variant="secondary" className="disabled:opacity-50 disabled:cursor-not-allowed">
             Cancel
           </Button>
-          <Button type="submit" form={FORM_ID} disabled={loading || !isFormValid} className="disabled:opacity-50 disabled:cursor-not-allowed">
+          <Button type="submit" form={FORM_ID} disabled={loading || !isFormValid}>
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin inline-block mr-2" />
-                Creating...
+                Creating.
               </>
             ) : (
-              <>
-                <User className="w-4 h-4 inline-block mr-2" />
-                Create Character
-              </>
+              'Create character'
             )}
-          </Button>
-          {/* Publish the same sheet for others to copy, in one step. Not a submit button: Enter must only create. */}
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={loading || !isFormValid}
-            onClick={publishAndCreate}
-            title="Create this character and also publish it as a template others can copy"
-            className="disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Create &amp; Publish as Template
           </Button>
         </>
       }
@@ -344,102 +427,28 @@ export default function NewCharacterModal({
 
               {/* Form */}
               <form id={FORM_ID} ref={formRef} onSubmit={handleSubmit} className="flex flex-col gap-6">
-                {/* Character Name */}
-                <Block>
-                  <FieldLabel htmlFor="characterName">Character Name <span className="text-danger-ink">*</span></FieldLabel>
-                  <input
-                    type="text"
-                    id="characterName"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Aria Moonshadow"
-                    disabled={loading}
-                    maxLength={SHEET_NAME_MAX}
-                    className="input-field w-full disabled:opacity-50 disabled:cursor-not-allowed"
-                    data-autofocus
-                    required
-                  />
-                  <Hint>Give your character a memorable name (2-{SHEET_NAME_MAX} characters)</Hint>
-                </Block>
-
-                {/* Campaign Selection (if not from campaign context) */}
-                {!campaign && (
+                {/* Two groups under accent sub-headers with a hairline between (Robin 19.12., decided B). The name and the system fields share one head: a head over a single setting repeats its label (rules §1). */}
+                <BlockStack>
                   <Block>
-                    <FieldLabel htmlFor="campaign">Campaign <span className="font-normal text-ink-muted">(optional)</span></FieldLabel>
-                    <Select
-                      id="campaign"
-                      value={selectedCampaignId || ''}
-                      onChange={(e) => chooseCampaign(e.target.value || null)}
-                      disabled={loading || loadingCampaigns}
-                      className="w-full"
-                    >
-                      <option value="">Unassigned Character</option>
-                      {availableCampaigns.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                          {c.gameSystem && ` (${gameSystemName(c.gameSystem)})`}
-                        </option>
-                      ))}
-                    </Select>
-                    <Hint>Assign to a campaign now, or leave unassigned for later</Hint>
+                    <BlockHeader tone="sub">Basics</BlockHeader>
+                    <div className="flex flex-col gap-6"><Block>{nameField}</Block>{campaignField}{systemField}</div>
                   </Block>
-                )}
-
-                {/* Game System Selection */}
-                <Block>
-                  <FieldLabel htmlFor="gameSystem">
-                    Game System{' '}
-                    <span className="font-normal text-ink-muted">{isGameSystemLocked() ? '(from campaign)' : '(optional)'}</span>
-                  </FieldLabel>
-                  <Select
-                    id="gameSystem"
-                    value={gameSystem || ''}
-                    onChange={(e) => {
-                      setGameSystem((e.target.value as GameSystem) || null);
-                      setSelectedTemplate('blank'); // Reset template when game system changes
-                    }}
-                    disabled={loading || isGameSystemLocked()}
-                    className="w-full"
-                  >
-                    <option value="">Flexible (No System)</option>
-                    {GAME_SYSTEM_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
-                  <Hint>{isGameSystemLocked()
-                      ? 'Game system is inherited from the selected campaign'
-                      : 'Select a game system to use pre-built templates'}</Hint>
-                </Block>
-
-                {/* Template Selection (only if game system is selected) */}
-                {gameSystem && (
-                  <RowGroup title="Character Template" className="row-group-ruled" note="Templates pre-fill the character sheet with example data">
-                    <RadioList label="Character Template">
-                      {getTemplateOptions().map((template) => (
-                        <RadioRow
-                          key={template.value}
-                          name="template"
-                          value={template.value}
-                          checked={selectedTemplate === template.value}
-                          onChange={() => setSelectedTemplate(template.value)}
-                          disabled={loading}
-                          title={template.label}
-                          line={template.description}
-                          trailing={template.value !== 'blank' && <Sparkles className="size-5 text-accent-ink" aria-hidden="true" />}
-                        />
-                      ))}
-                    </RadioList>
-                  </RowGroup>
-                )}
-
-                <Hint>
-                  <strong className="text-brand-ink">Note:</strong> After
-                  creation, the character appears in your list. Choose Edit
-                  Character from its card&apos;s menu to fill in the rest of
-                  its sheet.
-                </Hint>
+                  {gameSystem && (
+                    <RowGroup title="Template" note="Templates pre-fill the character sheet with example data.">{templateList}</RowGroup>
+                  )}
+                </BlockStack>
+                {note}
+                {/* Publish the same sheet for others to copy, in one step. Not a submit button: Enter must only create. It stands here, so Cancel and the main action share the footer. */}
+                <Button
+                  type="button"
+                  variant="soft"
+                  disabled={loading || !isFormValid}
+                  onClick={publishAndCreate}
+                  title="Create this character and also publish it as a template others can copy."
+                  className="disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  Create &amp; publish as template
+                </Button>
               </form>
     </Modal>
   );

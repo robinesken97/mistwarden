@@ -209,12 +209,57 @@
     "temporaryFrom": {
       "effectId": "effectId 9001",
       "amount": 9002
+    },
+    "form": {
+      "creatureId": "creatureId 9101",
+      "name": "form name 9102",
+      "current": 9103,
+      "maximum": 9104,
+      "source": {
+        "kind": "spell",
+        "name": "form source 9105"
+      },
+      "mind": "own",
+      "effectId": "form effectId 9106",
+      "permanentAfterFull": true,
+      "permanent": true,
+      "spellLevel": 9,
+      "looks": [
+        {
+          "tokenId": "form tokenId 9107",
+          "imageUrl": "form imageUrl 9108",
+          "size": {
+            "width": 2,
+            "height": 3
+          }
+        }
+      ]
     }
   },
   "conditions": [
     "conditions 3083"
   ],
   "exhaustionLevel": 4,
+  "daysWithoutFood": 2.5,
+  "needsExhaustion": 3,
+  "lastTravelDay": "fixture-travel-day",
+  "longRest": {
+    "minutes": 540,
+    "passed": true
+  },
+  "downtime": {
+    "applied": [
+      "fixture-downtime"
+    ],
+    "projects": [
+      {
+        "kind": "training",
+        "name": "project 3301",
+        "days": 12,
+        "of": 250
+      }
+    ]
+  },
   "hitDice": [
     {
       "class": "class 3085",
@@ -225,6 +270,17 @@
     }
   ],
   "songOfRestHeard": true,
+  "overchannelUsed": 1,
+  "zeroHpSaves": {
+    "Relentless Rage": 1
+  },
+  "riderUses": [
+    {
+      "id": "fixture-use-1",
+      "name": "Fixture rider",
+      "turn": "fixture-turn-1"
+    }
+  ],
   "deathSaves": {
     "successes": 2,
     "failures": 3
@@ -276,6 +332,7 @@
       "libraryItemId": "0a1b2c3d-0000-4000-8000-000000003170",
       "libraryAppliedId": "0a1b2c3d-0000-4000-8000-000000003171",
       "librarySyncedAt": "2026-12-05T10:00:00.000Z",
+      "libraryEffects": true,
       "libraryBonus": 2,
       "libraryBaseItemId": "0a1b2c3d-0000-4000-8000-000000003174",
       "rarity": "very rare",
@@ -299,6 +356,20 @@
         "adamantine": true
       },
       "acBonus": 3,
+      "effects": [
+        {
+          "name": "name 5e item effect",
+          "source": {
+            "kind": "item",
+            "name": "name 5e item effect source"
+          },
+          "modifiers": [
+            {
+              "kind": "hpMaxKept"
+            }
+          ]
+        }
+      ],
       "effectsOff": true,
       "kind": "armor",
       "subtype": "subtype 3180",
@@ -308,7 +379,52 @@
       ],
       "bonus": 3,
       "hands": 2,
-      "hand": "off"
+      "hand": "off",
+      "ammoSpent": 4,
+      "pactWeapon": true,
+      "imbued": {
+        "feature": "imbued feature",
+        "option": "imbued option",
+        "name": "imbued name",
+        "order": 2,
+        "bonus": 1,
+        "attunement": true,
+        "effects": [
+          {
+            "name": "imbued effect",
+            "source": {
+              "kind": "item",
+              "name": "imbued source"
+            },
+            "modifiers": []
+          }
+        ]
+      },
+      "sacredWeapon": true,
+      "curse": {
+        "text": "text 5e curse",
+        "bindsAttunement": true,
+        "bindsWearing": false,
+        "lifted": true
+      },
+      "itemSpells": {
+        "spells": [
+          {
+            "name": "name 3920",
+            "level": 3,
+            "charges": 2,
+            "perCharge": true,
+            "maxLevel": 5
+          }
+        ],
+        "from": "wielder",
+        "saveDc": 15,
+        "attackBonus": 7
+      },
+      "scroll": {
+        "spell": "spell 3921",
+        "level": 2
+      }
     }
   ],
   "proficiencies": {
@@ -387,7 +503,8 @@
           "save"
         ],
         "atMost": 1,
-        "weaponOnly": true
+        "weaponOnly": true,
+        "damageType": "fire"
       },
       "rider": {
         "dice": {
@@ -469,7 +586,14 @@
         },
         "whose": "other",
         "from": "from 3309",
-        "amount": 2
+        "amount": 2,
+        "or": {
+          "do": "hit",
+          "on": [
+            "attack"
+          ],
+          "whose": "own"
+        }
       },
       "cost": {
         "from": "from 3310",
@@ -513,6 +637,16 @@
           "off": true
         }
       ],
+      "listSpells": [
+        "listSpells 3310",
+        {
+          "level": 3,
+          "spells": [
+            "listSpells group"
+          ]
+        }
+      ],
+      "replaces": "replaces 3311",
       "origin": {
         "kind": "class",
         "owner": "owner 3307",
@@ -548,8 +682,14 @@
           }
         },
         "bonus": {
-          "ability": "wis"
-        }
+          "ability": "wis",
+          "min": 1
+        },
+        "when": [
+          "noHeavyArmor"
+        ],
+        "onWeapon": "pactWeapon",
+        "always": true
       }
     }
   ],
@@ -608,6 +748,13 @@
       "4": 0,
       "5": 1
     },
+    "innate": [
+      {
+        "key": "infernal legacy|hellish rebuke",
+        "used": 1,
+        "spell": "Innate stored spell"
+      }
+    ],
     "spells": [
       {
         "level": 5,
@@ -615,6 +762,7 @@
         "prepared": true,
         "alwaysPrepared": true,
         "class": "class 3210",
+        "ability": "wis",
         "ritual": false,
         "concentration": true,
         "description": "Stored spell description.",
@@ -624,7 +772,16 @@
         "castingTime": "casting time 3196",
         "range": "range 3197",
         "duration": "duration 3198",
-        "school": "school 3199"
+        "school": "school 3199",
+        "components": "components 9199",
+        "fromChoice": {
+          "feature": "from choice feature 3211",
+          "option": "from choice option 3212"
+        },
+        "alwaysFrom": {
+          "feature": "from choice feature 3211 always",
+          "option": "from choice option 3212 always"
+        }
       }
     ],
     "pactSlots": {
@@ -658,7 +815,15 @@
     {
       "name": "name 3201",
       "level": 5,
-      "subclass": "subclass 3202"
+      "subclass": "subclass 3202",
+      "casting": {
+        "casterKind": "half-up",
+        "spellcastingAbility": "intelligence",
+        "preparedSpells": {
+          "ability": "wisdom",
+          "level": "half"
+        }
+      }
     }
   ],
   "levelUps": [
@@ -679,6 +844,12 @@
           "after": "after 3208",
           "added": [
             "added 3209"
+          ],
+          "removed": [
+            {
+              "index": 1,
+              "item": "item 3312"
+            }
           ]
         }
       ]
@@ -689,10 +860,13 @@
     "librarySpellId": "0a1b2c3d-0000-4000-8000-000000003194",
     "startedAt": "2026-12-11T12:00:00.000Z",
     "duration": "duration 3195",
+    "holding": "readied",
     "pendingSaves": [
       {
         "dc": 12,
-        "damage": 25
+        "damage": 25,
+        "hidden": true,
+        "total": 7
       }
     ]
   },
@@ -706,6 +880,7 @@
       "acBonus": 2,
       "acBase": 13,
       "fades": true,
+      "gaveCondition": "invisible",
       "modifiers": [
         {
           "kind": "roll",
@@ -716,6 +891,28 @@
           "mode": "dis"
         }
       ]
+    },
+    {
+      "id": "effect-2",
+      "name": "name 3194",
+      "source": "source 3195",
+      "until": "manual",
+      "modifiers": [
+        {
+          "kind": "conditionImmunity",
+          "conditions": [
+            "charmed"
+          ]
+        }
+      ],
+      "lasting": {
+        "ends": "removeCurse",
+        "givenAt": "2026-12-21T10:00:00.000Z",
+        "daily": {
+          "dice": "3d6",
+          "minutes": 90
+        }
+      }
     }
   ],
   "foretoldRolls": [
@@ -729,6 +926,18 @@
       "featureName": "featureName 3305",
       "on": [
         "check"
+      ]
+    }
+  ],
+  "choices": [
+    {
+      "feature": "feature 9101",
+      "option": "option 9102",
+      "level": 3,
+      "detail": "detail 9103",
+      "replaced": "replaced 9104",
+      "spells": [
+        "spells 9105"
       ]
     }
   ]

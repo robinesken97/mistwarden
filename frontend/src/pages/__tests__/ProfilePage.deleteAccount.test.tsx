@@ -40,11 +40,11 @@ describe('the Delete Account confirmation', () => {
         <ProfilePage />
       </MemoryRouter>
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 
-    expect(screen.getByText('Your avatar, and the personal files you uploaded that nothing uses')).toBeInTheDocument();
-    expect(screen.getByText(/files you uploaded into a campaign and documents you shared into one stay there/)).toBeInTheDocument();
-    expect(screen.getByText(/A personal file a campaign still uses stays on the server with no owner/)).toBeInTheDocument();
+    expect(screen.getByText('Personal files you uploaded that nothing uses.')).toBeInTheDocument();
+    expect(screen.getByText(/iles you uploaded into a campaign and documents you shared into one stay there/)).toBeInTheDocument();
+    expect(screen.getByText(/They stay on the server with no owner/)).toBeInTheDocument();
   });
 
   // Templates and creatures outlive their author, and the confirmation did
@@ -56,7 +56,7 @@ describe('the Delete Account confirmation', () => {
         <ProfilePage />
       </MemoryRouter>
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Delete account' }));
 
     expect(
       screen.getByText(/Character templates you published stay in the shared library, and token templates and creatures you made stay in their campaigns/)

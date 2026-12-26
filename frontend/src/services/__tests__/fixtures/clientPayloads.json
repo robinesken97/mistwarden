@@ -1,0 +1,579 @@
+{
+  "_comment": "Payloads the client's socket methods send (services/__tests__/socketCombatEvents.test.ts asserts they are sent byte for byte); backend/src/validators/__tests__/clientPayloads.test.ts runs each through the server's validator.",
+  "combat.request": [
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "orc",
+      "roll": {
+        "expression": "1d20+5"
+      },
+      "damage": {
+        "expression": "1d8+3",
+        "parts": [
+          {
+            "expression": "1d8+3",
+            "type": "slashing"
+          }
+        ],
+        "weapon": true
+      },
+      "traits": {
+        "magical": false
+      },
+      "cover": "half",
+      "weaponAttack": {
+        "range": 5,
+        "properties": [
+          "versatile"
+        ],
+        "ability": "str"
+      }
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "orc",
+      "roll": {
+        "expression": "1d20+7"
+      },
+      "damage": {
+        "expression": "2d6",
+        "parts": [
+          {
+            "expression": "2d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "name": "Scorching Ray",
+        "slotLevel": 2
+      },
+      "groupId": "group-1"
+    },
+    {
+      "kind": "save",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": [
+        "orc",
+        "bob"
+      ],
+      "ability": "dex",
+      "area": {
+        "shape": "sphere",
+        "anchorX": 250,
+        "anchorY": 250,
+        "sizeFt": 20
+      },
+      "damage": {
+        "expression": "8d6",
+        "parts": [
+          {
+            "expression": "8d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "name": "Fireball",
+        "slotLevel": 3
+      },
+      "casting": {
+        "metamagic": [
+          "Careful Spell"
+        ],
+        "careful": [
+          "bob"
+        ]
+      }
+    },
+    {
+      "kind": "save",
+      "mapId": "map-1",
+      "actorTokenId": null,
+      "targetTokenIds": [
+        "pc"
+      ],
+      "ability": "dex",
+      "dc": 13,
+      "onSuccess": "none"
+    },
+    {
+      "kind": "heal",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": [
+        "bob",
+        "orc"
+      ],
+      "heal": {
+        "expression": "3d8+4"
+      },
+      "spell": {
+        "name": "Mass Cure Wounds",
+        "slotLevel": 5
+      }
+    },
+    {
+      "kind": "effect",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": [
+        "pc",
+        "bob"
+      ],
+      "spell": {
+        "name": "Bless",
+        "slotLevel": 1
+      }
+    },
+    {
+      "kind": "cast",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": [],
+      "spell": {
+        "name": "Misty Step",
+        "slotLevel": 2
+      }
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "orc",
+      "roll": {
+        "expression": "1d20+5"
+      },
+      "weapon": {
+        "name": "Unarmed Strike"
+      },
+      "bonus": "flurry",
+      "requestId": "request-1"
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "orc",
+      "roll": {
+        "expression": "1d20+5"
+      },
+      "haste": true,
+      "spend": false
+    },
+    {
+      "kind": "cast",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": [],
+      "spell": {
+        "name": "Detect Magic"
+      },
+      "castFrom": "ritual",
+      "goesOn": {
+        "slot": "bonus"
+      }
+    }
+  ],
+  "combat.save": [
+    {
+      "eventId": "event-1",
+      "tokenId": "pc",
+      "choice": "roll",
+      "ability": "dex"
+    },
+    {
+      "eventId": "event-1",
+      "tokenId": "pc",
+      "choice": "face",
+      "face": 14
+    },
+    {
+      "eventId": "event-1",
+      "tokenId": "pc",
+      "choice": "fail"
+    }
+  ],
+  "combat.damage": [
+    {
+      "eventId": "event-1",
+      "additions": []
+    },
+    {
+      "eventId": "event-1",
+      "additions": [
+        {
+          "name": "Divine Smite",
+          "expression": "2d8",
+          "type": "radiant"
+        },
+        {
+          "name": "Divine Smite",
+          "expression": "1d8",
+          "type": "radiant",
+          "versus": {
+            "types": [
+              "undead",
+              "fiend"
+            ],
+            "answer": true
+          }
+        },
+        {
+          "name": "Sneak Attack",
+          "expression": "3d6",
+          "type": null
+        }
+      ]
+    }
+  ],
+  "combat.resolve": [
+    {
+      "eventId": "event-1"
+    }
+  ],
+  "combat.apply": [
+    {
+      "eventId": "event-1"
+    }
+  ],
+  "reaction.resolve": [
+    {
+      "id": "card-1",
+      "choice": "use",
+      "option": "shield",
+      "slotLevel": 1
+    },
+    {
+      "id": "card-1",
+      "choice": "skip"
+    }
+  ],
+  "character.form.start": [
+    {
+      "characterId": "char-1",
+      "creatureId": "creature-wolf",
+      "source": {
+        "kind": "feature"
+      }
+    },
+    {
+      "characterId": "char-2",
+      "creatureId": "creature-ape",
+      "source": {
+        "kind": "spell",
+        "name": "Polymorph",
+        "casterCharacterId": "char-1"
+      }
+    },
+    {
+      "cast": {
+        "eventId": "event-1",
+        "tokenId": "token-1"
+      },
+      "creatureId": "creature-ape"
+    }
+  ],
+  "character.form.revert": [
+    {
+      "characterId": "char-1"
+    }
+  ],
+  "character.form.options": [
+    {
+      "characterId": "char-1"
+    },
+    {
+      "cast": {
+        "eventId": "event-1",
+        "tokenId": "token-1"
+      }
+    }
+  ],
+  "character.form.view": [
+    {
+      "characterId": "char-1"
+    }
+  ],
+  "token.creature.get": [
+    {
+      "mapId": "map-1",
+      "tokenId": "dragon"
+    }
+  ],
+  "token.creature.update": [
+    {
+      "mapId": "map-1",
+      "tokenId": "dragon",
+      "legendary": {
+        "spend": "Tail Attack"
+      }
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "dragon",
+      "recharge": {
+        "key": "Fire Breath",
+        "ready": true
+      },
+      "resistance": {
+        "used": 1
+      },
+      "legendaryMax": null,
+      "clearDamage": true
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "vampire",
+      "form": "mist"
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "vampire",
+      "form": null
+    }
+  ],
+  "area.move": [
+    {
+      "mapId": "map-1",
+      "areaId": "area-1",
+      "to": {
+        "x": 300,
+        "y": 150
+      },
+      "preview": true
+    }
+  ],
+  "check.request": [
+    {
+      "targets": [
+        {
+          "tokenId": "aria"
+        },
+        {
+          "characterId": "char-borin"
+        }
+      ],
+      "check": {
+        "kind": "skill",
+        "skill": "perception"
+      }
+    },
+    {
+      "targets": [
+        {
+          "tokenId": "aria"
+        }
+      ],
+      "check": {
+        "kind": "skill",
+        "skill": "intimidation",
+        "ability": "str"
+      },
+      "dc": 15,
+      "showDc": true
+    },
+    {
+      "targets": [
+        {
+          "tokenId": "ogre"
+        }
+      ],
+      "check": {
+        "kind": "save",
+        "ability": "dex"
+      },
+      "dc": 12
+    },
+    {
+      "targets": [
+        {
+          "tokenId": "ogre"
+        }
+      ],
+      "check": {
+        "kind": "ability",
+        "ability": "con"
+      }
+    }
+  ],
+  "stealth.compare": [
+    {}
+  ],
+  "stealth.clear": [
+    {
+      "tokenId": "ilse"
+    },
+    {}
+  ],
+  "surprise.suggest": [
+    {}
+  ],
+  "initiative.rollGroup": [
+    {
+      "mapId": "map-1",
+      "tokenIds": [
+        "goblin-1",
+        "goblin-2"
+      ]
+    }
+  ],
+  "initiative.lair.set": [
+    {
+      "tokenId": "dragon",
+      "inLair": true
+    },
+    {
+      "tokenId": "dragon",
+      "inLair": false
+    }
+  ],
+  "breath.out": [
+    {
+      "tokenId": "ogre"
+    }
+  ],
+  "undead.weakness": [
+    {
+      "mapId": "map-1",
+      "tokenId": "vampire",
+      "weakness": "sunlight"
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "vampire",
+      "weakness": "runningWater"
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "vampire",
+      "weakness": "stake"
+    }
+  ],
+  "affliction.apply": [
+    {
+      "affliction": "cackle-fever",
+      "targets": [
+        {
+          "characterId": "char-1"
+        },
+        {
+          "tokenId": "ogre"
+        }
+      ],
+      "hidden": true,
+      "incubating": true
+    },
+    {
+      "affliction": "drow-poison",
+      "targets": [
+        {
+          "tokenId": "ogre"
+        }
+      ],
+      "hidden": false,
+      "failedByFive": true
+    }
+  ],
+  "affliction.advance": [
+    {
+      "id": "row-1"
+    },
+    {
+      "id": "row-1",
+      "result": "success"
+    },
+    {
+      "id": "row-1",
+      "ointment": true
+    }
+  ],
+  "condition.source": [
+    {
+      "tokenId": "ogre",
+      "condition": "charmed",
+      "sourceTokenId": "ilse"
+    },
+    {
+      "tokenId": "ogre",
+      "condition": "frightened",
+      "sourceTokenId": null
+    }
+  ],
+  "economy.set": [
+    {
+      "tokenId": "dragon",
+      "patch": {
+        "moving": "fly"
+      }
+    },
+    {
+      "tokenId": "dragon",
+      "patch": {
+        "moving": "burrow"
+      }
+    },
+    {
+      "tokenId": "dragon",
+      "patch": {
+        "moving": null
+      }
+    }
+  ],
+  "door.notice": [
+    {
+      "mapId": "3f0c7a52-6a0e-4c8e-9a55-0d6f5f1f2a02",
+      "wallId": "3f0c7a52-6a0e-4c8e-9a55-0d6f5f1f2a01"
+    }
+  ],
+  "economy.use": [
+    {
+      "tokenId": "pc",
+      "action": "dash",
+      "dice": "screen"
+    },
+    {
+      "tokenId": "pc",
+      "action": "dash",
+      "dice": "hand"
+    },
+    {
+      "tokenId": "orc",
+      "action": "dash"
+    }
+  ],
+  "initiative.endTurn": [
+    {
+      "tokenId": "pc",
+      "turnId": "turn-1",
+      "dice": "screen"
+    },
+    {
+      "tokenId": "pc",
+      "turnId": "turn-1",
+      "dice": "hand"
+    },
+    {
+      "tokenId": "orc",
+      "turnId": "turn-1"
+    }
+  ],
+  "effect.end": [
+    {
+      "id": "effect-1"
+    },
+    {
+      "id": "effect-1",
+      "undo": true
+    },
+    {
+      "id": "sheet:rage",
+      "characterId": "char-1"
+    }
+  ]
+}

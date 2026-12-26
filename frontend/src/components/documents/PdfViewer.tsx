@@ -254,12 +254,12 @@ export default function PdfViewer({ url, name, onFail }: PdfViewerProps) {
         role="document"
         aria-label={name}
         aria-busy={!shown}
-        className="relative flex-1 min-h-0 overflow-auto rounded-lg border border-moss-green/20 bg-parchment/60"
+        className="relative flex-1 min-h-0 overflow-auto rounded-lg border border-hairline bg-parchment/60"
       >
         {!shown && (
           <div className="absolute inset-0 flex items-center justify-center gap-2 text-sm text-ink-secondary">
             <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            Loading…
+            Loading.
           </div>
         )}
         {width > 0 &&

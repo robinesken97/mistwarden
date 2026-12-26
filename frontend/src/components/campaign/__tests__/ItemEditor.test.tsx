@@ -29,7 +29,11 @@ function renderForm(over: Partial<ItemFormProps> = {}) {
 }
 
 const groups = (dialog: HTMLElement) => within(dialog).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
-const pickType = (dialog: HTMLElement, type: string) => fireEvent.click(within(dialog).getByRole('radio', { name: type }));
+const choose = (dialog: HTMLElement, select: string, option: string) => {
+  fireEvent.click(within(dialog).getByRole('combobox', { name: select }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${option}`) }));
+};
+const pickType = (dialog: HTMLElement, type: string) => choose(dialog, 'Item type', type);
 const save = async (dialog: HTMLElement, onSave: ReturnType<typeof vi.fn>) => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onSave).toHaveBeenCalled());
@@ -39,15 +43,15 @@ const save = async (dialog: HTMLElement, onSave: ReturnType<typeof vi.fn>) => {
 describe('ItemForm', () => {
   it('shows the groups the type has: weapon, armor, shield, a plain item', () => {
     const { dialog } = renderForm();
-    expect(groups(dialog)).toEqual(['Magic', 'Value and weight', 'Description', 'Visibility']);
+    expect(groups(dialog)).toEqual(['Basics', 'Value and weight', 'Description', 'Players']);
     pickType(dialog, 'Weapon');
-    expect(groups(dialog)).toEqual(['Magic', 'Weapon', 'Material', 'Value and weight', 'Description', 'Visibility']);
-    expect(within(dialog).getAllByRole('radio', { name: /Normal|Silvered|Adamantine|Mithral/ }).map((r) => (r as HTMLInputElement).value)).toEqual(['none', 'silvered']);
+    expect(groups(dialog)).toEqual(['Basics', 'Weapon', 'Value and weight', 'Description', 'Players']);
+    expect(within(dialog).getAllByRole('radio', { name: /Normal|Silvered|Adamantine|Mithral/ }).map((r) => r.textContent)).toEqual(['Normal', 'Silvered']);
     pickType(dialog, 'Armor');
-    expect(groups(dialog)).toEqual(['Magic', 'Armor', 'Material', 'Value and weight', 'Description', 'Visibility']);
-    expect(within(dialog).getAllByRole('radio', { name: /Normal|Silvered|Adamantine|Mithral/ }).map((r) => (r as HTMLInputElement).value)).toEqual(['none', 'adamantine', 'mithral']);
+    expect(groups(dialog)).toEqual(['Basics', 'Armor', 'Value and weight', 'Description', 'Players']);
+    expect(within(dialog).getAllByRole('radio', { name: /Normal|Silvered|Adamantine|Mithral/ }).map((r) => r.textContent)).toEqual(['Normal', 'Adamantine', 'Mithral']);
     pickType(dialog, 'Shield');
-    expect(groups(dialog)).toEqual(['Magic', 'Shield', 'Value and weight', 'Description', 'Visibility']);
+    expect(groups(dialog)).toEqual(['Basics', 'Shield', 'Value and weight', 'Description', 'Players']);
   });
 
   it('shows Rarity, Bonus and attunement only for a magic item, the note only with attunement, the bonus for a wondrous item too', () => {
@@ -73,7 +77,7 @@ describe('ItemForm', () => {
   it('saves an untouched older weapon with the fields its text says', async () => {
     const { dialog, onSave } = renderForm({ item: LONGSWORD });
     expect(within(dialog).getByRole('radio', { name: 'Martial' })).toHaveAttribute('aria-checked', 'true');
-    expect(within(dialog).getByLabelText('Die in two hands')).toHaveValue('1d10');
+    expect(within(dialog).getByRole('combobox', { name: 'Die in two hands' })).toHaveTextContent('d10');
     expect(await save(dialog, onSave)).toMatchObject({
       kind: 'weapon', weaponCategory: 'martial', weaponRange: 'melee', damageDice: '1d8', damageType: 'slashing', hands: 'versatile', versatileDie: '1d10',
       properties: ['Versatile (1d10)'], material: 'none', rarity: null, bonus: null, costCp: 1500, weightLb: 3,
@@ -82,11 +86,13 @@ describe('ItemForm', () => {
 
   it('keeps a hidden group\'s values when the type changes and changes back', async () => {
     const { dialog, onSave } = renderForm({ item: LONGSWORD });
-    fireEvent.change(within(dialog).getByLabelText('Damage dice'), { target: { value: '2d6' } });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Dice' }), { target: { value: '2' } });
+    choose(dialog, 'Die', 'd6');
     pickType(dialog, 'Wondrous');
-    expect(within(dialog).queryByLabelText('Damage dice')).toBeNull();
+    expect(within(dialog).queryByRole('textbox', { name: 'Dice' })).toBeNull();
     pickType(dialog, 'Weapon');
-    expect(within(dialog).getByLabelText('Damage dice')).toHaveValue('2d6');
+    expect(within(dialog).getByRole('textbox', { name: 'Dice' })).toHaveValue('2');
+    expect(within(dialog).getByRole('combobox', { name: 'Die' })).toHaveTextContent('d6');
     pickType(dialog, 'Gear');
     // Saved as gear, the weapon fields go along unseen (the server writes text for the gear's own kind only).
     expect(await save(dialog, onSave)).toMatchObject({ kind: 'gear', damageDice: '2d6', weaponCategory: 'martial' });
@@ -95,7 +101,7 @@ describe('ItemForm', () => {
   it('turns on the range in feet with Thrown, and saves the pills and hands', async () => {
     const { dialog, onSave } = renderForm({ item: item({ kind: 'weapon', weaponCategory: 'simple', weaponRange: 'melee', damageDice: '1d6', damageType: 'piercing', hands: 'one' }) });
     expect(within(dialog).queryByLabelText('Normal range in feet')).toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Thrown' }));
+    choose(dialog, 'Properties', 'Thrown');
     fireEvent.change(within(dialog).getByLabelText('Normal range in feet'), { target: { value: '20' } });
     fireEvent.change(within(dialog).getByLabelText('Long range in feet'), { target: { value: '60' } });
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Two hands' }));
@@ -107,18 +113,33 @@ describe('ItemForm', () => {
     const { dialog, onSave } = renderForm({ item: PLATE });
     expect(within(dialog).getByRole('radio', { name: 'Heavy' })).toHaveAttribute('aria-checked', 'true');
     expect(within(dialog).getByLabelText('Base AC')).toHaveValue(18);
-    expect(within(dialog).getByText('AC before Dexterity. Heavy armor adds no Dex bonus')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('radio', { name: /^Mithral/ }));
     expect(within(dialog).getByRole('switch', { name: 'Stealth disadvantage' })).toBeDisabled();
-    expect(within(dialog).getByRole('combobox', { name: 'Strength requirement' })).toBeDisabled();
+    expect(within(dialog).getByRole('radio', { name: '15' })).toBeDisabled();
     expect(await save(dialog, onSave)).toMatchObject({ material: 'mithral', strengthReq: null, stealthDisadvantage: false, armorCategory: 'heavy', baseAc: 18 });
   });
 
   it('refuses dice it cannot read, before asking the server', async () => {
     const { dialog, onSave } = renderForm({ item: LONGSWORD });
-    fireEvent.change(within(dialog).getByLabelText('Damage dice'), { target: { value: '1d7' } });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Dice' }), { target: { value: '0' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Damage is dice');
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('asks before it throws away what was typed, and closes at once when nothing was', async () => {
+    const onClose = vi.fn();
+    const { dialog } = renderForm({ item: LONGSWORD, onClose });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Old Longsword' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    const ask = screen.getByRole('dialog', { name: 'Discard changes?' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(ask).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Discard changes?' })).toBeNull());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });

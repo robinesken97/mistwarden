@@ -28,6 +28,11 @@ describe('sheetSenseFeet', () => {
   });
 });
 
+it('a sense that waits for a state is not the token\'s to keep, whatever is on', () => {
+  const sheet = { darkvisionFeet: 30, activeEffects: [{ id: 'r', name: 'Rage' }], featuresAndTraits: [{ name: 'Test Eyes', effects: [{ name: 'Test Eyes', source: { kind: 'feature', name: 'Test Eyes' }, modifiers: [{ kind: 'sense', sense: 'darkvision', feet: 120, when: ['state:rage'] }] }] }] };
+  expect(sheetSenseFeet(sheet, 'darkvision')).toBe(30);
+});
+
 describe('senseSquares and senseHint', () => {
   it('turns feet into squares of the map, not rounded, within the token bound', () => {
     expect(senseSquares(60, 5)).toBe(12);

@@ -35,62 +35,67 @@
 // scene while preparing another goes back to the table.
 // ============================================
 
-import { useState, useEffect, useCallback, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useMotionExit } from '@/utils/motion';
+import { Fragment, useState, useEffect, useCallback, useRef } from 'react';
 import {
-  MapPin,
-  Loader2,
-  Pencil,
-  Trash2,
-  CheckCircle,
-  AlertTriangle,
+  Armchair,
+  ArrowDown,
+  ArrowUp,
+  BrickWall,
+  CircleUserRound,
+  Copy,
+  CopyPlus,
+  DoorOpen,
   Download,
   Eye,
-  Copy,
-  BookmarkPlus,
-  LayoutTemplate,
-  Ellipsis,
-  ArrowUp,
-  ArrowDown,
   Folder,
   FolderInput,
+  Lightbulb,
   List,
+  Loader2,
+  Map as MapIcon,
+  MapPin,
+  Pencil,
   Pin,
   PinOff,
-  Map as MapIcon,
   Play,
+  Plus,
+  FileUp,
+  Trash2,
   Undo2,
+  Upload,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useTableSwitch } from '@/hooks/useTableSwitch';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
 import { api } from '@/services/api';
+import SceneThumb from '@/components/campaign/SceneThumb';
+import { ListGroup, Value, type ListRow } from '@/components/common/ChangeList';
 import mapService from '@/services/map.service';
-import type { Asset, CampaignMap } from '@/types';
+import type { Asset, CampaignMap, Token } from '@/types';
 import type { MenuItem } from '@/components/ui/menu';
 import CreateMapModal from './CreateMapModal';
 import TokenTransferConfirmation from './TokenTransferConfirmation';
 import EditMapModal from './EditMapModal';
 import ScenesMenu from './ScenesMenu';
-import FolderRow from './FolderRow';
-import { LIBRARY_SQUARE, LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibrarySearchRow } from './LibraryControls';
-import IconButton from '@/components/ui/IconButton';
-import SceneCopyDialog, { SCENE_BUTTON_SECONDARY, type SceneCopyKind } from './SceneCopyDialog';
+import NpcQuickEditor from './NpcQuickEditor';
+import TokenManager from './TokenManager';
+import TokenRoster from './TokenRoster';
+import { LibraryScroll } from './LibraryScroll';
+import { FolderHead, LIST_SCROLL, ListSearch, NONE, PLUS_BUTTON, RowMore, useRowMenu } from './panelList';
+import SceneCopyDialog, { type SceneCopyKind } from './SceneCopyDialog';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import MoveToFolderDialog from './MoveToFolderDialog';
-import { folderName, folderOrderAfterMove, matchesSearch, positionAfterMove } from '@/utils/folders';
+import { folderOrderAfterMove, matchesSearch, positionAfterMove, shownFolders, withFolders } from '@/utils/folders';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
-import { SectionHeader } from '@/components/ui/PanelHeader';
-import { tabKeyTarget } from '@/utils/tabKeys';
-import StatusPill from '@/components/ui/StatusPill';
-import { Block, Hint } from '@/components/ui/Block';
-import { ROW_LINE, ROW_TITLE, RowGroup } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
+import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
+import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
+import { SheetRowButton } from '@/components/sheet/SheetRow';
 import { optionalStorage } from '@/utils/optionalStorage';
-import { assetAddressVersion, extractAssetId } from '@/utils/assetUrl';
+import { extractAssetId } from '@/utils/assetUrl';
 import { pictureIsDrawn, rememberPictureAsset } from './map/paint/mapPicture';
 import { usePaintStore } from '@/stores/paintStore';
 import { dropDrafts, paintDraftStore } from './map/paint/paintDrafts';
@@ -98,13 +103,16 @@ import { apiErrorCode, apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import {
   uvttImportDecision,
-  uvttImportMessage,
+  uvttImportMessage, uvttImportNotes,
   uvttImportTitle,
   hasOutOfBounds,
 } from '@/utils/uvttImport';
 import type { UvttImportDecision } from '@/utils/uvttImport';
+import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { lightsDecidingPeriod } from '@/utils/lightsDecide';
-import { wideTabSubtitle } from './sessionTabs';
+
+// The sketch's row button: as wide as its word, 40 px with a mouse.
+const ROW_BUTTON = 'w-auto! px-3! h-10! pointer-coarse:h-11!';
 
 interface MapManagerProps {
   isOpen: boolean;
@@ -114,8 +122,7 @@ interface MapManagerProps {
 /** How many scenes can be pinned; the server holds to it too. */
 export const MAX_PINNED_SCENES = 6;
 
-/** The Scenes panel's tall header, as the Library's (SlideOver's PanelTabsContext). */
-const SCENES_HEADER = { title: 'Scenes', subtitle: wideTabSubtitle('scenes', true), icon: MapIcon, tabs: null };
+type SceneTab = 'scenes' | 'tokens' | 'templates';
 
 /** The Scenes tab's view, kept per device: 'all' is one list of every scene, else the folders. */
 export const SCENE_VIEW_KEY = 'mistwarden.sceneView';
@@ -127,156 +134,12 @@ const foldedFoldersKey = (campaignId: string) => `mistwarden.sceneFolders.${camp
 // Scene card
 // ============================================
 
-/** A scene's picture, or a map pin where it has none. */
-function SceneThumb({ map, className }: { map: CampaignMap; className: string }) {
-  const thumbnailId = extractAssetId(map.imageUrl);
-  return (
-    <div className={cn('shrink-0 overflow-hidden bg-canvas', className)}>
-      {thumbnailId ? (
-        <img
-          src={api.getAssetThumbnailUrl(thumbnailId, 'maps') + assetAddressVersion(map.imageUrl)}
-          alt=""
-          className="h-full w-full object-cover"
-          onError={(e) => {
-            const t = e.target as HTMLImageElement;
-            t.onerror = null;
-            t.style.display = 'none';
-          }}
-        />
-      ) : (
-        <div className="flex h-full w-full items-center justify-center">
-          <MapPin className="w-6 h-6 text-ink-muted/40" aria-hidden="true" />
-        </div>
-      )}
-    </div>
-  );
+/** The counts of an import's geometry outside its picture, as rows. */
+function uvttOutsideRows({ outOfBounds }: UvttImportDecision): ListRow[] {
+  return ([['Walls', outOfBounds.walls, BrickWall], ['Doors', outOfBounds.doors, DoorOpen], ['Lights', outOfBounds.lights, Lightbulb]] as const)
+    .filter(([, n]) => n > 0)
+    .map(([title, n, Icon]) => ({ id: title, symbol: <Icon aria-hidden="true" />, title, trailing: <Value>{n}</Value> }));
 }
-
-interface SceneCardProps {
-  map: CampaignMap;
-  /** active: the table's scene; preparing: open on the GM's screen only; template: a scene template. */
-  state: 'active' | 'preparing' | 'template' | 'other';
-  menu: MenuItem[];
-  /** What tapping the card does; none on the scene already on screen. */
-  tap?: { label: string; title: string; run: () => void; busy: boolean };
-  /** A spinner beside the name: its scene is being opened or made active. */
-  busy?: boolean;
-  /** A row of actions under the card (a template's Use template). */
-  children?: React.ReactNode;
-  /** Shows the folder it is in, as a search hit does. */
-  showFolder?: boolean;
-}
-
-/** A compact card: picture, name, size and ⋯; the whole card is its tap, the ⋯ over it. */
-function SceneCard({ map, state, menu, tap, busy, children, showFolder }: SceneCardProps) {
-  const cardExit = useMotionExit({ opacity: 0, scale: 0.95 });
-  const headingId = useId();
-
-  return (
-    <motion.div
-      layout
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={cardExit}
-      className={cn('relative flex shrink-0 flex-col gap-2 rounded-xl border bg-paper p-2', state === 'active' ? 'border-brand' : 'border-ink/10')}
-    >
-      <div className="flex items-center gap-2.5">
-        <SceneThumb map={map} className="h-[54px] w-[84px] rounded-lg" />
-        <div className="flex min-w-0 flex-1 flex-col items-start">
-          {/* A card with a picture: the row's bold title over its second line, 12 px of ink apart; a pill or spinner overhangs the capitals as in a row's title (ui/Row). */}
-          <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-3">
-            {/* Wrapped, never cut short: the card grows with a long name. */}
-            <h3 id={headingId} className={cn(ROW_TITLE, 'min-w-0 font-body font-bold text-ink [overflow-wrap:anywhere]')}>{map.name}</h3>
-            {state === 'active' && <span className="-my-1 flex shrink-0"><StatusPill tone="accent">Active</StatusPill></span>}
-            {state === 'preparing' && <span className="-my-1 flex shrink-0"><StatusPill tone="info">Preparing</StatusPill></span>}
-            {busy && <Loader2 className="-my-1 w-4 h-4 animate-spin text-stone-gray" aria-label="Opening" />}
-          </div>
-          <p className={ROW_LINE}><span className="library-row-parts text-sm"><span>{map.width}×{map.height}</span><span>{map.gridSize} px</span></span></p>
-          {showFolder && map.folder && (
-            <p className={cn(ROW_LINE, 'flex max-w-full items-center gap-1')}>
-              <Folder className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="sr-only">In folder</span>
-              <span className="[overflow-wrap:anywhere]">{map.folder}</span>
-            </p>
-          )}
-        </div>
-        {tap && (
-          <button
-            type="button"
-            onClick={tap.run}
-            disabled={tap.busy}
-            aria-label={tap.label}
-            aria-describedby={headingId}
-            title={tap.title}
-            className="absolute inset-0 rounded-xl hover:bg-ink/4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:cursor-progress"
-          />
-        )}
-        <ScenesMenu
-          label={`More for ${map.name}`}
-          sheetTitle={map.name}
-          title={`More for ${map.name}`}
-          items={menu}
-          buttonClassName={cn(
-            'relative -mr-1 inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-stone-gray hover:bg-ink/5 hover:text-ink',
-            'focus-visible:outline-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink aria-expanded:shadow-[inset_0_0_0_1px_var(--color-brand)]',
-          )}
-        >
-          <Ellipsis className="w-5 h-5" aria-hidden="true" />
-        </ScenesMenu>
-      </div>
-      {children && <div className="grid grid-cols-2 gap-2">{children}</div>}
-    </motion.div>
-  );
-}
-
-interface PinnedTileProps {
-  map: CampaignMap;
-  active: boolean;
-  showing: boolean;
-  onShow: () => void;
-  onUnpin: () => void;
-}
-
-/** A pinned scene: its picture with the pin (which unpins it), its name, and Show, which makes it the active scene. */
-function PinnedTile({ map, active, showing, onShow, onUnpin }: PinnedTileProps) {
-  return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-brand/30 bg-paper">
-      <div className="relative h-[70px]">
-        <SceneThumb map={map} className="h-full w-full" />
-        {/* The 22-px badge 6 px in from the corner; the button around it a finger's size. */}
-        <span className="absolute top-0 right-0">
-          <button
-            type="button"
-            onClick={onUnpin}
-            aria-label={`Unpin ${map.name}`}
-            title="Unpin"
-            className="group inline-flex size-[34px] pointer-coarse:size-11 items-start justify-end rounded-bl-xl p-1.5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-          >
-            <span className="inline-flex size-[22px] items-center justify-center rounded-md bg-black/55 text-white group-hover:bg-black/75">
-              <Pin className="w-3.5 h-3.5" fill="currentColor" aria-hidden="true" />
-            </span>
-          </button>
-        </span>
-      </div>
-      <p className="truncate px-2 pt-1.5 pb-0.5 text-[13px] font-medium text-ink" title={map.name}>{map.name}</p>
-      <button
-        type="button"
-        onClick={onShow}
-        disabled={active || showing}
-        title={active ? 'The active scene' : `Make ${map.name} the active scene`}
-        aria-label={active ? `${map.name} is active` : `Show ${map.name}`}
-        className="mx-2 mt-1 mb-2 inline-flex h-8 pointer-coarse:h-11 items-center justify-center gap-1.5 rounded-lg bg-brand/16 text-[13px] text-brand-ink hover:bg-brand/24 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-default disabled:hover:bg-brand/16"
-      >
-        {showing && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
-        {active ? 'Active' : 'Show'}
-      </button>
-    </div>
-  );
-}
-
-// ============================================
-// MapManager (main component)
-// ============================================
 
 export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   const { campaign, currentMap, viewedMap, isPreparing, updateMap, upsertCampaignMap, removeCampaignMap, openToPrepare, backToTable, mayChangeViewedMap } = useCampaign();
@@ -306,9 +169,13 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   const [editingMap, setEditingMap] = useState<CampaignMap | null>(null);
   // Duplicate…, Save as template…: the dialog and what it copies.
   const [copying, setCopying] = useState<{ kind: SceneCopyKind; map: CampaignMap } | null>(null);
-  // The Scenes or the Templates tab; the search applies to the one shown.
-  const [tab, setTab] = useState<'scenes' | 'templates'>('scenes');
-  const tabsId = useId();
+  // The tab shown; the search applies to it.
+  const [tab, setTab] = useState<SceneTab>('scenes');
+  const tokens = useTokenListIgnoringMovement();
+  const [addingToken, setAddingToken] = useState(false);
+  // The token with the map it was opened on, which its saves name: the map on screen can change under it (CampaignPage).
+  const [quickEdit, setQuickEdit] = useState<{ token: Token; mapId: string } | null>(null);
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
 
   // The map being opened to prepare, while it loads.
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -563,7 +430,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
     } catch (err: unknown) {
       setNotice(apiErrorCode(err) === 'ASSET_IN_USE'
         ? `${map.name} is deleted. Its picture is used elsewhere, so it stays in the Asset Library.`
-        : `${map.name} is deleted. Its picture could not be deleted; delete it in the Asset Library.`);
+        : `${map.name} is deleted. Its picture could not be deleted. Delete it in the Asset Library.`);
     }
   };
 
@@ -650,206 +517,206 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   if (!campaign) return null;
 
   const switchingToId = tableSwitch.switching ? tableSwitch.pending?.id ?? null : null;
-  const spinner = <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />;
+  const spinner = <Loader2 className="size-5 animate-spin text-ink-secondary" aria-label="Opening" />;
 
   /** Move up and Move down, each disabled at its end. */
   const moveRows = (up: (() => void) | null, down: (() => void) | null): MenuItem[] => [
     { kind: 'command', id: 'move-up', label: 'Move up', icon: ArrowUp, run: () => up?.(), busy: { active: !up, label: 'Move up (already first)' } },
     { kind: 'command', id: 'move-down', label: 'Move down', icon: ArrowDown, run: () => down?.(), busy: { active: !down, label: 'Move down (already last)' } },
   ];
-  const sceneMoves = (map: CampaignMap): MenuItem[] => {
-    // One list by name has no folders or order to move a scene in.
+  const sceneMoves = (map: CampaignMap, active: boolean): MenuItem[] => {
+    // One list by name has no folders or order to move a scene in; the live scene stands in its own group.
     if (flat) return [];
+    const move: MenuItem = { kind: 'command', id: 'move-to-folder', label: 'Move to folder', icon: FolderInput, run: () => setMoving(map) };
+    if (active || map.id === preparedMapId) return [move];
     const at = (dir: -1 | 1) => {
-      const position = positionAfterMove(scenes, map, dir);
+      const position = positionAfterMove(scenes, map, dir, listed);
       return position === null ? null : () => { void placeMap(map, { position }).then((refused) => refused && setError(refused)); };
     };
-    return [
-      { kind: 'command', id: 'move-to-folder', label: 'Move to folder…', icon: FolderInput, run: () => setMoving(map) },
-      ...moveRows(at(-1), at(1)),
-    ];
+    return [move, ...moveRows(at(-1), at(1))];
   };
-  /** Show this scene to the table (Set active); the token question comes under its card, or under the pins. */
+  /** Show this scene to the table (Set active). */
   const setActive = (map: CampaignMap) => { setError(null); void tableSwitch.requestSwitch(map); };
-  const sceneMenu = (map: CampaignMap, active: boolean): MenuItem[] => {
+  const sceneMenu = (map: CampaignMap): MenuItem[] => {
+    const active = map.id === activeMapId;
     const preparing = map.id === preparedMapId;
-    const shown: MenuItem[] = active ? [] : [
-      { kind: 'command', id: 'set-active', label: 'Set active', icon: Play, title: 'Set as active scene', run: () => setActive(map), busy: { active: switchingToId === map.id, label: 'Setting active…' } },
-      preparing
-        ? { kind: 'command', id: 'back-to-table', label: 'Back to the table', icon: Undo2, title: 'Stop preparing and return to the scene the table is on', run: () => { void handleBackToTable(); } }
-        : { kind: 'command', id: 'prepare', label: 'Open to prepare', icon: Eye, title: 'Open on your screen only, while the players stay on the active scene', run: () => { void handleOpenToPrepare(map); }, busy: { active: openingId === map.id, label: 'Opening…' } },
-    ];
+    const shown: MenuItem[] = [];
+    if (map.id === viewedMap?.id) shown.push({ kind: 'command', id: 'tokens', label: 'Show tokens', icon: CircleUserRound, run: () => setTab('tokens') });
+    if (!active) {
+      shown.push(
+        { kind: 'command', id: 'set-active', label: 'Set active', icon: Play, title: 'Set as active scene', run: () => setActive(map), busy: { active: switchingToId === map.id, label: 'Setting active.' } },
+        preparing
+          ? { kind: 'command', id: 'back-to-table', label: 'Back to the table', icon: Undo2, title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); } }
+          : { kind: 'command', id: 'prepare', label: 'Open to prepare', icon: Eye, title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: { active: openingId === map.id, label: 'Opening.' } },
+      );
+    }
     const pin: MenuItem = map.pinnedAt
       ? { kind: 'command', id: 'pin', label: 'Unpin', icon: PinOff, run: () => { void togglePin(map); } }
       : { kind: 'command', id: 'pin', label: 'Pin', icon: Pin, title: 'Pin to the top of the Scenes tab', run: () => { void togglePin(map); }, busy: { active: pins.length >= MAX_PINNED_SCENES, label: `Pin (${MAX_PINNED_SCENES} pinned already)` } };
-    return [...shown, pin, { kind: 'separator', id: 'sep-show' }, ...sceneRows(map, active)];
+    if (active && shown.length > 0) shown.push({ kind: 'separator', id: 'sep-tokens' });
+    const moves = sceneMoves(map, active);
+    return [
+      ...shown,
+      pin,
+      ...(moves.length > 0 && !active ? [{ kind: 'separator', id: 'sep-pin' } as const] : []),
+      ...moves,
+      ...(moves.length > 0 && !active ? [{ kind: 'separator', id: 'sep-move' } as const] : []),
+      { kind: 'command', id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => setCopying({ kind: 'duplicate', map }) },
+      { kind: 'command', id: 'save-as-template', label: 'Save as template', icon: CopyPlus, run: () => setCopying({ kind: 'saveAsTemplate', map }) },
+      { kind: 'command', id: 'edit', label: 'Edit', icon: Pencil, run: () => setEditingMap(map) },
+      { kind: 'command', id: 'export', label: 'Export as .uvtt file', icon: Download, run: () => { void handleExport(map); } },
+      // The live scene cannot be deleted: no dead entry.
+      ...(active ? [] : [
+        { kind: 'separator', id: 'sep' } as const,
+        { kind: 'command', id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger', run: () => handleDeleteClick(map) } as const,
+      ]),
+    ];
   };
-  const sceneRows = (map: CampaignMap, active: boolean): MenuItem[] => [
-    ...(flat ? [] : [...sceneMoves(map), { kind: 'separator', id: 'sep-move' } as const]),
-    { kind: 'command', id: 'duplicate', label: 'Duplicate…', icon: Copy, run: () => setCopying({ kind: 'duplicate', map }) },
-    { kind: 'command', id: 'save-as-template', label: 'Save as template…', icon: BookmarkPlus, run: () => setCopying({ kind: 'saveAsTemplate', map }) },
-    { kind: 'command', id: 'edit', label: 'Edit…', icon: Pencil, run: () => setEditingMap(map) },
-    { kind: 'command', id: 'export', label: 'Export as .uvtt file', icon: Download, run: () => { void handleExport(map); } },
-    { kind: 'separator', id: 'sep' },
-    {
-      kind: 'command', id: 'delete', label: 'Delete…', icon: Trash2, tone: 'danger', run: () => handleDeleteClick(map),
-      busy: { active, label: "Can't delete active scene" },
-    },
-  ];
   const templateMenu = (map: CampaignMap): MenuItem[] => [
-    { kind: 'command', id: 'move-to-folder', label: 'Move to folder…', icon: FolderInput, run: () => setMoving(map) },
-    { kind: 'command', id: 'edit', label: 'Edit…', icon: Pencil, run: () => setEditingMap(map) },
-    { kind: 'command', id: 'duplicate', label: 'Duplicate…', icon: Copy, run: () => setCopying({ kind: 'duplicateTemplate', map }) },
+    { kind: 'command', id: 'move-to-folder', label: 'Move to folder', icon: FolderInput, run: () => setMoving(map) },
+    { kind: 'command', id: 'edit', label: 'Edit', icon: Pencil, run: () => setEditingMap(map) },
+    { kind: 'command', id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => setCopying({ kind: 'duplicateTemplate', map }) },
     { kind: 'separator', id: 'sep' },
-    { kind: 'command', id: 'delete', label: 'Delete…', icon: Trash2, tone: 'danger', run: () => handleDeleteClick(map) },
+    { kind: 'command', id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger', run: () => handleDeleteClick(map) },
   ];
-  /** The token question, under the card or tile of the scene being switched to. */
-  const switchQuestion = (map: CampaignMap) => tableSwitch.pending?.id === map.id && (
-    <TokenTransferConfirmation
-      tokens={tableSwitch.tableTokens}
-      fromMap={currentMap}
-      targetMap={map}
-      onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
-      onCancel={tableSwitch.cancel}
-      isSwitching={tableSwitch.switching}
-    />
-  );
-
-  const query = search.trim();
-  // The pins head the Scenes tab while it is not searched; a pinned scene's token question is asked there.
-  const pinsShown = tab === 'scenes' && !query && !isLoading && pins.length > 0;
-  /** The heading over the scenes in no folder, where pins or folders stand beside them. */
-  const noFolderShown = scenes.some((m) => !m.folder) && (pinsShown || scenes.some((m) => m.folder));
-
-  /**
-   * A scene's card and, under the card being switched to, the token question.
-   * Its tap opens it to prepare, or, on the active scene while another is
-   * prepared, goes back to the table; the scene on screen has none.
-   */
-  const renderScene = (map: CampaignMap, showFolder = false) => {
-    const active = map.id === activeMapId;
-    const preparing = map.id === preparedMapId;
-    const tap = active
-      ? (preparedMapId ? { label: 'Back to the table', title: 'Stop preparing and return to the scene the table is on', run: () => { void handleBackToTable(); }, busy: false } : undefined)
-      : preparing
-        ? undefined
-        : { label: 'Open to prepare', title: 'Open on your screen only, while the players stay on the active scene', run: () => { void handleOpenToPrepare(map); }, busy: openingId === map.id };
-    return (
-      <div key={map.id} className="flex shrink-0 flex-col gap-2">
-        <SceneCard
-          map={map}
-          state={active ? 'active' : preparing ? 'preparing' : 'other'}
-          menu={sceneMenu(map, active)}
-          tap={tap}
-          busy={openingId === map.id || switchingToId === map.id}
-          showFolder={showFolder}
-        />
-        {!(pinsShown && map.pinnedAt) && switchQuestion(map)}
-      </div>
-    );
-  };
-
-  const hits = query ? (tab === 'scenes' ? scenes : templates).filter((m) => matchesSearch(m.name, query)) : [];
-  const countIn = (path: string) => scenes.filter((m) => m.folder === path || m.folder?.startsWith(`${path}/`)).length;
   const folderMenu = (path: string): MenuItem[] => {
     const at = (dir: -1 | 1) => (folderOrderAfterMove(folders, path, dir) ? () => { void moveFolder(path, dir); } : null);
     return moveRows(at(-1), at(1));
   };
-  /** A folder's row: it folds and unfolds, and its ⋯ moves it among its siblings. */
-  const folderRow = (path: string) => (
-    // pr-[5px]: the card's border and padding less its button's -mr-1, so every ⋯ sits in one column.
-    <FolderRow
-      key={`folder:${path}`}
-      name={folderName(path)}
-      count={countIn(path)}
-      noun="scene"
-      open={!folded.has(path)}
-      onToggle={() => toggleFolder(path)}
-      menu={folderMenu(path)}
-      className="pr-[5px]"
-    />
-  );
+  const query = search.trim();
 
   /**
-   * A folder's row, then one block under its line with its scenes and its
-   * subfolders, so a subfolder sits at its sibling cards' edge and every
-   * level has one unbroken line.
+   * One scene: picture, name, size and "...". Its tap opens it to prepare, or, on
+   * the active scene while another is prepared, goes back to the table. A template
+   * has no tap: "Use" makes a scene of it.
    */
-  const folderTree = (parent: string | null): ReactNode[] =>
-    folders
-      .filter((path) => (parent === null ? !path.includes('/') : path.startsWith(`${parent}/`) && !path.slice(parent.length + 1).includes('/')))
-      .flatMap((path) => {
-        if (folded.has(path)) return [folderRow(path)];
-        const inside = scenes.filter((m) => m.folder === path);
-        const sub = folderTree(path);
-        if (inside.length === 0 && sub.length === 0) return [folderRow(path)];
-        return [
-          folderRow(path),
-          <div key={`in:${path}`} className="ml-[7px] flex shrink-0 flex-col gap-2 border-l border-ink/10 pl-2">
-            {inside.map((map) => renderScene(map))}
-            {sub}
-          </div>,
-        ];
-      });
-
-  const templateButton = (map: CampaignMap) => (
-    <button
-      type="button"
-      onClick={() => { void handleUseTemplate(map); }}
-      disabled={openingId === map.id}
-      title="Makes a fresh copy of this template and opens it on your screen only, to prepare"
-      className={cn(SCENE_BUTTON_SECONDARY, 'col-span-2')}
-    >
-      {openingId === map.id && spinner}
-      Use template
-    </button>
-  );
-
-  const tabs = [
-    { id: 'scenes', label: 'Scenes', icon: MapIcon },
-    { id: 'templates', label: 'Templates', icon: LayoutTemplate, count: templates.length },
-  ] as const;
-  const tabKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    const next = tabKeyTarget(e.key, tabs.findIndex((t) => t.id === tab), tabs.length);
-    if (next === null) return;
-    e.preventDefault();
-    setTab(tabs[next].id);
-    document.getElementById(`${tabsId}-${tabs[next].id}`)?.focus();
+  const sceneRow = (map: CampaignMap, pinnedShow = false) => {
+    const active = map.id === activeMapId;
+    const preparing = map.id === preparedMapId;
+    const tap = map.isTemplate || preparing ? undefined : active
+      ? (preparedMapId ? { label: 'Back to the table', title: 'Stop preparing and return to the scene the table is on.', run: () => { void handleBackToTable(); }, busy: false } : undefined)
+      : { label: 'Open to prepare', title: 'Open on your screen only, while the players stay on the active scene.', run: () => { void handleOpenToPrepare(map); }, busy: openingId === map.id };
+    const end = map.isTemplate
+      ? <SheetRowButton className={ROW_BUTTON} aria-label={`Use template ${map.name}`} title="Use template: a fresh copy, opened on your screen only." disabled={openingId === map.id} onClick={() => { void handleUseTemplate(map); }}>Use</SheetRowButton>
+      : pinnedShow && !active && <SheetRowButton className={ROW_BUTTON} aria-label={`Show ${map.name}`} title={`Make ${map.name} the active scene`} disabled={switchingToId === map.id} onClick={() => setActive(map)}>Show</SheetRowButton>;
+    return (
+      <Fragment key={map.id}>
+        <Row
+          data-menu={map.id}
+          data-scene-row
+          lead={<SceneThumb map={map} className="size-10 rounded-lg" />}
+          title={map.name}
+          // The flat list and a search have no Live or Preparing group, so the row says it.
+          tag={(flat || query !== '') && (active ? 'Live' : preparing && 'Preparing')}
+          line={(
+            <span className="library-row-parts text-sm">
+              <span>{map.width} × {map.height}</span>
+              <span>{map.gridSize} px</span>
+              {/* A search hit says where it stands. */}
+              {query && map.folder && <span><Folder className="-my-1 mr-1.5 inline-block size-4.5 align-middle" aria-hidden="true" /><span className="sr-only">In folder </span>{map.folder}</span>}
+            </span>
+          )}
+          fill={menu?.key === map.id ? 'before:bg-fill' : 'hover:before:bg-ink/[.06]'}
+          trailing={(
+            <span className="relative z-10 -my-0.5 flex items-center gap-3">
+              {end}
+              {openingId === map.id || switchingToId === map.id
+                ? <span className="grid size-11 place-items-center">{spinner}</span>
+                : <RowMore name={map.name} menuKey={map.id} open={menu?.key === map.id} onPress={toggleMenu} />}
+            </span>
+          )}
+        >
+          {tap && <button type="button" aria-label={tap.label} aria-description={map.name} title={tap.title} disabled={tap.busy} onClick={tap.run} className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:cursor-progress" />}
+        </Row>
+      </Fragment>
+    );
   };
-  /** As the Library's Tokens · Creatures · Spells · Items · Options tiles (LibraryTabs), the line 14 px under them. */
-  const sceneTabs = (
-    <div className="pb-1.5">
-    <div className="border-b border-moss-green/10 pb-3">
-      <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="mx-4 grid grid-cols-2 gap-2">
-        {tabs.map((t) => {
-          const on = t.id === tab;
-          return (
-            <button
-              key={t.id}
-              id={`${tabsId}-${t.id}`}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              aria-controls={`${tabsId}-panel`}
-              tabIndex={on ? 0 : -1}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                'flex h-[62px] min-w-0 flex-col items-center justify-center gap-1.5 whitespace-nowrap rounded-[14px] border text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
-                on ? 'border-brand bg-brand/18 font-semibold text-brand-ink' : 'border-ink/14 bg-ink/4 font-medium text-ink-secondary hover:bg-ink/8 hover:text-ink',
-              )}
-            >
-              <t.icon className="w-5 h-5 shrink-0" aria-hidden="true" />
-              <span className="flex items-center">
-                {t.label}
-                {'count' in t && <span className="ml-1.5 rounded-full bg-ink/10 px-1.5 text-[11px] font-medium leading-4 tabular-nums text-warm-gray">{t.count}</span>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-    </div>
+  const rows = (list: CampaignMap[], pinnedShow?: boolean) => <div className="row-list">{list.map((m) => sceneRow(m, pinnedShow))}</div>;
+  const group = (title: string, list: CampaignMap[], { count = true, pinnedShow = false } = {}) => list.length > 0 && (
+    <RowGroup key={title} title={title} count={count ? list.length : undefined}>{rows(list, pinnedShow)}</RowGroup>
   );
+
+  // Scenes and templates fold apart: a template folder's key leads with a slash, which no path does.
+  const foldKey = (path: string, unit: string) => (unit === 'template' ? `/${path}` : path);
+  /** What stands in no folder; a group that folds like a folder where there are folders. */
+  const loose = (list: CampaignMap[], unit: string, all: string[]) => {
+    const none = list.filter((m) => !m.folder);
+    if (!all.length || !none.length) return group(unit === 'scene' ? 'Scenes' : 'Templates', none);
+    const open = !folded.has(foldKey('', unit));
+    return (
+      <RowGroup as="div" key="no-folder">
+        <FolderHead title="No folder" count={none.length} unit={unit} open={open} onToggle={() => toggleFolder(foldKey('', unit))} />
+        {open && rows(none)}
+      </RowGroup>
+    );
+  };
+  const countIn = (path: string, list: CampaignMap[]) => list.filter((m) => m.folder === path || m.folder?.startsWith(`${path}/`)).length;
+  /** The folders' groups over `list`, each under its path, then what stands in no folder. */
+  const byFolder = (list: CampaignMap[], unit: string) => {
+    const all = unit === 'template' ? withFolders(folders, list.map((m) => m.folder)) : folders;
+    return [
+      ...shownFolders(all, new Set(all.filter((path) => folded.has(foldKey(path, unit))))).map((path) => {
+        const count = countIn(path, list);
+        // A template folder with no template in it is a scene folder.
+        if (unit === 'template' && count === 0) return null;
+        const open = !folded.has(foldKey(path, unit));
+        return (
+          <RowGroup as="div" key={`folder:${path}`}>
+            <FolderHead title={path.split('/').join(' / ')} count={count} unit={unit} open={open} menuKey={`f:${path}`} menuOpen={menu?.key === `f:${path}`} onToggle={() => toggleFolder(foldKey(path, unit))} />
+            {open && rows(list.filter((m) => m.folder === path))}
+          </RowGroup>
+        );
+      }),
+      loose(list, unit, all),
+    ];
+  };
+
+  const live = scenes.filter((m) => m.id === activeMapId);
+  const prepared = scenes.filter((m) => m.id === preparedMapId);
+  // The live and the prepared scene head the list in their own groups and stand nowhere else in it.
+  const listed = scenes.filter((m) => m.id !== activeMapId && m.id !== preparedMapId);
+  const byName = [...scenes].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+  const hits = query ? (tab === 'templates' ? templates : scenes).filter((m) => matchesSearch(m.name, query)) : [];
+
+  const sceneList = () => {
+    if (isLoading) return <p role="status" className={cn(NONE, 'flex items-center justify-center gap-2')}><Loader2 className="size-4 animate-spin" aria-hidden="true" />Loading scenes.</p>;
+    if (query) {
+      return hits.length
+        ? <RowGroup title="Results" count={hits.length}>{rows(hits)}</RowGroup>
+        : <p className={NONE}>{tab === 'scenes' ? 'No scene is named like that.' : 'No template is named like that.'}</p>;
+    }
+    if (tab === 'templates') {
+      return templates.length
+        ? byFolder(templates, 'template')
+        : <p className={NONE}>No templates yet. Save as template in a scene’s menu keeps one for this campaign.</p>;
+    }
+    if (!scenes.length) return <p className={NONE}>No scenes yet. New scene (+) or Import UVTT makes the first.</p>;
+    if (flat) return <RowGroup title="All scenes" count={scenes.length}>{rows(byName)}</RowGroup>;
+    return [
+      group('Preparing', prepared, { count: false }),
+      group('Live', live, { count: false }),
+      group('Pinned', pins.filter((m) => m.id !== activeMapId && m.id !== preparedMapId), { pinnedShow: true }),
+      ...byFolder(listed, 'scene'),
+    ];
+  };
+
+  const menuMap = menu && !menu.key.startsWith('f:') ? maps.find((m) => m.id === menu.key) : undefined;
+  const menuFolder = menu?.key.startsWith('f:') ? menu.key.slice(2) : null;
+  const menuName = menuMap?.name ?? (menuFolder ? `folder ${menuFolder}` : '');
+  const menuItems = menuMap ? (menuMap.isTemplate ? templateMenu(menuMap) : sceneMenu(menuMap)) : menuFolder ? folderMenu(menuFolder) : [];
+
+  const tabs: HeadTab<SceneTab>[] = [
+    { id: 'scenes', label: 'Scenes', icon: MapIcon },
+    { id: 'tokens', label: 'Tokens', icon: CircleUserRound, count: tokens.length },
+    { id: 'templates', label: 'Templates', icon: CopyPlus, count: templates.length },
+  ];
+  const header = {
+    title: 'Scenes',
+    subtitle: tab === 'tokens' ? viewedMap?.name ?? 'No map on screen.' : `${scenes.length} scene${scenes.length === 1 ? '' : 's'}`,
+    icon: MapIcon,
+    tabs: <HeadTabs id="scenes" label="Scenes" tabs={tabs} active={tab} onSelect={(to) => { if (to === 'tokens' || tab === 'tokens') setSearch(''); setTab(to); setMenu(null); }} flush />,
+  };
+  const shownError = error ?? tableSwitch.error;
 
   return (
     <>
@@ -858,147 +725,80 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         onClose={onClose}
         className="flex h-full max-w-xl flex-col overflow-hidden bg-paper-white shadow-2xl"
       >
-        {/* The header and the tiles fold away together on a compact layout (SlideOver's PanelCollapseContext); the search row stays. */}
-        <PanelTabsContext.Provider value={{ ...SCENES_HEADER, tabs: sceneTabs }}>
-          <SlideOverHeader title="Scenes" count={scenes.length} countLabel={`${scenes.length} scenes`} />
+        {/* The header and the tabs fold away together on a compact layout (SlideOver's PanelCollapseContext); the search row stays. */}
+        <PanelTabsContext.Provider value={header}>
+          <SlideOverHeader title="Scenes" />
         </PanelTabsContext.Provider>
 
-        <LibrarySearchRow
-          noun={tab === 'scenes' ? 'scenes' : 'templates'}
-          value={search}
-          onChange={setSearch}
-          lead={tab === 'scenes' ? (
-            <IconButton
-              icon={flat ? List : Folder}
-              label="All scenes"
-              title={flat ? 'All scenes in one list: press for the folders' : 'Folders: press for all scenes in one list'}
-              aria-pressed={flat}
-              active={flat}
-              onClick={toggleFlat}
-              className={LIBRARY_SQUARE}
-            />
-          ) : undefined}
-          add={{ label: 'New scene', run: () => setCreateStart('either') }}
-          imports={[{
-            kind: 'command', id: 'uvtt', label: 'Import UVTT', run: () => uvttInputRef.current?.click(),
-            title: 'Import UVTT: a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)',
-            busy: { active: isImportingUVTT, label: 'Importing UVTT...' },
-          }]}
-        >
-          <input
-            ref={uvttInputRef}
-            type="file"
-            accept=".uvtt,.dd2vtt,.df2vtt"
-            onChange={handleUVTTImport}
-            className="hidden"
-          />
-        </LibrarySearchRow>
-
-        {(error ?? tableSwitch.error ?? notice ?? importSuccess) && (
-          <div className="shrink-0 space-y-2 px-4 pt-3">
-            {(error ?? tableSwitch.error) && (
-              <div className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                {error ?? tableSwitch.error}
-              </div>
-            )}
-            {notice && (
-              <div role="status" className="p-3 bg-brand/10 border border-brand/30 rounded-lg text-brand-ink text-sm flex items-start gap-2">
-                <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                {notice}
-              </div>
-            )}
-            {importSuccess && (
-              <div className="p-3 bg-brand/10 border border-brand/30 rounded-lg text-brand-ink text-sm flex items-start gap-2">
-                <CheckCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                {importSuccess}
-              </div>
-            )}
-          </div>
-        )}
-
-        <LibraryScroll className="scroll-py-u8 px-4">
-        <div id={`${tabsId}-panel`} role="tabpanel" aria-label={tab === 'scenes' ? 'Scenes' : 'Templates'} className="flex flex-col">
-          {query ? (
-            <section aria-label="Search results" className="flex shrink-0 flex-col gap-2 pt-2.5">
-              <SectionHeader title="Results" count={hits.length} className="px-1" />
-              {hits.length === 0 && <LibraryEmpty icon={MapIcon} title={tab === 'scenes' ? 'No scene is named like that.' : 'No template is named like that.'} />}
-              <AnimatePresence>
-                {hits.map((map) => (map.isTemplate
-                  ? (
-                    <SceneCard key={map.id} map={map} state="template" menu={templateMenu(map)} showFolder>
-                      {templateButton(map)}
-                    </SceneCard>
-                  )
-                  : renderScene(map, true)))}
-              </AnimatePresence>
-            </section>
-          ) : tab === 'templates' ? (
-            <Block className="shrink-0 pt-2.5">
-              <div className="flex flex-col gap-2">
-                {templates.length === 0 && (
-                  <LibraryEmpty icon={LayoutTemplate} title="No templates yet. Save as template… in a scene’s ⋯ keeps one for this campaign." />
+        <div {...sheetTabPanel('scenes', tab)} className="flex min-h-0 flex-1 flex-col">
+          <ListSearch
+            label={`Search ${tab}`}
+            value={search}
+            onChange={setSearch}
+            buttons={tab === 'tokens' ? (
+              <button type="button" aria-label="New token" title="New token." disabled={!viewedMap} onClick={() => setAddingToken(true)} className={PLUS_BUTTON}>
+                <Plus className="size-5" aria-hidden="true" />
+              </button>
+            ) : (
+              <>
+                {tab === 'scenes' && (
+                  <button type="button" className={cn(PLUS_BUTTON, 'aria-pressed:bg-brand-ink/22')} aria-label="All scenes in one list" title={flat ? 'All scenes in one list: press for the folders.' : 'Folders: press for all scenes in one list.'} aria-pressed={flat} onClick={toggleFlat}>
+                    <List className="size-5" aria-hidden="true" />
+                  </button>
                 )}
-                <AnimatePresence>
-                  {templates.map((map) => (
-                    <SceneCard key={map.id} map={map} state="template" menu={templateMenu(map)}>
-                      {templateButton(map)}
-                    </SceneCard>
-                  ))}
-                </AnimatePresence>
-              </div>
-              <Hint className="px-1">Templates are never active and never reach players.</Hint>
-            </Block>
-          ) : isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-label="Loading scenes" />
+                <ScenesMenu label="New scene" title="New scene." asPanel items={[
+                  { kind: 'command', id: 'new', label: 'New scene', icon: MapPin, run: () => setCreateStart('either') },
+                  {
+                    kind: 'command', id: 'uvtt', label: 'Import UVTT', icon: Upload, run: () => uvttInputRef.current?.click(),
+                    title: 'Import UVTT: a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)',
+                    busy: { active: isImportingUVTT, label: 'Importing UVTT' },
+                  },
+                ]} buttonClassName={PLUS_BUTTON}>
+                  <Plus className="size-5" aria-hidden="true" />
+                </ScenesMenu>
+              </>
+            )}
+          />
+          <input ref={uvttInputRef} type="file" accept=".uvtt,.dd2vtt,.df2vtt" onChange={handleUVTTImport} className="hidden" />
+
+          {(shownError ?? notice ?? importSuccess) && (
+            <div className="shrink-0 px-4 pt-3 text-sm">
+              {shownError && <p role="alert" className="text-danger-ink">{shownError}</p>}
+              {notice && <p role="status" className="text-ink-secondary">{notice}</p>}
+              {importSuccess && <p role="status" className="text-ink-secondary">{importSuccess}</p>}
             </div>
-          ) : scenes.length === 0 ? (
-            <LibraryEmpty icon={MapIcon} title="No scenes yet. New scene (+) or Import UVTT makes the first." />
-          ) : (
-            <>
-              {pinsShown && (
-                <RowGroup title="Pinned" className="shrink-0 pt-4">
-                  <div className="flex flex-col gap-2">
-                    <div className="grid grid-cols-2 gap-2">
-                      {pins.map((map) => (
-                        <PinnedTile
-                          key={map.id}
-                          map={map}
-                          active={map.id === activeMapId}
-                          showing={switchingToId === map.id}
-                          onShow={() => setActive(map)}
-                          onUnpin={() => { void togglePin(map); }}
-                        />
-                      ))}
-                    </div>
-                    {pins.map((map) => switchQuestion(map))}
-                  </div>
-                </RowGroup>
-              )}
-              {flat ? (
-                <RowGroup as="div" title={pinsShown ? 'All scenes' : undefined} className={cn('shrink-0', pinsShown ? 'pt-4' : 'pt-2.5')}>
-                  <div className="flex flex-col gap-2">
-                    <AnimatePresence>
-                      {[...scenes].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })).map((map) => renderScene(map, true))}
-                    </AnimatePresence>
-                  </div>
-                </RowGroup>
-              ) : (
-                <RowGroup as="div" title={noFolderShown ? 'No folder' : undefined} className={cn('shrink-0', noFolderShown ? 'pt-4' : 'pt-2.5')}>
-                  <div className="flex flex-col gap-2">
-                    <AnimatePresence>
-                      {scenes.filter((m) => !m.folder).map((map) => renderScene(map))}
-                      {folderTree(null)}
-                    </AnimatePresence>
-                  </div>
-                </RowGroup>
-              )}
-            </>
           )}
+
+          <LibraryScroll className={LIST_SCROLL}>
+            {tab === 'tokens' ? (
+              <TokenRoster bare query={query} onEditToken={(token) => { if (viewedMap) setQuickEdit({ token, mapId: viewedMap.id }); }} />
+            ) : (
+              <div {...menuHandlers}>
+                {tab === 'templates' && <p className="pt-6 text-sm leading-5 text-ink-muted">Templates are never active and never reach players.</p>}
+                {sceneList()}
+              </div>
+            )}
+          </LibraryScroll>
         </div>
-        </LibraryScroll>
       </SlideOver>
+
+      {menu && menuItems.length > 0 && (
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${menuName}`} sheetTitle={menuName} asPanel items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
+      )}
+
+      {addingToken && <TokenManager isOpen addOnly onClose={() => setAddingToken(false)} />}
+      {quickEdit && (
+        <NpcQuickEditor
+          token={quickEdit.token}
+          campaignId={campaign.id}
+          mapId={quickEdit.mapId}
+          onClose={() => setQuickEdit(null)}
+          onTokenUpdate={(updated) => {
+            setQuickEdit((open) => (open?.token.id === updated.id ? { ...open, token: updated } : open));
+            useGameStore.getState().replaceToken(updated, quickEdit.mapId);
+          }}
+        />
+      )}
 
       {/* Create scene: blank or from a picture */}
       {createStart && (
@@ -1006,6 +806,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           isOpen
           start={createStart === 'either' ? undefined : createStart}
           campaignId={campaign.id}
+          campaignName={campaign.name}
           onClose={() => setCreateStart(null)}
           onCreated={handleCreated}
         />
@@ -1018,6 +819,18 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           tableName={currentMap?.name}
           onSubmit={(request) => handleCopy(copying.kind, copying.map, request)}
           onClose={() => setCopying(null)}
+        />
+      )}
+
+      {/* The token question, a dialog of its own, asked once here: the rows move between groups while it is open, and its ticks stay. */}
+      {tableSwitch.pending && (
+        <TokenTransferConfirmation
+          tokens={tableSwitch.tableTokens}
+          fromMap={currentMap}
+          targetMap={tableSwitch.pending}
+          onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
+          onCancel={tableSwitch.cancel}
+          isSwitching={tableSwitch.switching}
         />
       )}
 
@@ -1049,6 +862,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       <ConfirmDialog
         isOpen={!!uvttToConfirm}
         title={uvttImportTitle(uvttToConfirm?.decision)}
+        icon={uvttToConfirm && !hasOutOfBounds(uvttToConfirm.decision.outOfBounds) ? FileUp : undefined}
+        subtitle={uvttToConfirm?.file.name}
         message={uvttImportMessage(uvttToConfirm?.decision)}
         confirmLabel={
           uvttToConfirm && !hasOutOfBounds(uvttToConfirm.decision.outOfBounds)
@@ -1058,20 +873,33 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         variant="warning"
         onConfirm={handleConfirmUVTTImport}
         onCancel={() => setUvttToConfirm(null)}
+        list={!!uvttToConfirm}
       >
-        {uvttToConfirm && uvttToConfirm.decision.objectWalls > 0 && (
-          <ChoiceSegments
-            label="Furniture"
-            value={includeObjectWalls ? 'block' : 'through'}
-            onChange={(v) => setIncludeObjectWalls(v === 'block')}
-            options={[['through', 'Sight passes'], ['block', 'Blocks sight']]}
-          />
+        {uvttToConfirm && (
+          <>
+            <ListGroup name="Outside the picture" note={uvttImportNotes(uvttToConfirm.decision).outside} rows={uvttOutsideRows(uvttToConfirm.decision)} />
+            {uvttToConfirm.decision.objectWalls > 0 && (
+              <>
+                <ListGroup name="Furniture" note={uvttImportNotes(uvttToConfirm.decision).furniture} rows={[{ id: 'furniture', symbol: <Armchair aria-hidden="true" />, title: 'Walls', trailing: <Value>{uvttToConfirm.decision.objectWalls}</Value> }]} />
+                <ChoiceSegments
+                  label="Furniture"
+                  hideLabel
+                  value={includeObjectWalls ? 'block' : 'through'}
+                  onChange={(v) => setIncludeObjectWalls(v === 'block')}
+                  options={[['through', 'Sight passes'], ['block', 'Blocks sight']]}
+                  className={cn(SCENE_SEG, 'mt-3')}
+                />
+              </>
+            )}
+          </>
         )}
       </ConfirmDialog>
       <ConfirmDialog
         isOpen={!!mapToDelete}
         title={mapToDelete?.isTemplate ? 'Delete template' : 'Delete scene'}
-        message={`Delete "${mapToDelete?.name}"? This cannot be undone.`}
+        icon={Trash2}
+        message="This cannot be undone."
+        thing={mapToDelete ? { symbol: <MapIcon aria-hidden="true" />, title: mapToDelete.name } : undefined}
         confirmLabel="Delete"
         variant="danger"
         onConfirm={handleConfirmDelete}
@@ -1087,6 +915,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             value={deletePicture ? 'delete' : 'keep'}
             onChange={(v) => setDeletePicture(v === 'delete')}
             options={[['keep', 'Keep'], ['delete', 'Delete']]}
+            className={SCENE_SEG}
           />
         )}
       </ConfirmDialog>

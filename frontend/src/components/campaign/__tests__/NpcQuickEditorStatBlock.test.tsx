@@ -19,6 +19,7 @@ import { TokenLayer, TokenType } from '@/types';
 const showToast = vi.fn();
 const updateToken = vi.fn();
 const emitMapChange = vi.fn();
+const getCreature = vi.fn();
 
 vi.mock('framer-motion', () => {
   const MotionDiv = (props: Record<string, unknown>) => {
@@ -39,7 +40,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: { id: 'campaign-1', memberships: [], gameSystem: 'FIFTH_EDITION' }, currentMap: { id: 'map-1', feetPerSquare: 5 }, viewedMap: { id: 'map-1', feetPerSquare: 5 } }),
 }));
 vi.mock('@/services/api', () => {
-  const client = { updateToken: (...args: unknown[]) => updateToken(...args), listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: {} }) };
+  const client = { updateToken: (...args: unknown[]) => updateToken(...args), getCreature: (...args: unknown[]) => getCreature(...args), listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: {} }) };
   return { api: client, default: client };
 });
 vi.mock('@/components/assets/AssetGrid', () => ({ default: () => null }));
@@ -58,9 +59,14 @@ const goblin: Token = {
   statBlock,
 };
 
+const openEditor = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'More for the stat block' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+};
+
 /** Open the stat block for editing and type `text` into its Speed box, a keystroke at a time. */
 function typeSpeed(text: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  openEditor();
   const speed = screen.getByPlaceholderText('30 ft., fly 60 ft.');
   for (let i = 1; i <= text.length; i += 1) fireEvent.change(speed, { target: { value: text.slice(0, i) } });
   return speed;
@@ -73,6 +79,8 @@ beforeEach(() => {
   showToast.mockClear();
   emitMapChange.mockClear();
   updateToken.mockReset();
+  getCreature.mockReset();
+  getCreature.mockResolvedValue({ id: 'creature-1', statBlock: { ...statBlock, description: 'From the library.' } });
   updateToken.mockImplementation((_c: string, _m: string, _t: string, changes: { statBlock?: NpcStatBlock }) =>
     Promise.resolve({ token: { ...goblin, statBlock: changes.statBlock } }));
 });
@@ -81,6 +89,7 @@ describe('editing a stat block in the token editor', () => {
   it('saves once typing stops, with what was typed last, and leaves telling the table to the server', async () => {
     render(<NpcQuickEditor token={goblin} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
     typeSpeed('40 ft., climb 20 ft.');
+    expect(screen.queryByText(/printed numbers/)).toBeNull();
 
     expect(updateToken).not.toHaveBeenCalled();
     await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 3000 });
@@ -105,5 +114,101 @@ describe('editing a stat block in the token editor', () => {
     await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 300 });
     expect(savedStatBlocks()[0]?.speed).toBe('35 ft.');
     expect(updateToken.mock.calls[0][2]).toBe('goblin');
+  });
+
+  it('drops what is still waiting when a spell\'s form ends under it, which would write the form over the creature', async () => {
+    const was = { statBlock, hp: null, size: goblin.size, imageUrl: '', creatureTemplateId: null, creatureState: null };
+    const wolf = { ...goblin, statBlock: { ...statBlock, ac: 13 }, creatureTemplateId: 'wolf', turned: { effectId: 'e', name: 'Wolf', source: { kind: 'spell' as const, name: 'Polymorph' }, was } };
+    const editor = (token: Token) => <NpcQuickEditor token={token} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />;
+    const { rerender, unmount } = render(editor(wolf));
+    typeSpeed('50 ft.');
+    // The row that times a lasting form is another; the creature is the same.
+    rerender(editor({ ...wolf, turned: { effectId: 'lasting', name: 'Wolf', source: { kind: 'spell' as const, name: 'True Polymorph' }, was } }));
+    expect(screen.getByDisplayValue('50 ft.')).toBeInTheDocument();
+    rerender(editor(goblin));
+    expect(screen.getByDisplayValue('30 ft.')).toBeInTheDocument();
+    act(() => unmount());
+    await act(() => Promise.resolve());
+    expect(updateToken).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('not saved'), 'warning');
+  });
+});
+
+describe('a companion whose numbers have grown', () => {
+  it('is edited and saved as printed, also after the table sent it grown again', async () => {
+    const grown = (speed: string, actions = [{ name: 'Bite', description: '+6 to hit.', printed: '+4 to hit.' }]) =>
+      ({ ...statBlock, speed, ac: 15, actions, growth: { ac: { add: { proficiency: true } }, attack: { add: { proficiency: true } }, printed: { ac: 13 } } }) as unknown as NpcStatBlock;
+    const printed = { ...statBlock, gameSystem: 'FIFTH_EDITION', ac: 13, actions: [{ name: 'Bite', description: '+4 to hit.' }], growth: { ac: { add: { proficiency: true } }, attack: { add: { proficiency: true } } } };
+    updateToken.mockImplementation((_c: string, _m: string, _t: string, changes: { statBlock: NpcStatBlock }) => Promise.resolve({ token: { ...goblin, statBlock: grown(changes.statBlock.speed!) } }));
+    render(<NpcQuickEditor token={{ ...goblin, statBlock: grown('30 ft.') }} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+    const speed = typeSpeed('25 ft.');
+    // The editor says why its numbers are not the view's.
+    expect(screen.getByText('These are the printed numbers. The table shows them grown with the owner.')).toBeInTheDocument();
+    fireEvent.blur(speed);
+    await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 300 });
+    fireEvent.change(speed, { target: { value: '35 ft.' } });
+    fireEvent.blur(speed);
+    await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(2), { timeout: 300 });
+    expect(savedStatBlocks()).toEqual([{ ...printed, speed: '25 ft.' }, { ...printed, speed: '35 ft.' }]);
+  });
+});
+
+describe('a creature\'s description on the token', () => {
+  /** Open the editor's stat block and its Details section, where the description is. */
+  function openDescription(token: Token) {
+    render(<NpcQuickEditor token={token} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+    openEditor();
+    fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
+    return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Description' });
+  }
+  const linked: Token = { ...goblin, creatureTemplateId: 'creature-1' };
+
+  it('is the linked library creature\'s while the token has none, and is not copied by another edit', async () => {
+    const field = openDescription(linked);
+    await waitFor(() => expect(field.value).toBe('From the library.'));
+    expect(getCreature).toHaveBeenCalledWith('campaign-1', 'creature-1');
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Stats' }));
+    fireEvent.change(screen.getByPlaceholderText('30 ft., fly 60 ft.'), { target: { value: '25 ft.' } });
+    await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(savedStatBlocks()[0]?.description).toBeUndefined();
+  });
+
+  it('stays empty on the token once cleared there', async () => {
+    const field = openDescription(linked);
+    await waitFor(() => expect(field.value).toBe('From the library.'));
+
+    fireEvent.change(field, { target: { value: '' } });
+    expect(field.value).toBe('');
+    fireEvent.blur(field);
+    await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(savedStatBlocks()[0]?.description).toBe('');
+  });
+
+  it('is the token\'s own where it has one', async () => {
+    const field = openDescription({ ...linked, statBlock: { ...statBlock, description: 'Edited on the token.' } });
+    // The creature is still read, for its name in the row.
+    await waitFor(() => expect(getCreature).toHaveBeenCalled());
+    await act(async () => {});
+    expect(field.value).toBe('Edited on the token.');
+  });
+});
+
+describe('the stat block row', () => {
+  it('asks before it takes the stat block off the token', async () => {
+    render(<NpcQuickEditor token={goblin} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More for the stat block' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove stat block' }));
+    expect(updateToken).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(updateToken.mock.calls[0]?.[3]).toEqual({ statBlock: null }));
+  });
+
+  it('names the linked creature and the challenge rating', async () => {
+    getCreature.mockResolvedValue({ id: 'creature-1', name: 'Hobgoblin', statBlock });
+    render(<NpcQuickEditor token={{ ...goblin, creatureTemplateId: 'creature-1', statBlock: { ...statBlock, challengeRating: '1' } }} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+    expect(await screen.findByText('Hobgoblin')).toBeInTheDocument();
+    expect(screen.getByText('Hobgoblin').closest('.library-row-parts')).toHaveTextContent('CR 1');
   });
 });

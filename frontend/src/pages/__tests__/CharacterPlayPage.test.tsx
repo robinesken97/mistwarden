@@ -6,7 +6,7 @@
  * Only 5E characters are played here.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -24,6 +24,7 @@ const mocks = vi.hoisted(() => ({
   rollDice: vi.fn(),
   sendChatMessage: vi.fn(),
   ws: { current: undefined as unknown },
+  eventsSync: vi.fn(),
 }));
 vi.mock('@/services/character.service', () => ({ default: { getCharacter: mocks.getCharacter } }));
 vi.mock('@/services/campaign.service', () => ({ default: { getCampaign: mocks.getCampaign } }));
@@ -35,15 +36,18 @@ vi.mock('@/services/api', () => {
   return { api, default: api };
 });
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'user-1', displayName: 'Robin', platformRole: 'USER' } }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }), useOptionalToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useOptionalWebSocket: () => mocks.ws.current,
 }));
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
 vi.mock('@/hooks/useEffectsSync', () => ({ useEffectsSync: () => undefined }));
+vi.mock('@/hooks/useCombatEventsSync', () => ({ useCombatEventsSync: mocks.eventsSync }));
 
 import CharacterPlayPage from '../CharacterPlayPage';
+import { sampleEvents } from '../dev/eventSample';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 
 const sheet = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
   hitDice: [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 3 }],
@@ -92,22 +96,29 @@ beforeEach(() => {
 });
 
 describe('a character without a campaign', () => {
+  it('asks no table for combat events', async () => {
+    server(sheet() as Character);
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(mocks.eventsSync).not.toHaveBeenCalled();
+  });
+
   it('rolls on the page into its own log, and the log survives a reload', async () => {
     server(sheet());
     const user = userEvent.setup();
     const first = renderPage();
     await screen.findByText('Hit Dice');
-    await user.click(screen.getByRole('button', { name: /Strength Save/ }));
+    await user.click(screen.getByRole('button', { name: /Strength saving throw/ }));
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
     const log = screen.getByRole('log', { name: 'Rolls and casts' });
-    expect(within(log).getByText(/Strength/i)).toBeInTheDocument();
+    expect(within(log).getByText(/STR save/)).toBeInTheDocument();
     expect(screen.getByText(/No campaign\. Rolls stay on this page/)).toBeInTheDocument();
     first.unmount();
 
     renderPage();
     await screen.findByText('Hit Dice');
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
-    expect(within(screen.getByRole('log', { name: 'Rolls and casts' })).getByText(/Strength/i)).toBeInTheDocument();
+    expect(within(screen.getByRole('log', { name: 'Rolls and casts' })).getByText(/STR save/)).toBeInTheDocument();
   });
 
   it('off a table, spends a hit die and heals its roll by saving the sheet, after the roll is made', async () => {
@@ -115,7 +126,7 @@ describe('a character without a campaign', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    await user.click(screen.getByText('Hit Dice'));
+    await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
     await waitFor(() => expect(stored().hitDice[0].remaining).toBe(2));
     // d6 + Con: the fixture's Constitution sets the least and most it can heal.
     expect(stored().hp.current).toBeGreaterThan(10);
@@ -130,13 +141,12 @@ describe('a character without a campaign', () => {
     await user.click(await screen.findByRole('tab', { name: /^Spells/ }));
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
-    const castRow = (await screen.findByRole('log', { name: 'Rolls and casts' })).querySelector('li')!;
-    expect(castRow.textContent).toMatch(/^Aldra.*casts Fire Bolt$/);
-    // Who in the accent, the spell in ink and bold, the filler muted.
-    expect(within(castRow).getByText('Aldra')).toHaveClass('text-brand-ink', 'font-semibold');
-    expect(within(castRow).getByText('Fire Bolt')).toHaveClass('text-ink', 'font-bold');
-    // The verb is the second line's own text, muted by the row line.
-    expect(within(castRow).getByText('casts')).toHaveClass('row-line');
+    const log = await screen.findByRole('log', { name: 'Rolls and casts' });
+    // A cast without a die is the table's row: who in the turn head, then the spell and "Cast".
+    expect(log.querySelector('[data-log-turn]')!.textContent).toMatch(/^AAldra/);
+    const castRow = log.querySelector<HTMLElement>('[data-log-row]')!;
+    expect(within(castRow).getByText('Fire Bolt')).toBeInTheDocument();
+    expect(within(castRow).getByText('Cast')).toBeInTheDocument();
     expect(screen.queryByText(/could not be posted/)).not.toBeInTheDocument();
     expect(stored().spellcasting.slots['1'].expended).toBe(0);
   });
@@ -145,9 +155,10 @@ describe('a character without a campaign', () => {
     server(sheet({ experiencePoints: 100, inspiration: 0 }));
     renderPage();
     await screen.findByText('Hit Dice');
-    expect(screen.getByRole('button', { name: 'Give inspiration' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Award XP' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Level up' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    expect(screen.getByRole('menuitem', { name: 'Give Inspiration' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /^Add XP/ })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Level up/ })).not.toBeInTheDocument();
   });
 
   it('shows the roll log closed as one line with the total, and a roll does not open it', async () => {
@@ -157,9 +168,9 @@ describe('a character without a campaign', () => {
     await screen.findByText('Hit Dice');
     const bar = screen.getByRole('button', { name: /^Roll log/ });
     expect(bar).toHaveTextContent('No rolls yet');
-    await user.click(screen.getByRole('button', { name: /Intelligence Save/ }));
+    await user.click(screen.getByRole('button', { name: /Intelligence saving throw/ }));
     expect(bar).toHaveAttribute('aria-expanded', 'false');
-    expect(bar.textContent).toMatch(/^Roll logSave Intelligence\d+$/);
+    expect(bar.textContent).toMatch(/^Roll logINT save\d+$/);
     expect(screen.queryByRole('log', { name: 'Rolls and casts' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
   });
@@ -168,12 +179,11 @@ describe('a character without a campaign', () => {
     server(sheet({ experiencePoints: 100, inspiration: 0 }));
     renderPage();
     await screen.findByText('Hit Dice');
-    expect(screen.getByRole('button', { name: 'Give inspiration' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Award XP' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
     expect(screen.queryByText(/as DM/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/secret/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Waiting for your DM/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Level up' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Level up/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Play$/ })).not.toBeInTheDocument();
   });
 
@@ -193,6 +203,46 @@ describe('a character in a campaign', () => {
   const inCampaign = () => ({ ...sheet(), campaignId: 'camp-1' }) as Character;
   const socket = () => ({
     rollDice: mocks.rollDice, sendChatMessage: mocks.sendChatMessage, on: vi.fn(), off: vi.fn(), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(),
+    emitReactionsRequestState: vi.fn(),
+  });
+
+  it('listens for the table\'s combat events, asks for the open ones on each join, and logs them', async () => {
+    server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    const sock = socket();
+    mocks.ws.current = { socket: sock, status: 'connected', joinedEpoch: 1 };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(mocks.eventsSync).toHaveBeenCalledWith('camp-1');
+    expect(sock.emitReactionsRequestState).toHaveBeenCalledTimes(1);
+    act(() => useCombatEvents.setState({ events: sampleEvents('target') }));
+    expect(screen.getByRole('button', { name: /^Roll log/ })).toHaveTextContent('casts Hold Person');
+    act(() => useCombatEvents.getState().reset());
+  });
+
+  it('asks for a save of a combat event and sends the answer', async () => {
+    server(inCampaign());
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    const sock = { ...socket(), answerSave: vi.fn().mockResolvedValue({ ok: true }) };
+    mocks.ws.current = { socket: sock, status: 'connected', joinedEpoch: 1 };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    act(() => useCombatEvents.getState().promptArrived({ eventId: 'e1', tokenId: 't1', mapId: 'm1', name: 'Aldra', ability: 'dex', dc: 15, by: 'Maren', spell: 'Fireball' }));
+    await userEvent.click(within(screen.getByRole('region', { name: 'Saving throw' })).getByRole('button', { name: 'Roll save' }));
+    expect(sock.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 't1', choice: 'roll' });
+    expect(screen.queryByRole('region', { name: 'Saving throw' })).toBeNull();
+    act(() => useCombatEvents.getState().reset());
+  });
+
+  it('asks a player for their own save while another player\'s sheet is open', async () => {
+    server({ ...inCampaign(), userId: 'user-2' });
+    mocks.getCampaign.mockResolvedValue({ id: 'camp-1', name: 'The Fen', status: 'ACTIVE', userRole: 'PLAYER' });
+    mocks.ws.current = { socket: socket(), status: 'connected', joinedEpoch: 1 };
+    renderPage();
+    await screen.findByText('Hit Dice');
+    act(() => useCombatEvents.getState().promptArrived({ eventId: 'e1', tokenId: 't1', mapId: 'm1', name: 'Brannoc', ability: 'dex', dc: 15, by: 'Maren', spell: 'Fireball' }));
+    expect(screen.getByRole('region', { name: 'Saving throw' })).toBeInTheDocument();
+    act(() => useCombatEvents.getState().reset());
   });
 
   it('rolls at the table and says a cast in its chat, as well as in the log', async () => {
@@ -203,11 +253,11 @@ describe('a character in a campaign', () => {
     mocks.ws.current = { socket: socket(), status: 'connected', joinedEpoch: 1 };
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('button', { name: /Strength Save/ }));
-    await waitFor(() => expect(mocks.rollDice).toHaveBeenCalledWith(expect.objectContaining({ characterName: 'Aldra', purpose: expect.stringContaining('Save') })));
+    await user.click(await screen.findByRole('button', { name: /Strength saving throw/ }));
+    await waitFor(() => expect(mocks.rollDice).toHaveBeenCalledWith(expect.objectContaining({ sheetId: expect.any(String), characterName: 'Aldra', purpose: expect.stringContaining('Save') })));
     await user.click(screen.getByRole('tab', { name: /^Spells/ }));
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
-    await waitFor(() => expect(mocks.sendChatMessage).toHaveBeenCalledWith(expect.objectContaining({ content: 'Aldra casts Fire Bolt' })));
+    await waitFor(() => expect(mocks.sendChatMessage).toHaveBeenCalledWith(expect.objectContaining({ content: 'casts Fire Bolt', sheet: { characterId: expect.any(String) } })));
     expect(mocks.getDiceRolls).toHaveBeenCalledWith('camp-1', { limit: 30 });
   });
 
@@ -219,7 +269,7 @@ describe('a character in a campaign', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    await user.click(screen.getByText('Hit Dice'));
+    await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
     await waitFor(() => expect(sock.emitHitDiceSpend).toHaveBeenCalledWith({ characterId: inCampaign().id, index: 0, heal: true, roll: { characterName: inCampaign().name } }));
     expect(mocks.rollDice).not.toHaveBeenCalled();
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
@@ -234,7 +284,7 @@ describe('a character in a campaign', () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByText('Hit Dice');
-    await user.click(screen.getByText('Hit Dice'));
+    await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
     await waitFor(() => expect(stored().hitDice[0].remaining).toBe(2));
     expect(sock.emitHitDiceSpend).not.toHaveBeenCalled();
     expect(mocks.rollDice).not.toHaveBeenCalled();
@@ -246,7 +296,7 @@ describe('a character in a campaign', () => {
     mocks.ws.current = { socket: socket(), status: 'connected', joinedEpoch: 1 };
     const user = userEvent.setup();
     renderPage();
-    await user.click(await screen.findByRole('button', { name: /Strength Save/ }));
+    await user.click(await screen.findByRole('button', { name: /Strength saving throw/ }));
     expect(mocks.rollDice).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
     expect(screen.getByText(/The session is paused\. Rolls stay on this page/)).toBeInTheDocument();
@@ -259,7 +309,86 @@ describe('a character in a campaign', () => {
     renderPage();
     await screen.findByText('Hit Dice');
     expect(screen.getByText(/The sheet is read only here/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Strength Save/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Strength saving throw/ })).not.toBeInTheDocument();
+  });
+});
+
+/** A window of one width that can be turned to another: the width queries answer for it and say when they change. */
+function screenOf(width: number) {
+  let now = width;
+  const heard = new Set<() => void>();
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    get matches() {
+      const [, side, px] = /(min|max)-width: (\d+)px/.exec(query) ?? [];
+      return side === 'min' ? now >= Number(px) : side === 'max' && now <= Number(px);
+    },
+    media: query,
+    addEventListener: (_: string, heed: () => void) => heard.add(heed),
+    removeEventListener: (_: string, heed: () => void) => heard.delete(heed),
+  }));
+  return (next: number) => act(() => { now = next; heard.forEach((heed) => heed()); });
+}
+
+describe('a wide window', () => {
+  it('keeps what is typed, and the focus, when the screen is turned', async () => {
+    const turn = screenOf(820);
+    server(sheet({ class: 'Wizard', level: 3, spellcasting: {
+      class: 'Wizard', ability: 'Intelligence', cantrips: [], slots: { 1: { total: 2, expended: 0 } },
+      spells: [{ name: 'Shield', level: 1, prepared: false, ritual: false, concentration: false }],
+    } }));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    // Across 1100 px and 1400 px, both ways: the same element, still focused.
+    const turned = (field: HTMLElement) => {
+      field.focus();
+      for (const width of [1180, 1440, 1180, 820]) {
+        turn(width);
+        expect(field).toBeInTheDocument();
+        expect(field).toHaveFocus();
+      }
+    };
+
+    await user.click(screen.getAllByRole('button', { name: /hit points/i })[0]!);
+    const amount = screen.getByLabelText('Amount');
+    await user.type(amount, '7');
+    turned(amount);
+    expect(amount).toHaveValue('7');
+
+    await user.click(screen.getByRole('tab', { name: /^Inventory/ }));
+    await user.click(screen.getByRole('button', { name: /^Add item/ }));
+    const window_ = screen.getByRole('dialog');
+    const field = within(window_).getAllByRole('textbox')[0]!;
+    await user.type(field, 'rope');
+    turned(field);
+    expect(field).toHaveValue('rope');
+    await user.click(within(window_).getByRole('button', { name: 'Cancel' }));
+
+    await user.click(screen.getByRole('tab', { name: /^Spells/ }));
+    await user.click(screen.getByRole('button', { name: /Prepared$/ }));
+    const choice = screen.getByRole('switch', { name: 'Prepare Shield' });
+    await user.click(choice);
+    turned(choice);
+    expect(choice).toBeChecked();
+
+    // Turned back, the panel shows the block last touched side by side.
+    turn(1180);
+    fireEvent.pointerDown(screen.getByRole('region', { name: 'Inventory' }));
+    turn(820);
+    expect(screen.getByRole('tab', { name: /^Inventory/ })).toHaveAttribute('aria-selected', 'true');
+    vi.unstubAllGlobals();
+    // Long: three windows typed into, each turned four times. Over the default 5 s on a loaded machine.
+  }, 20_000);
+
+  it('stands the blocks side by side, each once and with no tabs', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width'), media: query, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    server(sheet());
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect([...document.querySelectorAll('[data-sheet-column]')].map((column) => column.getAttribute('data-sheet-column')))
+      .toEqual(['head', 'sheet', 'inventory', 'spells', 'effects']);
+    vi.unstubAllGlobals();
   });
 });
 
@@ -269,5 +398,108 @@ describe('another game system', () => {
     renderPage();
     expect(await screen.findByText('The play page is available for 5E characters.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Characters' })).toHaveAttribute('href', '/characters');
+  });
+});
+
+// The view for an analog table (useSheetView): one column, and real dice.
+describe('the sheet in one column, with real dice', () => {
+  const look = (choice: { oneColumn?: boolean; realDice?: boolean }) => localStorage.setItem('sheet-view:char-1', JSON.stringify(choice));
+  const blocks = () => [...document.querySelectorAll('[data-sheet-block]')].map((b) => b.getAttribute('data-sheet-block'));
+  const log = () => screen.getByRole('button', { name: /^Roll log/ });
+
+  it('is a phone\'s default for a character without a campaign, and the menu switches it off for good', async () => {
+    const turn = screenOf(390);
+    server(sheet());
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    expect(blocks()).toEqual(['sheet', 'spells', 'effects', 'inventory']);
+    await user.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'One column' }));
+    expect(blocks()).toEqual([]);
+    expect(JSON.parse(localStorage.getItem('sheet-view:char-1')!)).toEqual({ oneColumn: false });
+    turn(820);
+  });
+
+  it('shows every block once without a press, and the tab bar jumps to one', async () => {
+    look({ oneColumn: true });
+    server(sheet());
+    const jumped: Element[] = [];
+    Element.prototype.scrollIntoView = function into(this: Element) { jumped.push(this); };
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    await screen.findByText('Fire Bolt');
+    for (const once of ['Hit Dice', 'Fire Bolt', 'Skills']) expect(screen.getAllByText(once)).toHaveLength(1);
+    expect(blocks()).toEqual(['sheet', 'spells', 'effects', 'inventory']);
+    await user.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(jumped[jumped.length - 1]).toHaveAttribute('data-sheet-block', 'spells');
+    expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Hit Dice')).toBeInTheDocument();
+  });
+
+  it('rolls nothing on a press', async () => {
+    look({ realDice: true });
+    server(sheet());
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    const rolls = () => screen.queryAllByRole('button', { name: /(Strength|Intelligence) saving throw|^Roll (?!log)/ });
+    expect(rolls()).toEqual([]);
+    // The boxes of the normal sheet stay, as plain elements that say what to roll.
+    for (const box of [screen.getByRole('group', { name: /^STR save, d20 / }), screen.getAllByRole('img', { name: /: to hit / })[0]!]) {
+      expect(box.className).toMatch(/\bbg-(fill|brand-ink\/22)\b/);
+    }
+    await user.click(screen.getByRole('tab', { name: /^Spells/ }));
+    await screen.findByText('Fire Bolt');
+    expect(rolls()).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
+    expect(log()).toHaveTextContent('Fire Bolt');
+    expect(mocks.rollDice).not.toHaveBeenCalled();
+    // The same rows roll again with the switch off.
+    await user.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    await user.click(screen.getByRole('menuitemcheckbox', { name: 'Roll real dice' }));
+    expect(rolls().length).toBeGreaterThan(0);
+  });
+
+  it('asks for the number of a hit die, and saves nothing where the question is closed', async () => {
+    look({ realDice: true });
+    const stored = server(sheet());
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /^Spend one hit die/ }));
+    const done = within(screen.getByRole('dialog')).getByRole('button', { name: 'Done' });
+    expect(done).toBeDisabled();
+    await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), '4{Enter}');
+    await waitFor(() => expect(stored().hitDice[0].remaining).toBe(2));
+    expect(stored().hp.current).toBe(14);
+    expect(log()).toHaveTextContent('No rolls yet');
+  });
+
+  it('spends a use by its pip as before', async () => {
+    look({ oneColumn: true, realDice: true });
+    const stored = server(sheet({ featuresAndTraits: [{ name: 'Lucky Coin', uses: { max: 1, used: 0, recharge: 'short' } }] }));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    await user.click(screen.getByRole('button', { name: 'Use Lucky Coin' }));
+    await waitFor(() => expect((stored() as unknown as { featuresAndTraits: { uses: { used: number } }[] }).featuresAndTraits[0]!.uses.used).toBe(1));
+  });
+
+  // No offline store: a tap that does not get through must not stay on the sheet.
+  it('takes a use back where neither the save nor the reading again gets through', async () => {
+    server(sheet({ featuresAndTraits: [{ name: 'Second Wind', uses: { max: 1, used: 0, recharge: 'short' } }] }));
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText('Hit Dice');
+    mocks.apiGetCharacter.mockRejectedValue(new Error('Network Error'));
+    mocks.getCharacter.mockRejectedValue(new Error('Network Error'));
+    await user.click(screen.getByRole('button', { name: 'Use Second Wind' }));
+    expect(await screen.findByText(/Network Error/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Use Second Wind' })).toBeEnabled());
   });
 });

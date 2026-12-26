@@ -10,7 +10,7 @@
 
 import { z } from 'zod';
 import { GameSystemSchema } from './gameSystem';
-import { ABILITIES, CLASS_LIMITS } from './classes';
+import { ABILITIES, CLASS_LIMITS, featureShorts } from './classes';
 import { FEATURE_RECHARGES, FEATURE_USES_MAX, type FeatureRecharge } from '../utils/featureEntries';
 
 const ability = z.enum(ABILITIES);
@@ -29,6 +29,8 @@ const speciesNumbers = {
   flexibleAbilities: z.boolean().optional(),
   skills: z.array(shortName).max(18).default([]),
   skillChoices: count(18),
+  /** The skills `skillChoices` are picked from (any skill without it). */
+  skillsFrom: z.array(shortName).max(18).optional(),
   languages: z.array(shortName).max(12).default([]),
   languageChoices: count(12),
   /** Weapons, armour and tools, as written: "Battleaxe, handaxe, light hammer, and warhammer". */
@@ -86,6 +88,8 @@ const option = <T extends z.ZodTypeAny>(data: T) => z.object({
   description,
   data,
   featureTexts,
+  /** A feat's own is shorts[its name]. */
+  shorts: featureShorts,
 });
 
 export const CreateSpeciesSchema = option(SpeciesDataSchema);
@@ -95,3 +99,9 @@ export const CreateFeatSchema = option(FeatDataSchema);
 export type CreateSpecies = z.infer<typeof CreateSpeciesSchema>;
 export type CreateBackground = z.infer<typeof CreateBackgroundSchema>;
 export type CreateFeat = z.infer<typeof CreateFeatSchema>;
+
+/** The symbols an administrator may pick for a species or a feat (frontend utils/optionIcons.ts, the twins); null clears the pick. */
+export const SPECIES_ICONS = ['dwarf', 'elf', 'halfling', 'human', 'dragonborn', 'gnome', 'half-elf', 'half-orc', 'tiefling'] as const;
+export const FEAT_ICONS = ['weapon', 'armour', 'magic', 'skill', 'body', 'mind', 'luck', 'movement', 'other'] as const;
+export const SpeciesIconSchema = z.object({ icon: z.enum(SPECIES_ICONS).nullable() }).strict();
+export const FeatIconSchema = z.object({ icon: z.enum(FEAT_ICONS).nullable() }).strict();

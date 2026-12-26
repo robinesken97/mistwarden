@@ -31,7 +31,9 @@
  * bottom-left flip is involved.
  */
 
-import { cellAt, cellCentre, isHexGrid, squareOrigin, tokenCentre, type CentredToken, type GridFrame } from './tokenCentre';
+import { SRD_SPELL_NAMES } from './rules/effects/srdSpellNames';
+import { cellAt, cellCentre, cellOnMap, isHexGrid, squareOrigin, tokenCentre, type CentredToken, type GridFrame } from './tokenCentre';
+import type { DarkFn } from './visibilityRule';
 
 export interface Pt {
   x: number;
@@ -166,18 +168,53 @@ export interface AreaSpec {
   sizeFt: number;
   widthFt: number | null;
   exact: boolean;
+  /** The spell it was cast from; an area without one (drawn by hand) reaches through walls. */
+  spellId?: string | null;
+  label?: string | null;
+  /** Where its caster stands, for a cube a creature casts: that is what walls are traced from. */
+  from?: Pt;
 }
 
-/** The map's grid, its feet per square and its game system's cone. */
+/** A wall as cover reads it, in map pixels. */
+export interface CoverWall { x1: number; y1: number; x2: number; y2: number }
+
+/**
+ * SRD 5.1, Areas of Effect: "If no unblocked straight line extends from the point of origin to a location within the area of
+ * effect, that location isn't included". `walls`: what stops sight (raycasting.ts blocksSight); `round`: the areas they do not stop.
+ */
+export interface AreaCover { walls: readonly CoverWall[]; round: (area: Pick<AreaSpec, 'spellId' | 'label'>) => boolean }
+
+/** SRD 5.1's spells whose text says that the area spreads around corners, for a reader that has no text at hand. */
+const ROUND_CORNERS = new Set([
+  'circle of death', 'cloudkill', 'darkness', 'delayed blast fireball', 'fireball', 'fog cloud', 'glyph of warding', 'incendiary cloud', 'insect plague', 'meteor swarm',
+  'stinking cloud', 'sunburst',
+]);
+/** Whether a spell's area reaches round corners: its text or its name says so; a wall stands where it was put, whatever lies across it. */
+export function goesRoundCorners(name: string | null | undefined, text?: string | null): boolean {
+  const key = (name ?? '').trim().toLowerCase();
+  return ROUND_CORNERS.has(key) || /^(?:wall of |wind wall$|blade barrier$)/.test(key) || /\bspreads? around corners\b/i.test(text ?? '');
+}
+
+/** The map's grid, its feet per square, its game system's cone and its campaign's rule for who is in an area. */
 export interface AreaFrame extends GridFrame {
   feetPerSquare: number;
   coneRule: ConeRule;
+  /** The campaign setting (utils/rules/tableRules.ts areaHit); left out, `centre`, the rule before squares counted (areaHitFor). */
+  areaHit?: AreaHitSetting;
+  /** The walls an area does not reach past (tableRules.ts wallsStopAreas); left out where who is in an area is not asked, or no wall stops one. */
+  cover?: AreaCover;
+  /** The campaign's rule for lines under `areaHit: 'touch'` (tableRules.ts lineHit); left out, AREA_HIT_BY_SHAPE's. */
+  lineHit?: LineHitSetting;
 }
 
-export type AreaOutline =
+export type AreaOutline = (
   | { kind: 'circle'; centre: Pt; radius: number }
   | { kind: 'polygon'; points: Pt[] }
-  | { kind: 'sector'; centre: Pt; radius: number; from: number; to: number };
+  | { kind: 'sector'; centre: Pt; radius: number; from: number; to: number }
+) & {
+  /** Its point of origin and the walls near it, where walls stop it (AreaFrame `cover`): a square behind them is not in it. */
+  cover?: { from: Pt; walls: readonly CoverWall[] };
+};
 
 /** Where an area lies, in map pixels from the top-left corner, and the point its label sits over. */
 export interface AreaPath {
@@ -212,6 +249,47 @@ export function aimAngle(anchor: Pt, exact: boolean, aim: Pt, frame: GridFrame):
  * to, so an area on a hex map sits exactly where it was placed.
  */
 export function areaPath(spec: AreaSpec, frame: AreaFrame): AreaPath {
+  const path = plainPath(spec, frame);
+  // A cube's point of origin lies on one of its faces, not in its middle, and nothing says on which: its caster's place stands in
+  // for it, and a cube without one (placed by hand, a trap) is not stopped.
+  if (!frame.cover || !spec.spellId || frame.cover.round(spec) || (spec.shape === 'cube' && !spec.from)) return path;
+  // A cone or a line is traced from the middle of the square it starts in: its own first point lies on that square's edge, as a wall may.
+  const from = (spec.shape === 'cube' && spec.from) || areaPivot({ x: spec.anchorX, y: spec.anchorY }, spec.exact, frame);
+  const box = areaBounds(path.outline);
+  const [g, minX, minY, maxX, maxY] = [frame.gridSize, Math.min(box.minX, from.x), Math.min(box.minY, from.y), Math.max(box.maxX, from.x), Math.max(box.maxY, from.y)];
+  const walls = frame.cover.walls.filter((w) => Math.max(w.x1, w.x2) >= minX - g && Math.min(w.x1, w.x2) <= maxX + g && Math.max(w.y1, w.y2) >= minY - g && Math.min(w.y1, w.y2) <= maxY + g);
+  return walls.length > 0 ? { ...path, outline: { ...path.outline, cover: { from, walls } } } : path;
+}
+
+/** Whether wall `w` crosses the line from `a` to `b`, its ends included. One that `a` lies on does not: an area placed on a wall's own line reaches both sides. */
+function wallCrosses(a: Pt, b: Pt, w: CoverWall): boolean {
+  const [rx, ry, sx, sy] = [b.x - a.x, b.y - a.y, w.x2 - w.x1, w.y2 - w.y1];
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) < 1e-9) return false;
+  const t = ((w.x1 - a.x) * sy - (w.y1 - a.y) * sx) / den;
+  const u = ((w.x1 - a.x) * ry - (w.y1 - a.y) * rx) / den;
+  return t > 1e-9 && t < 1 && u >= -1e-9 && u <= 1 + 1e-9;
+}
+
+/** How far a corner is moved towards its square's middle, so that a line to it does not run along a wall on the grid line (as optionalRules.ts INSET). */
+const CORNER_INSET = 0.02;
+
+/** Whether a square (a hex) has total cover from an area's point of origin: walls cross the line to every one of its corners, as optionalRules.ts coverFrom reads cover on a grid. */
+function behindWalls(outline: AreaOutline, square: readonly Pt[]): boolean {
+  if (!outline.cover) return false;
+  const { from, walls } = outline.cover;
+  const mid = { x: square.reduce((n, p) => n + p.x, 0) / square.length, y: square.reduce((n, p) => n + p.y, 0) / square.length };
+  return square.every((p) => {
+    const corner = { x: p.x + (mid.x - p.x) * CORNER_INSET, y: p.y + (mid.y - p.y) * CORNER_INSET };
+    return walls.some((w) => wallCrosses(from, corner, w));
+  });
+}
+
+/** Whether a creature whose middle passes `p` is in the area there (areaTriggers.ts movedInto by `footprint`). */
+export const pointReached = (outline: AreaOutline, frame: GridFrame, p: Pt): boolean =>
+  pointInArea(outline, p) && !(outline.cover && behindWalls(outline, squareAt(p, frame)));
+
+function plainPath(spec: AreaSpec, frame: AreaFrame): AreaPath {
   const hex = isHexGrid(frame);
   const o = hex ? { x: 0, y: 0 } : squareOrigin(frame);
   const gs = frame.gridSize;
@@ -260,6 +338,81 @@ export function areaPath(spec: AreaSpec, frame: AreaFrame): AreaPath {
       // A sphere or a cylinder: a circle about the pivot.
       return { outline: { kind: 'circle', centre: back(pivot), radius: size }, origin: back(pivot) };
   }
+}
+
+/**
+ * A `turnEnd` area (Flaming Sphere) stands in ONE square of a square grid, the square its anchor lies in, whatever `exact` says and
+ * wherever in the square the anchor is: its sphere is that square's inscribed circle (5 ft across), and its dice reach `sizeFt`
+ * from the square (3 x 3 squares for 5 ft). `withinTurnEndReach` is the rule; the outlines are what is drawn, picked and listed.
+ * Null for any other area, and on a hex map (shortcut: there the area keeps `areaPath`'s drawing and the square rule as before).
+ */
+export interface TurnEndStand {
+  cell: Pt;
+  centre: Pt;
+  sphere: AreaOutline;
+  reach: AreaOutline;
+}
+
+export function turnEndStand(
+  area: Pick<AreaSpec, 'anchorX' | 'anchorY' | 'sizeFt'> & { damageWhen?: string | null; kind?: string },
+  frame: AreaFrame
+): TurnEndStand | null {
+  if (area.damageWhen !== 'turnEnd' || area.kind === 'trigger' || isHexGrid(frame)) return null;
+  const cell = cellAt({ x: area.anchorX, y: area.anchorY }, frame);
+  const centre = cellCentre(cell, frame);
+  const half = (0.5 + Math.max(0, Math.floor(area.sizeFt / frame.feetPerSquare))) * frame.gridSize;
+  const points = [
+    { x: centre.x - half, y: centre.y - half }, { x: centre.x + half, y: centre.y - half },
+    { x: centre.x + half, y: centre.y + half }, { x: centre.x - half, y: centre.y + half },
+  ];
+  return { cell, centre, sphere: { kind: 'circle', centre, radius: frame.gridSize / 2 }, reach: { kind: 'polygon', points } };
+}
+
+/**
+ * Whether a token stands within a `turnEnd` area's reach: a creature next to the square is 5 feet from it, every diagonal one
+ * square (5E flat); a large token counts by its nearest square. Square counted from the square the anchor lies in. A creature
+ * in that square is in reach on any map (squares of 10 feet are farther apart than the sphere's 5).
+ */
+export function withinTurnEndReach(
+  area: Pick<AreaSpec, 'anchorX' | 'anchorY' | 'sizeFt'>,
+  token: { position: Pt; size?: { width: number; height: number } | null },
+  frame: AreaFrame
+): boolean {
+  const cell = cellAt({ x: area.anchorX, y: area.anchorY }, frame);
+  const gap = (a: number, b: number, bw: number) => Math.max(0, b - (a + 1), a - (b + bw));
+  const width = token.size?.width ?? 1;
+  const height = token.size?.height ?? 1;
+  const within = (a: number, b: number, bw: number) => b < a + 1 && a < b + bw;
+  if (within(cell.x, token.position.x, width) && within(cell.y, token.position.y, height)) return true;
+  const squares = Math.max(gap(cell.x, token.position.x, width), gap(cell.y, token.position.y, height));
+  return (squares + 1) * frame.feetPerSquare <= area.sizeFt;
+}
+
+/** The tokens a placed area covers, as its Covers list names them: those within a `turnEnd` area's reach, else those it hits (areaHitFor). */
+export function tokensInPlacedArea<T extends CentredToken>(
+  tokens: readonly T[],
+  area: AreaSpec & { damageWhen?: string | null; kind?: string; followTokenId?: string | null },
+  frame: AreaFrame
+): T[] {
+  return turnEndStand(area, frame)
+    ? tokens.filter((t) => withinTurnEndReach(area, t, frame))
+    : tokensInArea(tokens, areaPath(area, frame).outline, frame, areaHitFor(area, frame));
+}
+
+/**
+ * Where a placed area is drawn and picked: `areaPath`'s outline, but a `turnEnd` area's sphere in its square, and `reach` (the
+ * quiet outline of what its dice meet) where it has one. `hit` is what a tap on the map picks it by.
+ */
+export function placedAreaPath(
+  area: AreaSpec & { damageWhen?: string | null; kind?: string },
+  frame: AreaFrame
+): AreaPath & { reach: AreaOutline | null; hit: AreaOutline } {
+  const stand = turnEndStand(area, frame);
+  if (!stand) {
+    const path = areaPath(area, frame);
+    return { ...path, reach: null, hit: path.outline };
+  }
+  return { outline: stand.sphere, origin: stand.centre, reach: stand.reach, hit: stand.reach };
 }
 
 /** The path calls of a canvas context traceArea makes; written out, so the server's copy needs no DOM types. */
@@ -328,22 +481,319 @@ export function areaBounds(outline: AreaOutline): { minX: number; minY: number; 
   return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
 }
 
+// ── Who is in an area: the squares it touches, and the creatures on them ──
+
 /**
- * The tokens an area covers: those whose centre lies inside it, wherever the
- * token stands, between squares or on a hex. Pass only the tokens this
- * screen draws, so it never names one the viewer cannot see.
+ * How a square (or hex) is hit by an area: `touch` when the area covers any
+ * part of it, an edge or a corner shared alone not counting; `centre` when its
+ * centre lies inside, the edge included; `{ share }` when the area covers at
+ * least that part of it (a third: 1 / 3), with a small tolerance.
  */
-export function tokensInArea<T extends CentredToken>(tokens: readonly T[], outline: AreaOutline, frame: GridFrame): T[] {
-  return tokens.filter((t) => pointInArea(outline, tokenCentre(t, frame)));
+export type AreaHit = 'touch' | 'centre' | { share: number };
+
+/** The campaign setting (utils/rules/tableRules.ts areaHit): each shape's rule, or the centre as before. */
+export type AreaHitSetting = 'touch' | 'centre';
+
+/** The campaign setting for lines (utils/rules/tableRules.ts lineHit), read under `areaHit: 'touch'` only. */
+export type LineHitSetting = 'centre' | 'third' | 'quarter' | 'touch';
+
+/** What each line setting counts a square by: its centre, a third or a quarter of it covered, any part. */
+export const LINE_HIT_RULES: Readonly<Record<LineHitSetting, AreaHit>> = {
+  centre: 'centre',
+  third: { share: 1 / 3 },
+  quarter: { share: 0.25 },
+  touch: 'touch',
+};
+
+/**
+ * How a creature is hit: by any square it stands on (`touch` or `centre`, as a
+ * square is), or `footprint`, the centre of its whole footprint, the rule
+ * before squares counted. The campaign setting `centre` reads every area so;
+ * auras ("within N feet of you") always do.
+ */
+export type CreatureHit = AreaHit | 'footprint';
+
+/**
+ * Each shape's rule under the campaign setting `touch`. A line's is the
+ * campaign's `lineHit` (LINE_HIT_RULES); this value stands where none is
+ * given. One value per shape: change it here.
+ */
+export const AREA_HIT_BY_SHAPE: Readonly<Record<string, AreaHit>> = {
+  sphere: 'touch',
+  cylinder: 'touch',
+  cube: 'touch',
+  cone: 'touch',
+  line: 'centre',
+};
+
+/** A shape's rule for a square under the campaign setting `touch`: a line's by `lineHit`, any other's from AREA_HIT_BY_SHAPE. */
+export function shapeHit(shape: string, frame: Pick<AreaFrame, 'lineHit'>): AreaHit {
+  if (shape === 'line' && frame.lineHit) return LINE_HIT_RULES[frame.lineHit];
+  return AREA_HIT_BY_SHAPE[shape] ?? 'touch';
+}
+
+/**
+ * The rule one area is read by: `footprint` under the campaign setting
+ * `centre` (or none, `frame.areaHit` left out) and for an aura, an area that
+ * follows a creature; otherwise its shape's (shapeHit).
+ */
+export function areaHitFor(area: { shape: string; followTokenId?: string | null }, frame: Pick<AreaFrame, 'areaHit' | 'lineHit'>): CreatureHit {
+  if (frame.areaHit !== 'touch' || area.followTokenId) return 'footprint';
+  return shapeHit(area.shape, frame);
+}
+
+/** Steps along a sector's arc when it is taken as a polygon (areaOverlap.ts takes it so). */
+const ARC_STEPS = 16;
+/** Steps round a circle when its share of a cell is measured. */
+const CIRCLE_STEPS = 128;
+/** How far under a share a cell may fall and still count: a line at 45 degrees covers its neighbours by exactly a quarter. */
+const SHARE_TOLERANCE = 1e-6;
+
+/** A cell's corners, in map pixels: a square's four, a hex's six (its corner radius gridSize/√3, a point at the top on `hexPointy`). */
+const cellPolygon = (cell: Pt, frame: GridFrame): Pt[] => squareAt(cellCentre(cell, frame), frame);
+
+/** The same shape about any point. */
+function squareAt(c: Pt, frame: GridFrame): Pt[] {
+  const g = frame.gridSize;
+  if (!isHexGrid(frame)) {
+    const h = g / 2;
+    return [{ x: c.x - h, y: c.y - h }, { x: c.x + h, y: c.y - h }, { x: c.x + h, y: c.y + h }, { x: c.x - h, y: c.y + h }];
+  }
+  const r = g / Math.sqrt(3);
+  const start = frame.gridType === 'hexFlat' ? 0 : Math.PI / 6;
+  return Array.from({ length: 6 }, (_, i) => ({ x: c.x + r * Math.cos(start + (i * Math.PI) / 3), y: c.y + r * Math.sin(start + (i * Math.PI) / 3) }));
+}
+
+/** An outline as a convex polygon: a sector as its centre and points along its arc; a circle has none. */
+function outlinePolygon(outline: AreaOutline): Pt[] | null {
+  if (outline.kind === 'circle') return null;
+  if (outline.kind === 'polygon') return outline.points;
+  const { centre, radius, from, to } = outline;
+  const arc = Array.from({ length: ARC_STEPS + 1 }, (_, i) => {
+    const a = from + ((to - from) * i) / ARC_STEPS;
+    return { x: centre.x + Math.cos(a) * radius, y: centre.y + Math.sin(a) * radius };
+  });
+  return [centre, ...arc];
+}
+
+/** A polygon's area, signed: positive when its corners run clockwise on the map (y down). */
+function signedArea(points: readonly Pt[]): number {
+  let sum = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return sum / 2;
+}
+
+/** `subject` cut to the convex polygon `clip` (Sutherland–Hodgman): the part of it inside. */
+function clipToConvex(subject: readonly Pt[], clip: readonly Pt[]): Pt[] {
+  const turn = Math.sign(signedArea(clip)) || 1;
+  let out: Pt[] = [...subject];
+  for (let i = 0; i < clip.length && out.length > 0; i++) {
+    const a = clip[i];
+    const b = clip[(i + 1) % clip.length];
+    const side = (p: Pt) => turn * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+    const input = out;
+    out = [];
+    for (let j = 0; j < input.length; j++) {
+      const p = input[j];
+      const q = input[(j + 1) % input.length];
+      const sp = side(p);
+      const sq = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq >= 0)) {
+        const t = sp / (sp - sq);
+        out.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+      }
+    }
+  }
+  return out;
+}
+
+/** The part of a cell an outline covers, 0 to 1: the cell cut to the outline's polygon (a circle taken as one of CIRCLE_STEPS sides). */
+function coveredShare(outline: AreaOutline, cell: readonly Pt[]): number {
+  const shape = outline.kind === 'circle'
+    ? Array.from({ length: CIRCLE_STEPS }, (_, i) => ({
+      x: outline.centre.x + outline.radius * Math.cos((2 * Math.PI * i) / CIRCLE_STEPS),
+      y: outline.centre.y + outline.radius * Math.sin((2 * Math.PI * i) / CIRCLE_STEPS),
+    }))
+    : outlinePolygon(outline)!;
+  const whole = Math.abs(signedArea(cell));
+  return whole === 0 ? 0 : Math.abs(signedArea(clipToConvex(cell, shape))) / whole;
+}
+
+/** Whether an edge of `a` (a unit normal, so `eps` is pixels) has `b` wholly on its far side or just on it. */
+function edgeSeparates(a: readonly Pt[], b: readonly Pt[], eps: number): boolean {
+  for (let i = 0; i < a.length; i++) {
+    const p = a[i];
+    const q = a[(i + 1) % a.length];
+    const len = Math.hypot(q.x - p.x, q.y - p.y);
+    if (len === 0) continue;
+    const nx = (q.y - p.y) / len;
+    const ny = (p.x - q.x) / len;
+    let aMin = Infinity;
+    let aMax = -Infinity;
+    let bMin = Infinity;
+    let bMax = -Infinity;
+    for (const v of a) { const d = nx * v.x + ny * v.y; aMin = Math.min(aMin, d); aMax = Math.max(aMax, d); }
+    for (const v of b) { const d = nx * v.x + ny * v.y; bMin = Math.min(bMin, d); bMax = Math.max(bMax, d); }
+    if (bMin >= aMax - eps || bMax <= aMin + eps) return true;
+  }
+  return false;
+}
+
+/** The shortest distance from `p` to the segment a–b. */
+function segmentDistance(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const len2 = dx * dx + dy * dy;
+  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+
+/**
+ * Whether an area hits one cell (a stored position: x from the left, y from
+ * the bottom; a hex as tokenCentre.ts counts it). `touch`: the separating axis
+ * test of the cell against the outline's convex polygon (a cone's arc as a
+ * polygon), a circle by the distance to the cell's nearest point; both strict
+ * by one small epsilon, so an edge on a grid line is no hit. `centre`: the
+ * cell's centre inside, the edge included. `{ share }`: the cell cut to the
+ * outline covers at least that part of it.
+ */
+export function cellTouched(outline: AreaOutline, frame: GridFrame, cell: Pt, hit: AreaHit): boolean {
+  return cellCovered(outline, frame, cell, hit) && !(outline.cover && behindWalls(outline, cellPolygon(cell, frame)));
+}
+
+/** cellTouched by the outline alone, whatever walls stand between. */
+function cellCovered(outline: AreaOutline, frame: GridFrame, cell: Pt, hit: AreaHit): boolean {
+  if (hit === 'centre') return pointInArea(outline, cellCentre(cell, frame));
+  const square = cellPolygon(cell, frame);
+  if (hit !== 'touch') return coveredShare(outline, square) >= hit.share - SHARE_TOLERANCE;
+  const eps = frame.gridSize * 1e-6;
+  if (outline.kind === 'circle') {
+    const { centre, radius } = outline;
+    if (pointInArea({ kind: 'polygon', points: square }, centre)) return radius > eps;
+    return square.some((a, i) => segmentDistance(centre, a, square[(i + 1) % square.length]) < radius - eps);
+  }
+  const shape = outlinePolygon(outline)!;
+  return !edgeSeparates(shape, square, eps) && !edgeSeparates(square, shape, eps);
+}
+
+/**
+ * Whether an area hits a creature. `footprint`: the centre of its whole
+ * footprint inside, as before. Otherwise: on a square grid, any square it
+ * stands on, whatever its size; on a hex map, its one hex. A token placed
+ * between squares (freely, or on a map that does not snap) stands on its own
+ * squares where it is: (x + i, y + j) for its size, the fraction kept.
+ */
+export function areaHitsToken(outline: AreaOutline, frame: GridFrame, token: CentredToken, hit: CreatureHit): boolean {
+  const hex = isHexGrid(frame);
+  if (hit === 'footprint' && (!outline.cover || hex)) return pointReached(outline, frame, tokenCentre(token, frame));
+  if (hit !== 'footprint' && hex) return cellTouched(outline, frame, token.position, hit);
+  const { x, y } = token.position;
+  const ys = sideCells(y, token.size?.height);
+  // By its middle, a creature is in where any square it stands on is reached.
+  if (hit === 'footprint') return pointInArea(outline, tokenCentre(token, frame)) && sideCells(x, token.size?.width).some((cx) => ys.some((cy) => !behindWalls(outline, cellPolygon({ x: cx, y: cy }, frame))));
+  return sideCells(x, token.size?.width).some((cx) => ys.some((cy) => cellTouched(outline, frame, { x: cx, y: cy }, hit)));
+}
+
+/**
+ * The squares a creature's side stands on, from `at`: its own, the fraction kept. A side of a part square (Tiny; Medium on a
+ * 10-ft map) stands in the map's squares it covers, never in one it only borders.
+ */
+function sideCells(at: number, side = 1): number[] {
+  const whole = Number.isInteger(side);
+  const from = whole ? at : Math.floor(at);
+  const count = Math.max(1, whole ? side : Math.ceil(at + side) - from);
+  return Array.from({ length: count }, (_, i) => from + i);
+}
+
+/**
+ * Where a creature stands against an area: `in` when the rule in force (`hit`)
+ * counts it; `edge` when the area touches a square it stands on but the rule
+ * does not count it; `out` otherwise. For the target picker that offers the
+ * creatures on the edge.
+ */
+export function areaPlace(outline: AreaOutline, frame: GridFrame, token: CentredToken, hit: CreatureHit): 'in' | 'edge' | 'out' {
+  if (areaHitsToken(outline, frame, token, hit)) return 'in';
+  return areaHitsToken(outline, frame, token, 'touch') ? 'edge' : 'out';
+}
+
+/**
+ * The cells an outline hits, as stored positions, on the map only: what a map
+ * marks for an area, an aura or a shape being aimed. `hit` is the campaign
+ * setting: under `touch` the shape's own rule (shapeHit, a line's by
+ * `frame.lineHit`), under `centre` each cell's centre. An aura passes `centre`.
+ * `keep` (hex only): which positions count as on the map, for a drawing that
+ * also lights the hexes the map's edge cuts.
+ */
+export function hitCells(outline: AreaOutline, frame: GridFrame & Pick<AreaFrame, 'lineHit'>, shape: string, hit: AreaHitSetting, keep: (cell: Pt) => boolean = (cell) => cellOnMap(cell, frame)): Pt[] {
+  const rule: AreaHit = hit === 'touch' ? shapeHit(shape, frame) : 'centre';
+  const box = areaBounds(outline);
+  const out: Pt[] = [];
+  if (!isHexGrid(frame)) {
+    // y runs down in pixels and up in cells: the box's bottom is the lowest row.
+    const low = cellAt({ x: box.minX, y: box.maxY }, frame);
+    const high = cellAt({ x: box.maxX, y: box.minY }, frame);
+    for (let x = Math.max(0, low.x); x <= Math.min(frame.width - 1, high.x); x++) {
+      for (let y = Math.max(0, low.y); y <= Math.min(frame.height - 1, high.y); y++) {
+        if (cellTouched(outline, frame, { x, y }, rule)) out.push({ x, y });
+      }
+    }
+    return out;
+  }
+  // A hex whose part lies in the box has its centre within a hex's corner radius of it; stored positions follow pixels to within one.
+  const g = frame.gridSize;
+  const corners = [
+    cellAt({ x: box.minX - g, y: box.minY - g }, frame), cellAt({ x: box.maxX + g, y: box.minY - g }, frame),
+    cellAt({ x: box.minX - g, y: box.maxY + g }, frame), cellAt({ x: box.maxX + g, y: box.maxY + g }, frame),
+  ];
+  const xs = corners.map((c) => c.x);
+  const ys = corners.map((c) => c.y);
+  for (let x = Math.min(...xs) - 1; x <= Math.max(...xs) + 1; x++) {
+    for (let y = Math.min(...ys) - 1; y <= Math.max(...ys) + 1; y++) {
+      if (keep({ x, y }) && cellTouched(outline, frame, { x, y }, rule)) out.push({ x, y });
+    }
+  }
+  return out;
+}
+
+/**
+ * The tokens an area hits by `hit` (areaHitsToken), wherever the token stands,
+ * between squares or on a hex. Pass only the tokens this screen draws, so it
+ * never names one the viewer cannot see.
+ */
+export function tokensInArea<T extends CentredToken>(tokens: readonly T[], outline: AreaOutline, frame: GridFrame, hit: CreatureHit): T[] {
+  return tokens.filter((t) => areaHitsToken(outline, frame, t, hit));
 }
 
 /**
  * The outlines of the areas that are magical darkness (effect `magicalDarkness`).
  * Only those every reader is sent (audience ALL): the server and each browser
  * must name the same darkness, and a GM-only area is never sent to a player.
+ * One that follows a token names it (`follows`), as fogAreas does.
  */
-export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string }>, frame: AreaFrame): AreaOutline[] {
-  return areas.filter((a) => a.effect === 'magicalDarkness' && a.audience === 'ALL').map((a) => areaPath(a, frame).outline);
+export function darknessOutlines(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string; followTokenId?: string | null }>, frame: AreaFrame): DarknessOutline[] {
+  return areas.filter((a) => a.effect === 'magicalDarkness' && a.audience === 'ALL')
+    .map((a) => ({ ...areaPath(a, frame).outline, ...(a.followTokenId && { follows: a.followTokenId }) }));
+}
+
+/** The outline of a magical darkness, and the token it follows, if any. */
+export type DarknessOutline = AreaOutline & { follows?: string };
+
+/**
+ * These areas with each one that follows a token about the centre of that token as it stands in `tokens`. The stored
+ * anchor is moved only after a move is told, so sight worked out from the tokens must not go by it.
+ */
+export function areasAtTokens<A extends AreaSpec & { followTokenId?: string | null }>(areas: readonly A[], tokens: ReadonlyArray<CentredToken & { id: string }>, frame: GridFrame): A[] {
+  return areas.map((a) => {
+    const bearer = a.followTokenId ? tokens.find((t) => t.id === a.followTokenId) : undefined;
+    if (!bearer) return a;
+    const at = tokenCentre(bearer, frame);
+    return { ...a, anchorX: at.x, anchorY: at.y, exact: true };
+  });
 }
 
 /**
@@ -392,39 +842,141 @@ export function darknessTest(outlines: readonly AreaOutline[]): ((p: Pt) => bool
   return outlines.length === 0 ? undefined : (p) => outlines.some((o) => pointInArea(o, p));
 }
 
-/** Whether an area makes its squares difficult terrain: its own switch, or the older `difficult` effect; a trigger never. */
-export function makesDifficult(area: { difficultTerrain?: boolean; effect?: string; kind?: string }): boolean {
-  return area.kind !== 'trigger' && (area.difficultTerrain === true || area.effect === 'difficult');
+/** An area no line of sight crosses (effect `heavilyObscured`), and the token it follows, if any. */
+export interface FogArea {
+  outline: AreaOutline;
+  /** It counts only for a viewer who may be sent this token (utils/spirit-layer.ts sightScene). */
+  follows?: string;
 }
+
+/**
+ * The fog among these areas: Fog Cloud, Cloudkill and the like (effect `heavilyObscured`). Only what every reader is sent
+ * (audience ALL, not a trigger), as darknessOutlines. Kept apart from the darkness, which is painted and follows rules of its own.
+ */
+export function fogAreas(areas: ReadonlyArray<AreaSpec & { effect: string; audience: string; kind?: string; followTokenId?: string | null }>, frame: AreaFrame): FogArea[] {
+  return areas.filter((a) => a.effect === 'heavilyObscured' && a.audience === 'ALL' && a.kind !== 'trigger')
+    .map((a) => ({ outline: areaPath(a, frame).outline, ...(a.followTokenId && { follows: a.followTokenId }) }));
+}
+
+/** A line that lies inside fog for no more than this, in px, only touches it. */
+const GRAZE_PX = 0.01;
+
+/**
+ * Whether the line from `a` to `b` passes through an outline: one end lies in it, its edge included, or a stretch of the
+ * line does. A line that only touches a corner or runs along an edge does not. Worked out exactly, not sampled: outlines
+ * are convex (a sector is at most a half circle), so what lies inside is one stretch, cut down edge by edge.
+ */
+export function lineCrossesArea(outline: AreaOutline, a: Pt, b: Pt): boolean {
+  if (pointInArea(outline, a) || pointInArea(outline, b)) return true;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) return false;
+  let from = 0;
+  let to = 1;
+  /** Keep what lies on the inner side of the line through `p`, `(nx, ny)` pointing inward. */
+  const keep = (p: Pt, nx: number, ny: number): void => {
+    const start = (a.x - p.x) * nx + (a.y - p.y) * ny;
+    const slope = dx * nx + dy * ny;
+    if (slope === 0) {
+      // Beside the edge all the way; along it is outside.
+      if (start <= 1e-9 * Math.hypot(nx, ny)) to = -1;
+    } else if (slope > 0) from = Math.max(from, -start / slope);
+    else to = Math.min(to, -start / slope);
+  };
+  if (outline.kind === 'polygon') {
+    const pts = outline.points;
+    const middle = { x: pts.reduce((s, p) => s + p.x, 0) / pts.length, y: pts.reduce((s, p) => s + p.y, 0) / pts.length };
+    for (let i = 0; i < pts.length && from < to; i++) {
+      const p = pts[i];
+      const q = pts[(i + 1) % pts.length];
+      const nx = p.y - q.y;
+      const ny = q.x - p.x;
+      const inward = (middle.x - p.x) * nx + (middle.y - p.y) * ny >= 0 ? 1 : -1;
+      keep(p, nx * inward, ny * inward);
+    }
+  } else {
+    const { centre: c, radius } = outline;
+    const nearest = ((c.x - a.x) * dx + (c.y - a.y) * dy) / (length * length);
+    const away = Math.hypot(a.x + dx * nearest - c.x, a.y + dy * nearest - c.y);
+    if (away >= radius) return false;
+    const half = Math.sqrt(radius * radius - away * away) / length;
+    from = Math.max(from, nearest - half);
+    to = Math.min(to, nearest + half);
+    if (outline.kind === 'sector') {
+      keep(c, -Math.sin(outline.from), Math.cos(outline.from));
+      keep(c, Math.sin(outline.to), -Math.cos(outline.to));
+    }
+  }
+  return (to - from) * length > GRAZE_PX;
+}
+
+/** What a map's darkness and fog do to sight, as visibilityRule.ts asks it; undefined for neither. */
+export function sightTest(darkness: readonly AreaOutline[], fog: ReadonlyArray<Pick<FogArea, 'outline'>>): DarkFn | undefined {
+  const dark: DarkFn | undefined = darknessTest(darkness);
+  if (fog.length === 0) return dark;
+  return Object.assign((p: Pt) => dark?.(p) ?? false, { fogBetween: (a: Pt, b: Pt) => fog.some((f) => lineCrossesArea(f.outline, a, b)) });
+}
+
+/** sightTest of the areas on a map: the one call for a caller that holds the areas themselves. */
+export function areaSightTest(areas: Parameters<typeof fogAreas>[0], frame: AreaFrame): DarkFn | undefined {
+  return sightTest(darknessOutlines(areas, frame), fogAreas(areas, frame));
+}
+
+/** Whether an area makes its squares difficult terrain: its own switch, the older `difficult` effect, or a dearer foot (`movementCost`); a trigger never. */
+export function makesDifficult(area: { difficultTerrain?: boolean; effect?: string; kind?: string; movementCost?: number | null }): boolean {
+  return area.kind !== 'trigger' && (area.difficultTerrain === true || area.effect === 'difficult' || (area.movementCost ?? 0) >= 2);
+}
+
+/**
+ * The setting hitCells reads one area by: the campaign's (`frame.areaHit`,
+ * left out `centre`), but `centre` for an aura, an area that follows a
+ * creature (areaHitFor).
+ */
+export const areaCellSetting = (area: { shape: string; followTokenId?: string | null }, frame: Pick<AreaFrame, 'areaHit'>): AreaHitSetting =>
+  (areaHitFor(area, frame) === 'footprint' ? 'centre' : 'touch');
 
 /**
  * The squares these areas make difficult terrain, as "x,y" (x from the left,
  * y from the bottom, as token positions count; utils/movementCost.ts cellKey):
- * each square of the map whose centre lies inside one. Only areas every reader
- * is sent (audience ALL), so the server's count and each browser's ruler
- * agree; square grids only, as the painted squares.
+ * each square of the map one hits (hitCells; on a hex map each hex). Only
+ * areas every reader is sent (audience ALL), so the server's count and each
+ * browser's ruler agree.
  */
 export function areaDifficultCells(
-  areas: ReadonlyArray<AreaSpec & { audience: string; difficultTerrain?: boolean; effect?: string; kind?: string }>,
+  areas: ReadonlyArray<AreaSpec & { audience: string; difficultTerrain?: boolean; effect?: string; kind?: string; movementCost?: number | null; followTokenId?: string | null }>,
   frame: AreaFrame
 ): Set<string> {
   const keys = new Set<string>();
-  if (isHexGrid(frame)) return keys;
   for (const a of areas) {
     if (a.audience !== 'ALL' || !makesDifficult(a)) continue;
-    const { outline } = areaPath(a, frame);
-    const box = areaBounds(outline);
-    // y runs down in pixels and up in cells: the box's bottom is the lowest row.
-    const low = cellAt({ x: box.minX, y: box.maxY }, frame);
-    const high = cellAt({ x: box.maxX, y: box.minY }, frame);
-    for (let x = Math.max(0, low.x); x <= Math.min(frame.width - 1, high.x); x++) {
-      for (let y = Math.max(0, low.y); y <= Math.min(frame.height - 1, high.y); y++) {
-        if (pointInArea(outline, cellCentre({ x, y }, frame))) keys.add(`${x},${y}`);
-      }
-    }
+    for (const c of hitCells(areaPath(a, frame).outline, frame, a.shape, areaCellSetting(a, frame))) keys.add(`${c.x},${c.y}`);
   }
   return keys;
 }
+
+/**
+ * The squares where a foot costs more than difficult terrain's 2, by "x,y" as
+ * areaDifficultCells counts them: the feet a foot costs there, the dearest
+ * area's (Plant Growth, Wall of Thorns: 4; `movementCost`). Areas every
+ * reader is sent only; a trigger never.
+ */
+export function areaMovementCosts(
+  areas: ReadonlyArray<AreaSpec & { audience: string; movementCost?: number | null; kind?: string; followTokenId?: string | null }>,
+  frame: AreaFrame
+): Map<string, number> {
+  const costs = new Map<string, number>();
+  for (const a of areas) {
+    const cost = a.movementCost ?? 0;
+    if (a.audience !== 'ALL' || a.kind === 'trigger' || cost <= 2) continue;
+    for (const key of areaDifficultCells([{ ...a, difficultTerrain: true }], frame)) costs.set(key, Math.max(cost, costs.get(key) ?? 0));
+  }
+  return costs;
+}
+
+/** Whether an area was made by magic: cast from a spell of the library, or named after one of the SRD's. What else the table draws is the ground itself. */
+export const areaIsMagical = (area: { spellId?: string | null; label?: string | null }): boolean =>
+  !!area.spellId || SRD_SPELL_NAMES.has((area.label ?? '').trim().toLowerCase());
 
 /** A wall area's middle line, in map pixels: what it blocks. */
 export interface AreaWall {

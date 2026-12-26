@@ -23,6 +23,8 @@ import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { GameSystem } from '../../game-systems';
 import { toJson } from '../../utils/prisma-json';
+import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fifthEdition';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 
 jest.setTimeout(20000);
 
@@ -37,7 +39,7 @@ let characterId: string;
 const cookies: Record<string, string> = {};
 const open: ClientSocket[] = [];
 
-type Owed = { dc: number; damage: number };
+type Owed = { dc: number; damage: number; total?: number };
 type Sheet = { hp: { current: number }; concentration: { spell: string; pendingSaves?: Owed[] } | null; activeEffects?: Array<{ name: string }> };
 const blank = getBlankCharacterTemplate(GameSystem.FIFTH_EDITION) as Record<string, unknown>;
 // Constitution 10 and no proficiency: the save is the d20 alone.
@@ -119,6 +121,35 @@ describe('a save owed for damage', () => {
 });
 
 describe('concentration.roll', () => {
+  it('counts the table\'s effects on the character (Bless, Bane), and never tells a player of a hidden one', async () => {
+    const effect = (spell: string) => toJson(srdSpellEffect(spell));
+    // Put on one after the other: the roll adds them in that order, and rows of one statement share their time.
+    const first = Date.now() - 1000;
+    await prisma.activeEffect.createMany({ data: [
+      { campaignId, targetCharacterId: characterId, effect: effect('bane') },
+      { campaignId, targetCharacterId: characterId, effect: toJson({ name: 'Unseen curse', source: { kind: 'manual', name: 'Unseen curse' }, modifiers: [{ kind: 'minusDice', target: 'save.all', dice: { count: 1, sides: 6 } }] }), hidden: true },
+    ].map((row, i) => ({ ...row, createdAt: new Date(first + i) })) });
+    await setSheet({ ...sheet(30, [{ dc: 10, damage: 4 }, { dc: 10, damage: 4 }]), activeEffects: [] });
+    const bonus = formatModifier(fifthEditionSaveBreakdown(await stored(), 'constitution').total);
+    const owner = await connect('owner');
+    const rolled = waitForEvent<{ expression: string }>(owner, 'dice.rolled');
+    owner.emit('concentration.roll', { characterId, mode: 'advantage' });
+    expect((await rolled).expression).toBe(`2d20kh1-1d4${bonus}`);
+    const gm = await connect('gm');
+    const secret = waitForEvent<{ expression: string }>(gm, 'dice.rolled');
+    const unseen = expectNoEvent(owner, 'dice.rolled');
+    gm.emit('concentration.roll', { characterId, secret: true });
+    expect((await secret).expression).toBe(`1d20-1d4-1d6${bonus}`);
+    await unseen;
+    // A player's own secret roll is sent back to them: without the hidden effect.
+    await setSheet({ ...sheet(30, [{ dc: 10, damage: 4 }]), activeEffects: [] });
+    const own = waitForEvent<{ expression: string }>(owner, 'dice.rolled');
+    owner.emit('concentration.roll', { characterId, secret: true });
+    expect((await own).expression).toBe(`1d20-1d4${bonus}`);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  });
+
   it('rolls the oldest once, logs it, and says the result to the owner and the DM only', async () => {
     await setSheet(sheet(30, [{ dc: 10, damage: 4 }]));
     const [owner, tab, other] = [await connect('owner'), await connect('owner'), await connect('other')];
@@ -129,7 +160,8 @@ describe('concentration.roll', () => {
     const said = await result;
     expect(said).toMatchObject({ characterId, dc: 10, passed: said.total >= 10, ended: false });
     await notOther;
-    expect((await stored()).concentration?.pendingSaves).toEqual([]);
+    // A failed one stays on the sheet, offered.
+    expect((await stored()).concentration?.pendingSaves).toEqual(said.passed ? [] : [{ dc: 10, damage: 4, total: said.total }]);
     await until(async () => (await prisma.diceRoll.count({ where: { campaignId } })) > 0);
     expect(await prisma.diceRoll.count({ where: { campaignId, purpose: 'Constitution Save (Concentration)' } })).toBe(1);
   });
@@ -147,13 +179,21 @@ describe('concentration.roll', () => {
     expect(after.activeEffects).toEqual([]);
   });
 
-  it('suggest: a failure leaves the concentration for the player to end', async () => {
+  it('suggest: a failure stays offered on the sheet until it is kept', async () => {
     await setSheet(sheet(30, [{ dc: 40, damage: 80 }]));
     const gm = await connect('gm');
     const result = waitForEvent<{ passed: boolean; ended: boolean }>(gm, 'concentration.result');
     gm.emit('concentration.roll', { characterId });
     expect(await result).toMatchObject({ passed: false, ended: false });
-    expect((await stored()).concentration?.spell).toBe('Bless');
+    expect((await stored()).concentration).toMatchObject({ spell: 'Bless', pendingSaves: [{ dc: 40, damage: 80, total: expect.any(Number) }] });
+    // Offered, not owed: nothing rolls it again, and "keep" takes it off.
+    const rolls = await prisma.diceRoll.count({ where: { campaignId } });
+    gm.emit('concentration.roll', { characterId });
+    const changed = waitForEvent(gm, 'character.updated');
+    gm.emit('concentration.dismiss', { characterId });
+    await changed;
+    expect((await stored()).concentration).toMatchObject({ spell: 'Bless', pendingSaves: [] });
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
   });
 
   it('goes as the character\'s hidden token rolls: secret, so another player hears nothing of it', async () => {
@@ -197,5 +237,17 @@ describe('concentration.dismiss', () => {
     owner.emit('concentration.dismiss', { characterId });
     expect((await changed).character.data.concentration?.pendingSaves).toEqual([{ dc: 11, damage: 22 }]);
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
+  });
+
+  it('answering an offer takes only the offer: a second answer at once loses no owed save', async () => {
+    await setSheet(sheet(30, [{ dc: 10, damage: 4, total: 3 }, { dc: 11, damage: 22 }]));
+    const [owner, gm] = [await connect('owner'), await connect('gm')];
+    const both = [waitForEvent(owner, 'character.updated'), waitForEvent(gm, 'character.updated')];
+    owner.emit('concentration.dismiss', { characterId, offer: true });
+    await Promise.all(both);
+    const nothing = expectNoEvent(gm, 'character.updated', 600);
+    gm.emit('concentration.dismiss', { characterId, offer: true });
+    await nothing;
+    expect((await stored()).concentration?.pendingSaves).toEqual([{ dc: 11, damage: 22 }]);
   });
 });

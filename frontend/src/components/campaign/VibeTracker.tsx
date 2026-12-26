@@ -1,36 +1,26 @@
 /**
  * Time of Day (the vibe tracker; code, data and events keep the vibe name)
  *
- * Displays the current time-of-day period and lets the GM switch between periods.
- * All users see the current period indicator; only the GM can change it or configure periods.
- * Visual effects (CSS filter + hue overlay) are applied to the MapCanvas separately.
+ * The DM's group "Time of day" of the Session panel: the period in force as
+ * segments, or as a select where there are more than five, and the period
+ * editor (nacht/skizzen/leiste-neu/3a, 2026-12-23). Players read the period in
+ * the top bar (DesktopTable). The tint itself is MapCanvas's.
  */
 
 import { useState } from 'react';
-import { Settings, Sun, Moon, Sunset, Sunrise, Clock } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import ConfigureVibeModal from '@/components/campaign/ConfigureVibeModal';
-import { Block, BlockHeader, Hint } from '@/components/ui/Block';
-import { Row } from '@/components/ui/Row';
-import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { RowGroup } from '@/components/ui/Row';
+import { Select } from '@/components/ui/Select';
+import { periodIcon } from '@/utils/periodPicture';
+import { cn } from '@/utils/cn';
+import { CAP, CHOSEN, SEGMENTS } from './panelList';
 
-// ============================================
-// Period icon helper
-// ============================================
-
-function getPeriodIcon(periodName: string) {
-  const name = periodName.toLowerCase();
-  if (name === 'dawn') return <Sunrise className="w-4 h-4" />;
-  if (name === 'day') return <Sun className="w-4 h-4" />;
-  if (name === 'dusk') return <Sunset className="w-4 h-4" />;
-  if (name === 'night') return <Moon className="w-4 h-4" />;
-  return <Clock className="w-4 h-4" />;
-}
-
-// ============================================
-// Main Component
-// ============================================
+/** As many periods as stand side by side as segments. */
+const MAX_SEGMENTS = 5;
 
 export default function VibeTracker() {
   const { campaign, userRole, currentVibe } = useCampaign();
@@ -38,17 +28,14 @@ export default function VibeTracker() {
   const [isConfigureOpen, setIsConfigureOpen] = useState(false);
   const [isSwitching, setIsSwitching] = useState(false);
 
+  if (userRole !== 'GM') return null;
+
   const periods = campaign?.vibeSettings?.periods ?? [];
-  const activePeriod = periods.find((p) => p.name === currentVibe);
   // The server refuses a period change while the tracker is off, and treats a
   // missing flag as on; offering the buttons anyway only produced that refusal.
   const vibeEnabled = campaign?.vibeSettings?.enabled !== false;
 
-  // ============================================
-  // Period Change (GM only)
-  // ============================================
-
-  const handleChangePeriod = async (periodName: string) => {
+  const change = (periodName: string) => {
     if (isSwitching || periodName === currentVibe || !socket) return;
     setIsSwitching(true);
     try {
@@ -61,102 +48,50 @@ export default function VibeTracker() {
     }
   };
 
-  // ============================================
-  // Render
-  // ============================================
+  const symbol = (name: string, closed?: boolean) => {
+    const Icon = periodIcon(name);
+    return <Icon className={closed ? 'size-3.5 shrink-0' : 'size-4 shrink-0'} aria-hidden="true" />;
+  };
 
   return (
     <>
-      <section data-card="" aria-labelledby="time-of-day-title" className="flex flex-col">
-        {/* Header: the gear has no height of its own, so it never changes the head's */}
-        <div className="flex items-center justify-between gap-3">
-          <BlockHeader id="time-of-day-title" icon={Sun} size={16} bold>Time of Day</BlockHeader>
-
-          {userRole === 'GM' && (
-            <div className="flex h-0 items-center">
-              <button
-                onClick={() => setIsConfigureOpen(true)}
-                className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg hover:bg-moss-green/10 transition-colors text-stone-gray hover:text-brand-ink"
-                title="Configure periods"
-                aria-label="Configure periods"
-              >
-                <Settings className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
-        </div>
-
-        <Block className="card-body">
-        {/* Current Period Indicator — visible to all users */}
-        {activePeriod ? (
-          <Row
-            flush
-            title={(
-              <span className="flex items-center gap-2">
-                <span
-                  className="size-4 shrink-0 rounded-full ring-1 ring-ink/40"
-                  style={{ backgroundColor: activePeriod.hue }}
-                />
-                <span className="flex items-center gap-2 text-ink-secondary">
-                  {getPeriodIcon(activePeriod.name)}
-                  <span className="capitalize [text-box:trim-both_cap_alphabetic]">{activePeriod.name}</span>
-                </span>
-              </span>
-            )}
+      <RowGroup title="Time of day" note={vibeEnabled ? undefined : 'Time of day is off for this campaign. Edit the periods and save them to turn it on.'}>
+        {vibeEnabled && periods.length > MAX_SEGMENTS && (
+          <Select
+            aria-label="Time of day"
+            className="-ml-2 min-h-11 w-max gap-1.5! pl-2! text-sm font-semibold [&>svg:first-child]:text-brand-ink [&>svg:last-child]:ml-0"
+            value={currentVibe ?? ''}
+            optionIcon={(name, closed) => (name ? symbol(name, closed) : null)}
+            disabled={isSwitching}
+            onChange={(e) => change(e.target.value)}
+          >
+            {!currentVibe && <option value="">Not set</option>}
+            {periods.map((p) => <option key={p.name} value={p.name}>{p.name.charAt(0).toUpperCase() + p.name.slice(1)}</option>)}
+          </Select>
+        )}
+        {vibeEnabled && periods.length > 0 && periods.length <= MAX_SEGMENTS && (
+          <ChoiceSegments
+            label="Time of day"
+            hideLabel
+            wraps
+            className={cn(SEGMENTS, 'mt-0 [&_[aria-checked=true]_svg]:text-brand-ink')}
+            value={periods.find((p) => p.name === currentVibe)?.name ?? null}
+            // The trim sits on the words: the preflight's block svg would stack over them in the segment's own label.
+            options={periods.map((p) => [p.name, <span className="flex items-center justify-center gap-1.5">{symbol(p.name)}<span className={cn('capitalize', CAP)}>{p.name}</span></span>] as const)}
+            chosenClass={Object.fromEntries(periods.map((p) => [p.name, CHOSEN]))}
+            onChange={change}
+            disabled={isSwitching}
           />
-        ) : (
-          <Row flush off title="No time of day set" />
         )}
+        <button type="button" aria-haspopup="dialog" onClick={() => setIsConfigureOpen(true)}
+          // Under the note the group's own gap already stands.
+          className={cn('flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-base text-ink focus-visible:outline-2 focus-visible:outline-brand', vibeEnabled ? 'mt-2' : '-mt-4')}>
+          <span className="[text-box:trim-both_cap_alphabetic]">Edit times of day</span>
+          <ChevronRight className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
+        </button>
+      </RowGroup>
 
-        {/* With the tracker off, saving the period editor turns it on. */}
-        {userRole === 'GM' && !vibeEnabled && (
-          <Hint>
-            Time of Day is off for this campaign. Open the period editor
-            with the gear above and save its periods to turn it on.
-          </Hint>
-        )}
-
-        {/* Period Selection Grid — GM only, while the tracker is on */}
-        {userRole === 'GM' && vibeEnabled && periods.length > 0 && (
-          <div className={`grid grid-cols-2 ${SEGMENT_TRACK}`}>
-            {periods.map((period) => {
-              const isActive = currentVibe === period.name;
-              return (
-                <button
-                  key={period.name}
-                  onClick={() => handleChangePeriod(period.name)}
-                  disabled={isSwitching}
-                  title={`Set time of day to ${period.name}`}
-                  aria-pressed={isActive}
-                  className={`${SEGMENT_BUTTON} ${isActive ? SEGMENT_ON : SEGMENT_OFF}`}
-                >
-                  <div
-                    className="w-3.5 h-3.5 rounded-full shrink-0 ring-1 ring-ink/40"
-                    style={{ backgroundColor: period.hue }}
-                  />
-                  <span className="min-w-0 flex-1 text-left capitalize truncate">{period.name}</span>
-                  {isActive && (
-                    <span className="ml-auto w-1.5 h-1.5 rounded-full bg-moss-green shrink-0" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Player-only hint when no vibe is set */}
-        {userRole !== 'GM' && !currentVibe && (
-          <Hint className="text-center">
-            Waiting for the DM to set the scene...
-          </Hint>
-        )}
-        </Block>
-      </section>
-
-      {/* Configure Modal */}
-      {isConfigureOpen && (
-        <ConfigureVibeModal onClose={() => setIsConfigureOpen(false)} />
-      )}
+      {isConfigureOpen && <ConfigureVibeModal onClose={() => setIsConfigureOpen(false)} />}
     </>
   );
 }

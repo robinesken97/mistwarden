@@ -69,6 +69,16 @@ describe('a sheet', () => {
     expect(screen.getByRole('button', { name: 'Close Chat' })).toBeInTheDocument();
   });
 
+  it('draws a second line in its head, over the scrolled body', () => {
+    render(
+      <BottomSheet open title="Hobgoblin" subtitle="Square 3, 4" height="half" onClose={() => undefined}>
+        body
+      </BottomSheet>
+    );
+    expect(screen.getByText('Square 3, 4').parentElement).toContainElement(screen.getByRole('heading', { name: 'Hobgoblin' }));
+    expect(screen.getByText('Square 3, 4').closest('[data-sheet-body]')).toBeNull();
+  });
+
   it('closes on its X', () => {
     const onClose = vi.fn();
     render(<Sheet onClose={onClose} />);
@@ -115,8 +125,9 @@ describe('a sheet at half height', () => {
     const tab = screen.getByRole('button', { name: 'Chat tab' });
     tab.focus();
     rerender(<Sheet open />);
-    await nextFrame();
-    expect(screen.getByRole('heading', { name: 'Chat' })).toHaveFocus();
+    // The sheet mounted closed is hidden until its opening clears that, which
+    // can take more than one frame on a busy machine.
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Chat' })).toHaveFocus());
 
     rerender(<Sheet open={false} />);
     expect(tab).toHaveFocus();

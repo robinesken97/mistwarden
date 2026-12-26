@@ -6,6 +6,8 @@
 // card actions, icons in the text colours and a quiet logout (unslop pass).
 // Modified for Mistwarden on 2026-12-05: Your Playlists, played in every
 // campaign the user runs as GM.
+// Modified for Mistwarden on 2026-12-25: the shared page frame and rows; the
+// campaign cards became rows with their actions behind "...".
 // ============================================
 
 import { useState } from 'react';
@@ -13,24 +15,50 @@ import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
-import { Plus, LogOut, RefreshCw, User, ArrowRight, Mail, FolderOpen, Shield, AlertCircle, Upload, FileText, BookOpen, GraduationCap, ListMusic } from 'lucide-react';
 import { useTheme } from '@/contexts/ThemeContext';
+import { Copy, Crown, Ellipsis, Eye, FileText, Gamepad2, GraduationCap, Image, LayoutGrid, Library, Mail, Map as MapIcon, Plus, RefreshCw, Shield, Swords, Trash2, Upload, UserRound, Users } from 'lucide-react';
 import { useCampaignsQuery, useCharactersQuery, usePendingInvitationsQuery, queryKeys } from '@/hooks/queries';
-import CampaignCard from '@/components/CampaignCard';
 import CreateCampaignModal from '@/components/CreateCampaignModal';
 import CampaignImportDialog from '@/components/campaign/CampaignImportDialog';
 import InvitationModal from '@/components/campaign/InvitationModal';
-import CampaignCardSkeleton from '@/components/skeletons/CampaignCardSkeleton';
 import LeftCampaignNotes from '@/components/LeftCampaignNotes';
-import type { Campaign, CampaignInvitation } from '@/types';
+import type { Campaign, CampaignInvitation, CampaignStatus } from '@/types';
 import { CampaignRole, PlatformRole } from '@/types';
 import Button from '@/components/ui/Button';
+import PageFrame, { FRAME_BUTTON } from '@/components/ui/PageFrame';
+import { Row, RowGroup } from '@/components/ui/Row';
+import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
+import { RingSymbol } from '@/components/common/ChangeList';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
+import EmptyState from '@/components/common/EmptyState';
+import GameSystemBadge from '@/components/common/GameSystemBadge';
+import { Avatar } from '@/components/common/Avatar';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
+import { useRowMenu } from '@/components/campaign/panelList';
+import { EndMore, facts, since } from '@/components/common/rowParts';
+import { characterRing, classFacts } from '@/components/character/characterFacts';
+import type { MenuItem } from '@/components/ui/menu';
 import { apiErrorMessage } from '@/utils/errors';
 import api from '@/services/api';
-import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
+import campaignService from '@/services/campaign.service';
+import { CAMPAIGN_ROLE_LABEL, CAMPAIGN_ROLE_SHORT, campaignGmName, campaignOwnerName, isCampaignOwner, ownerDiffersFromGm } from '@/utils/campaignRoles';
 import { gameSystemName } from '@/constants/game-systems';
 import { AboutButton } from '@/components/common/AboutDialog';
 import { OwnPlaylists } from '@/components/campaign/AtmosphereMusic';
+
+/** The symbol of one's own seat in a campaign, as the members list draws it. */
+const SEAT = { [CampaignRole.GM]: Crown, [CampaignRole.PLAYER]: Gamepad2, [CampaignRole.SPECTATOR]: Eye };
+
+const STATUS: Record<CampaignStatus, string> = {
+  PREPARATION: 'Preparation',
+  ACTIVE: 'Active',
+  PAUSED: 'Paused',
+  COMPLETED: 'Completed',
+  ARCHIVED: 'Archived',
+  INACTIVE: 'Inactive',
+};
+
+const lastPlayed = (date: string | null) => (date ? since('Last played', date) : 'Never played');
 
 export default function DashboardPage() {
   const { user, logout } = useAuth();
@@ -42,6 +70,9 @@ export default function DashboardPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showImportDialog, setShowImportDialog] = useState(false);
   const [openingPractice, setOpeningPractice] = useState(false);
+  const [toDelete, setToDelete] = useState<Campaign | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
 
   // Server resources via react-query — cached, deduped, refetched on
   // network reconnect (client defaults in lib/queryClient.ts).
@@ -50,17 +81,17 @@ export default function DashboardPage() {
   const charactersQuery = useCharactersQuery();
   const invitationsQuery = usePendingInvitationsQuery();
 
-  // The practice campaign opens from its own button, never from the list.
+  // The practice campaign opens from its own row, never from the list.
   const campaigns = (campaignsQuery.data ?? []).filter((c) => !c.isPractice);
   const characters = charactersQuery.data ?? [];
   const invitations = invitationsQuery.data ?? [];
   const loading = campaignsQuery.isPending || charactersQuery.isPending || invitationsQuery.isPending;
   const queryError = campaignsQuery.error || charactersQuery.error || invitationsQuery.error;
   const error = queryError
-    ? (apiErrorMessage(queryError) || 'Failed to load data')
+    ? (apiErrorMessage(queryError) || 'Failed to load data.')
     : '';
 
-  // Refresh button + post-invitation-response resync
+  // Refresh + post-invitation-response resync
   const loadData = () => {
     campaignsQuery.refetch();
     charactersQuery.refetch();
@@ -73,6 +104,21 @@ export default function DashboardPage() {
     showToast(`Campaign "${newCampaign.name}" created!`, 'success');
   };
 
+  const deleteCampaign = async () => {
+    if (!toDelete) return;
+    setDeleting(true);
+    try {
+      await campaignService.deleteCampaign(toDelete.id);
+      queryClient.setQueryData<Campaign[]>(queryKeys.campaigns, (prev) => prev?.filter((c) => c.id !== toDelete.id));
+      showToast(`${toDelete.name} was deleted.`, 'success');
+    } catch (err) {
+      showToast(apiErrorMessage(err) ?? 'Failed to delete campaign.', 'error');
+    } finally {
+      setDeleting(false);
+      setToDelete(null);
+    }
+  };
+
   // The user's practice campaign, made the first time (one per user).
   const openPracticeCampaign = async () => {
     setOpeningPractice(true);
@@ -81,13 +127,9 @@ export default function DashboardPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.campaigns });
       navigate(`/campaigns/${campaign.id}`);
     } catch (err) {
-      showToast(apiErrorMessage(err) ?? 'Failed to open the practice campaign', 'error');
+      showToast(apiErrorMessage(err) ?? 'Failed to open the practice campaign.', 'error');
       setOpeningPractice(false);
     }
-  };
-
-  const handleLogout = async () => {
-    await logout();
   };
 
   // Get user's role in a campaign
@@ -96,526 +138,232 @@ export default function DashboardPage() {
     return membership?.role || CampaignRole.PLAYER;
   };
 
+  const more = (name: string, key: string) => <EndMore name={name} menuKey={key} open={menu?.key === key} onPress={toggleMenu} />;
+
+  // The menu that is open: a campaign's, or the one beside "Create campaign".
+  const menuCampaign = campaigns.find((c) => `campaign:${c.id}` === menu?.key);
+  const practiceLabel = openingPractice ? 'Opening practice campaign' : 'Practice campaign';
+  const menuName = menuCampaign?.name ?? 'Create campaign';
+  const menuItems: MenuItem[] | null = menuCampaign
+    ? [{ kind: 'command', id: 'delete', label: 'Delete campaign', tone: 'danger', run: () => setToDelete(menuCampaign) }]
+    : menu?.key === 'create'
+      ? [
+        { kind: 'command', id: 'import', label: 'Import campaign', run: () => setShowImportDialog(true) },
+        { kind: 'command', id: 'practice', label: 'Practice campaign', disabled: openingPractice, busy: { active: openingPractice, label: practiceLabel }, run: () => void openPracticeCampaign() },
+      ]
+      : null;
+
+  const isNew = campaigns.length === 0;
+  // With no campaign the empty state holds "Create campaign"; the row would be the same button twice.
+  const emptyCampaigns = Boolean(campaignsQuery.data) && isNew && !error;
+
   return (
-    <div className="min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
-      {/* Header */}
-      <header className="bg-moss-green/10 border-b border-moss-green/20 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Wraps so the actions drop below the title on a phone narrower
-              than both: an administrator's four buttons need about 230 px. */}
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 py-6">
-            {/* Left: Logo + Title */}
-            <div className="flex items-center gap-4">
-              <div className="p-2 rounded-lg bg-moss-green/10" aria-hidden="true">
-                <img src={mascotUrl} alt="" className="w-10 h-10 object-contain" />
-              </div>
-              <div>
-                <h1 className="text-3xl font-bold text-brand-ink font-heading">
-                  Mistwarden
-                </h1>
-                <p className="text-sm text-warm-gray">
-                  Welcome back, {user?.displayName}
-                </p>
-              </div>
-            </div>
-
-            {/* Right: Actions */}
-            <div className="flex items-center gap-3">
-              <Button
-                onClick={loadData}
-                disabled={loading}
-                variant="secondary" className="flex items-center gap-2"
-                aria-label={loading ? 'Refreshing data' : 'Refresh data'}
-                aria-busy={loading}
-              >
-                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-                <span className="hidden sm:inline">Refresh</span>
-              </Button>
-
-              {user?.platformRole === PlatformRole.ADMIN && (
-                <Button
-                  onClick={() => navigate('/admin')}
-                  variant="secondary" className="flex items-center gap-2"
-                  aria-label="Go to Admin Panel"
-                >
-                  <Shield className="w-4 h-4 text-brand-ink" aria-hidden="true" />
-                  <span className="hidden sm:inline">Admin</span>
-                </Button>
-              )}
-
-              <Button
-                onClick={handleLogout}
-                variant="secondary" className="flex items-center gap-2"
-                aria-label="Log out of Mistwarden"
-              >
-                <LogOut className="w-4 h-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Logout</span>
-              </Button>
-
-              {/* Profile Avatar Button */}
-              <button
-                onClick={() => navigate('/profile')}
-                aria-label={`View profile for ${user?.displayName ?? 'your account'}`}
-                className="w-12 h-12 rounded-full border-2 border-moss-green/30 hover:border-moss-green/60 transition-colors overflow-hidden flex items-center justify-center bg-moss-green/10 shrink-0"
-              >
-                {user?.avatarUrl ? (
-                  <img
-                    src={user.avatarUrl}
-                    alt=""
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <User className="w-6 h-6 text-brand-ink" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="space-y-8">
-          {/* Quick Links Section: two by two, four in a row on a wide screen.
-              Each card is two rows of the grid (subgrid), its heading and its
-              body, so a heading that wraps lowers every box in its row, and
-              the boxes reach the row's foot. */}
-          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-4 gap-6">
-            {/* Characters Section */}
-            <section className="glass-panel p-6 row-span-2 grid grid-rows-subgrid gap-0">
-              <div className="self-start flex items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="p-2 rounded-lg bg-moss-green/10 md:max-xl:hidden 2xl:hidden">
-                    <User className="w-6 h-6 text-brand-ink" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-xl font-semibold text-brand-ink font-heading">
-                      Your Characters
-                    </h2>
-                    <p className="text-sm text-warm-gray">
-                      {loading ? 'Loading...' : `${characters.length} character${characters.length !== 1 ? 's' : ''}`}
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  onClick={() => navigate('/characters')}
-                  variant="secondary" iconOnly className="shrink-0"
-                  aria-label="Manage" title="Manage"
-                >
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Button>
-              </div>
-
-              {/* Characters loading skeleton */}
-              {loading && (
-                <div className="mt-4 space-y-3 animate-pulse">
-                  {[...Array(2)].map((_, i) => (
-                    <div key={i} className="p-3 rounded-lg bg-parchment/50 border border-moss-green/10 flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-lg bg-moss-green/10 shrink-0" />
-                      <div className="flex-1 space-y-1.5">
-                        <div className="h-4 w-2/3 bg-moss-green/15 rounded-sm" />
-                        <div className="h-3 w-1/3 bg-stone-gray/10 rounded-sm" />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Recent Characters Preview */}
-              {!loading && characters.length > 0 && (
-                <div className="mt-4">
-                  <div className="grid grid-cols-1 gap-3">
-                    {characters.slice(0, 2).map((character) => (
-                      <div
-                        key={character.id}
-                        className="p-3 rounded-lg bg-parchment/50 border border-moss-green/20
-                                 hover:border-moss-green/40 transition-colors cursor-pointer"
-                        onClick={() => navigate('/characters')}
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-lg bg-moss-green/10 border border-moss-green/30
-                                        flex items-center justify-center overflow-hidden shrink-0">
-                            {character.tokenImageUrl ? (
-                              <img
-                                src={character.tokenImageUrl}
-                                alt={character.name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <User className="w-5 h-5 text-brand-ink" />
-                            )}
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="font-semibold text-stone-gray truncate text-sm">
-                              {character.name}
-                            </p>
-                            <p className="text-xs text-warm-gray truncate">
-                              {gameSystemName(character.gameSystem)}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  {characters.length > 2 && (
-                    <p className="text-sm text-warm-gray mt-3 text-center">
-                      And {characters.length - 2} more...
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {!loading && characters.length === 0 && (
-                <div className="text-center py-6">
-                  <p className="text-warm-gray mb-3 text-sm">No characters yet</p>
-                  <Button
-                    onClick={() => navigate('/characters')}
-                    variant="secondary" className="inline-flex items-center gap-2 text-sm"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Create Character
-                  </Button>
-                </div>
-              )}
-            </section>
-
-            {/* Assets Library Section */}
-            <section className="glass-panel p-6 row-span-2 grid grid-rows-subgrid gap-0">
-              <div className="self-start flex items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="p-2 rounded-lg bg-moss-green/10 md:max-xl:hidden 2xl:hidden">
-                    <FolderOpen className="w-6 h-6 text-brand-ink" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-xl font-semibold text-brand-ink font-heading">
-                      Asset Library
-                    </h2>
-                    <p className="text-sm text-warm-gray">
-                      Maps, tokens, and more
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  onClick={() => navigate('/assets')}
-                  variant="secondary" iconOnly className="shrink-0"
-                  aria-label="View Library" title="View Library"
-                >
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Button>
-              </div>
-
-              <div className="flex-1 flex flex-col mt-4">
-                <div
-                  className="flex-1 p-4 rounded-lg bg-parchment/50 border border-moss-green/20
-                           hover:border-moss-green/40 transition-colors cursor-pointer text-center"
-                  onClick={() => navigate('/assets')}
-                >
-                  <FolderOpen className="w-8 h-8 mx-auto mb-2 text-ink-muted" />
-                  <p className="text-sm font-medium text-brand-ink mb-1">
-                    Manage Your Assets
-                  </p>
-                  <p className="text-xs text-warm-gray">
-                    Upload and organize maps, tokens, audio, and avatar images
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* Documents Section */}
-            <section className="glass-panel p-6 row-span-2 grid grid-rows-subgrid gap-0">
-              <div className="self-start flex items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="p-2 rounded-lg bg-moss-green/10 md:max-xl:hidden 2xl:hidden">
-                    <BookOpen className="w-6 h-6 text-brand-ink" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-xl font-semibold text-brand-ink font-heading">
-                      Documents
-                    </h2>
-                    <p className="text-sm text-warm-gray">
-                      Rulebooks and handouts
-                    </p>
-                  </div>
-                </div>
-                <Button
-                  onClick={() => navigate('/documents')}
-                  variant="secondary" iconOnly className="shrink-0"
-                  aria-label="View Documents" title="View Documents"
-                >
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Button>
-              </div>
-
-              <div className="flex-1 flex flex-col mt-4">
-                <div
-                  className="flex-1 p-4 rounded-lg bg-parchment/50 border border-moss-green/20
-                           hover:border-moss-green/40 transition-colors cursor-pointer text-center"
-                  onClick={() => navigate('/documents')}
-                >
-                  <BookOpen className="w-8 h-8 mx-auto mb-2 text-ink-muted" />
-                  <p className="text-sm font-medium text-brand-ink mb-1">
-                    Read Without Leaving the Table
-                  </p>
-                  <p className="text-xs text-warm-gray">
-                    Upload a PDF, text or Markdown file and read it here or in any campaign a DM shares it with
-                  </p>
-                </div>
-              </div>
-            </section>
-
-            {/* Character Templates Section */}
-            <section className="glass-panel p-6 row-span-2 grid grid-rows-subgrid gap-0">
-              <div className="self-start flex items-center justify-between gap-3 mb-4">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="p-2 rounded-lg bg-moss-green/10 md:max-xl:hidden 2xl:hidden">
-                    <FileText className="w-6 h-6 text-brand-ink" />
-                  </div>
-                  <div className="min-w-0">
-                    <h2 className="text-xl font-semibold text-brand-ink font-heading">
-                      Character Templates
-                    </h2>
-                    <p className="text-sm text-warm-gray">Shared starter sheets</p>
-                  </div>
-                </div>
-                <Button
-                  onClick={() => navigate('/character-templates')}
-                  variant="secondary" iconOnly className="shrink-0"
-                  aria-label="Browse" title="Browse"
-                >
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Button>
-              </div>
-
-              <div className="flex-1 flex flex-col mt-4">
-                <div
-                  className="flex-1 p-4 rounded-lg bg-parchment/50 border border-moss-green/20
-                           hover:border-moss-green/40 transition-colors cursor-pointer text-center"
-                  onClick={() => navigate('/character-templates')}
-                >
-                  <FileText className="w-8 h-8 mx-auto mb-2 text-ink-muted" />
-                  <p className="text-sm font-medium text-brand-ink mb-1">
-                    Start From a Template
-                  </p>
-                  <p className="text-xs text-warm-gray">
-                    Copy a shared sheet into a character, or publish one for others
-                  </p>
-                </div>
-              </div>
-            </section>
-          </div>
-
-          {/* Pending Invitations Section */}
-          {!loading && invitations.length > 0 && (
-            <section className="glass-panel p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 rounded-lg bg-moss-green/10">
-                  <Mail className="w-6 h-6 text-brand-ink" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-semibold text-brand-ink font-heading">
-                    Pending Invitations
-                  </h2>
-                  <p className="text-sm text-warm-gray">
-                    You have {invitations.length} pending campaign invitation{invitations.length !== 1 ? 's' : ''}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {invitations.map((invitation) => (
-                  <div
+    <PageFrame
+      icon={LayoutGrid}
+      title="Dashboard"
+      subtitle={user?.displayName ? `Welcome back, ${user.displayName}.` : 'Welcome back.'}
+      name="Mistwarden"
+      logo={<img src={mascotUrl} alt="" className="size-8 object-contain" />}
+      actions={(
+        <>
+          {user?.platformRole === PlatformRole.ADMIN && (
+            <button type="button" onClick={() => navigate('/admin')} className={FRAME_BUTTON} aria-label="Go to Admin Panel" title="Admin panel.">
+              <Shield className="size-5" aria-hidden="true" />
+            </button>
+          )}
+          <button type="button" onClick={() => navigate('/profile')} className={FRAME_BUTTON} aria-label={`View profile for ${user?.displayName ?? 'your account'}`} title="Your profile.">
+            {user?.avatarUrl
+              ? <img src={user.avatarUrl} alt="" className="size-8 rounded-full object-cover" />
+              : <span aria-hidden="true" className="size-8 text-sm"><Avatar name={user?.displayName || '?'} /></span>}
+          </button>
+          <ScenesMenu
+            label="More"
+            title="More."
+            buttonClassName={FRAME_BUTTON}
+            items={[
+              { kind: 'command', id: 'refresh', label: 'Refresh', disabled: loading, busy: { active: loading, label: 'Refreshing' }, run: loadData },
+              { kind: 'command', id: 'logout', label: 'Log out', run: () => void logout() },
+            ]}
+          >
+            <Ellipsis className="size-5" aria-hidden="true" />
+          </ScenesMenu>
+        </>
+      )}
+    >
+      <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
+        <div>
+          {!invitationsQuery.isPending && invitations.length > 0 && (
+            <RowGroup title="Pending invitations" icon={Mail} headAs="h2">
+              {invitations.map((invitation) => {
+                const name = invitation.campaign?.name ?? 'Campaign';
+                const gm = invitation.campaign?.gm?.displayName;
+                return (
+                  <Row
                     key={invitation.id}
-                    className="p-4 rounded-lg bg-parchment/50 border border-moss-green/20 hover:border-moss-green/40 transition-colors cursor-pointer"
-                    onClick={() => setSelectedInvitation(invitation)}
-                  >
-                    <h3 className="font-semibold text-brand-ink mb-1">
-                      {invitation.campaign?.name}
-                    </h3>
-                    {invitation.campaign?.description && (
-                      <p className="text-sm text-warm-gray mb-2 line-clamp-2">
-                        {invitation.campaign.description}
-                      </p>
-                    )}
-                    <div className="flex items-center justify-between text-xs text-warm-gray">
-                      <span>
-                        {invitation.campaign?.gm && `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${invitation.campaign.gm.displayName}`}
-                      </span>
-                      <button className="text-brand-ink hover:underline font-medium">
-                        View Invitation →
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
+                    lead={<RingSymbol grey><Mail /></RingSymbol>}
+                    title={name}
+                    line={facts(gm && `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${gm}`, 'A campaign invitation')}
+                    trailing={<Button variant="soft" className="touch-hit h-10!" aria-label={`View the invitation to ${name}`} onClick={() => setSelectedInvitation(invitation)}>View</Button>}
+                  />
+                );
+              })}
+            </RowGroup>
           )}
 
-          {/* Campaigns Section */}
-          <section>
-            {/* Wraps on a phone: the heading and three buttons are wider than 375 px. */}
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-              <h2 className="text-2xl font-semibold text-brand-ink font-heading">
-                Your Campaigns
-              </h2>
-              <div className="flex items-center gap-2">
-                <Button
-                  onClick={openPracticeCampaign}
-                  disabled={openingPractice}
-                  variant="secondary" className="flex items-center gap-2"
-                  aria-label="Practice campaign"
-                >
-                  <GraduationCap className="w-4 h-4" />
-                  <span className="max-sm:sr-only">Practice campaign</span>
-                </Button>
-                <Button
-                  onClick={() => setShowImportDialog(true)}
-                  variant="secondary" className="flex items-center gap-2"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span className="max-sm:sr-only">Import</span>
-                </Button>
-                <Button
-                  onClick={() => setShowCreateModal(true)}
-                  className="flex items-center gap-2"
-                >
-                  <Plus className="w-5 h-5" />
-                  Create Campaign
-                </Button>
-              </div>
-            </div>
-
-            {/* Error Message */}
+          <RowGroup title="Your campaigns" icon={MapIcon} headAs="h2" {...handlers}>
             {error && !loading && (
-              <div className="mb-6 bg-danger/10 border border-danger/20 rounded-lg p-4 flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-danger-ink shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <p className="text-sm text-danger-ink font-medium">{error}</p>
-                </div>
-                <Button
-                  onClick={loadData}
-                  variant="secondary" className="text-xs py-1 px-3 shrink-0"
-                >
-                  Try Again
-                </Button>
-              </div>
+              <>
+                <p role="alert" className="text-sm text-danger-ink">{error}</p>
+                <Button variant="soft" className="mt-4 mb-3 w-full" icon={RefreshCw} onClick={loadData}>Try again</Button>
+              </>
             )}
-
-            {/* Loading State — skeleton cards */}
-            {loading && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {[...Array(3)].map((_, i) => (
-                  <CampaignCardSkeleton key={i} />
-                ))}
-              </div>
-            )}
-
-            {/* Empty State */}
-            {!loading && campaigns.length === 0 && (
-              <div className="glass-panel p-12 text-center">
-                <div className="max-w-md mx-auto">
-                  <div className="mb-4 inline-block p-4 rounded-full bg-moss-green/10">
-                    <img src={mascotUrl} alt="" className="w-12 h-12 object-contain" />
-                  </div>
-                  <h3 className="text-xl font-semibold text-brand-ink mb-2">
-                    No campaigns yet
-                  </h3>
-                  <p className="text-warm-gray mb-6">
-                    Create your first campaign to begin your adventure. As its Dungeon Master (DM), you'll be able
-                    to invite players, create maps, and manage game sessions.
-                  </p>
-                  <Button
-                    onClick={() => setShowCreateModal(true)}
-                    className="inline-flex items-center gap-2"
-                  >
-                    <Plus className="w-5 h-5" />
-                    Create Your First Campaign
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {/* Campaign Grid */}
-            {!loading && campaigns.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {campaigns.map((campaign) => (
-                  <CampaignCard
-                    key={campaign.id}
-                    campaign={campaign}
-                    userRole={getUserRole(campaign)}
+            {campaignsQuery.isPending && (
+              <>
+                <span role="status" className="sr-only">Loading campaigns</span>
+                {[0, 1, 2].map((i) => (
+                  <Row
+                    key={i}
+                    aria-hidden="true"
+                    lead={<span className="size-10 rounded-full bg-fill" />}
+                    title={<span className="block h-2.5 w-[52%] rounded-[5px] bg-fill" />}
+                    line={<span className="block h-2.5 w-[74%] rounded-[5px] bg-fill" />}
                   />
                 ))}
-              </div>
+              </>
             )}
-          </section>
+            {emptyCampaigns && (
+              <EmptyState
+                title="Create a campaign to be its Dungeon Master (DM)."
+                action={<Button variant="soft-accent" icon={Plus} onClick={() => setShowCreateModal(true)}>Create campaign</Button>}
+              />
+            )}
+            {campaigns.map((campaign) => {
+              const role = getUserRole(campaign);
+              const Seat = SEAT[role] ?? Gamepad2;
+              const members = campaign.memberships?.length ?? 0;
+              // As Campaign Settings' Danger Zone: the owner, or an admin.
+              const mayDelete = isCampaignOwner(campaign, user?.id) || user?.platformRole === PlatformRole.ADMIN;
+              return (
+                <OpenRow
+                  key={campaign.id}
+                  data-menu={mayDelete ? `campaign:${campaign.id}` : undefined}
+                  lead={<RingSymbol grey><Seat /></RingSymbol>}
+                  leadTitle={`Your role: ${CAMPAIGN_ROLE_LABEL[role]}`}
+                  title={campaign.name}
+                  line={facts(
+                    role !== CampaignRole.GM && `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: ${campaignGmName(campaign)}`,
+                    // Only worth saying once owner and DM have come apart.
+                    ownerDiffersFromGm(campaign) && `Owner: ${campaignOwnerName(campaign)}`,
+                    STATUS[campaign.status] ?? STATUS.PREPARATION,
+                    <GameSystemBadge gameSystem={campaign.gameSystem} />,
+                    role === CampaignRole.GM && `${members} ${members === 1 ? 'member' : 'members'}`,
+                    lastPlayed(campaign.lastPlayedAt),
+                  )}
+                  label={`Open ${campaign.name}`}
+                  onOpen={() => navigate(`/campaigns/${campaign.id}`)}
+                  trailing={mayDelete ? more(campaign.name, `campaign:${campaign.id}`) : <EndMore />}
+                />
+              );
+            })}
+            {campaignsQuery.data && !emptyCampaigns && (
+              <OpenRow
+                data-menu={isNew ? undefined : 'create'}
+                lead={<RingSymbol><Plus /></RingSymbol>}
+                title="Create campaign"
+                label="Create campaign"
+                onOpen={() => setShowCreateModal(true)}
+                trailing={isNew ? undefined : more('Create campaign', 'create')}
+              />
+            )}
+            {/* A first visit sees all three ways in; afterwards the other two stand behind the "...". */}
+            {campaignsQuery.data && isNew && (
+              <>
+                <OpenRow lead={<RingSymbol><Upload /></RingSymbol>} title="Import campaign" line="From a .mistwarden file." label="Import campaign" onOpen={() => setShowImportDialog(true)} />
+                <OpenRow lead={<RingSymbol><GraduationCap /></RingSymbol>} title={practiceLabel} line="A ready scene to learn the table with." label={practiceLabel} disabled={openingPractice} onOpen={() => void openPracticeCampaign()} />
+              </>
+            )}
+          </RowGroup>
 
-          {/* Your playlists (Mistwarden): kept here, played from the Atmosphere panel of any campaign you run */}
-          <section className="glass-panel p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="p-2 rounded-lg bg-moss-green/10">
-                <ListMusic className="w-6 h-6 text-brand-ink" />
-              </div>
-              <div>
-                <h2 className="text-xl font-semibold text-brand-ink font-heading">
-                  Your Playlists
-                </h2>
-                <p className="text-sm text-warm-gray">
-                  Yours, in every campaign you run as DM
-                </p>
-              </div>
-            </div>
-            <OwnPlaylists userId={user?.id} />
-          </section>
+          <RowGroup title="Files and sheets" icon={Library} headAs="h2">
+            {([
+              ['Asset library', 'Maps, tokens, audio and avatars.', Image, '/assets'],
+              ['Documents', 'Rulebooks and handouts.', FileText, '/documents'],
+              ['Character templates', 'Shared starter sheets.', Copy, '/character-templates'],
+            ] as const).map(([name, line, Icon, path]) => (
+              <OpenRow key={path} lead={<RingSymbol><Icon /></RingSymbol>} title={name} line={line} label={`Open ${name}`} onOpen={() => navigate(path)} trailing={ROW_CHEVRON} />
+            ))}
+          </RowGroup>
+        </div>
 
+        {/* In one column the first head here follows the left column's last row, whose air counts into the gap. */}
+        <div className="max-md:[&>:first-child>.group-head]:[--sub-air:var(--row-air)]">
+          {/* Also while the list is loading or could not be read: the way to My Characters stays. */}
+          <RowGroup title="Your characters" icon={UserRound} headAs="h2">
+            {characters.slice(0, 2).map((character) => {
+              const classes = classFacts(character.classes);
+              return (
+                <OpenRow
+                  key={character.id}
+                  lead={characterRing(character)}
+                  title={character.name}
+                  line={classes.length ? facts(...classes) : gameSystemName(character.gameSystem)}
+                  label={`Open ${character.name}`}
+                  onOpen={() => navigate('/characters')}
+                  trailing={ROW_CHEVRON}
+                />
+              );
+            })}
+            {characters.length > 0 || !charactersQuery.data ? (
+              <OpenRow
+                lead={<RingSymbol><Users /></RingSymbol>}
+                title="All characters"
+                line={characters.length > 2 ? `And ${characters.length - 2} more.` : undefined}
+                label="All characters"
+                onOpen={() => navigate('/characters')}
+                trailing={ROW_CHEVRON}
+              />
+            ) : (
+              <EmptyState
+                title="No characters yet."
+                action={<Button variant="soft" icon={Plus} onClick={() => navigate('/characters')}>Create character</Button>}
+              />
+            )}
+          </RowGroup>
+          {/* Kept here, played from the Atmosphere panel of any campaign you run */}
+          <OwnPlaylists userId={user?.id} />
           {/* Notes and saved rolls from campaigns the user was removed from */}
           <LeftCampaignNotes />
-
-          {/* Campaign Stats (if campaigns exist) */}
-          {!loading && campaigns.length > 0 && (
-            <section className="glass-panel p-6">
-              <h3 className="text-lg font-semibold text-brand-ink mb-4">
-                Quick Stats
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="text-center p-4 rounded-lg bg-moss-green/5">
-                  <p className="text-3xl font-semibold tabular-nums text-ink">
-                    {campaigns.filter(c => getUserRole(c) === CampaignRole.GM).length}
-                  </p>
-                  <p className="text-sm text-warm-gray mt-1">Campaigns as DM</p>
-                </div>
-                <div className="text-center p-4 rounded-lg bg-moss-green/5">
-                  <p className="text-3xl font-semibold tabular-nums text-ink">
-                    {campaigns.filter(c => getUserRole(c) === CampaignRole.PLAYER).length}
-                  </p>
-                  <p className="text-sm text-warm-gray mt-1">Campaigns as Player</p>
-                </div>
-                <div className="text-center p-4 rounded-lg bg-moss-green/5">
-                  <p className="text-3xl font-semibold tabular-nums text-ink">
-                    {campaigns.filter(c => c.status === 'ACTIVE').length}
-                  </p>
-                  <p className="text-sm text-warm-gray mt-1">Active Campaigns</p>
-                </div>
-              </div>
-            </section>
-          )}
         </div>
-      </main>
+      </div>
 
-      <footer className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 flex justify-center">
-        <AboutButton />
-      </footer>
+      {/* 24 px of ink under the last row, so the foot stands apart from the list; the row's air and the button's own 44 px count. */}
+      <div className="-mt-1.25 flex justify-center">
+        <AboutButton short />
+      </div>
 
-      {/* Create Campaign Modal */}
-      <CreateCampaignModal
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        onSuccess={handleCampaignCreated}
-      />
-
-      {/* Import Campaign Dialog */}
-      <CampaignImportDialog
-        isOpen={showImportDialog}
-        onClose={() => setShowImportDialog(false)}
-        onSuccess={loadData}
+      {menu && menuItems && (
+        <ScenesMenu
+          key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+          label={`More for ${menuName}`}
+          sheetTitle={menuName}
+          asPanel
+          items={menuItems}
+          opened={menu}
+          align={menu.align}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      <ConfirmDialog
+        isOpen={toDelete !== null}
+        title="Delete campaign"
+        thing={toDelete ? { symbol: <Swords aria-hidden="true" />, title: toDelete.name } : undefined}
+        icon={Trash2}
+        message="The campaign is deleted for good. This cannot be undone."
+        confirmLabel="Delete forever"
+        variant="danger"
+        isLoading={deleting}
+        onConfirm={deleteCampaign}
+        onCancel={() => setToDelete(null)}
       />
 
       {/* Invitation Modal */}
@@ -633,6 +381,20 @@ export default function DashboardPage() {
           }}
         />
       )}
-    </div>
+
+      {/* Campaign Import Dialog */}
+      <CampaignImportDialog
+        isOpen={showImportDialog}
+        onClose={() => setShowImportDialog(false)}
+        onSuccess={loadData}
+      />
+
+      {/* Create Campaign Modal */}
+      <CreateCampaignModal
+        isOpen={showCreateModal}
+        onClose={() => setShowCreateModal(false)}
+        onSuccess={handleCampaignCreated}
+      />
+    </PageFrame>
   );
 }

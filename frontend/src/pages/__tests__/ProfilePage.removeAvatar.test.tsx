@@ -53,16 +53,19 @@ beforeEach(() => {
 describe('Remove Avatar', () => {
   it('clears the avatar and reloads the profile', async () => {
     renderPage();
-    await userEvent.click(screen.getByRole('button', { name: 'Remove Avatar' }));
+    await userEvent.click(screen.getByRole('button', { name: /^More for/ }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Remove avatar' }));
 
     expect(removeAvatar).toHaveBeenCalledWith('u-1');
     await vi.waitFor(() => expect(refreshUser).toHaveBeenCalled());
     expect(await screen.findByText('Avatar removed')).toBeInTheDocument();
   });
 
-  it('is not offered without an avatar', () => {
+  it('is not offered without an avatar', async () => {
     avatarUrl = null;
     renderPage();
-    expect(screen.queryByRole('button', { name: 'Remove Avatar' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^More for/ }));
+    expect(screen.getByRole('menuitem', { name: 'Choose avatar' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Remove avatar' })).not.toBeInTheDocument();
   });
 });

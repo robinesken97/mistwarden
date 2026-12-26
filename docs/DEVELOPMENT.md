@@ -509,9 +509,9 @@ On Linux, WebKit needs system libraries that `--with-deps` installs with
 Run one with `npx playwright test --project=iphone`. The phone checks apply to
 any project whose screen matches the app's `COMPACT_LAYOUT_QUERY`, which the
 spec imports and asks the browser (1024 px at the usual text size): the
-campaign page shows the compact layout's bar and no columns, its **Chat**
-button opens the Chat sheet, and nothing scrolls sideways. The iPad, in
-landscape, takes the desktop path, where the rail's **Chat** tab shows and
+campaign page shows the compact layout's bar and no columns, its **Log**
+tab opens the Log sheet, and nothing scrolls sideways. The iPad, in
+landscape, takes the desktop path, where the rail's **Log** tab shows and
 no bar. Each run makes a campaign named `Smoke <project> <time>`; delete it
 afterwards on an instance that is not throwaway. WebKit here is Playwright's build, not Safari:
 it catches layout and engine differences, but final checks on iOS belong on a
@@ -600,11 +600,10 @@ Some of those deserve a note:
   Mistwarden's own words: `scripts/tests/test_product_names.py` fails on a tracked
   file that names another company's drawing program, an animation studio or
   another tabletop program, and keep such names out of commit messages too.
-- **The campaign's game master is the GM.** `scripts/tests/test_gm_wording.py`
-  reads the prose of every tracked Markdown file and fails on `DM` for
-  the role. The stored role is `GM` too; where a
-  page must name the value older versions stored, it goes in a code span,
-  and code spans and fenced blocks are not read.
+- **The role that runs a campaign is the DM in the user guides.**
+  `scripts/tests/test_gm_wording.py` reads the prose of `README.md` and the
+  user guides and fails on "GM" there. The stored value is `GM`, so code and
+  the pages for developers use that. Code spans and fenced blocks are not read.
 - **A game system goes by its Mistwarden name.** `scripts/tests/test_system_names.py`
   fails on a tracked line or path that names a game, its publisher or its
   setting, outside the licence attribution lines, and on a game system value
@@ -753,7 +752,7 @@ Some of those deserve a note:
   when `tokenCentre.ts` differs between them, when a `SESSION_SECRET=`
   example in an example file or a guide would start a production server,
   when the themes and fonts the server accepts differ from those the app
-  offers, when the `DATABASE_URL` block differs between
+  offers, or the two read a retired theme differently, when the `DATABASE_URL` block differs between
   `backend/scripts/backup.sh` and `restore.sh`, when the kinds of thing that
   can use an asset differ between the two sides or the API document, when
   either image's `.dockerignore` lets an env file other than `.env.example`
@@ -865,8 +864,10 @@ also does what self-hosters run and a developer usually does not:
   its own, which Prisma empties: the command is in the workflow, and the
   scratch database is the one "Running Migrations" above creates, named by
   `SHADOW_DATABASE_URL`.
-- **Collects test coverage** in both projects and shows it in the job
-  summary, per folder under `src/`. A report only: no threshold fails yet.
+- **Collects test coverage** in both projects on a push or a manual start and
+  shows it in the job summary, per folder under `src/`. A report only: no
+  threshold fails yet. A pull request's run leaves it out, as it is slow, and
+  a new push to a pull request cancels the run of the commit before.
 - **Builds both production images** with `docker compose build`, after
   reading `docker-compose.yml` with the example settings, then starts the
   stack and runs the browser smoke tests against it (see Browser smoke tests
@@ -895,6 +896,19 @@ also does what self-hosters run and a developer usually does not:
   naming the package that asks for it. `keepInStep.test.ts`
   fails once an update of that package asks for the held version or a newer
   one, which is when the override has to go.
+
+A run is kept short by work side by side: the frontend's type check, lint and
+build are one job (`Frontend checks`), its tests run in two shards, and
+`Frontend` passes only when those three jobs did. The backend tests run in four
+shards. ts-jest only transpiles (`backend/jest.config.js`), so a type error in
+a backend test is found by `npx tsc --noEmit` (`Backend checks`), not by
+`npx jest`.
+
+A pull request into `dev` that changes nothing but `frontend/src`,
+`CHANGELOG.md` and `THIRD_PARTY_CREDITS.md` skips `Backend checks` and the
+shards. The backend tests that read those files are listed in
+`backend/cross-project-tests.txt` and run in `Cross-project checks`, which
+always runs.
 
 Every action the workflow uses is pinned to a commit, with its version in a
 comment, and `.github/dependabot.yml` asks for a weekly pull request into

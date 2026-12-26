@@ -21,6 +21,16 @@ describe("an item's cost in gold, silver and copper", () => {
     expect(priceInBrief(null)).toBe('');
   });
 
+  it('says an amount below 0 with one minus sign before the first coin', () => {
+    expect(coinsInWords(-520)).toBe('\u22125 gp 2 sp');
+    expect(coinsInWords(-7)).toBe('\u22127 cp');
+    expect(priceInBrief(-150)).toBe('\u221215 sp');
+    expect(priceInBrief(-3_000_000)).toBe('\u221230.000 gp');
+    expect(priceForRow(-5000)).toBe('\u221250 gp');
+    expect(priceForRow(-1_250_000)).toBe('\u221212.5k gp');
+    expect(priceForRow(-0)).toBe('0 gp');
+  });
+
   it('fills the boxes and reads them back to the same copper, no cost staying none and free staying 0', () => {
     for (const cost of [null, 0, 1, 20, 500, 5050, 123_456]) expect(costFromCoins(coinsOf(cost))).toBe(cost);
     expect(coinsOf(520)).toEqual({ gp: '5', sp: '2', cp: '' });

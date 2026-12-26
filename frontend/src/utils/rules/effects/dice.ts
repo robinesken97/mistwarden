@@ -13,6 +13,7 @@ import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '../../
 import {
   costAmount,
   costPayerNames,
+  dieActionFor,
   dieActionSides,
   poolRemaining,
   readFeaturePool,
@@ -20,6 +21,7 @@ import {
   dieRollsNone,
   type DieAction,
   type RerollRollKind,
+  restoreToPool,
 } from '../fifthEdition';
 import { baseFeatureName } from './srdFeatures';
 
@@ -29,7 +31,7 @@ export interface DieChoice {
   index: number;
   name: string;
   action: DieAction;
-  /** The die it rolls now; undefined for `set20` and `reroll`. */
+  /** The die it rolls now; undefined for `set20`, `reroll` and `hit`. */
   sides: number | undefined;
   /** What the feature has left to pay with (points, or uses); undefined where it counts none. */
   left: number | undefined;
@@ -64,7 +66,7 @@ function charge(features: readonly FeatureEntry[], payer: { at: number; name: st
   }
   const uses = readFeatureUses(entry.uses);
   if (uses) {
-    if (uses.max - uses.used < amount) return { problem: amount === 1 ? `No uses of ${payer.name} left` : `${payer.name} has ${uses.max - uses.used} uses left, and this costs ${amount}` };
+    if (uses.max - uses.used < amount) return { problem: amount === 1 ? `No uses of ${payer.name} left` : `${payer.name} has ${uses.max - uses.used} ${uses.max - uses.used === 1 ? 'use' : 'uses'} left, and this costs ${amount}` };
     return { ...entry, uses: { ...uses, used: uses.used + amount } };
   }
   return null;
@@ -79,13 +81,39 @@ function charge(features: readonly FeatureEntry[], payer: { at: number; name: st
 export function featureCostAfter(features: readonly FeatureEntry[], index: number, sheet: unknown): { features: FeatureEntry[]; spent: { from: string; amount: number } } | { problem: string } {
   const cost = features[index]?.cost;
   if (!cost) return { problem: `${features[index]?.name ?? 'The feature'} costs nothing` };
-  const payer = namedPayer(features, costPayerNames(cost));
+  return namedCostAfter(features, costPayerNames(cost), costAmount(cost, sheet), sheet);
+}
+
+/**
+ * The sheet's features after `amount` is spent by the first feature going by one of `names` (Metamagic's sorcery points:
+ * castingOptions.ts): from its pool, else from its uses. A problem in words where it is not on the sheet, counts nothing,
+ * or has too little left.
+ */
+export function namedCostAfter(features: readonly FeatureEntry[], names: readonly string[], amount: number, sheet: unknown): { features: FeatureEntry[]; spent: { from: string; amount: number } } | { problem: string } {
+  const payer = namedPayer(features, names);
   if (typeof payer === 'string') return { problem: payer };
-  const amount = costAmount(cost, sheet);
   const charged = charge(features, payer, amount, sheet);
   if (!charged) return { problem: `${payer.name} counts no uses` };
   if ('problem' in charged) return charged;
   return { features: features.map((f, i) => (i === payer.at ? charged : f)), spent: { from: payer.name, amount } };
+}
+
+/** The features with `amount` given back to what `name` took it from (namedCostAfter's `spent`): its pool, else its uses, never above what they hold. */
+export function namedCostBack(features: readonly FeatureEntry[], name: string, amount: number): FeatureEntry[] {
+  const at = features.findIndex((f) => baseFeatureName(f.name) === baseFeatureName(name));
+  return features.map((f, i) => {
+    if (i !== at) return f;
+    const pool = readFeaturePool(f.pool);
+    if (pool) return { ...f, pool: restoreToPool(pool, amount).pool };
+    const uses = readFeatureUses(f.uses);
+    return uses ? { ...f, uses: { ...uses, used: Math.max(0, uses.used - amount) } } : f;
+  });
+}
+
+/** What the first of `names` on the sheet has left to pay with (the sorcery points); undefined where it is not on the sheet or counts nothing. */
+export function namedLeft(features: readonly FeatureEntry[], names: readonly string[], sheet: unknown): number | undefined {
+  const payer = namedPayer(features, names);
+  return typeof payer === 'string' ? undefined : leftOf(features[payer.at], sheet);
 }
 
 /** What a feature's cost leaves to pay with, as the sheet holds it now: "2 Sorcery Points (5 left)"; undefined for a feature without a cost. */
@@ -137,8 +165,8 @@ export function dieCostAfter(features: readonly FeatureEntry[], index: number, s
 export function dieChoices(sheet: unknown, kind: string | null | undefined, whose: 'own' | 'other' = 'own'): DieChoice[] {
   const features = collectSheetFeatures(sheet);
   return features.flatMap((f, index): DieChoice[] => {
-    const action = f.die;
-    if (!action || action.whose !== whose || !action.on.includes(kind as RerollRollKind)) return [];
+    const action = dieActionFor(f, kind);
+    if (!action || action.whose !== whose) return [];
     const sides = dieActionSides(action, sheet);
     const payer = payerOf(features, index);
     const left = typeof payer === 'string' ? undefined : leftOf(features[payer.at], sheet);
@@ -148,11 +176,18 @@ export function dieChoices(sheet: unknown, kind: string | null | undefined, whos
   });
 }
 
+/** What a reroll is for, in words: a save's comes after a failed one (Indomitable, Diamond Soul), which the player or the DM knows and the roll does not. */
+export const rerollText = (action: Pick<DieAction, 'on'>): string => (action.on.every((k) => k === 'save') ? 'Roll a failed save again' : 'Roll the d20 again');
+
+/** What `hit` does, in the roll menu and the log. */
+export const MISS_HITS = 'The missed attack hits';
+
 /** What a choice does, as a line for the roll menu or a hint: "Add d10 to the roll", "The d20 counts as 20", "Subtract d6 from the roll". */
 export function dieChoiceText(choice: Pick<DieChoice, 'action' | 'sides'>): string {
   const { action, sides } = choice;
   if (action.do === 'set20') return 'The d20 counts as 20';
-  if (action.do === 'reroll') return 'Roll the d20 again, the new roll counts';
+  if (action.do === 'hit') return MISS_HITS;
+  if (action.do === 'reroll') return `${rerollText(action)}, the new roll counts`;
   return `${action.do === 'add' ? 'Add' : 'Subtract'} d${sides ?? '?'} ${action.do === 'add' ? 'to' : 'from'} the roll`;
 }
 

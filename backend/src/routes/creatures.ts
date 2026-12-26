@@ -27,6 +27,7 @@ import { GAME_SYSTEM_NOT_SUPPORTED, SUPPORTED_GAME_SYSTEMS } from '../game-syste
 import logger from '../utils/logger';
 import { escapeLikePattern } from '../utils/likePattern';
 import { creatureKind } from '../utils/creatureKind';
+import { noClassSentence, unknownGrowthClasses } from '../utils/companionGrowth';
 
 const router = Router({ mergeParams: true });
 
@@ -37,6 +38,15 @@ const router = Router({ mergeParams: true });
  * writing a creature twice by the lock inside seedSrdCreatures.
  */
 let seedInProgress = false;
+
+/** The sentence for a word in a growth that is no class of the rules or of this campaign's library, or null; one `stored` names already passes. */
+async function growthRefusal(campaignId: string, statBlock: unknown, stored?: unknown): Promise<string | null> {
+  if (!unknownGrowthClasses(statBlock, []).length) return null;
+  const library = (await prisma.classTemplate.findMany({ where: { OR: [{ campaignId: null }, { campaignId }] }, select: { name: true } })).map((c) => c.name);
+  const held = new Set(unknownGrowthClasses(stored, []).map(([, name]) => name));
+  const found = unknownGrowthClasses(statBlock, library).find(([, name]) => !held.has(name));
+  return found ? noClassSentence(found[1]) : null;
+}
 
 // ============================================
 // SEED STATUS — GET /seed/status
@@ -55,7 +65,7 @@ router.get('/seed/status', campaignMember, async (req: AuthenticatedRequest, res
     });
   } catch (error) {
     logger.error('Error checking seed status:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check seed status' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to check seed status.' });
   }
 });
 
@@ -232,7 +242,7 @@ router.get('/', campaignGM, async (req: AuthenticatedRequest, res: Response) => 
     });
   } catch (error) {
     logger.error('Error listing creature templates:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list creature templates' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list creature templates.' });
   }
 });
 
@@ -302,7 +312,7 @@ router.get('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res: Re
     return res.json(template);
   } catch (error) {
     logger.error('Error getting creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to get creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to get creature template.' });
   }
 });
 
@@ -324,6 +334,8 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
       });
     }
     const data = parsed.data;
+    const noClass = await growthRefusal(campaignId, data.statBlock);
+    if (noClass) return res.status(400).json({ error: 'Validation Error', message: noClass });
 
     // A picture the GM may read: a creature's picture counts as the campaign using it.
     const imageUrl = normalizeAssetUrl(data.imageUrl || null, 'tokens');
@@ -359,7 +371,7 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
     return res.status(201).json(template);
   } catch (error) {
     logger.error('Error creating creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create creature template.' });
   }
 });
 
@@ -404,6 +416,9 @@ router.put('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res: Re
       return res.status(403).json({ error: 'Forbidden', message: 'Cannot edit creatures from another campaign' });
     }
 
+    const noClass = await growthRefusal(campaignId, data.statBlock, existing.statBlock);
+    if (noClass) return res.status(400).json({ error: 'Validation Error', message: noClass });
+
     // A new picture the GM may read; the one already stored may stay.
     const nextImageUrl = data.imageUrl === undefined ? undefined : data.imageUrl ? normalizeAssetUrl(data.imageUrl, 'tokens') : null;
     if (nextImageUrl !== undefined && !(await canReferenceAsset(nextImageUrl, req.session.userId!, existing.imageUrl, campaignId))) {
@@ -433,7 +448,7 @@ router.put('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res: Re
     return res.json(updated);
   } catch (error) {
     logger.error('Error updating creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update creature template.' });
   }
 });
 
@@ -467,7 +482,7 @@ router.delete('/:creatureId', campaignGM, async (req: AuthenticatedRequest, res:
     return res.json({ message: 'Creature template deleted' });
   } catch (error) {
     logger.error('Error deleting creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete creature template.' });
   }
 });
 
@@ -520,7 +535,7 @@ router.post('/:creatureId/duplicate', campaignGM, async (req: AuthenticatedReque
     return res.status(201).json(duplicate);
   } catch (error) {
     logger.error('Error duplicating creature template:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to duplicate creature template' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to duplicate creature template.' });
   }
 });
 
@@ -548,7 +563,7 @@ router.get('/favorites/list', campaignGM, async (req: AuthenticatedRequest, res:
     });
   } catch (error) {
     logger.error('Error listing creature favorites:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list favorites' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list favorites.' });
   }
 });
 
@@ -592,7 +607,7 @@ router.post('/:creatureId/favorite', campaignGM, async (req: AuthenticatedReques
     return res.json({ favorited: true });
   } catch (error) {
     logger.error('Error toggling creature favorite:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to toggle favorite' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to toggle favorite.' });
   }
 });
 

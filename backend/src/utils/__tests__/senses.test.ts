@@ -6,7 +6,8 @@
  * __fixtures__/vision-scenarios.json cover the senses without darkness, on
  * both sides of the wire.
  */
-import { filterTokensByLighting, filterTokensByRole, playerSightOnLitMap, tokensSentTo } from '../spirit-layer';
+import type { Side } from '../rules/effects/aura';
+import { NO_COVER, filterTokensByLighting, filterTokensByRole, playerSightOnLitMap, tokensSentTo } from '../spirit-layer';
 import { darknessOutlines, type AreaFrame } from '../areaGeometry';
 
 const FRAME: AreaFrame = {
@@ -31,9 +32,9 @@ const mine = (x: number, more: Partial<T> = {}) => token('mine', x, 9, { control
 const ghost = (x: number, more: Partial<T> = {}) => token('ghost', x, 9, { conditions: ['Invisible'], ...more });
 
 // What a player is sent: the role filter first, as every caller does, then sight.
-const seen = (tokens: T[], over: { dark?: boolean; gi?: boolean; walls?: unknown[] } = {}) =>
+const seen = (tokens: T[], over: { dark?: boolean; gi?: boolean; walls?: unknown[]; sides?: ReadonlyMap<string, Side> } = {}) =>
   filterTokensByLighting(
-    filterTokensByRole(tokens, 'PLAYER', false, 'p1'), 'p1', over.walls ?? [], over.dark === false ? FRAME : { ...FRAME, magicalDarkness: DARK }, true, [], over.gi ?? false
+    filterTokensByRole(NO_COVER, tokens, 'PLAYER', false, 'p1', undefined, over.sides), 'p1', over.walls ?? [], over.dark === false ? FRAME : { ...FRAME, magicalDarkness: DARK }, true, [], over.gi ?? false
   ).map((t) => t.id);
 
 describe('darkvision that ignores magical darkness', () => {
@@ -171,7 +172,9 @@ describe('invisible allies (Robin 2026-12-14: allies see each other)', () => {
 
   it('are seen when another player controls them, or they are friendly, or a player character', () => {
     const allies = [ghost(5, { controlledBy: 'p2' }), token('friend', 6, 9, { conditions: ['Invisible'], disposition: 'friendly' }), token('pc', 7, 9, { conditions: ['Invisible'], type: 'player' })];
-    expect(seen([mine(2), ...allies], { dark: false, gi: true })).toEqual(['mine', 'ghost', 'friend', 'pc']);
+    expect(seen([mine(2), ...allies], { dark: false, gi: true, sides: new Map([['pc', 'party']]) })).toEqual(['mine', 'ghost', 'friend', 'pc']);
+    // The same token of a villain's sheet, or with nothing known of it.
+    for (const sides of [new Map([['pc', 'hostile' as const]]), undefined]) expect(seen([mine(2), ...allies], { dark: false, gi: true, sides })).toEqual(['mine', 'ghost', 'friend']);
   });
 
   it('a hostile or neutral one, or a player character marked hostile, stays hidden', () => {
@@ -199,7 +202,7 @@ describe('invisible allies (Robin 2026-12-14: allies see each other)', () => {
 describe('privacy: a hostile invisible creature', () => {
   const map = (tokens: T[]) => ({
     ...FRAME, tokens, lightingEnabled: true, wallSegments: [], lights: [], globalIllumination: true,
-  }) as unknown as Parameters<typeof tokensSentTo>[0];
+  }) as unknown as Parameters<typeof tokensSentTo>[1];
   const torch = { enabled: true, brightRadius: 4, dimRadius: 8, color: '#fff' };
   const foes = [
     token('foe-plain', 4, 9, { name: 'Secret Stalker', conditions: ['Invisible'], disposition: 'hostile' }),
@@ -209,18 +212,18 @@ describe('privacy: a hostile invisible creature', () => {
   ];
 
   it('never reaches a player without a sense: not its id, not its name, not by its torch', () => {
-    const payload = JSON.stringify(tokensSentTo(map([mine(1), ...foes]), 'PLAYER', false, 'p1'));
+    const payload = JSON.stringify(tokensSentTo(NO_COVER, map([mine(1), ...foes]), 'PLAYER', false, 'p1'));
     expect(payload).toContain('"mine"');
     for (const leak of ['foe-plain', 'foe-dmonly', 'foe-veiled', 'foe-torch', 'Secret Stalker']) expect(payload).not.toContain(leak);
   });
 
   it('is not seen at any drag frame either (playerSightOnLitMap seesToken), asked of the token or the copy a player holds', () => {
-    const sight = playerSightOnLitMap(filterTokensByRole([mine(1), ...foes], 'PLAYER', false, 'p1'), 'p1', [], FRAME, [], true);
-    for (const foe of [...foes, ...filterTokensByRole(foes, 'PLAYER', false, 'p1')]) expect([foe.id, sight.seesToken(foe)]).toEqual([foe.id, false]);
+    const sight = playerSightOnLitMap(filterTokensByRole(NO_COVER, [mine(1), ...foes], 'PLAYER', false, 'p1'), 'p1', [], FRAME, [], true);
+    for (const foe of [...foes, ...filterTokensByRole(NO_COVER, foes, 'PLAYER', false, 'p1')]) expect([foe.id, sight.seesToken(foe)]).toEqual([foe.id, false]);
   });
 
   it('reaches a player whose token sees invisible, with an ally beside it', () => {
-    const ids = tokensSentTo(map([mine(1, { seesInvisible: true }), ...foes]), 'PLAYER', false, 'p1').map((t) => t.id);
+    const ids = tokensSentTo(NO_COVER, map([mine(1, { seesInvisible: true }), ...foes]), 'PLAYER', false, 'p1').map((t) => t.id);
     expect(ids).toEqual(['mine', 'foe-plain', 'foe-dmonly', 'foe-veiled', 'foe-torch']);
   });
 });
@@ -228,8 +231,8 @@ describe('privacy: a hostile invisible creature', () => {
 describe('what a member is sent (tokensSentTo, which the map, the initiative order and seenBy ask)', () => {
   const map = (tokens: T[], magicalDarkness?: typeof DARK) => ({
     ...FRAME, tokens, lightingEnabled: true, wallSegments: WALL, lights: [], globalIllumination: true, magicalDarkness,
-  }) as unknown as Parameters<typeof tokensSentTo>[0];
-  const ids = (tokens: T[], role = 'PLAYER') => tokensSentTo(map(tokens), role, false, 'p1').map((t) => t.id);
+  }) as unknown as Parameters<typeof tokensSentTo>[1];
+  const ids = (tokens: T[], role = 'PLAYER') => tokensSentTo(NO_COVER, map(tokens), role, false, 'p1').map((t) => t.id);
 
   it('sends an invisible creature to the GM, and to a player only with a sense for it', () => {
     expect(ids([mine(1), ghost(3)], 'GM')).toContain('ghost');
@@ -238,13 +241,13 @@ describe('what a member is sent (tokensSentTo, which the map, the initiative ord
   });
 
   it('never sends the senses of a creature to a player who does not control it', () => {
-    const sent = tokensSentTo(map([mine(1), token('stalker', 3, 9, { blindsightRadius: 6, truesightRadius: 12, seesInvisible: true, ignoresMagicalDarkness: true })]), 'PLAYER', false, 'p1');
+    const sent = tokensSentTo(NO_COVER, map([mine(1), token('stalker', 3, 9, { blindsightRadius: 6, truesightRadius: 12, seesInvisible: true, ignoresMagicalDarkness: true })]), 'PLAYER', false, 'p1');
     const stalker = sent.find((t) => t.id === 'stalker') as unknown as Record<string, unknown>;
     for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness']) expect(stalker).not.toHaveProperty(field);
   });
 
   it('sends the viewer its own senses', () => {
-    const sent = tokensSentTo(map([mine(1, { blindsightRadius: 6, truesightRadius: 12, seesInvisible: true, ignoresMagicalDarkness: true })]), 'PLAYER', false, 'p1');
+    const sent = tokensSentTo(NO_COVER, map([mine(1, { blindsightRadius: 6, truesightRadius: 12, seesInvisible: true, ignoresMagicalDarkness: true })]), 'PLAYER', false, 'p1');
     expect(sent[0]).toMatchObject({ blindsightRadius: 6, truesightRadius: 12, seesInvisible: true, ignoresMagicalDarkness: true });
   });
 });

@@ -99,6 +99,14 @@ export function useMapControls(config: MapControlsConfig) {
     [minZoom, maxZoom]
   );
 
+  // Zooming out never raises the zoom: the floor rises when the map's
+  // uncovered part grows, which leaves the view under it.
+  const zoomedTo = useCallback(
+    (value: number, current: number) =>
+      value <= current ? Math.min(current, clampZoom(value)) : clampZoom(value),
+    [clampZoom]
+  );
+
   // The view as it was last set, which every change works from. State only
   // updates on the next render, so two wheel notches before it both read the
   // old zoom and the second undid the first.
@@ -116,14 +124,14 @@ export function useMapControls(config: MapControlsConfig) {
   const zoomTo = useCallback(
     (value: number, about?: ScreenCoordinates) => {
       const { zoom: current, pan } = viewRef.current;
-      const next = clampZoom(value);
+      const next = zoomedTo(value, current);
       if (!about) {
         setView(next, pan);
         return;
       }
       setView(next, panKeeping(about, pan, next / current));
     },
-    [clampZoom, setView]
+    [zoomedTo, setView]
   );
 
   /** Zoom in by a tenth, about `about` (the canvas centre, for the button). */
@@ -160,7 +168,7 @@ export function useMapControls(config: MapControlsConfig) {
    * centred fit has.
    */
   const fitToScreen = useCallback(
-    (canvasWidth: number, canvasHeight: number, fill = false, focus?: { x: number; y: number }) => {
+    (canvasWidth: number, canvasHeight: number, fill = false, focus?: { x: number; y: number }, at: { x: number; y: number } = { x: 0, y: 0 }) => {
       if (!canvasWidth || !canvasHeight) return;
 
       const mapWidthPx = mapWidth * gridSize;
@@ -182,7 +190,8 @@ export function useMapControls(config: MapControlsConfig) {
       const panX = along(canvasWidth, mapWidthPx, focus?.x);
       const panY = along(canvasHeight, mapHeightPx, focus?.y);
 
-      setView(fitZoom, { x: panX, y: panY });
+      // `at` is where that area begins on the canvas, past what lies over the map.
+      setView(fitZoom, { x: at.x + panX, y: at.y + panY });
     },
     [mapWidth, mapHeight, gridSize, clampZoom, setView]
   );
@@ -239,10 +248,10 @@ export function useMapControls(config: MapControlsConfig) {
   const pinchBy = useCallback(
     (scale: number, centre: ScreenCoordinates, dx: number, dy: number) => {
       const { zoom: current, pan } = viewRef.current;
-      const next = clampZoom(pinchZoomRef.current * scale);
+      const next = zoomedTo(pinchZoomRef.current * scale, current);
       setView(next, panKeeping(centre, { x: pan.x + dx, y: pan.y + dy }, next / current));
     },
-    [clampZoom, setView]
+    [zoomedTo, setView]
   );
 
   /**

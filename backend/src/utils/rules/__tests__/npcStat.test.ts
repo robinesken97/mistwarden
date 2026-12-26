@@ -8,7 +8,7 @@ const goblin = { ac: 15, speed: '30 ft.', abilities: { str: 8, dex: 14, con: 10,
 
 describe('npcStatValue', () => {
   it('adds the bonuses to the stored Armor Class, each a term named after its source', () => {
-    expect(npcStatValue(goblin, 'ac', [bless])).toEqual({ value: 17, terms: [{ label: 'Stat block', amount: 15 }, { label: 'Shield of Faith', amount: 2 }] });
+    expect(npcStatValue(goblin, 'ac', [bless])).toEqual({ value: 17, terms: [expect.objectContaining({ label: 'Stat block', amount: 15 }), expect.objectContaining({ label: 'Shield of Faith', amount: 2 })] });
   });
 
   it('takes a listed save as stored and derives one that is not listed from the score', () => {

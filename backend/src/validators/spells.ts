@@ -20,6 +20,8 @@ export const SPELL_LIMITS = {
   maxDescriptionLength: 20_000,
   /** The most class lists one spell is on. */
   maxClasses: 20,
+  /** The most darts or rays a spell's text gives, at its level or per slot level above it. */
+  maxProjectiles: 20,
 } as const;
 
 export const SpellAreaSchema = z
@@ -36,11 +38,19 @@ export const SpellAreaSchema = z
 /** The saving throws and spell attacks a spell's mechanics name (services/spellMechanics.ts). */
 export const SAVE_ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
 export const ATTACK_TYPES = ['melee', 'ranged'] as const;
+/** What a successful saving throw leaves of a spell's damage: half of it, or none. */
+export const SAVE_EFFECTS = ['half', 'none'] as const;
+/** What a missed spell attack still deals: half of the damage on a hit (Acid Arrow), or none. */
+export const MISS_EFFECTS = ['half', 'none'] as const;
 
 const short = (what: string, max: number = SPELL_LIMITS.maxShortLength) =>
   z.string({ error: `A spell's ${what} is text` }).trim()
     .max(max, { error: `A spell's ${what} is at most ${max} characters` })
     .transform((s) => (s === '' ? null : s)).nullable().optional();
+
+/** A small whole number of darts or rays, or null. */
+const count = (what: string) => z.number({ error: `A spell's ${what} is a whole number` }).int({ error: `A spell's ${what} is a whole number` })
+  .min(1, { error: `A spell's ${what} is at least 1` }).max(SPELL_LIMITS.maxProjectiles, { error: `A spell's ${what} is at most ${SPELL_LIMITS.maxProjectiles}` }).nullable().optional();
 
 /** A class whose spell list has the spell: "Wizard". Listed once each, whatever the case. */
 const spellClasses = z.array(
@@ -72,6 +82,18 @@ const spellFields = {
   higherLevel: short('higher-level dice'),
   // Mistwarden (2026-12-14): the hit points a healing spell gives back ("1d8+mod", "4d8+15", "70"), read from the description when left out.
   healing: short('healing'),
+  // Mistwarden (2026-12-18): projectiles and their step per slot level, damage at the end of the target's next turn,
+  // what a miss and a successful save leave of the damage, a hit point pool; read from the description when left out.
+  projectiles: count('projectiles'),
+  projectilesPerSlot: count('projectiles per slot level'),
+  delayedDamage: short('delayed damage'),
+  missEffect: z.enum(MISS_EFFECTS, { error: `What a spell's miss deals is one of ${MISS_EFFECTS.join(', ')}` }).nullable().optional(),
+  hpPool: short('hit point pool'),
+  // Mistwarden (2026-12-25): what casting rolls of several damage entries, and which of them grow (frontend utils/spellDice.ts).
+  noCastDamage: z.boolean({ error: "A spell's noCastDamage is true or false" }).nullable().optional(),
+  damageAddsUp: z.boolean({ error: "A spell's damageAddsUp is true or false" }).nullable().optional(),
+  scaledDamage: short('grown damage entries'),
+  saveEffect: z.enum(SAVE_EFFECTS, { error: `What a spell's successful save leaves is one of ${SAVE_EFFECTS.join(', ')}` }).nullable().optional(),
   // Mistwarden (2026-12-13): the class spell lists the spell is on (the SRD seed and a Markdown import's Classes field), for a picker's class filter.
   classes: spellClasses.optional(),
 };

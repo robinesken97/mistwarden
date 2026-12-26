@@ -5,6 +5,7 @@
  * Requires PostgreSQL at DATABASE_URL.
  */
 
+import type { Prisma } from '@prisma/client';
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import {
@@ -65,6 +66,34 @@ describe('GET /api/characters', () => {
     const ids = (res.body.characters as Array<{ id: string }>).map((c) => c.id);
     expect(ids).toContain(mine.id);
     expect(ids).not.toContain(theirs.id);
+  });
+
+  it('gives a 5E character its classes and their levels, and nothing else of the sheet', async () => {
+    const make = (name: string, gameSystem: 'FIFTH_EDITION' | 'FANTASY_D20', data: Prisma.InputJsonObject, userId = ownerId) =>
+      prisma.character.create({ data: { userId, name, gameSystem, data } });
+    const secrets = { notes: 'a secret note', inventory: [{ name: 'Longsword' }] };
+    const multi = await make('Multi', 'FIFTH_EDITION', {
+      ...secrets, level: 5, class: 'Fighter 3 / Wizard 2',
+      classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 2, subclass: 'School of Evocation', casting: { casterKind: 'full', spellcastingAbility: 'int' } }],
+    });
+    const single = await make('Single', 'FIFTH_EDITION', { ...secrets, class: 'Wizard', level: 4 });
+    const blank = await make('Blank', 'FIFTH_EDITION', { ...secrets, level: 1 });
+    const elsewhere = await make('Elsewhere', 'FANTASY_D20', { ...secrets, class: 'Fighter', level: 6 });
+    const theirs = await make('Not mine', 'FIFTH_EDITION', { class: 'Cleric', level: 9 }, otherId);
+
+    const { body } = await owner.get('/api/characters');
+    const row = (id: string) => (body.characters as Array<Record<string, unknown>>).find((c) => c.id === id)!;
+    expect(row(multi.id)).toMatchObject({ classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 2 }], level: 5 });
+    // Name and level alone: not how the class casts, nor its subclass.
+    expect((row(multi.id).classes as object[]).map((c) => Object.keys(c))).toEqual([['name', 'level'], ['name', 'level']]);
+    expect(row(single.id)).toMatchObject({ classes: [{ name: 'Wizard', level: 4 }], level: 4 });
+    for (const { id } of [blank, elsewhere]) {
+      expect(row(id)).not.toHaveProperty('classes');
+      expect(row(id)).not.toHaveProperty('level');
+    }
+    for (const { id } of [multi, single, blank, elsewhere]) expect(row(id)).not.toHaveProperty('data');
+    expect(row(theirs.id)).toBeUndefined();
+    for (const kept of ['a secret note', 'Longsword', 'casting', 'Evocation', 'Cleric']) expect(JSON.stringify(body)).not.toContain(kept);
   });
 
   it('refuses a caller who is not signed in', async () => {
@@ -216,5 +245,19 @@ describe('GET /api/campaigns', () => {
 
   it('refuses a caller who is not signed in', async () => {
     expect((await request(app).get('/api/campaigns')).status).toBe(401);
+  });
+});
+
+// Mistwarden (2026-12-26): a new character's row in the list says its class without a reload.
+describe('POST /api/characters', () => {
+  it('answers a 5E character with its classes and level, as the list does', async () => {
+    const starter = await owner.get('/api/characters/templates/FIFTH_EDITION/blank');
+    const res = await owner.post('/api/characters').send({
+      name: 'New', gameSystem: 'FIFTH_EDITION',
+      data: { ...(starter.body.data as object), class: 'Cleric', level: 2, classes: [{ name: 'Cleric', level: 2 }] },
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.character).toMatchObject({ classes: [{ name: 'Cleric', level: 2 }], level: 2 });
+    await prisma.character.delete({ where: { id: res.body.character.id as string } });
   });
 });

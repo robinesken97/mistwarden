@@ -1,0 +1,85 @@
+// Added for Mistwarden on 2026-12-25.
+// A random table as the DM writes it (routes/campaignTables.ts) and an archive
+// carries it. Whether the rows cover the die is checked by
+// services/randomTables.ts.
+
+import { z } from 'zod';
+
+export const MAX_TABLES = 100;
+export const MAX_TABLE_ROWS = 100;
+export const MAX_TABLE_NAME = 80;
+export const MAX_ROW_TEXT = 300;
+/** The furthest from 0 a row's bound, a weight or a die's total may be. */
+export const MAX_ROW_BOUND = 10_000;
+
+const bound = z
+  .int({ error: 'from and to must be whole numbers' })
+  .min(-MAX_ROW_BOUND, { error: `from and to are at least -${MAX_ROW_BOUND}` })
+  .max(MAX_ROW_BOUND, { error: `from and to are at most ${MAX_ROW_BOUND}` });
+
+// ── What a row gives (Mistwarden, 2026-12-26) ──
+
+export const COINS = ['cp', 'sp', 'ep', 'gp', 'pp'] as const;
+export type Coin = (typeof COINS)[number];
+export const MAX_COIN_FACTOR = 1000;
+/** The most coins, items, creatures and further tables one row names together. */
+export const MAX_ROW_PARTS = 10;
+export const MAX_PART_NAME = 200;
+
+/** A library table's name in references: unique within its source, kept when the source is imported again. */
+export const LibraryKeySchema = z.string({ error: 'key is required' }).regex(/^[a-z0-9][a-z0-9-]{0,63}$/, { error: 'A key is 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' });
+export const LibraryRefSchema = z.object({
+  source: z.string({ error: 'libraryTable needs a source' }).regex(/^(?:srd|custom:[a-z0-9][a-z0-9-]{0,31})$/, { error: 'source is a library source\'s tag, such as custom:my-book' }),
+  key: LibraryKeySchema,
+}, { error: 'libraryTable is { source, key }' }).strict();
+export type LibraryRef = z.infer<typeof LibraryRefSchema>;
+
+/** Dice, checked as a table's die is (services/randomTables.ts prepareRows), or a whole number. */
+const amount = z.union([
+  z.int().min(0).max(MAX_ROW_BOUND),
+  z.string().trim().min(1).max(50),
+], { error: `An amount is dice such as "2d6", or a whole number from 0 to ${MAX_ROW_BOUND}` });
+export type Amount = z.infer<typeof amount>;
+const partName = z.string({ error: 'name is required' }).trim().min(1, { error: 'name is required' }).max(MAX_PART_NAME, { error: `A name is at most ${MAX_PART_NAME} characters` });
+const tableId = z.string({ error: 'tableId must be a table id' }).min(1, { error: 'tableId must be a table id' }).max(100, { error: 'tableId must be a table id' });
+
+export const RowGivesSchema = z.object({
+  coins: z.array(z.object({
+    dice: amount,
+    times: z.int({ error: 'times must be a whole number' }).min(1, { error: 'times is at least 1' }).max(MAX_COIN_FACTOR, { error: `times is at most ${MAX_COIN_FACTOR}` }).optional(),
+    coin: z.enum(COINS, { error: 'coin is cp, sp, ep, gp or pp' }),
+  }).strict()).optional(),
+  /** "1d4 times on that table": one of this campaign, or a library table. */
+  rolls: z.array(z.object({ count: amount, tableId: tableId.optional(), libraryTable: LibraryRefSchema.optional() }).strict()
+    .refine((r) => (r.tableId === undefined) !== (r.libraryTable === undefined), { error: 'A further roll names one table: tableId or libraryTable' })).optional(),
+  /** An item of the Item Library by its name; with a `value` in gold pieces, an item of its own that is not looked up. */
+  items: z.array(z.object({ name: partName, count: amount.optional(), value: z.number({ error: 'value must be a number' }).min(0, { error: 'value is at least 0' }).max(1_000_000_000, { error: 'value is at most 1,000,000,000' }).optional() }).strict()).optional(),
+  /** Creatures of the library by their names. */
+  creatures: z.array(z.object({ name: partName, count: amount.optional() }).strict()).optional(),
+}, { error: 'gives is { coins?, rolls?, items?, creatures? }' }).strict().refine(
+  (g) => { const n = (g.coins?.length ?? 0) + (g.rolls?.length ?? 0) + (g.items?.length ?? 0) + (g.creatures?.length ?? 0); return n >= 1 && n <= MAX_ROW_PARTS; },
+  { error: `gives names 1 to ${MAX_ROW_PARTS} things` },
+);
+export type RowGives = z.infer<typeof RowGivesSchema>;
+
+/** A row with its range (`from`, `to`), or with a `weight` the server turns into one. */
+export const TableRowSchema = z.object({
+  from: bound.optional(),
+  to: bound.optional(),
+  weight: z.int({ error: 'weight must be a whole number' }).min(1, { error: 'weight is at least 1' }).max(MAX_ROW_BOUND, { error: `weight is at most ${MAX_ROW_BOUND}` }).optional(),
+  text: z.string({ error: 'Every row needs a text' }).trim().min(1, { error: 'Every row needs a text' }).max(MAX_ROW_TEXT, { error: `A row's text is at most ${MAX_ROW_TEXT} characters` }),
+  tableId: tableId.nullable().optional(),
+  /** A table of the instance's library to roll on next, in place of a tableId. */
+  libraryTable: LibraryRefSchema.nullable().optional(),
+  gives: RowGivesSchema.nullable().optional(),
+}, { error: 'Each row is { from, to, text, tableId? } or { weight, text, tableId? }' });
+
+export const TableSchema = z.object({
+  name: z.string({ error: 'name is required' }).trim().min(1, { error: 'Give the table a name' }).max(MAX_TABLE_NAME, { error: `A table name is at most ${MAX_TABLE_NAME} characters` }),
+  die: z.string({ error: 'die is required' }).trim().min(1, { error: 'die is required' }).max(50, { error: 'A die expression is at most 50 characters' }),
+  rows: z.array(TableRowSchema, { error: 'rows must be a list' }).min(1, { error: 'Give the table at least one row' }).max(MAX_TABLE_ROWS, { error: `A table has at most ${MAX_TABLE_ROWS} rows` }),
+}, { error: 'A table is { name, die, rows }' });
+
+export const RollTableSchema = z.object({
+  share: z.boolean({ error: 'share must be true or false' }).optional(),
+});

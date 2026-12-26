@@ -17,6 +17,7 @@ const mounts = vi.hoisted(() => ({ music: 0, socket: 0 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'p1', displayName: 'Mara' } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: unknown }) => <>{children as never}</>,
+  useOptionalCampaign: () => null,
   useCampaign: () => ({
     campaign: { id: 'campaign-1', name: 'Test', status: 'ACTIVE', ownerId: 'p1', memberships: [], characters: [] },
     currentMap: { id: 'map-1', name: 'Map', tokens: [] },
@@ -41,6 +42,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
   };
 });
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
+vi.mock('@/hooks/useCombatEventsSync', () => ({ useCombatEventsSync: () => undefined }));
 vi.mock('@/hooks/useEffectsSync', () => ({ useEffectsSync: () => undefined }));
 vi.mock('@/hooks/useOnRejoin', () => ({ useOnRejoin: () => undefined }));
 vi.mock('@/hooks/useAccessRevoked', () => ({ useAccessRevoked: () => undefined }));
@@ -52,9 +54,9 @@ vi.mock('@/hooks/queries', async (importOriginal) => ({
 const nothing = vi.hoisted(() => () => ({ default: () => null }));
 vi.mock('@/components/campaign/PreparingBanner', nothing);
 vi.mock('@/components/campaign/CampaignInfo', () => ({ default: () => null, InvitePlayerButton: () => null }));
+vi.mock('@/components/sheet/SheetHost', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignRoster', nothing);
 vi.mock('@/components/campaign/TableRefusals', nothing);
-vi.mock('@/components/documents/CampaignDocumentsPanel', nothing);
 vi.mock('@/components/campaign/SessionPanels', nothing);
 vi.mock('@/components/campaign/LeaveCampaign', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);

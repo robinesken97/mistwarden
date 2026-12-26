@@ -7,7 +7,7 @@
  */
 const create = jest.fn();
 jest.mock('../../config/database', () => {
-  const prisma = { user: { findUnique: async () => ({ displayName: 'Robin' }) }, diceRoll: { create }, $transaction: (run: (tx: unknown) => unknown) => run(prisma) };
+  const prisma = { character: { findMany: async () => [] }, user: { findUnique: async () => ({ displayName: 'Robin' }) }, diceRoll: { create }, $transaction: (run: (tx: unknown) => unknown) => run(prisma) };
   return { prisma };
 });
 jest.mock('../../websocket/utils', () => ({ campaignSockets: jest.fn(async () => []), emitCharacterUpdated: jest.fn(async () => undefined) }));
@@ -45,6 +45,19 @@ it('stores sound parts beside the dice and sends them with the roll', async () =
   const row = create.mock.calls[0][0].data;
   expect(row.breakdown.parts).toEqual(PARTS);
   expect(damageByType(row)?.map((p) => p.type)).toEqual(['piercing', 'radiant']);
+});
+
+it('reads a flat-only part (a fixed damage, no dice) back by its type', async () => {
+  const outcome = await roll({ expression: '5', purpose: 'Slam Damage (bludgeoning)', damageParts: [{ expression: '5', type: 'bludgeoning' }] });
+  if (!outcome.ok) throw new Error(outcome.error);
+  expect(damageByType(create.mock.calls[0][0].data)).toEqual([{ type: 'bludgeoning', amount: 5 }]);
+});
+
+it('reads a fixed damage with a rider by type', async () => {
+  const parts = [{ expression: '5', type: 'bludgeoning' }, { expression: '1d4', type: 'radiant' }];
+  const outcome = await roll({ expression: '5+1d4', purpose: 'Slam Damage (bludgeoning, radiant)', damageParts: parts });
+  if (!outcome.ok) throw new Error(outcome.error);
+  expect(damageByType(create.mock.calls[0][0].data)?.map((p) => p.type)).toEqual(['bludgeoning', 'radiant']);
 });
 
 const granted = { characterId: 'char-1', index: 0, die: 6, from: 'Lia', featureName: 'Bardic Inspiration' };

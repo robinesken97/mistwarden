@@ -120,6 +120,24 @@ describe('seedSrdCreatures', () => {
     expect(result.rejected).toBe(1);
   });
 
+  it('brings a stored SRD creature up to date, keeps its picture and placement, and leaves other sources alone', async () => {
+    const stale = { ac: 1, speed: '5 ft.', proficiencies: { saves: { str: 'proficient' } } };
+    const kept = { imageUrl: '/api/assets/tokens/x', disposition: 'neutral', displayMode: 'top-down' };
+    const srd = await prisma.creatureTemplate.create({ data: { name: `Stale ${run}`, source: 'srd', statBlock: stale, ...kept } });
+    const own = await prisma.creatureTemplate.create({ data: { name: `Stale ${run}`, source: 'custom', statBlock: stale } });
+    fetchSpy().mockImplementation(async () => page([monster('Stale')]));
+
+    expect(await seedSrdCreatures(prisma, { pageDelayMs: 0 })).toMatchObject({ created: 0, updated: 1, skipped: 0 });
+    const after = await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: srd.id } });
+    expect(after).toMatchObject({ ...kept, challengeRating: '1/4', statBlock: { ac: 15, hpMax: 7, speed: '30 ft.', proficiencies: stale.proficiencies } });
+    expect(await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: own.id } })).toMatchObject({ statBlock: stale });
+
+    // Nothing to change: not written again.
+    expect(await seedSrdCreatures(prisma, { pageDelayMs: 0 })).toMatchObject({ updated: 0, skipped: 1 });
+    expect((await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: srd.id } })).updatedAt).toEqual(after.updatedAt);
+    await prisma.creatureTemplate.delete({ where: { id: own.id } });
+  });
+
   it('creates each creature once when two seeds run at the same time', async () => {
     fetchSpy().mockImplementation(async () => page([monster('Twice')]));
 

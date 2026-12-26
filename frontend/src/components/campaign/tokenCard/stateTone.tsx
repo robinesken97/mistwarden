@@ -1,36 +1,29 @@
 // Added for Mistwarden on 2026-12-14.
-import type { StateKind } from '@/utils/tokenStates';
+import { RING_TONE, type RingKind } from '@/utils/spellKinds';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import StateIcon from '@/components/ui/StateIcon';
 import ActionIcon from '@/components/ui/ActionIcon';
 import { ACTION_ICON_SIZE, type ActionIconName } from '@/components/campaign/map/actionIconData';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { spellSymbol } from '@/utils/libraryRowContent';
+import { cn } from '@/utils/cn';
 
 /**
- * A state's kind in the DOM, in the theme's colours the map's badges are
- * drawn in (map/stateBadges.ts STATE_TONES): harmful danger red, beneficial
- * success green, neutral info blue. `ring` is the readable ink for a symbol's
- * ring (SymbolDisc), `badge` a filled disc's fill and ring.
+ * The filled badge of a ring kind (utils/spellKinds: `stateRingKind`,
+ * `effectRingKind`), as the map's badge: what harms danger red, what helps
+ * success green, concentration lilac, everything else the plain disc in its grey ring.
  */
-export const STATE_KIND_TONE: Readonly<Record<StateKind, { ring: string; badge: string }>> = {
-  harmful: { ring: 'var(--color-danger-ink)', badge: 'bg-danger ring-danger-ink/70' },
-  beneficial: { ring: 'var(--color-success-ink)', badge: 'bg-success ring-success-ink/70' },
-  neutral: { ring: 'var(--color-info-ink)', badge: 'bg-info ring-info-ink/70' },
+export const STATE_KIND_TONE: Readonly<Record<RingKind, string>> = {
+  harms: 'bg-danger ring-danger-ink/70',
+  helps: 'bg-success ring-success-ink/70',
+  // `!` over the white of the two filled kinds: on a light theme's fill a white symbol is gone.
+  plain: 'bg-fill text-ink! ring-ring-plain',
+  concentration: 'bg-brand text-brand-text! ring-brand-ink/70',
 };
 
-/** The 40 px disc of a kind, ringed as the map's badge: the symbol in white. */
-function KindDisc({ kind, children }: { kind: StateKind; children: React.ReactNode }) {
-  return <span className={`grid size-10 place-items-center rounded-full text-white ring-2 ${STATE_KIND_TONE[kind].badge}`}>{children}</span>;
-}
-
-/**
- * A state's 40 px symbol in an effect row (approved token mock, cards 7 and
- * 8): its 28 px pictogram in white on a disc of its kind's colour, ringed as
- * the map's badge. Fills EffectRow's ring whole.
- */
-export function StateDisc({ icon, kind }: { icon: StateIconName; kind: StateKind }) {
-  return <KindDisc kind={kind}><StateIcon name={icon} size={28} /></KindDisc>;
+/** A state's 40 px symbol in an effect row: the sheet's Effects tab's ring (RING_TONE), the glyph in ink on no fill (Robin 22.12.). */
+export function StateDisc({ icon, kind }: { icon: StateIconName; kind: RingKind }) {
+  return <span aria-hidden="true" className={cn('grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', RING_TONE[kind])}><StateIcon name={icon} size={20} /></span>;
 }
 
 /** The quiet grey ring of a rule's row (the library's no-school spell ring): an action is only offered, colour on a disc means a state in force. */

@@ -8,7 +8,7 @@ import type { DiceRollBreakdown } from '@/types';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageByType, soundDamageParts, type TypedRoll } from '@/utils/rules/effects/damageParts';
 
-// The server's kinds (validators/dice.ts) and `heal`, which the log reads off a purpose only ("Cure Wounds Healing"): the server stores no heal kind.
+// As the server's (validators/dice.ts, which its contract test holds to this list): the page sends the kind it reads off a purpose ("Cure Wounds Healing": heal).
 export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom', 'heal'] as const;
 export type RollKind = (typeof ROLL_KINDS)[number];
 
@@ -50,7 +50,8 @@ export function splitReason(label: string, purpose?: string | null): { what: str
 export function rollKindLabel(roll: { kind?: string | null; label?: string | null; purpose?: string | null }): { kind: RollKind | null; label: string } {
   const purpose = (roll.purpose ?? '').trim();
   if (roll.kind && (ROLL_KINDS as readonly string[]).includes(roll.kind)) {
-    return { kind: roll.kind as RollKind, label: roll.label?.trim() || withoutMode(purpose) };
+    const bare = withoutMode(purpose);
+    return { kind: roll.kind as RollKind, label: roll.label?.trim() || (roll.kind === 'initiative' && bare === 'Initiative' ? '' : bare) };
   }
   const reason = reasonOf(purpose);
   const read = labelOf(withoutMode(purpose));
@@ -65,6 +66,8 @@ function labelOf(bare: string): { kind: RollKind | null; label: string } {
     return { kind: attack ? 'attack' : 'check', label: `${attack ? attack[1] : pct[1]} · target ${pct[2]} %` };
   }
   if (/^Spend a Hit Die\b/.test(bare)) return { kind: 'hitdie', label: bare.replace(/^Spend a Hit Die\s*/, '').replace(/^\((.*)\)$/, '$1') };
+  // The sheet's own initiative roll names nothing beside its kind.
+  if (bare === 'Initiative') return { kind: 'initiative', label: '' };
   for (const [re, kind] of SUFFIXES) {
     const m = bare.match(re);
     if (m) return { kind, label: `${m[1]}${m[2] ?? ''}`.trim() };
@@ -75,18 +78,17 @@ function labelOf(bare: string): { kind: RollKind | null; label: string } {
 // A JSON column: an old or imported row may come without `rolls`.
 const diceOf = (breakdown: DiceRollBreakdown | undefined) => (Array.isArray(breakdown?.rolls) ? breakdown.rolls.filter((r) => r.type === 'dice') : []);
 
-/** Advantage or disadvantage: only a roll of exactly 2d20 keeping one. */
+/** Advantage or disadvantage: the roll's d20 term is 2d20 keeping one (2d20dl1 is the same as kh1, dh1 as kl1); the other terms (Bless's 1d4) do not matter. As the server's d20Mode reads it. */
 export function rollMode(breakdown: DiceRollBreakdown | undefined): 'advantage' | 'disadvantage' | null {
-  const dice = diceOf(breakdown);
-  if (dice.length !== 1) return null;
-  const m = (dice[0].notation ?? '').match(/^2d20k([hl])1$/i);
+  const d20 = diceOf(breakdown).find((r) => r.sides === 20);
+  const m = (d20?.notation ?? '').match(/^2d20(kh|kl|dl|dh)1$/i);
   if (!m) return null;
-  return m[1].toLowerCase() === 'h' ? 'advantage' : 'disadvantage';
+  return /^(kh|dl)$/i.test(m[1]) ? 'advantage' : 'disadvantage';
 }
 
 /** One signed term of a plain sum: "+1d6", "-2", "4d6kh3". */
 const SIGNED_TERM = /[+-]?[^+-]+/g;
-const DICE_TERM = /^\d*d\d+(?:k[hl]\d+|dl\d+)?$/i;
+const DICE_TERM = /^\d*d\d+(?:k[hl]\d+|d[lh]\d+)?$/i;
 
 /**
  * The expression as the log prints it, in one readable form at every width: dice terms first, each as written (a kept or
@@ -95,7 +97,7 @@ const DICE_TERM = /^\d*d\d+(?:k[hl]\d+|dl\d+)?$/i;
  * a plain sum of dice and numbers (a product, a bracket, anything the parser takes that is not these) is shown as written.
  */
 export function displayExpression(expression: string, breakdown?: DiceRollBreakdown): string {
-  const written = rollMode(breakdown) ? expression.replace(/^2d20k[hl]1/i, '1d20') : expression;
+  const written = rollMode(breakdown) ? expression.replace(/^2d20(?:k[hl]|d[lh])1/i, '1d20') : expression;
   const tokens = written.replace(/\s+/g, '').match(SIGNED_TERM);
   if (!tokens || tokens.join('') !== written.replace(/\s+/g, '')) return written;
   const dice: Array<{ negative: boolean; term: string }> = [];
@@ -138,18 +140,21 @@ export function damageTermTypes(roll: TypedRoll & { expression: string }): Array
 /** A roll a condition failed outright (rollModes.ts autoFailRoll): logged with no dice, its purpose naming why. */
 export const autoFailed = (purpose: string | null | undefined): boolean => /\(Automatic failure:[^)]*\)\s*$/.test(purpose ?? '');
 
-/**
- * The critical text under the total: only for one d20 (an advantage roll's
- * kept die counts as one), never for damage. Two lines, always.
- */
+/** The number the roll's one d20 shows (an advantage roll's kept die), or null where there is not exactly one. */
+export function keptD20(breakdown: DiceRollBreakdown | undefined): number | null {
+  // The dice beside it (Bless, Bane) do not matter.
+  const dice = diceOf(breakdown).filter((r) => r.sides === 20);
+  if (dice.length !== 1) return null;
+  const kept = dice[0].kept ?? dice[0].results ?? [];
+  return kept.length === 1 ? kept[0] : null;
+}
+
+/** The critical text under the total: only where keptD20 reads a die, never for damage. Two lines, always. */
 export function critText(kind: RollKind | null, breakdown: DiceRollBreakdown | undefined): { text: string; tone: 'success' | 'danger'; face: 20 | 1 } | null {
   if (kind === 'damage') return null;
-  const dice = diceOf(breakdown);
-  if (dice.length !== 1 || dice[0].sides !== 20) return null;
-  const kept = dice[0].kept ?? dice[0].results ?? [];
-  if (kept.length !== 1) return null;
-  if (kept[0] === 20) return { text: kind === 'attack' ? 'Critical\nHit!' : 'Critical\nSuccess!', tone: 'success', face: 20 };
-  if (kept[0] === 1) return { text: 'Critical\nMiss!', tone: 'danger', face: 1 };
+  const d20 = keptD20(breakdown);
+  if (d20 === 20) return { text: kind === 'attack' ? 'Critical\nHit!' : 'Critical\nSuccess!', tone: 'success', face: 20 };
+  if (d20 === 1) return { text: 'Critical\nMiss!', tone: 'danger', face: 1 };
   return null;
 }
 

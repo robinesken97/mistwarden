@@ -289,8 +289,8 @@ describe('a change that alters what players can see', () => {
     const client = await server.connectAndAuth(await server.loginAs(playerId), campaignId);
     const flags = waitForEvent(client, 'map:settings:updated');
     const quiet = expectNoEvent(client, 'map.changed', 500);
-    // Global Illumination is already off, so naming it changes nothing.
-    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ fogEnabled: true, explorationEnabled: true, globalIllumination: false })).status).toBe(200);
+    // Global Illumination is already off, so naming it changes nothing. The painted fog decides tokens (fogTokens.integration.test.ts).
+    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ explorationEnabled: true, globalIllumination: false })).status).toBe(200);
     await flags;
     await quiet;
     client.disconnect();

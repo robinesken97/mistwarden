@@ -77,7 +77,7 @@ describe('ProtectedRoute', () => {
   it('shows loading spinner while auth is loading', () => {
     mockUseAuth.mockReturnValue(makeAuthState({ loading: true }));
     renderRoute(<div>Protected Content</div>);
-    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(screen.getByText('Loading.')).toBeInTheDocument();
     expect(screen.queryByText('Protected Content')).not.toBeInTheDocument();
   });
 
@@ -109,7 +109,7 @@ describe('ProtectedRoute', () => {
       makeAuthState({ loading: false, authenticated: true, user: mockUser })
     );
     renderRoute(<div>Admin Only</div>, PlatformRole.ADMIN);
-    expect(screen.getByText('Access Denied')).toBeInTheDocument();
+    expect(screen.getByText('Access denied')).toBeInTheDocument();
     expect(screen.queryByText('Admin Only')).not.toBeInTheDocument();
   });
 
@@ -119,16 +119,16 @@ describe('ProtectedRoute', () => {
     );
     renderRoute(<div>Admin Only</div>, PlatformRole.ADMIN);
     expect(screen.getByText('Admin Only')).toBeInTheDocument();
-    expect(screen.queryByText('Access Denied')).not.toBeInTheDocument();
+    expect(screen.queryByText('Access denied')).not.toBeInTheDocument();
   });
 
-  it('shows required and current roles in Access Denied message', () => {
+  it('shows required and current roles on the access denied page', () => {
     mockUseAuth.mockReturnValue(
       makeAuthState({ loading: false, authenticated: true, user: mockUser })
     );
     renderRoute(<div>Admin Content</div>, PlatformRole.ADMIN);
-    expect(screen.getByText(/Required role:/)).toBeInTheDocument();
-    expect(screen.getByText(/Your role:/)).toBeInTheDocument();
+    expect(screen.getByText('Required role')).toBeInTheDocument();
+    expect(screen.getByText('Your role')).toBeInTheDocument();
   });
 
   // The server refuses every other API call while this flag is set, so the app
@@ -157,7 +157,7 @@ describe('ProtectedRoute', () => {
     );
     renderRoute(<div>Admin Only</div>, PlatformRole.ADMIN);
     // Redirected to set a password rather than shown an access error
-    expect(screen.queryByText('Access Denied')).not.toBeInTheDocument();
+    expect(screen.queryByText('Access denied')).not.toBeInTheDocument();
     expect(screen.queryByText('Admin Only')).not.toBeInTheDocument();
   });
 });

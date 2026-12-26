@@ -84,7 +84,7 @@ describe('TableTour', () => {
   it("stays above the dock's tabs at the screen's foot", async () => {
     render(
       <>
-        <nav aria-label="Panels"><button data-tour="tab-chat">Chat</button></nav>
+        <nav aria-label="Panels"><button data-tour="tab-log">Log</button></nav>
         {tour()}
       </>,
     );

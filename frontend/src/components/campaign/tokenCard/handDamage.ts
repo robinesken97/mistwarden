@@ -17,7 +17,7 @@ export const TRAITS = ['magical', 'silvered', 'adamantine'] as const;
 export type Trait = (typeof TRAITS)[number];
 
 /** The weapon picked from the Item Library: its id, name, and what itemHit reads from it. */
-export interface HandWeapon { id: string; name: string; type: DamageType | null; traits: HitTraits }
+export interface HandWeapon { id: string; name: string; type: DamageType | null; traits: HitTraits; symbol?: { src: string; ring: string } }
 
 /**
  * What the hit is made with, as the server works it out (websocket/handlers/damage.ts
@@ -89,10 +89,10 @@ export type HitResult = Piece[] | HitLines;
 function reason(p: PartDefense): Piece[] {
   const type = { type: p.type as DamageType };
   switch (p.level) {
-    case 'immunity': return ['Immune to ', type];
-    case 'vulnerability': return ['Vulnerable to ', type];
-    case 'both': return ['Resists and is vulnerable to ', type];
-    default: return p.nonmagical ? [`Resists non-magical${p.nonmagical.except ? `, non-${p.nonmagical.except}` : ''} weapons`] : ['Resists ', type];
+    case 'immunity': return ['Immune to ', type, '.'];
+    case 'vulnerability': return ['Vulnerable to ', type, '.'];
+    case 'both': return ['Resists and is vulnerable to ', type, '.'];
+    default: return p.nonmagical ? [`Resists non-magical${p.nonmagical.except ? `, non-${p.nonmagical.except}` : ''} weapons.`] : ['Resists ', type, '.'];
   }
 }
 
@@ -108,8 +108,8 @@ function hitLines(parts: readonly PartDefense[], total: number, applied: boolean
   const reasons = hit.map(reason);
   if (hit.length === 0) {
     const through = typed.find((p) => p.bypassed)?.bypassed;
-    if (through) reasons.push([`Full damage, ${through.by} weapon`]);
-  } else if (!applied) reasons.push(['Not applied, effects are kept by hand']);
+    if (through) reasons.push([`Full damage, ${through.by} weapon.`]);
+  } else if (!applied) reasons.push(['Not applied, effects are kept by hand.']);
   return { rows: hit.length ? typed.map((p) => ({ type: p.type as DamageType, level: p.level, from: p.from, amount: p.amount })) : [], total, reasons };
 }
 

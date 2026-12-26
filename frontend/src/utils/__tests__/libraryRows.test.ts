@@ -56,6 +56,45 @@ describe('an item picked from the library', () => {
   });
 });
 
+// Mistwarden, 2026-12-26: an item its player does not know is a row with the DM's name, linked to the plain item it looks like.
+describe('the effects of an item', () => {
+  const effects = (amount: number) => [{ name: 'Staff', source: { kind: 'item' as const, name: 'Staff' }, modifiers: [{ kind: 'bonus' as const, target: 'ac' as const, amount }] }];
+
+  it('come with the row, follow the library when it is applied, and are taken off where it has none any more', () => {
+    const [row] = withLibraryItem([], item({ effects: effects(1) }));
+    expect(row.effects).toEqual(effects(1));
+    expect(withLibraryItem([], item({ effects: null }))[0]).not.toHaveProperty('effects');
+    expect(appliedItem(row, item({ effects: effects(2) })).effects).toEqual(effects(2));
+    expect(appliedItem(row, item()).effects).toEqual([]);
+    // Set by hand on the row: the library's price does not cost it its effects.
+    expect(appliedItem({ ...row, libraryEffects: undefined }, item({ costCp: 300 })).effects).toEqual(effects(1));
+    expect(appliedItem({ name: 'Ironwood Staff' }, item())).not.toHaveProperty('effects');
+  });
+
+  it('of a magic variant stay its own: the linked item is only a part of it', () => {
+    expect(appliedItem({ name: '+1 Staff', libraryBonus: 1, effects: effects(3) }, item({ effects: effects(1) })).effects).toEqual(effects(3));
+  });
+});
+
+describe('a row that goes by a name of its own', () => {
+  const [picked] = withLibraryItem([], item());
+  const slim = { ...picked, name: 'Slim staff' };
+
+  it('takes none of the plain item picked from the library: that gets a row of its own, and the next one adds to it', () => {
+    const next = withLibraryItem(withLibraryItem([slim], item()), item());
+    expect(next).toEqual([slim, { ...picked, quantity: 2 }]);
+  });
+
+  it('nor does one that shows a curse', () => {
+    const cursed = { ...picked, curse: { text: 'Kept close', bindsAttunement: true, bindsWearing: false } };
+    expect(withLibraryItem([cursed], item())).toEqual([cursed, picked]);
+  });
+
+  it('keeps its name when the library is applied again, and takes the rest', () => {
+    expect(appliedItem(slim, item({ costCp: 500 }))).toMatchObject({ name: 'Slim staff', value: 5 });
+  });
+});
+
 describe('a linked inventory row', () => {
   const row = {
     name: 'My staff', quantity: 3, notes: 'carved', equipped: true, attuned: true, weight: 4, value: 2.5,
@@ -101,6 +140,13 @@ describe('a spell picked from the library', () => {
       librarySpellId: 'sleet', libraryAppliedId: 'sleet', librarySyncedAt: '2026-12-01T10:00:00.000Z',
     }]);
     expect(withLibrarySpell(rows, spell())).toEqual(rows);
+  });
+
+  it('is the spell of the character\'s one class that has it on its list', () => {
+    const of = (classes: string[], listed: string[]) => withLibrarySpell([], spell({ classes: listed }), { level: 6, classes: classes.map((name) => ({ name, level: 3 })) })[0].class;
+    expect(of(['Cleric', 'Wizard'], ['Sorcerer', 'Wizard'])).toBe('Wizard');
+    expect(of(['Cleric', 'Wizard'], ['Cleric', 'Wizard'])).toBeUndefined();
+    expect(of(['Cleric', 'Wizard'], ['Druid'])).toBeUndefined();
   });
 
   it('applied again keeps prepared, and resolves by its id', () => {
@@ -200,5 +246,12 @@ describe('an SRD wand picked from the library', () => {
     expect(row).toMatchObject({ charges: { max: 7, used: 0, recharge: 'dawn', rechargeRoll: '1d6+1' }, useRoll: '8d6', useRollPerCharge: '1d6', useRollType: 'fire' });
     const [staff] = withLibraryItem([], item());
     expect(staff).not.toHaveProperty('charges');
+  });
+});
+
+describe('an SRD healing potion picked from the library', () => {
+  it('keeps the roll drinking it makes, which the library does not store', () => {
+    const potion = (name: string) => withLibraryItem([], item({ id: 'potion', name, kind: 'potion', subtype: null, damage: null, properties: [] }))[0].useRoll;
+    expect([potion('Potion of Healing'), potion('Potion of Supreme Healing'), potion('Potion of Flying')]).toEqual(['2d4+2', '10d4+20', undefined]);
   });
 });

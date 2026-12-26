@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * A brush stroke: its points carried from map pixels to the picture's,
  * the box it paints (what undo keeps), how it is drawn (a round line, or a
@@ -81,7 +82,7 @@ describe('a picture Paint may change', () => {
   it.each([
     ['without the tag', { ...asset, tags: ['dungeon'] }, 'campaign-1'],
     ['tagged in another case', { ...asset, tags: [DRAWN_MAP_TAG.toUpperCase()] }, 'campaign-1'],
-    // A tag a GM could type before CozyVTT drew maps.
+    // A tag a GM could type before the app drew maps.
     ['tagged drawn-map', { ...asset, tags: ['drawn-map'] }, 'campaign-1'],
     ['of another campaign', asset, 'campaign-2'],
     ['personal', { ...asset, campaignId: null }, 'campaign-1'],

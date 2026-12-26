@@ -1,9 +1,10 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The Copy buttons for the two-factor secret and the backup codes work on
  * plain HTTP, and say so when copying fails.
  *
  * The browser offers its clipboard to a page only over HTTPS (or on
- * localhost), and CozyVTT also runs over plain HTTP on a home network. There
+ * localhost), and Mistwarden also runs over plain HTTP on a home network. There
  * the buttons threw and did nothing visible, so someone could tick "I have
  * saved my codes" believing they were copied. Where the browser refused the
  * copy, the button said "Copied!" anyway. They now fall back to the older
@@ -38,7 +39,7 @@ async function reachBackupCodes() {
   fireEvent.click(screen.getByRole('button', { name: /continue/i }));
   await waitFor(() => expect(screen.getByAltText('MFA QR Code')).toBeInTheDocument());
   fireEvent.change(screen.getByPlaceholderText('000000'), { target: { value: '123456' } });
-  fireEvent.click(screen.getByRole('button', { name: /verify & enable/i }));
+  fireEvent.click(screen.getByRole('button', { name: /verify and enable/i }));
   await screen.findByText('ABCD-EFGH');
 }
 
@@ -110,7 +111,8 @@ describe('Copy all on new backup codes from the Profile page', () => {
     execCommand.mockReturnValue(false);
     render(<MemoryRouter><MFASection /></MemoryRouter>);
 
-    fireEvent.click(screen.getByRole('button', { name: /backup codes/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'More for two-factor authentication' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'New backup codes' }));
     fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'MyPassword123!' } });
     fireEvent.click(screen.getByRole('button', { name: /^regenerate$/i }));
     await screen.findByText('WXYZ-2345');

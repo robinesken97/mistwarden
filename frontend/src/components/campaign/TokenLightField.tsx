@@ -9,34 +9,38 @@
  * radius on blur or Enter, so typing "12" is not one save per digit.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
+import { Lightbulb, Palette, Sun, SunMedium } from 'lucide-react';
 import type { CarriedLight } from '@/types/walls';
 import { LIGHT_COLOR_PRESETS, LIGHT_PRESETS } from './GmLightControls';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { presetNameOf } from './map/mapControlItems';
+import { NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
+import { Hint } from '@/components/ui/Block';
+import { Select } from '@/components/ui/Input';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { cn } from '@/utils/cn';
 
-const MAX_RADIUS = 100;
+export const MAX_RADIUS = 100;
 const MIN_DIM = 0.5;
 const TORCH = LIGHT_PRESETS.find((p) => p.label === 'Torch') ?? LIGHT_PRESETS[0];
-
-const pill = (on: boolean) =>
-  `touch-hit px-2 py-0.5 text-xs rounded-full border transition-colors ${
-    on ? 'border-brand bg-brand/15 text-brand-ink' : 'border-ink-muted/30 text-ink-secondary hover:bg-ink/5'
-  }`;
 
 interface TokenLightFieldProps {
   value: CarriedLight | null | undefined;
   onChange: (light: CarriedLight | null) => void;
-  disabled?: boolean;
 }
 
+/** A token that carries none yet: the Torch, warm, not lit. */
+export const UNLIT: CarriedLight = { brightRadius: TORCH.bright, dimRadius: TORCH.dim, color: LIGHT_COLOR_PRESETS[0].value, enabled: false };
+
 /** Radii the server takes: dim at least bright and at least half a square, both at most MAX_RADIUS. */
-function fitted(light: CarriedLight): CarriedLight {
+export function fitted(light: CarriedLight): CarriedLight {
   const bright = Math.max(0, Math.min(MAX_RADIUS, light.brightRadius));
   const dim = Math.max(bright, MIN_DIM, Math.min(MAX_RADIUS, light.dimRadius));
   return { ...light, brightRadius: bright, dimRadius: dim };
 }
 
-function RadiusInput({ label, value, onCommit, disabled }: { label: string; value: number; onCommit: (n: number) => void; disabled?: boolean }) {
+function RadiusField({ icon, label, name, value, onCommit }: { icon: ReactNode; label: string; name: string; value: number; onCommit: (n: number) => void }) {
+  const id = useId();
   const [draft, setDraft] = useState(String(value));
   useEffect(() => { setDraft(String(value)); }, [value]);
   const commit = () => {
@@ -45,68 +49,75 @@ function RadiusInput({ label, value, onCommit, disabled }: { label: string; valu
     if (n !== value) onCommit(n);
   };
   return (
-    <label className="flex-1 text-xs text-stone-gray">
-      {label} <span>(squares)</span>
+    <div className="flex flex-col gap-3">
+      <FieldLabel htmlFor={id} icon={icon}>{label}</FieldLabel>
       <input
+        id={id}
         type="number" min={0} max={MAX_RADIUS} step={0.5}
         value={draft}
-        disabled={disabled}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
-        aria-label={`${label} light radius in grid squares`}
-        className="input-field input-field-number w-full text-sm mt-1"
+        aria-label={`${name} light radius in grid squares`}
+        className={`${NUMBER_BOX} w-full`}
       />
-    </label>
+    </div>
   );
 }
 
-export default function TokenLightField({ value, onChange, disabled }: TokenLightFieldProps) {
+/** What a lit token's light is set with: the source, its two radii, its colour. */
+export function LightFields({ light, change }: { light: CarriedLight; change: (next: Partial<CarriedLight>) => void }) {
+  const preset = presetNameOf(LIGHT_PRESETS, light.brightRadius, light.dimRadius);
+  return (
+    <>
+      <div className="flex flex-col gap-3">
+        <FieldLabel as="div" icon={<Lightbulb />}>Light source</FieldLabel>
+        <Select
+          aria-label="Light source"
+          value={preset}
+          onChange={(e) => { const p = LIGHT_PRESETS.find((x) => x.label === e.target.value); if (p) change({ brightRadius: p.bright, dimRadius: p.dim }); }}
+          className={SELECT_BOX}
+        >
+          {LIGHT_PRESETS.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
+          {preset === 'Custom' && <option value="Custom">Custom</option>}
+        </Select>
+      </div>
+      <div className="field-row grid grid-cols-2 gap-2">
+        <RadiusField icon={<Sun />} label="Bright, in squares" name="Bright" value={light.brightRadius} onCommit={(n) => change({ brightRadius: n })} />
+        <RadiusField icon={<SunMedium />} label="Dim, in squares" name="Dim" value={light.dimRadius} onCommit={(n) => change({ dimRadius: n })} />
+      </div>
+      <div className="flex flex-col gap-2">
+        <FieldLabel as="div" icon={<Palette />}>Light color</FieldLabel>
+        <div role="group" aria-label="Light color" className="flex h-11 items-center justify-between px-1">
+          {LIGHT_COLOR_PRESETS.map((c) => (
+            <button
+              key={c.value} type="button"
+              aria-label={c.label}
+              aria-pressed={light.color === c.value}
+              title={`${c.label}.`}
+              onClick={() => change({ color: c.value })}
+              className={cn('hit-44 size-7 rounded-full', light.color === c.value && 'shadow-[0_0_0_2px_var(--color-surface),0_0_0_4px_var(--color-ink)]')}
+              style={{ backgroundColor: c.value }}
+            />
+          ))}
+        </div>
+        <Hint className="in-[.fields-mid]:text-center">Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>
+      </div>
+    </>
+  );
+}
+
+export default function TokenLightField({ value, onChange }: TokenLightFieldProps) {
   const lit = value?.enabled === true;
-  const light: CarriedLight = value ?? { brightRadius: TORCH.bright, dimRadius: TORCH.dim, color: LIGHT_COLOR_PRESETS[0].value, enabled: false };
+  const light: CarriedLight = value ?? UNLIT;
   const change = (next: Partial<CarriedLight>) => onChange(fitted({ ...light, ...next }));
 
   return (
-    <div className="mb-3">
-      <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it">
-        <OnOff label="Carries a light" checked={lit} disabled={disabled} onChange={(on) => change({ enabled: on })} />
+    <div className="mb-u24 flex flex-col gap-6">
+      <SettingsRow bare label="Carries a light" hint="A torch or lamp that moves with it.">
+        <OnOff label="Carries a light" checked={lit} onChange={(on) => change({ enabled: on })} />
       </SettingsRow>
-      {lit && (
-        <div className="mt-2 space-y-2">
-          <div className="flex flex-wrap gap-1" role="group" aria-label="Light presets">
-            {LIGHT_PRESETS.map((p) => (
-              <button
-                key={p.label} type="button" disabled={disabled}
-                className={pill(light.brightRadius === p.bright && light.dimRadius === p.dim)}
-                aria-pressed={light.brightRadius === p.bright && light.dimRadius === p.dim}
-                title={`Bright ${p.bright} sq, dim ${p.dim} sq`}
-                onClick={() => change({ brightRadius: p.bright, dimRadius: p.dim })}
-              >
-                {p.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <RadiusInput label="Bright" value={light.brightRadius} disabled={disabled} onCommit={(n) => change({ brightRadius: n })} />
-            <RadiusInput label="Dim" value={light.dimRadius} disabled={disabled} onCommit={(n) => change({ dimRadius: n })} />
-          </div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Light colour">
-            {LIGHT_COLOR_PRESETS.map((c) => (
-              <button
-                key={c.value} type="button" disabled={disabled}
-                className={`touch-hit w-5 h-5 rounded-full border-2 ${light.color === c.value ? 'border-ink' : 'border-transparent'}`}
-                style={{ backgroundColor: c.value }}
-                aria-label={c.label}
-                aria-pressed={light.color === c.value}
-                onClick={() => change({ color: c.value })}
-              />
-            ))}
-          </div>
-        </div>
-      )}
-      <p className="text-xs text-stone-gray mt-1">
-        Lit at the token and moves with it. Players see by it only while they can see the token.
-      </p>
+      {lit && <LightFields light={light} change={change} />}
     </div>
   );
 }

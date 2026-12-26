@@ -1,5 +1,6 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
- * CozyVTT added to a phone's or a tablet's home screen opens as an app of
+ * Mistwarden added to a phone's or a tablet's home screen opens as an app of
  * its own: full screen, at the dashboard, with its name and icon. The
  * manifest is all it takes; there is no service worker, so nothing is kept
  * offline and every page is the server's latest.

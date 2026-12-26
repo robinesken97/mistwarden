@@ -39,3 +39,44 @@ export const TeleportSchema = z.object({
   preview: z.boolean().optional(),
 }).strict().refine((d) => new Set(d.takeAlong ?? []).size === (d.takeAlong ?? []).length, { error: 'Name each creature to take along once' });
 export type TeleportRequest = z.infer<typeof TeleportSchema>;
+
+/** `token.move.end` `drag`: the grappled creatures the moved token takes along (services/drag.ts). */
+export const DragSchema = z.array(id).min(1).max(TAKE_ALONG_MAX).refine((ids) => new Set(ids).size === ids.length, { error: 'Name each creature to drag once' });
+
+/** The most feet one push or pull moves a token. */
+export const FORCED_MOVE_MAX_FT = 1000;
+
+/**
+ * `token.push`: forced movement (services/forcedMove.ts). The token is moved
+ * `feet` away from (`away`) or toward (`toward`) the centre of `fromTokenId`,
+ * or the point `from` in map pixels; exactly one of the two.
+ * - `source`: what moves it, for the chat's line ("Thunderwave", "Shove").
+ * - `eventId`: the resolved combat event that grants the push (services/pushGrants.ts):
+ *   the server checks the spell, the target's outcome, the feet, the direction and the
+ *   origin (its caster), and that it is made once.
+ * - `preview`: only walk it, move nothing; the answer says where it would stop.
+ */
+export const ForcedMoveSchema = z.object({
+  tokenId: id,
+  mapId: id,
+  fromTokenId: id.optional(),
+  from: z.object({ x: z.number().finite(), y: z.number().finite() }).strict().optional(),
+  feet: z.number().int().min(1, { error: 'Push or pull at least 1 foot.' }).max(FORCED_MOVE_MAX_FT, { error: `Push or pull at most ${FORCED_MOVE_MAX_FT} feet.` }),
+  direction: z.enum(['away', 'toward'], { error: 'Push away or pull toward.' }),
+  source: z.string().trim().min(1).max(100).optional(),
+  eventId: id.optional(),
+  preview: z.boolean().optional(),
+}).strict().refine((d) => (d.fromTokenId === undefined) !== (d.from === undefined), { error: 'Name the creature or the point it is pushed from, one of the two.' });
+export type ForcedMoveRequest = z.infer<typeof ForcedMoveSchema>;
+
+/**
+ * `area.move`: an area its caster moves (Flaming Sphere, services/areaMove.ts) to the square under `to`, in map
+ * pixels, along a straight line. `preview`: only walk it; the answer says where it would stop and whom it would ram.
+ */
+export const AreaMoveSchema = z.object({
+  mapId: id,
+  areaId: id,
+  to: z.object({ x: z.number().finite(), y: z.number().finite() }).strict(),
+  preview: z.boolean().optional(),
+}).strict();
+export type AreaMoveRequest = z.infer<typeof AreaMoveSchema>;

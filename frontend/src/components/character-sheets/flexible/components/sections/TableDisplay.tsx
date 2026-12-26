@@ -22,7 +22,7 @@ export const TableDisplay: React.FC<TableDisplayProps> = ({ section }) => {
     <div className="p-4 overflow-x-auto">
       <table className="w-full border-collapse">
         <thead>
-          <tr className="bg-moss-green/10 border-b-2 border-moss-green/30">
+          <tr className="bg-moss-green/10 border-b-2 border-hairline">
             {section.columns.map((column) => (
               <th
                 key={column.id}
@@ -38,7 +38,7 @@ export const TableDisplay: React.FC<TableDisplayProps> = ({ section }) => {
           {section.rows.map((row, rowIndex) => (
             <tr
               key={row.id}
-              className={`border-b border-stone-gray/20 hover:bg-ink/10 transition-colors ${
+              className={`border-b border-hairline hover:bg-ink/10 transition-colors ${
                 rowIndex % 2 === 0 ? 'bg-ink/5' : ''
               }`}
             >

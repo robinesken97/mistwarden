@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * What the creature editors offer in each game system.
  *
@@ -34,6 +35,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
+import { waitForDialogFocus } from '@/test/dialogFocus';
 import CreatureLibrary from '../CreatureLibrary';
 import StatBlockEditor from '../npc-stat-blocks/StatBlockEditor';
 import { STAT_BLOCK_LIMITS } from '@/constants/statBlockLimits';
@@ -56,6 +58,7 @@ beforeEach(() => {
 describe('the token editor\'s stat block', () => {
   it('offers 5E its Challenge Rating', () => {
     render(<StatBlockEditor statBlock={cultist} onChange={vi.fn()} gameSystem="FIFTH_EDITION" />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
     expect(screen.getByLabelText('CR')).toBeTruthy();
   });
 
@@ -63,16 +66,17 @@ describe('the token editor\'s stat block', () => {
     const onChange = vi.fn();
     render(<StatBlockEditor statBlock={cultist} onChange={onChange} gameSystem="HORROR_D100" />);
 
-    expect(screen.queryByLabelText('CR')).toBeNull();
     // The open d100 rules' characteristics: POW in Wisdom's slot, CHA in Charisma's.
     expect(screen.getByText('POW')).toBeTruthy();
     expect(screen.getByText('CHA')).toBeTruthy();
     expect(screen.queryByText('APP')).toBeNull();
     expect(screen.queryByText('WIS')).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: /^Skills/ }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Skills' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Spot' }), { target: { value: '40' } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ skills: { 'Spot': 40 } }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Details' }));
+    expect(screen.queryByLabelText('CR')).toBeNull();
   });
 
   it('changes nothing else, bar naming the game system, when a Horror d100 score changes', async () => {
@@ -85,7 +89,7 @@ describe('the token editor\'s stat block', () => {
 });
 
 // A campaign stored with a system this build does not have, such as the
-// value of one CozyVTT no longer supports, is played as one with none: its
+// value of one the app no longer supports, is played as one with none: its
 // code is never written into a stat block, where it would later read as
 // another system's label.
 describe('a campaign of a system this build does not have', () => {
@@ -128,6 +132,7 @@ describe('the Creature Library\'s form', () => {
 
     expect(screen.queryByLabelText('CR')).toBeNull();
     expect(screen.getByText('POW')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
     expect(screen.getByRole('textbox', { name: 'New skill' })).toBeTruthy();
   });
 
@@ -143,7 +148,7 @@ describe('the Creature Library\'s form', () => {
 // its digits fit in a sixth of the narrowest editor.
 describe('the score boxes', () => {
   const roomForFourDigits = (box: HTMLElement) => {
-    expect(box.className.split(' ')).toEqual(expect.arrayContaining(['px-1', 'input-field-number', 'tabular-nums']));
+    expect(box.className.split(' ')).toEqual(expect.arrayContaining([expect.stringMatching(/^px-1!?$/), 'input-field-number', 'tabular-nums']));
   };
   const scores = ['STR', 'DEX', 'CON', 'INT', 'POW', 'CHA'];
 
@@ -172,9 +177,10 @@ describe('the Creature Library\'s list', () => {
     api.listCreatures.mockResolvedValue({ creatures: [row('cultist', 'Cultist', 'HORROR_D100', '1'), row('goblin', 'Goblin', 'FIFTH_EDITION', '1/4')], total: 2 });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Cultist')).toBeTruthy();
-    // A row's first cell of line 2 (the CR filter lists every CR too).
-    expect(screen.queryByText('CR 1', { selector: '.library-row-l2 > span' })).toBeNull();
-    expect(screen.getByText('CR 1/4', { selector: '.library-row-l2 > span' })).toBeTruthy();
+    // Read in the rows alone: the CR filter lists every CR too.
+    const rowText = (name: string) => screen.getByText(name).closest('[data-row-item]')!.textContent;
+    expect(rowText('Cultist')).not.toContain('CR');
+    expect(rowText('Goblin')).toContain('CR 1/4');
   });
 });
 
@@ -187,10 +193,11 @@ describe('Horror d100 numbers', () => {
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Mire Lurker');
+    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'STR' }), { target: { value: '60' } });
     await userEvent.type(screen.getByRole('textbox', { name: 'New skill' }), 'Lurk in Mud{Enter}');
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Lurk in Mud' }), { target: { value: '55' } });
-    await userEvent.click(screen.getByRole('button', { name: 'Create Creature' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(api.createCreature).toHaveBeenCalled());
     const statBlock = api.createCreature.mock.calls[0][1].statBlock;
@@ -217,18 +224,19 @@ describe('Horror d100 numbers', () => {
   it('lets the token editor keep a skill of 55 and names the stat block\'s game system', async () => {
     const onChange = vi.fn();
     render(<StatBlockEditor statBlock={cultist} onChange={onChange} gameSystem="HORROR_D100" />);
-    await userEvent.click(screen.getByRole('button', { name: /^Skills/ }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Skills' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Spot' }), { target: { value: '55' } });
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ gameSystem: 'HORROR_D100', skills: { 'Spot': 55 } })
     );
+    await userEvent.click(screen.getByRole('radio', { name: 'Stats' }));
     expect(screen.getByRole('spinbutton', { name: 'STR' }).getAttribute('max')).toBe(String(STAT_BLOCK_LIMITS.maxHorrorD100Characteristic));
   });
 
   it('stops a skill at the Horror d100 bound', async () => {
     const onChange = vi.fn();
     render(<StatBlockEditor statBlock={cultist} onChange={onChange} gameSystem="HORROR_D100" />);
-    await userEvent.click(screen.getByRole('button', { name: /^Skills/ }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Skills' }));
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Spot' }), { target: { value: '5000' } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ skills: { 'Spot': STAT_BLOCK_LIMITS.maxHorrorD100Skill } }));
   });
@@ -289,11 +297,14 @@ describe('a typed score', () => {
     campaign.gameSystem = system;
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
+    // The window takes focus a frame after it opens: a space typed before that presses its X.
+    await waitForDialogFocus(screen.getByRole('dialog', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Mire Lurker');
+    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
   }
 
   async function savedAbilities(): Promise<NpcStatBlock['abilities']> {
-    await userEvent.click(screen.getByRole('button', { name: 'Create Creature' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     await waitFor(() => expect(api.createCreature).toHaveBeenCalled());
     return api.createCreature.mock.calls[0][1].statBlock.abilities;
   }

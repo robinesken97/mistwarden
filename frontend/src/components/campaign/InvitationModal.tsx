@@ -2,14 +2,16 @@
  * Campaign Invitation Modal
  */
 
+import { characterRing, classFacts } from '@/components/character/characterFacts';
+import { facts } from '@/components/common/rowParts';
 import { useState, useEffect } from 'react';
-import { Check, XCircle, Users } from 'lucide-react';
+import { Users } from 'lucide-react';
 import { api } from '@/services/api';
 import Toast, { useToast } from '@/components/Toast';
 import { CampaignRole } from '@/types';
 import type { CampaignInvitation, CharacterSummary } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
-import { Block, BlockStack, Button, Hint, Modal } from '@/components/ui';
+import { Block, BlockStack, Button, Hint, Modal, SCROLL_TO_EDGE } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { SettingsCard } from '@/components/ui/SettingsBlocks';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
@@ -55,7 +57,7 @@ export default function InvitationModal({
 
         setCharacters(compatible);
       } catch (error) {
-        setLoadError(apiErrorMessage(error) || 'Please try again later');
+        setLoadError(apiErrorMessage(error) || 'Please try again later.');
       } finally {
         setLoading(false);
       }
@@ -80,7 +82,7 @@ export default function InvitationModal({
       await api.acceptInvitation(invitation.id, selectedCharacterIds);
       onAccept();
     } catch (error) {
-      showToast(apiErrorMessage(error) || 'Failed to accept invitation', 'error');
+      showToast(apiErrorMessage(error) || 'Failed to accept invitation.', 'error');
     } finally {
       setProcessing(false);
     }
@@ -93,7 +95,7 @@ export default function InvitationModal({
       await api.declineInvitation(invitation.id);
       onDecline();
     } catch (error) {
-      showToast(apiErrorMessage(error) || 'Failed to decline invitation', 'error');
+      showToast(apiErrorMessage(error) || 'Failed to decline invitation.', 'error');
     } finally {
       setProcessing(false);
     }
@@ -107,31 +109,28 @@ export default function InvitationModal({
       <Modal
         open
         onClose={onClose}
-        title="Campaign Invitation"
+        title="Campaign invitation"
         icon={Users}
-        size="lg"
+        size="md"
         closeDisabled={processing}
         fitContent
         footer={
           // The Modal's footer rule: a row of two equal columns on a phone (the labels are short enough for half a row), side by side at the right from 640 px.
           <>
-            <Button type="button" variant="soft" className="text-danger-ink!" icon={XCircle} onClick={handleDecline} disabled={processing}>Decline</Button>
-            <Button type="button" variant="soft-accent" icon={Check} onClick={handleAccept} disabled={processing}>{processing ? 'Processing' : 'Accept'}</Button>
+            <Button type="button" variant="soft" onClick={handleDecline} disabled={processing}>Decline</Button>
+            <Button type="button" variant="soft-accent" onClick={handleAccept} disabled={processing}>{processing ? 'Processing' : 'Accept'}</Button>
           </>
         }
       >
         {/* The body scrolls between the head and the buttons, and fades where there is more (as AssignCharacterModal's); 12 px of room each side for a row's fill (CheckList), 4 above and below so the trimmed first line keeps its tops. The Block spaces the error line, outside the scroller, 12 px under it. */}
         <Block className="min-h-0 flex-1">
-        <div ref={bodyRef} className={cn('-mx-3 -my-1 min-h-0 overflow-y-auto px-3 py-1', scrollFade(more, { axis: 'y' }))}>
+        <div ref={bodyRef} className={cn('-ml-3 -my-1 min-h-0 scroll-py-12 overflow-y-auto pl-3 py-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
         <BlockStack>
           {/* The campaign is the thing offered, so it stands in the settings' frame, apart from the words around it: its name, what it is played with and by whom, then what it is about. */}
           <SettingsCard frame title={campaignName ?? 'Campaign'} titleSize={20} titleBold className="[overflow-wrap:anywhere] [&>.card-body:empty]:hidden"
             note={
               <span className="row-line mt-0! block text-sm">
-                <span className="library-row-parts">
-                  <span>Game System: <span className="text-ink">{gameSystemName(invitation.campaign?.gameSystem || null)}</span></span>
-                  {gmName && <span>{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span className="text-ink">{gmName}</span></span>}
-                </span>
+                {facts(gmName && <>{CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}: <span>{gmName}</span></>, gameSystemName(invitation.campaign?.gameSystem || null))}
               </span>
             }>
             {invitation.campaign?.description && <Hint>{invitation.campaign.description}</Hint>}
@@ -139,8 +138,8 @@ export default function InvitationModal({
 
           {/* Character Selection: several can come along, so each is a CheckRow */}
           <RowGroup
-            title="Select Characters"
-            count="(optional)"
+            title="Select characters"
+            count="optional"
             note="Choose which characters you'd like to bring to this campaign. You can also join without characters and add them later."
           >
             {loading ? (
@@ -154,15 +153,9 @@ export default function InvitationModal({
                     key={character.id}
                     checked={selectedCharacterIds.includes(character.id)}
                     onChange={() => toggleCharacter(character.id)}
-                    lead={character.tokenImageUrl ? (
-                      <img src={character.tokenImageUrl} alt={character.name} className="size-10 rounded-full border border-moss-green/20 object-cover" />
-                    ) : (
-                      <span className="grid size-10 place-items-center rounded-full border border-moss-green/20 bg-moss-green/10 text-base font-semibold text-brand-ink">
-                        {character.name.charAt(0).toUpperCase()}
-                      </span>
-                    )}
+                    lead={characterRing(character)}
                     title={character.name}
-                    line={character.gameSystem ? gameSystemName(character.gameSystem) : undefined}
+                    line={facts(...classFacts(character.classes), character.gameSystem && gameSystemName(character.gameSystem))}
                   />
                 ))}
               </CheckList>

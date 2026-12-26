@@ -46,7 +46,7 @@ describe('a refused save in the in-page editor', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
 
-    expect(screen.getByText('Discard Changes?')).toBeInTheDocument();
+    expect(screen.getByText('Discard changes?')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText('Deity')).toHaveValue('The Quiet Forge');
   });

@@ -6,9 +6,8 @@
  * bounds are written once.
  *
  * Mistwarden, 2026-12-14 (p09, approved sense mock, round 7): a block of its
- * own, the label as a block header, then one row on one centre line: the
- * number in a 56 px box, "Sheet: 60 ft", and Apply in a fixed 80 px slot that
- * keeps its width when empty; the note under it.
+ * own, the label over its box, then one row on one centre line: the number,
+ * "Sheet: 60 ft" and Apply where a sheet is linked; the note under it.
  *
  * A form that saves later listens to `onChange`, every keystroke. An editor
  * that saves at once listens to `onCommit`, which fires on blur or Enter with
@@ -17,7 +16,10 @@
 
 import { useEffect, useId, useState } from 'react';
 import Button from '@/components/ui/Button';
+import { NUMBER_BOX } from './npcEditor/shared';
 import { Block, Hint } from '@/components/ui/Block';
+import StateIcon from '@/components/ui/StateIcon';
+import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { api } from '@/services/api';
 import { GameSystem } from '@/types';
@@ -71,6 +73,9 @@ const SENSE_TEXT: Record<TokenSense, { label: string; example: number; note: str
   blindsight: { label: 'Blindsight', example: 2, note: 'How far it senses without sight, through walls too.' },
   truesight: { label: 'Truesight', example: 6, note: 'How far it sees in the dark, sees invisible things and sees through illusions.' },
 };
+
+/** Each sense's symbol, one wherever a token's senses stand. */
+export const SENSE_ICON: Record<TokenSense, StateIconName> = { darkvision: 'eye', blindsight: 'waves', truesight: 'sun' };
 
 interface TokenVisionFieldProps {
   /** Which sense the field holds; darkvision when not given. */
@@ -133,7 +138,7 @@ export default function TokenVisionField({ sense = 'darkvision', value, feetPerS
     </>
   );
   const row = (
-    <div className="grid grid-cols-[3.5rem_minmax(0,1fr)_5rem] items-center gap-3">
+    <div className="flex items-center gap-3">
       <input
         id={id}
         type="number"
@@ -150,29 +155,28 @@ export default function TokenVisionField({ sense = 'darkvision', value, feetPerS
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
         aria-label={`${text.label} in grid squares`}
-        className="input-field-number h-11 w-14 rounded-xl bg-fill px-3 text-base tabular-nums text-ink outline-none focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50"
+        className={`${NUMBER_BOX} min-w-0 flex-1`}
       />
-      <span className={`min-w-0 text-[13px] leading-[18px] text-ink-muted ${CAP}`}>
-        {sheetFeet === undefined ? null : sheetFeet > 0 ? `Sheet: ${sheetFeet} ft` : 'Sheet: none'}
-      </span>
-      {/* The Apply slot keeps its width when empty, so the rows line up. */}
+      {sheetFeet !== undefined && (
+        <span className={`shrink-0 text-sm text-ink-muted ${CAP}`}>{sheetFeet > 0 ? `Sheet: ${sheetFeet} ft` : 'Sheet: none'}</span>
+      )}
       {sheetSquares !== undefined && Math.abs(sheetSquares - value) > 1e-9 ? (
         <Button
           variant="soft"
-          className="w-full px-0!"
+          className="w-20 px-0!"
           onClick={applySheet}
           disabled={disabled}
           aria-label={`Apply the sheet's ${text.label.toLowerCase()}, ${sheetFeet} ft`}
         >
           Apply
         </Button>
-      ) : <span />}
+      ) : null}
     </div>
   );
 
   return (
     <Block>
-      <FieldLabel htmlFor={id}>{text.label} (squares)</FieldLabel>
+      <FieldLabel htmlFor={id} icon={<StateIcon name={SENSE_ICON[sense]} size={14} />}>{text.label} (squares)</FieldLabel>
       {row}
       <Hint>{note}</Hint>
     </Block>

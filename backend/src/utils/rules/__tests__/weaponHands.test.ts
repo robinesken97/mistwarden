@@ -75,6 +75,10 @@ describe('worn armor without proficiency', () => {
     expect(unproficientArmor({ proficienciesAndLanguages: ['Shields', 'Common'], inventory: [worn({ name: 'Leather' })] })).toEqual(['Leather']);
     expect(unproficientArmor({ proficienciesAndLanguages: ['Daggers', 'Common'], inventory: [worn({ name: 'Leather' })] })).toEqual([]);
   });
+  it('reads past a note in brackets, as the SRD writes a druid\'s shields', () => {
+    const druid = { proficienciesAndLanguages: ['Light armor', 'Medium armor', 'Shields (druids will not wear armor or use shields made of metal)'], inventory: [worn({ name: 'Wooden shield', armor: { kind: 'shield', base: 2 } })] };
+    expect(unproficientArmor(druid)).toEqual([]);
+  });
   it('reads "Light and medium armor" as both, and a row switched off (effectsOff) blocks nothing', () => {
     const cleric = (armor: string, row: object = {}) => ({ proficiencies: { armor }, inventory: [worn({ name: 'Scale Mail', ...row })] });
     expect(unproficientArmor(cleric('Light and medium armor, shields'))).toEqual([]);
@@ -97,6 +101,10 @@ describe('heavy armor and Stealth', () => {
     const at = (score: number) => fifthEditionSpeedBreakdown({ baseSpeed: 30, stats: { strength: { score, modifier: 0 } }, inventory: [worn({ name: 'Plate' })] })!.total;
     expect(at(13)).toBe(20);
     expect(at(15)).toBe(30);
+  });
+  it('a dwarf keeps its speed in heavy armor without the Strength (SRD 5.1, Dwarf)', () => {
+    const of = (race: string) => fifthEditionSpeedBreakdown({ race, baseSpeed: 25, stats: { strength: { score: 10, modifier: 0 } }, inventory: [worn({ name: 'Plate' })] })!.total;
+    expect([of('Hill Dwarf'), of('dwarf'), of('Human')]).toEqual([25, 25, 15]);
   });
   it('chain mail gives disadvantage on Stealth, leather does not', () => {
     const chain = { inventory: [worn({ name: 'Chain Mail' })] };

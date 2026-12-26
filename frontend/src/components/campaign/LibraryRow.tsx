@@ -14,28 +14,30 @@
 // utils/libraryRowContent.ts and utils/libraryRowMeta.ts.
 // ============================================
 
+export { Avatar } from '@/components/common/Avatar';
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
+import { LIBRARY_SQUARE } from './LibraryScroll';
+import { ArrowDown01, ArrowDown10, ArrowDownAZ, Shield, Sparkles, type LucideIcon } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { itemSourceTitle, itemSymbol, itemType, LIBRARY_SORTS, pickSource, SCOPE_WORDS, shortSourceFilter, sourceGroups, sourceHead, type LibrarySort, type MetaPart, type RowLine, type RowSource, type RowType, type SourceGroup } from '@/utils/libraryRowContent';
+import { itemSourceTitle, itemSymbol, itemType, LIBRARY_SORTS, pickSource, SCOPE_WORDS, shortSourceFilter, sourceGroups, sourceHead, type WeaponSide, type LibrarySort, type MetaPart, type RowLine, type RowSource, type RowType, type SourceGroup } from '@/utils/libraryRowContent';
 import { FILTER_SCOPES, type SpellScopeName } from '@/utils/spells';
-import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import DiceTerm from '@/components/ui/DiceTerm';
 import { separators } from '@/utils/libraryRowMeta';
 import IconButton from '@/components/ui/IconButton';
+import { inkRef } from '@/components/ui/inkInset';
 import Tooltip from '@/components/ui/Tooltip';
 import { Hint } from '@/components/ui/Block';
 import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
-import { LIBRARY_SQUARE } from './LibraryScroll';
 import { FILTER_SET } from './LibraryControls';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 
 /** The most cells a line 2 has (index.css sets a flex for each), and the gap between them in px. */
 const MAX_CELLS = 5;
-const CELL_GAP = 16;
+const CELL_GAP = 17;
 const LINE_2 = 'library-row-l2 text-sm';
 const TYPE_PILL = 'library-row-type text-[11px] leading-4 font-semibold tracking-[.02em]';
 
@@ -63,7 +65,7 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
     <li data-row-item="" className={className}>
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row">
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-semibold">{name}</span>
         {typeLabel && <span className="sr-only">{typeLabel}</span>}
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
         <span className="sr-only">{source.label}</span>
@@ -92,11 +94,11 @@ export interface ItemRowProps {
 }
 
 /** An item's 40 px symbol, ringed in its rarity's colour: the ring is the rarity's only mark in a row, so it names it in a tooltip (the row names it to a screen reader, `rarity`). */
-export function RarityRing({ kind, rarity, className = 'size-10' }: { kind: string; rarity: string | null; className?: string }) {
-  const { label } = itemType(rarity);
+export function RarityRing({ item, className = 'size-10' }: { item: WeaponSide & { kind: string; rarity: string | null }; className?: string }) {
+  const { label } = itemType(item.rarity);
   return (
     <Tooltip content={label}>
-      <SymbolDisc {...itemSymbol(kind, rarity)} className={className} />
+      <SymbolDisc {...itemSymbol(item.kind, item)} className={className} />
     </Tooltip>
   );
 }
@@ -112,7 +114,7 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
     <li data-row-item="">
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row library-row-item">
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-semibold">{name}</span>
         <span className="sr-only">{rarity}</span>
         <span className="library-row-price text-base">{price}</span>
         <span className="library-row-parts text-sm">
@@ -124,24 +126,30 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
   );
 }
 
-/** A symbol inline in 14/20 text, on its cap band (as AttacksList's damage types). */
-export const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
-
 /**
- * An item's meta parts (libraryRowContent.ts itemMeta) as nodes for a row's line 2: a weapon's die with its damage type's symbol
- * before it, the type named in a hover tooltip and to a screen reader (a tap would open the row it sits in).
+ * An item's meta parts (libraryRowContent.ts itemMeta) as nodes for a row's line 2: dice as a term (DiceTerm), a weapon's with its
+ * damage type's symbol behind them, the type named in a hover tooltip and to a screen reader (a tap would open the row it sits in).
+ * An armor's or shield's AC has its shield, charges the opened row's Charges symbol.
  */
 export function metaNodes(parts: readonly MetaPart[]): ReactNode[] {
-  return parts.map((part) => (part.damageType ? (
-    <span className="whitespace-nowrap">
-      {/* Named by role and label, not by hidden text: no text node but the die's sits on the line. */}
-      <Tooltip content={damageTypeName(part.damageType)} className={INLINE_SYMBOL}>
-        <span role="img" aria-label={damageTypeName(part.damageType)}><DamageTypeIcon type={part.damageType} size={14} /></span>
-      </Tooltip>
-      {part.text}
-    </span>
-  ) : part.text));
+  return parts.map((part) => (part.damageType || /^\d*d\d+( ?[+-] ?\d+)?$/.test(part.text)
+    ? <span className="whitespace-nowrap"><DiceTerm groups={[{ expression: part.text, type: part.damageType }]} size={18} tap={false} /></span>
+    : /^AC \+?\d/.test(part.text) ? marked(Shield, part.text) : / charges?$/.test(part.text) ? marked(Sparkles, part.text) : part.text));
 }
+
+const WORD = '[text-box:trim-both_cap_alphabetic]';
+// A part with a symbol or coin: as tall as the capitals, the symbol over both edges, so its word stands on the other parts' line
+// (an inline-flex takes the symbol's bottom edge as its baseline and rose 2 px).
+export const ICON_PART = 'flex h-[1cap] items-center whitespace-nowrap';
+/** A second line's part with a symbol before its word: 18 px as the sheet's (rules §5), 14 where the sketch draws it small. */
+export const marked = (Icon: LucideIcon, word: ReactNode, size: keyof typeof MARK_INK = 'size-4.5') => (
+  <span className={cn(ICON_PART, 'gap-1.5')}><Icon ref={inkRef} className={cn(size, 'shrink-0', MARK_INK[size])} aria-hidden="true" /><span className={WORD}>{word}</span></span>
+);
+/** The drawing's own empty sides come off, so that 6 px of ink stand before the word whatever the symbol (ui/inkInset). */
+const MARK_INK = {
+  'size-4.5': 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem)]',
+  'size-3.5': 'ml-[calc(var(--ink-lead,0)*-.875rem)] mr-[calc(var(--ink-tail,0)*-.875rem)]',
+} as const;
 
 /** A trailing slot of a row: a fixed width, so each kind of control lines up in its own column; no node leaves it empty at that width. */
 export interface RowSlot {
@@ -187,7 +195,7 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
         style={slots?.length ? ({ '--slots': slots.map((slot) => `${slot.width / 16}rem`).join(' ') } as CSSProperties) : undefined}
       >
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-semibold">{name}</span>
         {/* parts: [] is a row with no line 2 (a bare condition): the name centres on the symbol (index.css). */}
         {parts
           ? parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
@@ -202,22 +210,13 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
   );
 }
 
-/** A member's symbol in a library row: their initial in a brand-tinted circle (the campaign settings' members, the Gallery's players). */
-export function Avatar({ name }: { name: string }) {
-  return (
-    <span aria-hidden="true" className="grid size-full place-items-center rounded-full bg-brand/18 font-bold text-brand-ink">
-      <span className="uppercase [text-box:trim-both_cap_alphabetic]">{name[0] ?? '?'}</span>
-    </span>
-  );
-}
-
 /**
  * A role that cannot be changed, in a row's role slot (a member's DM, PC or SP): the closed ghost role picker's words without its
  * chevron, 16 px, 8 px in, 28 px high as the ghost picker counts in a row (never the row's height), on their cap height, so they stand on the picker's text line and column.
  */
-export function RowPill({ full, children }: { /** The words in full, for a tooltip and a screen reader, when it shows a short form. */ full?: string; children: ReactNode }) {
+export function RowPill({ full, className, children }: { /** The words in full, for a tooltip and a screen reader, when it shows a short form. */ full?: string; className?: string; children: ReactNode }) {
   return (
-    <span title={full} className="mr-auto inline-flex h-7 shrink-0 items-center pl-2 text-base text-ink">
+    <span title={full} className={cn('mr-auto inline-flex h-7 shrink-0 items-center pl-2 text-base text-ink', className)}>
       <span aria-hidden={full ? true : undefined} className="[text-box:trim-both_cap_alphabetic]">{children}</span>
       {full && <span className="sr-only">{full}</span>}
     </span>
@@ -228,23 +227,44 @@ export function RowPill({ full, children }: { /** The words in full, for a toolt
 export const librarySortKey = (tab: string) => `mistwarden.librarySort.${tab}`;
 
 /** A tab's sort, kept per device, and the next one in turn (name, then the value lowest first, then highest first). */
-export function useLibrarySort(tab: string): [LibrarySort, () => void] {
+export function useLibrarySort(tab: string): [LibrarySort, () => void, (to: LibrarySort) => void] {
   const [sort, setSort] = useState<LibrarySort>(() => {
     const kept = optionalStorage.getItem(librarySortKey(tab));
     return LIBRARY_SORTS.find((s) => s === kept) ?? 'name';
   });
-  const next = () => {
-    const to = LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length];
+  const pick = (to: LibrarySort) => {
     optionalStorage.setItem(librarySortKey(tab), to);
     setSort(to);
   };
-  return [sort, next];
+  const next = () => pick(LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length]!);
+  return [sort, next, pick];
+}
+
+/** The order in the list's first group head, after its count: `value` names what "up" and "down" go by ("CR", "Level"). */
+export function LibrarySortSelect({ sort, onPick, value }: { sort: LibrarySort; onPick: (sort: LibrarySort) => void; value: string }) {
+  const short = sort === 'name' ? 'A to Z' : sort === 'up' ? value : `${value}, high first`;
+  return (
+    <>
+      <span aria-hidden="true" className="h-3.5 w-px bg-hairline" />
+      <Select
+        aria-label="Sort"
+        value={sort}
+        onChange={(e) => onPick(e.target.value as LibrarySort)}
+        display={<span className="whitespace-nowrap">{short}</span>}
+        className="-ml-2 -mr-3 -my-3 w-auto gap-1.5! text-sm! font-normal text-ink-muted!"
+      >
+        <option value="name">Name, A to Z</option>
+        <option value="up">{value}, lowest first</option>
+        <option value="down">{value}, highest first</option>
+      </Select>
+    </>
+  );
 }
 
 const SORT_ICONS = { name: ArrowDownAZ, up: ArrowDown01, down: ArrowDown10 };
 
 /** The sort button right of a tab's search field, as tall as the field (40 px, 44 on a touch screen): its icon and name say the sort in force, a press goes to the next. */
-export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; onNext: () => void; value: string }) {
+export function LibrarySortButton({ sort, onNext, value, className = LIBRARY_SQUARE }: { sort: LibrarySort; onNext: () => void; value: string; className?: string }) {
   const label = sort === 'name' ? 'Sort: name, A to Z' : `Sort: ${value}, ${sort === 'up' ? 'lowest' : 'highest'} first`;
   return (
     <IconButton
@@ -253,7 +273,7 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
       title={label}
       active={sort !== 'name'}
       onClick={onNext}
-      className={LIBRARY_SQUARE}
+      className={className}
     />
   );
 }
@@ -269,13 +289,13 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
  * stay where they are whatever is chosen. On a phone too narrow for every slot the slots give way evenly, and a long value
  * reaches into its neighbour's free space.
  */
-export function FilterSelect({ short, widest, className, ...props }: SelectProps & { short: string; widest: readonly string[] }) {
+export function FilterSelect({ short, widest, plain, className, ...props }: SelectProps & { short: string; widest: readonly string[]; /** A choice that is always made (Options' category): never marked as a filter that narrows. */ plain?: boolean }) {
   // With `multiple` a list holding only '' (All sources) is nothing chosen.
-  const set = Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '';
+  const set = !plain && (Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '');
   return (
-    <div className="library-filter">
+    <div className="library-filter" data-set={set || undefined}>
       {/* Drawn by the stylesheet (attr), so no second copy of a word is in the page. */}
-      {widest.map((words) => <span key={words} aria-hidden="true" data-words={words} className={cn('library-filter-widest text-base', FILTER_SET)} />)}
+      {[...new Set(widest)].map((words) => <span key={words} aria-hidden="true" data-words={words} className={cn('library-filter-widest text-base', FILTER_SET)} />)}
       <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />
     </div>
   );
@@ -310,7 +330,8 @@ const SEARCH_FROM = 8;
  * `states` after them), each under a head that checks or clears all of it. Nothing checked is every source. Closed: "Source",
  * the one pick's short word, else "Source" and the count.
  */
-export function SourceFilter({ scopes = FILTER_SCOPES, sources, states, picks, onPicks }: {
+export function SourceFilter({ campaignId, scopes = FILTER_SCOPES, sources, states, picks, onPicks }: {
+  campaignId: string | null;
   scopes?: readonly SpellScopeName[];
   /** The rows' sources, as stored; the imports among them are the books. */
   sources: Iterable<string>;
@@ -318,7 +339,7 @@ export function SourceFilter({ scopes = FILTER_SCOPES, sources, states, picks, o
   picks: readonly string[];
   onPicks: (picks: string[]) => void;
 }) {
-  const { titles, editions } = useLibrarySources(useCampaign().campaign?.id ?? null);
+  const { titles, editions } = useLibrarySources(campaignId);
   const groups = [...sourceGroups(scopes, sources, titles, editions), ...(states ? [states] : [])];
   const books = groups.filter((g) => !g.state && g.label !== 'Origin').flatMap((g) => g.choices);
   // What the menu shows checked: the picks, the heads of full groups, and All sources while no source is picked.
@@ -399,7 +420,7 @@ export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns
     const line2 = columns.line2.map((values, i) => widest(LINE_2, values, i));
     const type = widest(TYPE_PILL, columns.types ?? []);
     probe.remove();
-    // Each cell's flex: the measured ones fixed (a cell after the first carries its 16 px gap as padding, for the hairline), the one after them
+    // Each cell's flex: the measured ones fixed (a cell after the first carries its 17 px gap as padding, for the hairline), the one after them
     // the rest, at least 6em. Cells that do not fit wrap to a clipped second line, so trailing columns drop whole (index.css, .library-row-l2).
     for (let i = 0; i <= MAX_CELLS; i++) {
       const flex = i < line2.length ? `0 0 ${line2[i] + (i > 0 ? CELL_GAP : 0)}px` : i === line2.length ? '1 1 6em' : null;

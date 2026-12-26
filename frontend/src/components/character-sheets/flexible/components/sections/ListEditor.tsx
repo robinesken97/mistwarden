@@ -51,7 +51,7 @@ export const ListEditor: React.FC<ListEditorProps> = ({ section, onUpdate }) => 
           {section.items.map((item, index) => (
             <DragEntry key={item.id} value={item}>
               {(grip) => (
-                <div className="flex items-center gap-2 p-2 bg-ink/5 border border-moss-green/20 rounded-lg group hover:bg-ink/10 transition-colors">
+                <div className="flex items-center gap-2 p-2 bg-ink/5 border border-hairline rounded-lg group hover:bg-ink/10 transition-colors">
                   <div
                     data-drag-grip
                     onPointerDown={grip.onPointerDown}

@@ -18,6 +18,7 @@ const UNKNOWN = 'NOT_A_SYSTEM';
 
 const campaign = vi.hoisted(() => ({ gameSystem: 'FIFTH_EDITION' as string | null }));
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: campaign.gameSystem }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/components/assets/AssetPicker', () => ({ default: () => null }));
@@ -49,8 +50,9 @@ async function editAndSave(stored: CreatureTemplate) {
   api.listCreatures.mockResolvedValue({ creatures: [stored], total: 1 });
   render(<CreatureLibrary isOpen onClose={() => {}} />);
   await userEvent.click(await screen.findByText(stored.name));
-  await userEvent.click(screen.getByRole('button', { name: /Edit/ }));
-  await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+  await userEvent.click(screen.getByRole('button', { name: `More for ${stored.name}` }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(api.updateCreature).toHaveBeenCalled());
   return api.updateCreature.mock.calls[0][2] as Record<string, unknown>;
 }

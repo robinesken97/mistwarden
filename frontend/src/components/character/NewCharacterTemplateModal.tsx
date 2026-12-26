@@ -12,10 +12,11 @@ import { FileText } from 'lucide-react';
 import api from '@/services/api';
 import { useToast } from '@/contexts/ToastContext';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
-import Modal from '@/components/ui/Modal';
+import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
-import { Block } from '@/components/ui/Block';
+import { BlockStack } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
+import { FIELD } from '@/components/ui/SettingsBlocks';
 import { Input, Textarea, Select } from '@/components/ui/Input';
 import { pictureForTemplate, TEMPLATE_PUBLISHED_WITHOUT_PICTURE } from '@/utils/templatePicture';
 
@@ -87,7 +88,7 @@ export default function NewCharacterTemplateModal({
     } catch (err) {
       const message =
         (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-        'Failed to create the template';
+        'Failed to create the template.';
       setError(message);
     } finally {
       setSaving(false);
@@ -95,30 +96,30 @@ export default function NewCharacterTemplateModal({
   };
 
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
-      title={initial?.data !== undefined ? 'Save as Template' : 'New Character Template'}
+      title={initial?.data !== undefined ? 'Save as template' : 'New character template'}
       icon={FileText}
       closeDisabled={saving}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="soft" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} loading={saving}>
-            Publish Template
+          <Button variant="soft-accent" onClick={handleSubmit} loading={saving}>
+            Publish template
           </Button>
         </>
       }
     >
-      <div className="space-y-4">
-        <p className="text-sm text-ink-secondary">
-          Templates are visible to everyone on this instance. Anyone can copy one into a character
-          of their own; only you can edit or remove it.
-        </p>
-
-        <Block>
+      <ModalLead>
+        Templates are visible to everyone on this instance. Anyone can copy one into a character
+        of their own. Only you can edit or remove it.
+      </ModalLead>
+      {/* Fields 24 px apart, a field's last ink to the next label (rules §1, Robin 16.12.). */}
+      {/* pb-2: the last note stands 24 px of ink from the footer's buttons (its 16 and 8). */}
+      <BlockStack className="pb-2">
           <Field label="Template name" required error={error}>
             {(props) => (
               <Input
@@ -127,13 +128,14 @@ export default function NewCharacterTemplateModal({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Novice Fighter"
                 maxLength={200}
+                className={FIELD}
               />
             )}
           </Field>
 
           <Field
             label="Description"
-            hint="What this template is for, and who it suits — shown on the card."
+            hint="What this template is for, and who it suits. It is shown in the list."
           >
             {(props) => (
               <Textarea
@@ -142,6 +144,7 @@ export default function NewCharacterTemplateModal({
                 onChange={(e) => setDescription(e.target.value)}
                 rows={3}
                 maxLength={2000}
+                className={FIELD}
                 placeholder="A straightforward melee character, good for a first session."
               />
             )}
@@ -158,6 +161,7 @@ export default function NewCharacterTemplateModal({
             {(props) => (
               <Select
                 {...props}
+                className={`input-field ${FIELD}`}
                 value={gameSystem ?? ''}
                 disabled={systemLocked}
                 onChange={(e) => setGameSystem(e.target.value)}
@@ -171,8 +175,7 @@ export default function NewCharacterTemplateModal({
               </Select>
             )}
           </Field>
-        </Block>
-      </div>
+      </BlockStack>
     </Modal>
   );
 }

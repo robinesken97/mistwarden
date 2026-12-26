@@ -16,15 +16,16 @@
  * from the server for all clients.
  */
 
-import { Cloud } from 'lucide-react';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
+import { Music } from 'lucide-react';
+import SlideOver, { SlideOverClose, useSlideOverTitleId } from '@/components/ui/SlideOver';
+import { PanelHeader } from '@/components/ui/PanelHeader';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { MusicSources, NowPlayingCard, QueueList } from './AtmosphereMusic';
-import { MoodGrid, WeatherPills, useMoods } from './AtmosphereMoods';
-import { BlockHeader } from '@/components/ui/Block';
+import { MoodGrid, WeatherRow, useMoods } from './AtmosphereMoods';
+import { RowGroup } from '@/components/ui/Row';
 
 // ============================================
 // Props
@@ -38,6 +39,12 @@ interface AtmospherePanelProps {
 // ============================================
 // Component
 // ============================================
+
+/** The head: the shared tall panel head (tile, title, line under it) with the dialogs' X; its 24 px sides are the body's, so the tile starts on the body's left line and the X's ink ends on its right line; it names the dialog. The line's own -5 px bottom margin is dropped so the tile and the X stand on the middle of the two lines' ink. */
+function AtmosphereHead({ subtitle }: { subtitle: string }) {
+  const titleId = useSlideOverTitleId();
+  return <PanelHeader icon={Music} title="Atmosphere" titleId={titleId} subtitle={subtitle} actions={<SlideOverClose />} className="sticky top-0 z-10 bg-soft-cream px-u16!" />;
+}
 
 export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProps) {
   const { campaign, activeAtmosphereEffect, userRole } = useCampaign();
@@ -53,9 +60,8 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
   // Handlers
   // ============================================
 
-  // The chosen weather again clears it, as before the pills.
-  const handleEffectSelect = (effectId: string | null) => {
-    socket?.emitAtmosphereEffectSet({ effect: effectId === activeAtmosphereEffect ? null : effectId });
+  const handleEffectSelect = (effect: string | null) => {
+    socket?.emitAtmosphereEffectSet({ effect });
   };
 
   // ============================================
@@ -66,64 +72,28 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
     <SlideOver
       open={isOpen}
       onClose={onClose}
-      className="max-w-md bg-soft-cream border-l border-moss-green/20 shadow-2xl overflow-y-auto"
+      className="max-w-md bg-soft-cream border-l border-hairline shadow-2xl overflow-y-auto"
     >
       {/* Header */}
-      <div className="sticky top-0 z-10 flex items-center justify-between px-6 py-4 bg-soft-cream border-b border-moss-green/20">
-        <div className="flex items-center gap-3">
-          <div className="p-2 rounded-lg bg-moss-green/10">
-            <Cloud className="w-5 h-5 text-brand-ink" />
-          </div>
-          <div>
-            <SlideOverTitle className="text-lg font-bold text-brand-ink">Atmosphere</SlideOverTitle>
-            <p className="text-xs text-warm-gray">{isGM ? 'Moods, music and weather for the table' : 'The music at the table'}</p>
-          </div>
-        </div>
-        <SlideOverClose
-          className="p-2 rounded-lg hover:bg-stone-gray/10 transition-colors"
-          iconClassName="w-5 h-5 text-stone-gray"
-        />
-      </div>
+      <AtmosphereHead subtitle={isGM ? 'Moods, music and weather' : 'The music at the table'} />
 
       {isGM ? (
-      <div className="p-6 space-y-6">
-
+      <div className="px-u16 pb-u16">
         <NowPlayingCard moodName={moodName} />
-
         <QueueList isGM userId={user?.id} />
-
         {isOpen && campaign && <MoodGrid campaignId={campaign.id} {...moodList} />}
-
         {/* Music (Mistwarden): the playlists, and YouTube where the server allows it */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Music</BlockHeader>
-          {isOpen && campaign && <MusicSources campaignId={campaign.id} userId={user?.id} />}
-        </section>
-
+        {isOpen && campaign && <MusicSources campaignId={campaign.id} userId={user?.id} />}
         {/* Weather: the particle overlay on its own */}
-        <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Weather</BlockHeader>
-          <WeatherPills label="Weather" value={activeAtmosphereEffect} onChange={handleEffectSelect} />
-        </section>
-
-        {/* Info note */}
-        <div className="p-3 rounded-lg bg-moss-green/5 border border-moss-green/15">
-          <p className="text-xs text-stone-gray">
-            Moods, weather and music sync to all players in real time, and the music goes on when your page is closed. Each player taps Sound on once; they can turn their own device down. Atmosphere state is restored when players rejoin.
-          </p>
-        </div>
-
+        <RowGroup title="Weather" className="[&_.group-note]:text-center" note="Moods, weather and music sync to all players. Each player taps Sound on once.">
+          <WeatherRow value={activeAtmosphereEffect} onChange={handleEffectSelect} />
+        </RowGroup>
       </div>
       ) : (
-      <div className="p-6 space-y-6">
+      <div className="px-u16 pb-u16">
         <NowPlayingCard readOnly />
         <QueueList isGM={false} userId={user?.id} />
-        {playersMayQueue && isOpen && campaign && (
-          <section>
-            <BlockHeader tone="sub" className="mb-(--sub-gap)">Add to the queue</BlockHeader>
-            <MusicSources campaignId={campaign.id} userId={user?.id} forPlayer />
-          </section>
-        )}
+        {playersMayQueue && isOpen && campaign && <MusicSources campaignId={campaign.id} userId={user?.id} forPlayer />}
       </div>
       )}
     </SlideOver>

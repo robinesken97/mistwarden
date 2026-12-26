@@ -7,7 +7,7 @@ import { databaseBeingReplaced, RESTORING_MESSAGE } from '../services/restoreSta
 import { broadcastPresence, getOnlineUserIds, clearCampaignFromLiveSockets, applyRoleToLiveSockets, tellJoinRefused } from './utils';
 import { whyNotAMember } from './memberDepartures';
 import logger from '../utils/logger';
-import { holdsNulCharacter, NUL_REFUSAL } from '../validators/nulCharacter';
+import { unstorableTextRefusal } from '../validators/nulCharacter';
 import { ackFrom } from './ack';
 import {
   stateRequestAllowed, withinCeiling, refuseOncePerNotice, MAX_SOCKETS_PER_USER, TOO_MANY_SOCKETS,
@@ -30,13 +30,36 @@ import { registerLightHandlers } from './handlers/lights';
 import { registerPingHandlers } from './handlers/pings';
 import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
+import { registerTrapHandlers } from './handlers/traps';
 import { registerEffectHandlers } from './handlers/effects';
+import { registerAfflictionHandlers } from './handlers/afflictions';
+import { registerSuffocatingHandlers } from './handlers/suffocating';
 import { registerEconomyHandlers } from './handlers/economy';
+import { registerStealthHandlers } from './handlers/stealth';
+import { registerRollRequestHandlers } from './handlers/rollRequests';
+import { registerCheckHandlers } from './handlers/checks';
+import { registerItemUseHandlers } from './handlers/itemUse';
+import { registerItemSecretHandlers } from './handlers/itemSecrets';
+import { registerFeatureHealHandlers } from './handlers/featureHeal';
+import { registerFogCrossing } from '../services/fogChange';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
+import { registerCreatureCombatHandlers } from './handlers/creatureCombat';
+import { registerCombatHandlers } from './handlers/combat';
+import { registerTurnUndeadHandlers } from './handlers/turnUndead';
+import { registerEventPromptHandlers } from './handlers/eventPrompts';
+import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
+import { registerSummonHooks } from '../services/summons';
+import { registerCompanionHooks } from '../services/companions';
 import { registerTriggerHooks } from '../services/areaTriggers';
+import { registerTrapHooks } from '../services/trapDetection';
 import { registerMovementHooks } from '../services/movement';
+import { registerDeathSaveHooks } from '../services/deathSavePrompt';
+import { registerFrenzyHooks } from '../services/frenzy';
+import { registerBindingHooks } from '../services/bindingConditions';
+import { registerHeldSpellHooks } from '../services/heldSpells';
+import { registerFormHooks } from '../services/transform';
 
 /**
  * WebSocket Event Handlers — orchestrator.
@@ -53,14 +76,29 @@ import { registerMovementHooks } from '../services/movement';
  * @param io - Socket.io server instance
  */
 export function registerEventHandlers(io: Server): void {
-  // Opportunity attacks and grapple ends follow token moves (services/reactions.ts); hooked once per process.
+  // First, so that a token gone under the painted fog has left the players' order before anything else follows its move; each hooked once per process.
+  registerFogCrossing();
+  // Opportunity attacks and grapple ends follow token moves (services/reactions.ts).
   registerReactionHooks();
   // Zones and auras follow token moves (services/areaZones.ts).
   registerAreaZoneHooks();
+  // A summoned creature goes with the concentration that holds it (services/summons.ts).
+  registerSummonHooks();
+  registerCompanionHooks();
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
+  registerTrapHooks();
+  // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
+  registerDeathSaveHooks();
+  registerFrenzyHooks();
   // A combatant's sheet change sends its movement budget again (services/movement.ts).
   registerMovementHooks();
+  // A Wild Shape ends as its druid falls unconscious (services/transform.ts).
+  registerFormHooks();
+  // An incapacitated creature concentrates on nothing and grapples nobody (services/bindingConditions.ts).
+  registerBindingHooks();
+  // A readied spell and a long casting go with their caster's concentration (services/heldSpells.ts).
+  registerHeldSpellHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });
@@ -120,11 +158,13 @@ export function registerEventHandlers(io: Server): void {
         refuseOncePerNotice(socket, null, 'events', TOO_MANY_SOCKET_EVENTS);
         return;
       }
-      if (event === 'error' || !holdsNulCharacter(args)) {
+      // U+0000 and a lone surrogate: text the database cannot store (validators/nulCharacter.ts).
+      const refusal = event === 'error' ? null : unstorableTextRefusal(args);
+      if (!refusal) {
         next();
         return;
       }
-      refuseOncePerNotice(socket, ackFrom(args[args.length - 1]), 'nul', NUL_REFUSAL);
+      refuseOncePerNotice(socket, ackFrom(args[args.length - 1]), 'nul', refusal);
     });
 
     // Send connection acknowledgment
@@ -355,9 +395,24 @@ export function registerEventHandlers(io: Server): void {
     registerPingHandlers(io, socket);
     registerDrawingHandlers(io, socket);
     registerAreaHandlers(io, socket);
+    registerTrapHandlers(io, socket);
     registerEffectHandlers(io, socket);
+    registerAfflictionHandlers(io, socket);
+    registerSuffocatingHandlers(io, socket);
     registerEconomyHandlers(io, socket);
+    registerStealthHandlers(io, socket);
+    registerRollRequestHandlers(io, socket);
+    registerCheckHandlers(io, socket);
+    registerItemUseHandlers(io, socket);
+    registerItemSecretHandlers(io, socket);
+    registerFeatureHealHandlers(io, socket);
     registerDamageHandlers(io, socket);
+    // Mistwarden, 2026-12-18: a stat block creature in combat, the GM's alone.
+    registerCreatureCombatHandlers(io, socket);
+    registerCombatHandlers(io, socket);
+    registerTurnUndeadHandlers(io, socket);
+    registerEventPromptHandlers(io, socket);
+    registerTransformHandlers(io, socket);
 
     // ============================================
     // DISCONNECT EVENT

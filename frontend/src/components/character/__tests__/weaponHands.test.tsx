@@ -4,17 +4,19 @@
  * off at Auto, asks at Suggest; a weapon gives an attack only while it is held.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from '@/components/character-sheets/fifth-edition/__tests__/spellsSheet';
 import { applyRollMode } from '@/utils/rollModes';
 import { getCharacterRolls, rollConditionsOf } from '@/utils/characterRolls';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { sheetModifiers } from '@/utils/rules/effects';
 import { pickHand } from '@/utils/sheetMechanics';
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }) }));
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
 const wizard = {
@@ -47,9 +49,10 @@ describe('armor without proficiency', () => {
     const live = { cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'manual', equipSlots };
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <SpellcastingBlock spellcasting={wizard.spellcasting!} character={wizard} live={live as never} />
+        <SpellsSheet spellcasting={wizard.spellcasting!} character={wizard} live={live as never} />
       </QueryClientProvider>,
     );
+    openSpells();
     return live;
   };
   it('turns Cast off at Auto, with the reason', () => {
@@ -59,6 +62,16 @@ describe('armor without proficiency', () => {
     expect(cast).toHaveAccessibleDescription(/Not proficient with Leather, so no spellcasting/);
     fireEvent.click(cast);
     expect(live.cast).not.toHaveBeenCalled();
+  });
+  it('gives the focus back to the row\'s button after a cantrip cast anyway, by keyboard', async () => {
+    const live = spells('suggest');
+    screen.getByRole('button', { name: 'Cast Fire Bolt' }).focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.keyboard('{Enter}');
+    expect(live.cast).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cast Fire Bolt' })).toHaveFocus());
   });
   it('asks before a cast at Suggest', () => {
     const live = spells('suggest');
@@ -71,7 +84,7 @@ describe('armor without proficiency', () => {
 });
 
 describe('a weapon gives an attack only while it is held', () => {
-  const rows = (sheet: FifthEditionCharacterData) => sheetDerivedAttacks(sheet).map((attack) => attack.name);
+  const rows = (sheet: FifthEditionCharacterData) => sheetDerivedAttacks(sheet).map((attack) => attack.name).filter((name) => name !== 'Unarmed Strike'); // the weapon rows only; every sheet also lists an Unarmed Strike
   it('an archer has the bow\'s attack alone until the sword is picked, and then the sword\'s alone', () => {
     const archer = { ...wizard, inventory: [{ name: 'Longbow', equipped: true }, { name: 'Shortsword' }] } as unknown as FifthEditionCharacterData;
     expect(rows(archer)).toEqual(['Longbow']);

@@ -132,3 +132,22 @@ export function nudgePitch(first: Point, second: Point, cells: number, delta: nu
   const k = (len + delta * cells) / len;
   return { x: first.x + (second.x - first.x) * k, y: first.y + (second.y - first.y) * k };
 }
+
+/** Where the picture's edge goes along one axis of the aligning view: centred where it is smaller than the box, else not past the box's edges. */
+export const placeAxis = (t: number, extent: number, box: number) => (extent <= box ? (box - extent) / 2 : Math.min(0, Math.max(box - extent, t)));
+
+/** The aligning view in a box that changed size: a picture shown whole stays whole, a zoomed one keeps the same spot in the middle. */
+export function reframe(
+  view: { k: number; tx: number; ty: number },
+  was: { w: number; h: number; fit: number },
+  now: { w: number; h: number; fit: number },
+  imageWidth: number,
+  imageHeight: number,
+) {
+  const k = view.k <= was.fit * 1.001 ? now.fit : Math.max(view.k, now.fit);
+  return {
+    k,
+    tx: placeAxis(view.tx + (now.w - was.w) / 2, imageWidth * k, now.w),
+    ty: placeAxis(view.ty + (now.h - was.h) / 2, imageHeight * k, now.h),
+  };
+}

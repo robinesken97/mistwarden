@@ -1,41 +1,30 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Character Sheet Viewer Modal
  */
 
-import { hitDieSpendAtTable } from '@/utils/hitDice';
-import { useState, useEffect } from 'react';
+import Button from '@/components/ui/Button';
+import { useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Shield, Play, User as UserIcon } from 'lucide-react';
+import { X, Shield, User as UserIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { DialogHeading } from '@/components/ui/Modal';
 import { useAuth } from '@/contexts/AuthContext';
-import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
-import { rollForResult, rollForTotal, useTableRoll } from '@/hooks/useTableRoll';
-import { foretoldFromRoll } from '@/utils/foretold';
-import { tableDieRoll } from '@/utils/dieRolls';
-import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
-import { useToast } from '@/contexts/ToastContext';
-import { useRollFeedback } from '@/hooks/useRollFeedback';
-import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
-import { api } from '@/services/api';
-import { MessageType, type Campaign, type Character, type CampaignMembership, type DiceRollEvent } from '@/types';
+import { type Campaign, type Character, type CampaignMembership, type DiceRollEvent } from '@/types';
 import { gameSystemName, isSupportedOrNoSystem } from '@/constants/game-systems';
 
 // Import view components
-import { FifthEditionCharacterView } from '../character-sheets/fifth-edition/FifthEditionCharacterView';
+import Sheet from '../sheet/Sheet';
 import FantasyD20CharacterView from '../character-sheets/fantasy-d20/FantasyD20CharacterView';
 import HorrorD100CharacterView from '../character-sheets/horror-d100/HorrorD100CharacterView';
 import { FlexibleCharacterSheetView } from '../character-sheets/flexible/FlexibleCharacterSheetView';
 import { UnsupportedSystemSheet } from '../character-sheets/UnsupportedSystemSheet';
 import { CharacterSheetErrorBoundary } from '../character-sheets/ErrorBoundary';
 import { RollModeControl } from '../character-sheets/RollModeControl';
-import { systemSupportsAdvantage } from '@/utils/rollModes';
 import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
 
-// Import editor modal
-import CharacterSheetEditorModal from './CharacterSheetEditorModal';
+import { useSheetHost } from '../sheet/useSheetHost';
 import { SHEET_SHELL_DIALOG, SHEET_SHELL_OVERLAY } from './sheetShell';
-import { errorSummary } from '@/utils/errors';
-import { useSheetActions } from './useSheetActions';
 
 interface CharacterSheetViewerModalProps {
   character: Character;
@@ -72,8 +61,6 @@ interface CharacterSheetViewerModalProps {
    * updates to follow, such as the character gallery.
    */
   onCharacterChanged?: (character: Character) => void;
-  /** Offers Play on a 5E sheet: the character's play page. For the character gallery. */
-  onPlay?: () => void;
 }
 
 export default function CharacterSheetViewerModal({
@@ -86,24 +73,11 @@ export default function CharacterSheetViewerModal({
   rollToken,
   onClose,
   onCharacterChanged,
-  onPlay,
 }: CharacterSheetViewerModalProps) {
   const { user } = useAuth();
-  // Optional: this modal opens both from the campaign roster, where there is a
-  // websocket, and from the character gallery, where there is not. Live updates
-  // and click-to-roll are a bonus in the first case rather than a requirement.
-  const ws = useOptionalWebSocket();
-  const socket = ws?.socket;
-  const tableRoll = useTableRoll(socket);
-  const rollFeedback = useRollFeedback(socket);
-  const [character, setCharacter] = useState(initialCharacter);
-  const [showEditor, setShowEditor] = useState(false);
-  // The owner's name comes with the character: GET /api/characters/:id names
-  // its owner to anyone who may read it. Asking GET /api/users/:id instead was
-  // refused for anyone but the owner and an admin.
-  const ownerName = character.userId === user?.id
-    ? 'You'
-    : character.user?.displayName ?? 'Unknown Player';
+  const host = useSheetHost({ character: initialCharacter, membership, campaign, publicName, secretRolls, rollToken, onCharacterChanged });
+  const { character, ownerName, isGMEditingOtherCharacter, showOriginalValues, actions, onEdit, rollHandler, offersRollMode } = host;
+  const { rollMode, setRollMode, sheetProblem } = actions;
 
   // A spell's Place area opens the map's AoE tool, which the sheet would cover.
   useEffect(() => {
@@ -111,207 +85,41 @@ export default function CharacterSheetViewerModal({
     return () => window.removeEventListener(PLACE_SPELL_AREA_EVENT, onClose);
   }, [onClose]);
 
-  // Listen for character updates via WebSocket
-  useEffect(() => {
-    if (!socket) return;
-
-    const handleCharacterUpdate = (data: { characterId: string; character?: Character }) => {
-      // The same event is also sent to campaigns that merely hold a token for
-      // this character, and those carry no sheet — reading it is not something
-      // membership of *that* campaign entitles you to. Nothing to refresh here.
-      if (!data.character) return;
-      if (data.characterId === character.id) {
-        console.log('Character updated - refreshing viewer');
-        // A live update carries no owner; keep the one already loaded.
-        const updated = data.character;
-        setCharacter((previous) => ({ ...updated, user: updated.user ?? previous.user }));
-      }
-    };
-
-    // Hit points changed at the table (the roster's +/- buttons) arrive as
-    // `character.hp.updated`, carrying only the numbers. The character is
-    // loaded again, so the sheet shows them and an edit opened from here
-    // starts from the current version.
-    const handleHpUpdate = (data: { characterId: string }) => {
-      if (data.characterId !== character.id) return;
-      api
-        .getCharacter(character.id)
-        .then(({ character: fresh }) => setCharacter(fresh))
-        .catch((error: unknown) => console.error('Error refreshing character after an HP change:', errorSummary(error)));
-    };
-
-    socket.on('character.updated', handleCharacterUpdate);
-    socket.on('character.hp.updated', handleHpUpdate);
-
-    return () => {
-      socket.off('character.updated', handleCharacterUpdate);
-      socket.off('character.hp.updated', handleHpUpdate);
-    };
-  }, [socket, character.id]);
-
-  // Check if user can edit
-  const canEdit = user
-    ? (membership ? canEditCharacter(user, character, membership) : canEditCharacterIn(user, character, campaign))
-    : false;
-  // Reading someone else's sheet is deliberate — the server lets any campaign
-  // member do it. Rolling from it is not: those are their modifiers.
-  const canRoll = user ? canRollAsCharacter(user, character, membership) : false;
-  // The values a Horror d100 character held before its sheet was rebuilt are
-  // shown to its owner and to the campaign's GM. The server sends them to
-  // every reader, as it sent the old sheet's, so this decides only what is
-  // shown. The role is read as canEditCharacterIn reads it.
-  const viewerRole = membership?.role ?? campaign?.userRole ?? campaign?.memberships?.find((m) => m.userId === user?.id)?.role;
-  const isGmViewer = viewerRole === 'GM';
-  const showOriginalValues = character.userId === user?.id || isGmViewer;
-  const isGMEditingOtherCharacter =
-    membership?.role === 'GM' && character.userId !== user?.id;
-
-  // Handle edit - open editor modal
-  const handleEdit = () => {
-    setShowEditor(true);
-  };
-
-  // Handle editor save - refresh character data
-  const handleEditorSaved = async () => {
-    try {
-      const { character: updatedCharacter } = await api.getCharacter(character.id);
-      setCharacter(updatedCharacter);
-      onCharacterChanged?.(updatedCharacter);
-    } catch (error) {
-      console.error('Error refreshing character after save:', errorSummary(error));
-    }
-  };
-
-  // Close editor modal
-  const handleCloseEditor = () => {
-    setShowEditor(false);
-  };
-
-  // Rests, inspiration, uses, level up and the Roll mode (useSheetActions.tsx).
-  // Spending a hit die follows the same rule as rolling; the server checks it
-  // again (owner or GM), so this only decides whether it is offered.
-  const actions = useSheetActions({
-    character,
-    setCharacter,
-    campaign,
-    canEdit,
-    isGm: isGmViewer,
-    // The server rolls the die and heals, filed as this sheet files its rolls.
-    spendHitDie: canRoll && socket
-      ? (index: number) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) }))
-      : undefined,
-    // A cast is said in the chat, never as a roll: no dice log entry, sound, roll mode or secret handling.
-    logLine: canRoll && socket
-      ? async (text: string) => (await socket.sendChatMessage({
-        content: `${publicName ?? character.name} ${text}`,
-        type: MessageType.PLAYER,
-        clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-      })).ok
-      : undefined,
-    ownsCharacter: !!user && character.userId === user.id,
-    // A cast's damage, an item's roll and the concentration save say their total in the line; a secret roll's never goes in the chat.
-    rollTotal: canRoll && socket
-      ? async (expression, purpose, damageParts) => {
-        const total = await rollForTotal(socket, tableRoll, { expression, purpose, damageParts, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
-        return secretRolls ? null : total;
-      }
-      : undefined,
-    // A foretold d20 of this character as the roll's d20 (the server takes it out of the sheet), and the d20s of a long rest or a re-roll, secret to the owner and the GM.
-    rollForetold: canRoll && socket
-      ? (value, expression, purpose) => tableRoll(
-        { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}), foretold: { characterId: character.id, value } },
-        (id) => rollFeedback.made(id, purpose || expression),
-      )
-      : undefined,
-    // A feature's die, a granted die or an extra d20 on a roll of this sheet: the server pays and rolls it.
-    rollWithDie: canRoll && socket
-      ? (use, expression, purpose) => tableRoll(
-        { ...tableDieRoll(character.id, use, expression, purpose), characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
-        (id) => rollFeedback.made(id, purpose || expression),
-      )
-      : undefined,
-    rollForetoldDice: canRoll && socket
-      ? async (count) => {
-        const rolled = await rollForResult(socket, tableRoll, { expression: `${count}d20`, purpose: 'Foretold rolls', characterName: publicName ?? character.name, secret: true });
-        return rolled ? foretoldFromRoll(rolled.breakdown, count) : null;
-      }
-      : undefined,
-    onCharacterChanged,
-    // Death saves at the table: rolled and accepted over the campaign's socket.
-    socket: canRoll && socket ? socket : null,
-    // The concentration save the server rolls goes as this sheet's rolls do: for its token, secret where they are.
-    rollContext: { ...rollToken, ...(secretRolls ? { secret: true } : {}) },
-  });
-  const { rollMode, setRollMode, sheetProblem } = actions;
-  // A refused change is also said as a message where the user is: the line in the header is out of sight from a potion or a spell further down.
-  const { showToast } = useToast();
-  useEffect(() => { if (sheetProblem) showToast(sheetProblem, 'error'); }, [sheetProblem, showToast]);
-
   // Every open dialog hears Escape, so with the editor open over the sheet
   // the sheet leaves it to the editor.
-  const modalRef = useFocusTrap(true, showEditor || actions.dialogOpen ? undefined : onClose);
-
-  // Handle click-to-roll: rolls at the table, and says so when refused.
-  // Named so the panel heads the entry with the character whose sheet this
-  // is, not with whoever happens to be reading it.
-  // The stat pressed pulses, and the result is said where the Dice log
-  // cannot be seen (hooks/useRollFeedback.ts).
-  const handleRoll: SheetRollHandler = (expression, purpose, damageParts) => {
-    rollFeedback.sent();
-    return tableRoll(
-      { expression, purpose, damageParts, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
-      (id) => rollFeedback.made(id, purpose || expression),
-    );
-  };
-
-  // Passed to the sheet views only when this viewer may roll and there is a
-  // table to roll at; without it the stats render as plain text. The
-  // Characters page has no socket, so its sheets offer no rolls.
-  const rollHandler = canRoll && socket ? handleRoll : undefined;
-
-  // An attack rolled for its result, so the 5E sheet can tell a natural 20 (its damage chips then roll the critical hit).
-  const rollForAttack = async (expression: string, purpose: string) => {
-    let made = false;
-    rollFeedback.sent();
-    const result = await rollForResult(socket!, async (roll, onMade) => {
-      made = await tableRoll(roll, (id) => { rollFeedback.made(id, purpose || expression); onMade?.(id); });
-      return made;
-    }, { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
-    return { made, result };
-  };
-
-  // Offered wherever the sheet rolls and its system rolls a d20 twice for
-  // advantage: 5E, and Fantasy d20's fortune and misfortune.
-  const offersRollMode = !!rollHandler && systemSupportsAdvantage(character.gameSystem);
+  const modalRef = useFocusTrap(true, host.dialogOpen ? undefined : onClose);
 
   const sheetNamesItself = character.gameSystem === 'FIFTH_EDITION';
 
   // Render appropriate character sheet view based on game system
   const renderCharacterSheet = () => {
-    // A system CozyVTT no longer supports: its data, read-only.
+    // A system the app no longer supports: its data, read-only.
     if (!isSupportedOrNoSystem(character.gameSystem)) {
       return <UnsupportedSystemSheet character={character} />;
     }
     switch (character.gameSystem) {
       case 'FIFTH_EDITION':
         return (
-          <FifthEditionCharacterView
+          <Sheet
             character={character}
             printable
-            onEdit={canEdit ? handleEdit : undefined}
+            onEdit={onEdit}
             onRoll={rollHandler}
-            onRollForResult={rollHandler ? rollForAttack : undefined}
+            onRollForResult={host.onRollForResult}
+            rollTerms={host.rollTerms}
             {...actions.sheetProps}
-            // The 5E sheet draws Roll mode in its own header, where it rolls.
+            tokenId={rollToken?.tokenId}
+            viewerId={user?.id}
+            // The 5E sheet has Roll mode in its own menu, where it rolls.
             onRollModeChange={offersRollMode ? setRollMode : undefined}
           />
         );
       case 'FANTASY_D20':
-        return <FantasyD20CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} trackEncumbrance={actions.sheetProps.trackEncumbrance} />;
+        return <FantasyD20CharacterView character={character} onEdit={onEdit} onRoll={rollHandler} rollMode={rollMode} trackEncumbrance={actions.sheetProps.trackEncumbrance} />;
       case 'HORROR_D100':
-        return <HorrorD100CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} showOriginalValues={showOriginalValues} />;
+        return <HorrorD100CharacterView character={character} onEdit={onEdit} onRoll={rollHandler} showOriginalValues={showOriginalValues} />;
       default:
-        return <FlexibleCharacterSheetView character={character} onEdit={canEdit ? handleEdit : undefined} />;
+        return <FlexibleCharacterSheetView character={character} onEdit={onEdit} />;
     }
   };
 
@@ -329,7 +137,7 @@ export default function CharacterSheetViewerModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="character-sheet-viewer-title"
-        className={sheetNamesItself ? `${SHEET_SHELL_DIALOG.replace('max-w-6xl', 'max-w-[1100px]')}` : SHEET_SHELL_DIALOG}
+        className={sheetNamesItself ? `${SHEET_SHELL_DIALOG.replace('max-w-6xl', 'max-w-[30rem]')} sm:h-[95vh]` : SHEET_SHELL_DIALOG}
       >
         {sheetNamesItself ? (
           <>
@@ -339,7 +147,7 @@ export default function CharacterSheetViewerModal({
             mode beside it when there is one. Escape and the button close it. */}
         <div className="sr-only">
           <h2 id="character-sheet-viewer-title">{character.name}</h2>
-          <p><span>Player: {ownerName}</span> • <span>{gameSystemName(character.gameSystem)}</span></p>
+          <p><span>Player: {ownerName}</span>, <span>{gameSystemName(character.gameSystem)}</span></p>
         </div>
         {/* A strip of its own above the scrolling sheet, so the close button
             never lies over the sheet's boxes or the scrollbar. No rule or tint:
@@ -347,28 +155,20 @@ export default function CharacterSheetViewerModal({
         <div data-sheet-shell="header" className="flex flex-wrap items-center justify-end gap-3 px-3 pt-2 sm:px-6 short:px-3">
             {/* GM Edit Banner */}
             {isGMEditingOtherCharacter && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
+              <div className="flex items-center gap-2">
                 <Shield className="w-4 h-4 text-brand-ink" />
-                <p className="text-sm text-brand-ink">
+                <p className="text-sm text-ink-muted">
                   You are viewing <strong>{ownerName}'s</strong> character as DM
                 </p>
               </div>
             )}
             {sheetProblem && <p role="alert" className="mr-auto text-sm text-danger-ink">{sheetProblem}</p>}
-            {/* Beside Close, not among the header's chips, so their 2 x 3 grid stays as it is. */}
-            {onPlay && (
-              <button type="button" onClick={onPlay} title="Play this character on a page of its own"
-                className="touch-target inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-sm text-brand-ink transition-colors hover:bg-stone-gray/10 focus-visible:outline-2 focus-visible:outline-brand">
-                <Play className="size-4" aria-hidden="true" />
-                <span className="[text-box:trim-both_cap_alphabetic]">Play</span>
-              </button>
-            )}
             <button
               onClick={onClose}
               aria-label="Close dialog"
-              className="touch-target inline-flex size-11 items-center justify-center rounded-lg hover:bg-stone-gray/10 transition-colors"
+              className="touch-target inline-flex size-11 items-center justify-center rounded-lg hover:bg-fill transition-colors"
             >
-              <X className="w-5 h-5 text-stone-gray" />
+              <X className="w-5 h-5 text-ink-secondary" />
             </button>
         </div>
           </>
@@ -379,29 +179,16 @@ export default function CharacterSheetViewerModal({
             the close button. Either way it is drawn after the close button,
             and comes after it in the document, so Tab reaches them in the
             order they are seen. */}
-        <div data-sheet-shell="header" className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 p-3 sm:p-6 short:p-3 border-b border-moss-green/20 bg-parchment/30">
+        <div data-sheet-shell="header" className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 p-3 sm:p-6 short:p-3 border-b border-hairline">
           <div className={`min-w-0 ${offersRollMode ? 'sm:row-span-2' : ''}`}>
-            <div className="flex items-center gap-3 mb-2">
-              <div className="p-2 rounded-full bg-moss-green/10">
-                <UserIcon className="w-5 h-5 text-brand-ink" />
-              </div>
-              <div>
-                <h2 id="character-sheet-viewer-title" className="text-2xl font-bold text-brand-ink">
-                  {character.name}
-                </h2>
-                <div className="flex flex-wrap items-center gap-x-3 text-sm text-warm-gray">
-                  <span>Player: {ownerName}</span>
-                  <span>•</span>
-                  <span>{gameSystemName(character.gameSystem)}</span>
-                </div>
-              </div>
-            </div>
+            <DialogHeading icon={UserIcon} titleId="character-sheet-viewer-title" title={character.name}
+              subtitle={[`Player: ${ownerName}`, gameSystemName(character.gameSystem)]} />
 
             {/* GM Edit Banner */}
             {isGMEditingOtherCharacter && (
-              <div className="mt-3 flex items-center gap-2 px-3 py-2 bg-moss-green/10 border border-moss-green/30 rounded-lg">
+              <div className="mt-3 flex items-center gap-2">
                 <Shield className="w-4 h-4 text-brand-ink" />
-                <p className="text-sm text-brand-ink">
+                <p className="text-sm text-ink-muted">
                   You are viewing <strong>{ownerName}'s</strong> character as DM
                 </p>
               </div>
@@ -415,9 +202,9 @@ export default function CharacterSheetViewerModal({
             <button
               onClick={onClose}
               aria-label="Close dialog"
-              className="touch-target inline-flex items-center justify-center p-2 rounded-lg hover:bg-stone-gray/10 transition-colors"
+              className="touch-target inline-flex items-center justify-center p-2 rounded-lg hover:bg-fill transition-colors"
             >
-              <X className="w-5 h-5 text-stone-gray" />
+              <X className="w-5 h-5 text-ink-secondary" />
             </button>
           </div>
 
@@ -438,7 +225,7 @@ export default function CharacterSheetViewerModal({
             inside the dialog, and not across the whole page; a new version of
             the character tries it again. Keyed on the character alone, so a
             sheet that is drawn keeps its open tab through every update. */}
-        <div data-sheet-shell="content" className={`flex-1 overflow-y-auto p-3 sm:p-6 short:p-3 ${sheetNamesItself ? 'pt-1 sm:pt-1 short:pt-1' : ''}`} onClickCapture={rollFeedback.onClickCapture}>
+        <div data-sheet-shell="content" className={sheetNamesItself ? 'min-h-0 flex-1' : 'flex-1 overflow-y-auto p-3 sm:p-6 short:p-3'} onClickCapture={host.onClickCapture}>
           <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
             {renderCharacterSheet()}
           </CharacterSheetErrorBoundary>
@@ -446,13 +233,10 @@ export default function CharacterSheetViewerModal({
 
         {/* Footer. The 5E dialog closes from its corner and with Escape. */}
         {!sheetNamesItself && (
-        <div data-sheet-shell="footer" className="flex items-center justify-end gap-3 p-2 sm:p-4 short:p-2 border-t border-moss-green/20 bg-parchment/30">
-          <button
-            onClick={onClose}
-            className="touch-target px-6 py-2 rounded-lg bg-stone-gray/10 text-stone-gray hover:bg-stone-gray/20 transition-colors"
-          >
+        <div data-sheet-shell="footer" className="flex items-center justify-end gap-3 p-2 sm:p-4 short:p-2 border-t border-hairline">
+          <Button variant="soft" onClick={onClose}>
             Close
-          </button>
+          </Button>
         </div>
         )}
       </div>
@@ -460,16 +244,7 @@ export default function CharacterSheetViewerModal({
     document.body
     )}
 
-      {actions.dialogs}
-
-      {/* Character Editor Modal */}
-      {showEditor && (
-        <CharacterSheetEditorModal
-          character={character}
-          onClose={handleCloseEditor}
-          onSaved={handleEditorSaved}
-        />
-      )}
+      {host.dialogs}
     </>
   );
 }

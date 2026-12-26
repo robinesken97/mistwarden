@@ -4,7 +4,8 @@
  * Unarmored Movement from code into the SRD mapping table. The snapshot was
  * written by the code before that move; every breakdown here, its terms and
  * total, must come out the same after it: the stored-sheet fixtures and a
- * grid of class, level, armor and effect shapes.
+ * grid of class, level, armor and effect shapes. Changed once since, on 2026-12-25: a barbarian with monk levels no longer
+ * gains the second Unarmored Defense (SRD 5.1, Multiclassing).
  */
 import { describe, expect, it } from 'vitest';
 import {
@@ -25,9 +26,12 @@ import renamed from '../../components/character-sheets/__tests__/storedSheets/sa
 import minimal from '../../components/character-sheets/__tests__/storedSheets/minimal/5e.json';
 import savedMinimal from '../../components/character-sheets/__tests__/storedSheets/saved/5e-minimal.json';
 
+/** Terms as the snapshot was written: their words and amounts (a term's display `kind` and `key` came later and move no number). */
+const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value, (_key, v) => (v && typeof v === 'object' && 'label' in v && 'amount' in v ? { label: v.label, amount: v.amount } : v)));
+
 /** Every derived number of a sheet, with its terms. */
 function sheetNumbers(data: unknown) {
-  return {
+  return plain({
     ac: fifthEditionArmorClassBreakdown(data),
     acShown: fifthEditionArmorClass(data),
     speed: fifthEditionSpeedBreakdown(data),
@@ -38,7 +42,7 @@ function sheetNumbers(data: unknown) {
     skills: Object.fromEntries(FIFTH_EDITION_SKILLS.map((s) => [s.key, fifthEditionSkillBreakdown(data, s.key)])),
     spellDC: fifthEditionSpellSaveDCBreakdown(data),
     spellAttack: fifthEditionSpellAttackBreakdown(data),
-  };
+  });
 }
 
 const stored: Record<string, unknown> = { '5e.json': fifth, 'saved/5e-unchanged.json': unchanged, 'saved/5e-renamed.json': renamed, 'minimal/5e.json': minimal, 'saved/5e-minimal.json': savedMinimal };

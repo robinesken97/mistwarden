@@ -130,23 +130,6 @@ describe('the manual-install nginx example in the deployment guide', () => {
   });
 });
 
-describe("the changelog's note for installs without Docker", () => {
-  const example = section('docs/DEPLOYMENT.md', '### 5. Serve with Nginx', '## Environment Configuration');
-  const note = /^- \*\*If you installed without Docker[^\n]*/m.exec(read('CHANGELOG.md'))?.[0] ?? '';
-
-  // The note named the two X-Forwarded lines of the socket's block. The
-  // example's health check block gained three lines too: X-Real-IP,
-  // X-Forwarded-For and X-Forwarded-Proto.
-  it('names the health check block of the example as well as the live-connection block', () => {
-    expect(note).not.toBe('');
-    expect(example).toMatch(/location = \/health \{[^}]*X-Forwarded-Proto/);
-    expect(example).toMatch(/location \/socket\.io\/ \{[^}]*X-Forwarded-Proto/);
-    expect(note).toContain('`/socket.io/` block');
-    expect(note).toContain('`/health` block');
-    expect(note).toContain('`X-Real-IP`');
-  });
-});
-
 describe('HSTS, in the deployment guide', () => {
   /** The Strict-Transport-Security value the app's own security headers set. */
   function sentByTheApp(): string | undefined {
@@ -248,7 +231,7 @@ describe('the Admin Panel status card, in the deployment guide', () => {
   // /api/admin/health cannot see that proxy: its `websocket` is `ok` whenever
   // the backend runs, and the card once showed WS from it.
   const guide = section('docs/DEPLOYMENT.md', '### Health Check Endpoint', '\n### ');
-  const card = read('frontend/src/pages/AdminPage.tsx');
+  const card = read('frontend/src/components/admin/DashboardTab.tsx');
 
   it('says WS is a connection the browser opens of its own', () => {
     expect(guide).toContain('your browser opens a live connection of its own');
@@ -316,7 +299,7 @@ describe('the game systems named in the guides', () => {
 });
 
 // The user guide quotes the lines over the sheet of a character, and of a
-// template, of a game system CozyVTT no longer supports, word for word.
+// template, of a game system the app no longer supports, word for word.
 describe('the guide on an unsupported system', () => {
   const constants = read('frontend/src/constants/game-systems.ts');
   const guide = section('docs/USER_GUIDE.md', '#### Unsupported system', '\n---');

@@ -35,7 +35,7 @@ const VARIANT_CLASSES: Record<Exclude<ButtonVariant, 'soft' | 'soft-accent' | 's
   secondary: 'btn-secondary',
   danger: 'btn-danger',
   // Ghost is new with this component — quiet toolbar/inline actions.
-  // Theme tokens only, so it follows all 28 themes.
+  // Theme tokens only, so it follows every theme.
   ghost:
     'bg-transparent text-ink px-4 py-2 rounded-ui font-medium ' +
     'hover:bg-surface transition-colors duration-200 ' +
@@ -43,11 +43,11 @@ const VARIANT_CLASSES: Record<Exclude<ButtonVariant, 'soft' | 'soft-accent' | 's
 };
 
 // Mistwarden (2026-12-14), style B's one button (mock `.btn`): soft filled, no
-// border, one 44 px height whatever the pointer, radius 10, 16 px semibold,
+// border, one 44 px height whatever the pointer, radius 10, 14 px semibold with a mouse and 16 on touch (the sketches),
 // 16 px a side, an icon 8 px before the words, the words on their cap band.
 // soft is every Cancel, Done, Use, End, Move or Give; soft-ghost a Cancel beside a block header; soft-accent the main
 // action of a card or dialog. `size` does not apply to them.
-const SOFT = 'inline-flex h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-base font-semibold whitespace-nowrap';
+const SOFT = 'inline-flex h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-sm pointer-coarse:text-base font-semibold whitespace-nowrap';
 const SOFT_VARIANTS: Partial<Record<ButtonVariant, string>> = {
   // The fills of btn-secondary and btn-primary, written out: a custom utility and these would be ordered by the stylesheet.
   soft: `${SOFT} bg-fill text-ink hover:bg-fill-on transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`,
@@ -63,6 +63,9 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
   md: '', // natural padding from the variant styles
   lg: 'text-lg px-6! py-3!',
 };
+
+/** The soft button's look, for a link that is drawn as one. */
+export const SOFT_LINK = SOFT_VARIANTS.soft!;
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
@@ -82,6 +85,8 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
     console.warn('[Button] iconOnly buttons need an aria-label for screen readers.');
   }
 
+  // The main button off is grey, not pale lilac; while it loads it keeps its lilac.
+  const grey = disabled && !loading && (variant === 'primary' || variant === 'soft-accent') && 'disabled:bg-fill disabled:text-ink-muted disabled:cursor-not-allowed';
   const soft = SOFT_VARIANTS[variant];
   if (soft) {
     return (
@@ -89,7 +94,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         ref={ref}
         disabled={disabled || loading}
         aria-busy={loading || undefined}
-        className={cn(soft, iconOnly && 'w-11 px-0!', 'touch-target disabled:opacity-50 disabled:cursor-not-allowed', className)}
+        className={cn(soft, iconOnly && 'w-11 px-0!', 'touch-target', grey || 'disabled:opacity-60 disabled:cursor-not-allowed', className)}
         {...rest}
       >
         {loading ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
@@ -116,7 +121,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         // Mistwarden (2026-11-24): centred for every pointer, since the box
         // can be wider than icon plus padding with a mouse too.
         iconOnly && '[&>svg]:mx-auto',
-        'disabled:opacity-50 disabled:cursor-not-allowed',
+        grey || 'disabled:opacity-50 disabled:cursor-not-allowed',
         className
       )}
       {...rest}

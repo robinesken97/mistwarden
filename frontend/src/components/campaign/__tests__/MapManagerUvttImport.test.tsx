@@ -126,4 +126,14 @@ describe('importing a Universal VTT file in the Scenes panel', () => {
     expect(screen.getByText('Imported "Cave" with 12 wall segments')).toBeInTheDocument();
     expect(screen.queryByText('Failed to import UVTT file.')).not.toBeInTheDocument();
   });
+
+  it('lists what lies outside the picture and the furniture, each count in its row', async () => {
+    reply = { afterMs: 10, status: 409, data: { code: 'UVTT_IMPORT_NEEDS_CONFIRMATION', outOfBounds: { walls: 79, doors: 20, lights: 0 }, objectWalls: 12 } };
+
+    await importAndWait(10);
+
+    const rows = [...screen.getByRole('dialog', { name: /outside this map/ }).querySelectorAll('li')].map((row) => row.textContent);
+    // No lights row for none.
+    expect(rows).toEqual(['Walls79', 'Doors20', 'Walls12']);
+  });
 });

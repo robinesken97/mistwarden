@@ -1,8 +1,9 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Files are served when the uploads or backups folder sits inside a folder
  * whose name starts with a dot.
  *
- * A self-hoster outside Docker may well keep CozyVTT under a hidden folder,
+ * A self-hoster outside Docker may well keep Mistwarden under a hidden folder,
  * such as `~/.local/share/cozyvtt`. The library Express sends files with
  * refuses any path with a hidden folder in it unless told otherwise, so
  * every map, token, document, download and backup answered 404 there. The

@@ -5,29 +5,31 @@
 // production build). Each is the real component; the requests it makes are
 // answered here, nothing is saved. Query: ?c=<component>&state=<state>.
 //   c=hp        state: (none) | current (has 5) | choice (keep or take) | long (long name, five-figure numbers, choice)
-//   c=transfer  state: (none: 6 tokens) | all (every token chosen) | long (60 tokens, long names) | switching | modal (long, in the "Bring everyone here" dialog of PreparingBanner)
+//   c=transfer  state: (none: 6 tokens) | all (every token chosen) | long (60 tokens, long names, four groups) | switching | modal (long, in the "Bring everyone here" dialog of PreparingBanner)
 //   c=invite    state: (none) | empty | error | loading | long (12 characters, long names, all chosen) | many (30 characters) | processing
 //   c=rows      CheckRows: chosen, not chosen, and both disabled (nothing in the dialogs is disabled yet)
 //   c=cards     state: (none: two cards) | one | pinned (both pinned); the phone's sheet below 1024 px
 //   c=strip     state: (none: the Mapmaker strip on a phone) | short (a phone on its side is the ?short size, not drawn here)
+//   c=remove | leave | asset | paint | zip | rules | reset | handover | uvtt | campaign-import and the admin's: ListDialogs.tsx
 // Names are invented or SRD 5.1.
 // ============================================
 
 import { useEffect, useState } from 'react';
 import { api } from '@/services/api';
-import { Modal } from '@/components/ui';
 import { useGameStore } from '@/stores/gameStore';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { TokenDisposition, TokenLayer, TokenType, type CampaignMap, type CharacterSummary, type CampaignInvitation, type Token } from '@/types';
 import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
 import TokenTransferConfirmation from '@/components/campaign/TokenTransferConfirmation';
 import InvitationModal from '@/components/campaign/InvitationModal';
+import AskCheckDialog from '@/components/campaign/AskCheckDialog';
 import StatBlockCards from '@/components/campaign/map/StatBlockCards';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import { CheckList, CheckRow } from '@/components/character/RadioRow';
-import PaintStrip from '@/components/campaign/PaintStrip';
+import PaintControls from '@/components/campaign/PaintControls';
 import { DEFAULT_PAINT_SETTINGS } from '@/components/campaign/map/paint/usePaintSurface';
-import { Page, Rail, Table, noop, token, useWide } from './panelHarness';
+import { Page, Table, noop, token, useWide } from './panelHarness';
+import ListDialog, { LIST_DIALOGS } from './ListDialogs';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
 const WHICH = QUERY.get('c') ?? 'hp';
@@ -76,12 +78,13 @@ function Hp() {
 
 const names = ['Wolf', 'Giant Spider', 'Skeleton', 'Zombie', 'Ghoul', 'Dire Wolf', 'Owlbear', 'Gnoll', 'Harpy', 'Wight'];
 const tokensOf = (long: boolean): Token[] => long
-  ? Array.from({ length: 60 }, (_, i) => token(`t${i}`, i % 5 === 0 ? `Cultist Archer of the Frozen Lantern Order ${i}` : `${names[i % names.length]} ${i}`, TokenType.NPC, TokenDisposition.HOSTILE, i % 7 === 0 ? { layer: TokenLayer.SPIRIT } : {}))
+  // Four kinds in the long list too, so every group shows (the players are the first four).
+  ? Array.from({ length: 60 }, (_, i) => token(`t${i}`, i % 5 === 0 ? `Cultist Archer of the Frozen Lantern Order ${i}` : `${names[i % names.length]} ${i}`, i < 4 ? TokenType.PLAYER : TokenType.NPC, i < 4 ? TokenDisposition.FRIENDLY : i % 4 === 0 ? TokenDisposition.NEUTRAL : i % 9 === 0 ? TokenDisposition.FRIENDLY : TokenDisposition.HOSTILE, i % 7 === 0 ? { layer: TokenLayer.SPIRIT } : {}))
   : [
     token('aria', 'Aria', TokenType.PLAYER, TokenDisposition.FRIENDLY),
     token('borin', 'Borin', TokenType.PLAYER, TokenDisposition.FRIENDLY),
     token('ogre', 'Ogre', TokenType.NPC, TokenDisposition.HOSTILE),
-    token('goblin', 'Goblin Boss', TokenType.NPC, TokenDisposition.HOSTILE),
+    token('goblin', 'Hobgoblin', TokenType.NPC, TokenDisposition.HOSTILE),
     token('wisp', 'Wisp', TokenType.NPC, TokenDisposition.NEUTRAL, { layer: TokenLayer.SPIRIT }),
     token('crate', 'Supply crate', TokenType.OBJECT, TokenDisposition.NEUTRAL),
   ];
@@ -89,21 +92,7 @@ const MAP = (name: string) => ({ id: name, name }) as unknown as CampaignMap;
 
 function Transfer() {
   useDrive(STATE === 'all' ? [{ press: 'Select all' }] : []);
-  if (STATE === 'modal') {
-    // The host in PreparingBanner: a Modal around the card.
-    return (
-      <Modal open onClose={noop} title="Bring everyone here" size="sm">
-        <TokenTransferConfirmation tokens={tokensOf(true)} fromMap={MAP('Lantern Road')} targetMap={MAP('Cellar')} onConfirm={noop} onCancel={noop} isSwitching={false} />
-      </Modal>
-    );
-  }
-  return (
-    <Rail label={`Which tokens go along, state ${STATE || 'default'}`} height="h-[44rem]">
-      <div className="absolute inset-0 overflow-y-auto p-4">
-        <TokenTransferConfirmation tokens={tokensOf(STATE === 'long')} fromMap={MAP('Lantern Road')} targetMap={MAP(STATE === 'long' ? 'The abandoned watchtower above the three rivers' : 'Cellar')} onConfirm={noop} onCancel={noop} isSwitching={STATE === 'switching'} />
-      </div>
-    </Rail>
-  );
+  return <TokenTransferConfirmation tokens={tokensOf(STATE === 'long')} fromMap={MAP('Lantern Road')} targetMap={MAP(STATE === 'long' ? 'The abandoned watchtower above the three rivers' : 'Cellar')} title={STATE === 'modal' ? 'Bring everyone here' : undefined} onConfirm={noop} onCancel={noop} isSwitching={STATE === 'switching'} />;
 }
 
 const character = (id: string, name: string, gameSystem: string, image = false) =>
@@ -164,7 +153,7 @@ const BLOCK = (name: string) => ({
 function Cards() {
   const wide = useWide();
   useState(() => {
-    const a = token('goblin', 'Goblin Boss', TokenType.NPC, TokenDisposition.HOSTILE, { statBlock: BLOCK('Goblin Boss') });
+    const a = token('goblin', 'Hobgoblin', TokenType.NPC, TokenDisposition.HOSTILE, { statBlock: BLOCK('Hobgoblin') });
     const b = token('cultist', 'Cultist Archer of the Frozen Lantern Order', TokenType.NPC, TokenDisposition.HOSTILE, { statBlock: BLOCK('Cultist') });
     useGameStore.setState({ tokens: { [a.id]: a, [b.id]: b } });
     const pinned = STATE === 'pinned';
@@ -187,10 +176,10 @@ function Cards() {
 function Strip() {
   return (
     <section className="flex min-w-0 flex-col gap-2">
-      <p className="text-sm text-ink-muted">Mapmaker strip (ToolStrip), compact layout</p>
+      <p className="text-sm text-ink-muted">Mapmaker strip, compact layout</p>
       <LayoutProvider compact layout="phone">
         <div className="relative flex h-[40rem] flex-col justify-end overflow-hidden rounded-xl bg-[#14161b]">
-          <PaintStrip settings={DEFAULT_PAINT_SETTINGS} onSettingsChange={noop} canUndo canRedo={false} onUndo={noop} onRedo={noop} unsaved onSave={noop} saving={false} onDownload={noop} onClose={noop} />
+          <PaintControls strip settings={DEFAULT_PAINT_SETTINGS} onSettingsChange={noop} canUndo canRedo={false} onUndo={noop} onRedo={noop} unsaved onSave={noop} saving={false} onDownload={noop} onClose={noop} />
         </div>
       </LayoutProvider>
     </section>
@@ -202,6 +191,7 @@ const INDEX: Array<[string, string]> = [
   ['transfer', '?c=transfer'], ['transfer, all', '?c=transfer&state=all'], ['transfer, long', '?c=transfer&state=long'], ['transfer, switching', '?c=transfer&state=switching'], ['transfer, in the dialog', '?c=transfer&state=modal'],
   ['invite', '?c=invite'], ['invite, empty', '?c=invite&state=empty'], ['invite, error', '?c=invite&state=error'], ['invite, loading', '?c=invite&state=loading'], ['invite, long', '?c=invite&state=long'], ['invite, processing', '?c=invite&state=processing'],
   ['invite, many', '?c=invite&state=many'], ['rows', '?c=rows'],
+  ['ask for a check', '?c=check'],
   ['cards', '?c=cards'], ['cards, one', '?c=cards&state=one'], ['cards, pinned', '?c=cards&state=pinned'], ['strip', '?c=strip'],
 ];
 
@@ -210,11 +200,13 @@ export default function TableDialogs() {
     <Table>
       <Page title="Table dialogs (dev)">
         {WHICH === 'hp' && <Hp />}
+        {WHICH === 'check' && <AskCheckDialog onClose={noop} />}
         {WHICH === 'transfer' && <Transfer />}
         {WHICH === 'invite' && <Invite />}
         {WHICH === 'rows' && <Rows />}
         {WHICH === 'cards' && <Cards />}
         {WHICH === 'strip' && <Strip />}
+        {LIST_DIALOGS.includes(WHICH) && <ListDialog which={WHICH} />}
         {WHICH === 'index' && (
           <nav aria-label="States" className="text-sm text-ink-muted">
             <ul className="flex flex-col gap-1">{INDEX.map(([name, q]) => <li key={q}><a className="underline" href={`/dev/table-dialogs${q}`}>{name}</a></li>)}</ul>

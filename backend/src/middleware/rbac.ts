@@ -23,6 +23,7 @@ export interface AuthenticatedRequest<P = Record<string, string>> extends Reques
     role: CampaignRole;
     characterIds: string[];
     campaignId: string;
+    joinedAt: Date;
   };
 }
 
@@ -88,6 +89,7 @@ export async function loadCampaignMembership(
       role: membership.role,
       characterIds: membership.characterIds,
       campaignId: membership.campaignId,
+      joinedAt: membership.joinedAt,
     };
 
     return next();
@@ -95,7 +97,7 @@ export async function loadCampaignMembership(
     logger.error('Error loading campaign membership', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to verify campaign membership',
+      message: 'Failed to verify campaign membership.',
     });
   }
 }

@@ -80,7 +80,7 @@ describe('token PUT fires the token-moved hook', () => {
   it('fires once with the old and new square when the position changes', async () => {
     const res = await put('hero', { position: { x: 4, y: 3 } });
     expect(res.status).toBe(200);
-    expect(heard).toEqual([{ campaignId, mapId, tokenId: 'hero', from: { x: 2, y: 3 }, to: { x: 4, y: 3 }, byUserId: gmId, kind: 'put', group: ['hero'] }]);
+    expect(heard).toEqual([{ campaignId, mapId, tokenId: 'hero', from: { x: 2, y: 3 }, to: { x: 4, y: 3 }, byUserId: gmId, kind: 'put', group: ['hero'], groupFrom: new Map([['hero', { x: 2, y: 3 }]]), fogFollowed: true }]);
   });
 
   it('does not fire when the position is untouched or sent unchanged', async () => {

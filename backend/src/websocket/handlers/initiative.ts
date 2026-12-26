@@ -4,8 +4,10 @@
 // ============================================
 // Initiative tracker handlers (GM-only controls; the order is sent to every
 // member as they may see it, see sendInitiativeState).
-// initiative.add / remove / set / roll / reorder / start / next / end /
-// request_state
+// initiative.add / remove / set / roll / reorder / start / next / previous /
+// nextRound / end / request_state, and initiative.endTurn, a combatant's own End turn
+// (the GM's, or the player's who controls the acting token).
+// initiative.lair.set / lair.use, the GM's alone (services/lairTurn.ts).
 //
 // Each checks the socket (ceiling, role, a player's own roll) and calls the
 // operation in services/initiative.ts, which REST calls too.
@@ -22,15 +24,24 @@ import {
   removeCombatant,
   setInitiative,
   rollInitiative,
+  rollInitiativeGroup,
   reorderCombatants,
   startCombat,
   nextTurn,
+  previousTurn,
+  nextRound,
+  endTurn,
   endCombat,
+  forgetSocketOrders,
   type InitiativeActor,
   type InitiativeOutcome,
   type Recipient,
 } from '../../services/initiative';
+import { markLairAction, setInLair } from '../../services/lairTurn';
 import { stateRequestAllowed, withinCeiling } from '../shared';
+import { ackFrom, refuseRequest } from '../ack';
+import { TypedRollSchema } from '../../validators/typedRoll';
+import { InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeLairUseSchema, InitiativePassSchema, InitiativeRollGroupSchema, InitiativeStartSchema } from '../../validators/initiative';
 
 // Routes and tests import the senders from here.
 export { sendInitiativeState, resendInitiativeState, resendInitiative } from '../../services/initiative';
@@ -38,6 +49,8 @@ export { sendInitiativeState, resendInitiativeState, resendInitiative } from '..
 export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSocket): void {
   /** The socket as the operations' actor, read once the handler has checked it. */
   const actor = (): InitiativeActor => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
+
+  socket.on('disconnect', () => forgetSocketOrders(socket.id));
 
   /** An operation's refusal goes to this socket as `error`. */
   function answer(outcome: InitiativeOutcome) {
@@ -55,7 +68,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await addCombatant(io, actor(), data));
     } catch (error) {
       logger.error('initiative.add failed', { err: error });
-      socket.emit('error', { message: 'Failed to add to initiative' });
+      socket.emit('error', { message: 'Failed to add to initiative.' });
     }
   });
 
@@ -70,7 +83,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await removeCombatant(io, actor(), data));
     } catch (error) {
       logger.error('initiative.remove failed', { err: error });
-      socket.emit('error', { message: 'Failed to remove from initiative' });
+      socket.emit('error', { message: 'Failed to remove from initiative.' });
     }
   });
 
@@ -85,7 +98,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await setInitiative(io, actor(), data));
     } catch (error) {
       logger.error('initiative.set failed', { err: error });
-      socket.emit('error', { message: 'Failed to set initiative value' });
+      socket.emit('error', { message: 'Failed to set initiative value.' });
     }
   });
 
@@ -98,10 +111,13 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
    * of, not a way to insert yourself into one. Everything else about initiative
    * (who is in it, the order, whose turn it is) stays GM-only.
    *
+   * `typed` ({ total, natural? }) is the total rolled with real dice, for a
+   * combatant that has no value yet, under the same checks.
+   *
    * This check is the real boundary: the tracker and the map menu only decide
    * whether to *offer* the control, and neither is trustworthy on its own.
    */
-  socket.on('initiative.roll', async (data: { tokenId: string; mapId: string; expression?: unknown; characterName?: string }) => {
+  socket.on('initiative.roll', async (data: { tokenId: string; mapId: string; expression?: unknown; characterName?: string; typed?: unknown }) => {
     // `characterName` is what older clients sent along; the server names the token itself now.
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
@@ -123,7 +139,9 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       // A player's roll is checked where the roll has read the token and the
       // order, before anything else is awaited (rollInitiative).
       const campaignId = socket.campaignId;
-      answer(await rollInitiative(io, actor(), data, (token, existingIndex, state) => {
+      const typed = TypedRollSchema.optional().safeParse(data?.typed);
+      if (!typed.success) { socket.emit('error', { message: typed.error.issues[0]?.message ?? 'That total is not valid' }); return; }
+      answer(await rollInitiative(io, actor(), { ...data, typed: typed.data }, (token, existingIndex, state) => {
         // Authorize. `controlledBy` is the same ownership field that decides who
         // may move a token (see handlers/tokens.ts), so a player can roll for
         // exactly the tokens they can already move.
@@ -148,12 +166,33 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         if (playerHasRolled(campaignId, token.id)) {
           return 'You have rolled initiative for this fight already. Ask your DM to change it.';
         }
+        if (typed.data && state.combatants[existingIndex].initiative !== null) return 'That combatant has an initiative already. Ask your DM to change it.';
         markPlayerRolled(campaignId, token.id);
         return null;
       }));
     } catch (error) {
       logger.error('initiative.roll failed', { err: error });
-      socket.emit('error', { message: 'Failed to roll initiative' });
+      socket.emit('error', { message: 'Failed to roll initiative.' });
+    }
+  });
+
+  /**
+   * INITIATIVE.ROLLGROUP — GM rolls for several tokens at once, one roll for identical creatures; the groups are in the GM's answer alone.
+   */
+  socket.on('initiative.rollGroup', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.rollGroup', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can roll initiative for a group'); return; }
+      const parsed = InitiativeRollGroupSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await rollInitiativeGroup(io, actor(), parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.rollGroup failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to roll initiative.');
     }
   });
 
@@ -168,37 +207,156 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await reorderCombatants(io, actor(), data));
     } catch (error) {
       logger.error('initiative.reorder failed', { err: error });
-      socket.emit('error', { message: 'Failed to reorder initiative' });
+      socket.emit('error', { message: 'Failed to reorder initiative.' });
     }
   });
 
   /**
-   * INITIATIVE.START — GM begins combat (round 1, first combatant active).
+   * A turn control's payload and acknowledgement: an older client sends no payload, and one that wants an answer
+   * may pass the acknowledgement as the only argument.
    */
-  socket.on('initiative.start', async () => {
+  function payload(data: unknown, ackArg: unknown): { data: unknown; ack: ReturnType<typeof ackFrom> } {
+    if (typeof data === 'function') return { data: {}, ack: ackFrom(data) };
+    return { data: data ?? {}, ack: ackFrom(ackArg) };
+  }
+
+  /**
+   * INITIATIVE.START — GM begins combat (round 1, first combatant active); `surprised` names who is surprised.
+   */
+  socket.on('initiative.start', async (raw?: unknown, ackArg?: unknown) => {
+    const { data, ack } = payload(raw, ackArg);
     try {
-      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
-      if (!withinCeiling(socket, 'initiative.start')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can start combat' }); return; }
-      answer(await startCombat(io, actor()));
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.start', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can start combat'); return; }
+      const parsed = InitiativeStartSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await startCombat(io, actor(), parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.({ ok: true });
     } catch (error) {
       logger.error('initiative.start failed', { err: error });
-      socket.emit('error', { message: 'Failed to start combat' });
+      refuseRequest(socket, ack, 'Failed to start combat.');
     }
   });
 
   /**
-   * INITIATIVE.NEXT — GM advances to the next combatant.
+   * INITIATIVE.NEXT — GM advances to the next combatant; with `turnId`, only while that turn is the one now.
    */
-  socket.on('initiative.next', async () => {
+  socket.on('initiative.next', async (raw?: unknown, ackArg?: unknown) => {
+    const { data, ack } = payload(raw, ackArg);
     try {
-      if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
-      if (!withinCeiling(socket, 'initiative.next')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: 'Only the DM can advance the turn' }); return; }
-      answer(await nextTurn(io, actor()));
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.next', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can advance the turn'); return; }
+      const parsed = InitiativePassSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await nextTurn(io, actor(), parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
     } catch (error) {
       logger.error('initiative.next failed', { err: error });
-      socket.emit('error', { message: 'Failed to advance initiative' });
+      refuseRequest(socket, ack, 'Failed to advance initiative.');
+    }
+  });
+
+  /**
+   * INITIATIVE.PREVIOUS — GM moves the marker one combatant back; nothing is undone. With `turnId`, only while that turn is the one now.
+   */
+  socket.on('initiative.previous', async (raw?: unknown, ackArg?: unknown) => {
+    const { data, ack } = payload(raw, ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.previous', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can go back a turn'); return; }
+      const parsed = InitiativePassSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await previousTurn(io, actor(), parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.previous failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to go back a turn.');
+    }
+  });
+
+  /**
+   * INITIATIVE.NEXTROUND — GM ends the acting combatant's turn and starts the next round at the top of the order.
+   */
+  socket.on('initiative.nextRound', async (raw?: unknown, ackArg?: unknown) => {
+    const { data, ack } = payload(raw, ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.nextRound', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can start the next round'); return; }
+      const parsed = InitiativePassSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await nextRound(io, actor(), parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.nextRound failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to start the next round.');
+    }
+  });
+
+  /**
+   * INITIATIVE.ENDTURN — the acting combatant's GM or controlling player ends its turn; a stale or repeated `turnId` ends nothing.
+   */
+  socket.on('initiative.endTurn', async (raw?: unknown, ackArg?: unknown) => {
+    const { data, ack } = payload(raw, ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.endTurn', ack)) return;
+      if (!canRollDice(socket.role)) { refuseRequest(socket, ack, 'Spectators cannot end a turn'); return; }
+      const parsed = InitiativeEndTurnSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await endTurn(io, actor(), parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.endTurn failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to end the turn.');
+    }
+  });
+
+  /**
+   * INITIATIVE.LAIR.SET — GM says that a creature in the order is in its lair, or is not; only GMs are sent the change.
+   */
+  socket.on('initiative.lair.set', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.lair.set', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can say which creature is in its lair'); return; }
+      const parsed = InitiativeLairSetSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await setInLair(io, socket.campaignId, parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.lair.set failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to change the lair.');
+    }
+  });
+
+  /**
+   * INITIATIVE.LAIR.USE — GM marks the lair action used on count 20; the same as the round before is answered with a `warning`.
+   */
+  socket.on('initiative.lair.use', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    try {
+      if (!socket.campaignId) { refuseRequest(socket, ack, 'Not authenticated to a campaign'); return; }
+      if (!withinCeiling(socket, 'initiative.lair.use', ack)) return;
+      if (socket.role !== 'GM') { refuseRequest(socket, ack, 'Only the DM can mark a lair action'); return; }
+      const parsed = InitiativeLairUseSchema.safeParse(data);
+      if (!parsed.success) { refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'That request is not valid'); return; }
+      const outcome = await markLairAction(io, socket.campaignId, parsed.data);
+      if (!outcome.ok) refuseRequest(socket, ack, outcome.error);
+      else ack?.(outcome);
+    } catch (error) {
+      logger.error('initiative.lair.use failed', { err: error });
+      refuseRequest(socket, ack, 'Failed to mark the lair action.');
     }
   });
 
@@ -213,7 +371,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       answer(await endCombat(io, actor()));
     } catch (error) {
       logger.error('initiative.end failed', { err: error });
-      socket.emit('error', { message: 'Failed to end combat' });
+      socket.emit('error', { message: 'Failed to end combat.' });
     }
   });
 

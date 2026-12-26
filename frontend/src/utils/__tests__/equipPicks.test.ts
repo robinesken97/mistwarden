@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { ItemSummary } from '@/types/items';
 import {
-  equipPlaces, equipSlotWarnings, handConflict, pickArmor, pickAttuned, pickHand, pickWorn, placeOptions, takeOffHeld, takeOffQuestion, takenOffLine,
-  toggleEquip, type HandPick,
+  consumeItem, equipPlaces, equipSlotWarnings, handConflict, pickArmor, pickAttuned, pickHand, pickWorn, placeOptions, takeOffHeld, takenOffLine,
+  toggleAttune, toggleEquip, type HandPick,
 } from '../sheetMechanics';
 
 type Row = FifthEditionInventoryItem;
@@ -101,7 +101,6 @@ describe('the hands', () => {
     });
     it('the other way round the greatsword comes off', () => {
       const two = [on('Greatsword'), pack('Shield')];
-      expect(takeOffQuestion(handConflict(two, 'off', ref(two, 1))!)).toBe('Shield needs a free hand. Take off the Greatsword?');
       expect(hands(after(two, (s) => pickHand(s, 'off', ref(two, 1), { makeRoom: true })))).toEqual([null, 'Shield']);
       expect(hands(after(two, (s) => pickHand(s, 'off', ref(two, 1))))).toEqual(['Greatsword', 'Shield']);
     });
@@ -121,7 +120,6 @@ describe('the hands', () => {
     // The shield takes nothing off, only one hand from the grip; by hand the grip stays and is warned.
     const conflict = handConflict(both, 'off', ref(rows, 1))!;
     expect(conflict).toEqual({ reason: 'Shield needs a free hand', takeOff: [], oneHand: { index: 0, name: 'Longsword' } });
-    expect(takeOffQuestion(conflict)).toBe('Shield needs a free hand. Hold the Longsword in one hand?');
     expect(takenOffLine(conflict)).toBe('Longsword held in one hand: Shield needs a free hand');
     expect(after(both, (s) => pickHand(s, 'off', ref(rows, 1), { makeRoom: true }))).toEqual([on('Longsword', { hands: 1, hand: 'main' }), on('Shield', { hand: 'off' })]);
     const byHand = after(both, (s) => pickHand(s, 'off', ref(rows, 1)));
@@ -137,7 +135,6 @@ describe('the hands', () => {
     const rows = [on('Longsword', { hands: 2 }), on('Club'), on('Handaxe'), pack('Shield')];
     const conflict = handConflict(rows, 'off', ref(rows, 3))!;
     expect(takenOffLine(conflict)).toBe('Handaxe taken off and Longsword held in one hand: Shield needs a free hand');
-    expect(takeOffQuestion(conflict)).toBe('Shield needs a free hand. Take off the Handaxe and hold the Longsword in one hand?');
     expect(hands(after(rows, (s) => pickHand(s, 'off', ref(rows, 3), { makeRoom: true })))).toEqual(['Longsword', 'Shield']);
   });
   it('a held item past the hands is taken off, and stays off', () => {
@@ -195,6 +192,35 @@ describe('the attuned places', () => {
   it('refuses an item that needs no attunement, as the switch does', () => {
     const plain = [pack('Backpack')];
     expect(() => pickAttuned(sheet(plain), null, ref(plain, 0))).toThrow('Backpack needs no attunement.');
+  });
+  it('refuses a second copy of an attuned item with a reason, unless the DM overrules', () => {
+    const two = [on('Ring of Protection', { requiresAttunement: true, attuned: true }), pack('Ring of Protection', { requiresAttunement: true })];
+    const reason = "Already attuned to Ring of Protection: a creature can't attune to more than one copy of an item.";
+    expect(() => pickAttuned(sheet(two), null, ref(two, 1))).toThrow(reason);
+    expect(() => toggleAttune(sheet(two), 1)).toThrow(reason);
+    expect(after(two, (s) => pickAttuned(s, null, ref(two, 1), { overrule: true })).map((r) => r.attuned)).toEqual([true, true]);
+    expect(toggleAttune(sheet(two), 1, { overrule: true }).inventory!.map((r) => r.attuned)).toEqual([true, true]);
+    // One for the other is no second copy.
+    expect(after(two, (s) => pickAttuned(s, ref(two, 0), ref(two, 1))).map((r) => r.attuned)).toEqual([false, true]);
+  });
+  it('refuses whatever breaks free of a curse the row shows, as the server does, unless the DM overrules', () => {
+    const curse = { text: 'Kept close', bindsAttunement: true, bindsWearing: true };
+    const rows = [on('Demon Armor', { attuned: true, requiresAttunement: true, curse, kind: 'armor', armor: { kind: 'heavy', base: 18 } }), pack('Leather', { kind: 'armor', armor: { kind: 'light', base: 11 } })];
+    const held = ref(rows, 0);
+    for (const move of [
+      (o?: object) => toggleAttune(sheet(rows), 0, o), (o?: object) => toggleEquip(sheet(rows), 0, o), (o?: object) => consumeItem(sheet(rows), 0, o),
+      (o?: object) => pickAttuned(sheet(rows), held, null, o), (o?: object) => pickArmor(sheet(rows), held, null, o), (o?: object) => pickArmor(sheet(rows), null, ref(rows, 1), { makeRoom: true, ...o }),
+    ]) {
+      expect(() => move()).toThrow('Demon Armor is cursed');
+      expect(() => move({ overrule: true })).not.toThrow();
+    }
+    const freed = [{ ...rows[0], curse: { ...curse, lifted: true as const } }];
+    expect(toggleEquip(sheet(freed), 0).inventory![0].equipped).toBe(false);
+  });
+  it('lets a sheet that holds two attuned copies change, one of them ended', () => {
+    const two = [on('Ring of Protection', { attuned: true }), on('Ring of Protection', { attuned: true }), pack('Cloak of Protection', { requiresAttunement: true })];
+    expect(after(two, (s) => pickAttuned(s, null, ref(two, 2)))[2].attuned).toBe(true);
+    expect(toggleAttune(sheet(two), 0).inventory![0].attuned).toBe(false);
   });
 });
 

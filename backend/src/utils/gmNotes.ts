@@ -10,6 +10,10 @@
  * the last campaign's GM's, and a player who moved their character
  * into a campaign they run would otherwise be its GM and read them.
  *
+ * A 5E sheet's conditions that only the GM sees (utils/sheetConditions.ts
+ * `hiddenConditions`) are left out on the same paths; a save keeps them there
+ * (`sheetKeepingHiddenConditions`).
+ *
  * The notes stay inside the stored sheet, so the schema, exports and imports
  * are unchanged. A database backup keeps them; a campaign export carries no
  * character sheets.
@@ -21,6 +25,9 @@ import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { sheetHidingForetold } from './foretold';
+import { sheetWithoutHiddenConditions } from './sheetConditions';
+import { sheetHidingSaves } from './concentrationSaves';
+import { sheetHidingHeldSpell, sheetHidingTravel } from './travelFields';
 
 /** The sheet field that is the GM's alone, by game system. */
 const GM_ONLY_FIELD: Partial<Record<SupportedGameSystem, string>> = {
@@ -36,8 +43,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** The sheet with its GM-only field taken out; any other sheet as it is. */
+/** The sheet with its GM-only field taken out, a 5E one without the conditions only the GM sees; any other sheet as it is. */
 export function sheetWithoutGmNotes<T>(gameSystem: GameSystem | null, data: T): T {
+  if (gameSystem === 'FIFTH_EDITION') return sheetWithoutHiddenConditions(data);
   const field = gmOnlyField(gameSystem);
   if (!field || !isPlainObject(data) || !(field in data)) return data;
   const { [field]: _dropped, ...rest } = data;
@@ -59,25 +67,28 @@ export function sheetKeepingGmNotes(gameSystem: GameSystem | null, incoming: unk
  * The character as this reader is sent it. The GM always gets the field,
  * empty when nothing is written yet, so the editor knows to offer the box;
  * anyone else never gets it. A Horror d100 sheet still in the shape before
- * 1.7.0 is sent converted, and nothing is written.
+ * 1.7.0 is sent converted, and nothing is written. A concentration save
+ * hidden from the players goes to the GM alone with its numbers.
  */
 export function characterForReader<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
   stored: C,
   isGm: boolean,
-  /** Who reads it, where a player may: the foretold d20s go to the owner and the GM alone (utils/foretold.ts). */
+  /** Who reads it, where a player may: the foretold d20s (utils/foretold.ts) and the food count (utils/travelFields.ts) and which spell is held go to the owner and the GM alone. */
   readerId?: string
 ): C {
   const read = readAs(stored, isGm);
-  return readerId !== undefined && !isGm ? sheetHidingForetold(read, readerId) : read;
+  if (isGm) return read;
+  const told = { ...read, data: sheetHidingSaves(read.data) };
+  return readerId !== undefined ? sheetHidingHeldSpell(sheetHidingTravel(sheetHidingForetold(told, readerId), readerId), readerId) : told;
 }
 
 function readAs<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(stored: C, isGm: boolean): C {
   // A sheet still in an older shape is sent converted (legacy/sheetConversion.ts).
   const data = sheetAsRead(stored.gameSystem, stored.data);
   const character = data === stored.data ? stored : { ...stored, data };
+  if (!isGm) return { ...character, data: sheetWithoutGmNotes(character.gameSystem, character.data) };
   const field = gmOnlyField(character.gameSystem);
   if (!field || !isPlainObject(character.data)) return character;
-  if (!isGm) return { ...character, data: sheetWithoutGmNotes(character.gameSystem, character.data) };
   if (typeof character.data[field] === 'string') return character;
   return { ...character, data: { ...character.data, [field]: '' } };
 }

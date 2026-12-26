@@ -45,7 +45,7 @@ describe('Barkskin: the Armor Class is at least 16', () => {
     const data = sheet();
     const ac = fifthEditionArmorClassBreakdown(data, mods(data, spell('Barkskin')));
     expect(ac.total).toBe(16);
-    expect(ac.terms).toContainEqual({ label: 'Barkskin (at least 16)', amount: 4 });
+    expect(ac.terms).toContainEqual({ label: 'Barkskin (at least 16)', amount: 4, kind: 'spell' });
   });
 
   it('leaves a higher one as it is', () => {
@@ -221,8 +221,8 @@ describe('Aura of Protection and Aura of Courage: feature auras (SRD Paladin)', 
   });
 
   it('gives Aura of Protection at 10 feet from 6th, Aura of Courage from 10th, both 30 feet at 18th', () => {
-    expect(auras(6)).toEqual([{ effect: 'protection', feet: 10, name: 'Aura of Protection' }]);
-    expect(auras(10)).toEqual([{ effect: 'protection', feet: 10, name: 'Aura of Protection' }, { effect: 'courage', feet: 10, name: 'Aura of Courage' }]);
+    expect(auras(6)).toEqual([{ effect: 'protection', key: 'protection', feet: 10, name: 'Aura of Protection' }]);
+    expect(auras(10)).toEqual([{ effect: 'protection', key: 'protection', feet: 10, name: 'Aura of Protection' }, { effect: 'courage', key: 'courage', feet: 10, name: 'Aura of Courage' }]);
     expect(auras(18).map((a) => a.feet)).toEqual([30, 30]);
   });
 

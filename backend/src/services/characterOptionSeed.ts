@@ -32,7 +32,7 @@ const SRD_DOCUMENT = 'wotc-srd';
 const page = (list: string) => `${OPEN5E_ORIGIN}/v1/${list}/?format=json&limit=50&document__slug=${SRD_DOCUMENT}`;
 
 /** The SRD's standard and exotic languages. */
-const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc',
+export const LANGUAGES = ['Common', 'Dwarvish', 'Elvish', 'Giant', 'Gnomish', 'Goblin', 'Halfling', 'Orc',
   'Abyssal', 'Celestial', 'Draconic', 'Deep Speech', 'Infernal', 'Primordial', 'Sylvan', 'Undercommon'];
 const COUNTS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4 };
 const ABILITY_NAMES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const;
@@ -83,7 +83,11 @@ export function speciesNumbers(asi: Open5eAsi[] | undefined, traits: Array<[stri
   const named = (asi ?? []).flatMap((a) => a.attributes.map((name) => ({ ability: name.toLowerCase(), value: a.value })));
   const skillChoice = /proficiency in (\w+) skills of your choice/i.exec(all);
   const languageChoice = /(\w+) extra language/i.exec(`${languageText}\n${all}`);
+  // A subspecies' own sight, under either name ("Superior Darkvision"); left out where there is none, so the species' stands.
+  const sight = ['superior darkvision', 'darkvision'].flatMap((wanted) => traits.filter(([name]) => name.toLowerCase() === wanted))[0]?.[1];
+  const darkvision = Number(/(\d+)\s*(?:feet|ft)/i.exec(sight ?? '')?.[1]) || undefined;
   return {
+    ...(darkvision ? { darkvision } : {}),
     abilityBonuses: named.filter((b) => (ABILITY_NAMES as readonly string[]).includes(b.ability)),
     // Open5e's "Other": a bonus the player places.
     abilityChoices: named.filter((b) => b.ability === 'other').length || undefined,

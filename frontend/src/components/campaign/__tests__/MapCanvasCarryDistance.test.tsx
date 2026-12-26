@@ -97,12 +97,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -201,7 +200,7 @@ afterEach(() => {
 });
 
 /** The wide layout's details card around `el`. */
-const cardOf = (el: HTMLElement) => el.closest<HTMLElement>('.shadow-lg')!;
+const cardOf = (el: HTMLElement) => el.closest<HTMLElement>('.rounded-2xl')!;
 
 describe('with a mouse', () => {
   it('shows how far the carried token has come beside the square under the pointer, and goes as it is put down', () => {
@@ -286,6 +285,7 @@ describe('with a mouse', () => {
     expect(carried()).toBe('Carried 10 ft (2 sq)');
 
     fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Players' }));
     fireEvent.click(screen.getByRole('button', { name: 'Alice' }));
     await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
 

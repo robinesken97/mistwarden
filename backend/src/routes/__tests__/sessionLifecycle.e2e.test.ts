@@ -95,17 +95,26 @@ describe('session lifecycle', () => {
     await inStep;
     let secondFinished = false;
     const secondDone = second().then((r) => { secondFinished = true; return r; });
-    for (let waited = 0; waited < 2000 && !secondFinished && sessionStepsWaitingFor(campaignId) === 0; waited += 25) {
-      await new Promise((resolve) => setTimeout(resolve, 25));
+    try {
+      for (let waited = 0; waited < 2000 && !secondFinished && sessionStepsWaitingFor(campaignId) === 0; waited += 25) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      // Held, `second` can only finish after `first` is let go.
+      expect(secondFinished).toBe(false);
+      expect(sessionStepsWaitingFor(campaignId)).toBe(1);
+      // The database is shared with the files running beside this one, whose own waits end by themselves; one on `first` lasts while it is held.
+      let waiting = 1n;
+      for (let waited = 0; waited < 2000 && waiting > 0n; waited += 25) {
+        if (waited) await new Promise((resolve) => setTimeout(resolve, 25));
+        [{ waiting }] = await prisma.$queryRaw<{ waiting: bigint }[]>`
+          SELECT count(*) AS waiting FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+          WHERE NOT l.granted AND a.datname = current_database()`;
+      }
+      expect(waiting).toBe(0n);
+    } finally {
+      // Kept held, it would fail every test after this one.
+      release();
     }
-    // Held, `second` can only finish after `first` is let go.
-    expect(secondFinished).toBe(false);
-    expect(sessionStepsWaitingFor(campaignId)).toBe(1);
-    const [{ waiting }] = await prisma.$queryRaw<{ waiting: bigint }[]>`
-      SELECT count(*) AS waiting FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-      WHERE NOT l.granted AND a.datname = current_database()`;
-    expect(waiting).toBe(0n);
-    release();
     return Promise.all([firstDone, secondDone]);
   };
 
@@ -238,7 +247,7 @@ describe('session lifecycle', () => {
       const res = await gm.put(`/api/campaigns/${campaignId}/resume`);
 
       expect(res.status).toBe(200);
-      expect(res.body.session).toEqual({ id, sessionNumber: 1, startedAt });
+      expect(res.body.session).toEqual({ id, sessionNumber: 1, startedAt, closedMs: 0, notes: null });
       expect((await campaignRow()).status).toBe('ACTIVE');
     });
 

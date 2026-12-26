@@ -28,12 +28,12 @@ import { isHexGrid, squareOrigin } from '../tokenCentre';
 // ---------------------------------------------------------------------------
 
 /** The optional rules a campaign can switch, in the order the Rules tab lists them. */
-export const OPTIONAL_RULES = ['cover', 'flanking', 'feats', 'multiclassing'] as const;
+export const OPTIONAL_RULES = ['cover', 'flanking', 'feats', 'multiclassing', 'optionalFeatures'] as const;
 export type OptionalRule = (typeof OPTIONAL_RULES)[number];
 export type OptionalRules = Record<OptionalRule, boolean>;
 
-/** A rule left out of the stored map: cover, feats and multiclassing on, flanking (a DMG variant) off. */
-export const OPTIONAL_RULE_DEFAULTS: Readonly<OptionalRules> = { cover: false, flanking: false, feats: true, multiclassing: true };
+/** A rule left out of the stored map: cover, feats and multiclassing on, flanking (a DMG variant) and a class row's optional features off. */
+export const OPTIONAL_RULE_DEFAULTS: Readonly<OptionalRules> = { cover: false, flanking: false, feats: true, multiclassing: true, optionalFeatures: false };
 
 /** The stored map read with its defaults: anything but a boolean counts as left out. */
 export function optionalRulesOf(stored: unknown): OptionalRules {

@@ -13,13 +13,18 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import { FantasyD20CharacterView } from '../fantasy-d20/FantasyD20CharacterView';
 import { fifthEditionCharacter } from '../fifth-edition/__tests__/fifthEditionFixture';
 import { fantasyD20Character } from '../fantasy-d20/__tests__/fantasyD20Fixture';
 import { contact, mouse } from '@/test/pointer';
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', async (actual) => ({
+  ...(await actual<typeof import('@/hooks/queries')>()),
+  useServerConfigQuery: () => ({ data: undefined }),
+  useCampaignItemsQuery: () => ({ data: [] }),
+  useCampaignSpellsQuery: () => ({ data: [] }),
+}));
 
 const spear = { name: 'Spear', attackBonus: 4, damageRoll: '1d6+2', damageType: 'piercing', range: 20, properties: [], notes: '' };
 const longsword = { name: 'Longsword', type: 'melee', attackBonus: 7, damageRoll: '1d8+4', damageType: 'slashing' };
@@ -30,7 +35,7 @@ const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 const menu = () => screen.queryByRole('dialog');
 
 function fifthEdition(onRoll = vi.fn(), overrides: Record<string, unknown> = {}) {
-  render(<FifthEditionCharacterView character={fifthEditionCharacter(overrides)} onRoll={onRoll} />);
+  render(<WideSheet character={fifthEditionCharacter(overrides)} onRoll={onRoll} />);
   return onRoll;
 }
 
@@ -42,7 +47,7 @@ describe('press and hold a stat', () => {
     fifthEdition();
     const finger = contact('touch', 1);
 
-    finger.down(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20));
+    finger.down(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 20));
     wait(499);
     expect(menu()).toBeNull();
     wait(1);
@@ -54,11 +59,11 @@ describe('press and hold a stat', () => {
     const onRoll = fifthEdition();
     const finger = contact('touch', 1);
 
-    finger.down(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20));
+    finger.down(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 20));
     wait(500);
-    finger.up(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20));
-    fireEvent.mouseDown(screen.getByRole('button', { name: /^Dexterity Save/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }), { detail: 1 });
+    finger.up(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 20));
+    fireEvent.mouseDown(screen.getByRole('button', { name: /^Dexterity saving throw/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Dexterity saving throw/ }), { detail: 1 });
 
     expect(onRoll).not.toHaveBeenCalled();
     expect(menu()).toBeInTheDocument();
@@ -103,8 +108,8 @@ describe('press and hold a stat', () => {
   it('opens the menu of a skill, an ability and an attack too', () => {
     fifthEdition(vi.fn(), { attacks: [spear] });
 
-    // The attack's roll is its die button (ride mock: the die left of the bonus), found by its name.
-    const target = (text: string | RegExp) => (text instanceof RegExp ? screen.getByRole('button', { name: text }) : screen.getByText(text));
+    // The attack's roll is its die button (ride mock: the die left of the bonus), found by its name. The stored spear comes first; the sheet's own unarmed strike row has a To hit button too.
+    const target = (text: string | RegExp) => (text instanceof RegExp ? screen.getAllByRole('button', { name: text })[0] : screen.getAllByText(text)[0]);
     const hold = (text: string | RegExp, pointerId: number) => {
       const finger = contact('touch', pointerId);
       finger.down(target(text), at(40, 20));
@@ -116,17 +121,17 @@ describe('press and hold a stat', () => {
     };
 
     expect(hold('Stealth', 1)).toBe('Stealth Check');
-    expect(hold('STR', 2)).toBe('Strength Check');
-    expect(hold(/^To hit/, 3)).toBe('Spear Attack');
+    expect(hold(/^Strength check/, 2)).toBe('Strength Check');
+    expect(hold(/^Roll Spear: to hit/, 3)).toBe('Spear Attack');
   });
 
   it('opens once when Android sends its own long-press first, and the timer adds nothing', () => {
     fifthEdition();
     const finger = contact('touch', 1);
 
-    finger.down(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20));
+    finger.down(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 20));
     wait(300);
-    const unhandled = fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(41, 21));
+    const unhandled = fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(41, 21));
     wait(700);
 
     expect(unhandled).toBe(false);
@@ -151,10 +156,10 @@ describe('away from the stats', () => {
     const onRoll = fifthEdition();
     const finger = contact('touch', 1);
 
-    finger.down(screen.getByText('All Skills'), at(40, 5));
+    finger.down(screen.getByRole('heading', { name: /^Skills/ }), at(40, 5));
     wait(1000);
-    finger.up(screen.getByText('All Skills'), at(40, 5));
-    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }), { detail: 1 });
+    finger.up(screen.getByRole('heading', { name: /^Skills/ }), at(40, 5));
+    fireEvent.click(screen.getByRole('button', { name: /^Dexterity saving throw/ }), { detail: 1 });
 
     expect(menu()).toBeNull();
     expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Dexterity Save');
@@ -162,16 +167,16 @@ describe('away from the stats', () => {
 
   it("leaves Android's own long-press there to the browser", () => {
     fifthEdition();
-    contact('touch', 1).down(screen.getByText('All Skills'), at(40, 5));
+    contact('touch', 1).down(screen.getByRole('heading', { name: /^Skills/ }), at(40, 5));
 
-    expect(fireEvent.contextMenu(screen.getByText('All Skills'), at(40, 5))).toBe(true);
+    expect(fireEvent.contextMenu(screen.getByRole('heading', { name: /^Skills/ }), at(40, 5))).toBe(true);
     expect(menu()).toBeNull();
   });
 
   it('a sheet that cannot roll opens nothing', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} />);
+    render(<WideSheet character={fifthEditionCharacter()} />);
 
-    contact('touch', 1).down(screen.getByRole('group', { name: /^Dexterity Save/ }), at(40, 20));
+    contact('touch', 1).down(screen.getByRole('group', { name: /^Dexterity saving throw/ }), at(40, 20));
     wait(1000);
 
     expect(menu()).toBeNull();
@@ -182,14 +187,14 @@ describe('with a mouse, as before', () => {
   it('a click rolls, holding the button opens nothing, and a right-click opens the menu', () => {
     const onRoll = fifthEdition();
 
-    mouse.down(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20));
+    mouse.down(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 20));
     wait(1000);
-    mouse.up(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20));
-    fireEvent.click(screen.getByRole('button', { name: /^Dexterity Save/ }), { detail: 1 });
+    mouse.up(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 20));
+    fireEvent.click(screen.getByRole('button', { name: /^Dexterity saving throw/ }), { detail: 1 });
     expect(menu()).toBeNull();
     expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Dexterity Save');
 
-    expect(fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20))).toBe(false);
+    expect(fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 20))).toBe(false);
     expect(screen.getByRole('dialog', { name: 'Dexterity Save' })).toBeInTheDocument();
   });
 });
@@ -198,14 +203,14 @@ describe('the rows', () => {
   it('say how they roll, and take no text selection or iOS callout under a held finger', () => {
     fifthEdition();
 
-    const save = screen.getByRole('button', { name: /^Dexterity Save/ }).closest('[data-roll]');
-    // The bonus's breakdown first, then how to roll.
-    expect(save?.getAttribute('title')).toMatch(/^Dexterity .* = [+-]\d+\nClick: roll {2}\| {2}Right-click or press and hold: Advantage \/ Disadvantage$/);
+    const save = screen.getByRole('button', { name: /^Dexterity saving throw/ }).closest('[data-roll]');
+    // The parts of the bonus show in the styled hover tip (RollPartsTip), so there is no native title on it.
+    expect(save?.getAttribute('title')).toBeNull();
+    expect(save?.getAttribute('data-roll-parts')).toContain('Dexterity');
     expect(save?.className.split(/\s+/)).toEqual(expect.arrayContaining(['select-none', '[-webkit-touch-callout:none]']));
     for (const row of document.querySelectorAll('[data-roll]')) {
-      expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(['select-none', '[-webkit-touch-callout:none]']));
-      // A vital tile has a styled tooltip instead (vitalTiles.test.tsx).
-      if (row.querySelector('[data-tile-label]')) continue;
+      expect(row.className.split(/\s+/), row.getAttribute('aria-label') ?? row.textContent!).toEqual(expect.arrayContaining(['select-none', '[-webkit-touch-callout:none]']));
+      if (row.hasAttribute('data-roll-parts')) continue;
       expect(row.getAttribute('title')).toMatch(/(^|\n)Click: roll {2}\| {2}Right-click or press and hold: /);
     }
     expect(document.querySelectorAll('[data-roll]').length).toBeGreaterThanOrEqual(6 + 6 + 18);
@@ -215,7 +220,7 @@ describe('the rows', () => {
 describe('the Situation switches of the roll popup (5E)', () => {
   it('a frightened character\'s attack: fear source in sight, prone target near or far, each a switch the die rolls with', () => {
     const onRoll = fifthEdition(vi.fn(), { conditions: ['frightened'], attacks: [spear] });
-    fireEvent.contextMenu(screen.getAllByRole('button', { name: 'To hit +4' })[0], at(40, 20));
+    fireEvent.contextMenu(screen.getAllByRole('button', { name: 'Roll Spear: to hit +4' })[0], at(40, 20));
     expect(screen.getAllByRole('switch').map((item) => item.getAttribute('aria-label'))).toEqual(
       ['Fear source in sight', 'Prone target within 5 ft', 'Prone target farther'],
     );
@@ -229,13 +234,13 @@ describe('the Situation switches of the roll popup (5E)', () => {
 
   it('a prone target within 5 ft is advantage, the two prone rows are one choice, and a save offers none', () => {
     const onRoll = fifthEdition(vi.fn(), { attacks: [spear] });
-    fireEvent.contextMenu(screen.getAllByRole('button', { name: 'To hit +4' })[0], at(40, 20));
+    fireEvent.contextMenu(screen.getAllByRole('button', { name: 'Roll Spear: to hit +4' })[0], at(40, 20));
     fireEvent.click(screen.getByRole('switch', { name: 'Prone target farther' }));
     fireEvent.click(screen.getByRole('switch', { name: /^Prone target within 5/ }));
     expect(screen.getByRole('switch', { name: 'Prone target farther' })).not.toBeChecked();
     fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20/ }));
     expect(onRoll).toHaveBeenLastCalledWith('2d20kh1+4', 'Spear Attack (Advantage: Target prone)');
-    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity Save/ }), at(40, 20));
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Dexterity saving throw/ }), at(40, 20));
     expect(screen.queryByRole('switch', { name: /Prone|Fear/ })).toBeNull();
   });
 });

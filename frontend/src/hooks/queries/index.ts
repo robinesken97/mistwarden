@@ -15,7 +15,7 @@
 // CampaignContext `useCampaign()` hook.
 // ============================================
 
-import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useQuery, type QueryClient } from '@tanstack/react-query';
 import campaignService from '@/services/campaign.service';
 import characterService from '@/services/character.service';
 import { api } from '@/services/api';
@@ -33,7 +33,7 @@ export const queryKeys = {
   campaignSpells: (campaignId: string | null) => (campaignId === null ? ['instance-spells'] as const : ['campaign-spells', campaignId] as const),
   campaignItems: (campaignId: string | null) => (campaignId === null ? ['instance-items'] as const : ['campaign-items', campaignId] as const),
   leftCampaigns: ['left-campaigns'] as const,
-  leftCampaignNote: (campaignId: string, noteId: string, updatedAt: string) =>
+  leftCampaignNote: (campaignId: string, noteId: string, updatedAt: string | null) =>
     ['left-campaign-note', campaignId, noteId, updatedAt] as const,
 };
 
@@ -156,10 +156,12 @@ export interface AssetListParams {
   sort?: 'name' | 'size';
 }
 
-export function useAssetsQuery(params: AssetListParams) {
+export function useAssetsQuery(params: AssetListParams, { keepPrevious = false } = {}) {
   return useQuery({
     queryKey: queryKeys.assets(params),
     queryFn: () => api.listAssets(params),
+    // A list that pages in place holds its rows while the next page loads.
+    placeholderData: keepPrevious ? keepPreviousData : undefined,
   });
 }
 

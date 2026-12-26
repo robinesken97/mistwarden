@@ -35,7 +35,7 @@ interface WebSocketContextState {
   /**
    * Monotonically increasing counter that ticks every time the WebSocket
    * successfully reconnects after a drop (does NOT tick on initial connect).
-   * Consumers like ChatPanel watch this to know they should refetch missed
+   * Consumers like the Log watch this to know they should refetch missed
    * state from REST. Compare across renders — if it changed, a reconnect
    * just happened.
    */
@@ -259,7 +259,7 @@ export function WebSocketProvider({ children, campaignId: given }: WebSocketProv
       // navigator.onLine handler). The Manager's 'reconnect' listener in
       // attachLifecycle only fires on socket.io's internal auto-reconnect;
       // manual re-connects go through here. Either way, reconnectCount must tick so consumers
-      // (ChatPanel, CampaignPage) refetch missed state.
+      // (useLogStream, CampaignPage) refetch missed state.
       if (previouslyConnectedCampaignRef.current === id) {
         setReconnectCount((c) => c + 1);
       }
@@ -274,7 +274,7 @@ export function WebSocketProvider({ children, campaignId: given }: WebSocketProv
       console.error('[WebSocket] Connection failed:', errorMessage(err));
       if (isMountedRef.current) {
         setStatus('error');
-        setError(errorMessage(err) || 'Failed to connect to campaign');
+        setError(errorMessage(err) || 'Failed to connect to campaign.');
         connectedCampaignRef.current = null;
         // A connect that got no answer at all leaves no socket to retry:
         // try again, waiting longer each time up to 30 seconds.

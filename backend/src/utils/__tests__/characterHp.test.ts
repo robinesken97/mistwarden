@@ -10,7 +10,7 @@
 
 import { readFileSync } from 'fs';
 import path from 'path';
-import { extractCharacterHp, sameCharacterHp } from '../characterHp';
+import { currentHpInPlay, extractCharacterHp, hpInPlay, readFormHp, sameCharacterHp } from '../characterHp';
 import { RETIRED_GAME_SYSTEM } from '../../__tests__/helpers/retiredGameSystem';
 
 const OLD_HORROR_D100_SHEET: unknown = JSON.parse(
@@ -102,6 +102,48 @@ describe('sameCharacterHp', () => {
   });
 });
 
+describe('a form (Wild Shape, Polymorph)', () => {
+  const inForm = { hp: { maximum: 40, current: 30, temporary: 3, form: { creatureId: 'c-1', name: 'Wolf', current: 7, maximum: 11, looks: [] } } };
+
+  it('reads the form\'s hit points beside the character\'s own, and nothing else of it', () => {
+    expect(extractCharacterHp('FIFTH_EDITION', inForm)).toEqual({ current: 30, max: 40, temp: 3, form: { current: 7, max: 11 } });
+  });
+
+  it('ignores a form with no current or no positive maximum, as damage does (services/transform.ts formOf)', () => {
+    expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: { maximum: 11 } } })).toEqual({ current: 30, max: 40, temp: 0 });
+    expect(readFormHp({ maximum: 11 })).toBeNull();
+    expect(readFormHp({ current: 5 })).toBeNull();
+    expect(readFormHp({ current: 5, maximum: 11 })).toEqual({ current: 5, max: 11 });
+    expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: { current: 5, maximum: 0 } } })).toEqual({ current: 30, max: 40, temp: 0 });
+    expect(extractCharacterHp('FIFTH_EDITION', { hp: { maximum: 40, current: 30, form: 'Wolf' } })).toEqual({ current: 30, max: 40, temp: 0 });
+  });
+
+  it('is no Horror d100 sheet\'s', () => {
+    expect(extractCharacterHp('HORROR_D100', { hitPoints: { maximum: 12, current: 9, form: { current: 3, maximum: 4 } } })).toEqual({ current: 9, max: 12, temp: 0 });
+  });
+
+  it('puts the form\'s hit points in play, temporary hit points as they are; without one the own', () => {
+    expect(hpInPlay({ current: 30, max: 40, temp: 3, form: { current: 7, max: 11 } })).toEqual({ current: 7, max: 11, temp: 3 });
+    expect(hpInPlay({ current: 30, max: 40, temp: 3 })).toEqual({ current: 30, max: 40, temp: 3 });
+  });
+
+  it('reads the current hit points in play off a sheet\'s block: the form\'s while it has one, else the own', () => {
+    expect(currentHpInPlay({ current: 0, maximum: 40, form: { current: 7, maximum: 11 } })).toBe(7);
+    expect(currentHpInPlay({ current: 12, maximum: 40 })).toBe(12);
+    expect(currentHpInPlay({ current: 12, maximum: 40, form: { maximum: 11 } })).toBe(12);
+    expect(currentHpInPlay({ maximum: 40 })).toBeNull();
+    expect(currentHpInPlay(null)).toBeNull();
+  });
+
+  it('counts a form taken, changed or ended as a change of hit points', () => {
+    const own = { current: 30, max: 40, temp: 0 };
+    expect(sameCharacterHp(own, { ...own, form: { current: 11, max: 11 } })).toBe(false);
+    expect(sameCharacterHp({ ...own, form: { current: 11, max: 11 } }, own)).toBe(false);
+    expect(sameCharacterHp({ ...own, form: { current: 11, max: 11 } }, { ...own, form: { current: 7, max: 11 } })).toBe(false);
+    expect(sameCharacterHp({ ...own, form: { current: 7, max: 11 } }, { ...own, form: { current: 7, max: 11 } })).toBe(true);
+  });
+});
+
 describe('parity with the frontend copy', () => {
   // The server decides what HP to broadcast; the client decides what to draw.
   // Drift here would put one number on the roster and another on the map.
@@ -112,5 +154,18 @@ describe('parity with the frontend copy', () => {
       'utf8'
     );
     expect(backendCopy).toBe(frontendCopy);
+  });
+});
+
+describe('a dead character', () => {
+  const sheet = (failures: number, exhaustionLevel = 0) => ({ hp: { current: 0, maximum: 20 }, deathSaves: { successes: 0, failures }, exhaustionLevel });
+
+  it('is told with its hit points, and a third failure counts as a change of them', () => {
+    const dying = extractCharacterHp('FIFTH_EDITION', sheet(2));
+    const dead = extractCharacterHp('FIFTH_EDITION', sheet(3));
+    expect(dying).toEqual({ current: 0, max: 20, temp: 0 });
+    expect(dead).toEqual({ current: 0, max: 20, temp: 0, dead: true });
+    expect(sameCharacterHp(dying, dead)).toBe(false);
+    expect(extractCharacterHp('FIFTH_EDITION', { hp: { current: 20, maximum: 20 }, exhaustionLevel: 6 })).toMatchObject({ dead: true });
   });
 });

@@ -13,6 +13,7 @@
 // ============================================
 
 import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
+import CreatureConcentrationNotices from '@/components/campaign/CreatureConcentrationNotices';
 import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { TableTriggerPrompts } from '@/components/campaign/map/TriggerPrompts';
@@ -26,15 +27,15 @@ import { WebSocketProvider, useWebSocket } from '@/contexts/WebSocketContext';
 import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
+import { useCombatEventsSync } from '@/hooks/useCombatEventsSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
 import { usePresenceSync } from '@/hooks/usePresenceSync';
-import { ArrowLeft, BookOpen, LibraryBig, Loader2 } from 'lucide-react';
+import { ArrowLeft, LibraryBig, Loader2 } from 'lucide-react';
 
 // Campaign components
-import { InvitePlayerButton } from '@/components/campaign/CampaignInfo';
-import LeaveCampaign from '@/components/campaign/LeaveCampaign';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
+import SheetHost from '@/components/sheet/SheetHost';
 // Lazy-loaded — MapCanvas is by far the largest component in the app; splitting
 // it into its own chunk keeps the CampaignPage shell fast to load and paints
 // the sidebars while the canvas code downloads.
@@ -55,7 +56,6 @@ import OptionsLibrary from '@/components/campaign/OptionsLibrary';
 import { SpellAreaCampaign } from '@/utils/spells';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import TokenRoster from '@/components/campaign/TokenRoster';
-import CampaignDocumentsPanel from '@/components/documents/CampaignDocumentsPanel';
 import LibraryTabs from '@/components/campaign/LibraryTabs';
 import ShortcutsPanel from '@/components/campaign/ShortcutsPanel';
 import TableTour from '@/components/campaign/TableTour';
@@ -98,6 +98,7 @@ function CampaignPageContent() {
   // ring read one source, and so the subscription survives the panel being
   // collapsed or unmounted.
   useInitiativeSync();
+  useCombatEventsSync(campaign?.id);
   // The effects on characters and tokens this member is sent, the same way.
   useEffectsSync();
   // Who is online, for the roster's dots and the chat's To list, the same way.
@@ -113,8 +114,8 @@ function CampaignPageContent() {
   useOnRejoin(joinedEpoch, catchUpAfterReconnect);
 
   // Removed from the campaign, left it, the campaign deleted, or the sign-in
-  // ended elsewhere: say why and leave the table. Leave Campaign, in the
-  // Campaign Info panel, is told the same way.
+  // ended elsewhere: say why and leave the table. Leave campaign, in ⋯ and
+  // in Campaign info, is told the same way.
   const endTable = useAccessRevoked();
 
   // A player changing their character's token image rewrites the image on every
@@ -190,9 +191,9 @@ function CampaignPageContent() {
       updateCampaignStatus(CampaignStatus.INACTIVE);
       setActiveSession(null);
     };
-    const handleResumed = (data: { sessionId: string; sessionNumber: number; startedAt: string }) => {
+    const handleResumed = ({ sessionId, ...session }: { sessionId: string; sessionNumber: number; startedAt: string; closedMs?: number; notes?: string | null }) => {
       updateCampaignStatus(CampaignStatus.ACTIVE);
-      setActiveSession({ id: data.sessionId, sessionNumber: data.sessionNumber, startedAt: data.startedAt });
+      setActiveSession({ id: sessionId, ...session });
     };
 
     socket.onSessionStarted(handleStarted);
@@ -219,7 +220,7 @@ function CampaignPageContent() {
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
         <div className="text-center space-y-4">
           <Loader2 className="w-12 h-12 text-brand-ink animate-spin mx-auto" />
-          <p className="text-stone-gray">Loading campaign...</p>
+          <p className="text-stone-gray">Loading campaign.</p>
         </div>
       </div>
     );
@@ -259,6 +260,7 @@ function CampaignPageContent() {
   // and moved into the slots of the arrangement on screen, so a change of
   // arrangement remounts none of them.
   const tableParts: TableParts = {
+    sheet: <SheetHost />,
     map: (
       // The banner over a map the GM is preparing, then the map below it.
       <div className="flex h-full w-full flex-col">
@@ -278,13 +280,9 @@ function CampaignPageContent() {
     ),
     session: <SessionPanels />,
     party: (
-      <div className="space-y-4">
-        {/* The Campaign Info card is in ⋯ › Campaign info; the Party tab
-            keeps its Invite Player or Leave Campaign at the top. */}
-        {userRole === 'GM'
-          ? <InvitePlayerButton />
-          : userRole && <LeaveCampaign campaign={campaign} userRole={userRole} onLeft={endTable} />}
-        <CampaignRoster />
+      // Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are.
+      <div className="flex flex-col gap-y-(--block-gap)">
+        <CampaignRoster onLeft={endTable} />
         {/* Token Roster — GM only */}
         {userRole === 'GM' && (
           <TokenRoster onEditToken={editToken} />
@@ -311,10 +309,6 @@ function CampaignPageContent() {
           <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
           {/* Every member browses what the character builder offers. */}
           <OptionsLibrary isOpen={library === 'options'} onClose={closeLibrary} />
-        </PanelTabsContext.Provider>
-        {/* Every member reads what is shared; the GM also shares (the server checks). */}
-        <PanelTabsContext.Provider value={{ title: 'Documents', subtitle: wideTabSubtitle('documents', userRole === 'GM'), icon: BookOpen, tabs: null }}>
-          <CampaignDocumentsPanel isOpen={library === 'documents'} onClose={closeLibrary} campaignId={campaign.id} isGM={userRole === 'GM'} />
         </PanelTabsContext.Provider>
       </PanelCloseContext.Provider>
       </InPanelContext.Provider>
@@ -379,7 +373,9 @@ function CampaignPageContent() {
       {/* A character of this user's: the death save prompt on its turn at 0 hit points, a concentration save owed; with no sheet open */}
       <TableNoticeHost />
       {user && <TableCharacterNotices userId={user.id} mine={myCharacterIds} isGm={userRole === 'GM'} />}
-      {user && <TableTurnPrompts userId={user.id} isGm={userRole === 'GM'} />}
+      {/* A creature's concentration save, asked of the DM */}
+      {userRole === 'GM' && <CreatureConcentrationNotices />}
+      {user && <TableTurnPrompts userId={user.id} isGm={userRole === 'GM'} automation={campaign?.automation} />}
       {/* p10: a creature stepped on a trigger: the DM's card, Resolve or Skip */}
       {userRole === 'GM' && <TableTriggerPrompts />}
 

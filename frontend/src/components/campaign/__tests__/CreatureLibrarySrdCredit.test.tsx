@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The SRD 5.1 credit, which its CC BY 4.0 licence asks for wherever the
  * material is shown.
@@ -15,6 +16,7 @@ import type { CreatureTemplate } from '@/types';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 
 vi.mock('@/contexts/CampaignContext', () => ({
+  useOptionalCampaign: () => null,
   useCampaign: () => ({ campaign: { id: 'campaign-1', gameSystem: null }, currentMap: null, viewedMap: null }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
@@ -96,7 +98,7 @@ describe('the SRD credit in the Creature Library', () => {
   });
 
   // The SRD asks that a work say when it changed the material.
-  it('says CozyVTT reformatted and reworded the material, at a size and colour that can be read', async () => {
+  it('says the material was reformatted and reworded, at a size and colour that can be read', async () => {
     api.listCreatures.mockResolvedValue({ creatures: [creature({ id: 'srd1', name: 'Goblin', source: 'srd' })], total: 1 });
     api.getSeedStatus.mockResolvedValue({ srdCount: 320, customCount: 0, seedInProgress: false, canSeed: false });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
@@ -124,7 +126,7 @@ describe('the SRD credit in the Creature Library', () => {
     api.getSeedStatus.mockResolvedValue({ srdCount: 0, customCount: 0, seedInProgress: false, canSeed: true });
     render(<CreatureLibrary isOpen onClose={() => {}} />);
 
-    expect(await screen.findByRole('button', { name: 'Import 5E SRD Creatures' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Import 5E SRD creatures' })).toBeInTheDocument();
     expect(screen.getByText(CREDIT).textContent).toBe(SRD_ATTRIBUTION);
   });
 });

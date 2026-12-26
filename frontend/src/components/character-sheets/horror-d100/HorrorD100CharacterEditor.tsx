@@ -288,16 +288,16 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
     // Names the server requires: say which are missing, and open the tab of the first.
     const blank = (value: string | undefined) => (value ?? '').trim() === '';
     const missing: Record<string, string> = {};
-    if (blank(formData.profession)) missing.profession = 'Profession is required';
-    if (blank(formData.era)) missing.era = 'Era is required';
+    if (blank(formData.profession)) missing.profession = 'Profession is required.';
+    if (blank(formData.era)) missing.era = 'Era is required.';
     // A characteristic the sheet lacks is typed, never taken for 0.
     const absent = horrorD100MissingCharacteristics(formData);
     if (absent.length > 0) missing.characteristics = `Type a value for each characteristic: ${listed(absent)} ${absent.length === 1 ? 'is' : 'are'} missing`;
     (formData.weapons ?? []).forEach((weapon, i) => {
-      if (blank(weapon.name)) missing[`weapons.${i}.name`] = 'Name this weapon, or remove it';
+      if (blank(weapon.name)) missing[`weapons.${i}.name`] = 'Name this weapon, or remove it.';
     });
     (formData.armor ?? []).forEach((piece, i) => {
-      if (blank(piece.name)) missing[`armor.${i}.name`] = 'Name this armor, or remove it';
+      if (blank(piece.name)) missing[`armor.${i}.name`] = 'Name this armor, or remove it.';
     });
     setErrors((prev) => {
       const kept = Object.fromEntries(Object.entries(prev).filter(([key]) => !(key in REQUIRED_NAMES_CHECKED) && !LIST_NAME_ERROR.test(key)));
@@ -330,7 +330,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           newTokenImageUrl = await uploadTokenPicture(tokenImageFile, formData.characterName || 'Character', character.campaignId);
         } catch (uploadError: unknown) {
           console.error('Error uploading token image:', errorSummary(uploadError));
-          setErrors((prev) => ({ ...prev, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image' }));
+          setErrors((prev) => ({ ...prev, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image.' }));
           setIsSaving(false);
           return;
         }
@@ -413,7 +413,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
 
         {/* Color Picker Dropdown */}
         {showColorPicker && (
-          <div className="absolute top-16 right-4 bg-paper text-ink rounded-lg shadow-xl p-4 z-10 border-2 border-ink/10 max-w-md">
+          <div className="absolute top-16 right-4 bg-paper text-ink rounded-lg shadow-xl p-4 z-10 border-2 border-float-edge max-w-md">
             <h4 className="font-semibold mb-3">Theme Color</h4>
 
             {/* Preset Colors */}
@@ -435,7 +435,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             </div>
 
             {/* Custom Color Section */}
-            <div className="border-t border-ink/10 pt-4 space-y-3">
+            <div className="border-t border-hairline pt-4 space-y-3">
               <h5 className="text-sm font-semibold text-ink-secondary">Custom Color</h5>
 
               <div className="flex items-center space-x-2">
@@ -1113,7 +1113,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
 
   return (
     <div
-      className="bg-paper border-2 border-ink/10 rounded-lg overflow-hidden shadow-lg"
+      className="bg-paper border-2 border-hairline rounded-lg overflow-hidden shadow-lg"
       onInputCapture={noteInteraction}
       onChangeCapture={noteInteraction}
       onPointerDownCapture={noteInteraction}

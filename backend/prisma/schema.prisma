@@ -1,4 +1,4 @@
-// CozyVTT Database Schema
+// Mistwarden Database Schema
 
 // The database address is not set here: the command-line tools read it from
 // prisma.config.ts, and the app's client from DATABASE_URL in
@@ -239,6 +239,13 @@ model Campaign {
   chatCooldownEnabled Boolean @default(false)
   chatCooldownSeconds Int     @default(5)
 
+  // Mistwarden, 2026-12-26: hours without play after which an open session ends
+  // by itself (services/sessionEnd.ts). 0: never.
+  endSessionAfterHours Int @default(24)
+  // When the initiative tracker was last written: a turn passed is play. Omitted
+  // from every read like combatState.
+  combatChangedAt      DateTime?
+
   // Drawing Settings
   // Players may draw on the map while the session is live; the GM always may.
   playersMayDraw Boolean @default(true)
@@ -271,6 +278,12 @@ model Campaign {
   // the GM is, and a player's own character's owner; the server filters it
   // (websocket/handlers/characters.ts, sendHpUpdated).
   playersSeeDefenses Boolean @default(false)
+
+  // Mistwarden, 2026-12-18: whether players are told the Armor Class and save
+  // DC of a combat event's targets. Off, they see only the outcome, and the
+  // DC of their own saves and their own casts (services/combatEvents.ts
+  // projectCombatEvent).
+  playersSeeTargetNumbers Boolean @default(false)
 
   // Mistwarden, 2026-12-06: when on, players need GM approval per character
   // before applying a level-up. The GM can always level up.
@@ -371,6 +384,11 @@ model Campaign {
   // read (config/prismaClient.ts) like sceneFolderOrder.
   galleryFolderOrder Json @default("[]")
 
+  // Mistwarden, 2026-12-26: the DM's reminders of their own rules, at most ten
+  // (validators/eventPrompts.ts, services/eventPrompts.ts). The GM's alone,
+  // omitted from every read (config/prismaClient.ts) like sceneFolderOrder.
+  eventPrompts Json @default("[]")
+
   // Mistwarden, 2026-12-12: the initiative tracker's state (round, whose
   // turn, the combatants, which a player has rolled for), as
   // websocket/initiativeState.ts keeps it in memory, so a restart keeps the
@@ -391,6 +409,7 @@ model Campaign {
   characters          Character[]
   messages            Message[]
   diceRolls           DiceRoll[]
+  combatEvents        CombatEvent[]
   assets              Asset[]
   sessions            Session[]
   creatureTemplates   CreatureTemplate[]
@@ -409,8 +428,11 @@ model Campaign {
   galleryPictures     GalleryPicture[]
   playlists           AtmospherePlaylist[]
   moods               AtmosphereMood[]
+  tables              CampaignTable[]
+  itemSecrets         ItemSecret[]
   sourceOverrides     CampaignSource[]
   deathSaveProposals  DeathSaveProposal[]
+  triggerCards        TriggerCard[]
   activeEffects       ActiveEffect[]
 
   // Mistwarden, 2026-12-05: whether the starter moods were added (on the
@@ -510,6 +532,10 @@ model PersonalNote {
   // read it (read-only). Only the GM can turn it on.
   shared Boolean @default(false)
 
+  /// Mistwarden, 2026-12-23: since when it is shared without a break. Null on
+  /// a note shared before this was kept.
+  sharedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -582,6 +608,16 @@ model CampaignDocument {
   /// the pictures it names leave it out (services/permissions.ts).
   hidden Boolean @default(false)
 
+  /// Mistwarden, 2026-12-22: the members a hidden document is shown to all the
+  /// same, by user id. Read only through utils/documentViewers.ts; no player is
+  /// told that it exists. A member who leaves is taken off it.
+  shownTo String[] @default([])
+
+  /// Mistwarden, 2026-12-23: since when each reader sees it (utils/shownAt.ts).
+  /// Left out of every read (config/prismaClient.ts); a player is told their
+  /// own date alone.
+  shownAt Json?
+
   createdAt DateTime @default(now())
 
   /// A document is shared with a campaign once or not at all.
@@ -613,6 +649,8 @@ model GalleryPicture {
   shownToAll Boolean  @default(false)
   /// Or to these users only. Ids of members; a user who leaves sees nothing.
   shownTo    String[] @default([])
+  /// Mistwarden, 2026-12-23: as CampaignDocument.shownAt.
+  shownAt    Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -630,6 +668,8 @@ model Session {
 
   startedAt DateTime  @default(now())
   endedAt   DateTime?
+  /// Time between an end and its reopening: not play, so a length leaves it out.
+  closedMs  Float     @default(0)
 
   // Saved State
   savedState Json? // Token positions, map state, etc.
@@ -668,8 +708,14 @@ model Character {
   // Cleared automatically when a level-up is applied.
   levelUpApproved Boolean @default(false)
 
+  // Mistwarden, 2026-12-18: an NPC sheet (true) or a player's character (false) in its campaign, kept when the GM
+  // seat moves (services/sheetHp.ts). Set by the server when the sheet enters a campaign, or by its GM; never in `data`.
+  // Null: not marked yet (a sheet from before the mark, or one in no campaign): read by its owner's role as before.
+  npc Boolean?
+
   deathSaveProposals DeathSaveProposal[]
   activeEffects      ActiveEffect[]
+  itemSecrets        ItemSecret[]
 
   // Metadata
   createdAt DateTime @default(now())
@@ -729,6 +775,8 @@ model ActiveEffect {
   effect            Json
   // The conditions this row put on its target (a `condition` modifier, services/effectConditions.ts), cleared when it ends.
   setConditions     String[]   @default([])
+  // Mistwarden, 2026-12-26: hidden and in force before its conditions were marked as the DM's alone; the next start marks them once (services/effectConditions.ts markConditionsHiddenBefore).
+  conditionsDue     Boolean    @default(false)
   // The control it hands over (Dominate Person): { controlledBy, returnsTo, endsOnDamage, held } (services/effectControl.ts). Null: none, or given back.
   control           Json?
   // Rounds left of that control, counted on the row's clock; null: as long as the effect.
@@ -807,7 +855,7 @@ model Map {
   diagonalRule    String  @default("flat") // "flat" (5E: every diagonal one square) or "alternating" (Fantasy d20: 5 then 10 feet)
   // Tokens stand on whole squares. Off lets anyone stop a token between squares (to two decimals); a hex map always snaps.
   snapTokens      Boolean @default(true)
-  // The colour a map drawn in CozyVTT was made in, as #rrggbb: what
+  // The colour a map drawn in the app was made in, as #rrggbb: what
   // Mapmaker's eraser paints. Null for a map made from a picture, and for one
   // drawn before this was kept.
   drawnBackground String?
@@ -869,6 +917,8 @@ model Map {
   // Mistwarden, 2026-12-14 (C-p08): squares of difficult terrain the DM painted, [{ x, y }] grid cells as token
   // positions are counted (bottom-left origin). A move into one costs double (utils/movementCost.ts). Sent to everyone.
   difficultCells     Json    @default("[]")
+  /// The scene's conditions (Mistwarden, 2026-12-26): [{ id, label, shown, effects }] (validators/maps.ts SceneConditionsSchema); one not shown is the DM's alone
+  sceneConditions    Json    @default("[]")
 
   // Metadata
   createdAt DateTime @default(now())
@@ -879,6 +929,7 @@ model Map {
   explorations    MapExploration[]
   drawings        MapDrawing[]
   areas           MapArea[]
+  triggerCards    TriggerCard[]
 
   @@index([campaignId])
 }
@@ -965,11 +1016,25 @@ model MapArea {
   damageType          String?
   saveAbility         String?
   saveDc              Int?
+  /// The condition a failed save gives (services/areaConditions.ts); null: none
+  condition           String?
+  /// How long it lasts (validators/areaLimits.ts AREA_CONDITION_LASTS): inside (also where null), area, rounds, save or removed
+  conditionLasts      String?
+  /// The rounds it lasts (rounds; save: at most)
+  conditionRounds     Int?
+  /// The ability of the save at the end of each of its turns that ends it (conditionLasts save)
+  conditionSave       String?
   /// A wall (a line): whether it blocks sight, and movement
   blocksSight         Boolean         @default(false)
   blocksMovement      Boolean         @default(false)
   /// Its squares are difficult terrain while it lasts (Spike Growth, Web): a move into one whose centre is inside costs double (services/movement.ts)
   difficultTerrain    Boolean         @default(false)
+  /// Feet of movement each foot moved inside costs, in place of difficult terrain's 2 (Plant Growth, Wall of Thorns: 4); null: 1, or 2 where difficultTerrain
+  movementCost        Int?
+  /// When its dice are dealt (validators/areaLimits.ts AREA_DAMAGE_WHEN): enter (on entering and at the start of a turn inside), moved (per 5 feet travelled inside: Spike Growth) or turnEnd (ending a turn within its reach: Flaming Sphere)
+  damageWhen          String          @default("enter")
+  /// The character, or the stat block creature's token, whose concentration holds it: it ends when that concentration does (services/areaConcentration.ts)
+  concentrationOf     String?
   /// area or trigger (p10); the trigger fields below are read by triggers only
   kind                String          @default("area")
   /// any or kind (a creature type, triggerCreatureType)
@@ -977,9 +1042,61 @@ model MapArea {
   triggerCreatureType String?
   onceOnly            Boolean         @default(true)
   hiddenFromPlayers   Boolean         @default(false)
+  /// A trigger's: what sets it off (validators/areaLimits.ts TRIGGER_ON): enter (a creature moves in), door (triggerDoorId opened) or manual (the GM, for an object opened)
+  triggerOn           String          @default("enter")
+  /// The wall segment (a door) whose opening sets off a trigger with triggerOn door
+  triggerDoorId       String?
+  /// A trigger's burst (Glyph of Warding's explosive runes: 20): every creature within this many feet of its anchor is dealt its dice
+  burstFt             Int?
+  /// The spell a trigger holds (Glyph of Warding's spell glyph): cast when it fires, in place of its dice. The SpellTemplate id is a reference only
+  storedSpellId       String?
+  storedSpellName     String?
+  storedSpellLevel    Int?
+  /// The slot a spell glyph is cast with, when above 3rd (SRD At Higher Levels): it holds a spell up to this level; null is 3rd
+  glyphSlotLevel      Int?
+  /// A trap's, the GM's alone (services/trapAttacks.ts): its attack rolls { bonus, count, targets: trigger | random, rangeFt }; null: it makes none
+  attack              Json?
+  /// A second kind of damage: dice or a whole number
+  extraDamage         String?
+  extraDamageType     String?
+  /// What a passed save leaves of each: half, none or full (areaLimits.ts DAMAGE_ON_SAVE); null: half, or as the area's spell says
+  damageOnSave        String?
+  extraDamageOnSave   String?
+  /// A condition it gives whatever the save says, until removed; `condition` follows the failed save
+  conditionAlways     String?
+  /// Feet it drops a creature: falling damage as a part of its own, and prone; null: none
+  fallFt              Int?
+  /// The check that frees a creature from conditionAlways, else from condition
+  escapeDc            Int?
+  escapeAbility       String?
+  /// A trap's (services/trapDetection.ts): the DC to notice it, the DC to disable it, whether it is magical, and then the DC to dispel it. The GM's alone
+  detectDc            Int?
+  disableDc           Int?
+  magical             Boolean?
+  dispelDc            Int?
+  /// Disarmed: it stays on the GM's map and never fires until it is armed again. Found is not hiddenFromPlayers
+  disabled            Boolean         @default(false)
   createdAt           DateTime        @default(now())
 
   @@index([mapId])
+}
+
+/// Mistwarden, 2026-12-18: an open trigger card (services/areaTriggers.ts), kept until the GM resolves or skips it, so a restart loses none.
+model TriggerCard {
+  /// The card's id, the one `trigger.resolve` names
+  id         String   @id
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  mapId      String
+  map        Map      @relation(fields: [mapId], references: [id], onDelete: Cascade)
+  /// The `trigger.fired` card as it was sent
+  card       Json
+  /// The trigger as it was when it fired (a once-only one is gone from the map by then), and the creature it fired for
+  area       Json
+  token      Json
+  createdAt  DateTime @default(now())
+
+  @@index([campaignId, mapId])
 }
 
 /// What one player has explored on one map: the cells their vision has
@@ -1158,10 +1275,40 @@ model DiceRoll {
   // Visibility
   secret Boolean @default(false) // Secret rolls visible only to roller and GM
 
+  // Mistwarden, 2026-12-18: the combat event the roll belongs to (an attack's
+  // d20, its damage, a target's save), so the log can fold them into one
+  // entry and the history sends them only to who is sent the event. Null for
+  // every other roll; kept (null) if the event is deleted.
+  combatEventId String?
+  combatEvent   CombatEvent? @relation(fields: [combatEventId], references: [id], onDelete: SetNull)
+
   // Metadata
   rolledAt DateTime @default(now())
 
   @@index([campaignId, rolledAt])
+  @@index([combatEventId])
+}
+
+// Mistwarden, 2026-12-18: one attack or one save of a fight, resolved on the
+// server (services/combatEvents.ts). `data` is the whole event
+// (utils/rules/effects/combatEvent.ts CombatEvent, read back through
+// validators/combatEvent.ts CombatEventSchema); it is never sent as stored,
+// only through projectCombatEvent. `groupId` joins the rays of one cast.
+model CombatEvent {
+  id         String     @id @default(uuid())
+  campaignId String
+  campaign   Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  groupId    String?
+  data       Json
+  /// The copy each member who is no GM was last sent, by user id (services/combatEvents.ts keepTold): never sent whole to anyone. Null on events from before it.
+  told       Json?
+  secret     Boolean    @default(false)
+  createdAt  DateTime   @default(now())
+  updatedAt  DateTime   @updatedAt
+  rolls      DiceRoll[]
+
+  @@index([campaignId, createdAt])
+  @@index([groupId])
 }
 
 // ============================================
@@ -1257,6 +1404,24 @@ model SpellTemplate {
   higherLevel     String?
   /// Hit points the spell gives back: dice, a flat bonus and "+mod" for the spellcasting ability modifier ("1d8+mod", "4d8+15", "70"); grown by higherLevel like damage
   healing         String?
+  /// Darts or rays the spell makes at its own level (Magic Missile 3); each is its own spell attack where attackType is set
+  projectiles        Int?
+  /// More of them per slot level above the spell's (1)
+  projectilesPerSlot Int?
+  /// Damage on a hit at the end of the target's next turn, as damage gives it ("2d4 acid"); not in damage; grown by higherLevel like damage
+  delayedDamage   String?
+  /// What a missed spell attack still deals: "half" of the damage on a hit, or "none"
+  missEffect      String?
+  /// Hit points of creatures the spell affects, lowest first ("5d8"); grown by higherLevel
+  hpPool          String?
+  /// Damage (and healing) that casting does not roll: a rider, retaliation, a later turn. Null keeps the reading by SRD name
+  noCastDamage    Boolean?
+  /// The damage entries are one sum (true) or alternatives (false). Null keeps the reading by SRD name
+  damageAddsUp    Boolean?
+  /// The damage entries higherLevel grows: "all", or damage types (the first entry of one); null grows the first
+  scaledDamage    String?
+  /// What a successful saving throw leaves of the damage: "half" or "none"; null keeps half
+  saveEffect      String?
   /// action, bonus, reaction or other, from castingTime (utils/rules/fifthEdition.ts spellCostKind)
   castingTimeKind String?
   /// The classes whose spell list has it ("Wizard"), as the SRD seed or an import's Classes field gives them; empty for none known
@@ -1295,6 +1460,8 @@ model ClassTemplate {
   description  String      @default("")
   /// Feature name to its text
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
   /// A key of the class symbols (validators/classes.ts CLASS_ICONS); null shows the name's own or the generic one
   icon         String?
   createdAt    DateTime    @default(now())
@@ -1321,6 +1488,8 @@ model SubclassTemplate {
   progression  Json
   description  String      @default("")
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1394,6 +1563,8 @@ model ItemTemplate {
   /// What a shield adds to AC: 2
   shieldAc            Int?
   description         String         @default("")
+  /// What the item does while in use, as a sheet's inventory row holds it (validators/effects.ts); null for nothing of its own
+  effects             Json?
   /// A campaign item players are not shown until a character of theirs holds it
   hidden              Boolean        @default(false)
   /// The instance item this campaign item stands in for in its campaign; null once that one is deleted
@@ -1645,6 +1816,10 @@ model SpeciesTemplate {
   description  String      @default("")
   /// Trait or feature name to its text
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
+  /// A key of the species symbol an administrator picked (validators/characterOptions.ts, SPECIES_ICONS), null for its own. No Prisma enum, so a new drawing is no migration.
+  icon         String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1671,6 +1846,8 @@ model BackgroundTemplate {
   description  String      @default("")
   /// Trait or feature name to its text
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1697,6 +1874,10 @@ model FeatTemplate {
   description  String      @default("")
   /// Trait or feature name to its text
   featureTexts Json        @default("{}")
+  /// Feature name to its own short line, one sentence; withheld with featureTexts
+  shorts       Json        @default("{}")
+  /// A key of the feat symbol an administrator picked (validators/characterOptions.ts, FEAT_ICONS), null for its own. No Prisma enum, so a new drawing is no migration.
+  icon         String?
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -1750,4 +1931,83 @@ model AiDraft {
   createdAt DateTime @default(now())
 
   @@index([campaignId, userId, createdAt])
+}
+
+// Mistwarden, 2026-12-25: a random table of the DM's (routes/campaignTables.ts).
+// The DM's alone: no player is sent a table or its name.
+model CampaignTable {
+  id String @id @default(uuid())
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  name String
+  /// The dice expression that is rolled, e.g. "2d6"
+  die  String
+  /// [{ from, to, text, tableId?, libraryTable?, gives? }], checked against the die (services/randomTables.ts)
+  rows Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([campaignId])
+}
+
+// Mistwarden, 2026-12-26: the numbers an encounter is rated by, stored by an
+// administrator (services/encounterTable.ts). One row, or none: the app ships
+// no table and no default.
+model EncounterTable {
+  /// Always "instance" (a check in the migration keeps it to one row)
+  id        String   @id @default("instance")
+  /// An EncounterTableData, checked with EncounterTableSchema (validators/encounter.ts)
+  table     Json
+  updatedAt DateTime @updatedAt
+}
+
+// Mistwarden, 2026-12-26: a random table of the instance's library, stored by
+// an administrator under a source (services/libraryTables.ts). Every DM reads
+// and rolls it. Rows name it by source and key, so an import again keeps them.
+model LibraryTable {
+  id String @id @default(uuid())
+
+  /// The tag of its LibrarySource ("custom:<tag>")
+  source String
+  /// Its name in references, unique within the source
+  key    String
+
+  name String
+  die  String
+  /// As CampaignTable.rows, without tableId: it names library tables only
+  rows Json
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([source, key])
+}
+
+// Mistwarden, 2026-12-26: what an item on a 5E sheet truly is while its player
+// does not know (services/itemSecrets.ts). The sheet's own row holds only what
+// the player may know; no player path reads this table. It outlives the
+// character's leaving the campaign, and fits again when it returns there.
+model ItemSecret {
+  id String @id @default(uuid())
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  /// 'unidentified'
+  kind        String
+  /// The name the sheet's row was given; a row is found by it
+  visibleName String
+  /// The true inventory row, as Identify writes it onto the sheet
+  trueRow     Json
+
+  createdAt DateTime @default(now())
+
+  @@index([campaignId, characterId])
+  @@index([characterId])
 }

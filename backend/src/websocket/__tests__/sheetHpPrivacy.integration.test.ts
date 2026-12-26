@@ -35,7 +35,8 @@ const SENTINEL = /[^\w-](9887|7331|7330|7329)[^\w-]/;
 const PC_MAX = 5151;
 // The NPC sheet's other fields: its name and picture differ from its token's, so a sheet name arriving is the sheet's.
 const NPC_NAME = 'Orvane Thistle';
-const NPC_SHEET = /Orvane Thistle|sentinel-npc-pic|8123|8117|Velkro Lantern|Quorble Key|Kestrel note 5521/;
+// Its numbers bounded as SENTINEL's are: a random id can hold 8123 or 8117 (a flaky run before 19.12.).
+const NPC_SHEET = /Orvane Thistle|sentinel-npc-pic|[^\w-](8123|8117)[^\w-]|Velkro Lantern|Quorble Key|Kestrel note 5521/;
 
 let server: WsTestServer;
 let gmId: string, aliceId: string, bobId: string, specId: string;
@@ -108,7 +109,7 @@ beforeAll(async () => {
   });
   mapId = (await prisma.map.create({
     data: {
-      campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [],
+      campaignId, name: 'Hall', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
       tokens: toJson(tokens()),
     },
   })).id;
@@ -143,6 +144,16 @@ beforeEach(async () => {
   await setBar(false);
   await quiet();
   clear();
+});
+
+describe('the sentinels', () => {
+  it('never match inside a random id, whatever hex it holds', () => {
+    for (const id of ['00008117-0000-4000-8000-000000008123', 'a8117b00-8123-4000-8000-000000000000', '00000000-0000-4000-8000-0000000081178123']) {
+      expect(JSON.stringify({ id })).not.toMatch(NPC_SHEET);
+      expect(JSON.stringify({ id })).not.toMatch(SENTINEL);
+    }
+    expect(JSON.stringify({ armorClass: 8123, dc: 8117 })).toMatch(NPC_SHEET);
+  });
 });
 
 describe('an NPC sheet with its token\'s bar off', () => {
@@ -273,9 +284,45 @@ describe('numbers a player kept from a bar that was on', () => {
     const placed = await gmAgent.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`).send({ ...tokens()[0], id: undefined });
     expect(placed.status).toBe(201);
     await quiet();
+    // They never had its numbers: nothing to drop, and the sheet named to nobody (services/sheetHp.ts sheetIdsSentTo).
+    for (const who of PLAYERS) {
+      expect(hpEvents(who, npcId)).toEqual([]);
+      expect(heardText(who)).not.toMatch(SENTINEL);
+    }
+  });
+});
+
+describe('a name the GM hides while the bar is on, and shows again', () => {
+  type Sent = { mapData: { tokens: Array<{ id: string; name: string; characterId: string | null; hp?: { current: number } | null }> } };
+  const onMap = (who: (typeof PLAYERS)[number]) => heard[who].filter(([event]) => event === 'map.changed').map(([, p]) => (p as Sent).mapData.tokens.find((t) => t.id === 'npc'));
+  const put = async (nameHidden: boolean) => {
+    clear();
+    expect((await gmAgent.put(tokenUrl('npc')).send({ nameHidden })).status).toBe(200);
+    await quiet();
+  };
+
+  it('takes the numbers from the sheet\'s id to the token, a hit after it too, and back', async () => {
+    await setBar(true);
+    await quiet();
+    await put(true);
     for (const who of PLAYERS) {
       expect(hpEvents(who, npcId).map((e) => e.hp)).toEqual([null]);
-      expect(heardText(who)).not.toMatch(SENTINEL);
+      expect(onMap(who).at(-1)).toMatchObject({ name: '', characterId: null, hp: { max: 9887 } });
+    }
+    clear();
+    sockets.gm.emit('character.hp.update', { characterId: npcId, delta: -1 });
+    await waitForEvent(sockets.gm, 'character.hp.updated');
+    await quiet();
+    for (const who of PLAYERS) {
+      expect(heardText(who)).not.toContain(npcId);
+      expect(onMap(who)).toHaveLength(1);
+      expect(onMap(who)[0]).toMatchObject({ hp: { max: 9887 } });
+    }
+    expect((await bobAgent.get(`/api/campaigns/${campaignId}/characters`)).body.tokenSheets).toEqual([]);
+    await put(false);
+    for (const who of PLAYERS) {
+      expect(hpEvents(who, npcId)).toMatchObject([{ hp: { max: 9887 } }]);
+      expect(onMap(who).at(-1)).toMatchObject({ name: 'Warden', characterId: npcId });
     }
   });
 });
@@ -305,8 +352,8 @@ describe('what the table hears of an NPC sheet besides the sheet', () => {
     for (const who of PLAYERS) {
       expect(heard[who].some(([event]) => event === 'dice.rolled')).toBe(false);
       const states = heard[who].filter(([event]) => event === 'initiative.state').map(([, state]) => state as { deathSaveRolled?: boolean });
-      expect(states.length).toBeGreaterThan(0);
-      expect(states.some((state) => state.deathSaveRolled)).toBe(false);
+      // Their copy says nothing of it, so none is sent.
+      expect(states).toEqual([]);
       expect(heardText(who)).not.toMatch(NPC_SHEET);
     }
     // Nor does the stored log tell them.
@@ -458,9 +505,13 @@ describe('a token of it the players are not sent', () => {
       await quiet();
     };
     await conditionsTo(['Prone']);
+    // Its bar is off, so its tokens name the sheet to no player (services/sheetHp.ts sheetIdsSentTo): told only that the map changed.
+    const repaints = (who: keyof typeof heard) => heard[who].filter(([event]) => event === 'character.updated').map(([, payload]) => payload);
     for (const who of PLAYERS) {
-      expect(sheetEvents(who, npcId).map(([, payload]) => payload)).toEqual([{ characterId: npcId, tokensChanged: true }]);
+      expect(repaints(who)).toEqual([{ tokensChanged: true }]);
+      expect(sheetEvents(who, npcId)).toHaveLength(0);
       expect(heardText(who)).not.toMatch(NPC_SHEET);
+      expect(heardText(who)).not.toContain(npcId);
     }
     expect((await gmAgent.put(tokenUrl('npc')).send({ visible: false })).status).toBe(200);
     await quiet();

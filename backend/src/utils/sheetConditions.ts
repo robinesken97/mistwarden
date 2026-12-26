@@ -36,9 +36,11 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { HORROR_D100_CONDITION_LABELS } from '../validators/game-systems/horrorD100Sheet.schema';
 import { characterInCampaign } from './characterCampaign';
 import { withMapsLocked } from './mapTokens';
+import { withinExhaustion } from './travelFields';
 import { readJsonObject, readTokens, toJson } from './prisma-json';
 import { collectModifiers, strongestSense } from './rules/effects/evaluate';
-import { readEffects, type Effect } from './rules/effects/model';
+import { MAGICAL_SLEEP, readEffects, type Effect } from './rules/effects/model';
+import { traitModifiers } from './rules/creatureTraits';
 import { srdSpellEffect } from './rules/effects/srdSpells';
 import { TokenSightRadiusSchema } from '../validators/tokens';
 
@@ -111,6 +113,65 @@ export function tokenConditionsFor(gameSystem: string | null, sheet: unknown, to
   return [...sheetConditions(gameSystem, sheet), ...splitConditions(gameSystem, tokenConditions).others];
 }
 
+// ── What only the DM sees (2026-12-26) ──
+//
+// A 5E sheet's `hiddenConditions` (as ticked, lower case) are those of its conditions that hidden effects alone give.
+// The server keeps them (services/effectConditions.ts settleSecret); a coupled token carries them as its own
+// `hiddenConditions`, so it is sent as any token with DM-only conditions, and no player is sent them on the sheet.
+
+/** The sheet's conditions that only the DM sees, in lower case. */
+export function hiddenSheetConditions(data: unknown): string[] {
+  const marked = (readJsonObject(data as Prisma.JsonValue) ?? {}).hiddenConditions;
+  return Array.isArray(marked) ? marked.filter((c): c is string => typeof c === 'string').map(keyOf) : [];
+}
+
+/** The sheet as anyone but the DM reads it: without the conditions only the DM sees, and without saying so. */
+export function sheetWithoutHiddenConditions<T>(data: T): T {
+  const sheet = readJsonObject(data as Prisma.JsonValue);
+  if (!sheet || !('hiddenConditions' in sheet)) return data;
+  const hidden = new Set(hiddenSheetConditions(sheet));
+  const { hiddenConditions: _dropped, ...rest } = sheet;
+  return (Array.isArray(rest.conditions) ? { ...rest, conditions: rest.conditions.filter((c) => typeof c !== 'string' || !hidden.has(keyOf(c))) } : rest) as T;
+}
+
+/** The sheet with `hidden` as the conditions only the DM sees: those of them it ticks. */
+export function sheetWithHiddenConditions<T>(data: T, hidden: readonly string[]): T {
+  const sheet = readJsonObject(data as Prisma.JsonValue);
+  if (!sheet || (hidden.length === 0 && !('hiddenConditions' in sheet))) return data;
+  const ticked = new Set((Array.isArray(sheet.conditions) ? sheet.conditions : []).filter((c): c is string => typeof c === 'string').map(keyOf));
+  const kept = [...new Set(hidden.map(keyOf))].filter((c) => ticked.has(c));
+  const { hiddenConditions: _dropped, ...rest } = sheet;
+  return (kept.length > 0 ? { ...rest, hiddenConditions: kept } : rest) as T;
+}
+
+/**
+ * The sheet a save stores: which conditions only the DM sees is the server's to say, whatever was sent. Anyone but
+ * the DM was never sent them, so they are put back; one they ticked themselves they know of, and it is seen again.
+ */
+export function sheetKeepingHiddenConditions<T>(incoming: T, stored: unknown, isGm: boolean): T {
+  const sheet = readJsonObject(incoming as Prisma.JsonValue);
+  const hidden = hiddenSheetConditions(stored);
+  if (!sheet || isGm || hidden.length === 0) return sheetWithHiddenConditions(incoming, hidden);
+  const sent = Array.isArray(sheet.conditions) ? sheet.conditions : [];
+  const ticked = new Set(sent.filter((c): c is string => typeof c === 'string').map(keyOf));
+  const back = hidden.filter((c) => !ticked.has(c));
+  return sheetWithHiddenConditions({ ...sheet, conditions: [...sent, ...back] } as T, back);
+}
+
+/** A coupled token with its sheet's conditions and the marks of those only the DM sees. */
+function tokenWithSheet<T extends { conditions?: string[]; hiddenConditions?: string[] }>(token: T, gameSystem: string | null, sheet: unknown): T {
+  const conditions = tokenConditionsFor(gameSystem, sheet, Array.isArray(token.conditions) ? token.conditions : []);
+  const { hiddenConditions: _dropped, ...rest } = token;
+  const hidden = hiddenTokenConditions(sheet);
+  return { ...rest, conditions, ...(hidden.length > 0 && { hiddenConditions: hidden }) } as T;
+}
+
+/** The sheet's hidden conditions as its tokens name them. */
+export function hiddenTokenConditions(sheet: unknown): string[] {
+  const hidden = new Set(hiddenSheetConditions(sheet));
+  return sheetConditions('FIFTH_EDITION', sheet).filter((name) => hidden.has(keyOf(name)));
+}
+
 /**
  * The sheet with exactly `known` (listed names) as its conditions, and
  * everything else on it as it was. In 5E, Exhausted is the exhaustion level:
@@ -127,6 +188,7 @@ export function sheetWithConditions(gameSystem: string | null, data: unknown, kn
     const level = typeof sheet.exhaustionLevel === 'number' ? sheet.exhaustionLevel : 0;
     if (wanted.has(EXHAUSTED) && !(level > 0)) sheet.exhaustionLevel = 1;
     if (!wanted.has(EXHAUSTED) && level > 0) sheet.exhaustionLevel = 0;
+    return withinExhaustion(sheetWithHiddenConditions(sheet, hiddenSheetConditions(sheet)));
   } else if (gameSystem === 'HORROR_D100') {
     const ticked = { ...(readJsonObject(sheet.conditions as Prisma.JsonValue) ?? {}) };
     for (const { key, label } of HORROR_D100_CONDITION_LABELS) ticked[key] = wanted.has(keyOf(label));
@@ -145,10 +207,12 @@ export interface ImmunityInput {
   sheet?: unknown;
   statBlock?: unknown;
   applied?: readonly HeldEffect[];
+  /** The creature type of what the conditions come from; left out or null where it is not known: an immunity to some types' alone is not counted then (unsureImmunities). */
+  from?: string | null;
 }
 
 /** One condition the creature cannot have, and what makes it so. `secret`: a hidden effect is among them. */
-export interface ImmuneCondition { condition: string; sources: string[]; secret: boolean }
+export interface ImmuneCondition { condition: string; sources: string[]; secret: boolean; /** What it is immune to, where that is not the condition itself (magical sleep). */ as?: string }
 
 /** "Exhaustion" in a stat block is the token's Exhausted. */
 const immunityKey = (name: string): string => {
@@ -168,7 +232,7 @@ export function statBlockConditionImmunities(statBlock: unknown): string[] {
  * Of `conditions`, those the creature is immune to: a `conditionImmunity`
  * modifier of its sheet (features, items in use, active effects, a hand
  * effect added by an SRD spell's name such as Mind Blank), of the table's
- * effects on it, or its stat block's Condition Immunities. SRD 5.1.
+ * effects on it, or its stat block's Condition Immunities or traits. SRD 5.1.
  */
 export function immuneConditions(conditions: readonly string[], input: ImmunityInput): ImmuneCondition[] {
   const by = new Map<string, { sources: Set<string>; secret: boolean }>();
@@ -182,7 +246,7 @@ export function immuneConditions(conditions: readonly string[], input: ImmunityI
   const hiddenNames = new Set((input.applied ?? []).filter((a) => a.hidden).map((a) => a.effect.name));
   const mods = collectModifiers({ sheet: input.sheet, applied: (input.applied ?? []).map((a) => a.effect) });
   for (const { effectName, modifier } of mods) {
-    if (modifier.kind === 'conditionImmunity') for (const c of modifier.conditions) add(c, effectName, hiddenNames.has(effectName));
+    if (modifier.kind === 'conditionImmunity' && (!modifier.by || (!!input.from && modifier.by.includes(input.from)))) for (const c of modifier.conditions) add(c, effectName, hiddenNames.has(effectName));
   }
   // A hand effect added by name with no modifiers of its own: the SRD spell's immunities (as its damage defenses are read).
   const hand = readJsonObject(input.sheet as Prisma.JsonValue)?.activeEffects;
@@ -190,16 +254,39 @@ export function immuneConditions(conditions: readonly string[], input: ImmunityI
     const entry = readJsonObject(raw as Prisma.JsonValue);
     if (!entry || typeof entry.name !== 'string' || (Array.isArray(entry.modifiers) && entry.modifiers.length > 0)) continue;
     for (const m of srdSpellEffect(entry.name.trim().toLowerCase())?.modifiers ?? []) {
-      if (m.kind === 'conditionImmunity') for (const c of m.conditions) add(c, entry.name, false);
+      if (m.kind === 'conditionImmunity' && (!m.by || (!!input.from && m.by.includes(input.from)))) for (const c of m.conditions) add(c, entry.name, false);
     }
   }
   for (const c of statBlockConditionImmunities(input.statBlock)) add(c, 'Stat block', false);
+  // A trait's name is the DM's, as the stat block is.
+  for (const { effectName, modifier } of traitModifiers(input.statBlock)) {
+    if (modifier.kind === 'conditionImmunity') for (const c of modifier.conditions) add(c, effectName, true);
+  }
   const out: ImmuneCondition[] = [];
   for (const condition of conditions) {
     const entry = by.get(immunityKey(condition));
     if (entry) out.push({ condition, sources: [...entry.sources], secret: entry.secret });
   }
   return out;
+}
+
+/** What would keep these conditions off if they came from a creature of one type (Protection from Evil and Good), where that type is not known: the DM's to say. */
+export function unsureImmunities(conditions: readonly string[], input: ImmunityInput): Array<{ condition: string; source: string; by: string[] }> {
+  if (input.from) return [];
+  return collectModifiers({ sheet: input.sheet, applied: (input.applied ?? []).map((a) => a.effect) }).flatMap(({ effectName, modifier: m }) =>
+    (m.kind === 'conditionImmunity' && m.by ? conditions.filter((c) => m.conditions.some((k) => immunityKey(k) === immunityKey(c))).map((condition) => ({ condition, source: effectName, by: m.by! })) : []));
+}
+
+/**
+ * `immuneConditions` of an effect's own `conditions`: one it gives as magical sleep only (a `condition` modifier marked
+ * `sleep`) is refused by a creature that magic cannot put to sleep too (SRD 5.1, Fey Ancestry).
+ */
+export function effectImmunities(effect: Pick<Effect, 'modifiers'>, conditions: readonly string[], input: ImmunityInput): ImmuneCondition[] {
+  const immune = immuneConditions(conditions, input);
+  const gives = (condition: string, sleep: boolean) => effect.modifiers.some((m) => m.kind === 'condition' && m.condition === condition && (m.sleep === true) === sleep);
+  const slept = conditions.filter((c) => gives(c, true) && !gives(c, false) && !immune.some((i) => i.condition === c));
+  const [awake] = slept.length > 0 ? immuneConditions([MAGICAL_SLEEP], input) : [];
+  return awake ? [...immune, ...slept.map((condition) => ({ ...awake, condition, as: MAGICAL_SLEEP }))] : immune;
 }
 
 /**
@@ -210,7 +297,7 @@ export function immuneConditions(conditions: readonly string[], input: ImmunityI
 export function immunityRefusal(immune: readonly ImmuneCondition[], reveal: boolean): string | null {
   if (immune.length === 0) return null;
   const label = (c: string) => FIFTH_EDITION_CONDITIONS.find((name) => keyOf(name) === immunityKey(c)) ?? c;
-  const told = immune.map((i) => (reveal || (!i.secret && !i.sources.includes('Stat block')) ? `${label(i.condition)} (${i.sources.join(', ')})` : label(i.condition)));
+  const told = immune.map((i) => (reveal || (!i.secret && !i.sources.includes('Stat block')) ? `${label(i.as ?? i.condition)} (${i.sources.join(', ')})` : label(i.as ?? i.condition)));
   return `Immune to ${told.join(', ')}: the condition was not set`;
 }
 
@@ -218,7 +305,8 @@ export function immunityRefusal(immune: readonly ImmuneCondition[], reveal: bool
 export async function heldEffectsOn(tx: Prisma.TransactionClient | typeof prisma, campaignId: string, target: { characterId: string } | { tokenId: string }): Promise<HeldEffect[]> {
   const rows = await tx.activeEffect.findMany({
     where: { campaignId, pending: false, ...('characterId' in target ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId }) },
-    select: { effect: true, hidden: true },
+    // In the order they were put on: without it the database may answer in any, and the dice of an attack roll follow it.
+    select: { effect: true, hidden: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   return rows.flatMap((row) => (readEffects([row.effect]) ?? []).map((effect) => ({ effect, hidden: row.hidden })));
 }
@@ -251,7 +339,7 @@ export async function conditionsThroughSheet(
   character: CoupledCharacter,
   requested: readonly string[],
   options: { merge?: boolean; maySetSheet: boolean; isGm?: boolean }
-): Promise<{ conditions: string[]; written: Character | null } | { refused: true; reason?: string }> {
+): Promise<{ conditions: string[]; hidden: string[]; written: Character | null } | { refused: true; reason?: string }> {
   await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
   const fresh = await tx.character.findUniqueOrThrow({ where: { id: character.id }, select: { data: true } });
   // A Horror d100 sheet still in the shape before 1.7.0 is converted, and stored converted.
@@ -259,7 +347,7 @@ export async function conditionsThroughSheet(
   const before = sheetConditions(character.gameSystem, sheet);
   const { known, others } = splitConditions(character.gameSystem, requested);
   const wanted = options.merge ? [...new Set([...before, ...known])] : known;
-  if (sameConditions(before, wanted)) return { conditions: [...before, ...others], written: null };
+  if (sameConditions(before, wanted)) return { conditions: [...before, ...others], hidden: hiddenTokenConditions(sheet), written: null };
   if (!options.maySetSheet) return { refused: true };
   // A condition the creature is immune to is refused, with the reason (Mind Blank: charmed). Only one it does not have yet.
   const added = wanted.filter((c) => !before.includes(c));
@@ -270,7 +358,7 @@ export async function conditionsThroughSheet(
   }
   const data = sheetWithConditions(character.gameSystem, sheet, wanted);
   const written = await tx.character.update({ where: { id: character.id }, data: { data: toJson(data) } });
-  return { conditions: [...sheetConditions(character.gameSystem, data), ...others], written };
+  return { conditions: [...sheetConditions(character.gameSystem, data), ...others], hidden: hiddenTokenConditions(data), written };
 }
 
 /**
@@ -293,11 +381,10 @@ export async function tokensFollowSheetConditions(characterId: string): Promise<
       let any = false;
       const tokens = readTokens(map.tokens).map((token) => {
         if (token?.characterId !== characterId) return token;
-        const conditions = Array.isArray(token.conditions) ? token.conditions : [];
-        const next = tokenConditionsFor(character.gameSystem, sheet, conditions);
-        if (sameConditions(conditions, next)) return token;
+        const next = tokenWithSheet(token, character.gameSystem, sheet);
+        if (sameConditions(Array.isArray(token.conditions) ? token.conditions : [], next.conditions) && sameConditions(token.hiddenConditions ?? [], next.hiddenConditions ?? [])) return token;
         any = true;
-        return { ...token, conditions: next };
+        return next;
       });
       if (any) await tx.map.update({ where: { id }, data: { tokens: toJson(tokens) } });
       return any;
@@ -336,7 +423,8 @@ export async function reconcileSheetConditions(characterId: string): Promise<str
   const maps = await prisma.map.findMany({ where: { id: { in: mapIds } }, select: { tokens: true } });
   const carried = maps.flatMap((map) => readTokens(map.tokens))
     .filter((token) => token?.characterId === characterId && Array.isArray(token.conditions))
-    .flatMap((token) => splitConditions(character.gameSystem, token.conditions).known);
+    // One only the DM sees was an effect's, which is over.
+    .flatMap((token) => { const hidden = new Set((token.hiddenConditions ?? []).map(keyOf)); return splitConditions(character.gameSystem, token.conditions.filter((c) => !hidden.has(keyOf(c)))).known; });
   if (carried.length > 0) {
     await prisma.$transaction((tx) => conditionsThroughSheet(tx, character, carried, { merge: true, maySetSheet: true }));
   }
@@ -357,9 +445,9 @@ export async function reconcileSheetConditions(characterId: string): Promise<str
 // table's effects change (services/effectFollow.ts), from the rows in force on
 // the token and on the character it is bound to.
 
-/** The sight in squares these effects give a token on a map of `feetPerSquare`: the strongest darkvision, within the token schema's bounds. 0 for none. */
-export function effectSightSquares(effects: readonly Effect[] | undefined, feetPerSquare: number | null | undefined): number {
-  const feet = strongestSense(effects, 'darkvision');
+/** The sight in squares these effects give a token on a map of `feetPerSquare`: the strongest darkvision, within the token schema's bounds. 0 for none. `holder`: the creature as far as it is known (strongestSense). */
+export function effectSightSquares(effects: readonly Effect[] | undefined, feetPerSquare: number | null | undefined, holder?: unknown): number {
+  const feet = strongestSense(effects, 'darkvision', holder);
   if (feet <= 0) return 0;
   return Math.min(TokenSightRadiusSchema.maxValue ?? 200, feet / (feetPerSquare || 5));
 }
@@ -397,7 +485,8 @@ export function tokensWithEffectSight<T extends { id: string; characterId?: stri
   const next = tokens.map((token) => {
     if (!token || typeof token !== 'object') return token;
     const effects = [...(targets.byToken.get(token.id) ?? []), ...(token.characterId ? targets.byCharacter.get(token.characterId) ?? [] : [])];
-    const sight = effectSightSquares(effects, feetPerSquare);
+    const { conditions, hp } = token as { conditions?: unknown; hp?: { current?: unknown; max?: unknown } | null };
+    const sight = effectSightSquares(effects, feetPerSquare, { conditions, hp: { current: hp?.current, maximum: hp?.max } });
     if ((token.effectSightRadius ?? 0) === sight) return token;
     changed = true;
     if (sight > 0) return { ...token, effectSightRadius: sight };

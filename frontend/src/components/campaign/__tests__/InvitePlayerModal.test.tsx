@@ -66,7 +66,7 @@ describe('InvitePlayerModal', () => {
     open();
     fireEvent.change(searchBox(), { target: { value: 'a' } });
     expect(
-      await screen.findByText('No one called \u201ca\u201d can be invited. Type 2 or more letters to search for part of a name.')
+      await screen.findByText('No one called "a" can be invited. Type 2 or more letters to search for part of a name.')
     ).toBeTruthy();
     expect(screen.queryByText(/No one by that name can be invited/)).toBeNull();
   });
@@ -108,15 +108,15 @@ describe('InvitePlayerModal', () => {
     expect(inviteUserToCampaign).not.toHaveBeenCalled();
   });
 
-  // The shared RadioRow: an empty circle on every row not chosen, the check on the chosen one, the picture as the row's lead.
-  it('shows an empty circle on every unchosen row and the check on the chosen one', async () => {
+  // The shared RadioRow, quiet: only the chosen row carries a mark, as the party window's sketch draws it.
+  it('marks only the chosen row, with a check and no empty circles', async () => {
     open();
     fireEvent.change(searchBox(), { target: { value: 'ali' } });
     const rows = (await screen.findByRole('radiogroup', { name: 'People who match' })).querySelectorAll('label.row');
     const circle = (row: Element) => row.querySelector('span.rounded-full.border.border-ink\\/40');
-    expect([...rows].map((r) => [circle(r) !== null, r.querySelector('svg.lucide-check') !== null])).toEqual([[true, false], [true, false]]);
+    expect([...rows].map((r) => [circle(r) !== null, r.querySelector('svg.lucide-check') !== null])).toEqual([[false, false], [false, false]]);
     fireEvent.click(screen.getByRole('radio', { name: 'Alicia' }));
-    expect([...rows].map((r) => [circle(r) !== null, r.querySelector('svg.lucide-check') !== null])).toEqual([[true, false], [false, true]]);
+    expect([...rows].map((r) => [circle(r) !== null, r.querySelector('svg.lucide-check') !== null])).toEqual([[false, false], [false, true]]);
   });
 
   // Only the list of matches scrolls: the note about the first 20 matches and the email switch stay in sight under it.
@@ -173,7 +173,7 @@ describe('closing', () => {
     const view = render(<InvitePlayerModal open campaignId="camp-1" onClose={vi.fn()} onSuccess={vi.fn()} />);
     view.rerender(<InvitePlayerModal open={false} campaignId="camp-1" onClose={vi.fn()} onSuccess={vi.fn()} />);
 
-    expect(screen.getByRole('dialog', { name: 'Invite Player' })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Invite Player' })).toBeNull());
+    expect(screen.getByRole('dialog', { name: 'Invite player' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Invite player' })).toBeNull());
   });
 });

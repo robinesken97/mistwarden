@@ -119,26 +119,22 @@ vi.mock('@/contexts/CampaignContext', async () => {
   return { useCampaign: () => value };
 });
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me' } }) }));
-vi.mock('@/services/dice.service', () => ({ getDiceRolls: vi.fn().mockResolvedValue([]) }));
-vi.mock('@/services/message.service', () => ({
-  getMessages: vi.fn().mockResolvedValue({ messages: [], pagination: { hasMore: false } }),
-}));
 vi.mock('@/services/map.service', () => ({
   default: { updateMap: vi.fn(), getMaps: vi.fn().mockResolvedValue([]), getMap: vi.fn() },
 }));
 vi.mock('@/services/api', () => {
   const client = new Proxy({}, {
-    get: (_t, prop: string) => (prop === 'listDiceMacros' ? vi.fn().mockResolvedValue({ macros: [] }) : vi.fn().mockResolvedValue({})),
+    get: (_t, prop: string) => vi.fn().mockResolvedValue(
+      prop === 'listDiceMacros' ? { macros: [] } : prop === 'getCampaignLog' ? { items: [], pagination: { hasMore: false, nextCursor: null } } : {},
+    ),
   });
   return { api: client, default: client };
 });
-vi.mock('../DiceMacroManager', () => ({ default: () => null }));
 
 import socketClient from '@/services/socket';
 import MapCanvas from '../MapCanvas';
 import InitiativeTracker from '../InitiativeTracker';
-import DiceRoller from '../DiceRoller';
-import ChatPanel from '../ChatPanel';
+import LogPanel from '../log/LogPanel';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 
 /** The campaign page's initiative subscription, which the tracker reads from the store. */
@@ -196,8 +192,7 @@ describe('after a reconnect, the page still hears every event it listened for', 
     ['the map', () => createElement(MapCanvas), ['map.changed', 'token.moved', 'map.pinged', 'spirit_layer.toggled', 'vibe.updated']],
     ['the initiative tracker', () => createElement(InitiativeTracker), []],
     ['the initiative order the page keeps', () => createElement(InitiativeSync), ['initiative.state']],
-    ['the dice roller', () => createElement(DiceRoller), ['dice.rolled']],
-    ['the chat', () => createElement(ChatPanel), ['chat.message']],
+    ['the log', () => createElement(LogPanel), ['dice.rolled', 'chat.message']],
   ])('%s', async (_name, element, expected) => {
     const { heard, lost } = await acrossReconnect(element());
 

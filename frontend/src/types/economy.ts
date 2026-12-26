@@ -5,12 +5,20 @@
  * services/reactions.ts, validators/economy.ts).
  */
 
+import type { TypedRoll } from '.';
+import type { D20Ruling } from './tableCards';
+import type { MoveMode } from '@/utils/movementCost';
+import type { WeaponMatch } from '@/utils/rules/effects/bonusAttacks';
+
 /**
  * What a combatant has spent since its turn began: `initiative.state`
  * combatants[].economy. `action`, `bonus` and `reaction` are true once spent;
  * `movementFt` is the feet moved this turn, counted while the campaign's
  * movement rule is on. All are cleared at the combatant's own turn start.
  */
+/** A spell its caster holds until it goes off (backend services/heldSpells.ts); no slot for a cantrip or a ritual. */
+export interface HeldSpell { id?: string; name: string; slotLevel: number | null; /** A long casting begun as the ritual. */ ritual?: true }
+
 export interface TurnEconomy {
   action: boolean;
   bonus: boolean;
@@ -21,17 +29,104 @@ export interface TurnEconomy {
    * Sent in a running fight to the DM and the token's player alone, and only while the movement rule is on.
    */
   budgetFt?: number | null;
+  /** The walking speed, sent beside `budgetFt` to the same readers: half of it is what standing up costs (utils/movementCost.ts standUpSpeedFt). */
+  walkFt?: number | null;
+  /** Sent as `budgetFt` is: nonmagical difficult terrain costs it no extra movement (Land's Stride). */
+  strides?: true;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
+  /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */
+  dashes?: number;
   /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it or the next turn starts. */
-  readied?: { trigger: string };
-  /** Climbing or swimming: without that speed each foot costs 1 extra (utils/movementCost.ts). Walking where absent. */
-  moving?: 'climb' | 'swim';
+  readied?: {
+    trigger: string;
+    /** The spell cast with Ready, held by concentration. */
+    spell?: HeldSpell;
+    /** The reaction was taken: the spell can be cast now, without a slot. */
+    released?: true;
+  };
+  /** A spell with a casting time of a minute or more under way: the turns whose action it takes, and how many it has had. */
+  casting?: { spell: HeldSpell; rounds: number; done: number; at: number };
+  /** The kind of move chosen: climbing or swimming without that speed costs 1 extra a foot (utils/movementCost.ts). Absent: not chosen. */
+  moving?: MoveMode;
   /** This turn's weapon changes that were free (`economy.equip`); the GM and the token's player see it. Absent for none; cleared with the turn. */
   weaponChanges?: number;
+  /** Each Dash and Disengage taken this turn, in order (`economy.set` `undo` takes the last back); the GM and the token's player see it. */
+  taken?: TakenMove[];
+  /** The Attack action under way: the weapon attacks still to make ("1 attack") and how many it gave; null where a stat block's Multiattack does not say. `second`: Action Surge's; `multi`: a Multiattack's, which a grapple or shove is no part of. The GM and the token's player see this and the four below. */
+  attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
+  /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
+  bonusAttacks?: { left: number; of: number };
+  /** This turn's Flurry of Blows strikes, by combat event id (backend websocket/initiativeState.ts). */
+  flurry?: string[];
+  /** The extra action of Haste is used this turn. */
+  hasteUsed?: true;
+  /** Action Surge used this turn. */
+  surged?: true;
+  /** Each attack and cast counted this turn, in order: `economy.set` `undo: { event: id }` gives back what one took. `rays`: how many of a cast's rays are still to roll. */
+  counted?: CountedAct[];
+  /** The bonus action attacks, shoves and grapples that something done this turn has opened, while the bonus action is there; absent for none. The GM and the token's player see it. */
+  open?: OpenBonus[];
 }
+
+/**
+ * One of them, by the `feature` it comes from. An attack is asked for with `bonus: 'unlocked'` and `feature`, a shove or grapple with
+ * `contest.start` `slot: 'bonus'` and `feature`. `with`: the weapon it is made with (absent: any melee weapon attack), `dice`: its damage
+ * dice in place of the weapon's, `damage` and `push`: what a straight walk adds now; the server puts all three in itself. `hidden`: the
+ * DM alone is told, since it came of a creature its player is not sent.
+ */
+export interface OpenBonus {
+  feature: string;
+  do: 'attack' | 'shove' | 'grapple';
+  with?: WeaponMatch[];
+  dice?: { count: number; sides: number };
+  damage?: number;
+  push?: 10;
+  hidden?: true;
+}
+
+/** One attack or cast counted on the turn, by its combat event's id. `took` absent: nothing was left to take. */
+export interface CountedAct {
+  id: string;
+  took?: 'attack' | 'action' | 'bonus' | 'haste' | 'reaction';
+  second?: true;
+  attack?: true;
+  light?: true;
+  monk?: true;
+  spell?: 'bonus' | 'cantrip' | 'other';
+  group?: string;
+  rays?: number;
+  /** One of the attacks of Whirlwind Attack or Volley: the feature, and the token attacked. */
+  sweep?: { feature: string; target: string };
+  frenzy?: string;
+  /** The feature that opened this bonus action attack, shove or grapple; to the DM alone. */
+  unlocked?: string;
+}
+
+/**
+ * What a `combat.request` may say of the turn it takes, beside what it asks to roll (backend validators/combatEvent.ts).
+ * `requestId`: sent again with the same one, the first answer stands and nothing counts twice. `spend` false keeps the slot
+ * in suggest mode. `castFrom`: a cast that asks for no prepared spell. `bonus` and `haste` go with a weapon attack: which
+ * bonus attack it is (an off-hand row is known by its name), and that Haste's extra action pays for it.
+ */
+export interface CombatTurnFields {
+  requestId?: string;
+  spend?: boolean;
+  castFrom?: 'ritual' | 'item' | 'scroll' | 'feature';
+  /** Cast though a material component is missing: the answer to a refusal that carries `anyway` (the DM's always, a player's where the campaign suggests). */
+  anyway?: true;
+  /** No new cast: it goes on with a spell that runs on the caster (Spiritual Weapon's attack on a later turn). `slot` is what that takes, for a spell the server does not know. */
+  goesOn?: { slot?: 'action' | 'bonus' };
+  bonus?: 'offHand' | 'martialArts' | 'flurry' | 'frenzy' | 'feature' | 'unlocked';
+  /** With `bonus: 'unlocked'`: the feature that opened it (`economy.open`). On a save it is the request's own: the feature that asks for it. */
+  feature?: string | { index: number; name: string };
+  haste?: true;
+}
+
+/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki, and for a Disengage the feet moved and the square stood on when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage' | 'dodge'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
 
 /** The standard actions `economy.use` takes. Grapple and Shove are contests (`contest.start`). */
 export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 'ready' | 'search' | 'useObject';
@@ -44,28 +139,39 @@ export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 
  */
 export interface EconomyUseRequest {
   tokenId: string;
-  /** `standUp`: no action; half the speed from the movement, and prone comes off (backend services/turnEconomy.ts). */
-  action: StandardAction | 'standUp';
+  /** `actionSurge`: the action free again, once a turn. `standUp`: no action; half the walking speed from the movement, and prone comes off (backend services/turnEconomy.ts). `sleightOfHand`, `thievesTools`: with `slot: 'bonus'` alone, for who has Fast Hands; the check is rolled as any. */
+  action: StandardAction | 'standUp' | 'actionSurge' | 'sleightOfHand' | 'thievesTools' | 'castLong' | 'castOn';
   slot?: 'action' | 'bonus';
   spend?: boolean;
   trigger?: string;
+  /** It cost 1 ki (Step of the Wind): kept on the record so taking it back returns it. */
+  ki?: true;
+  /** Ready with a spell, or the spell whose casting of a minute or more begins (`castLong`; `castOn` goes on with it). */
+  spell?: { id?: string; name: string; slotLevel?: number };
+  /** The concentration held now may end. */
+  endsConcentration?: true;
+  ritual?: true;
 }
 
-/** `economy.set`: the economy by hand; `readied: null` drops a readied action. */
+/** `economy.set`: the economy by hand; `readied: null` drops a readied action, `casting: null` breaks a long casting off. */
 export interface EconomySetRequest {
   tokenId: string;
   patch: Partial<Pick<TurnEconomy, 'action' | 'bonus' | 'reaction' | 'movementFt' | 'dashed' | 'disengaged'>> & {
     /** 0 to 20: the free weapon changes made this turn. */
     weaponChanges?: number;
     readied?: null;
-    /** null: walking again. */
-    moving?: 'climb' | 'swim' | null;
+    casting?: null;
+    /** null: no kind chosen. */
+    moving?: MoveMode | null;
     /** DM only: the combatant is surprised (no move, action or reaction on its first turn). */
     surprised?: boolean;
+    /** Take the last Dash, Disengage or Dodge back and free the slot it marked; `of` is how many there are, so it happens once. */
+    undo?: { action: TakenMove['action']; of: number; slot?: 'bonus' } | { event: string };
   };
 }
 
-export type EconomyAck = { ok: true; economy: TurnEconomy } | { ok: false; error: string };
+/** `ki`: the move an `undo` took back had cost ki, so it goes back to the sheet. */
+export type EconomyAck = { ok: true; economy: TurnEconomy; ki?: true; warning?: string; /** Action Surge's answer: false where nothing was spent (the action not used yet, the surge used), so its use stays on the sheet. */ spent?: boolean } | { ok: false; error: string };
 
 /**
  * `economy.equip`: a change of equipment, charged as the campaign's rules say
@@ -88,7 +194,7 @@ export type EconomyEquipAck =
   | { ok: false; error: string };
 
 export type ContestSkill = 'athletics' | 'acrobatics';
-export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null }
+export interface ContestSide { tokenId: string; name: string; skill: ContestSkill | null; total: number | null; /** As sent to who rolls this side. */ d20?: Partial<Record<ContestSkill, D20Ruling>> }
 
 /** A Grapple or Shove contest, as `contest.state` sends it to the DM and the players of both tokens. */
 export interface Contest {
@@ -116,6 +222,9 @@ export interface ContestStartRequest {
   kind: 'grapple' | 'shove';
   shove?: 'prone' | 'push';
   spend?: boolean;
+  /** As the bonus action that `economy.open` offers, by the feature it names. */
+  slot?: 'bonus';
+  feature?: string;
 }
 
 /** `contest.roll`: the attacker rolls Athletics, the target Athletics or Acrobatics; `expression` as for dice.roll ("1d20+5"). */
@@ -123,7 +232,9 @@ export interface ContestRollRequest {
   contestId: string;
   side: 'attacker' | 'target';
   skill: ContestSkill;
-  expression: string;
+  expression?: string;
+  /** Rolled with real dice (the sheet's switch), in place of `expression`. */
+  typed?: TypedRoll;
 }
 
 export type ContestAck = { ok: true; contest: Contest } | { ok: false; error: string };
@@ -131,7 +242,8 @@ export type ContestAck = { ok: true; contest: Contest } | { ok: false; error: st
 /** A reaction card, `reaction.offer`: to the DM and the player of the reacting token. */
 export interface ReactionOffer {
   id: string;
-  kind: 'opportunityAttack' | 'ready';
+  /** `event`: a combat event's reaction window (an attack hits the reactor); `options` lists what it can take. */
+  kind: 'opportunityAttack' | 'ready' | 'event';
   reactorTokenId: string;
   mapId: string;
   reactorName: string;
@@ -144,6 +256,9 @@ export interface ReactionOffer {
   mode: 'auto' | 'suggest' | 'manual';
   /** When it counts as Skip (ms since the epoch), or null for no limit. */
   expiresAt: number | null;
+  /** An event card's: the combat event it answers, and the reactions the creature can take (`reaction.resolve` names one as `option`, a spell's slot as `slotLevel`). */
+  eventId?: string;
+  options?: Array<{ key: string; name: string; slotLevels?: number[] }>;
 }
 
 /** `reaction.resolved`: the card closed. */

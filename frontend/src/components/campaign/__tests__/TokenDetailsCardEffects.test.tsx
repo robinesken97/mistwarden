@@ -25,7 +25,7 @@ const effect = (id: string, name: string, extra: Partial<EffectView> = {}): Effe
   effect: { name, source: { kind: 'spell', name }, modifiers: [] }, ...extra,
 });
 const show = (t: Token, props: { onClose?: () => void; docked?: boolean } = {}) =>
-  render(<TokenDetailsCard token={t} square={t.position} hp={null} mayMove onEndEffect={socket.emitEffectEnd} onAcceptEffect={socket.emitEffectAccept} {...props} />);
+  render(<TokenDetailsCard token={t} hp={null} mayMove onEndEffect={socket.emitEffectEnd} onAcceptEffect={socket.emitEffectAccept} {...props} />);
 
 beforeEach(() => {
   cleanup();
@@ -51,6 +51,14 @@ describe.each([['the corner card', false], ['the docked card', true]])('%s', (_n
     expect(screen.getByText('Bane')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Bane/ })).toBeNull();
   });
+
+  // The hover card came up over a token in the map's corner and took the press meant for the token.
+  it('lets a press on the hover card through to the map', () => {
+    useGameStore.setState({ effects: [effect('e1', 'Bane')] });
+    const { container } = show(token(), { docked });
+    expect(container.querySelector('.pointer-events-none')).toBeTruthy();
+    expect(container.querySelector('.pointer-events-auto')).toBeNull();
+  });
 });
 
 describe('what the card lists', () => {
@@ -74,6 +82,14 @@ describe('what the card lists', () => {
     await userEvent.click(within(row).getByRole('button', { name: 'Accept Bane' }));
     expect(socket.emitEffectAccept).toHaveBeenCalledWith('e1');
     expect(within(row).getByRole('button', { name: 'Decline Bane' })).toBeTruthy();
+  });
+
+  it('says a condition an area\'s save proposes waits for the DM, as any other proposal', () => {
+    useGameStore.setState({ effects: [effect('e1', 'Web', { pending: true, canAccept: true, effect: { name: 'Web', source: { kind: 'area', name: 'Web', id: 'cond:inside:a1' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] } })] });
+    show(token(), { onClose: vi.fn() });
+    const row = screen.getByText('Web').closest('li')!;
+    expect(row.textContent).toContain('Waiting for the DM');
+    expect(within(row).getByRole('button', { name: 'Accept Web' })).toBeTruthy();
   });
 
   it('caps the list and counts the rest', () => {
@@ -108,7 +124,7 @@ describe('the rows (approved token mock, cards 7 and 8)', () => {
 
   it('gives the GM a Hide switch beside End, pressed and chipped Hidden on a DM-only effect', async () => {
     useGameStore.setState({ effects: [effect('e1', 'Bane', { hidden: true }), effect('e2', 'Bless')] });
-    render(<TokenDetailsCard token={token()} square={{ x: 4, y: 19 }} hp={null} mayMove gmView onClose={vi.fn()} onEndEffect={socket.emitEffectEnd} onHideEffect={socket.emitEffectHide} />);
+    render(<TokenDetailsCard token={token()} hp={null} mayMove gmView onClose={vi.fn()} onEndEffect={socket.emitEffectEnd} onHideEffect={socket.emitEffectHide} />);
     const bane = screen.getByText('Bane').closest('li')!;
     expect(within(bane).getByRole('button', { name: 'Hide Bane' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(bane).getByText('Hidden')).toBeTruthy();
@@ -143,6 +159,18 @@ describe('a zone or aura the token stands in (p04)', () => {
     expect(rowOf('Spirit Guardians').querySelector('.library-row-parts')?.textContent).toBe('IlseSpeed halved');
     expect(within(rowOf('Spirit Guardians')).queryByRole('button')).toBeNull();
     expect(within(rowOf('Bless')).getByRole('button', { name: 'End Bless' })).toBeTruthy();
+    useAreasOnScreen.setState({ areas: [] });
+  });
+
+  it('says what the zone does on the condition it gave, the one row the creature has for it', () => {
+    useGameStore.setState({
+      tokens: {},
+      effects: [effect('c1', 'Restrained', { remainingRounds: null, canEnd: false, effect: { name: 'Restrained', source: { kind: 'area', name: 'Entangle', id: 'cond:inside:a3' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] } })],
+    });
+    useAreasOnScreen.setState({ areas: [{ id: 'a3', effect: 'slowed', damage: null, damageType: null } as MapArea] });
+    show(token(), { onClose: vi.fn() });
+    const row = within(screen.getByRole('list', { name: 'Effects' })).getByText('Restrained').closest('li')!;
+    expect(row.querySelector('.library-row-parts')?.textContent).toBe('Speed halved');
     useAreasOnScreen.setState({ areas: [] });
   });
 });

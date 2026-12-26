@@ -2,14 +2,13 @@
 // ============================================
 // A wall spell's side that burns (Wall of Fire): a trigger the DM's placement
 // adds beside the wall, as long as the wall and as deep as the spell says,
-// on the side to the right of the direction the wall was aimed. A creature
-// moving into it sets it off (backend services/areaTriggers.ts), and the
-// card offers its dice and save. It keeps the wall's clock, so both end
-// together.
+// on the side to the right of the direction the wall was aimed. The server
+// reads the pair (backend services/areaZones.ts fireWalls): a creature that
+// ends its turn in the wall or on this side takes the wall's dice, and moving
+// into this side sets off no card. It keeps the wall's clock and the
+// concentration that holds it, so both end together.
 //
-// shortcut: the SRD deals the burning side's dice to a creature that ends
-// its turn there; a trigger fires as one moves in. Aim the wall the other way
-// to burn the other side.
+// Aim the wall the other way to burn the other side.
 // ============================================
 
 import { AREA_LIMITS } from '@/constants/areaLimits';
@@ -19,12 +18,15 @@ import type { BurningSide } from '@/utils/spellAreaPresets';
 
 const BURNING = ' (burning side)';
 
+/** Whether an area is a wall's burning side: a trigger, but no trap (backend services/areaZones.ts isBurningSide). */
+export const isBurningSide = (area: { kind: string; label: string | null }): boolean => area.kind === 'trigger' && !!area.label?.endsWith(BURNING);
+
 /**
  * The trigger along a wall's burning side, as area:add takes it; null for a wall that is no line. `wall` is the wall
  * as placed: its anchor, aim, length and width, and the label, spell, clock and save DC it keeps.
  */
 export function burningSideArea(
-  wall: AreaSpec & Pick<NewArea, 'label' | 'spellId' | 'remainingRounds' | 'saveDc'>,
+  wall: AreaSpec & Pick<NewArea, 'label' | 'spellId' | 'remainingRounds' | 'saveDc' | 'concentrationOf'>,
   frame: AreaFrame,
   side: BurningSide,
 ): NewArea | null {
@@ -55,6 +57,8 @@ export function burningSideArea(
     followTokenId: null,
     effect: 'none',
     remainingRounds: wall.remainingRounds ?? null,
+    // The wall's concentration holds its burning side too: both end together.
+    concentrationOf: wall.concentrationOf ?? null,
     damage: side.damage,
     damageType: side.damageType,
     saveAbility: side.saveAbility,

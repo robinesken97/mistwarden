@@ -4,7 +4,7 @@
 // ============================================
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
+import { MapPin, Loader2, ZoomIn, ZoomOut, Grid3x3 } from 'lucide-react';
 import { api } from '@/services/api';
 import mapService from '@/services/map.service';
 import type { Asset, CampaignMap, UpdateMapRequest } from '@/types';
@@ -15,19 +15,25 @@ import { detectMapGrid, type GridDetectionResult } from '@/utils/detectMapGrid';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import { detectedGridForMap, feetPerSquareWithinLimits } from '@/utils/mapSize';
 import MapGridShapeFields from './MapGridShapeFields';
+import GridDetected from './GridDetected';
+import { NUMBER_BOX } from './npcEditor/shared';
+import SceneConditions from './SceneConditions';
 import type { GridType } from '@/utils/tokenCentre';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
+import { ScrollBody } from '@/components/ui/Modal';
 import { extractAssetId } from '@/utils/assetUrl';
+import { cn } from '@/utils/cn';
 import MapGridPreview from './MapGridPreview';
 import GridAlign, { type AlignResult } from './GridAlign';
 import { gridChangeNotice } from './gridChangeNotice';
 import MapDimensionField from './MapDimensionField';
-import ChoiceSegments, { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockHeader, BlockRow, BlockRows, Hint } from '@/components/ui/Block';
-import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FIELD, FieldLabel, OnOff, SCENE_SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
+const FEET_CHOICES = [['5', '5 ft'], ['10', '10 ft'], ['custom', 'Custom']] as const;
 
 interface EditMapModalProps {
   isOpen: boolean;
@@ -336,7 +342,8 @@ export default function EditMapModal({
       <Button
         type="button"
         onClick={onClose}
-        variant="secondary"
+        variant="soft"
+        className="sm:w-40"
         disabled={isSubmitting}
       >
         Cancel
@@ -344,17 +351,18 @@ export default function EditMapModal({
       <Button
         type="button"
         onClick={handleSubmit}
+        variant="soft-accent"
         disabled={!canSubmit}
-        className="flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="sm:w-40"
       >
         {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
-        Save Changes
+        Save
       </Button>
     </>
   );
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Edit scene" icon={MapPin} size="xl" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+    <Modal mid open={isOpen} onClose={aligning ? () => setAligning(false) : handleClose} title={aligning ? 'Fit the grid' : 'Edit scene'} subtitle={aligning ? undefined : map.name} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
             {aligning && previewImageUrl && (
               <GridAlign
                 imageUrl={previewImageUrl}
@@ -365,89 +373,95 @@ export default function EditMapModal({
               />
             )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
-            <div className={aligning ? 'hidden' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6'}>
-              <p className="text-xs text-ink-muted -mt-4 truncate">{map.name}</p>
+            {/* To the card's edges, so no ring of a swatch or a field is cut at the sides. */}
+            <ScrollBody className={aligning ? 'hidden' : '-mx-u16 flex-1 min-h-0 overflow-y-auto overscroll-contain px-u16 space-y-6'}>
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
                   {error}
                 </div>
               )}
 
+              <Block>
+                <BlockHeader tone="sub">Pictures</BlockHeader>
+                <div className="grid items-start gap-x-3 gap-y-6 sm:grid-cols-3">
               <AssetPicker
-                label="Map Image"
-                required
+                tile
+                label="Map image"
                 type={AssetType.MAP}
-                allowUpload={false}
-                searchPlaceholder="Search maps..."
-                emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                searchPlaceholder="Search maps"
+                emptyMessage="No map assets found. Upload a map image to get started."
+                campaignOption={campaignId}
                 selectedAssetId={mapAssetId}
                 onSelect={handleMapAssetSelect}
               />
 
               <AssetPicker
-                label="Spirit Layer Image"
+                tile
+                label="Spirit layer image"
                 optional
                 type={AssetType.MAP}
-                allowUpload={false}
-                searchPlaceholder="Search maps..."
-                emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                searchPlaceholder="Search maps"
+                emptyMessage="No map assets found. Upload a map image to get started."
+                campaignOption={campaignId}
                 selectedAssetId={spiritAssetId}
                 onSelect={handleSpiritAssetSelect}
               />
 
-              <div>
                 <AssetPicker
-                  label="Night Picture"
+                  tile
+                  label="Night picture"
                   optional
                   type={AssetType.MAP}
-                  allowUpload={false}
-                  searchPlaceholder="Search maps..."
-                  emptyMessage="No map assets found. Upload a map image in the Asset Library first."
+                  searchPlaceholder="Search maps"
+                  emptyMessage="No map assets found. Upload a map image to get started."
+                campaignOption={campaignId}
                   selectedAssetId={nightAssetId}
                   onSelect={(asset) => { nightTouched.current = true; setNightAssetId(asset?.id ?? null); }}
                 />
-                <p className="mt-1 text-xs text-ink-muted">Shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</p>
-              </div>
+                </div>
+                <Hint>The night picture is shown instead of the map image while the time of day is a night period. It must be exactly as many pixels wide and high as the map image.</Hint>
+              </Block>
 
               <Block>
-                <FieldLabel htmlFor="map-name">Map Name <span className="text-danger-ink">*</span></FieldLabel>
+                <FieldLabel htmlFor="map-name">Name</FieldLabel>
                 <input
                   id="map-name"
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Map name..."
-                  className="input-field"
+                  placeholder="Map name"
+                  className={cn('input-field', FIELD)}
                   maxLength={100}
                 />
               </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
+              <div className="relative grid grid-cols-1 items-start gap-6 sm:grid-cols-2 sm:gap-x-12 sm:before:absolute sm:before:inset-y-0 sm:before:left-1/2 sm:before:w-px sm:before:bg-hairline">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
 
                   {/* Map Dimensions */}
                   <div>
-                    <BlockHeader tone="sub" className="mb-(--sub-gap)">Map Dimensions</BlockHeader>
-                    <div className="space-y-6">
+                    <BlockHeader tone="sub" className="[--sub-above:1.5rem]">Size</BlockHeader>
+                    {/* Two to a row: three side by side wrapped "Width (squares)". */}
+                    <div className="field-row grid grid-cols-2 items-end gap-x-2 gap-y-6 [&>:last-child]:col-span-2 [&>:last-child_input]:mx-auto [&>:last-child_input]:w-24">
                       <MapDimensionField
-                        label="Width (grid squares)"
+                        label="Width (squares)"
                         value={width}
                         onChange={setWidth}
                         min={MAP_LIMITS.minSide}
                         max={MAP_LIMITS.maxSide}
                       />
                       <MapDimensionField
-                        label="Height (grid squares)"
+                        label="Height (squares)"
                         value={height}
                         onChange={setHeight}
                         min={MAP_LIMITS.minSide}
                         max={MAP_LIMITS.maxSide}
                       />
                       <MapDimensionField
-                        label="Grid Size (px/square)"
+                        label="Grid size (px)"
                         value={gridSize}
                         onChange={changeGridSize}
                         min={MAP_LIMITS.minGridSize}
@@ -455,21 +469,18 @@ export default function EditMapModal({
                         decimals
                       />
                     </div>
-                    <p className="mt-3 text-xs text-stone-gray [text-box:trim-both_cap_alphabetic]">
-                      Canvas will be {Math.round(width * gridSize)}×{Math.round(height * gridSize)}px
-                    </p>
                   </div>
 
                   {/* Grid Settings */}
-                  <div ref={gridSection} className="mt-10 flex flex-col gap-6">
-                    <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Grid Settings</BlockHeader>
+                  <div ref={gridSection} className="flex flex-col gap-6">
+                    <BlockHeader tone="sub" className="[--sub-above:1.5rem] [--sub-has:1.5rem]">Grid</BlockHeader>
 
-                    <div>
-                      <Button type="button" variant="secondary" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
-                        <span className="[text-box:trim-both_cap_alphabetic]">Align on map</span>
+                    <Block>
+                      <Button type="button" variant="soft" className="w-full" disabled={!previewImageUrl} onClick={() => setAligning(true)}>
+                        Align on map
                       </Button>
-                      <p className="text-xs text-stone-gray mt-1">Tap two cell centres on the picture to match a grid printed on it. Needed when the squares or hexes do not fit a whole number across.</p>
-                    </div>
+                      <Hint>Tap two cell centres on the picture to match a grid printed on it. Needed when the squares or hexes do not fit a whole number across.</Hint>
+                    </Block>
 
                     <MapGridShapeFields
                       gridType={gridType}
@@ -488,21 +499,16 @@ export default function EditMapModal({
 
                     {/* Grid Scale */}
                     <Block>
-                      <FieldLabel as="div">Grid Scale</FieldLabel>
+                      <FieldLabel as="div">Grid scale</FieldLabel>
                       <div className="flex gap-2 items-center">
-                        <div role="group" aria-label="Grid Scale" className={`grid flex-1 grid-cols-3 ${SEGMENT_TRACK}`}>
-                          {(['5', '10', 'custom'] as const).map((v) => (
-                            <button
-                              key={v}
-                              type="button"
-                              aria-pressed={feetPreset === v}
-                              onClick={() => setFeetPreset(v)}
-                              className={`${SEGMENT_BUTTON} ${feetPreset === v ? SEGMENT_ON : SEGMENT_OFF}`}
-                            >
-                              {v === 'custom' ? 'Custom' : `${v} ft`}
-                            </button>
-                          ))}
-                        </div>
+                        <ChoiceSegments
+                          label="Grid scale"
+                          hideLabel
+                          value={feetPreset}
+                          options={FEET_CHOICES}
+                          onChange={setFeetPreset}
+                          className={cn(SCENE_SEG, 'flex-1')}
+                        />
                         {feetPreset === 'custom' && (
                           <input
                             type="number"
@@ -510,7 +516,7 @@ export default function EditMapModal({
                             onChange={(e) => setFeetCustom(feetPerSquareWithinLimits(e.target.value))}
                             min={MAP_LIMITS.minFeetPerSquare}
                             max={MAP_LIMITS.maxFeetPerSquare}
-                            className="input-field w-20"
+                            className={cn(NUMBER_BOX, 'w-18!')}
                             placeholder="ft"
                           />
                         )}
@@ -523,9 +529,10 @@ export default function EditMapModal({
                     <Block>
                       {/* Two short choices in a filled segment (style B); the hint names both, the costs at the Grid Scale chosen. */}
                       <ChoiceSegments
-                        label="Diagonal Movement"
+                        label="Diagonal movement"
                         value={diagonalRule}
                         options={DIAGONAL_CHOICES}
+                        className={SCENE_SEG}
                         onChange={setDiagonalRule}
                         describedBy="diagonal-note-edit"
                       />
@@ -539,7 +546,7 @@ export default function EditMapModal({
                     <div>
                       <SettingsRow bare label="Tokens snap to grid" hint={gridType !== 'square'
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-edit">
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares. The DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-edit">
                         <OnOff label="Tokens snap to grid" checked={gridType !== 'square' || snapTokens} disabled={gridType !== 'square'} onChange={setSnapTokens} describedBy="snap-tokens-note-edit" />
                       </SettingsRow>
                     </div>
@@ -551,18 +558,7 @@ export default function EditMapModal({
 
                 {/* ── Right: Grid Preview + Zoom ── */}
                 <div className="space-y-3">
-                  <div className="row-sub flex items-center justify-between">
-                    <FieldLabel as="div">Grid Preview</FieldLabel>
-                    <div className="flex items-center gap-2">
-                      {isDetecting && (
-                        <span className="flex items-center gap-1 text-xs text-stone-gray">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          Analysing…
-                        </span>
-                      )}
-                      <span className="text-xs text-stone-gray tabular-nums">{previewZoom.toFixed(2)}×</span>
-                    </div>
-                  </div>
+                  <BlockHeader tone="sub" className="[--sub-above:1.5rem]">Grid preview</BlockHeader>
 
                   <MapGridPreview
                     imageUrl={previewImageUrl}
@@ -579,7 +575,7 @@ export default function EditMapModal({
 
                   {/* Zoom control */}
                   <div className="flex items-center gap-2">
-                    <ZoomOut className="w-4 h-4 text-stone-gray shrink-0" />
+                    <ZoomOut className="w-4 h-4 text-ink-secondary shrink-0" />
                     <input
                       type="range"
                       min="0.1"
@@ -587,80 +583,53 @@ export default function EditMapModal({
                       step="0.05"
                       value={previewZoom}
                       onChange={(e) => setPreviewZoom(parseFloat(e.target.value))}
-                      className="flex-1 pointer-coarse:h-11 accent-moss-green cursor-pointer"
+                      className="flex-1 pointer-coarse:h-11 accent-accent cursor-pointer"
                       aria-label="Preview zoom level"
                     />
-                    <ZoomIn className="w-4 h-4 text-stone-gray shrink-0" />
+                    <ZoomIn className="w-4 h-4 text-ink-secondary shrink-0" />
                   </div>
+                  {isDetecting && (
+                    <p className="flex items-center gap-1.5 text-sm text-ink-muted">
+                      <Loader2 className="size-4 animate-spin" />
+                      Analysing the picture.
+                    </p>
+                  )}
 
                   {/* Auto-detect suggestion banner — only shown when image is changed */}
                   {detectedGrid && gridType === 'square' && (
-                    <div className="flex items-start gap-2 p-2.5 bg-warning/10 border border-warning/30 rounded-lg">
-                      <Sparkles className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-warning-ink">Grid detected</p>
-                        <p className="text-xs text-warning-ink mt-0.5">
-                          {detectedGrid.width}×{detectedGrid.height} squares · {detectedGrid.gridSize}px/sq
-                          {(detectedGrid.offsetX > 0 || detectedGrid.offsetY > 0) && (
-                            <> · lines start {detectedGrid.offsetX}, {detectedGrid.offsetY}px in</>
-                          )}
-                          <span className="text-warning-ink ml-1">
-                            ({Math.round(detectedGrid.confidence * 100)}% confidence)
-                          </span>
-                        </p>
-                      </div>
-                      <div className="flex gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={applyDetectedGrid}
-                          className="text-xs px-2 py-1 bg-warning/15 border border-warning/30 text-warning-ink rounded-sm hover:bg-warning/25 transition-colors"
-                        >
-                          Apply
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDetectedGrid(null)}
-                          className="text-xs px-2 py-1 text-warning-ink hover:text-warning-ink transition-colors"
-                          aria-label="Dismiss suggestion"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
+                    <GridDetected grid={detectedGrid} onApply={applyDetectedGrid} onDismiss={() => setDetectedGrid(null)} />
                   )}
 
-                  <p className="text-xs text-stone-gray text-center leading-relaxed">
-                    Zoom in to verify the grid aligns<br />with the lines on your map image.
-                  </p>
+                  {/* Lighting and fog: under the preview, in the right column. */}
+                  <Block role="group" aria-labelledby="edit-map-lighting-fog">
+                    <BlockHeader tone="sub" id="edit-map-lighting-fog" className="[--sub-above:0.75rem]">Lighting and fog</BlockHeader>
+                    <BlockRows>
+                      <BlockRow label="Dynamic lighting" hint="Players only see what their tokens can see through walls." hintId="edit-map-lighting-help">
+                        <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />
+                      </BlockRow>
+                      <BlockRow
+                        label="Global light"
+                        hint={<>Everything in line of sight is lit. Off, lights and darkvision matter.{lightingEnabled && lightsDecideBy && (
+                          <span className="mt-1 block">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</span>
+                        )}</>}
+                        hintId="edit-map-global-light-help"
+                      >
+                        <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled} onChange={setGlobalIllumination} describedBy="edit-map-global-light-help" />
+                      </BlockRow>
+                      <BlockRow label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again." hintId="edit-map-explored-help">
+                        <OnOff label="Remember explored areas" checked={explorationEnabled} disabled={!lightingEnabled} onChange={setExplorationEnabled} describedBy="edit-map-explored-help" />
+                      </BlockRow>
+                      <BlockRow label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)." hintId="edit-map-fog-help">
+                        <OnOff label="Fog of war" checked={fogEnabled} onChange={setFogEnabled} describedBy="edit-map-fog-help" />
+                      </BlockRow>
+                    </BlockRows>
+                  </Block>
                 </div>
               </div>
 
-              {/* Lighting and fog: their own section under the grid and its
-                  preview, so the preview stays beside the grid's settings. */}
-              <Block role="group" aria-labelledby="edit-map-lighting-fog" className="mt-10">
-                <BlockHeader tone="sub" id="edit-map-lighting-fog">Lighting and Fog</BlockHeader>
-                <BlockRows>
-                  <BlockRow label="Dynamic lighting" hint="Players only see what their tokens can see through walls" hintId="edit-map-lighting-help">
-                    <OnOff label="Dynamic lighting" checked={lightingEnabled} onChange={setLightingEnabled} describedBy="edit-map-lighting-help" />
-                  </BlockRow>
-                  <BlockRow
-                    label="Global light"
-                    hint={<>Everything in line of sight is lit. Off, lights and darkvision matter{lightingEnabled && lightsDecideBy && (
-                      <span className="mt-1 block">Off while {lightsDecideBy.charAt(0).toUpperCase() + lightsDecideBy.slice(1)} is active: lights decide. This setting applies again after it.</span>
-                    )}</>}
-                    hintId="edit-map-global-light-help"
-                  >
-                    <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled} onChange={setGlobalIllumination} describedBy="edit-map-global-light-help" />
-                  </BlockRow>
-                  <BlockRow label="Remember explored areas" hint="Places a player has seen stay on their map, greyed, until they see them again" hintId="edit-map-explored-help">
-                    <OnOff label="Remember explored areas" checked={explorationEnabled} disabled={!lightingEnabled} onChange={setExplorationEnabled} describedBy="edit-map-explored-help" />
-                  </BlockRow>
-                  <BlockRow label="Fog of war" hint="Cover the map and reveal it by hand from the Fog panel. Off, players see the whole map (dynamic lighting still applies)" hintId="edit-map-fog-help">
-                    <OnOff label="Fog of war" checked={fogEnabled} onChange={setFogEnabled} describedBy="edit-map-fog-help" />
-                  </BlockRow>
-                </BlockRows>
-              </Block>
-            </div>
+              <SceneConditions campaignId={campaignId} map={map} />
+
+            </ScrollBody>
 
     </Modal>
   );

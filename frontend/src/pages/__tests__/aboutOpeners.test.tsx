@@ -1,5 +1,6 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
- * About CozyVTT opens from the dashboard, the profile page and the sign-in
+ * About Mistwarden opens from the dashboard, the profile page and the sign-in
  * page, so its credits can be reached signed in or not.
  */
 
@@ -27,7 +28,7 @@ vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
   queryKeys: { campaigns: ['campaigns'], characters: ['characters'], pendingInvitations: ['invitations'] },
 }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: vi.fn() }) }));
+vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<object>()), useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: vi.fn() }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ mascotUrl: '', appearance: null, applyUserPreferences: vi.fn() }) }));
 vi.mock('@/components/LeftCampaignNotes', () => ({ default: () => null }));

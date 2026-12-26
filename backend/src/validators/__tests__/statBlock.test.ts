@@ -7,6 +7,7 @@ import { HORROR_D100_VALUE_MAX } from '../game-systems/sheetLimits';
 import { CreateCreatureSchema, UpdateCreatureSchema } from '../creatures';
 import { issueMessages } from '../issueMessages';
 import { STAT_BLOCK_LIMITS } from '../statBlockLimits';
+import { fitToSchema } from '../../services/campaignImportContent';
 
 /** A minimal valid stat block — the fields the schema actually requires. */
 const baseStatBlock = {
@@ -20,9 +21,21 @@ describe('NpcStatBlockSchema', () => {
     expect(NpcStatBlockSchema.safeParse(baseStatBlock).success).toBe(true);
   });
 
-  it('requires ac, speed and abilities', () => {
+  it('requires speed and abilities, and takes a block without an Armor Class (an imported creature\'s may be a sentence)', () => {
     expect(NpcStatBlockSchema.safeParse({}).success).toBe(false);
-    expect(NpcStatBlockSchema.safeParse({ ...baseStatBlock, ac: undefined }).success).toBe(false);
+    expect(NpcStatBlockSchema.safeParse({ ...baseStatBlock, speed: undefined }).success).toBe(false);
+    expect(NpcStatBlockSchema.safeParse({ ...baseStatBlock, ac: undefined }).success).toBe(true);
+    expect(NpcStatBlockSchema.safeParse({ ...baseStatBlock, ac: 'as its keeper' }).success).toBe(false);
+  });
+
+  it('takes a description up to its limit, and a campaign import cuts a longer one rather than dropping the block', () => {
+    const max = STAT_BLOCK_LIMITS.maxCreatureDescriptionLength;
+    const parsed = NpcStatBlockSchema.safeParse({ ...baseStatBlock, description: 'x'.repeat(max) });
+    expect(parsed.success && parsed.data.description).toHaveLength(max);
+    const long = { ...baseStatBlock, description: 'x'.repeat(max + 1) };
+    expect(NpcStatBlockSchema.safeParse(long).success).toBe(false);
+    const fitted = fitToSchema(NpcStatBlockSchema, long);
+    expect(fitted.ok && fitted.value.description?.length).toBeLessThanOrEqual(max);
   });
 
   describe('save and skill bonuses', () => {

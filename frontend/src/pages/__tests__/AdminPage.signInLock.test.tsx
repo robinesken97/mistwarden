@@ -67,28 +67,42 @@ async function usersTab() {
     </MemoryRouter>
   );
   await userEvent.click(screen.getByRole('tab', { name: 'Users' }));
-  const row = (name: string) => screen.getByText(name).closest('tr')!;
+  // The open question names the account too: the row is the match inside the list.
+  const row = (name: string) => screen.getAllByText(name).map((e) => e.closest<HTMLElement>('.row')).find(Boolean)!;
   await screen.findByText('Sam Player');
   return row;
 }
 
 describe('a sign-in lock in the user list', () => {
-  it('shows when a locked account opens again, and offers Clear lock on that row alone', async () => {
+  it('says nothing about MFA on an account still waiting for approval', async () => {
+    adminService.getUsers.mockResolvedValue([sam, { ...kim, isApproved: false }]);
+    const row = await usersTab();
+
+    expect(row('Kim Player')).not.toHaveTextContent(/MFA/);
+    expect(row('Sam Player')).toHaveTextContent('MFA off');
+  });
+
+  it('shows when a locked account opens again, and offers to clear it on that row alone', async () => {
     const row = await usersTab();
 
     expect(within(row('Sam Player')).getByText(`Locked until ${lockedTime}`)).toBeInTheDocument();
-    expect(within(row('Sam Player')).getByRole('button', { name: 'Clear lock' })).toBeInTheDocument();
     expect(within(row('Kim Player')).queryByText(/Locked until/)).toBeNull();
-    expect(within(row('Kim Player')).queryByRole('button', { name: 'Clear lock' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'More for Kim Player' }));
+    expect(screen.queryByRole('menuitem', { name: 'Clear sign-in lock' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'More for Sam Player' }));
+    expect(screen.getByRole('menuitem', { name: 'Clear sign-in lock' })).toBeInTheDocument();
   });
 
   it('asks first, naming the account, and Cancel clears nothing', async () => {
     const row = await usersTab();
-    await userEvent.click(within(row('Sam Player')).getByRole('button', { name: 'Clear lock' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Sam Player' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Clear sign-in lock' }));
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Sam Player');
     expect(dialog).toHaveTextContent('sam@example.test');
+    expect(within(dialog).getByRole('list', { name: 'Locked' })).toHaveTextContent(`Until ${lockedTime}`);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
     expect(adminService.clearSignInLock).not.toHaveBeenCalled();
@@ -97,19 +111,22 @@ describe('a sign-in lock in the user list', () => {
 
   it('clears the lock once confirmed, and the badge goes', async () => {
     const row = await usersTab();
-    await userEvent.click(within(row('Sam Player')).getByRole('button', { name: 'Clear lock' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Sam Player' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Clear sign-in lock' }));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Clear lock' }));
 
     await waitFor(() => expect(adminService.clearSignInLock).toHaveBeenCalledWith('u-2'));
     await waitFor(() => expect(within(row('Sam Player')).queryByText(/Locked until/)).toBeNull());
-    expect(within(row('Sam Player')).queryByRole('button', { name: 'Clear lock' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'More for Sam Player' }));
+    expect(screen.queryByRole('menuitem', { name: 'Clear sign-in lock' })).toBeNull();
     expect(showToast).toHaveBeenCalledWith('Sign-in lock cleared for Sam Player', 'success');
   });
 
   it('keeps the badge and says why when the server refuses', async () => {
     adminService.clearSignInLock.mockRejectedValueOnce({ response: { status: 404, data: { message: 'User not found' } } });
     const row = await usersTab();
-    await userEvent.click(within(row('Sam Player')).getByRole('button', { name: 'Clear lock' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Sam Player' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Clear sign-in lock' }));
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Clear lock' }));
 
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('User not found', 'error'));

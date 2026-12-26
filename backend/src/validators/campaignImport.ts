@@ -16,13 +16,14 @@ import { EditionSchema } from './librarySources';
 import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
-import { TokenElevationSchema, TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
-import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS } from './maps';
+import { TokenElevationSchema, TokenHpSchema, TokenObjectSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
+import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS, SceneConditionsSchema } from './maps';
 import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
 import { CAMPAIGN_LIMITS } from './campaignLimits';
 import { MAX_MOODS, MoodSchema } from './moods';
+import { TableSchema } from './randomTables';
 import { ASSET_LIMITS } from './assetLimits';
 import { FolderOrderSchema, FolderPathSchema, FolderPositionSchema } from './folders';
 import { GalleryFolderOrderSchema } from './gallery';
@@ -106,7 +107,7 @@ const ImportConditionsSchema = z
 const StatBlockSchema = NpcStatBlockSchema;
 
 /**
- * A game system CozyVTT supports. The importer checks it on its own and
+ * A game system Mistwarden supports. The importer checks it on its own and
  * imports the campaign or creature with none when it is not one, so an
  * unknown name costs nothing else.
  */
@@ -136,6 +137,14 @@ export const ManifestSchema = z.object({
 
 // ── Campaign settings ───────────────────────────────────────────────────────
 
+/** The table rules read key by key: one from a newer version that this one does not know, or a value it does not, drops only itself. */
+const ImportRulesSchema = z.record(z.string(), z.unknown())
+  .transform((stored) => RulesSchema.parse(Object.fromEntries(Object.entries(stored).filter(([key, value]) => RulesSchema.safeParse({ [key]: value }).success))));
+
+/** The optional rules read key by key, as the table rules are: one this version does not know, or a value it does not, drops only itself. */
+const ImportOptionalRulesSchema = z.record(z.string(), z.unknown())
+  .transform((stored) => OptionalRulesSchema.parse(Object.fromEntries(Object.entries(stored).filter(([key, value]) => OptionalRulesSchema.safeParse({ [key]: value }).success))));
+
 export const CampaignSettingsSchema = z.object({
   name: z.string().min(1).max(CAMPAIGN_LIMITS.maxNameLength),
   description: z.string().max(CAMPAIGN_LIMITS.maxDescriptionLength).nullable().optional(),
@@ -149,6 +158,7 @@ export const CampaignSettingsSchema = z.object({
   // Absent from archives made before the setting; such a campaign imports
   // with players allowed to draw, as every campaign had at the upgrade.
   playersMayDraw: z.boolean().optional().catch(undefined),
+  endSessionAfterHours: z.literal([0, 12, 24, 48]).optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   useCreatureSize: z.boolean().optional().catch(undefined),
   trackEncumbrance: z.boolean().optional().catch(undefined),
@@ -156,6 +166,8 @@ export const CampaignSettingsSchema = z.object({
   playersReadImportedTexts: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   playersSeeDefenses: z.boolean().optional().catch(undefined),
+  // Absent before the setting existed: off, the default.
+  playersSeeTargetNumbers: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
   requireLevelUpApproval: z.boolean().optional().catch(undefined),
   // Absent before the setting existed: off, the default.
@@ -166,12 +178,14 @@ export const CampaignSettingsSchema = z.object({
   advancement: z.enum(ADVANCEMENT_MODES).optional().catch(undefined),
   // Absent before the ruleset (Mistwarden, 2026-12-11), or unknown: a 2014 campaign with the 2014 rules.
   edition: EditionSchema.optional().catch(undefined),
-  rules: RulesSchema.optional().catch(undefined),
+  rules: ImportRulesSchema.optional().catch(undefined),
   // Absent before the optional rules (Mistwarden, 2026-12-14), or unknown: every rule at its default.
-  optionalRules: OptionalRulesSchema.optional().catch(undefined),
+  optionalRules: ImportOptionalRulesSchema.optional().catch(undefined),
   contentPolicy: ContentPolicySchema.optional().catch(undefined),
   // Absent before scene folders, or not a list of folder paths: none, every folder in natural order.
   sceneFolderOrder: FolderOrderSchema.shape.folders.optional().catch(undefined),
+  // Absent before the event prompts, or no list: none. Each entry is read by itself (services/eventPrompts.ts importedEventPrompts).
+  eventPrompts: z.array(z.unknown()).max(100).optional().catch(undefined),
   // Absent before the gallery's folder order (Mistwarden, 2026-12-14), or not a list of folder names: none.
   galleryFolderOrder: GalleryFolderOrderSchema.shape.folders.optional().catch(undefined),
   // Absent before playlists (Mistwarden, 2026-12-05), or unreadable: none.
@@ -193,6 +207,9 @@ export const CampaignSettingsSchema = z.object({
 
 /** One mood of an archive; playlistId names a playlist of the same archive. */
 export const ImportMoodSchema = MoodSchema.extend({ playlistId: z.string().max(100).nullable().optional().catch(undefined) });
+
+/** One random table of tables/tables.json; its id is what other tables' rows name it by. */
+export const ImportTableSchema = TableSchema.extend({ id: z.string().max(100).optional().catch(undefined) });
 
 // ── Token (within a map) ────────────────────────────────────────────────────
 
@@ -248,6 +265,8 @@ export const ImportTokenSchema = z.object({
   truesightRadius: TokenSightRadiusSchema.nullable().optional().catch(undefined),
   seesInvisible: z.boolean().optional().catch(undefined),
   ignoresMagicalDarkness: z.boolean().optional().catch(undefined),
+  // Mistwarden, 2026-12-25. What an object is made of; one that is not well formed is left off.
+  object: TokenObjectSchema.nullable().optional().catch(undefined),
 }).strip();
 
 // ── Fog ─────────────────────────────────────────────────────────────────────
@@ -333,6 +352,8 @@ export const ImportMapSchema = z.object({
   explorationEnabled: z.boolean().optional().catch(undefined),
   // Absent before difficult terrain, or unusable: none.
   difficultCells: DifficultCellsSchema.optional().catch(undefined),
+  // Absent before scene conditions, or unusable: none.
+  sceneConditions: SceneConditionsSchema.optional().catch(undefined),
   lights: z.unknown().optional(),
 }).strip();
 

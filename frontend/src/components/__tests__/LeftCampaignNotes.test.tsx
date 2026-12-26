@@ -95,7 +95,7 @@ beforeEach(() => {
 async function openDialog() {
   renderIt();
   await userEvent.click(await screen.findByRole('button', { name: 'Open your notes from Curse of the Left' }));
-  return screen.findByRole('dialog', { name: 'Your Notes From Curse of the Left' });
+  return screen.findByRole('dialog', { name: 'Your notes from Curse of the Left' });
 }
 
 describe('notes from campaigns you have left', () => {
@@ -108,9 +108,9 @@ describe('notes from campaigns you have left', () => {
 
   it('lists each campaign with what is kept there', async () => {
     renderIt();
-    const section = await screen.findByRole('region', { name: 'Notes From Campaigns You Have Left' });
+    const section = await screen.findByRole('region', { name: 'Campaigns you have left' });
     expect(within(section).getByText('Curse of the Left')).toBeInTheDocument();
-    expect(within(section).getByText('2 notes, 1 saved roll')).toBeInTheDocument();
+    expect(within(section).getByText('2 notes, 1 saved roll.')).toBeInTheDocument();
     expect(within(section).getByText(/deleted with it/)).toBeInTheDocument();
   });
 

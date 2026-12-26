@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-20: a retired theme is cached as the one that took its place.
 // Modified for Mistwarden on 2026-11-24: the tab shows Mistwarden when the instance has no name.
 /**
  * Theme Context — two-layer model
@@ -17,10 +18,11 @@
 
 import { createContext, useContext, useEffect, useState, useCallback, useRef, ReactNode } from 'react';
 import { api } from '@/services/api';
-import type { AppearanceSettings, UserPreferences } from '@/types';
+import type { AppearanceSettings, UserPreferences, CustomThemeColors } from '@/types';
 import {
   getThemeById,
   getFontById,
+  currentThemeId,
   applyThemeColors,
   applyFont,
   buildCustomThemeColors,
@@ -40,7 +42,7 @@ const USER_THEME_CACHE_KEY = 'cozyvtt_user_theme';
 interface UserThemeCache {
   themeId?: string;
   fontId?: string;
-  customThemeColors?: { primary: string; accent: string; background: string; text: string } | null;
+  customThemeColors?: CustomThemeColors | null;
 }
 
 interface ThemeContextValue {
@@ -123,19 +125,23 @@ function toChannels(value: unknown): string | null {
   return null;
 }
 
-/** The builder's input from a stored custom record, or null when one of its four colours is missing or not a colour. */
+/** The builder's input from a stored custom record, or null when the primary is missing or a stored colour is not one. */
 function customThemeInput(stored: Readonly<Record<string, unknown>>): CustomThemeInput | null {
   const primary = toChannels(stored.primary);
-  const accent = toChannels(stored.accent);
-  const background = toChannels(stored.background);
-  const text = toChannels(stored.text);
-  if (primary === null || accent === null || background === null || text === null) return null;
-  return { primary, accent, background, text };
+  if (primary === null) return null;
+  const input: CustomThemeInput = { primary, scheme: stored.scheme === 'dark' ? 'dark' : 'light' };
+  for (const key of ['accent', 'background', 'text'] as const) {
+    if (stored[key] === undefined) continue;
+    const channels = toChannels(stored[key]);
+    if (channels === null) return null;
+    input[key] = channels;
+  }
+  return input;
 }
 
 /**
  * Compute ThemeColors for a given themeId/customThemeColors pair. A custom
- * record that is not four colours paints the default theme, so the page
+ * record that cannot be read paints the default theme, so the page
  * keeps readable colours whatever was stored.
  */
 function resolveColors(
@@ -267,7 +273,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
       // Cache for flash prevention on next reload.
       writeUserThemeCache({
-        themeId: themeId,
+        // A retired theme's id is cached as the one that took its place (themes.ts RETIRED_THEMES); an id cached before reads the same.
+        themeId: themeId === undefined ? undefined : currentThemeId(themeId),
         fontId: fontId,
         customThemeColors: prefs.themeId === 'custom' ? prefs.customThemeColors ?? null : null,
       });

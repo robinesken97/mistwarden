@@ -7,11 +7,16 @@
  * backend/src/__tests__/keepInStep.test.ts fails when the two disagree.
  */
 
+import type { LastLongRest } from '@/utils/rules/dayRules';
 import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
-import type { GrantedDie } from '@/utils/rules/fifthEdition';
+import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
-import type { DamageType, Modifier } from '@/utils/rules/effects/model';
+import type { DamageType, Effect, EffectCondition, Modifier } from '@/utils/rules/effects/model';
+import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
+import type { LastingMark } from '@/utils/rules/effects/lasting';
+import type { Imbued } from '@/utils/rules/effects/imbue';
+import type { ItemSpellList, RowCurse } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
 
 /**
@@ -111,6 +116,30 @@ export interface FifthEditionHitPoints {
   temporary: number;
   /** Which effect's grant the temporary hit points are, so they go when it ends (rules/effects/tempHp.ts). Server-written. */
   temporaryFrom?: { effectId: string; amount: number };
+  /** A form the character is in (Wild Shape, Polymorph): its hit points on top of these, and what ends it (backend services/transform.ts). Server-written. */
+  form?: FifthEditionForm;
+}
+
+/**
+ * A creature's shape the character has taken; a whole-sheet save keeps the stored one. The stored form also holds a copy
+ * of its creature (`creature`, backend services/transform.ts), the server's alone: the schema takes none from a sheet
+ * sent, so this type leaves it out, and the form's page reads `view` (character.form.view) instead.
+ */
+export interface FifthEditionForm {
+  creatureId: string;
+  name: string;
+  current: number;
+  maximum: number;
+  source: { kind: 'feature' | 'spell'; name: string };
+  /** Intelligence, Wisdom and Charisma: the character's own, or the form's. */
+  mind: 'own' | 'form';
+  /** The row of the table's effects that times it. */
+  effectId?: string;
+  permanentAfterFull?: boolean;
+  permanent?: true;
+  spellLevel?: number;
+  /** Each of the character's tokens as it looked before. */
+  looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
 }
 
 /**
@@ -205,6 +234,8 @@ export interface FifthEditionInventoryItem {
   libraryAppliedId?: string;
   /** That row's updatedAt when applied (ISO). */
   librarySyncedAt?: string;
+  /** The row's `effects` came with the library item (else they were set by hand): only those are taken off when it has none any more. */
+  libraryEffects?: boolean;
   /** A magic variant's bonus (1 to 3) on its base item: "+2 Chain Mail", linked to Chain Mail (Mistwarden, 2026-12-14). */
   libraryBonus?: number;
   /** The base item a base-dependent entry stands on: Adamantine Armor on Chain Mail. */
@@ -227,7 +258,9 @@ export interface FifthEditionInventoryItem {
   armor?: FifthEditionItemArmor;
   /** A flat bonus to Armor Class outside an armor row (a ring, a cloak); counted while equipped, and attuned where the item asks (Mistwarden, 2026-12-12). */
   acBonus?: number;
-  /** Switches off what the item's SRD mapping does (utils/rules/effects/srdFeatures.ts), such as a Ring of Protection's +1 (Mistwarden, 2026-12-12). */
+  /** What the item does while in use, instead of its SRD mapping (utils/rules/effects/evaluate.ts); the server stores an instance's mapping here (Mistwarden, 2026-12-25). */
+  effects?: Effect[];
+  /** Switches off what the item's effects or its SRD mapping do (utils/rules/effects/srdFeatures.ts), such as a Ring of Protection's +1 (Mistwarden, 2026-12-12). */
   effectsOff?: true;
   /** The Item Library row's own data, copied when it is given or added (Mistwarden, 2026-12-14): the rules read these, not the name. */
   kind?: (typeof ITEM_KINDS)[number];
@@ -243,6 +276,19 @@ export interface FifthEditionInventoryItem {
   hands?: 1 | 2;
   /** The hand an equipped item is in; `each` is two of the row, one in each. Absent, its place in the list decides (rules/fifthEdition.ts equipPlaces). */
   hand?: 'main' | 'off' | 'each';
+  /** Ammunition fired from this row since its last recovery (utils/rules/itemUse.ts; the server's item.ammo.* events). */
+  ammoSpent?: number;
+  /** The spells an item not in SRD_ITEM_SPELLS casts, and whose save DC they use (utils/rules/itemUse.ts). */
+  itemSpells?: ItemSpellList;
+  /** The option of a feature that is in the item (rules/effects/imbue.ts); the server puts it in and takes it out. */
+  imbued?: Imbued;
+  /** The warlock's pact weapon, the paladin's Sacred Weapon: one row each (utils/sheetMechanics.ts markWeapon). */
+  pactWeapon?: true;
+  sacredWeapon?: true;
+  /** The curse the item has, once it has shown itself (utils/rules/itemUse.ts RowCurse); the server keeps it whatever a player's save says. */
+  curse?: RowCurse;
+  /** A Spell Scroll's spell and level, where its name does not give them. */
+  scroll?: { spell: string; level?: number };
 }
 
 /** What worn armor gives: its weight class, its base (a shield's is what it adds), a magic bonus and the Strength it asks for. */
@@ -306,6 +352,8 @@ export interface FifthEditionSpell {
   alwaysPrepared?: boolean;
   /** The class the spell is prepared or known for, by name; counts toward that class's own maximum (Mistwarden, 2026-12-12). */
   class?: string;
+  /** The ability it is cast with, where its class does not say: a feat's, or a class's the SRD lacks (utils/rules/spellAbility.ts; Mistwarden, 2026-12-25). */
+  ability?: AbilityKey;
   ritual: boolean;
   concentration: boolean;
   /** What a spell of the player's own does; a library spell's text is read from the library. */
@@ -315,8 +363,14 @@ export interface FifthEditionSpell {
   range?: string;
   duration?: string;
   school?: string;
+  /** Its component line ("V, S, M (a pearl worth 100 gp)"), before the library's at a cast (rules/effects/castMaterials.ts). */
+  components?: string;
   /** The Spell Library row it was added from. */
   librarySpellId?: string;
+  /** The choice pick that wrote the row (a Pact of the Tome cantrip): taking the pick back removes this row alone (Mistwarden, 2026-12-19). */
+  fromChoice?: ChoiceSpellSource;
+  /** The choice pick that made this row of the class always prepared (a land's Circle Spells): taking the pick back takes that alone (Mistwarden, 2026-12-25). */
+  alwaysFrom?: ChoiceSpellSource;
   /** The row whose fields were last applied. */
   libraryAppliedId?: string;
   /** That row's updatedAt when applied (ISO). */
@@ -341,6 +395,8 @@ export interface FifthEditionSpellcasting {
   pactSlots?: FifthEditionPactSlots;
   /** Slots of 1st to 5th level made from sorcery points, by level: counted in `slots` and taken away again by a long rest (Mistwarden, 2026-12-12). */
   createdSlots?: Partial<Record<'1' | '2' | '3' | '4' | '5', number>>;
+  /** What the player changes of the spells a feature gives without a slot, as rows keyed `feature|spell` lower case: the uses spent, and the spell picked (rules/effects/innate.ts; Mistwarden, 2026-12-13). */
+  innate?: Array<{ key: string; used?: number; spell?: string }>;
   spells?: FifthEditionSpell[];
 }
 
@@ -372,6 +428,13 @@ export interface FifthEditionPersonality {
 export interface FifthEditionAlliesAndOrganizations {
   name?: string;
   description?: string;
+}
+
+/** One use of a feature's rider on a damage roll: `id` makes a use count once, `turn` the fight's turn it was in. */
+export interface FifthEditionRiderUse {
+  id: string;
+  name: string;
+  turn?: string;
 }
 
 /**
@@ -444,13 +507,31 @@ export interface FifthEditionCharacterData extends SheetChrome {
   conditions?: string[];
   /** Exhaustion 0-6; six cumulative levels, not a yes/no condition. */
   exhaustionLevel?: number;
+  /** Days without food, in halves; absent is 0. */
+  daysWithoutFood?: number;
+  /** How many of the present exhaustion levels come from hunger or thirst: a long rest does not go below them. Where it is above `exhaustionLevel`, that counts. */
+  needsExhaustion?: number;
+  /** The id of the last day of travel applied to this sheet. */
+  lastTravelDay?: string;
+  /** When the last long rest ended, in the campaign's passed time (rules/dayRules.ts LastLongRest). */
+  longRest?: LastLongRest;
+  /** The days between adventures: the ids of the last few applied, and what is learned or made so far (the server writes it). */
+  downtime?: { applied?: string[]; projects?: Array<{ kind: 'training' | 'crafting'; name: string; days: number; of: number }> };
   /** The unused d20 results of a feature that foretells them (`FeatureEntry.foretold`); the owner and the GM read them (utils/foretold.ts). */
   foretoldRolls?: number[];
   /** Dice other characters' features granted this one (`FeatureEntry.grant`), each spent by a roll; the server adds and spends them. */
   grantedDice?: GrantedDie[];
+  /** The options picked for a feature's choice (rules/effects/choices.ts), each also written as a feature entry; the server checks a pick. */
+  choices?: ChoicePick[];
   hitDice?: FifthEditionHitDice[];
   /** A Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it. Server-written. */
   songOfRestHeard?: true;
+  /** Overchannel's uses since the last long rest (rules/effects/castingOptions.ts): the second and later hurt the caster. */
+  overchannelUsed?: number;
+  /** The saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts). Server-written. */
+  zeroHpSaves?: Record<string, number>;
+  /** What damage rolls used of feature riders (once per turn, spell slots), the last twenty. */
+  riderUses?: FifthEditionRiderUse[];
   deathSaves?: FifthEditionDeathSaves;
   attacks?: FifthEditionAttack[];
   currency?: FifthEditionCurrency;
@@ -510,8 +591,11 @@ export interface FifthEditionConcentration {
   /** ISO date and time. */
   startedAt?: string;
   duration?: string;
-  /** Constitution saves owed for damage taken while concentrating, oldest first; the server notes them (Mistwarden, 2026-12-12). */
-  pendingSaves?: Array<{ dc: number; damage: number }>;
+  /** A spell not cast to its end yet: readied, or with a long casting under way (Mistwarden, 2026-12-25; the server sets it). */
+  holding?: 'readied' | 'casting';
+  /** Constitution saves owed for damage taken while concentrating, oldest first; the server notes them (Mistwarden, 2026-12-12). `hidden`: a player is sent it without its numbers. */
+  /** With `total`: failed already and offered (the server's note), no longer owed. */
+  pendingSaves?: Array<{ dc?: number; damage?: number; hidden?: true; total?: number | null }>;
 }
 
 /** What ends an effect: a rest (dawn comes with a long one), the concentration it hangs on, or only the player. */
@@ -531,12 +615,18 @@ export interface FifthEditionActiveEffect {
   modifiers?: Modifier[];
   /** A penalty that wears off: each long rest moves its negative bonuses 1 nearer 0 and drops it at 0 (Raise Dead; Mistwarden, 2026-12-13). */
   fades?: true;
+  /** A lasting change the DM gave (utils/rules/effects/lasting.ts): how it ends and when it was given. The server keeps it through a player's save (Mistwarden, 2026-12-21). */
+  lasting?: LastingMark;
+  /** The condition a state switched on by name ticked on the sheet, taken off as it ends (utils/sheetMechanics.ts addEffect). */
+  gaveCondition?: EffectCondition;
 }
 
 export interface FifthEditionClassLevel {
   name: string;
   level: number;
   subclass?: string;
+  /** How a class of the library casts where its name does not say it, written by the level-up and the builder. */
+  casting?: ClassCasting;
 }
 
 /** One field a level-up changed: a value it replaced, or entries it appended to a list. */
@@ -546,6 +636,8 @@ export interface LevelUpChange {
   before?: unknown;
   after?: unknown;
   added?: unknown[];
+  /** Entries taken out of a list, whole, with the place each had (a class feature an optional one replaced). */
+  removed?: Array<{ index: number; item: unknown }>;
 }
 
 export interface LevelUpEntry {

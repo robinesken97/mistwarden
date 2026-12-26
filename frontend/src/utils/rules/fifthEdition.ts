@@ -20,10 +20,11 @@
  */
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
-import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
-import { srdMappingByName } from './effects/srdFeatures';
-import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
+import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
+import { baseFeatureName, srdMappingByName } from './effects/srdFeatures';
+import { DAMAGE_TYPES, SHEET_TAGS, STATE_KEY, WEAPON_MARKS, type ContextTag, type DamageType, type SheetTag, type StateTag, type StatTarget, type WeaponMark } from './effects/model';
 import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
+import { carriedWeight, loadSpeedPenalty, type TableRules } from './tableRules';
 
 // ---------------------------------------------------------------------------
 // Abilities
@@ -327,8 +328,8 @@ export const PASSIVE_BASE = 10;
  * once. Derive the bonus once, then pass it here.
  *
  * Advantage on the check adds 5 and disadvantage subtracts 5 (SRD 5.1,
- * "Passive Checks"). Those are situational rather than properties of the sheet,
- * so they are not applied here.
+ * "Passive Checks"). Those are situational, so they are not applied here:
+ * fifthEditionPassiveBreakdown adds them.
  */
 export function passiveScore(totalBonus: number): number {
   if (!Number.isFinite(totalBonus)) return PASSIVE_BASE;
@@ -345,11 +346,32 @@ export const PASSIVE_SKILLS = ['perception', 'investigation', 'insight'] as cons
 
 /**
  * A skill's passive score on this sheet: 10, the skill's breakdown, the
- * `passive.<skill>` bonuses features give (Observant-style +5), and `extra`,
- * the sheet's own typed bonus.
+ * `passive.<skill>` bonuses features give (Observant-style +5), `extra`, the
+ * sheet's own typed bonus, and 5 more or less for advantage or disadvantage
+ * on the check: from the conditions, exhaustion and features that hold without
+ * being told, where the campaign counts conditions on rolls (`auto`).
  */
-export function fifthEditionPassiveBreakdown(data: unknown, skill: string, extra = 0, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
-  const more = (PASSIVE_SKILLS as readonly string[]).includes(skill) ? statTerms([`passive.${skill}` as StatTarget], mods, data) : [];
+export function fifthEditionPassiveBreakdown(
+  data: unknown,
+  skill: string,
+  extra = 0,
+  mods: readonly SourcedModifier[] = sheetModifiers(data),
+  table: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[] } = {},
+): Breakdown {
+  const more = (PASSIVE_SKILLS as readonly string[]).includes(skill) ? [...statTerms([`passive.${skill}` as StatTarget], mods, data)] : [];
+  const definition = findSkill(skill);
+  if (definition && conditionsOnRollsMode(table.automation) === 'auto') {
+    const sheet = recOf(data);
+    const { mode } = rollModeFor({
+      kind: 'check',
+      ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(definition.ability)],
+      conditions: [...(Array.isArray(sheet.conditions) ? sheet.conditions : []), ...(table.tokenConditions ?? [])],
+      exhaustion: sheet.exhaustionLevel,
+      exhaustionRule: exhaustionRuleOf(table.rules),
+      extra: sheetRollReasons(data, { kind: 'check', ability: definition.ability, skill: definition.key }, mods),
+    });
+    if (mode !== 'normal') more.push(mode === 'advantage' ? { label: 'Advantage', amount: 5 } : { label: 'Disadvantage', amount: -5 });
+  }
   return passiveBreakdown(fifthEditionSkillBreakdown(data, skill, mods), extra, more);
 }
 
@@ -357,10 +379,29 @@ export function fifthEditionPassiveBreakdown(data: unknown, skill: string, extra
 // Breakdowns
 // ---------------------------------------------------------------------------
 
-/** One part of a computed value: where it comes from and what it adds. */
+/** What a term is, so a screen can draw its symbol (ui/TermParts.tsx); a term without one is shown by its name alone. */
+export type TermKind =
+  | 'ability' | 'proficiency' | 'expertise' | 'skill' | 'save' | 'die' | 'damage'
+  | 'ac' | 'hp' | 'speed' | 'distance' | 'spell' | 'item' | 'feature' | 'effect' | 'condition';
+
+/**
+ * One part of a computed value: where it comes from and what it adds. `kind` and `key` are for display only (the ability's
+ * lower-case name, a skill's key, a damage type, a die's sides, an item's library symbol, a feature's `class:rogue` ...): the label
+ * stays the words the sentence is made of. `base`: the value the others add to (Scale mail 14, Base 8), written without a plus.
+ */
 export interface BreakdownTerm {
   label: string;
   amount: number;
+  kind?: TermKind;
+  key?: string;
+  base?: true;
+}
+
+/** An ability's term from "dexterity" or "dex": "Dexterity +2", on screen its symbol and short name. Anything else keeps its own words. */
+export function abilityTermOf(ability: string, amount: number): BreakdownTerm {
+  const key = ability.slice(0, 3).toLowerCase();
+  const label = (ABILITY_LABELS as Record<string, string>)[key];
+  return label ? { label, amount, kind: 'ability', key: label.toLowerCase() } : { label: ability, amount };
 }
 
 /**
@@ -388,16 +429,10 @@ export function breakdown(terms: readonly BreakdownTerm[]): Breakdown {
     const amount = Number.isFinite(term.amount) ? term.amount : 0;
     const same = term.label === 'Other' ? kept.find((k) => k.label === 'Other') : undefined;
     if (same) same.amount += amount;
-    else kept.push({ label: term.label, amount });
+    else kept.push({ ...term, amount });
   }
   const shown = kept.filter((term) => !(term.label === 'Other' && term.amount === 0));
   return { total: sum(kept), terms: shown };
-}
-
-/** "dexterity" or "dex" → "Dexterity"; anything else as it is. */
-function abilityName(ability: string): string {
-  const key = ability.slice(0, 3).toLowerCase();
-  return (ABILITY_LABELS as Record<string, string>)[key] ?? ability;
 }
 
 // ---------------------------------------------------------------------------
@@ -462,10 +497,24 @@ export function spellcastingAbilityModifier(data: unknown): number {
     : (typeof entry.modifier === 'number' ? entry.modifier : 0);
 }
 
-/** An ability's score as the sheet reads it: the stored one with the bonuses of items in use (an Ioun Stone). `name` is the stats key ("dexterity"). */
+/** An ability as a form gives it (Wild Shape, Polymorph), for a copy of the sheet that is never stored: `ofForm` keeps the items worn, which merge or fall, from changing it. */
+export const formAbility = (score: number): { score: number; modifier: number; ofForm: true } => ({ score, modifier: abilityModifier(score), ofForm: true });
+
+/** An ability's score as the sheet reads it: the stored one with what items in use make of it (an Ioun Stone, an Amulet of Health); a form's as it is. `name` is the stats key ("dexterity"). */
 export function sheetAbilityScore(data: unknown, name: string, stored: number): number {
+  if ((data as { stats?: Record<string, { ofForm?: unknown } | undefined> } | null | undefined)?.stats?.[name]?.ofForm === true) return stored;
   const i = FIFTH_EDITION_ABILITY_NAMES.indexOf(name as FifthEditionAbilityName);
   return i < 0 ? stored : modifiedStat(data, `score.${ABILITY_KEYS[i]}`, stored);
+}
+
+/**
+ * What a total stored on the sheet (a skill's, a save's, initiative's) was worked out from: the scores and the proficiency
+ * bonus as typed. The items, features and effects that change them are read live and are in no stored total, so whatever
+ * reads an "Other" back out of one takes away these numbers and not the raised ones.
+ */
+export function sheetAsStored(data: unknown): Record<string, unknown> {
+  const { stats, level, proficiencyBonus, skills, savingThrows, spellcasting, initiative, initiativeBonus } = recOf(data);
+  return { stats, level, proficiencyBonus, skills, savingThrows, spellcasting, initiative, initiativeBonus };
 }
 
 /** The proficiency bonus a sheet records, falling back to the level-1 value, with the bonuses of items in use (an Ioun Stone of Mastery). */
@@ -529,8 +578,8 @@ function spellcastingTerms(data: unknown): BreakdownTerm[] {
   const spellcasting = (data as Record<string, unknown> | null | undefined)?.spellcasting as Record<string, unknown> | undefined;
   const key = spellcastingAbilityKey(spellcasting?.ability);
   return [
-    { label: 'Proficiency', amount: sheetProficiencyBonus(data) },
-    { label: key ? abilityName(key) : 'Spellcasting ability', amount: spellcastingAbilityModifier(data) },
+    { label: 'Proficiency', amount: sheetProficiencyBonus(data), kind: 'proficiency' },
+    key ? abilityTermOf(key, spellcastingAbilityModifier(data)) : { label: 'Spellcasting ability', amount: spellcastingAbilityModifier(data) },
   ];
 }
 
@@ -569,7 +618,7 @@ export function fifthEditionBackfilledSpellSaveDCBonus(data: unknown): number | 
   if (!spellcastingAbilityKey(spellcasting.ability)) return null;
 
   const derived =
-    SPELL_SAVE_DC_BASE + sheetProficiencyBonus(sheet) + spellcastingAbilityModifier(sheet);
+    SPELL_SAVE_DC_BASE + sheetProficiencyBonus(sheetAsStored(sheet)) + spellcastingAbilityModifier(sheetAsStored(sheet));
   return stored - derived;
 }
 
@@ -586,7 +635,7 @@ export function fifthEditionBackfilledSpellAttackBonus(data: unknown): number | 
   if (stored === 0) return null;
   if (!spellcastingAbilityKey(spellcasting.ability)) return null;
 
-  const derived = sheetProficiencyBonus(sheet) + spellcastingAbilityModifier(sheet);
+  const derived = sheetProficiencyBonus(sheetAsStored(sheet)) + spellcastingAbilityModifier(sheetAsStored(sheet));
   return stored - derived;
 }
 
@@ -702,6 +751,8 @@ export const CONDITION_ROLL_EFFECTS: Readonly<Record<string, readonly ConditionR
     { applies: 'attackAgainst', mode: 'dis', within5ft: false },
   ],
   restrained: [{ applies: 'attack', mode: 'dis' }, { applies: 'attackAgainst', mode: 'adv' }, { applies: 'save', mode: 'dis', abilities: ['dexterity'] }],
+  // No condition of the rules' fifteen, but marked on a creature as one is (SRD 5.1, Squeezing into a Smaller Space).
+  squeezing: [{ applies: 'attack', mode: 'dis' }, { applies: 'save', mode: 'dis', abilities: ['dexterity'] }, { applies: 'attackAgainst', mode: 'adv' }],
   stunned: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
   unconscious: [{ applies: 'save', mode: 'fail', abilities: STR_DEX }, { applies: 'attackAgainst', mode: 'adv' }],
 };
@@ -751,6 +802,8 @@ export interface RollModeInput {
   within5ft?: boolean;
   /** Reasons from effects (effects/evaluate.ts rollReasons), counted with the conditions'. */
   extra?: readonly RollModeReason[];
+  /** Heavily encumbered under the table's encumbrance variant (rules/tableRules.ts heavyLoad): disadvantage on Strength, Dexterity and Constitution checks, saves, and attacks. An attack that names no ability counts (the sheet's weapon attacks carry none); the caller leaves `heavyLoad` off for a spell attack, which uses the casting ability. */
+  heavyLoad?: boolean;
 }
 
 export interface RollModeResult {
@@ -763,6 +816,10 @@ export interface RollModeResult {
   modifier: number;
   reasons: RollModeReason[];
 }
+
+/** What a ruled d20 (rollModeFor) adds to its roll, as a term of it: the 2024 exhaustion penalty; none where it adds nothing. */
+export const ruledTerms = (ruled: Pick<RollModeResult, 'modifier'> | null | undefined): BreakdownTerm[] =>
+  (ruled?.modifier ? [{ label: 'Exhaustion', amount: ruled.modifier, kind: 'condition', key: 'exhaustion' }] : []);
 
 /**
  * The mode a d20 roll is made in once conditions and exhaustion are counted,
@@ -797,6 +854,11 @@ export function rollModeFor(input: RollModeInput): RollModeResult {
   }
 
   reasons.push(...(input.extra ?? []));
+
+  const physical = !!input.ability && ['strength', 'dexterity', 'constitution'].includes(input.ability);
+  if (input.heavyLoad && own && (input.kind === 'attack' ? !input.ability || physical : (input.kind === 'check' || input.kind === 'save') && physical)) {
+    reasons.push({ label: 'Heavily encumbered', effect: 'dis' });
+  }
 
   const level = Math.max(exhaustionLevel(input.exhaustion), names.includes('exhausted') ? 1 : 0);
   let modifier = 0;
@@ -922,18 +984,21 @@ export function sheetAbilityModifier(data: unknown, ability: string): number {
  * sheet cannot work out for itself. Nothing here is specific to tools — the
  * same arithmetic covers a homebrew skill or a subsystem a table invented.
  */
-export function fifthEditionCustomSkillBonus(data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): number {
-  const abilityMod = sheetAbilityModifier(data, skill.ability);
-  const proficiency = sheetProficiencyBonus(data);
+export const fifthEditionCustomSkillBonus = (data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): number => fifthEditionCustomSkillBreakdown(data, skill, mods).total;
+
+/** The same with the terms it is made of. */
+export function fifthEditionCustomSkillBreakdown(data: unknown, skill: FifthEditionCustomSkill, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
   const level = skill.expertise ? 'expertise' : skill.proficient ? 'proficient' : 'none';
-  const extra =
-    typeof skill.otherBonus === 'number' && Number.isFinite(skill.otherBonus)
-      ? skill.otherBonus
-      : 0;
+  const extra = typeof skill.otherBonus === 'number' && Number.isFinite(skill.otherBonus) ? skill.otherBonus : 0;
   // What features add to a check of the ability: a half proficiency where it has none (Jack of All Trades), bonuses to checks.
   const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(skill.ability)];
-  const fromEffects = [...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data), ...statTerms([`check.${key}`, 'check.all'], mods, data)];
-  return derivedBonus(abilityMod, proficiency, level) + extra + sum(fromEffects);
+  return breakdown([
+    abilityTermOf(skill.ability, sheetAbilityModifier(data, skill.ability)),
+    ...proficiencyTerms(data, level),
+    { label: 'Other', amount: extra },
+    ...grantedProficiencyTerms({ what: 'skill', skill: null, ability: key }, level, mods, data),
+    ...statTerms([`check.${key}`, 'check.all'], mods, data),
+  ]);
 }
 
 /**
@@ -1013,7 +1078,7 @@ function derivedSkillTerms(data: unknown, skillKey: string): BreakdownTerm[] {
   const entry = sheetEntry(data, 'skills', skillKey);
   const level = entry?.expertise === true ? 'expertise' : entry?.proficient === true ? 'proficient' : 'none';
   return [
-    { label: ability ? abilityName(ability) : 'Ability', amount: ability ? sheetAbilityModifier(data, ability) : 0 },
+    ability ? abilityTermOf(ability, sheetAbilityModifier(data, ability)) : { label: 'Ability', amount: 0 },
     ...proficiencyTerms(data, level),
   ];
 }
@@ -1029,14 +1094,14 @@ export function fifthEditionDerivedSaveBonus(data: unknown, ability: string): nu
 
 function derivedSaveTerms(data: unknown, ability: string): BreakdownTerm[] {
   const proficient = sheetEntry(data, 'savingThrows', ability)?.proficient === true;
-  return [{ label: abilityName(ability), amount: sheetAbilityModifier(data, ability) }, ...proficiencyTerms(data, proficient ? 'proficient' : 'none')];
+  return [abilityTermOf(ability, sheetAbilityModifier(data, ability)), ...proficiencyTerms(data, proficient ? 'proficient' : 'none')];
 }
 
 /** The proficiency term: none, the bonus once, or twice as expertise. */
 function proficiencyTerms(data: unknown, level: Exclude<ProficiencyLevel, 'custom'>): BreakdownTerm[] {
   if (level === 'none') return [];
   const bonus = sheetProficiencyBonus(data) * PROFICIENCY_MULTIPLIER[level];
-  return [{ label: level === 'expertise' ? 'Expertise' : 'Proficiency', amount: bonus }];
+  return [{ label: level === 'expertise' ? 'Expertise' : 'Proficiency', amount: bonus, kind: level === 'expertise' ? 'expertise' : 'proficiency' }];
 }
 
 /**
@@ -1056,16 +1121,22 @@ export function fifthEditionSkillBonus(data: unknown, skillKey: string): number 
  * a feature gives where the skill has none, statTerms: the skill, checks with
  * its ability, all checks) come after "Other", which is still worked
  * out without them, so a stored sheet's total moves only by what its effects add.
+ * `used`: the ability the check is made with in place of the skill's own (SRD 5.1, "Variant: Skills with Different
+ * Abilities"). Proficiency, expertise and "Other" stay; the modifier and the effects on an ability's checks are its.
  */
-export function fifthEditionSkillBreakdown(data: unknown, skillKey: string, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
-  const ability = findSkill(skillKey)?.ability;
+export function fifthEditionSkillBreakdown(data: unknown, skillKey: string, mods: readonly SourcedModifier[] = sheetModifiers(data), used?: AbilityKey): Breakdown {
+  const ability = used ?? findSkill(skillKey)?.ability;
   const entry = sheetEntry(data, 'skills', skillKey);
   const have = entry?.expertise === true ? 'expertise' : entry?.proficient === true ? 'proficient' : 'none';
   const extra = [
     ...grantedProficiencyTerms({ what: 'skill', skill: skillKey, ability: ability ?? null }, have, mods, data),
     ...statTerms([`skill.${skillKey}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'], mods, data),
   ];
-  return withTerms(otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey)), extra);
+  // "Other" is worked out with the skill's own ability, so a stored total keeps what it held; then the first term, the ability's, changes.
+  const own = otherOrStoredTotal(sheetEntry(data, 'skills', skillKey), derivedSkillTerms(data, skillKey), sum(derivedSkillTerms(sheetAsStored(data), skillKey)));
+  if (!used) return withTerms(own, extra);
+  const name = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(used)];
+  return breakdown([abilityTermOf(name, sheetAbilityModifier(data, name)), ...own.terms.slice(1), ...extra]);
 }
 
 /** A saving throw's total, read the same way as a skill's. */
@@ -1081,19 +1152,18 @@ export function fifthEditionSaveBreakdown(data: unknown, ability: string, mods: 
     ...(known ? grantedProficiencyTerms({ what: 'save', ability: key }, sheetEntry(data, 'savingThrows', ability)?.proficient === true ? 'proficient' : 'none', mods, data) : []),
     ...statTerms(known ? [`save.${key}`, 'save.all'] : ['save.all'], mods, data),
   ];
-  return withTerms(otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability)), extra);
+  return withTerms(otherOrStoredTotal(sheetEntry(data, 'savingThrows', ability), derivedSaveTerms(data, ability), sum(derivedSaveTerms(sheetAsStored(data), ability))), extra);
 }
 
 /** A breakdown with more terms after its own; the same breakdown where there are none. */
 const withTerms = (b: Breakdown, extra: BreakdownTerm[]): Breakdown => (extra.length ? breakdown([...b.terms, ...extra]) : b);
 
-/** The derived terms plus the other bonus; a stored total from an older sheet shows as the difference. */
-function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: BreakdownTerm[]): Breakdown {
-  const derived = sum(terms);
+/** The derived terms plus the other bonus; a stored total from an older sheet shows as its difference to `asStored`, what the terms come to on the sheet as stored (sheetAsStored). */
+function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: BreakdownTerm[], asStored: number): Breakdown {
   const other = wholeNumber(entry?.otherBonus);
   if (other !== null) return breakdown([...terms, { label: 'Other', amount: other }]);
   const stored = wholeNumber(entry?.bonus);
-  return breakdown(stored === null ? terms : [...terms, { label: 'Other', amount: stored - derived }]);
+  return breakdown(stored === null ? terms : [...terms, { label: 'Other', amount: stored - asStored }]);
 }
 
 /**
@@ -1106,12 +1176,12 @@ function otherOrStoredTotal(entry: Record<string, unknown> | undefined, terms: B
  * the editor itself worked out would turn a change of score into a bonus.
  */
 export function fifthEditionBackfilledSkillOtherBonus(data: unknown, skillKey: string): number | null {
-  return backfilledOther(sheetEntry(data, 'skills', skillKey), fifthEditionDerivedSkillBonus(data, skillKey));
+  return backfilledOther(sheetEntry(data, 'skills', skillKey), fifthEditionDerivedSkillBonus(sheetAsStored(data), skillKey));
 }
 
 /** The same for a saving throw. */
 export function fifthEditionBackfilledSaveOtherBonus(data: unknown, ability: string): number | null {
-  return backfilledOther(sheetEntry(data, 'savingThrows', ability), fifthEditionDerivedSaveBonus(data, ability));
+  return backfilledOther(sheetEntry(data, 'savingThrows', ability), fifthEditionDerivedSaveBonus(sheetAsStored(data), ability));
 }
 
 function backfilledOther(entry: Record<string, unknown> | undefined, derived: number): number | null {
@@ -1152,6 +1222,44 @@ export function fifthEditionCarryingCapacity(data: unknown, strengthScore: numbe
   const steps = terms.reduce((total, t) => total + t.amount, 0);
   return { ...carryingCapacity(strengthScore, steps), sources: terms.map((t) => t.label) };
 }
+
+/** The speed left while pushing or dragging more than the carrying capacity (SRD 5.1, "Lifting and Carrying"). */
+export const OVER_CAPACITY_SPEED = 5;
+
+/**
+ * What the carried weight does to a speed: `feet` off it, and under the encumbrance `variant` no more loss for heavy armor
+ * ("ignore the Strength column of the Armor table"); `over` the carrying capacity it is 5 feet at most.
+ */
+export interface SpeedLoad { feet: number; variant?: boolean; over?: boolean }
+
+/** The sheet's load by the table's rules; none where the campaign does not track weight (`tracks`: Campaign.trackEncumbrance). */
+export function sheetSpeedLoad(data: unknown, rules: Pick<TableRules, 'encumbrance'> & Partial<Pick<TableRules, 'coinWeight'>>, tracks: boolean, strengthScore: number, mods?: readonly SourcedModifier[]): SpeedLoad {
+  const { inventory, currency } = recOf(data);
+  return {
+    feet: loadSpeedPenalty(rules, tracks, inventory, strengthScore, currency),
+    variant: tracks && rules.encumbrance === 'variant',
+    over: tracks && strengthScore > 0 && carriedWeight(inventory, rules, currency) > fifthEditionCarryingCapacity(data, strengthScore, mods).carry,
+  };
+}
+
+/**
+ * The terms so far with what slows every speed at the table, in this order: the load's feet, exhaustion by the campaign's
+ * rule where one is given, and the cap over the carrying capacity. For the speed worked out and for one typed by hand.
+ */
+function slowedTerms(terms: BreakdownTerm[], data: unknown, exhaustionRule: ExhaustionRule | undefined, load: SpeedLoad): BreakdownTerm[] {
+  const out = [...terms];
+  if (load.feet > 0 && sum(out) > 0) out.push({ label: load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load.feet, sum(out)) });
+  const before = Math.max(0, sum(out));
+  const level = exhaustionLevel(recOf(data).exhaustionLevel);
+  const slowed = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) - before : 0;
+  if (slowed) out.push({ label: `Exhaustion ${level}`, amount: slowed });
+  if (load.over && sum(out) > OVER_CAPACITY_SPEED) out.push({ label: 'Over the carrying capacity', amount: OVER_CAPACITY_SPEED - sum(out) });
+  return out;
+}
+
+/** A speed typed by hand as it counts at the table: the load and exhaustion on it, as the worked-out one takes them. */
+export const typedSpeed = (feet: number, data: unknown, exhaustionRule: ExhaustionRule | undefined, load: SpeedLoad): Breakdown =>
+  breakdown(slowedTerms([{ label: 'Set by hand', amount: feet, base: true }], data, exhaustionRule, load));
 
 /** How many magic items a creature may be attuned to (SRD 5.1, "Attunement"). */
 export const ATTUNEMENT_BASE = 3;
@@ -1340,8 +1448,8 @@ export function fifthEditionWornArmor(data: unknown): { body: ArmorKind | null; 
 
 /** "Light Armour", "daggers" → "light armor", "dagger": a proficiency word in lower case, the American spelling, singular. */
 export const proficiencyWord = (text: string): string => text.trim().toLowerCase().replace(/armour/g, 'armor').replace(/\s+/g, ' ').replace(/([a-z])s$/, '$1');
-/** A proficiency box's text as its words: "Light armor, medium armor and shields". */
-export const proficiencyWords = (text: string): string[] => text.split(/[,;/\n]|\band\b/i).map(proficiencyWord).filter(Boolean);
+/** A proficiency box's text as its words: "Light armor, medium armor and shields". A note in brackets (the SRD druid's shields) is not part of one. */
+export const proficiencyWords = (text: string): string[] => text.replace(/\([^)]*\)/g, '').split(/[,;/\n]|\band\b/i).map(proficiencyWord).filter(Boolean);
 /** An item's name as the tables list it: "+1 Longsword", "Longswords" → "longsword". */
 export const proficiencyItemName = (name: string): string => proficiencyWord(name.replace(/^\s*(an?|the)\s+/i, '').replace(/^\+\d+\s*/, ''));
 
@@ -1645,21 +1753,69 @@ export function withOneBodyArmor<T>(before: unknown, after: T): T {
   return { ...after, inventory: rows.map((raw, i) => (worn.includes(i) && i !== keep ? takenOffRow(recOf(raw)) : raw)) } as T;
 }
 
-/** Class names on the sheet: the class levels where it keeps them, else its class line. */
+/** Class names on the sheet: the class levels where it keeps them, else those its class line names with their levels ("Fighter 3 / Rogue 2"), else the whole line. */
 function classNames(data: unknown): string[] {
   const sheet = recOf(data);
   const classes = Array.isArray(sheet.classes) ? sheet.classes.map((c) => recOf(c).name).filter((n): n is string => typeof n === 'string') : [];
-  const names = classes.length > 0 ? classes : typeof sheet.class === 'string' ? [sheet.class] : [];
+  const line = classes.length > 0 ? [] : sheetClassLevels(data).map((c) => c.name);
+  const names = classes.length > 0 ? classes : line.length > 0 ? line : typeof sheet.class === 'string' ? [sheet.class] : [];
   return names.map((n) => n.trim().toLowerCase());
 }
 
-/** Whether the sheet has a class, by name, at any level: a class level or the whole class line. */
+/** Whether the sheet has a class, by name, at any level: a class level, or one its class line names. */
 export const sheetHasClass = (data: unknown, className: string): boolean => classNames(data).includes(className.trim().toLowerCase());
 
-/** One class on the sheet with its level. */
+/** How many spells a class prepares: `ability`'s modifier plus the class level, or plus half of it rounded down; at least one. */
+export interface PreparedRule {
+  ability: FifthEditionAbilityName;
+  level: 'full' | 'half';
+}
+
+/**
+ * How a class of the library casts where the name tables here do not say it:
+ * written onto the sheet's class as the level-up or the builder takes a level
+ * (classCastingOf), so every reader of the sheet has it, on the server too.
+ */
+export interface ClassCasting {
+  casterKind: CasterKind;
+  spellcastingAbility?: FifthEditionAbilityName;
+  preparedSpells?: PreparedRule;
+}
+
+/** One class on the sheet with its level, and its own casting where the sheet keeps it. */
 export interface ClassLevel {
   name: string;
   level: number;
+  casting?: ClassCasting;
+}
+
+const isAbilityName = (value: unknown): value is FifthEditionAbilityName => FIFTH_EDITION_ABILITY_NAMES.includes(value as FifthEditionAbilityName);
+
+/** `casting` of a stored class; undefined where it has none that reads. */
+function readClassCasting(raw: unknown): ClassCasting | undefined {
+  const c = recOf(raw);
+  if (!CASTER_KINDS.includes(c.casterKind as CasterKind)) return undefined;
+  const p = recOf(c.preparedSpells);
+  return {
+    casterKind: c.casterKind as CasterKind,
+    ...(isAbilityName(c.spellcastingAbility) ? { spellcastingAbility: c.spellcastingAbility } : {}),
+    ...(isAbilityName(p.ability) && (p.level === 'full' || p.level === 'half') ? { preparedSpells: { ability: p.ability, level: p.level } } : {}),
+  };
+}
+
+/**
+ * What a class row of the library says of its casting, as the sheet keeps it:
+ * only for a row with a prepared count of its own or of the kind `half-up`.
+ * Undefined for any other, which the sheet reads by the class's name as before.
+ */
+export function classCastingOf(row: { casterKind: CasterKind; spellcastingAbility?: string; preparedSpells?: { ability?: string; level: 'full' | 'half' } }): ClassCasting | undefined {
+  const own = row.preparedSpells;
+  if (row.casterKind === 'none' || (row.casterKind !== 'half-up' && !own)) return undefined;
+  return readClassCasting({
+    casterKind: row.casterKind,
+    spellcastingAbility: row.spellcastingAbility,
+    ...(own ? { preparedSpells: { ability: own.ability ?? row.spellcastingAbility, level: own.level } } : {}),
+  });
 }
 
 /**
@@ -1672,7 +1828,8 @@ export function sheetClassLevels(data: unknown): ClassLevel[] {
   const kept = Array.isArray(sheet.classes)
     ? sheet.classes.flatMap((raw) => {
         const c = recOf(raw);
-        return typeof c.name === 'string' && c.name.trim() && typeof c.level === 'number' && c.level > 0 ? [{ name: c.name.trim(), level: Math.floor(c.level) }] : [];
+        const casting = readClassCasting(c.casting);
+        return typeof c.name === 'string' && c.name.trim() && typeof c.level === 'number' && c.level > 0 ? [{ name: c.name.trim(), level: Math.floor(c.level), ...(casting ? { casting } : {}) }] : [];
       })
     : [];
   if (kept.length > 0) return kept;
@@ -1686,10 +1843,21 @@ export function sheetClassLevels(data: unknown): ClassLevel[] {
   });
 }
 
+/** SRD 5.1, their tables: no spells at 1st level. */
+const CASTS_FROM_SECOND: ReadonlySet<string> = new Set(['paladin', 'ranger']);
+
+/** Whether a class of the sheet has no spells yet at its level: by the caster kind the sheet keeps for it (a `half-up` class casts from its 1st), else by its name. */
+export const castsNotYet = ({ name, level, casting }: ClassLevel): boolean => (casting
+  ? casting.casterKind !== 'pact' && !hasSpellcastingFeature({ kind: casting.casterKind, level }, '2014')
+  : level < 2 && CASTS_FROM_SECOND.has(name.trim().toLowerCase()));
+
 /** The levels the sheet has in a class, by name; 0 for none. */
 function levelIn(data: unknown, className: string): number {
   return sheetClassLevels(data).filter((c) => c.name.toLowerCase() === className).reduce((total, c) => total + c.level, 0);
 }
+
+/** A magic item's name without the bonus ("Chain Mail +1", "Shield, +1" → "Chain Mail", "Shield"): the bonus is a term of its own. */
+const withoutBonus = (name: string): string => itemDisplayName(name).replace(/,?\s+\+[1-3]$/, '');
 
 /**
  * The Armor Class the sheet works out from what it holds, with its terms.
@@ -1727,30 +1895,32 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
   const terms: BreakdownTerm[] = [];
   if (body) {
     // The names as the sheet shows them, the bonus after the name ("Chain Mail +1").
-    terms.push({ label: itemDisplayName(body.name), amount: body.value });
-    if (body.magic) terms.push({ label: `${itemDisplayName(body.name)} (magic)`, amount: body.magic });
-    if (body.kind === 'light') terms.push({ label: 'Dexterity', amount: dex });
-    else if (body.kind === 'medium') terms.push({ label: dex > 2 ? 'Dexterity (max 2)' : 'Dexterity', amount: Math.min(2, dex) });
+    terms.push({ label: body.magic ? withoutBonus(body.name) : itemDisplayName(body.name), amount: body.value, kind: 'item', key: 'armor' });
+    if (body.magic) terms.push({ label: 'Magic armor', amount: body.magic, kind: 'item', key: 'armor' });
+    if (body.kind === 'light') terms.push(abilityTermOf('dexterity', dex));
+    else if (body.kind === 'medium') terms.push({ ...abilityTermOf('dexterity', Math.min(2, dex)), ...(dex > 2 && { label: 'Dexterity (max 2)' }) });
   } else {
     // The highest base wins, the usual one on a tie; a base without `ifHigher` is used whatever the usual one gives.
     const candidates = baseCandidates('ac', mods, data);
     const forced = candidates.filter((c) => !c.ifHigher).map((c) => c.terms);
-    const standard: BreakdownTerm[] = [{ label: 'Base', amount: 10 }, { label: 'Dexterity', amount: dex }];
+    const standard: BreakdownTerm[] = [{ label: 'Base', amount: 10 }, abilityTermOf('dexterity', dex)];
     const options = forced.length ? forced : [standard, ...candidates.map((c) => c.terms)];
     terms.push(...options.reduce((top, candidate) => (sum(candidate) > sum(top) ? candidate : top)));
   }
-  if (shield) terms.push({ label: itemDisplayName(shield.name), amount: shield.value }, ...(shield.magic ? [{ label: `${itemDisplayName(shield.name)} (magic)`, amount: shield.magic }] : []));
+  if (shield) terms.push({ label: shield.magic ? withoutBonus(shield.name) : itemDisplayName(shield.name), amount: shield.value, kind: 'item', key: 'shield' }, ...(shield.magic ? [{ label: 'Magic shield', amount: shield.magic, kind: 'item' as const, key: 'shield' }] : []));
+  // What the others add to: the armor, or the base that stands in its place.
+  if (terms[0] && terms[0].label !== 'Base') terms[0] = { ...terms[0], base: true };
   terms.push(...statTerms(['ac'], mods, data));
   // A floor (Barkskin: "can't be less than 16, regardless of what kind of armor it is wearing") lifts the total, as a term of its own.
   const floor = acFloor(mods, data);
-  if (floor && sum(terms) < floor.value) terms.push({ label: `${floor.label} (at least ${floor.value})`, amount: floor.value - sum(terms) });
+  if (floor && sum(terms) < floor.value) terms.push({ label: `${floor.label} (at least ${floor.value})`, amount: floor.value - sum(terms), kind: floor.kind });
   return breakdown(terms);
 }
 
 /**
  * The speed the sheet works out: the species' base speed (`baseSpeed`) less
  * 10 feet in body armor whose Strength requirement the character does not
- * meet (SRD 5.1, "Armor"), then exhaustion by the campaign's rule
+ * meet (SRD 5.1, "Armor"; not a dwarf), then exhaustion by the campaign's rule
  * (exhaustionSpeed: 2014 halves it at level 2 and makes it 0 at level 5, 2024
  * takes 5 feet a level). Without a rule, exhaustion is left out: the speed
  * stored, printed and edited is the character's own, and only the sheet
@@ -1759,15 +1929,19 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
  * Unarmored Movement (SRD 5.1, Barbarian and Monk) are data in the SRD mapping table
  * (effects/srdFeatures.class.ts). With a rule, a grappled or restrained sheet's speed is 0
  * (speedZeroCondition), as exhaustion is counted. A `speedScale` (Haste, Slow) multiplies the speed after the bonuses.
+ * `load` is what the carried weight does (sheetSpeedLoad): the feet the encumbrance variant takes off, after the
+ * bonuses and Haste or Slow, before exhaustion, and the cap at 5 feet over the carrying capacity after it.
  * Not worked out, as the sheet holds no structured data for them: spells.
  */
-export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown | null {
+export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load: SpeedLoad = { feet: 0 }): Breakdown | null {
   const base = recOf(data).baseSpeed;
   if (typeof base !== 'number' || !Number.isFinite(base)) return null;
   const storedStrength = recOf(recOf(recOf(data).stats).strength).score;
   const strength = typeof storedStrength === 'number' ? sheetAbilityScore(data, 'strength', storedStrength) : storedStrength;
   const body = bestWorn(wornArmor(data), 'body');
-  const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
+  // Heavy armor never slows a dwarf (SRD 5.1, Dwarf, Speed).
+  const dwarf = body?.kind === 'heavy' && /\bdwarf\b/i.test(String(recOf(data).race ?? ''));
+  const short = !load.variant && !dwarf && !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
   const terms: BreakdownTerm[] = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
   terms.push(...statTerms(['speed.walk'], mods, data));
   // Haste doubles, Slow halves, a Haste's lethargy stops it: after the bonuses, before exhaustion. A half rounds down to 5 feet.
@@ -1777,18 +1951,18 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
     const scaled = factor < 1 && factor > 0 ? Math.floor((now * factor) / 5) * 5 : now * factor;
     if (scaled !== now) terms.push({ label: `${labels.join(', ')} (×${factor})`, amount: scaled - now });
   }
-  const before = sum(terms);
-  const level = exhaustionLevel(recOf(data).exhaustionLevel);
-  const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
-  const withExhaustion = slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms;
+  const slowed = slowedTerms(terms, data, exhaustionRule, load);
   // At the table (a rule given), a condition that makes the speed 0 takes what is left, bonuses included ("can't benefit from any bonus to its speed").
   const stopped = exhaustionRule ? speedZeroCondition(recOf(data).conditions) : null;
-  const left = sum(withExhaustion);
-  return breakdown(stopped && left > 0 ? [...withExhaustion, { label: stopped, amount: -left }] : withExhaustion);
+  const left = sum(slowed);
+  return breakdown(stopped && left > 0 ? [...slowed, { label: stopped, amount: -left, kind: 'condition' }] : slowed);
 }
 
-/** The conditions that make a creature's speed 0 (SRD 5.1, Conditions: Grappled, Restrained). */
-export const SPEED_ZERO_CONDITIONS = ['grappled', 'restrained'] as const;
+/**
+ * The conditions that make a creature's speed 0 (SRD 5.1, Conditions): Grappled and Restrained say so, and a paralyzed,
+ * petrified, stunned or unconscious creature "can't move". Incapacitated alone stops no movement.
+ */
+export const SPEED_ZERO_CONDITIONS = ['grappled', 'restrained', 'paralyzed', 'petrified', 'stunned', 'unconscious'] as const;
 
 /** The first condition in `conditions` that makes the speed 0, as a term names it ("Grappled"), or null. Any spelling of the name counts. */
 export function speedZeroCondition(conditions: unknown): string | null {
@@ -1797,7 +1971,7 @@ export function speedZeroCondition(conditions: unknown): string | null {
   return found ? found.charAt(0).toUpperCase() + found.slice(1) : null;
 }
 
-/** A speed with the conditions counted: 0 while grappled or restrained, else as it is. */
+/** A speed with the conditions counted: 0 under one of SPEED_ZERO_CONDITIONS, else as it is. */
 export function conditionSpeed(speed: number, conditions: unknown): number {
   return speedZeroCondition(conditions) ? 0 : speed;
 }
@@ -1841,9 +2015,9 @@ export function fifthEditionArmorClass(data: unknown, mods: readonly SourcedModi
 }
 
 /** The speed as the sheet shows it: worked out (with exhaustion by the campaign's rule, where one is given), or the number typed. */
-export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): EffectiveStat {
+export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load?: SpeedLoad): EffectiveStat {
   const sheet = recOf(data);
-  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule, mods), fifthEditionArmorDataMissing(data));
+  return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule, mods, load), fifthEditionArmorDataMissing(data));
 }
 
 /** The speeds besides walking a feature may give (effects/model.ts SPEED_KINDS). */
@@ -1858,9 +2032,9 @@ export type OtherSpeedKind = (typeof OTHER_SPEED_KINDS)[number];
  * takes it; a `speedScale` (Haste, Slow) multiplies each after its bonuses. A kind no feature gives a base is left out; `sources` names what
  * made it. A fly speed of 30: { kind: 'set', target: 'speed.fly', value: 30 }.
  */
-export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data)): Array<{ kind: OtherSpeedKind; feet: number; sources: string[] }> {
+export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load: SpeedLoad = { feet: 0 }): Array<{ kind: OtherSpeedKind; feet: number; sources: string[] }> {
   // The walking speed before any `speedScale`, which then scales every speed once, as it does the walking speed.
-  const walk = fifthEditionSpeed(data, undefined, mods.filter(({ modifier: m }) => m.kind !== 'speedScale')).value ?? 0;
+  const walk = fifthEditionSpeed(data, undefined, mods.filter(({ modifier: m }) => m.kind !== 'speedScale'), { feet: 0, variant: load.variant }).value ?? 0;
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const { factor, labels } = speedFactor(mods);
   return OTHER_SPEED_KINDS.flatMap((kind) => {
@@ -1873,8 +2047,10 @@ export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: Exhausti
     if (!best) return [];
     const bonuses = statTerms([target], mods, data);
     const bonused = Math.max(0, best.feet + sum(bonuses));
-    const before = factor < 1 && factor > 0 ? Math.floor((bonused * factor) / 5) * 5 : bonused * factor;
-    const feet = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) : before;
+    const scaled = factor < 1 && factor > 0 ? Math.floor((bonused * factor) / 5) * 5 : bonused * factor;
+    const before = Math.max(0, scaled - load.feet);
+    const tired = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) : before;
+    const feet = load.over ? Math.min(OVER_CAPACITY_SPEED, tired) : tired;
     return [{ kind, feet, sources: [...new Set([best.label, ...bonuses.map((t) => t.label), ...(factor !== 1 ? labels : [])])] }];
   });
 }
@@ -1905,7 +2081,7 @@ const SRD_ARMOR: Array<[RegExp, ItemArmor]> = [
   [/^chain mail$/, { kind: 'heavy', base: 16, strengthReq: 13, stealthDisadvantage: true }],
   [/^splint( armou?r)?$/, { kind: 'heavy', base: 17, strengthReq: 15, stealthDisadvantage: true }],
   [/^plate( armou?r)?$/, { kind: 'heavy', base: 18, strengthReq: 15, stealthDisadvantage: true }],
-  [/^shield$/, { kind: 'shield', base: 2 }],
+  [/^(wooden )?shield$/, { kind: 'shield', base: 2 }],
 ];
 
 export function srdArmorByName(name: string): ItemArmor | undefined {
@@ -1922,19 +2098,29 @@ export function srdArmorByName(name: string): ItemArmor | undefined {
  * SRD 5.1, "Preparing and Casting Spells" in each class: the number of spells
  * a prepared caster may prepare. Cleric and Druid: Wisdom modifier + class
  * level; Wizard: Intelligence modifier + wizard level; Paladin: Charisma
- * modifier + half the paladin level, rounded down. Each "(minimum of one
+ * modifier + half the paladin level, rounded down, from 2nd level. Each "(minimum of one
  * spell)". Domain, oath and other always-prepared spells "don't count against"
- * it, and a cantrip is never prepared.
+ * it, and a cantrip is never prepared. A class with a prepared count of its
+ * own (ClassCasting) goes by that, whatever its name.
  */
-const PREPARED_CASTERS: Record<string, { name: string; ability: string; half: boolean }> = {
-  cleric: { name: 'Cleric', ability: 'wisdom', half: false },
-  druid: { name: 'Druid', ability: 'wisdom', half: false },
-  wizard: { name: 'Wizard', ability: 'intelligence', half: false },
-  paladin: { name: 'Paladin', ability: 'charisma', half: true },
+const PREPARED_CASTERS: Record<string, PreparedRule & { name: string }> = {
+  cleric: { name: 'Cleric', ability: 'wisdom', level: 'full' },
+  druid: { name: 'Druid', ability: 'wisdom', level: 'full' },
+  wizard: { name: 'Wizard', ability: 'intelligence', level: 'full' },
+  paladin: { name: 'Paladin', ability: 'charisma', level: 'half' },
 };
+
+/** How a class of the sheet prepares: by its own count, else by its name; undefined for one that does not. */
+function preparedRule(c: Pick<ClassLevel, 'name' | 'casting'>): (PreparedRule & { name: string }) | undefined {
+  const own = c.casting?.preparedSpells;
+  return own ? { ...own, name: c.name } : PREPARED_CASTERS[c.name.toLowerCase()];
+}
 
 /** SRD 5.1: these classes know their spells ("Spells Known") and prepare none; the Ranger's SRD text is the same. */
 const KNOWN_CASTERS = ['bard', 'sorcerer', 'warlock', 'ranger'];
+
+/** Whether a class is known to cast: it prepares its spells, knows them, or the sheet keeps how it casts. */
+const casts = (c: Pick<ClassLevel, 'name' | 'casting'>): boolean => !!preparedRule(c) || KNOWN_CASTERS.includes(c.name.toLowerCase()) || (!!c.casting && c.casting.casterKind !== 'none');
 
 /** The maximum of prepared spells as the sheet shows it. */
 export interface PreparedMax {
@@ -1954,14 +2140,21 @@ export interface PreparedMax {
 }
 
 /** The number of spells a class prepares, with its terms, minimum one. */
-function preparedByClass(data: unknown, className: string, level: number): BreakdownTerm[] {
-  const rule = PREPARED_CASTERS[className.toLowerCase()];
+function preparedByClass(data: unknown, rule: PreparedRule & { name: string }, level: number): BreakdownTerm[] {
+  const half = rule.level === 'half';
   const terms: BreakdownTerm[] = [
-    { label: `${rule.half ? 'Half ' : ''}${rule.name} level`, amount: rule.half ? Math.floor(level / 2) : level },
-    { label: rule.ability[0].toUpperCase() + rule.ability.slice(1), amount: sheetAbilityModifier(data, rule.ability) },
+    { label: `${half ? 'Half ' : ''}${rule.name} level`, amount: half ? Math.floor(level / 2) : level },
+    abilityTermOf(rule.ability, sheetAbilityModifier(data, rule.ability)),
   ];
   const total = sum(terms);
   return total < 1 ? [...terms, { label: `Minimum of one (${rule.name})`, amount: 1 - total }] : terms;
+}
+
+/** One class's own maximum of prepared spells, as if single-classed; undefined for a class that prepares none. */
+export function classPreparedMax(data: unknown, name: string): number | undefined {
+  const own = sheetClassLevels(data).find((c) => c.name.toLowerCase() === name.trim().toLowerCase());
+  const rule = own && preparedRule(own);
+  return own && rule ? sum(preparedByClass(data, rule, own.level)) : undefined;
 }
 
 /**
@@ -1975,10 +2168,10 @@ function preparedByClass(data: unknown, className: string, level: number): Break
 export function fifthEditionPreparedMax(data: unknown, edition?: string): PreparedMax {
   const sheet = recOf(data);
   const classes = sheetClassLevels(data);
-  const prepared = classes.filter((c) => c.name.toLowerCase() in PREPARED_CASTERS);
+  const prepared = classes.flatMap((c) => { const rule = castsNotYet(c) ? undefined : preparedRule(c); return rule ? [{ name: c.name, terms: preparedByClass(data, rule, c.level) }] : []; });
   const known = classes.some((c) => KNOWN_CASTERS.includes(c.name.toLowerCase()));
   const second = edition === '2024';
-  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => preparedByClass(data, c.name, c.level))) : null;
+  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => c.terms)) : null;
   const mode: StatMode = sheet.preparedMaxMode === 'manual' || !computed ? 'manual' : 'computed';
   const typed = typeof sheet.preparedMax === 'number' && Number.isFinite(sheet.preparedMax) ? sheet.preparedMax : undefined;
   // SRD 5.1 and 5.2, "Multiclassing", Spellcasting: "for each class individually, as if you were a single-classed member of that class".
@@ -1986,7 +2179,7 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
   const byClass = computed && rows.some((r) => typeof r.class === 'string' && r.class.trim())
     ? prepared.map((c) => ({
       name: c.name,
-      max: sum(preparedByClass(data, c.name, c.level)),
+      max: sum(c.terms),
       prepared: rows.filter((r) => typeof r.class === 'string' && r.class.trim().toLowerCase() === c.name.toLowerCase()
         && countsAsPrepared(r as { level: number; prepared?: boolean; alwaysPrepared?: boolean })).length,
     }))
@@ -2000,12 +2193,34 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
   };
 }
 
+/**
+ * Whether a spell of the sheet is one to prepare: by the class its row names, else by the character's classes whose spell list has it
+ * (`lists`, the library's), else by all of them, those without spells yet aside. Without lists a class that casts nothing is aside too:
+ * a row beside fighter levels is the wizard's. Unclear (one of those knows its spells, or the lists name none of them) is no. In 2024 all prepare.
+ */
+export function spellIsToPrepare(data: unknown, rowClass: string | undefined, lists: readonly string[] | undefined, edition?: string): boolean {
+  if (edition === '2024') return true;
+  const own = rowClass?.trim().toLowerCase();
+  const classes: Array<Pick<ClassLevel, 'name' | 'casting'>> = sheetClassLevels(data).filter((c) => !castsNotYet(c));
+  const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c.name.toLowerCase()));
+  const from = own ? [classes.find((c) => c.name.toLowerCase() === own) ?? { name: own }] : listed.length ? listed : lists?.length ? classes : classes.filter(casts);
+  return from.length > 0 && from.every((c) => !!preparedRule(c));
+}
+
 /** A spell that counts toward the maximum: a levelled spell marked prepared, not one that is always prepared. */
 export const countsAsPrepared = (spell: { level: number; prepared?: boolean; alwaysPrepared?: boolean }): boolean =>
   spell.level > 0 && spell.prepared === true && spell.alwaysPrepared !== true;
 
 /** A spell that is prepared, whether chosen or always. */
 export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean }): boolean => spell.prepared === true || spell.alwaysPrepared === true;
+
+/**
+ * Whether a spell row waits to be prepared before it can be cast: a levelled one, not prepared, of a class that prepares its spells.
+ * One of a class that knows its spells is ready beside a class that prepares (SRD 5.1, "Multiclassing": "for each class individually").
+ */
+export const awaitsPreparing = (
+  data: unknown, spell: { level?: number; class?: string; prepared?: boolean; alwaysPrepared?: boolean }, lists?: readonly string[], edition?: string,
+): boolean => (spell.level ?? 0) > 0 && !isPrepared(spell) && fifthEditionPreparedMax(data, edition).prepares && spellIsToPrepare(data, spell.class, lists, edition);
 
 // ---------------------------------------------------------------------------
 // Spell slots (Mistwarden, 2026-12-12)
@@ -2024,12 +2239,14 @@ export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean
 //
 // Neither SRD has a third caster, nor a half caster that counts its levels
 // rounded up in SRD 5.1: both multiclass texts name only the five full
-// casters and the Paladin and Ranger. The third caster here is a generic
-// kind for a class the library calls one (an imported book's), and its
-// numbers are a convention, marked where they are used.
+// casters and the Paladin and Ranger. The third caster and the half caster
+// that rounds up (`half-up`) here are generic kinds for a class the library
+// calls one (an imported book's), and their numbers are a convention, marked
+// where they are used.
 
 /** How a class casts: its own table's shape (backend validators/classes.ts ClassProgressionSchema). */
-export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
+export const CASTER_KINDS = ['full', 'half', 'half-up', 'third', 'pact', 'none'] as const;
+export type CasterKind = (typeof CASTER_KINDS)[number];
 
 /** The edition whose slot rules apply: the campaign's, 2014 where it says none. */
 export type SlotEdition = '2014' | '2024';
@@ -2090,7 +2307,7 @@ export const HALF_CASTER_SPELL_SLOTS_2014: readonly (readonly number[])[] = [
   [4, 3, 3, 3, 2],
 ];
 
-/** SRD 5.2, Paladin Features and Ranger Features tables, levels 1 to 20: two slots from level 1. */
+/** SRD 5.2, Paladin Features and Ranger Features tables, levels 1 to 20: two slots from level 1. Also a `half-up` caster's in both editions: the full table at half the level, rounded up. */
 export const HALF_CASTER_SPELL_SLOTS_2024: readonly (readonly number[])[] = [
   [2],
   [2],
@@ -2173,10 +2390,11 @@ const tableRow = (table: readonly (readonly number[])[], level: number) => table
 /**
  * Whether a class at its level has the Spellcasting feature (Pact Magic is
  * not it). A full caster from 1st level; a half caster from 2nd in SRD 5.1 and
- * from 1st in SRD 5.2 (each class's table); a third caster from 3rd (no SRD).
+ * from 1st in SRD 5.2 (each class's table); a half caster that rounds up from
+ * 1st in both, a third caster from 3rd (no SRD for either).
  */
 export function hasSpellcastingFeature(c: CasterClass, edition: SlotEdition): boolean {
-  if (c.kind === 'full') return c.level >= 1;
+  if (c.kind === 'full' || c.kind === 'half-up') return c.level >= 1;
   if (c.kind === 'half') return c.level >= (edition === '2024' ? 1 : 2);
   return c.kind === 'third' && c.level >= 3;
 }
@@ -2186,22 +2404,23 @@ export function singleClassSpellSlots(c: CasterClass, edition: SlotEdition): num
   if (!hasSpellcastingFeature(c, edition)) return nineSlots(undefined);
   const table = c.kind === 'full' ? FULL_CASTER_SPELL_SLOTS
     : c.kind === 'third' ? THIRD_CASTER_SPELL_SLOTS
-      : edition === '2024' ? HALF_CASTER_SPELL_SLOTS_2024 : HALF_CASTER_SPELL_SLOTS_2014;
+      : c.kind === 'half-up' || edition === '2024' ? HALF_CASTER_SPELL_SLOTS_2024 : HALF_CASTER_SPELL_SLOTS_2014;
   return nineSlots(tableRow(table, c.level));
 }
 
 /**
  * The level the Multiclass Spellcaster table is read at: all levels of a full
  * caster, half a half caster's rounded down (SRD 5.1) or up (SRD 5.2), each
- * class on its own; a third caster's third rounded down (no SRD: the
- * convention for one). Warlock levels never count. Only classes with the
+ * class on its own; a `half-up` caster's half rounded up in both, a third
+ * caster's third rounded down (no SRD: the conventions for them). Warlock levels never count. Only classes with the
  * Spellcasting feature count.
  */
 export function multiclassCasterLevel(classes: readonly CasterClass[], edition: SlotEdition): number {
   return classes.filter((c) => hasSpellcastingFeature(c, edition)).reduce((total, c) => total + (
     c.kind === 'full' ? c.level
-      : c.kind === 'half' ? (edition === '2024' ? Math.ceil(c.level / 2) : Math.floor(c.level / 2))
-        : Math.floor(c.level / 3)
+      : c.kind === 'half-up' ? Math.ceil(c.level / 2)
+        : c.kind === 'half' ? (edition === '2024' ? Math.ceil(c.level / 2) : Math.floor(c.level / 2))
+          : Math.floor(c.level / 3)
   ), 0);
 }
 
@@ -2326,7 +2545,7 @@ export const LEVEL_FORMULA_MAX_LEVEL = 20;
 const FORMULA_NUMBER_MAX = 100;
 
 /**
- * A number that follows the levels a sheet has in one class. With `steps`,
+ * A number that follows the levels a sheet has in one class, or in all of them together (`class: '*'`). With `steps`,
  * the value of the last row whose level the class has reached (rows in
  * rising order of level; 0 below the first). Otherwise the level,
  * divided by `divideUp` and rounded up where given, times `times`, plus
@@ -2374,8 +2593,18 @@ export function readLevelFormula(raw: unknown): LevelFormula | undefined {
   return formula;
 }
 
-/** The levels the sheet has in a class, by name, case aside; 0 for none. */
+/** The character's total level: its class levels where the sheet keeps them, else its level. */
+export function totalLevel(data: unknown): number {
+  const { level } = recOf(data);
+  return sheetClassLevels(data).reduce((total, c) => total + c.level, 0) || (typeof level === 'number' && Number.isInteger(level) ? Math.max(0, level) : 0);
+}
+
+/** As a formula's `class`: every class together, for what a species or a feat gives. */
+export const ANY_CLASS = '*';
+
+/** The levels the sheet has in a class, by name, case aside; 0 for none. ANY_CLASS: its total level. */
 export function sheetClassLevel(data: unknown, className: string): number {
+  if (className.trim() === ANY_CLASS) return totalLevel(data);
   return levelIn(data, className.trim().toLowerCase());
 }
 
@@ -2522,17 +2751,22 @@ export function readGrantedDice(data: unknown): GrantedDie[] {
 /** The same granted die: size, giver and feature. */
 export const sameGrantedDie = (a: GrantedDie, b: GrantedDie): boolean => a.die === b.die && a.from === b.from && a.featureName === b.featureName;
 
+/** A Bardic Inspiration die, of which a creature holds one at a time. */
+export const isInspirationDie = (die: Pick<GrantedDie, 'featureName'>): boolean => baseFeatureName(die.featureName) === 'bardic inspiration';
+
 /** Whether the granted die may be added to a roll of `kind` (null: a roll of no kind): any roll where it names none. */
 export const grantedDieFits = (die: Pick<GrantedDie, 'on'>, kind: string | null | undefined): boolean => !die.on || die.on.includes(kind as RerollRollKind);
 
 /**
  * The sheet's granted dice with `die` added. Where it already holds one by
  * the same feature from the same giver, or holds GRANTED_DICE_MAX, the die is
- * still added (to the limit) and a warning says so: the rule that a creature
- * holds one such die at a time is the table's to keep.
+ * still added (to the limit) and a warning says so. A Bardic Inspiration die is
+ * refused where the sheet holds one, whoever gave it (SRD 5.1: "A creature can
+ * have only one Bardic Inspiration die at a time").
  */
 export function addGrantedDie(held: readonly GrantedDie[], die: GrantedDie): { dice: GrantedDie[]; warning?: string } | { problem: string } {
   if (held.length >= GRANTED_DICE_MAX) return { problem: `A sheet holds at most ${GRANTED_DICE_MAX} granted dice` };
+  if (isInspirationDie(die) && held.some(isInspirationDie)) return { problem: 'This character already holds a Bardic Inspiration die, and may hold only one at a time.' };
   const twice = held.some((d) => d.featureName.toLowerCase() === die.featureName.toLowerCase() && d.from === die.from);
   return twice ? { dice: [...held, die], warning: `Already holds a ${die.featureName} die from ${die.from}` } : { dice: [...held, die] };
 }
@@ -2565,7 +2799,8 @@ export function readRollKinds(raw: unknown): RerollRollKind[] | undefined {
  * `reroll`: a die showing `atMost` or less is rolled once more, and the new
  * roll stands even if it is as low (once: a rerolled die is not rerolled).
  * On an attack, check or save it is the d20 that is rerolled; on damage every
- * die of the roll, and with `weaponOnly` only on a weapon's damage roll.
+ * die of the roll, with `weaponOnly` only on a weapon's damage roll, and with
+ * `damageType` only the dice of that type.
  *   The halfling's Lucky trait: { type: 'reroll', on: ['attack', 'check', 'save'], atMost: 1 }
  *   Great Weapon Fighting:      { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true }
  *
@@ -2577,6 +2812,7 @@ export interface RerollRule {
   on: RerollRollKind[];
   atMost?: number;
   weaponOnly?: boolean;
+  damageType?: DamageType;
 }
 
 /** A reroll rule as stored, or undefined. `extraD20` takes d20 rolls only; `reroll` needs `atMost` from 1 to 19. */
@@ -2585,17 +2821,19 @@ export function readRerollRule(raw: unknown): RerollRule | undefined {
   if (r.type !== 'reroll' && r.type !== 'extraD20') return undefined;
   const on = Array.isArray(r.on) ? [...new Set(r.on.filter((k): k is RerollRollKind => REROLL_ROLL_KINDS.includes(k as RerollRollKind)))] : [];
   if (!on.length || (r.atMost !== undefined && !wholeIn(r.atMost, 1, 19))) return undefined;
+  if (r.damageType !== undefined && !(DAMAGE_TYPES as readonly unknown[]).includes(r.damageType)) return undefined;
   // What the rule does not use is kept as stored, so a save writes back what it read.
-  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }) };
+  const kept = { ...(r.atMost !== undefined && { atMost: r.atMost as number }), ...(typeof r.weaponOnly === 'boolean' && { weaponOnly: r.weaponOnly }), ...(r.damageType !== undefined && { damageType: r.damageType as DamageType }) };
   if (r.type === 'extraD20') return on.includes('damage') ? undefined : { type: 'extraD20', on, ...kept };
   return r.atMost === undefined ? undefined : { type: 'reroll', on, ...kept };
 }
 
-/** A reroll that applies to one roll: dice of these sides (20, or any for damage) showing `atMost` or less, and why. */
+/** A reroll that applies to one roll: dice of these sides (20, or any for damage), of `damageType` where it names one, showing `atMost` or less, and why. */
 export interface ApplicableReroll {
   sides: number | 'any';
   atMost: number;
   reason: string;
+  damageType?: DamageType;
 }
 
 /**
@@ -2605,18 +2843,20 @@ export interface ApplicableReroll {
  */
 export function rerollsFor(features: ReadonlyArray<{ name: string; reroll?: RerollRule }>, kind: string | null | undefined, weapon = false): ApplicableReroll[] {
   return features.flatMap(({ name, reroll }): ApplicableReroll[] => {
-    if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes(kind as RerollRollKind)) return [];
-    if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name }];
+    // An initiative roll is a Dexterity check (SRD 5.1).
+    if (!reroll || reroll.type !== 'reroll' || !reroll.atMost || !reroll.on.includes((kind === 'initiative' ? 'check' : kind) as RerollRollKind)) return [];
+    if (kind === 'damage') return reroll.weaponOnly && !weapon ? [] : [{ sides: 'any', atMost: reroll.atMost, reason: name, ...(reroll.damageType && { damageType: reroll.damageType }) }];
     return [{ sides: 20, atMost: reroll.atMost, reason: name }];
   });
 }
 
 /**
  * Whether a die showing `value` on `sides` is rolled again, and by which
- * rule's reason; null for none. The first rule that applies is named.
+ * rule's reason; null for none. The first rule that applies is named. `type`: the
+ * damage type the die is of, where the roll says so.
  */
-export function rerollReason(applicable: readonly ApplicableReroll[], sides: number, value: number): string | null {
-  return applicable.find((r) => (r.sides === 'any' || r.sides === sides) && value <= r.atMost)?.reason ?? null;
+export function rerollReason(applicable: readonly ApplicableReroll[], sides: number, value: number, type?: DamageType | null): string | null {
+  return applicable.find((r) => (r.sides === 'any' || r.sides === sides) && value <= r.atMost && (!r.damageType || r.damageType === type))?.reason ?? null;
 }
 
 /** The dice of a roll as the log line lists the rerolled ones: "Lucky: 1 → 14; Great Weapon Fighting: 2 → 5". */
@@ -2639,6 +2879,7 @@ export function extraD20Expression(expression: string): string | null {
  * - `add`: roll `die` and add it to a roll of one of `on` (Dark One's Own Luck: a d10 to a check or a save).
  * - `reduce`: roll `die` and subtract it from a roll (Cutting Words).
  * - `set20`: the d20 of a check or a save counts as 20 (Stroke of Luck).
+ * - `hit`: an attack of its own that missed hits, and is no critical hit (Stroke of Luck).
  * - `reroll`: the d20 test is rolled again and the new roll is the one that counts (Indomitable: a failed saving throw).
  *
  * `whose` says whose roll it is: your own, in the roll menu, or another
@@ -2648,9 +2889,9 @@ export function extraD20Expression(expression: string): string | null {
  * of that feature (Peerless Skill spends Bardic Inspiration). A feature that
  * counts neither costs nothing.
  */
-export type DieDo = 'add' | 'reduce' | 'set20' | 'reroll';
-/** `set20` and `reroll` roll no die of their own: they act on the d20 test. */
-export const dieRollsNone = (action: DieDo): boolean => action === 'set20' || action === 'reroll';
+export type DieDo = 'add' | 'reduce' | 'set20' | 'reroll' | 'hit';
+/** `set20`, `reroll` and `hit` roll no die of their own: they act on the d20 test. */
+export const dieRollsNone = (action: DieDo): boolean => action === 'set20' || action === 'reroll' || action === 'hit';
 
 export interface DieAction {
   do: DieDo;
@@ -2659,25 +2900,45 @@ export interface DieAction {
   whose: 'own' | 'other';
   from?: string;
   amount?: number;
+  /** Another thing the same use can buy, for rolls the first is not for (Stroke of Luck: a miss made a hit, or a check's d20 a 20). */
+  or?: { do: 'set20' | 'reroll' | 'hit'; on: RerollRollKind[]; whose: 'own' };
 }
 
-/** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20, your own d20 test (not damage) for reroll. */
+/** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20, your own d20 test (not damage) for reroll, your own attack for hit. */
 export function readDieAction(raw: unknown): DieAction | undefined {
+  const action = readOneDieAction(raw);
+  const or = action && recOf(raw).or !== undefined ? readOneDieAction(recOf(raw).or) : undefined;
+  if (!or || !(or.do === 'set20' || or.do === 'reroll' || or.do === 'hit')) return action;
+  return { ...action!, or: { do: or.do, on: or.on, whose: 'own' } };
+}
+
+/** What the feature `entry` does with a die on a roll of `kind`: its action, or the other one the same use buys (`or`; the SRD's for a sheet's copy from before it had one). */
+export function dieActionFor(entry: { name: string; die?: DieAction }, kind: string | null | undefined): DieAction | undefined {
+  const { die } = entry;
+  if (!die) return undefined;
+  const fits = (a: DieAction | undefined) => (a?.on.includes(kind as RerollRollKind) ? a : undefined);
+  if (fits(die)) return die;
+  if (die.or) return fits(die.or);
+  const srd = srdFeatureBlocks(entry.name)?.die;
+  return srd?.or && srd.do === die.do ? fits(srd.or) : undefined;
+}
+
+function readOneDieAction(raw: unknown): DieAction | undefined {
   const r = recOf(raw);
-  if (r.do !== 'add' && r.do !== 'reduce' && r.do !== 'set20' && r.do !== 'reroll') return undefined;
+  if (r.do !== 'add' && r.do !== 'reduce' && !dieRollsNone(r.do as DieDo)) return undefined;
   const on = readRollKinds(r.on);
   const whose = r.whose === 'other' ? 'other' : 'own';
   if (!on) return undefined;
   let die: number | LevelFormula | undefined;
-  if (r.do === 'set20' || r.do === 'reroll') {
-    if (whose !== 'own' || on.some((k) => (r.do === 'set20' ? k !== 'check' && k !== 'save' : k === 'damage')) || r.die !== undefined) return undefined;
+  if (dieRollsNone(r.do as DieDo)) {
+    if (whose !== 'own' || on.some((k) => (r.do === 'hit' ? k !== 'attack' : r.do === 'set20' ? k !== 'check' && k !== 'save' : k === 'damage')) || r.die !== undefined) return undefined;
   } else {
     die = typeof r.die === 'number' ? (GRANT_DIE_SIDES.includes(r.die) ? r.die : undefined) : readLevelFormula(r.die);
     if (die === undefined) return undefined;
   }
   const from = typeof r.from === 'string' && r.from.trim() && r.from.length <= GRANTED_DIE_TEXT_MAX ? r.from.trim() : undefined;
   const amount = wholeIn(r.amount, 1, FEATURE_POOL_MAX) ? r.amount : undefined;
-  return { do: r.do, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }) };
+  return { do: r.do as DieDo, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }) };
 }
 
 /** The die an action rolls on this sheet, or undefined for none (`set20`, `reroll`, or a formula below the level it starts at). */
@@ -2721,12 +2982,23 @@ export const costAmount = (cost: FeatureCost, data: unknown): number => Math.max
 
 /** The most dice a rider may add. */
 export const RIDER_DICE_MAX = 40;
+/** The highest least amount an ability's bonus may have. */
+export const RIDER_BONUS_MIN_MAX = 30;
 /** The dice a rider may roll. */
 export const RIDER_DIE_SIDES: readonly number[] = [4, 6, 8, 10, 12];
 /** The creature types a rider may name. */
 export const CREATURE_TYPES: readonly string[] = [
   'aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead',
 ];
+
+/** The creature type a stat block's words name ("Medium undead", "Medium fiend (devil)": the first type word), null where none does. */
+export function creatureTypeWord(text: string | undefined): string | null {
+  for (const word of text?.toLowerCase().match(/[a-z]+/g) ?? []) {
+    const named = CREATURE_TYPES.find((type) => word === type || word === `${type}s`);
+    if (named) return named;
+  }
+  return null;
+}
 
 /**
  * Damage a feature adds to a damage roll with one tap.
@@ -2750,18 +3022,30 @@ export const CREATURE_TYPES: readonly string[] = [
  *
  *   Hunter's Mark: { dice: { count: 1, sides: 6 }, onlyMarked: true }
  *   Divine Favor:  { dice: { count: 1, sides: 4 }, type: 'radiant' }
+ *
+ * An ability's `bonus` may have a least amount, `min` (Lifedrinker: 1). `when`: the sheet tags and the states
+ * (`state:<key>`, effects/states.ts) that must hold, else the rider is not offered (Rage: no heavy armor). `always`: on from the start where the attack allows it, for a rider that
+ * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). A state there (`state:rage`): from the start while it is on, else a switch as any other. Read on a feature's
+ * `rider` block, not on an effect's rider modifier.
  */
 export interface DamageRider {
   /** `sides` may follow a class's levels (a level formula with `steps`), the die stepping up at the levels listed: { class: 'rogue', steps: [{ level: 3, value: 6 }, { level: 9, value: 8 }] }. */
   dice?: { count: number | LevelFormula; sides: number | LevelFormula };
-  bonus?: number | LevelFormula | { ability: AbilityKey };
+  bonus?: number | LevelFormula | { ability: AbilityKey; min?: number };
   slot?: { fromLevel: number; perLevel: number; maxDice: number };
   versus?: { types: string[]; dice: number };
   oncePer?: 'turn';
   type?: DamageType;
   onlyMarked?: true;
   oneHit?: true;
+  when?: Array<SheetTag | StateTag>;
+  /** Only on the weapon marked so, or on any while none is (effects/attacks.ts countsForWeapon): Lifedrinker, the pact weapon. */
+  onWeapon?: WeaponMark;
+  always?: true | StateTag;
 }
+
+/** `state:<key>`: a state a rider or a modifier waits for (effects/states.ts). */
+export const isStateWhen = (tag: unknown): tag is StateTag => typeof tag === 'string' && tag.startsWith('state:') && STATE_KEY.test(tag.slice('state:'.length));
 
 /** A rider's die as stored: one of RIDER_DIE_SIDES, or a level formula whose `steps` each give one of them. */
 function readRiderSides(raw: unknown): number | LevelFormula | undefined {
@@ -2789,8 +3073,9 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     rider.dice = { count, sides };
   }
   if (r.bonus !== undefined) {
-    const ability = recOf(r.bonus).ability;
-    const bonus = (ABILITY_KEYS as readonly unknown[]).includes(ability) ? { ability: ability as AbilityKey } : readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
+    const { ability, min } = recOf(r.bonus);
+    if (min !== undefined && !wholeIn(min, 1, RIDER_BONUS_MIN_MAX)) return undefined;
+    const bonus = (ABILITY_KEYS as readonly unknown[]).includes(ability) ? { ability: ability as AbilityKey, ...(min !== undefined && { min }) } : readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
     if (bonus === undefined) return undefined;
     rider.bonus = bonus;
   }
@@ -2813,7 +3098,36 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
   }
   if (r.onlyMarked === true) rider.onlyMarked = true;
   if (r.oneHit === true) rider.oneHit = true;
+  if (r.when !== undefined) {
+    if (!Array.isArray(r.when) || r.when.length === 0 || !r.when.every((tag) => (SHEET_TAGS as readonly unknown[]).includes(tag) || isStateWhen(tag))) return undefined;
+    rider.when = [...r.when] as Array<SheetTag | StateTag>;
+  }
+  if (r.onWeapon !== undefined) {
+    if (!(WEAPON_MARKS as readonly unknown[]).includes(r.onWeapon)) return undefined;
+    rider.onWeapon = r.onWeapon as WeaponMark;
+  }
+  if (r.always === true || isStateWhen(r.always)) {
+    if (rider.slot || rider.oncePer) return undefined;
+    rider.always = r.always;
+  }
   return rider;
+}
+
+/**
+ * The rider of the feature `name` as the rules read it: a sheet's stored copy of an SRD block from before that block said its
+ * damage type (Divine Smite: radiant), when it holds (Rage), the weapon it is for (Lifedrinker), that it is always on (Improved Divine Smite) or an ability
+ * bonus's least amount (Lifedrinker) reads those from the SRD table. What the copy says itself stands.
+ */
+export function srdRider(name: string, rider: DamageRider): DamageRider {
+  const srd = srdFeatureBlocks(name)?.rider;
+  if (!srd) return rider;
+  const { type, when, always, onWeapon } = srd;
+  const [own, theirs] = [rider.bonus, srd.bonus];
+  const min = typeof own === 'object' && 'ability' in own && own.min === undefined && typeof theirs === 'object' && 'ability' in theirs && theirs.ability === own.ability ? theirs.min : undefined;
+  return {
+    ...(type && { type }), ...(when && { when }), ...(onWeapon && { onWeapon }), ...(always && !rider.slot && !rider.oncePer && { always }), ...rider,
+    ...(min !== undefined && { bonus: { ...(own as { ability: AbilityKey }), min } }),
+  };
 }
 
 /** What a rider adds to one damage roll: the expression to append ("+3d6", "+2"), its dice, and what it spends. */
@@ -2843,11 +3157,13 @@ const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
  */
 export function riderDamage(
   name: string,
-  rider: DamageRider,
+  stored: DamageRider,
   data: unknown,
-  options: { slotLevel?: number; targetType?: string } = {},
+  options: { slotLevel?: number; targetType?: string; /** The player's switch: against such a creature or not, whatever `targetType` says. */ versus?: boolean } = {},
 ): RiderDamage | { problem: string } {
   const notes: string[] = [];
+  const rider = srdRider(name, stored);
+  const { type } = rider;
   const sides = riderSides(rider, data);
   let dice = rider.dice && sides !== undefined ? numberOrFormula(rider.dice.count, data) : 0;
   if (rider.slot) {
@@ -2857,14 +3173,15 @@ export function riderDamage(
     dice = Math.min(rider.slot.maxDice, dice + rider.slot.perLevel * (level - rider.slot.fromLevel));
     notes.push(`${ORDINALS[level - 1]}-level slot`);
   }
-  const target = options.targetType?.trim().toLowerCase();
-  if (rider.versus && target && rider.versus.types.includes(target)) {
+  const target = creatureTypeWord(options.targetType);
+  const named = !!target && !!rider.versus?.types.includes(target);
+  if (rider.versus && (options.versus ?? named)) {
     dice += rider.versus.dice;
-    notes.push(`vs ${target}`);
+    notes.push(`vs ${named ? target : rider.versus.types.join(' or ')}`);
   }
   dice = Math.min(RIDER_DICE_MAX, dice);
   const bonus = rider.bonus === undefined ? 0
-    : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)])
+    : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? Math.max(rider.bonus.min ?? -Infinity, sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)]))
     : numberOrFormula(rider.bonus, data);
   if (dice <= 0 && bonus <= 0) return { problem: `${name} adds nothing at this level` };
   const parts = [...(dice > 0 && sides !== undefined ? [`${dice}d${sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];
@@ -2874,7 +3191,7 @@ export function riderDamage(
     sides: dice > 0 && sides !== undefined ? sides : null,
     bonus,
     ...(rider.slot && { slotLevel: options.slotLevel }),
-    ...(rider.type && { type: rider.type }),
+    ...(type && { type }),
     label: notes.length ? `${name} (${notes.join(', ')})` : name,
   };
 }
@@ -2898,7 +3215,7 @@ export interface FeatureBlocks {
  * Read from the SRD mapping table (effects/srdFeatures.ts).
  */
 export function srdFeatureBlocks(name: string): FeatureBlocks | undefined {
-  const mapping = srdMappingByName(name.replace(/^fighting style:\s*/i, ''))?.mapping;
+  const mapping = srdMappingByName(name)?.mapping;
   const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }), ...(mapping?.die && { die: mapping.die }), ...(mapping?.cost && { cost: mapping.cost }) };
   return Object.keys(blocks).length ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
 }

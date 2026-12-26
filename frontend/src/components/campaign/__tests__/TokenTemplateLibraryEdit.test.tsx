@@ -57,7 +57,8 @@ async function openEditor(t: TokenTemplate) {
   render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
   await waitForDialogFocus();
   await userEvent.click(await screen.findByText(t.name));
-  await userEvent.click(screen.getByTitle('Edit template'));
+  await userEvent.click(screen.getByRole('button', { name: `More for ${t.name}` }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
 }
 
 async function rename(to: string) {
@@ -76,7 +77,7 @@ describe('editing a token template', () => {
   it('keeps the hit points of a template whose HP bar is hidden', async () => {
     await openEditor(template({}));
     await rename('Hobgoblin');
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     const sent = await sentUpdate();
     expect(sent.name).toBe('Hobgoblin');
@@ -87,7 +88,7 @@ describe('editing a token template', () => {
   it('does not heal a damaged template when something else is edited', async () => {
     await openEditor(template({ hp: { current: 3, max: 7, temp: 0 }, showHpBar: true }));
     await rename('Hurt Goblin');
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await sentUpdate()).not.toHaveProperty('hp');
   });
@@ -99,7 +100,7 @@ describe('editing a token template', () => {
 
     await userEvent.clear(max);
     await userEvent.type(max, '11');
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     const sent = await sentUpdate();
     expect(sent.hp).toEqual({ current: 11, max: 11, temp: 0 });
@@ -109,23 +110,23 @@ describe('editing a token template', () => {
   it('keeps the stat block of a template that is not an NPC', async () => {
     await openEditor(template({ name: 'Statue', type: TokenType.OBJECT, statBlock: { ac: 15, speed: '0 ft.' } as unknown as TokenTemplate['statBlock'] }));
     await rename('Old Statue');
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await sentUpdate()).not.toHaveProperty('statBlock');
   });
 
   it('sends nothing when nothing was changed, and closes the form', async () => {
     await openEditor(template({}));
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save Changes' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save' })).toBeNull());
     expect(api.updateTokenTemplate).not.toHaveBeenCalled();
   });
 
   it('removes the hit points only when the box is emptied', async () => {
     await openEditor(template({}));
     await userEvent.clear(screen.getByLabelText('Max HP'));
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect((await sentUpdate()).hp).toBeNull();
   });
@@ -154,7 +155,7 @@ describe('creating a token template', () => {
 
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), 'Orc');
     await userEvent.type(screen.getByLabelText('Max HP'), '15');
-    await userEvent.click(screen.getByRole('button', { name: 'Create Template' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(api.createTokenTemplate).toHaveBeenCalled());
     const sent = api.createTokenTemplate.mock.calls[0][1] as Record<string, unknown>;

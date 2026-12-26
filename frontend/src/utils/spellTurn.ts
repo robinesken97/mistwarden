@@ -17,7 +17,7 @@
 
 import type { CombatState } from '@/types';
 
-/** How long a spell takes to cast, as the sheet's casting time reads (SpellcastingBlock spellCost); null unknown. */
+/** How long a spell takes to cast, as the sheet's casting time reads (useSpellCast spellCost); null unknown. */
 export type CastCost = 'action' | 'bonus' | 'reaction' | null;
 
 /** One cast: its spell's level (0 a cantrip), whether a slot was spent on it, and its casting time. */
@@ -25,12 +25,12 @@ export interface TurnCast { level: number; slot: boolean; cost: CastCost }
 
 /** The warning `next` gets after the casts `before` of the same turn, or null. */
 export function spellTurnWarning(before: readonly TurnCast[], next: TurnCast, oneSlotPerTurn: boolean): string | null {
-  if (oneSlotPerTurn && next.slot && before.some((c) => c.slot)) return 'One spell slot per turn: a slot was already spent on a spell this turn';
+  if (oneSlotPerTurn && next.slot && before.some((c) => c.slot)) return 'Cast anyway. One spell slot per turn: a slot was already spent on a spell this turn.';
   if (next.cost === 'reaction') return null;
   const bonusBefore = before.some((c) => c.cost === 'bonus');
   const leveledActionBefore = before.some((c) => c.cost !== 'bonus' && c.cost !== 'reaction' && c.level > 0);
   if ((next.cost === 'bonus' && leveledActionBefore) || (next.cost !== 'bonus' && next.level > 0 && bonusBefore)) {
-    return 'A bonus-action spell is cast this turn: the other spell can only be a cantrip with a casting time of 1 action';
+    return 'Cast anyway. A bonus-action spell is cast this turn: the other spell can only be a cantrip with a casting time of 1 action';
   }
   return null;
 }

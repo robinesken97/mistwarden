@@ -133,17 +133,21 @@ function keptCount(term: DiceTerm): number {
 /**
  * Whether a die is rolled again, once, and why: the rule's name, or null to
  * keep it. Given each die's size and what it showed, before any is kept or
- * dropped.
+ * dropped, and where it stands: `term`, the place of its dice term among the
+ * expression's dice terms as written (0 for the first), so a rule can keep to
+ * one part of a roll (a weapon's own dice, not a rider's).
  */
-export type RerollRule = (sides: number, value: number) => string | null;
+export type RerollRule = (sides: number, value: number, at: { term: number }) => string | null;
 
-/** Roll a dice term. */
-function rollDiceTerm(term: DiceTerm, random: () => number, reroll?: RerollRule): DiceRoll {
+/** Roll a dice term, the `term`-th of its expression. */
+function rollDiceTerm(term: DiceTerm, random: () => number, reroll?: RerollRule, at = { term: 0 }): DiceRoll {
   const results: number[] = [];
   const rerolls: NonNullable<DiceRoll['rerolls']> = [];
   for (let i = 0; i < term.count; i++) {
     const first = rollDie(term.sides, random);
-    const reason = reroll?.(term.sides, first) ?? null;
+    // Advantage and disadvantage: only one of the d20s may be rolled again (SRD 5.1).
+    const spent = term.sides === 20 && term.modifier !== undefined && rerolls.length > 0;
+    const reason = spent ? null : reroll?.(term.sides, first, at) ?? null;
     // Once: the new roll stands, however low.
     const value = reason ? rollDie(term.sides, random) : first;
     if (reason) rerolls.push({ index: i, from: first, to: value, reason });
@@ -232,7 +236,7 @@ interface Arithmetic<T> {
  */
 function evaluate<T>(tokens: string[], term: (index: number) => T, maths: Arithmetic<T>): T {
   let position = 0;
-  const incomplete = () => new DiceParserError('Failed to evaluate expression');
+  const incomplete = () => new DiceParserError('Failed to evaluate expression.');
 
   const factor = (): T => {
     const token = tokens[position];
@@ -312,11 +316,12 @@ export function rollDice(expression: string, random: () => number = Math.random,
     throw new DiceParserError(`Expression too long. Maximum ${MAX_EXPRESSION_LENGTH} characters.`);
   }
 
-  const originalExpression = expression;
+  // The typographic minus too: a term copied from the app has it (DiceTerm). Stored with the ASCII one.
+  const originalExpression = expression.replace(/\u2212/g, '-');
 
   try {
     // Tokenize
-    const tokens = tokenize(expression);
+    const tokens = tokenize(originalExpression);
 
     if (tokens.length === 0) {
       throw new DiceParserError('Invalid expression');
@@ -366,6 +371,7 @@ export function rollDice(expression: string, random: () => number = Math.random,
     const rolls: DiceRoll[] = [];
     const values = new Map<number, number>();
     const formulaParts: string[] = [];
+    let diceTerm = 0;
     tokens.forEach((token, index) => {
       const read = terms.get(index);
       if (read === undefined) {
@@ -375,7 +381,7 @@ export function rollDice(expression: string, random: () => number = Math.random,
         values.set(index, read);
         formulaParts.push(read.toString());
       } else {
-        const diceRoll = rollDiceTerm(read, random, reroll);
+        const diceRoll = rollDiceTerm(read, random, reroll, { term: diceTerm++ });
         rolls.push(diceRoll);
         values.set(index, diceRoll.total!);
         formulaParts.push(diceRoll.total!.toString());
@@ -426,6 +432,7 @@ export function rollDice(expression: string, random: () => number = Math.random,
  * @returns true if valid; throws DiceParserError if not
  */
 export function parseDiceExpression(expression: string): boolean {
-  rollDice(expression);
+  // No chance in the trial: whether it can be rolled does not hang on it, and a test's set dice are left for the roll.
+  rollDice(expression, () => 0.5);
   return true;
 }

@@ -74,6 +74,7 @@ it("tells the member's open connections, and everyone else in the campaign, the 
 const litMapWith = async (tokens: Record<string, unknown>[]) => {
   const mapId = (await prisma.map.create({
     data: {
+      fogEnabled: false,
       campaignId, name: 'Shown', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x',
       width: 10, height: 10, gridSize: 50, annotations: [], lightingEnabled: true, globalIllumination: true, tokens: toJson(tokens),
     },

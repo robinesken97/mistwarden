@@ -83,12 +83,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -111,7 +110,7 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 
 const ON_THIS_MAP = 'You have no token on this map to see through. Ask your DM for one.';
 const IN_THE_SPIRIT_REALM = 'You have no token in the spirit realm to see through. Ask your DM for one.';
-const RULER_NOTE = 'Place your character token on the map to use the ruler';
+const RULER_NOTE = 'Place your character token on the map to use the ruler.';
 
 function mapWith(extra: Partial<CampaignMap> = {}): CampaignMap {
   return {
@@ -169,6 +168,7 @@ let asPlayerSlot: HTMLElement;
 /** Open As player and press the row named `row`. */
 function asPlayer(row: string) {
   fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
+  if (row === 'Me') fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Players' }));
   fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: row }));
 }
 /** Preview as the one player, Me, as the old Preview button started with. */

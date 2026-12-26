@@ -243,11 +243,12 @@ describe('5E worked-out attacks', () => {
 
   it('lists the stored rows, then the worked-out ones a stored row does not replace, in the Actions list order', () => {
     const derived = sheetDerivedAttacks(sheet as unknown as FifthEditionCharacterData);
-    expect(derived.map((d) => d.name)).toEqual(['Shortsword', 'Dagger (Off-hand)']);
+    expect(derived.map((d) => d.name)).toEqual(['Shortsword', 'Dagger (Off-hand)', 'Unarmed Strike']);
     const labels = getCharacterRolls('FIFTH_EDITION', sheet, derived).combat.map((o) => o.label);
     expect(labels).toEqual([
       'Dagger (Attack +9)', 'Dagger (Damage 1d4+7)', 'Fist (Attack +1)', 'Fist (Damage 1)',
       'Shortsword (Attack +6)', 'Shortsword (Damage 1d6+3)', 'Dagger (Off-hand) (Attack +6)', 'Dagger (Off-hand) (Damage 1d4)',
+      'Unarmed Strike (Attack +6)', 'Unarmed Strike (Damage 4)',
     ]);
   });
 
@@ -265,7 +266,7 @@ describe('5E hit dice', () => {
     stats: {
       strength:     { score: 10, modifier: 0 },
       dexterity:    { score: 10, modifier: 0 },
-      constitution: { score: 14, modifier: conModifier },
+      constitution: { score: 10 + 2 * conModifier, modifier: conModifier },
       intelligence: { score: 10, modifier: 0 },
       wisdom:       { score: 10, modifier: 0 },
       charisma:     { score: 10, modifier: 0 },

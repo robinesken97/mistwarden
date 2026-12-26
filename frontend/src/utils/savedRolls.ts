@@ -4,8 +4,8 @@ import type { DiceMacro } from '@/types';
 type SavedRoll = Pick<DiceMacro, 'name' | 'characterName' | 'purpose'>;
 
 /**
- * Who a roll from the dice panel is made as and what it is for, from the
- * panel's Character and Purpose boxes and, for a saved roll's button, the
+ * Who a roll from the Log is made as and what it is for, from the
+ * calculator's Character and Purpose boxes and, for a saved roll's button, the
  * saved roll.
  *
  * The Character box wins whenever it has something in it; while it is empty

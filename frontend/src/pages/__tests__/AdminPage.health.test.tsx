@@ -42,8 +42,8 @@ vi.mock('@/services/liveConnectionCheck', () => ({
 const failure = (status?: number) =>
   Object.assign(new Error('Request failed'), status ? { response: { status, data: { error: 'Internal Server Error', message: 'Failed to fetch stats' } } } : {});
 
-/** What a row of the status card says, after its label. */
-const part = (label: string) => screen.getByText(label).parentElement?.textContent?.slice(label.length).trim();
+/** What a row of the health group says at its end. */
+const part = (label: string) => screen.getByText(label).closest('.row')?.querySelector('.row-trail')?.textContent;
 
 const renderPage = () =>
   render(
@@ -64,9 +64,9 @@ describe('the status card', () => {
     renderPage();
 
     expect(await screen.findByText('Healthy')).toBeInTheDocument();
-    expect(part('API')).toBe('Working');
-    expect(part('DB')).toBe('Working');
-    expect(part('WS')).toBe('Working');
+    expect(part('Server')).toBe('Working');
+    expect(part('Database')).toBe('Working');
+    expect(part('Live connection')).toBe('Working');
   });
 
   it('shows the database as down when the server says so', async () => {
@@ -76,7 +76,7 @@ describe('the status card', () => {
     renderPage();
 
     expect(await screen.findByText('Degraded')).toBeInTheDocument();
-    expect(part('DB')).toBe('Down');
+    expect(part('Database')).toBe('Down');
     expect(screen.queryByText('Healthy')).toBeNull();
   });
 
@@ -87,8 +87,8 @@ describe('the status card', () => {
     renderPage();
 
     expect(await screen.findByText('Unknown')).toBeInTheDocument();
-    expect(part('API')).toBe('Down');
-    expect(part('DB')).toBe('Not known');
+    expect(part('Server')).toBe('Down');
+    expect(part('Database')).toBe('Not known');
     expect(screen.queryByText('Healthy')).toBeNull();
   });
 });

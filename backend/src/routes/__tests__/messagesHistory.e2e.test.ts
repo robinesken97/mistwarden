@@ -172,3 +172,20 @@ it('leaves a whisper to a deleted account to its sender alone, and one from a de
   expect(await readAll(agents.cole!)).toEqual([]);
   expect(await readAll(agents.gm!)).toEqual([]);
 });
+
+it('reads a system line with a GM\'s version as that version to the GM only, and sends the version itself to nobody', async () => {
+  await prisma.message.create({
+    data: {
+      campaignId, userId: null, type: 'SYSTEM', content: 'cultist is pushed 5 ft away from brann, stopped early.',
+      metadata: { action: 'token.push', gmContent: 'cultist is pushed 5 ft away from brann, stopped by another creature.' }, createdAt: at(0),
+    },
+  });
+  for (const reader of ['ash', 'cole'] as const) {
+    const [row] = ((await agents[reader]!.get(`/api/campaigns/${campaignId}/messages`)).body as Page).messages as Array<Row & { metadata: unknown }>;
+    expect(row).toMatchObject({ content: 'cultist is pushed 5 ft away from brann, stopped early.', metadata: { action: 'token.push' } });
+    expect(JSON.stringify(row)).not.toContain('another creature');
+  }
+  const [gmRow] = ((await agents.gm!.get(`/api/campaigns/${campaignId}/messages`)).body as Page).messages as Array<Row & { metadata: unknown }>;
+  expect(gmRow).toMatchObject({ content: 'cultist is pushed 5 ft away from brann, stopped by another creature.', metadata: { action: 'token.push' } });
+  expect(gmRow.metadata).not.toHaveProperty('gmContent');
+});

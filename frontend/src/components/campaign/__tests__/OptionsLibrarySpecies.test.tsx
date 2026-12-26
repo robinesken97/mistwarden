@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { chooseOption } from '@/test/select';
@@ -46,6 +46,10 @@ const OPTIONS = {
 
 const line = (e: { line: { value: string; facts: string[] } }) => [e.line.value, ...e.line.facts];
 
+const rowOf = (title: HTMLElement) => title.closest<HTMLElement>('[data-row-item]')!;
+/** The parts of the row of this title. */
+const parts = (title: string) => [...rowOf(screen.getByRole('button', { name: title })).querySelectorAll('.library-row-parts > span')].map((c) => c.textContent);
+
 describe('speciesEntries', () => {
   it('merges rows of one name (trimmed, any case) into one entry', () => {
     const entries = speciesEntries(OPTIONS, []);
@@ -70,7 +74,7 @@ describe('speciesEntries', () => {
 
   it('counts the subraces of every book once by name, and shows the special where there are none', () => {
     const [gnome, elf] = speciesEntries(OPTIONS, []);
-    expect(line(gnome)).toEqual(['Small', '25 ft', '3 subraces']);
+    expect(line(gnome)).toEqual(['Small', '25 ft', '3 subspecies']);
     expect(gnome.subraces?.map((s) => [s.sub.name, s.row.id])).toEqual([['Forest Gnome', 'g1'], ['Rock Gnome', 'g1'], ['Deep Gnome', 'g2']]);
     expect(line(elf)).toEqual(['Medium', '30 ft', '']);
     expect(elf.subraces).toEqual([]);
@@ -78,9 +82,9 @@ describe('speciesEntries', () => {
 
   it('leaves out the subraces of a book the Source filter hides', () => {
     const [srd] = speciesEntries(OPTIONS, ['srd']);
-    expect(line(srd)).toEqual(['Small', '25 ft', '2 subraces']);
+    expect(line(srd)).toEqual(['Small', '25 ft', '2 subspecies']);
     const [book] = speciesEntries(OPTIONS, ['custom:tome']);
-    expect(line(book)).toEqual(['Small', '25 ft', '2 subraces']);
+    expect(line(book)).toEqual(['Small', '25 ft', '2 subspecies']);
     expect(book.subraces?.map((s) => s.sub.name)).toEqual(['Deep Gnome', 'Forest Gnome']);
   });
 });
@@ -99,8 +103,7 @@ describe('Library › Options › Species', () => {
   it('opens the main book’s own text without the subraces’, then one row per subrace, its source for a screen reader', async () => {
     renderLibrary();
     const gnome = await screen.findByRole('button', { name: /^Gnome/ });
-    expect(within(gnome).getByText('3 subraces')).toBeInTheDocument();
-    expect(within(gnome).getByText('SRD')).toBeInTheDocument();
+    expect(rowOf(gnome)).toHaveTextContent('3 subspecies');
     expect(screen.getAllByRole('button', { name: /^Gnome/ })).toHaveLength(1);
     await userEvent.click(gnome);
     expect(screen.getByText('Small and curious.')).toBeInTheDocument();
@@ -108,9 +111,8 @@ describe('Library › Options › Species', () => {
     expect(screen.queryByText('Book gnome.')).toBeNull();
     expect(screen.queryByText(/Forest folk/)).toBeNull();
     expect(screen.queryByText(/You build gadgets/)).toBeNull();
-    expect(screen.getByText('Subraces')).toBeInTheDocument();
-    const rows = screen.getAllByRole('button', { name: /Gnome.*\+1 (DEX|CON)/ });
-    expect(rows.map((r) => r.textContent)).toEqual(['Forest Gnome+1 DEX·Natural IllusionistSRD', 'Rock Gnome+1 CON·TinkerSRD', 'Deep Gnome+1 DEX·Superior DarkvisionTOME']);
+    expect(screen.getByText('Subspecies')).toBeInTheDocument();
+    expect(['Forest Gnome', 'Rock Gnome', 'Deep Gnome'].map((name) => parts(name))).toEqual([['+1 DEX', 'Natural Illusionist'], ['+1 CON', 'Tinker'], ['+1 DEX', 'Superior Darkvision']]);
   });
 
   it('shows the species’ own bonuses for a subrace that changes nothing', async () => {
@@ -119,8 +121,8 @@ describe('Library › Options › Species', () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [base, plain], backgrounds: [], feats: [] });
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Tiefling/ }));
-    expect(screen.getByRole('button', { name: /^Plain Line/ }).textContent).toBe('Plain Line+2 CHA, +1 INT·As the speciesTOME');
-    expect(screen.getByRole('button', { name: /^Other Line/ }).textContent).toBe('Other Line+2 CHA·Other LegacyTOME');
+    expect(parts('Plain Line')).toEqual(['+2 CHA, +1 INT', 'As the species']);
+    expect(parts('Other Line')).toEqual(['+2 CHA', 'Other Legacy']);
   });
 
   it('shows what a subrace gives in all: the species’ bonuses plus its own', async () => {
@@ -128,7 +130,7 @@ describe('Library › Options › Species', () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ species: [elf], backgrounds: [], feats: [] });
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Elf/ }));
-    expect(screen.getByRole('button', { name: /^High Elf/ }).textContent).toBe('High Elf+2 DEX, +1 INT·CantripSRD');
+    expect(parts('High Elf')).toEqual(['+2 DEX, +1 INT', 'Cantrip']);
   });
 
   it('takes those bonuses from the species of its name in any book, also under a Source filter that shows only the subrace book', () => {
@@ -137,19 +139,6 @@ describe('Library › Options › Species', () => {
     const [entry] = speciesEntries({ species: [base, plain], backgrounds: [], feats: [] } as unknown as CharacterOptions, ['custom:tome']);
     expect(entry.species?.id).toBe('t2');
     expect(entry.speciesBase?.id).toBe('t1');
-  });
-
-  it('keeps the ability column and its dots in one grid, on cells that never wrap', async () => {
-    renderLibrary();
-    await userEvent.click(await screen.findByRole('button', { name: /^Gnome/ }));
-    const list = screen.getByText('Subraces').nextElementSibling!;
-    expect(list).toHaveClass('species-subs');
-    const rows = Array.from(list.querySelectorAll(':scope > li > button'));
-    expect(rows).toHaveLength(3);
-    for (const r of rows) {
-      expect(r).toHaveClass('species-sub');
-      expect(Array.from(r.children).map((c) => c.className.split(' ')[0])).toEqual(['species-sub-name', 'species-sub-ability', 'species-sub-dot', 'species-sub-trait', 'sr-only']);
-    }
   });
 
   it('opens only the tapped subrace’s own texts, one at a time', async () => {
@@ -167,10 +156,11 @@ describe('Library › Options › Species', () => {
   it('names the source of the species and, under its text, of the opened subrace', async () => {
     renderLibrary();
     await userEvent.click(await screen.findByRole('button', { name: /^Gnome/ }));
-    const hints = () => screen.getAllByText(/^Source:/).map((e) => e.textContent);
-    expect(hints()).toEqual(['Source: System Reference Document 5.1']);
+    const hints = () => screen.getAllByText('Source:').map((e) => e.parentElement!.textContent);
+    expect(hints()).toEqual(['Source: SRD 5.1']);
     await userEvent.click(screen.getByRole('button', { name: /^Deep Gnome/ }));
-    expect(hints()).toEqual(['Source: System Reference Document 5.1', 'Source: TOME']);
+    // The subrace's own source stands inside its species' opened row, above the species'.
+    expect(hints()).toEqual(['Source: TOME', 'Source: SRD 5.1']);
   });
 
   it('says a book’s subrace is for the DM where this reader may not read that book, and still reads the other', async () => {
@@ -189,7 +179,7 @@ describe('Library › Options › Species', () => {
     await screen.findByRole('button', { name: /^Gnome/ });
     chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'srd');
     const gnome = screen.getByRole('button', { name: /^Gnome/ });
-    expect(within(gnome).getByText('2 subraces')).toBeInTheDocument();
+    expect(rowOf(gnome)).toHaveTextContent('2 subspecies');
     await userEvent.click(gnome);
     expect(screen.queryByRole('button', { name: /^Deep Gnome/ })).toBeNull();
   });

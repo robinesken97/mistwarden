@@ -163,7 +163,22 @@ describe('what the sheet sends passes the server\'s check', () => {
     expect(typed?.map((p) => p.type)).toEqual(types);
   });
 
+  it('a fixed damage is not doubled by a critical hit, its rider is', () => {
+    const alone = attackDamageRoll(attack('4', [], 'bludgeoning'), { critical: true });
+    expect(alone.expression).toBe('4');
+    expect(alone.damageParts).toEqual([part('4', 'bludgeoning')]);
+    const withRider = attackDamageRoll(attack('4', [favor], 'bludgeoning'), { critical: true });
+    expect(withRider.expression).toBe('4+2d4');
+    expect(withRider.damageParts).toEqual([part('4', 'bludgeoning'), part('2d4', 'radiant')]);
+  });
+
   it('the off-hand attack takes its penalty off', () => {
     expect(offHand.damageRoll).toBe('1d4-1');
+  });
+});
+
+describe('a copied term with the typographic minus', () => {
+  it('matches the expression the roll was stored under', () => {
+    expect(soundDamageParts([{ expression: '1d8 \u2212 1', type: null }], '1d8-1')).not.toBeNull();
   });
 });

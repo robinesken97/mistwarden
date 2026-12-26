@@ -87,6 +87,21 @@ describe('one dialog over another', () => {
   });
 });
 
+describe('the first focus', () => {
+  it('leaves a field alone that was entered before the frame came', async () => {
+    render(<Dialog name="Base"><input aria-label="Base field" /></Dialog>);
+    screen.getByLabelText('Base field').focus();
+    await nextFrame();
+    expect(screen.getByLabelText('Base field')).toHaveFocus();
+  });
+
+  it('goes to the first control otherwise', async () => {
+    render(<Dialog name="Base"><input aria-label="Base field" /></Dialog>);
+    await nextFrame();
+    expect(screen.getByRole('button', { name: 'Close Base' })).toHaveFocus();
+  });
+});
+
 describe('Escape', () => {
   it('goes no further than the dialog it closes', async () => {
     const onWindowKey = vi.fn();
@@ -181,5 +196,24 @@ describe('the guided tour over a dialog', () => {
     const tab = fireEvent.keyDown(next, { key: 'Tab' });
     expect(tab).toBe(true);
     expect(next).toHaveFocus();
+  });
+});
+
+describe('the focus ring on opening', () => {
+  async function openedAfter(act: () => void) {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    act();
+    render(<Dialog name="Ring" />);
+    await nextFrame();
+    return focus.mock.calls[focus.mock.calls.length - 1]?.[0];
+  }
+
+  it('is held back when the dialog was opened with a pointer', async () => {
+    expect(await openedAfter(() => fireEvent.pointerDown(document.body))).toEqual({ focusVisible: false });
+  });
+
+  it('is left to the browser when it was opened with the keyboard', async () => {
+    fireEvent.pointerDown(document.body);
+    expect(await openedAfter(() => fireEvent.keyDown(document.body, { key: 'Enter' }))).toBeUndefined();
   });
 });

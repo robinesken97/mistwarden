@@ -13,39 +13,100 @@
  * server's hidden filter. A DM-only condition (`hiddenConditions`) is never
  * counted, even on the GM's client, where `conditions` still holds it: a
  * public roll names its reasons in the log, which would tell the table.
+ *
+ * ---------------------------------------------------------------------------
+ * DUPLICATED FILE — it exists in
+ *   backend/src/utils/rules/targetContext.ts
+ *   frontend/src/utils/rules/targetContext.ts
+ * byte for byte. backend/src/__tests__/keepInStep.test.ts compares the two.
+ * The client reads it for an attack (SheetRollPopup), the server will for the
+ * attacks it resolves. It imports only files that are duplicated the same way.
+ * ---------------------------------------------------------------------------
  */
 
-import type { CampaignMap, Token } from '@/types';
-import type { EffectView } from '@/types/effects';
-import { calcGridDistance } from '../geometry';
-import { hexDistance, isHexGrid } from '../tokenCentre';
-import type { ContextTag } from './effects/model';
-import type { AttackReach } from './effects/attacks';
+import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
+import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
+import { darknessBlinds, formSensed, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
+import { liveSenses, replacedFeatures, rollReasons } from './effects/evaluate';
+import { statesOn, whileInState } from './effects/states';
+import { allied, auraHolderOf, opposed, sideKnown, type Side } from './effects/aura';
+import type { ContextTag, Effect } from './effects/model';
+import { traitReasons } from './creatureTraits';
+import { sameWeaponKind, type AttackReach } from './effects/attacks';
 import { rollModeFor, sheetHasClass, type RollModeReason } from './fifthEdition';
 import { COVER_BONUS, coverFrom, coverLabel, oppositeAcross, type CoverLevel, type MapWall, type OptionalRules } from './optionalRules';
+import { TABLE_RULE_DEFAULTS, type TableRules } from './tableRules';
+import { baseWeaponName, underwaterAttack } from './worldRules';
 
 export type TargetDisposition = 'friendly' | 'neutral' | 'hostile';
 /** SRD 5.1 size categories. */
 export type CreatureSize = 'Tiny' | 'Small' | 'Medium' | 'Large' | 'Huge' | 'Gargantuan';
 
-/** The fields of a token the context reads; a sent `Token` will do. */
-export type ContextToken = Pick<Token, 'id' | 'position' | 'size' | 'conditions'>
-  & Partial<Pick<Token, 'characterId' | 'disposition' | 'type' | 'layer' | 'visible' | 'statBlock' | 'hiddenConditions' | 'elevation' | 'hp' | 'down'>>;
+/** The fields of a token the context reads; a sent `Token` (the client's types/index.ts) will do. */
+export interface ContextToken extends SenseFields {
+  id: string;
+  /** In grid squares, as stored (utils/tokenCentre.ts). */
+  position: { x: number; y: number };
+  size: { width: number; height: number };
+  conditions: string[];
+  characterId?: string | null;
+  /** The player who holds it; none for the DM's. */
+  controlledBy?: string | null;
+  /** 'friendly' | 'neutral' | 'hostile' (TokenDisposition). */
+  disposition?: string | null;
+  /** 'player' | 'npc' | 'object' (TokenType). */
+  type?: string;
+  /** 'token' | 'spirit' (TokenLayer). */
+  layer?: string;
+  visible?: boolean;
+  /** Shown to the players as a shape with no identity. */
+  obscured?: boolean;
+  /** Its `creatureType` line is read, and an attacker's traits (creatureTraits.ts), unless it is bound to a sheet. */
+  statBlock?: unknown;
+  /** Its sheet's species, where the caller has it and no form is worn: speciesSize sizes it. A player's client has it of no other creature. */
+  species?: unknown;
+  /** The stat block of the form it wears (the sheet's `hp.form`), where the caller has it: an attacker's traits are then these. */
+  formStatBlock?: unknown;
+  hiddenConditions?: string[];
+  elevation?: number;
+  /** Only its `current` is read. */
+  hp?: unknown;
+  down?: boolean;
+}
 
-/** The fields of a map the context reads. Grid fields absent mean a square grid with no offset. */
-export type ContextMap = Pick<CampaignMap, 'feetPerSquare'>
-  & Partial<Pick<CampaignMap, 'diagonalRule' | 'gridType' | 'width' | 'height' | 'gridSize' | 'gridOffsetX' | 'gridOffsetY'>>
-  & { tokens: readonly ContextToken[]; wallSegments?: readonly MapWall[] };
+/** The fields of a map the context reads (CampaignMap). Grid fields absent mean a square grid with no offset. */
+export interface ContextMap {
+  feetPerSquare: number;
+  diagonalRule?: 'flat' | 'alternating';
+  gridType?: GridType;
+  width?: number;
+  height?: number;
+  gridSize?: number;
+  gridOffsetX?: number;
+  gridOffsetY?: number;
+  tokens: readonly ContextToken[];
+  wallSegments?: readonly MapWall[];
+  /** The tokens' sides as they are known here, by token id (services/sides.ts; a page: utils/tokenSides.ts). One left out goes by its token (sideKnown). */
+  sides?: ReadonlyMap<string, Side>;
+  /** The scene's conditions; one with `shown` false is held by the DM alone. */
+  sceneConditions?: ReadonlyArray<{ label: string; shown?: boolean; effects: readonly string[] }>;
+}
 
-/** An effect of the table as the client holds it; only `condition` modifiers on the target are read. */
-export type ContextEffect = Pick<EffectView, 'effect'> & Partial<Pick<EffectView, 'targetTokenId' | 'targetCharacterId' | 'pending' | 'hidden'>>;
+/** An effect of the table as the client holds it (EffectView); only `condition` modifiers on the target are read. */
+export interface ContextEffect {
+  effect: Effect;
+  targetTokenId?: string;
+  targetCharacterId?: string;
+  pending?: boolean;
+  hidden?: true;
+}
 
 export interface TargetContext {
   /** The target token's disposition as sent; null where unknown (a masked token). */
   disposition: TargetDisposition | null;
   /** "humanoid", from the stat block where the client has it (the GM's); null otherwise. */
   creatureType: string | null;
-  /** From the stat block's size word, else the token's footprint (a 5 ft footprint reads Medium). */
+  /** From the sheet's species where the caller has it, the stat block's size word, else the token's footprint (a 5 ft footprint reads Medium). */
   size: CreatureSize | null;
   /** Feet between the nearest squares (or hexes) the two stand on, height counted; 0 on the same square. */
   distanceFt: number;
@@ -56,9 +117,17 @@ export interface TargetContext {
   suggestedMode: 'advantage' | 'disadvantage' | 'normal';
   /** Every reason counted: the attacker's conditions ("Poisoned") and the target's ("Target prone"). */
   reasons: RollModeReason[];
-  /** What the table's effects on the target give an attack on it ("Target dodging", "Target reckless"). */
+  /**
+   * What the table's effects on the target give an attack on it ("Target dodging", "Target reckless"), then what the
+   * attacker's traits do. A trait's reason says what holds (TRAIT_REASON), never its name: a public roll names its reasons.
+   */
   against: RollModeReason[];
+  /** The names of the attacker's traits counted in `against` ("Pack Tactics"), for whoever has its stat block: never for a roll's text. */
+  traits: string[];
 }
+
+/** What a public roll says for an attacker's trait (Pack Tactics, the only one of an attack). */
+const TRAIT_REASON = 'Ally within 5 ft of the target';
 
 const SIZES: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 /** Conditions under which a creature cannot act (SRD 5.1: each includes Incapacitated). */
@@ -74,25 +143,47 @@ function visibleConditions(token: ContextToken): string[] {
   return lower(token.conditions).filter((c) => !hidden.has(c));
 }
 
-/** The conditions the table's effects give a token (Hold Person: paralyzed); pending and DM-only effects left out. */
-function effectConditions(token: ContextToken, effects: readonly ContextEffect[]): string[] {
-  const out: string[] = [];
-  for (const view of effects) {
-    if (view.pending || view.hidden) continue;
-    const on = view.targetTokenId === token.id || (!!token.characterId && view.targetCharacterId === token.characterId);
-    if (!on) continue;
-    for (const mod of view.effect.modifiers ?? []) if (mod.kind === 'condition') out.push(mod.condition);
-  }
-  return out;
-}
+/** The table's effects on a token that count; pending and DM-only ones left out. */
+export const effectsOn = (token: ContextToken, effects: readonly ContextEffect[]): Effect[] => effects
+  .filter((v) => !v.pending && !v.hidden && (v.targetTokenId === token.id || (!!token.characterId && v.targetCharacterId === token.characterId)))
+  .map((v) => v.effect);
 
-/** The reasons the table's effects on a token give an attack on it (Dodging: disadvantage; Reckless: advantage), named "Target <effect>"; pending and DM-only effects left out. */
-function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[]): RollModeReason[] {
-  return effects.flatMap((view) => {
-    if (view.pending || view.hidden) return [];
-    if (view.targetTokenId !== token.id && !(token.characterId && view.targetCharacterId === token.characterId)) return [];
-    return (view.effect.modifiers ?? []).flatMap((m): RollModeReason[] => (m.kind === 'roll' && m.on.kind === 'attackAgainst' ? [{ label: `Target ${view.effect.name.toLowerCase()}`, effect: m.mode }] : []));
-  });
+/** The conditions the table's effects give a token (Hold Person: paralyzed). Magical sleep only where the token has the condition: a creature may be immune to it, which no player is told. */
+const effectConditions = (token: ContextToken, effects: readonly ContextEffect[]): string[] =>
+  effectsOn(token, effects).flatMap((e) => (e.modifiers ?? []).flatMap((m) => (m.kind === 'condition' && !m.sleep ? [m.condition] : [])));
+
+/** What the Dodge action puts on a creature (services/turnEconomy.ts DODGING_EFFECT). */
+export const isDodge = ({ source }: Effect): boolean => source.kind === 'feature' && source.name === 'Dodge';
+/** SRD 5.1, Dodge: only "if you can see the attacker". What the conditions the table is sent say of it: a blinded dodger, an invisible attacker (one marked as seeing the invisible sees it). */
+const dodgeBlind = (dodger: ContextToken, attacker: ContextToken, effects: readonly ContextEffect[]): boolean =>
+  [...visibleConditions(dodger), ...effectConditions(dodger, effects)].includes('blinded')
+  || (dodger.seesInvisible !== true && [...visibleConditions(attacker), ...effectConditions(attacker, effects)].includes('invisible'));
+
+/**
+ * The reasons the table's effects on a token give an attack on it (Dodging: disadvantage; Reckless: advantage), named
+ * "Target <effect>". A modifier's `when` counts as on any roll (effects/evaluate.ts rollReasons): a tag `ctx` says does not
+ * hold drops the reason, one it does not know makes it conditional, never counted. One that waits for a state counts while
+ * another of these effects puts the token in it (effects/states.ts); a state only the sheet holds is not known here.
+ *
+ * An aura's counts for attackers on its holder's side, and only while its holder stands on the map openly: as with a DM-only
+ * condition, a public roll would tell the table of one that is hidden. Its reason names no aura.
+ */
+function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], ctx: Partial<Record<ContextTag, boolean>>, attacker: ContextToken, map: ContextMap): RollModeReason[] {
+  const applied = effectsOn(token, effects).filter((e) => !isDodge(e) || !dodgeBlind(token, attacker, effects));
+  const states = statesOn({ sheet: { conditions: [...visibleConditions(token), ...(isDown(token) ? ['unconscious'] : [])] }, applied });
+  return applied.flatMap(({ name, source, modifiers }) => (modifiers ?? []).flatMap((m) => {
+    if (m.kind !== 'roll' || m.on.kind !== 'attackAgainst') return [];
+    let label = `Target ${name.toLowerCase()}`;
+    let holds = ctx;
+    if (source.kind === 'area') {
+      const holder = map.tokens.find((t) => t.id === auraHolderOf({ source }));
+      if (!holder || holder.visible === false || holder.obscured || (holder.layer !== undefined && holder.layer !== 'token')) return [];
+      label = 'Target in an aura';
+      const [theirs, own] = [sideKnown(holder, map.sides), sideKnown(attacker, map.sides)];
+      if (theirs && own) holds = { ...ctx, fromAuraSide: allied(theirs, own) };
+    }
+    return rollReasons(m.on, whileInState([{ source, effectName: name, modifier: m }], states), holds).map((r) => ({ ...r, label }));
+  }));
 }
 
 /** The first and last whole cell a token's side covers. */
@@ -127,13 +218,8 @@ export function tokenDistanceFt(a: ContextToken, b: ContextToken, map: ContextMa
   return Math.max(flat, up);
 }
 
-/** Which side a token is on: its disposition, or friendly for a player's token with none. */
-function side(token: ContextToken): TargetDisposition | null {
-  if (token.disposition) return token.disposition as TargetDisposition;
-  return token.type === 'player' ? 'friendly' : null;
-}
-
-function isDown(token: ContextToken): boolean {
+/** Whether a token is at 0 hit points, as far as whoever holds it is sent: its hit points, or `down` in their place (utils/tokenMask.ts). */
+export function isDown(token: Pick<ContextToken, 'down' | 'hp'>): boolean {
   if (token.down === true) return true;
   const current = (token.hp as { current?: unknown } | null | undefined)?.current;
   return typeof current === 'number' && current <= 0;
@@ -141,18 +227,20 @@ function isDown(token: ContextToken): boolean {
 
 /**
  * Whether a creature on the attacker's side, other than the attacker, stands within
- * 5 feet of the target and is not incapacitated (Sneak Attack). Only tokens the
+ * 5 feet of the target and is not incapacitated (Sneak Attack, Pack Tactics). Only tokens the
  * client is sent and that are shown count; neutral sides have no allies here.
  */
 export function allyNearTarget(attacker: ContextToken, target: ContextToken, map: ContextMap): boolean {
-  const mine = side(attacker);
-  if (!mine || mine === 'neutral') return false;
+  const mine = sideKnown(attacker, map.sides);
   return map.tokens.some((t) => t.id !== attacker.id && t.id !== target.id
     && t.type !== 'object' && t.visible !== false && (t.layer === undefined || t.layer === 'token')
-    && side(t) === mine && !isDown(t)
+    && allied(sideKnown(t, map.sides), mine) && !isDown(t)
     && !visibleConditions(t).some((c) => INCAPACITATING.has(c))
     && tokenDistanceFt(t, target, map) <= 5);
 }
+
+/** The size a sheet's species gives it: Small for SRD 5.1's halflings and gnomes, whose tokens fill a square as a Medium creature's do; null for any other. A sheet stores no size. */
+export const speciesSize = (species: unknown): CreatureSize | null => (typeof species === 'string' && /\b(halfling|gnome)\b/i.test(species) ? 'Small' : null);
 
 function statBlockType(token: ContextToken): { type: string | null; size: CreatureSize | null } {
   const line = (token.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
@@ -194,21 +282,33 @@ export function targetContext(
   if (distanceFt <= 5) tags.push('targetWithin5ft');
   if (allyNearTarget(attacker, target, map)) tags.push('allyNearTarget');
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
-  const against = effectsAgainst(target, effects);
+  const holds = { targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
+  const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });
+  const against = [...effectsAgainst(target, effects, holds, attacker, map), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
   const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt, against }) });
   const stat = statBlockType(target);
   return {
     disposition: (target.disposition as TargetDisposition | null | undefined) ?? null,
     creatureType: stat.type,
-    size: stat.size ?? footprintSize(target, map),
+    size: speciesSize(target.species) ?? stat.size ?? footprintSize(target, map),
     distanceFt,
     conditions,
     tags,
     suggestedMode: ruled.mode,
     reasons: ruled.reasons,
     against,
+    traits: byTrait.map((r) => r.label),
   };
 }
+
+/** The reason of an attacker its target does not see for darkness or fog (sightReasons). */
+const UNSEEN_BY_TARGET = 'Unseen by the target';
+const TARGET_DODGING = 'Target dodging';
+/** The reasons without the target's Dodge, which is no help against an attacker it does not see. */
+export const withoutDodge = (reasons: readonly RollModeReason[]): RollModeReason[] => reasons.filter((r) => r.label !== TARGET_DODGING);
+/** `reasons` of one attack with what the map gives it (`situation`): a Dodge the darkness between the two undoes is left out. */
+export const withSituation = (reasons: readonly RollModeReason[], situation: readonly RollModeReason[]): RollModeReason[] =>
+  [...(situation.some((r) => r.label === UNSEEN_BY_TARGET) ? withoutDodge(reasons) : reasons), ...situation];
 
 /** The target as an attack roll reads it: its conditions as the client is sent them, and how far it is. */
 export interface AttackTarget {
@@ -229,9 +329,10 @@ export interface AttackTarget {
  */
 export function targetReasons(target: AttackTarget): RollModeReason[] {
   const within5ft = target.distanceFt === null ? undefined : target.distanceFt <= 5;
+  const against = target.situation?.some((r) => r.label === UNSEEN_BY_TARGET) ? withoutDodge(target.against ?? []) : target.against ?? [];
   return rollModeFor({ kind: 'attackAgainst', conditions: target.conditions, within5ft }).reasons
     .map((r) => ({ ...r, label: `Target ${r.label.toLowerCase()}` }))
-    .concat(target.against ?? [], target.situation ?? []);
+    .concat(against, target.situation ?? []);
 }
 
 // ---------------------------------------------------------------------------
@@ -243,18 +344,14 @@ const creatureOnMap = (t: ContextToken) => t.type !== 'object' && t.visible !== 
 /** Whether a creature can act: not down and not incapacitated (a condition that includes it, as the client is sent them). */
 const canAct = (t: ContextToken) => !isDown(t) && !visibleConditions(t).some((c) => INCAPACITATING.has(c));
 
-/** Whether `other` is hostile to `attacker`: the two are on opposite sides, friendly and hostile. A neutral or unknown side is no one's enemy here. */
-function hostileTo(attacker: ContextToken, other: ContextToken): boolean {
-  const a = side(attacker);
-  const b = side(other);
-  return (a === 'friendly' && b === 'hostile') || (a === 'hostile' && b === 'friendly');
-}
+/** Whether `other` is hostile to `attacker`: the two are on opposite sides. A neutral or unknown side is no one's enemy here. */
+const hostileTo = (attacker: ContextToken, other: ContextToken, { sides }: ContextMap): boolean => opposed(sideKnown(attacker, sides), sideKnown(other, sides));
 
 /** What the map gives one attack on a target, under the campaign's optional rules. */
 export interface AttackSituation {
   /** Thrown or fired: a ranged attack. A melee weapon with the thrown property is thrown at a target beyond its reach. */
   ranged: boolean;
-  /** Disadvantage at long range, from a hostile beside a ranged attacker; advantage from flanking. Each a reason the roll counts. */
+  /** Disadvantage at long range, from a hostile beside a ranged attacker, from the scene's conditions; advantage from flanking; what water and sight give (AttackSurroundings). Each a reason the roll counts; a `fail` is a miss. */
   reasons: RollModeReason[];
   /** The cover the map gives the target (Cover on, a square grid); null where none is worked out. */
   cover: CoverLevel | null;
@@ -262,8 +359,149 @@ export interface AttackSituation {
   flankedWith: ContextToken | null;
   /** Why the attack cannot be made at all from the map's side ("Out of range: 700 ft, long range 600 ft"); null where it can. */
   outOfRange: string | null;
-  /** What the attack's features set aside here, with the feature ("No long-range disadvantage (Sharpshooter)"); for the menu to say. */
+  /** What the attack's features set aside here, with the feature ("No long-range disadvantage (Sharpshooter)"), and what a scene condition only the DM knows of would do; for the menu to say. */
   ignored: string[];
+}
+
+/** An area on the map as the client is sent it (types/areas.ts MapArea). */
+export interface ContextArea extends AreaSpec {
+  element: string;
+  effect: string;
+  audience: string;
+  kind?: string;
+  hiddenFromPlayers?: boolean;
+  /** The spell it was cast from; none for one drawn by hand. */
+  spellId?: string | null;
+  followTokenId?: string | null;
+}
+
+/** The weapon attack as water reads it (attackAutomation.ts attackerWeapon). */
+export interface AttackerWeapon {
+  /** The weapon's own name in the SRD's table where it is one (a Trident of Fish Command: trident). */
+  name: string;
+  /** The attacker's swimming speed, 0 for none; null where it is not known (a form's). */
+  swimSpeedFt: number | null;
+}
+
+/** What is around the two that the tokens do not say. Left out, neither water nor sight counts. */
+export interface AttackSurroundings {
+  areas: readonly ContextArea[];
+  /** The campaign's table rules; absent, their defaults. */
+  rules?: Pick<TableRules, 'waterCombat' | 'areaHit' | 'lineHit'>;
+  /** How the attacker moves this turn (the turn economy's `moving`). */
+  moving?: 'walk' | 'climb' | 'swim' | 'fly' | 'burrow' | null;
+  /** Null for an attack water does nothing to: a spell's, or one by a creature it does not hinder. */
+  weapon: AttackerWeapon | null;
+  /** The table's effects. */
+  effects?: readonly ContextEffect[];
+  /** The attacker's sheet, for the senses it gives; absent for a creature without one. */
+  attackerSheet?: unknown;
+  /** A target's sheet, where this screen holds it: what it sees, for whether its Dodge counts against the DM's creature. */
+  sheetOf?: (characterId: string) => unknown;
+  /** The conditions the attacker's sheet adds to its token's. */
+  attackerConditions?: readonly string[];
+}
+
+/** The map as the areas' geometry reads it; null where the map's frame is not known. */
+export function areaFrameOf(map: ContextMap, rules: Pick<TableRules, 'areaHit' | 'lineHit'>): AreaFrame | null {
+  if (!map.gridSize || !map.width || !map.height) return null;
+  return {
+    width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType ?? 'square', gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,
+    feetPerSquare: map.feetPerSquare > 0 ? map.feetPerSquare : 5, coneRule: 'width-equals-distance', areaHit: rules.areaHit, lineHit: rules.lineHit,
+  };
+}
+
+/**
+ * The areas the whole table is sent: a public roll names its reasons, so one the DM keeps to themselves gives none, nor
+ * one that follows a token, which only those who are sent the token have (services/mapAreas.ts followSentTo).
+ */
+const shownAreas = (areas: readonly ContextArea[]) => areas.filter((a) => a.audience === 'ALL' && !a.hiddenFromPlayers && !a.followTokenId && a.kind !== 'trigger');
+
+/**
+ * The areas sight reads for a public reason: the shown ones, and magical darkness or fog on a token the table is sent, where
+ * that token stands. One on a token the DM hides, or shows without its identity, gives none: the reason would tell of it.
+ */
+function sightAreas(areas: readonly ContextArea[], tokens: readonly ContextToken[], frame: AreaFrame): ContextArea[] {
+  const borne = areas.filter((a) => a.followTokenId && a.audience === 'ALL' && !a.hiddenFromPlayers && a.kind !== 'trigger' && (a.effect === 'heavilyObscured' || a.effect === 'magicalDarkness')
+    && tokens.some((t) => t.id === a.followTokenId && t.visible !== false && !t.obscured && (t.layer === undefined || t.layer === 'token')));
+  return [...shownAreas(areas), ...areasAtTokens(borne, tokens, frame)];
+}
+
+/** The reasons of attackSituation that hold for this target alone; the others hold for the attacker, whoever it attacks. */
+export const ABOUT_TARGET: ReadonlySet<string> = new Set(['Long range', 'Flanking', 'Too close for the weapon', 'Target unseen', 'Unseen by the target']);
+
+/** SRD 5.1, Special Weapons: "You have disadvantage when you use a lance to attack a target within 5 feet of you." */
+export const LANCE_TOO_CLOSE = 'Too close for the weapon';
+export const isAwkwardLance = (weapon: string | undefined, distanceFt: number): boolean =>
+  distanceFt <= 5 && !!weapon && sameWeaponKind(baseWeaponName(weapon), 'lance');
+
+/** Whether a creature is under water: it moves by swimming, or stands, not in the air, in an area of water that no spell made. The server reads it for fire damage (services/immersion.ts). */
+export function underWater(token: Pick<ContextToken, 'id' | 'position' | 'size' | 'elevation'>, frame: AreaFrame | null, around: Pick<AttackSurroundings, 'areas' | 'moving'>): boolean {
+  if (around.moving === 'swim') return true;
+  if (!frame || (token.elevation ?? 0) > 0) return false;
+  return shownAreas(around.areas).some((a) => a.element === 'water' && !a.spellId && areaHitsToken(areaPath(a, frame).outline, frame, token, areaHitFor(a, frame)));
+}
+
+/** What water does to a weapon attack (worldRules.ts underwaterAttack), as a reason; a miss by itself is a `fail`. */
+function waterReason(attacker: ContextToken, frame: AreaFrame | null, attack: AttackReach, at: { ranged: boolean; distance: number }, around: AttackSurroundings): RollModeReason | null {
+  const { weapon, rules = TABLE_RULE_DEFAULTS } = around;
+  if (!weapon || !rules.waterCombat || !underWater(attacker, frame, around)) return null;
+  // Not known whether it swims: nothing is said against it.
+  if (!at.ranged && weapon.swimSpeedFt === null) return null;
+  const { autoMiss, reason } = underwaterAttack({
+    weapon: weapon.name, attack: at.ranged ? 'ranged' : 'melee', swimSpeedFt: weapon.swimSpeedFt, distanceFt: at.distance, normalRangeFt: at.ranged ? attack.range?.normal : null,
+  });
+  return reason && { label: reason, effect: autoMiss ? 'fail' : 'dis' };
+}
+
+/** The attacker whose sheet is at hand: its features and the effects on it say what it senses beside its token. */
+interface OwnEyes { id: string; sheet: unknown; effects: readonly ContextEffect[] }
+
+/** The token with the senses its features, its form and the effects on it give (Devil's Sight, a bat's blindsight, True Seeing): each as far as the farthest. */
+function withOwnSenses(token: ContextToken, { sheet, effects }: OwnEyes, feetPerSquare: number): ContextToken {
+  const given = liveSenses(sheet, effectsOn(token, effects));
+  const own = formSensed(token);
+  const farther = (own: unknown, feet: number) => Math.max(Number(own) || 0, feet / feetPerSquare);
+  return {
+    ...own, truesightRadius: farther(own.truesightRadius, given.truesight), blindsightRadius: farther(own.blindsightRadius, given.blindsight),
+    ...(given.inDarkness > 0 && { ignoresMagicalDarkness: true, sightRadius: farther(own.sightRadius, given.inDarkness) }),
+  };
+}
+
+/**
+ * Whether one creature sees another past the magical darkness and the fog the whole table is sent, by the map's own rule
+ * (visibilityRule.ts); null where there is none. A creature's senses count only where a player holds it: no one else is
+ * sent them. Only the attacker whose sheet is at hand (`own`) is also blinded by the darkness it stands in: of anyone else
+ * the senses that see through it are not all known here.
+ */
+function sightPast(frame: AreaFrame | null, areas: readonly ContextArea[], tokens: readonly ContextToken[], own: OwnEyes | null): ((viewer: ContextToken, other: ContextToken) => boolean) | null {
+  const dark = frame && areaSightTest(sightAreas(areas, tokens, frame), frame);
+  if (!frame || !dark) return null;
+  return (viewer, other) => {
+    const at = tokenCentre(viewer, frame);
+    const mine = !!viewer.controlledBy && viewer.id === own?.id;
+    const senses = sensesOf(mine ? withOwnSenses(viewer, own!, frame.feetPerSquare) : viewer.controlledBy ? viewer : {}, frame.gridSize);
+    const eyes = { cx: at.x, cy: at.y, sight: { points: [] }, selfPx: 0, ...senses };
+    const there = tokenCentre(other, frame);
+    return !(mine && darknessBlinds(eyes, there, dark)) && isSeen(there, [eyes], [], true, () => true, dark);
+  };
+}
+
+/** A creature's conditions as the table is sent them: its token's, its effects', and `more` (its sheet's). */
+const shownConditions = (token: ContextToken, effects: readonly ContextEffect[], more?: readonly string[]): ReadonlySet<string> =>
+  new Set([...visibleConditions(token), ...effectConditions(token, effects), ...lower(more)]);
+
+/**
+ * What sight gives (SRD 5.1, Unseen Attackers and Targets) where magical darkness or fog the whole table is sent hides
+ * one of the two: disadvantage on a target the attacker does not see, advantage where the target does not see the attacker. Only for an attacker a player holds: the reason stands in a public roll, and
+ * for the DM's creature it would tell the players what it sees and that it is there. What a condition says already (Blinded, Invisible) is not said again.
+ */
+function sightReasons(attacker: ContextToken, target: ContextToken, sees: ReturnType<typeof sightPast>, own: ReadonlySet<string>, theirs: ReadonlySet<string>): RollModeReason[] {
+  if (!sees || !attacker.controlledBy) return [];
+  const out: RollModeReason[] = [];
+  if (!own.has('blinded') && !theirs.has('invisible') && !sees(attacker, target)) out.push({ label: 'Target unseen', effect: 'dis' });
+  if (!theirs.has('blinded') && !own.has('invisible') && !sees(target, attacker)) out.push({ label: UNSEEN_BY_TARGET, effect: 'adv' });
+  return out;
 }
 
 /**
@@ -272,35 +510,63 @@ export interface AttackSituation {
  * worked out (a spell or a stored row whose range is unknown).
  * - Range: beyond long range the attack cannot be made; beyond normal range it has disadvantage, unless a feature sets
  *   that aside (`attackIgnore` longRange).
- * - A ranged attack has disadvantage while a hostile creature that can act is within 5 feet of the attacker.
+ * - A ranged attack has disadvantage while a hostile creature that can act and can see the attacker is within 5 feet of it.
+ *   One that does not count is not told of. Who sees whom is read from what the players are shown: a neighbour that is
+ *   blinded, an attacker that is invisible, magical darkness between them (sightPast).
  * - Cover (rules.cover): from walls and creatures between, the attacker's best corner (optionalRules.ts coverFrom).
  * - Flanking (rules.flanking): a melee attack has advantage when the attacker and an ally that can act are both within
  *   5 feet of the target and on opposite sides or corners of its space. Square grids only.
+ * - Water and sight (`around`): waterReason, sightReasons. A miss beyond normal range under water takes the place of the
+ *   long range's disadvantage.
  * The caller counts the cover: its bonus is to the target's AC, not to the roll (coverOnAttack).
  */
-export function attackSituation(attacker: ContextToken, target: ContextToken, map: ContextMap, attack: AttackReach | undefined, rules: OptionalRules): AttackSituation {
+export function attackSituation(attacker: ContextToken, target: ContextToken, map: ContextMap, attack: AttackReach | undefined, rules: OptionalRules, around?: AttackSurroundings): AttackSituation {
   const distance = tokenDistanceFt(attacker, target, map);
   const ignore = new Set(attack?.ignore ?? []);
   const ranged = !!attack?.range && (attack.reach === undefined || distance > attack.reach);
   const reasons: RollModeReason[] = [];
   const ignored: string[] = [];
   let outOfRange: string | null = null;
+  const frame = around ? areaFrameOf(map, around.rules ?? TABLE_RULE_DEFAULTS) : null;
+  const seenBy = around?.attackerSheet === undefined ? null : { id: attacker.id, sheet: around.attackerSheet, effects: around.effects ?? [] };
+  const sees = around ? sightPast(frame, around.areas, map.tokens, seenBy) : null;
+  const effects = around?.effects ?? [];
+  const own = shownConditions(attacker, effects, around?.attackerConditions);
+  const water = around && attack ? waterReason(attacker, frame, attack, { ranged, distance }, around) : null;
   if (ranged && attack?.range) {
     if (distance > attack.range.long) outOfRange = `Out of range: ${distance} ft, long range ${attack.range.long} ft`;
     else if (distance > attack.range.normal) {
       if (ignore.has('longRange')) ignored.push('No long-range disadvantage');
-      else reasons.push({ label: 'Long range', effect: 'dis' });
+      else if (water?.effect !== 'fail') reasons.push({ label: 'Long range', effect: 'dis' });
     }
-    const near = map.tokens.some((t) => t.id !== attacker.id && creatureOnMap(t) && hostileTo(attacker, t) && canAct(t) && tokenDistanceFt(attacker, t, map) <= 5);
+    const near = !own.has('invisible') && map.tokens.some((t) => {
+      if (t.id === attacker.id || !creatureOnMap(t) || !hostileTo(attacker, t, map) || isDown(t) || tokenDistanceFt(attacker, t, map) > 5) return false;
+      const theirs = [...shownConditions(t, effects)];
+      return !theirs.some((c) => c === 'blinded' || INCAPACITATING.has(c)) && (!sees || sees(t, attacker));
+    });
     if (near) reasons.push({ label: 'Hostile within 5 ft', effect: 'dis' });
+    // The roll names its reasons to the table: a condition the players do not know of is told to the DM and not counted.
+    for (const scene of outOfRange ? [] : map.sceneConditions ?? []) {
+      if (!scene.effects.includes('rangedDisadvantage')) continue;
+      if (scene.shown === false) ignored.push(`${scene.label} would give disadvantage`);
+      else reasons.push({ label: scene.label, effect: 'dis' });
+    }
   }
+  if (isAwkwardLance(around?.weapon?.name, distance)) reasons.push({ label: LANCE_TOO_CLOSE, effect: 'dis' });
+  // Beyond long range the attack cannot be made: nothing more is said of it.
+  if (water && !outOfRange) reasons.push(water);
+  if (around) reasons.push(...sightReasons(attacker, target, sees, own, shownConditions(target, effects)));
+  // The DM's creature in the dark: the public roll does not say so, the DM is told that the Dodge would not count.
+  const theirs = target.characterId ? around?.sheetOf?.(target.characterId) : undefined;
+  const dodger = around && theirs !== undefined ? sightPast(frame, around.areas, map.tokens, { id: target.id, sheet: theirs, effects }) : sees;
+  if (dodger && !attacker.controlledBy && !dodger(target, attacker) && effectsOn(target, effects).some(isDodge)) ignored.push('Dodge would not count: the target does not see the attacker');
   const creatures = map.tokens.filter(creatureOnMap);
   const cover = rules.cover ? coverFrom({ token: attacker }, target, map, map.wallSegments ?? [], creatures) : null;
   let flankedWith: ContextToken | null = null;
   if (rules.flanking && !ranged && attack && !(map.gridType && isHexGrid({ gridType: map.gridType })) && distance <= 5 && canAct(attacker)) {
-    const mine = side(attacker);
-    flankedWith = !mine || mine === 'neutral' ? null : map.tokens.find((t) => t.id !== attacker.id && t.id !== target.id && creatureOnMap(t)
-      && side(t) === mine && canAct(t) && tokenDistanceFt(t, target, map) <= 5 && oppositeAcross(attacker, t, target)) ?? null;
+    const mine = sideKnown(attacker, map.sides);
+    flankedWith = map.tokens.find((t) => t.id !== attacker.id && t.id !== target.id && creatureOnMap(t)
+      && allied(sideKnown(t, map.sides), mine) && canAct(t) && tokenDistanceFt(t, target, map) <= 5 && oppositeAcross(attacker, t, target)) ?? null;
     if (flankedWith) reasons.push({ label: 'Flanking', effect: 'adv' });
   }
   return { ranged, reasons, cover, flankedWith, outOfRange, ignored };
@@ -318,12 +584,12 @@ export function coverOnAttack(level: CoverLevel, ignoresCover: boolean): { label
 const CRIT_WITHIN_5FT = ['paralyzed', 'unconscious'] as const;
 
 /**
- * Why a hit on this target is a critical hit, or null: a melee attack that hits a paralyzed or unconscious creature
+ * Why a hit on this target is a critical hit, or null: any attack, a ranged one too, that hits a paralyzed or unconscious creature
  * from within 5 feet of it (SRD 5.1, Conditions). Read from the target's conditions and its distance as the context
  * gives them (a DM-only condition is not counted); an unknown distance is no automatic critical hit.
  */
-export function autoCritReason(target: Pick<AttackTarget, 'conditions' | 'distanceFt'>, melee: boolean): string | null {
-  if (!melee || target.distanceFt === null || target.distanceFt > 5) return null;
+export function autoCritReason(target: Pick<AttackTarget, 'conditions' | 'distanceFt'>): string | null {
+  if (target.distanceFt === null || target.distanceFt > 5) return null;
   const has = lower(target.conditions);
   const condition = CRIT_WITHIN_5FT.find((c) => has.includes(c));
   return condition ? `Target ${condition} within 5 ft` : null;
@@ -333,7 +599,7 @@ export function autoCritReason(target: Pick<AttackTarget, 'conditions' | 'distan
 export interface FeatureOnTarget {
   feature: 'Sneak Attack';
   applies: boolean;
-  /** "Advantage", "Ally within 5 ft of the target", "Disadvantage", "No advantage and no ally within 5 ft". */
+  /** "Advantage", "Ally within 5 ft of the target", "Disadvantage", "No advantage and no ally within 5 ft", "Needs a finesse or a ranged weapon". */
   reason: string;
 }
 
@@ -342,13 +608,14 @@ export interface FeatureOnTarget {
  * applies. Sneak Attack (Rogue, SRD 5.1): with advantage on the attack, or
  * with another enemy of the target within 5 feet of it and no disadvantage.
  * `mode` is the mode the attack is rolled in, the context's own where omitted.
- * The finesse-or-ranged-weapon and once-a-turn parts are the attack row's to check
- * (effects/attacks.ts riders), not the target's.
+ * The finesse-or-ranged-weapon part is the attack's: `sneakWeapon` is false for a weapon that is neither
+ * (effects/attacks.ts canSneakAttack), true or left out where it is, or is not known. Once a turn is the row's to check.
  */
-export function appliesOnTarget(sheet: unknown, ctx: TargetContext, mode: TargetContext['suggestedMode'] = ctx.suggestedMode): FeatureOnTarget[] {
+export function appliesOnTarget(sheet: unknown, ctx: TargetContext, mode: TargetContext['suggestedMode'] = ctx.suggestedMode, sneakWeapon?: boolean): FeatureOnTarget[] {
   const out: FeatureOnTarget[] = [];
-  if (sheetHasClass(sheet, 'rogue')) {
-    if (mode === 'advantage') out.push({ feature: 'Sneak Attack', applies: true, reason: 'Advantage' });
+  if (sheetHasClass(sheet, 'rogue') && !replacedFeatures(sheet).has('rogue:sneak attack')) {
+    if (sneakWeapon === false) out.push({ feature: 'Sneak Attack', applies: false, reason: 'Needs a finesse or a ranged weapon' });
+    else if (mode === 'advantage') out.push({ feature: 'Sneak Attack', applies: true, reason: 'Advantage' });
     else if (mode === 'disadvantage') out.push({ feature: 'Sneak Attack', applies: false, reason: 'Disadvantage' });
     else if (ctx.tags.includes('allyNearTarget')) out.push({ feature: 'Sneak Attack', applies: true, reason: 'Ally within 5 ft of the target' });
     else out.push({ feature: 'Sneak Attack', applies: false, reason: 'No advantage and no ally within 5 ft' });

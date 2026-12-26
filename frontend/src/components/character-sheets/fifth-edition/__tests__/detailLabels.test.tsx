@@ -7,9 +7,10 @@
  * coins and the whole Biography tab.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { goTo, openNth } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
@@ -40,31 +41,31 @@ describe('the character details', () => {
 });
 
 describe.each([
-  ['Stats & Skills', /Stats/, [
-    'Character name', 'Level', 'Race', 'Class', 'Experience Points', 'Proficiency Bonus',
-    'Strength score', 'Charisma score',
-    "Name of skill 1", "Other bonus to Thieves' Tools",
-  ]],
-  ['Combat', /Combat/, [
+  ['Character', ['Character name', 'Level', 'Species', 'Class', 'Experience Points']],
+  ['Stats', [
+    'Proficiency Bonus', 'Strength score', 'Charisma score',
     'Armor Class', 'Initiative', 'Speed (ft)', 'Maximum hit points', 'Current hit points', 'Temporary hit points',
     'Death save success 1', 'Death save failure 3',
     'Class of hit dice 1', 'Hit die of row 1', 'Hit dice left in row 1', 'Hit dice in row 1 at full',
+  ]],
+  ['Skills', ["Name of skill 1", "Other bonus to Thieves' Tools"]],
+  ['Attacks', [
     'Name of attack 1', 'Attack Bonus', 'Damage Roll', 'Damage Type', 'Range (ft)', 'Notes',
     'When damage roll 1 applies', 'Damage roll 1', 'Damage type of roll 1',
   ]],
-  ['Spells', /Spells/, ['Spell Save DC', 'Spell Attack Bonus', 'Cantrips', 'Level of spell 1', 'Name of spell 1']],
-  ['Inventory', /Inventory/, [
-    'Copper (CP)', 'Platinum (PP)', 'Name of item 1', 'Quantity', 'Weight (lb)', 'Value (gp)', 'Notes',
-  ]],
-  ['Features', /Features/, ['Armor', 'Weapons', 'Tools', 'Languages', 'Additional Features & Traits']],
-  ['Biography', /Biography/, [
+  ['Spells', ['Spell Save DC', 'Spell Attack Bonus', 'Cantrips', 'Level of spell 1', 'Name of spell 1']],
+  ['Inventory', ['Copper (CP)', 'Platinum (PP)', 'Name of item 1', 'Quantity', 'Weight (lb)', 'Value (gp)', 'Notes']],
+  ['Features', ['Armor', 'Weapons', 'Tools', 'Languages', 'Additional Features & Traits']],
+  ['Story', [
     'Age', 'Height', 'Weight', 'Eyes', 'Skin', 'Hair', 'Personality Traits', 'Ideals', 'Bonds', 'Flaws',
     'Backstory', 'Name', 'Description', 'Treasure & Other Notes',
   ]],
-])('the %s tab', (_tab, tab, labels) => {
+])('the %s section', (section, labels) => {
   it.each(labels)('names the %s box', (label) => {
     open();
-    fireEvent.click(screen.getByRole('tab', { name: tab }));
+    goTo(section);
+    // A list shows one row's boxes once it is pressed.
+    openNth(1);
     expect(screen.getAllByLabelText(label, { exact: true }).length).toBeGreaterThan(0);
   });
 });

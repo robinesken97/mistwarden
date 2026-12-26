@@ -6,34 +6,34 @@
 // Multi-step modal: Upload → Preview → Options → Importing → Done
 // ============================================
 
-import { useState, useRef, useCallback } from 'react';
+import DropZone from '@/components/ui/DropZone';
+import { useState, useRef, useCallback, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import {
   Upload,
-  FileArchive,
   Map as MapIcon,
-  Skull,
   Stamp,
-  Music,
   Loader2,
-  CheckCircle2,
-  AlertCircle,
+  CircleUser,
+  File as FileIcon,
+  PawPrint,
+  Sparkles,
+  TriangleAlert,
 } from 'lucide-react';
 import api from '@/services/api';
 import type { CampaignImportPreview, CampaignImportResult, CampaignImportSkipped } from '@/types';
 import Button from '@/components/ui/Button';
-import Modal from '@/components/ui/Modal';
+import Modal, { SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import { Block, BlockStack, FactTile, FactTiles, Hint } from '@/components/ui/Block';
-import { Row, RowGroup } from '@/components/ui/Row';
+import { ListGroup, PictureGroup, RingSymbol } from '@/components/common/ChangeList';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus, errorMessage as thrownMessage } from '@/utils/errors';
 import { readArchiveManifest } from '@/utils/archiveManifest';
-import { formatFileSize } from '@/utils/format';
+import { formatFileSize, dayText } from '@/utils/format';
 import { groupThousands } from '@/utils/itemCost';
-import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { FIELD, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
-import { LIBRARY_ICONS } from './libraryIcons';
 
 interface CampaignImportDialogProps {
   isOpen: boolean;
@@ -44,22 +44,33 @@ interface CampaignImportDialogProps {
 type ImportStep = 'upload' | 'preview' | 'importing' | 'done' | 'error';
 
 /**
- * A web proxy in front of CozyVTT refuses a body over its own size limit
+ * A web proxy in front of Mistwarden refuses a body over its own size limit
  * with 413 and a page of HTML, before the server has seen it, so there is no
  * message of the server's to show.
  */
 const TOO_LARGE_FOR_SERVER =
-  'This archive is larger than the server accepts. Whoever runs the server can raise the size limit for campaign imports on the web proxy in front of Mistwarden; the deployment guide explains how.';
+  'This archive is larger than the server accepts. Whoever runs the server can raise the size limit for campaign imports on the web proxy in front of Mistwarden. The deployment guide explains how.';
 
 /** Each kind of thing an import can leave out, as the done screen names it. */
 const SKIPPED_KIND: Record<CampaignImportSkipped['kind'], string> = {
-  map: 'map',
-  token: 'token',
-  creature: 'creature',
-  tokenTemplate: 'token template',
-  spell: 'spell',
-  asset: 'file',
+  map: 'Map',
+  token: 'Token',
+  creature: 'Creature',
+  tokenTemplate: 'Token template',
+  spell: 'Spell',
+  asset: 'File',
 };
+
+const SKIPPED_SYMBOL: Record<CampaignImportSkipped['kind'], ReactNode> = {
+  map: <MapIcon />,
+  token: <CircleUser />,
+  creature: <PawPrint />,
+  tokenTemplate: <Stamp />,
+  spell: <Sparkles />,
+  asset: <FileIcon />,
+};
+
+const counted = (n: number, one: string) => `${groupThousands(n)} ${one}${n === 1 ? '' : 's'}`;
 
 /** What to tell the user about a refused preview or import. */
 function refusalMessage(err: unknown, fallback: string): string {
@@ -162,98 +173,86 @@ export default function CampaignImportDialog({
 
   const importing = step === 'importing';
 
-  // The footer's buttons, by step: the main one last. [C] 11.75rem: as wide as "Import Campaign" in every step, so the footer stacks or not alike below sm and Cancel / Close stays where it is.
-  const main = 'min-w-47!';
+  // The footer's buttons, by step: the main one last. [C] 11.75rem from sm on: as wide as "Import Campaign" in every step, so Cancel / Close stays where it is. Below sm the two share the width.
+  const main = 'sm:min-w-47!';
   const footer =
     // The same two buttons while it imports, Cancel off and the main one busy: the footer does not leave when it is pressed.
     (step === 'preview' || step === 'importing') && preview ? (
       <>
-        <Button onClick={handleClose} disabled={importing} variant="secondary">
+        <Button onClick={handleClose} disabled={importing} variant="soft">
           Cancel
         </Button>
-        <Button onClick={handleImport} disabled={!campaignName.trim()} loading={importing} icon={Upload} className={main}>
-          Import Campaign
+        <Button variant="soft-accent" onClick={handleImport} disabled={!campaignName.trim()} loading={importing} className={main}>
+          Import campaign
         </Button>
       </>
     ) : step === 'done' && result ? (
       <>
-        <Button onClick={handleClose} variant="secondary">
+        <Button onClick={handleClose} variant="soft">
           Close
         </Button>
         <Button
+          variant="soft-accent"
           className={main}
           onClick={() => {
             handleClose();
             navigate(`/campaigns/${result.campaignId}`);
           }}
         >
-          Open Campaign
+          Open campaign
         </Button>
       </>
     ) : step === 'error' ? (
       <>
-        <Button onClick={handleClose} variant="secondary">
+        <Button onClick={handleClose} variant="soft">
           Close
         </Button>
-        <Button onClick={resetState} className={main}>
-          Try Again
+        <Button variant="soft-accent" onClick={resetState} className={main}>
+          Try again
         </Button>
       </>
-    ) : undefined;
+    ) : (
+      <Button onClick={handleClose} variant="soft">
+        Cancel
+      </Button>
+    );
 
   // The shared dialog: announced to a screen reader by its title, keeping
   // keyboard focus inside it, and closed by Escape, the backdrop or its X,
   // none of which work while the import runs: the request carries on without
   // the window, and closing would leave no sign of whether a campaign was made.
   return (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={handleClose}
-      title="Import Campaign"
-      icon={FileArchive}
+      title={step === 'done' ? 'Import complete' : step === 'error' ? 'Import failed' : 'Import campaign'}
+      icon={Upload}
       size="md"
       closeDisabled={step === 'importing'}
       footer={footer}
       fitContent
+      phoneSheet
     >
       {/* fitContent keeps the buttons in sight while the archive's rows scroll, and the body fades where there is more; the room round it (-m-1 p-1) is for the focus rings the scrolling box would cut, and for the tops of a trimmed first line. */}
       {/* 8 px of room: the last row's switch has a 44 px hit area that reaches 6 px past its words, which would read as more to scroll. */}
-      <div ref={bodyRef} className={cn('min-h-0 flex-1 scroll-py-12 overflow-y-auto -mx-1 -my-2 px-1 py-2', scrollFade(more, { axis: 'y' }))}>
+      <div ref={bodyRef} className={cn('min-h-0 flex-1 scroll-py-12 overflow-y-auto -ml-1 -my-2 pl-1 py-2', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
         {/* ── UPLOAD STEP ── */}
         {step === 'upload' && (
           <div>
-            <div
-              role="button"
-              tabIndex={0}
-              aria-label="Choose a campaign archive"
-              className="border-2 border-dashed border-moss-green/30 rounded-xl p-8 text-center
-                         hover:border-moss-green/50 hover:bg-moss-green/5 transition-colors cursor-pointer
-                         focus:outline-hidden focus:ring-2 focus:ring-brand"
-              onClick={() => fileInputRef.current?.click()}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={handleDrop}
-            >
-              {loading ? (
-                <div className="flex flex-col items-center gap-3">
-                  <Loader2 className="w-10 h-10 text-brand-ink animate-spin" />
-                  <p className="text-sm text-stone-gray">Reading archive</p>
-                </div>
-              ) : (
-                <Block className="items-center">
-                  <Upload className="w-10 h-10 text-brand-ink/50" />
-                  <p className="text-sm font-medium text-stone-gray">
-                    Drop a <span className="font-mono text-brand-ink">.mistwarden</span> file here
-                  </p>
-                  <Hint>or click to browse</Hint>
-                </Block>
-              )}
-            </div>
+            {loading ? (
+              <div className="flex flex-col items-center gap-3 p-8">
+                <Loader2 className="w-10 h-10 text-brand-ink animate-spin" />
+                <p className="text-sm text-ink-muted">Reading archive</p>
+              </div>
+            ) : (
+              <DropZone
+                aria-label="Choose a campaign archive"
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={handleDrop}
+                note="A .mistwarden file."
+              />
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -270,27 +269,22 @@ export default function CampaignImportDialog({
         {/* ── PREVIEW STEP ── */}
         {step === 'preview' && preview && (
           <BlockStack>
-            {/* What the archive holds */}
             <Block>
               <FactTiles>
-                <FactTile icon={MapIcon} label="Scenes" value={groupThousands(preview.mapCount)} />
-                <FactTile icon={Skull} label="Creatures" value={groupThousands(preview.creatureCount)} />
-                <FactTile icon={Stamp} label="Templates" value={groupThousands(preview.tokenTemplateCount)} />
-                <FactTile icon={Music} label="Audio" value={preview.includesAudio ? 'Yes' : 'No'} />
+                <FactTile label="Scenes" value={groupThousands(preview.mapCount)} />
+                <FactTile label="Creatures" value={groupThousands(preview.creatureCount)} />
+                <FactTile label="Templates" value={groupThousands(preview.tokenTemplateCount)} />
+                <FactTile label="Audio" value={preview.includesAudio ? 'Yes' : 'No'} />
               </FactTiles>
-              <div className="row-line mt-0! text-sm">
-                <span className="library-row-parts">
-                  <span>Total tokens: {groupThousands(preview.tokenCount)}</span>
-                  <span>Assets: {groupThousands(preview.assetCount)}</span>
-                  <span>{formatFileSize(preview.totalSizeBytes, { largest: 'MB' })}</span>
-                </span>
-              </div>
-              <Hint>Exported from {preview.exportedFrom} on {new Date(preview.exportedAt).toLocaleDateString()}</Hint>
+              <Hint>
+                {counted(preview.tokenCount, 'token')}, {counted(preview.assetCount, 'file')}, {formatFileSize(preview.totalSizeBytes, { largest: 'MB' })}. Exported from{' '}
+                {preview.exportedFrom} on {dayText(preview.exportedAt, new Date(), true)}.
+              </Hint>
             </Block>
 
             {/* Options */}
-            <Block className="block-group">
-              <FieldLabel htmlFor="import-name">Campaign Name</FieldLabel>
+            <Block>
+              <FieldLabel htmlFor="import-name">Campaign name</FieldLabel>
               <Input
                 id="import-name"
                 type="text"
@@ -298,8 +292,9 @@ export default function CampaignImportDialog({
                 onChange={(e) => setCampaignName(e.target.value)}
                 maxLength={200}
                 placeholder={preview.campaignName}
+                className={FIELD}
               />
-              <SettingsRow bare label="Import tokens" hint="Include tokens placed on maps">
+              <SettingsRow bare label="Import tokens" hint="Include tokens placed on maps.">
                 <OnOff label="Import tokens" checked={importTokens} onChange={setImportTokens} />
               </SettingsRow>
             </Block>
@@ -318,22 +313,15 @@ export default function CampaignImportDialog({
         {/* ── DONE STEP ── */}
         {step === 'done' && result && (
           <BlockStack>
-            <div className="text-center space-y-4">
-              <CheckCircle2 className="w-12 h-12 text-brand-ink mx-auto" />
-              <div>
-                <p className="text-lg font-bold text-brand-ink mb-1">Import Complete!</p>
-                <p className="text-sm text-stone-gray">
-                  <span className="font-semibold">{result.campaignName}</span> is ready.
-                </p>
-              </div>
-            </div>
-
-            <FactTiles>
-              <FactTile icon={MapIcon} label="Maps" value={groupThousands(result.mapCount)} />
-              <FactTile icon={LIBRARY_ICONS.tokens} label="Tokens" value={groupThousands(result.tokenCount)} />
-              <FactTile icon={Skull} label="Creatures" value={groupThousands(result.creatureCount)} />
-              <FactTile icon={Stamp} label="Templates" value={groupThousands(result.tokenTemplateCount)} />
-            </FactTiles>
+            <Block>
+              <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">&quot;{result.campaignName}&quot; is ready.</p>
+              <FactTiles>
+                <FactTile label="Maps" value={groupThousands(result.mapCount)} />
+                <FactTile label="Tokens" value={groupThousands(result.tokenCount)} />
+                <FactTile label="Creatures" value={groupThousands(result.creatureCount)} />
+                <FactTile label="Templates" value={groupThousands(result.tokenTemplateCount)} />
+              </FactTiles>
+            </Block>
 
             <ImportReport skipped={result.skipped ?? []} warnings={result.warnings ?? []} />
           </BlockStack>
@@ -341,13 +329,7 @@ export default function CampaignImportDialog({
 
         {/* ── ERROR STEP ── */}
         {step === 'error' && (
-          <div className="text-center space-y-4">
-            <AlertCircle className="w-12 h-12 text-danger-ink mx-auto" />
-            <div>
-              <p className="text-lg font-bold text-danger-ink mb-1">Import Failed</p>
-              <p className="text-sm text-stone-gray">{errorMessage}</p>
-            </div>
-          </div>
+          <p role="alert" className="text-sm text-danger-ink">{errorMessage}</p>
         )}
       </div>
     </Modal>
@@ -357,29 +339,23 @@ export default function CampaignImportDialog({
 // ── What the import left out or changed ────────
 function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[]; warnings: string[] }) {
   if (skipped.length === 0 && warnings.length === 0) return null;
-  // The first group is a group under the note: 16 px of ink, the line, 16 px to its sub-header (row-group-ruled).
-  // The last list gives back its last row's air (row-list), so the block ends on its ink; a list before another group does not, the group line needs it.
+  // Said once, under the head of the first group it explains.
+  const note = 'Some of the archive could not be imported as it was.';
+  // A fragment: both groups stand in the dialog's stack themselves, so their heads keep the one head gap.
   return (
-    <div>
-      <Hint>Some of the archive could not be imported as it was.</Hint>
-      {skipped.length > 0 && (
-        <RowGroup as="div" headAs="div" title="Left out" className="row-group-ruled">
-          <ul aria-label="Left out" className={warnings.length === 0 ? 'row-list' : undefined}>
-            {skipped.map((item, i) => (
-              <Row key={i} as="li" title={item.name} tag={SKIPPED_KIND[item.kind]} line={item.reason} />
-            ))}
-          </ul>
-        </RowGroup>
-      )}
-      {warnings.length > 0 && (
-        <RowGroup as="div" headAs="div" title="Changed to fit" className={skipped.length === 0 ? 'row-group-ruled' : undefined}>
-          <ul aria-label="Changed to fit" className="row-list">
-            {warnings.map((warning, i) => (
-              <Row key={i} as="li" title={warning} />
-            ))}
-          </ul>
-        </RowGroup>
-      )}
-    </div>
+    <>
+      <ListGroup
+        name="Left out"
+        count={skipped.length}
+        note={note}
+        rows={skipped.map((item, i) => ({ id: String(i), symbol: SKIPPED_SYMBOL[item.kind], title: item.name, parts: [SKIPPED_KIND[item.kind], item.reason] }))}
+      />
+      <PictureGroup
+        name="Changed to fit"
+        count={warnings.length}
+        note={skipped.length === 0 ? note : undefined}
+        rows={warnings.map((warning, i) => ({ id: String(i), lead: <RingSymbol><TriangleAlert /></RingSymbol>, title: warning }))}
+      />
+    </>
   );
 }

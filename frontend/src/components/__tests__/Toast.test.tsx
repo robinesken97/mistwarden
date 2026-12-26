@@ -31,11 +31,13 @@ describe('Toast', () => {
   });
 
   // A see-through tint was hard to read over a sheet's header on a phone.
-  it('draws each kind of message on a solid colour, so it reads over a map or a sheet', () => {
-    for (const [type, tone] of [['success', 'toast-success'], ['error', 'toast-danger'], ['warning', 'toast-warning'], ['info', 'toast-info']] as const) {
+  it('draws each kind of message as a solid card, only its symbol in the kind\'s colour', () => {
+    for (const [type, tone] of [['success', 'text-success-ink'], ['error', 'text-danger-ink'], ['warning', 'text-warning-ink'], ['info', 'text-info-ink']] as const) {
       const { unmount } = render(<Toast show type={type} message="Saved" onClose={noop} />);
       const card = screen.getByRole('alert');
-      expect(card.className).toContain(tone);
+      expect(card.querySelector('[data-tone]')!.getAttribute('class')).toContain(tone);
+      expect(card.className).not.toContain(tone);
+      expect(card.className).toContain('bg-surface');
       expect(card.className).not.toMatch(/glass-panel|bg-[a-z]+\/\d+/);
       unmount();
     }
@@ -54,7 +56,7 @@ describe('Toast', () => {
     const positioned = screen.getByRole('alert').parentElement!;
     expect(positioned.className).toContain('fixed');
     expect(positioned.className).toContain('top-4');
-    expect(positioned.className).toContain('right-4');
+    expect(positioned.className).toContain('left-1/2');
   });
 
   it('wraps a long message instead of truncating it', () => {

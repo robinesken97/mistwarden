@@ -11,9 +11,10 @@ import {
   sheetLongTextSchema as longText,
 } from './sheetText';
 import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from './featureEntry.schema';
-import { FORETOLD_MAX } from '../../utils/featureEntries';
-import { GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
+import { FEATURE_USES_MAX, FORETOLD_MAX } from '../../utils/featureEntries';
+import { ABILITY_KEYS, CASTER_KINDS, FIFTH_EDITION_ABILITY_NAMES, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
 import { isExactAssetAddress } from '../../utils/asset-urls';
+import { isNumberless } from '../../utils/concentrationSaves';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
 import {
   FIFTH_EDITION_ACTIVE_EFFECTS_MAX,
@@ -33,8 +34,10 @@ import {
 } from './sheetLimits';
 import { sheetList } from './sheetLists';
 import { ITEM_KINDS, ITEM_LIMITS } from '../items';
-import { asOneValue, modifierSchema } from '../effects';
-import { DAMAGE_TYPES, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
+import { asOneValue, featureEffectFields, modifierSchema } from '../effects';
+import { DAMAGE_TYPES, EFFECT_CONDITIONS, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
+import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
+import { LASTING_DICE, LASTING_ENDS } from '../../utils/rules/effects/lasting';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
 /**
@@ -166,6 +169,31 @@ const skillsSchema = z.object({
 });
 
 /**
+ * A form (rules/transform.ts): the creature from the library, its hit points,
+ * what started it, the row that times it (`effectId`, absent once it is
+ * permanent), and each of the character's tokens as it looked before.
+ */
+const transformFormSchema = z.object({
+  creatureId: z.string().min(1).max(100),
+  name: z.string().min(1).max(200),
+  current: z.number().int().min(0),
+  maximum: z.number().int().min(1),
+  source: z.object({ kind: z.enum(['feature', 'spell']), name: z.string().min(1).max(100) }),
+  mind: z.enum(['own', 'form']),
+  effectId: z.string().min(1).max(100).optional(),
+  permanentAfterFull: z.boolean().optional(),
+  permanent: z.literal(true).optional(),
+  spellLevel: z.number().int().min(1).max(9).optional(),
+  // No `creature`: the copy of its creature a form keeps (services/transform.ts StoredForm.creature) is the server's to
+  // write, never a request's. A whole-sheet save keeps the stored form (withStoredForm), so a sent copy is dropped here.
+  looks: z.array(z.object({
+    tokenId: z.string().min(1).max(100),
+    imageUrl: z.string().max(500),
+    size: z.object({ width: z.number().min(0.25).max(10), height: z.number().min(0.25).max(10) }),
+  })).max(20),
+});
+
+/**
  * Hit points
  */
 const hitPointsSchema = z.object({
@@ -174,6 +202,9 @@ const hitPointsSchema = z.object({
   temporary: z.number().int().min(0),
   // Mistwarden (2026-12-13): which effect's grant the temporary hit points are (rules/effects/tempHp.ts), so they go when it ends.
   temporaryFrom: z.object({ effectId: z.string().min(1).max(100), amount: z.number().int().min(0) }).optional(),
+  // Mistwarden (2026-12-18): a form the character has taken (Wild Shape, Polymorph): its hit points on top of these, which it leaves
+  // untouched, and what ends it (services/transform.ts). Optional and additive: absent is no form.
+  form: transformFormSchema.optional(),
 });
 
 /**
@@ -273,6 +304,18 @@ const libraryLink = {
  * Inventory item
  * Most fields optional for quick item addition
  */
+/** Bounds of the item-use fields (C4): pieces fired before a recovery, spells an item lists. */
+const ITEM_USE_COUNT_MAX = 10000;
+const ITEM_SPELLS_MAX = 30;
+
+/** A curse the row shows (utils/rules/itemUse.ts RowCurse). One nobody knows of but the DM is not on the sheet (services/itemCurses.ts). */
+export const rowCurseSchema = z.object({
+  text: longText,
+  bindsAttunement: z.boolean(),
+  bindsWearing: z.boolean(),
+  lifted: z.literal(true).optional(),
+});
+
 const inventoryItemSchema = z.object({
   name: shortText.min(1),
   quantity: z.number().int().min(0).optional(),
@@ -286,6 +329,8 @@ const inventoryItemSchema = z.object({
   value: z.number().min(0).optional(),
   libraryItemId: libraryId.optional(),
   ...libraryLink,
+  /** The row's `effects` came with the library item: only those are taken off when the item has none any more. */
+  libraryEffects: z.boolean().optional(),
   // Mistwarden (2026-12-14): a magic variant the GM gave from the library
   // (services/itemGive.ts): its bonus on a base item ("+2 Chain Mail", linked
   // to Chain Mail), the base a base-dependent entry stands on (Adamantine
@@ -322,7 +367,10 @@ const inventoryItemSchema = z.object({
   }).optional(),
   // Mistwarden (2026-12-12): a flat Armor Class bonus outside an armor row (a ring, a cloak).
   acBonus: manualBonusSchema.optional(),
-  // Mistwarden (2026-12-12): switches off what the item's SRD mapping does (rules/effects/srdFeatures.ts), say a Ring of Protection's +1.
+  // Mistwarden (2026-12-25): what the item does while in use, checked as a feature entry's effects are; they speak instead of its SRD
+  // mapping. The server stores an instance's mapping here (services/itemEffects.ts).
+  effects: featureEffectFields.effects,
+  // Mistwarden (2026-12-12): switches off what the item's effects or its SRD mapping do (rules/effects/srdFeatures.ts), say a Ring of Protection's +1.
   effectsOff: z.literal(true).optional(),
   // Mistwarden (2026-12-14): the Item Library row's own data, copied when it is given or added (services/itemGive.ts,
   // frontend utils/libraryRows.ts), so the rules read the item and not its name: equipment slots, two-handed and
@@ -336,6 +384,34 @@ const inventoryItemSchema = z.object({
   hands: z.union([z.literal(1), z.literal(2)]).optional(),
   // Mistwarden (2026-12-15): the hand an equipped item is in, `each` for two of the row, one in each; absent, its place in the list decides (rules/fifthEdition.ts equipPlaces).
   hand: z.enum(['main', 'off', 'each']).optional(),
+  // Mistwarden (2026-12-18, C4; utils/rules/itemUse.ts): ammunition fired from this row since its last recovery (half
+  // comes back after the battle); the spells an item not in SRD_ITEM_SPELLS casts, with their charges and whose save DC
+  // they use; a Spell Scroll's spell and level where its name does not give them. Set by the server's item.* events or
+  // by the owner, never by a migration.
+  ammoSpent: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
+  // Mistwarden (2026-12-25): the weapon a feature names: the warlock's pact weapon, the paladin's Sacred Weapon; one row each (rules/effects/attacks.ts markedWeapons).
+  pactWeapon: z.literal(true).optional(),
+  sacredWeapon: z.literal(true).optional(),
+  // Mistwarden (2026-12-25): the option of a feature that is in the item (rules/effects/imbue.ts); set by POST /api/characters/:id/choices.
+  imbued: z.object({
+    feature: shortText.min(1).max(220), option: shortText.min(1).max(CHOICE_TEXT_MAX), name: shortText.min(1).max(CHOICE_TEXT_MAX), order: z.number().int().min(0).max(1_000_000),
+    bonus: z.number().int().min(1).max(3).optional(), attunement: z.literal(true).optional(), effects: featureEffectFields.effects,
+  }).optional(),
+  // Mistwarden (2026-12-25): the curse the item has, once it has shown itself.
+  curse: rowCurseSchema.optional(),
+  itemSpells: z.object({
+    spells: z.array(z.object({
+      name: shortText.min(1),
+      level: z.number().int().min(0).max(9),
+      charges: z.number().int().min(0).max(FEATURE_USES_MAX),
+      perCharge: z.literal(true).optional(),
+      maxLevel: z.number().int().min(1).max(9).optional(),
+    })).max(ITEM_SPELLS_MAX),
+    from: z.enum(['item', 'wielder']),
+    saveDc: z.number().int().min(1).max(30).optional(),
+    attackBonus: z.number().int().min(-10).max(20).optional(),
+  }).optional(),
+  scroll: z.object({ spell: shortText.min(1), level: z.number().int().min(0).max(9).optional() }).optional(),
 });
 
 /**
@@ -397,6 +473,8 @@ const spellSchema = z.object({
   alwaysPrepared: z.boolean().optional(),
   // Mistwarden (2026-12-12): the class the spell is prepared for, for that class's own maximum.
   class: shortText.optional(),
+  // Mistwarden (2026-12-25): the ability it is cast with, where its class does not say (utils/rules/spellAbility.ts).
+  ability: z.enum(ABILITY_KEYS).optional(),
   ritual: z.boolean(),
   concentration: z.boolean(),
   // A spell of the player's own: what it does (Mistwarden, 2026-12-08).
@@ -406,8 +484,14 @@ const spellSchema = z.object({
   range: shortText.optional(),
   duration: shortText.optional(),
   school: shortText.optional(),
+  // Its component line ("V, S, M (a pearl worth 100 gp)"), before the library's at a cast (rules/effects/castMaterials.ts; Mistwarden, 2026-12-25).
+  components: longText.optional(),
   librarySpellId: libraryId.optional(),
   ...libraryLink,
+  // Mistwarden (2026-12-19): the choice pick that wrote the row (a Pact of the Tome cantrip, rules/effects/choices.ts); taking the pick back removes this row alone.
+  fromChoice: z.object({ feature: z.string().trim().min(1).max(220), option: z.string().trim().min(1).max(CHOICE_TEXT_MAX) }).optional(),
+  // Mistwarden (2026-12-25): the choice pick that made the class's own row always prepared; taking the pick back takes that alone.
+  alwaysFrom: z.object({ feature: z.string().trim().min(1).max(220), option: z.string().trim().min(1).max(CHOICE_TEXT_MAX) }).optional(),
 });
 
 /**
@@ -437,6 +521,8 @@ const spellcastingSchema = z.object({
   createdSlots: z.object({
     '1': createdSlotCount, '2': createdSlotCount, '3': createdSlotCount, '4': createdSlotCount, '5': createdSlotCount,
   }).optional(),
+  // Mistwarden (2026-12-13): what the player changes of the spells a feature gives without a slot (rules/effects/innate.ts), as rows keyed `feature|spell` lower case.
+  innate: sheetList(z.object({ key: shortText.min(1).max(160), used: z.number().int().min(0).max(SPELL_SLOTS_MAX).optional(), spell: shortText.optional() }), 40).optional(),
   spells: sheetList(spellSchema).optional(),
 });
 
@@ -470,11 +556,16 @@ const concentrationSchema = z.object({
   librarySpellId: libraryId.optional(),
   startedAt: z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'startedAt is a date and time').optional(),
   duration: shortText.optional(),
+  // A spell not cast to its end yet: readied, or with a casting time of a minute or more under way (services/heldSpells.ts).
+  holding: z.enum(['readied', 'casting']).optional(),
   // Constitution saves owed for damage taken while concentrating (utils/concentrationSaves.ts), oldest first.
-  pendingSaves: z.array(z.object({
+  // One without its numbers is a player's copy of a hidden save: a save of the sheet puts them back first, anywhere else it says nothing.
+  pendingSaves: z.preprocess((saves) => (Array.isArray(saves) ? saves.filter((s) => !isNumberless(s)) : saves), z.array(z.object({
     dc: z.number().int().min(10),
     damage: z.number().int().min(1),
-  })).max(10).optional(),
+    hidden: z.literal(true).optional(),
+    total: z.number().int().nullable().optional(),
+  })).max(10).optional()),
 });
 
 /**
@@ -495,6 +586,10 @@ const activeEffectSchema = z.object({
   modifiers: z.array(asOneValue(modifierSchema)).max(MODIFIERS_PER_EFFECT_MAX).optional(),
   // Mistwarden (2026-12-13): a penalty that wears off, 1 per long rest (Raise Dead).
   fades: z.literal(true).optional(),
+  // Mistwarden (2026-12-21): a lasting change the DM gave (rules/effects/lasting.ts); only the DM's save adds or removes one (utils/lastingChanges.ts).
+  lasting: z.object({ ends: z.enum(LASTING_ENDS), givenAt: shortText.refine((at) => z.iso.datetime().safeParse(at).success, 'Not a date and time'), daily: z.object({ dice: shortText.regex(LASTING_DICE), minutes: z.number().int().min(0).max(1440) }).optional() }).optional(),
+  // Mistwarden (2026-12-25): the condition a state switched on by name ticked on the sheet (Empty Body: invisible), taken off as it ends.
+  gaveCondition: z.enum(EFFECT_CONDITIONS).optional(),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */
@@ -502,6 +597,14 @@ const classLevelSchema = z.object({
   name: shortText.min(1),
   level: z.number().int().min(1).max(20),
   subclass: shortText.optional(),
+  // How a class of the library casts where its name does not say it (rules/fifthEdition.ts ClassCasting), written by the level-up and the builder.
+  casting: z
+    .object({
+      casterKind: z.enum(CASTER_KINDS),
+      spellcastingAbility: z.enum(FIFTH_EDITION_ABILITY_NAMES).optional(),
+      preparedSpells: z.object({ ability: z.enum(FIFTH_EDITION_ABILITY_NAMES), level: z.enum(['full', 'half']) }).optional(),
+    })
+    .optional(),
 });
 
 /** One field a level-up changed: the value it replaced, or the entries it appended to a list. */
@@ -510,6 +613,8 @@ const levelUpChangeSchema = z.object({
   before: z.unknown().optional(),
   after: z.unknown().optional(),
   added: z.array(z.unknown()).max(SHEET_LIST_MAX).optional(),
+  // Entries taken out of a list (a class feature an optional one replaced), whole, with the place each had.
+  removed: z.array(z.object({ index: z.number().int().min(0).max(SHEET_LIST_MAX), item: z.unknown() })).max(SHEET_LIST_MAX).optional(),
 });
 
 const levelUpEntrySchema = z.object({
@@ -610,9 +715,27 @@ export const fifthEditionCharacterDataSchema = z.object({
   // level 6 is death. It used to be a checkbox in the list above, which could
   // not tell those apart. 0 means none.
   exhaustionLevel: z.number().int().min(0).max(6).optional(),
+  // Mistwarden (2026-12-25): a day of travel (services/travelDay.ts). Days without food, in halves; how many of the present
+  // exhaustion levels come from hunger or thirst, which no rest takes off; the id of the last day applied. Absent is 0 or none.
+  daysWithoutFood: z.number().min(0).max(1000).multipleOf(0.5).optional(),
+  needsExhaustion: z.number().int().min(0).max(6).optional(),
+  lastTravelDay: z.string().max(64).optional(),
+  // When the last long rest ended, in the campaign's passed time (utils/rules/dayRules.ts LastLongRest).
+  longRest: z.object({ minutes: z.number().int().min(0).max(1440), passed: z.literal(true).optional() }).strict().optional(),
+  // The days between adventures (services/downtime.ts): the ids of the last few applied, and what is learned or made so far.
+  downtime: z.object({
+    applied: z.array(z.string().max(64)).max(10).optional(),
+    projects: z.array(z.object({ kind: z.enum(['training', 'crafting']), name: z.string().min(1).max(100), days: z.number().int().min(0).max(100000), of: z.number().int().min(1).max(100000) }).strict()).max(20).optional(),
+  }).strict().optional(),
   hitDice: sheetList(hitDiceSchema).optional(),
   // Mistwarden (2026-12-13): a Hit Die spent since the last rest already had the party's Song of Rest die; the next rest clears it.
   songOfRestHeard: z.literal(true).optional(),
+  // Mistwarden (2026-12-18): Overchannel's uses since the last long rest (rules/effects/castingOptions.ts); the second and later hurt the caster.
+  overchannelUsed: z.number().int().min(0).max(20).optional(),
+  // Mistwarden (2026-12-25): the saves a feature made against 0 hit points since the last rest, by its name (rules/effects/relentless.ts): each raises the next one's DC.
+  zeroHpSaves: z.record(z.string().max(200), z.number().int().min(0).max(100)).optional(),
+  // Mistwarden (2026-12-22): what damage rolls used of feature riders (once per turn, spell slots), each use counted once by its id.
+  riderUses: z.array(z.object({ id: z.string().max(64), name: z.string().max(200), turn: z.string().max(64).optional() })).max(20).optional(),
   deathSaves: deathSavesSchema.optional(),
   attacks: sheetList(attackSchema).optional(),
   currency: currencySchema.optional(),
@@ -688,6 +811,22 @@ export const fifthEditionCharacterDataSchema = z.object({
       })
     )
     .max(GRANTED_DICE_MAX)
+    .optional(),
+  // Mistwarden (2026-12-18): the options picked for a feature's choice (rules/effects/choices.ts), by the choice's mapping
+  // key; each also written as a feature entry. Picks, their counts and prerequisites are checked where they are made
+  // (POST /api/characters/:id/choices), not here.
+  choices: z
+    .array(
+      z.object({
+        feature: z.string().trim().min(1).max(220),
+        option: z.string().trim().min(1).max(CHOICE_TEXT_MAX),
+        level: z.number().int().min(1).max(20).optional(),
+        detail: z.string().trim().min(1).max(CHOICE_TEXT_MAX).optional(),
+        replaced: z.string().trim().min(1).max(CHOICE_TEXT_MAX).optional(),
+        spells: z.array(z.string().trim().min(1).max(CHOICE_TEXT_MAX)).max(CHOICE_SPELLS_MAX).optional(),
+      })
+    )
+    .max(CHOICE_PICKS_MAX)
     .optional(),
 });
 

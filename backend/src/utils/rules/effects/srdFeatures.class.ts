@@ -5,11 +5,28 @@
  * with its SRD section in backend/src/__tests__/helpers/openContentNames.ts.
  */
 
+import type { Effect, Modifier } from './model';
 import type { FeatureMapping } from './srdFeatures';
+
+/** Land's Stride: the ranger's from 8th level, the Circle of the Land's from 6th (srdFeatures.subclass.ts). */
+export const LANDS_STRIDE: Effect[] = [{
+  name: "Land's Stride", source: { kind: 'feature', name: "Land's Stride" },
+  modifiers: [{ kind: 'terrain', ignores: 'nonmagical' }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: ['vsPlants'] }],
+}];
+
+/** Uncanny Dodge: the rogue's from 5th level, a Hunter's where Superior Hunter's Defense is that (srdFeatures.subclass.ts). */
+export const UNCANNY_DODGE: Effect[] = [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve', sees: true } }] }];
+
+/** Protection from Evil and Good: disadvantage on the attack rolls of otherworldly creatures, and neither charmed nor frightened by them: the spell's (srdSpells.ts) and Purity of Spirit's (srdFeatures.subclass.ts). */
+export const OTHERWORLDLY_WARD: Modifier[] = [
+  { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', when: ['byOtherworldly'] },
+  { kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], by: ['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead'] },
+];
 
 export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // "Channel Divinity" exists for the Cleric and the Paladin, "Great Weapon Fighting" for the Fighter and the Paladin.
-  'class:*:channel divinity': { uses: { max: 1, recharge: 'short' } },
+  // One use, and by the cleric level alone a second at 6th and a third at 18th; a second class that gives it adds none (SRD 5.1, Multiclassing).
+  'class:*:channel divinity': { uses: { max: { sum: [1, { class: 'cleric', steps: [{ level: 6, value: 1 }, { level: 18, value: 2 }] }] }, recharge: 'short' } },
   'class:*:great weapon fighting': { reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } },
   // Archery (Fighting Style; Fighter, Ranger): +2 to attack rolls with ranged weapons.
   'class:*:archery': {
@@ -20,9 +37,13 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Defense', source: { kind: 'feature', name: 'Defense' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1, when: ['wearingArmor'] }] }],
   },
   // Dueling (Fighting Style; Fighter, Paladin, Ranger): +2 to damage rolls with a melee weapon in one hand and no other weapons.
-  // shortcut: a damage.melee bonus, so a feature's unarmed strike row gets it too while one such weapon is in use; split it once a bonus can name weapon rows only.
+  // shortcut: a damage.melee bonus that attacks.ts keeps off unarmed strikes; another feature's own attack still gets it, split once a bonus can name weapon rows only.
   'class:*:dueling': {
     effects: [{ name: 'Dueling', source: { kind: 'feature', name: 'Dueling' }, modifiers: [{ kind: 'bonus', target: 'damage.melee', amount: 2, when: ['oneMeleeWeaponOnly'] }] }],
+  },
+  // Protection (Fighting Style; Fighter, Paladin): with a shield in use, as a reaction disadvantage on an attack against another creature within 5 feet, by an attacker it can see.
+  'class:*:protection': {
+    effects: [{ name: 'Protection', source: { kind: 'feature', name: 'Protection' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage', feet: 5, sees: true, shield: true } }] }],
   },
   // Two-Weapon Fighting: the ability modifier is added to the damage of the off-hand attack.
   'class:*:two-weapon fighting': {
@@ -53,15 +74,33 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 20,
     effects: [{ name: 'Primal Champion', source: { kind: 'feature', name: 'Primal Champion' }, modifiers: [{ kind: 'bonus', target: 'ability.str', amount: 4 }, { kind: 'bonus', target: 'ability.con', amount: 4 }] }],
   },
-  // The count of rages is read from the class table the level-up reads (its "Rages" column; "Unlimited" gives none).
+  // The count of rages is read from the class table the level-up reads (its "Rages" column); "Unlimited" at 20th level: no count at all.
+  // A bonus action, 1 minute; over early where the barbarian falls unconscious, or ends its turn without an attack on an enemy or damage since
+  // its last one. While raging without heavy armor: advantage on Strength checks and saves, more damage on melee attacks with Strength (the
+  // rider, on by itself while the state is), and resistance to bludgeoning, piercing and slashing damage. No spells and no concentration.
   'class:barbarian:rage': {
-    uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages' },
-    rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] } },
+    uses: { max: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 3, value: 3 }, { level: 6, value: 4 }, { level: 12, value: 5 }, { level: 17, value: 6 }] }, recharge: 'long', column: 'Rages', unlimitedFrom: 20 },
+    rider: { bonus: { class: 'barbarian', steps: [{ level: 1, value: 2 }, { level: 9, value: 3 }, { level: 16, value: 4 }] }, when: ['noHeavyArmor'], always: 'state:rage' },
+    effects: [{
+      name: 'Rage', source: { kind: 'feature', name: 'Rage' }, tone: 'beneficial',
+      state: { key: 'rage', duration: { rounds: 10 }, ends: ['unconscious', 'idle'], action: 'bonus', noSpells: true },
+      modifiers: [
+        ...(['check', 'save'] as const).map((kind) => ({ kind: 'roll' as const, on: { kind, ability: 'str' as const }, mode: 'adv' as const, when: ['state:rage' as const, 'noHeavyArmor' as const] })),
+        { kind: 'resist', damage: ['bludgeoning', 'piercing', 'slashing'], level: 'resistance', when: ['state:rage', 'noHeavyArmor'] },
+      ],
+    }],
   },
   // Brutal Critical, from 9th level: one weapon damage die more on a critical hit with a melee attack, two from 13th, three from 17th (attacks.ts critDiceOf).
   'class:barbarian:brutal critical': {
     level: 9,
     effects: [{ name: 'Brutal Critical', source: { kind: 'feature', name: 'Brutal Critical' }, modifiers: [{ kind: 'critDice', count: { class: 'barbarian', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, on: 'melee' }] }],
+  },
+  // Relentless Rage, from 11th level: "If you drop to 0 hit points while you're raging and don't die outright, you can make a DC 10
+  // Constitution saving throw. If you succeed, you drop to 1 hit point instead. Each time you use this feature after the first, the DC
+  // increases by 5. When you finish a short or long rest, the DC resets to 10."
+  'class:barbarian:relentless rage': {
+    level: 11,
+    effects: [{ name: 'Relentless Rage', source: { kind: 'feature', name: 'Relentless Rage' }, modifiers: [{ kind: 'zeroHpSave', ability: 'con', dc: 10, dcStep: 5, when: ['state:rage'] }] }],
   },
   // Persistent Rage, from 15th level: the rage "ends early only if you fall unconscious or if you choose to end it", so the end-of-turn hint stays away.
   'class:barbarian:persistent rage': {
@@ -110,6 +149,18 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
       modifiers: [{ kind: 'rest', hook: { do: 'heal', die: { count: 1, sides: { class: 'bard', steps: [{ level: 2, value: 6 }, { level: 9, value: 8 }, { level: 13, value: 10 }, { level: 17, value: 12 }] } } } }],
     }],
   },
+  // Wild Shape, from 2nd level: twice per short or long rest, into a beast; the Beast Shapes table's limits by druid level, for hours equal to half the druid level (rules/transform.ts).
+  'class:druid:wild shape': {
+    level: 2,
+    uses: { max: 2, recharge: 'short' },
+    transform: {
+      class: 'druid',
+      types: ['beast'],
+      maxCr: [{ level: 2, cr: 0.25 }, { level: 4, cr: 0.5 }, { level: 8, cr: 1 }],
+      noSpeed: [{ speed: 'fly', below: 8 }, { speed: 'swim', below: 4 }],
+      hoursDivisor: 2,
+    },
+  },
   'class:fighter:action surge': { uses: { max: 1, recharge: 'short' } },
   // Extra Attack: two attacks with the Attack action from 5th level, three from 11th, four from 20th.
   'class:fighter:extra attack': {
@@ -121,13 +172,26 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: { class: 'fighter', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, recharge: 'long' },
     die: { do: 'reroll', on: ['save'], whose: 'own' },
   },
-  'class:fighter:second wind': { uses: { max: 1, recharge: 'short' } },
-  // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die.
+  // Second Wind: a bonus action, 1d10 + the fighter level hit points back (heal.ts).
+  'class:fighter:second wind': {
+    uses: { max: 1, recharge: 'short' },
+    effects: [{ name: 'Second Wind', source: { kind: 'feature', name: 'Second Wind' }, modifiers: [{ kind: 'heal', dice: { count: 1, sides: 10 }, amount: { class: 'fighter' }, to: 'self', action: 'bonus' }] }],
+  },
+  // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die; monk weapons use both too. Only without armor and shield (else the plain unarmed strike stands).
   'class:monk:martial arts': {
     effects: [{
       name: 'Martial Arts',
       source: { kind: 'feature', name: 'Martial Arts' },
-      modifiers: [{ kind: 'attack', attack: { name: 'Unarmed Strike', abilities: ['str', 'dex'], die: { count: 1, sides: { class: 'monk', steps: [{ level: 1, value: 4 }, { level: 5, value: 6 }, { level: 11, value: 8 }, { level: 17, value: 10 }] } }, damageType: 'bludgeoning' } }],
+      modifiers: [{ kind: 'attack', attack: { name: 'Unarmed Strike', abilities: ['str', 'dex'], die: { count: 1, sides: { class: 'monk', steps: [{ level: 1, value: 4 }, { level: 5, value: 6 }, { level: 11, value: 8 }, { level: 17, value: 10 }] } }, damageType: 'bludgeoning', monkWeapons: true, when: ['noBodyArmor', 'noShield'] } }],
+    }],
+  },
+  // Deflect Missiles, from 3rd level: as a reaction to a hit by a ranged weapon attack, its damage less 1d10 + the Dexterity modifier + the monk
+  // level (catching the missile and throwing it back for a ki point are the player's to say).
+  'class:monk:deflect missiles': {
+    level: 3,
+    effects: [{
+      name: 'Deflect Missiles', source: { kind: 'feature', name: 'Deflect Missiles' },
+      modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'reduce', dice: { count: 1, sides: 10 }, amount: { sum: [{ ability: 'dex' }, { class: 'monk' }] }, attack: 'ranged', weapon: true } }],
     }],
   },
   // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
@@ -135,25 +199,94 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 5,
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
+  // Magical Secrets (Bard, 10th level, again at 14th and 18th): "Choose two spells from any class ... must be of a level you can cast ... The
+  // chosen spells count as bard spells for you": the level-up's spell step offers them and writes them as the class's.
+  'class:bard:magical secrets': { learn: { pick: { count: 2, level: 9, castable: true, withinKnown: true } } },
+  // Divine Intervention (Cleric, 10th level): an action, and percentile dice at or below the cleric level bring help. Used until a long rest, for 7 days after it helped; at 20th level without a roll.
+  'class:cleric:divine intervention': {
+    level: 10,
+    uses: { max: 1, recharge: 'long' },
+    effects: [{
+      name: 'Divine Intervention', source: { kind: 'feature', name: 'Divine Intervention' },
+      modifiers: [{ kind: 'chance', atMost: { class: 'cleric', steps: [...Array.from({ length: 10 }, (_, i) => ({ level: 10 + i, value: 10 + i })), { level: 20, value: 100 }] }, restDays: 7, action: 'action' }],
+    }],
+  },
+  // Countercharm (Bard), from 6th level: an action; until the end of the bard's next turn it and friendly creatures within 30 feet that hear it
+  // have advantage on saves against being frightened or charmed. Over where the bard is incapacitated or silenced.
+  'class:bard:countercharm': {
+    level: 6,
+    effects: [{
+      name: 'Countercharm', source: { kind: 'feature', name: 'Countercharm' }, tone: 'beneficial',
+      state: { key: 'countercharm', duration: { rounds: 2 }, turnEnd: true, ends: ['incapacitated', 'silenced'], action: 'action' },
+      modifiers: [{ kind: 'aura', feet: 30, reach: 'allies', grants: { saveAdvantage: ['charmed', 'frightened'], heard: true }, when: ['state:countercharm'] }],
+    }],
+  },
+  // Land's Stride (Ranger), from 8th level: nonmagical difficult terrain costs no extra movement, and advantage on saves against plants made or
+  // moved by magic to impede movement. That nonmagical plants with thorns do not hurt is the table's to tell: no area says that it is one.
+  "class:ranger:land's stride": { level: 8, effects: LANDS_STRIDE },
+  // Hide in Plain Sight (Ranger), from 10th level: +10 to Dexterity (Stealth) checks after 1 minute of camouflage, until the ranger moves or acts.
+  'class:ranger:hide in plain sight': {
+    level: 10,
+    effects: [{
+      name: 'Hide in Plain Sight', source: { kind: 'feature', name: 'Hide in Plain Sight' }, tone: 'beneficial',
+      state: { key: 'hide-in-plain-sight', duration: { until: 'long' }, note: 'ends with a move, an action or a reaction, and takes 1 minute of camouflage again' },
+      modifiers: [{ kind: 'bonus', target: 'skill.stealth', amount: 10, when: ['state:hide-in-plain-sight'] }],
+    }],
+  },
+  // Empty Body (Monk), from 18th level: an action and 4 ki points, invisible for 1 minute with resistance to all damage but force. The 8 ki points
+  // for astral projection stay text.
+  'class:monk:empty body': {
+    level: 18,
+    cost: { from: ['Ki', 'Ki Points'], amount: 4 },
+    effects: [{
+      name: 'Empty Body', source: { kind: 'feature', name: 'Empty Body' }, tone: 'beneficial',
+      state: { key: 'empty-body', duration: { rounds: 10 }, condition: 'invisible', cost: { from: ['Ki', 'Ki Points'], amount: 4 }, action: 'action' },
+      modifiers: [{ kind: 'resist', damage: ['acid', 'bludgeoning', 'cold', 'fire', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'], level: 'resistance', when: ['state:empty-body'] }],
+    }],
+  },
+  // Stillness of Mind (Monk), from 7th level: an action ends one effect on the monk that charms or frightens it.
+  'class:monk:stillness of mind': {
+    level: 7,
+    effects: [{ name: 'Stillness of Mind', source: { kind: 'feature', name: 'Stillness of Mind' }, modifiers: [{ kind: 'heal', to: 'self', action: 'action', cure: ['charmed', 'frightened'] }] }],
+  },
+  // Slow Fall (Monk), from 4th level: a reaction, five times the monk level less falling damage. Falls have no event: a note on the sheet.
+  'class:monk:slow fall': { level: 4, note: { text: 'Reaction when you fall: {n} less falling damage', amount: { class: 'monk', times: 5 } } },
+  // Blindsense (Rogue), from 14th level: no blindsight, so no sense: a note on the sheet.
+  'class:rogue:blindsense': { level: 14, note: { text: 'While you can hear, you know where any hidden or invisible creature within {n} feet is', amount: 10 } },
   // Ki-Empowered Strikes, from 6th level: unarmed strikes count as magical against resistance and immunity to nonmagical attacks and damage.
+  // "When you hit another creature with a melee weapon attack, you can spend 1 ki point": offered on the hit (model.ts Trigger `cost`), against the ki save DC, until the end of the monk's next turn.
+  'class:monk:stunning strike': {
+    level: 5,
+    effects: [{
+      name: 'Stunning Strike', source: { kind: 'feature', name: 'Stunning Strike' }, modifiers: [],
+      trigger: {
+        on: 'hit', melee: true, cost: { from: ['Ki', 'Ki Points'], amount: 1 },
+        save: { ability: 'con', dc: { sum: [8, { proficiency: true }, { ability: 'wis' }] } },
+        action: { modifiers: [{ kind: 'condition', condition: 'stunned' }] },
+        duration: { rounds: 2 }, hooks: [{ at: 'turnEnd', of: 'source', action: { end: true } }],
+      },
+    }],
+  },
   'class:monk:ki-empowered strikes': {
     level: 6,
     effects: [{ name: 'Ki-Empowered Strikes', source: { kind: 'feature', name: 'Ki-Empowered Strikes' }, modifiers: [{ kind: 'magicStrikes' }] }],
   },
-  // Diamond Soul, from 14th level: proficiency in all saving throws.
+  // Diamond Soul, from 14th level: proficiency in all saving throws, and "whenever you make a saving throw and fail, you can spend 1 ki point to reroll it and take the second result".
   'class:monk:diamond soul': {
     level: 14,
     effects: [{ name: 'Diamond Soul', source: { kind: 'feature', name: 'Diamond Soul' }, modifiers: [{ kind: 'proficiency', what: 'save', key: '*', level: 'proficient' }] }],
+    die: { do: 'reroll', on: ['save'], whose: 'own' },
+    cost: { from: ['Ki', 'Ki Points'], amount: 1 },
   },
   // Perfect Self, 20th level: "when you roll for initiative and have no ki points remaining, you regain 4 ki points."
   'class:monk:perfect self': {
     level: 20,
     effects: [{ name: 'Perfect Self', source: { kind: 'feature', name: 'Perfect Self' }, modifiers: [{ kind: 'turn', hook: { at: 'initiative', do: 'regain', pool: ['Ki', 'Ki Points'], amount: 4 } }] }],
   },
-  // Purity of Body, from 10th level: "immune to disease and poison", so poison damage too.
+  // Purity of Body, from 10th level: "immune to disease and poison": poison damage, the poisoned condition and disease.
   'class:monk:purity of body': {
     level: 10,
-    effects: [{ name: 'Purity of Body', source: { kind: 'feature', name: 'Purity of Body' }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }] }],
+    effects: [{ name: 'Purity of Body', source: { kind: 'feature', name: 'Purity of Body' }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }, { kind: 'conditionImmunity', conditions: ['poisoned', 'disease'] }] }],
   },
   'class:monk:ki': { uses: { max: { class: 'monk' }, recharge: 'short' }, pool: { max: { class: 'monk', fromLevel: 2 }, used: 0, recharge: 'short' } },
   // Unarmored Defense: 10 + DEX + WIS "while you are wearing no armor and not wielding a shield".
@@ -180,12 +313,16 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
   // Cleansing Touch, from 14th level: a number of times equal to the Charisma modifier, at least once.
-  'class:paladin:cleansing touch': { level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' } },
+  // "You can use your action to end one spell on yourself or on one willing creature that you touch."
+  'class:paladin:cleansing touch': {
+    level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' },
+    effects: [{ name: 'Cleansing Touch', source: { kind: 'feature', name: 'Cleansing Touch' }, modifiers: [{ kind: 'heal', to: 'one', feet: 5, action: 'action', cure: 'spell' }] }],
+  },
   // Divine Sense: 1 + the Charisma modifier times.
   'class:paladin:divine sense': { uses: { max: { sum: [1, { ability: 'cha' }] }, recharge: 'long' } },
-  'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
-  // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice.
-  'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 } } },
+  'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 }, type: 'radiant' } },
+  // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice. On from the start (`always`).
+  'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 }, type: 'radiant', always: true } },
   // Aura of Protection, from 6th level: the paladin and friendly creatures within 10 feet (30 from 18th) add the paladin's Charisma
   // modifier (at least +1) to saving throws, while the paladin is conscious. The map's zones work it out (services/areaZones.ts featureAuras).
   'class:paladin:aura of protection': {
@@ -197,14 +334,36 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 10,
     effects: [{ name: 'Aura of Courage', source: { kind: 'feature', name: 'Aura of Courage' }, modifiers: [{ kind: 'aura', effect: 'courage', feet: { class: 'paladin', steps: [{ level: 10, value: 10 }, { level: 18, value: 30 }] } }] }],
   },
-  'class:paladin:lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
+  // Lay on Hands: an action and a touch, hit points from the pool, or 5 points for each disease or poison ended; nothing for undead and constructs.
+  'class:paladin:lay on hands': {
+    pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' },
+    effects: [{ name: 'Lay on Hands', source: { kind: 'feature', name: 'Lay on Hands' }, modifiers: [{ kind: 'heal', points: 'pool', to: 'one', feet: 5, notOn: ['undead', 'construct'], action: 'action', cure: 5 }] }],
+  },
   // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
   'class:ranger:extra attack': {
     level: 5,
     effects: [{ name: 'Extra Attack', source: { kind: 'feature', name: 'Extra Attack' }, modifiers: [{ kind: 'attackCount', count: 2 }] }],
   },
+  // Feral Senses, from 18th level: "When you attack a creature you can't see, your inability to see it doesn't impose disadvantage on your
+  // attack rolls against it": said with each weapon attack (a spell attack is the player's to tell). Knowing where an invisible creature
+  // within 30 feet is, unless it is hidden or the ranger is blinded or deafened, is the table's to tell: no sense the model has is it.
+  'class:ranger:feral senses': {
+    level: 18,
+    effects: [{
+      name: 'Feral Senses',
+      source: { kind: 'feature', name: 'Feral Senses' },
+      modifiers: (['melee', 'ranged'] as const).map((on) => ({ kind: 'attackNote' as const, on, text: "a target you can't see gives no disadvantage for not seeing it" })),
+    }],
+  },
   // Foe Slayer, 20th level: the Wisdom modifier added to the damage roll of an attack against a favored enemy, once a turn (the attack-roll choice is the player's).
   'class:ranger:foe slayer': { level: 20, rider: { bonus: { ability: 'wis' }, oncePer: 'turn' } },
+  // Vanish, from 14th level: Hide as a bonus action. That no nonmagical means tracks the ranger is the table's to tell.
+  'class:ranger:vanish': {
+    level: 14,
+    effects: [{ name: 'Vanish', source: { kind: 'feature', name: 'Vanish' }, modifiers: [{ kind: 'bonusAction', does: ['hide'] }] }],
+  },
+  // Uncanny Dodge, from 5th level: as a reaction, half the damage of an attack that hits the rogue, from an attacker it can see.
+  'class:rogue:uncanny dodge': { level: 5, effects: UNCANNY_DODGE },
   // Elusive, from 18th level: no attack roll has advantage against the rogue (while not incapacitated, which the table judges).
   'class:rogue:elusive': {
     level: 18,
@@ -221,11 +380,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Slippery Mind', source: { kind: 'feature', name: 'Slippery Mind' }, modifiers: [{ kind: 'proficiency', what: 'save', key: 'wis', level: 'proficient' }] }],
   },
   'class:rogue:sneak attack': { rider: { dice: { count: { class: 'rogue', divideUp: 2 }, sides: 6 }, oncePer: 'turn' } },
-  // Stroke of Luck, 20th level: a failed ability check counts the d20 as 20 (turning a missed attack into a hit is the table's to say: a d20 counted as 20 on an attack would be a critical hit).
+  // Stroke of Luck, 20th level: a missed attack becomes a hit (no critical hit), or a failed ability check counts the d20 as 20; one use for both.
   'class:rogue:stroke of luck': {
     level: 20,
     uses: { max: 1, recharge: 'short' },
-    die: { do: 'set20', on: ['check'], whose: 'own' },
+    die: { do: 'set20', on: ['check'], whose: 'own', or: { do: 'hit', on: ['attack'], whose: 'own' } },
   },
   'class:sorcerer:font of magic': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
   'class:sorcerer:sorcery points': { pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 0, recharge: 'long' } },
@@ -241,7 +400,24 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Arcane Recovery: spent slots of 5th level or lower back in a short rest, their levels adding up to half the wizard level rounded up.
   'class:wizard:arcane recovery': {
+    uses: { max: 1, recharge: 'long' },
     effects: [{ name: 'Arcane Recovery', source: { kind: 'feature', name: 'Arcane Recovery' }, modifiers: [{ kind: 'rest', hook: { do: 'slots', budget: { class: 'wizard', divideUp: 2 }, maxLevel: 5 } }] }],
+  },
+  // Spell Mastery: a chosen 1st-level and a chosen 2nd-level wizard spell, cast at will at their lowest level.
+  'class:wizard:spell mastery': {
+    level: 18,
+    effects: [{
+      name: 'Spell Mastery', source: { kind: 'feature', name: 'Spell Mastery' },
+      modifiers: [1, 2].map((level) => ({ kind: 'spell' as const, noSlot: true as const, pick: { id: `${level}`, level, list: 'wizard' }, ability: 'int' as const })),
+    }],
+  },
+  // Signature Spell: two chosen 3rd-level wizard spells, each cast once without a slot, back on a short rest.
+  'class:wizard:signature spell': {
+    level: 20,
+    effects: [{
+      name: 'Signature Spell', source: { kind: 'feature', name: 'Signature Spell' },
+      modifiers: ['a', 'b'].map((id) => ({ kind: 'spell' as const, noSlot: true as const, pick: { id, level: 3, list: 'wizard' }, uses: { max: 1, recharge: 'short' as const }, ability: 'int' as const })),
+    }],
   },
   // Each arcanum spell cast once, back on a long rest; "Mystic Arcanum (7th level)" is a tracker of its own, not the 6th's raised.
   'class:warlock:mystic arcanum': { uses: { max: 1, recharge: 'long', distinct: true } },

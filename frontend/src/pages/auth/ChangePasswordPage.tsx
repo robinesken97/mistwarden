@@ -9,7 +9,8 @@
 
 import { useState, FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { KeyRound, AlertCircle, LogOut } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
+import AuthPage, { AUTH_BODY, AUTH_BUTTON, AUTH_LINK, AuthField, AuthLead, AuthLinks, PasswordRequirements } from '@/components/common/AuthCard';
 import { useAuth } from '@/contexts/AuthContext';
 import Button from '@/components/ui/Button';
 import { PASSWORD_REQUIREMENTS } from '@/utils/validation';
@@ -38,16 +39,16 @@ export default function ChangePasswordPage() {
       errors.current = 'Enter the password you just signed in with';
     }
     if (!password) {
-      errors.password = 'Password is required';
+      errors.password = 'Password is required.';
     } else if (!allRequirementsMet) {
-      errors.password = 'Password does not meet requirements';
+      errors.password = 'Password does not meet requirements.';
     } else if (password === currentPassword) {
-      errors.password = 'New password must differ from your current one';
+      errors.password = 'New password must differ from your current one.';
     }
     if (!confirmPassword) {
-      errors.confirm = 'Please confirm your password';
+      errors.confirm = 'Please confirm your password.';
     } else if (password !== confirmPassword) {
-      errors.confirm = 'Passwords do not match';
+      errors.confirm = 'Passwords do not match.';
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -76,136 +77,69 @@ export default function ChangePasswordPage() {
   };
 
   return (
-    <div className="min-h-page flex items-center justify-center px-4">
-      <main id="main-content" className="glass-panel max-w-md w-full p-8 space-y-6">
-        <div className="text-center">
-          <div className="flex justify-center mb-3">
-            <KeyRound className="w-10 h-10 text-brand-ink/70" aria-hidden="true" />
-          </div>
-          <h1 className="text-2xl font-bold text-brand-ink font-heading">Choose your password</h1>
-          <p className="mt-2 text-sm text-warm-gray">
-            {user?.displayName ? `Welcome, ${user.displayName}. ` : ''}
-            Your account was set up with a temporary password. Pick your own to continue — whoever
-            created the account can&apos;t see this one.
-          </p>
-        </div>
-
-        {error && (
-          <div role="alert" className="flex items-start gap-2 bg-danger/10 border border-danger/30 rounded-lg p-3">
-            <AlertCircle className="w-4 h-4 text-danger-ink mt-0.5 shrink-0" />
-            <p className="text-sm text-danger-ink">{error}</p>
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          {/* Current (temporary) password */}
-          <div>
-            <label htmlFor="current-password" className="block text-sm font-medium text-brand-ink mb-1">
-              Temporary password
-            </label>
-            <input
-              id="current-password"
-              type="password"
-              autoComplete="current-password"
-              autoFocus
-              value={currentPassword}
-              onChange={(e) => {
-                setCurrentPassword(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, current: undefined }));
-              }}
-              className={`input-field w-full ${fieldErrors.current ? 'border-danger/60 focus:ring-danger' : ''}`}
-              disabled={loading}
-              aria-required="true"
-              aria-invalid={!!fieldErrors.current}
-            />
-            {fieldErrors.current && (
-              <p role="alert" className="mt-1 text-xs text-danger-ink">{fieldErrors.current}</p>
-            )}
-          </div>
-
-          {/* New password */}
-          <div>
-            <label htmlFor="new-password" className="block text-sm font-medium text-brand-ink mb-1">
-              New password
-            </label>
-            <input
-              id="new-password"
-              type="password"
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, password: undefined }));
-              }}
-              className={`input-field w-full ${fieldErrors.password ? 'border-danger/60 focus:ring-danger' : ''}`}
-              disabled={loading}
-              aria-required="true"
-              aria-invalid={!!fieldErrors.password}
-              aria-describedby="password-requirements"
-            />
-            {fieldErrors.password && (
-              <p role="alert" className="mt-1 text-xs text-danger-ink">{fieldErrors.password}</p>
-            )}
-          </div>
-
-          {/* Requirements checklist */}
-          {password.length > 0 && (
-            <ul id="password-requirements" className="space-y-1" aria-label="Password requirements">
-              {PASSWORD_REQUIREMENTS.map((req, i) => (
-                <li
-                  key={req.label}
-                  className={`flex items-center gap-2 text-xs ${requirementsMet[i] ? 'text-brand-ink' : 'text-warm-gray'}`}
-                >
-                  <span aria-hidden="true">{requirementsMet[i] ? '✓' : '○'}</span>
-                  {req.label}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {/* Confirm */}
-          <div>
-            <label htmlFor="confirm-password" className="block text-sm font-medium text-brand-ink mb-1">
-              Confirm new password
-            </label>
-            <input
-              id="confirm-password"
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => {
-                setConfirmPassword(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, confirm: undefined }));
-              }}
-              className={`input-field w-full ${fieldErrors.confirm ? 'border-danger/60 focus:ring-danger' : ''}`}
-              disabled={loading}
-              aria-required="true"
-              aria-invalid={!!fieldErrors.confirm}
-              aria-describedby={fieldErrors.confirm ? 'confirm-error' : undefined}
-            />
-            {fieldErrors.confirm && (
-              <p id="confirm-error" role="alert" className="mt-1 text-xs text-danger-ink">{fieldErrors.confirm}</p>
-            )}
-          </div>
-
-          <Button
-            type="submit"
-            disabled={loading || !allRequirementsMet || password !== confirmPassword}
-            className="w-full"
-          >
-            {loading ? 'Saving...' : 'Set Password and Continue'}
-          </Button>
-        </form>
-
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="w-full inline-flex items-center justify-center gap-1.5 text-sm text-warm-gray hover:text-brand-ink transition-colors"
+    <AuthPage icon={KeyRound} title="Choose your password" subtitle="Your account was set up with a temporary password.">
+      <form onSubmit={handleSubmit} className={AUTH_BODY}>
+        <AuthLead>
+          {user?.displayName ? `Welcome, ${user.displayName}. ` : ''}
+          Pick your own to continue. Whoever created the account can&apos;t see this one.
+        </AuthLead>
+        {error && <AuthLead tone="bad" role="alert">{error}</AuthLead>}
+        <AuthField
+          id="current-password"
+          errorId="current-error"
+          label="Temporary password"
+          type="password"
+          autoComplete="current-password"
+          autoFocus
+          value={currentPassword}
+          onChange={(e) => {
+            setCurrentPassword(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, current: undefined }));
+          }}
+          error={fieldErrors.current}
+          disabled={loading}
+          aria-required="true"
+        />
+        <AuthField
+          id="new-password"
+          errorId="new-error"
+          label="New password"
+          type="password"
+          autoComplete="new-password"
+          describedBy="password-requirements"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, password: undefined }));
+          }}
+          error={fieldErrors.password}
+          disabled={loading}
+          aria-required="true"
         >
-          <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-          Sign out instead
-        </button>
-      </main>
-    </div>
+          <PasswordRequirements password={password} />
+        </AuthField>
+        <AuthField
+          id="confirm-password"
+          errorId="confirm-error"
+          label="Confirm new password"
+          type="password"
+          autoComplete="new-password"
+          value={confirmPassword}
+          onChange={(e) => {
+            setConfirmPassword(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, confirm: undefined }));
+          }}
+          error={fieldErrors.confirm}
+          disabled={loading}
+          aria-required="true"
+        />
+        <Button type="submit" variant="soft-accent" loading={loading} disabled={!allRequirementsMet || password !== confirmPassword} className={AUTH_BUTTON}>
+          {loading ? 'Saving' : 'Set password and continue'}
+        </Button>
+        <AuthLinks>
+          <button type="button" onClick={handleSignOut} className={AUTH_LINK}>Sign out instead</button>
+        </AuthLinks>
+      </form>
+    </AuthPage>
   );
 }

@@ -6,17 +6,17 @@
 // (mock 1), DM tools on Terrain (3 to 6) and on Fog; the players' map with
 // Spike Growth hatched (7), the token card naming it, the Spell area card
 // filled from Spike Growth (9 to 11, 16, 17) and on a line for Walls; the
-// inventory with Wand of Web opened on Place area (12, 13) and the card
-// filled from it (14, 15). The real draw functions and cards, fed by hand;
+// card filled from Wand of Web (14, 15). The real draw functions and cards, fed by hand;
 // the sockets are not asked. Sample names are SRD 5.1 or invented.
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
+import MapScreens from './MapScreens';
 import { useQueryClient } from '@tanstack/react-query';
+import { Zap, Layers, BrickWall, CloudFog, Lightbulb, Mountain } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import type { MapArea } from '@/types/areas';
-import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { CardTabs, RailCard } from '@/components/campaign/map/cardParts';
@@ -32,9 +32,6 @@ import { drawMapTip } from '@/components/campaign/map/mapTip';
 import type { AreaFrame } from '@/components/campaign/map/aoeGeometry';
 import type { AoEConfig } from '@/components/campaign/map/layers/drawOverlays';
 import type { Viewport } from '@/components/campaign/map/layers/types';
-import { InventoryList } from '@/components/character-sheets/fifth-edition/components/InventoryList';
-import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
-import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { itemAreaAoE } from '@/utils/itemAreas';
 import { itemSymbol } from '@/utils/libraryRowContent';
 import { SpellAreaCampaign, spellAoE } from '@/utils/spells';
@@ -64,7 +61,8 @@ const SPIKE_GROWTH: MapArea = {
   id: 'spg', authorId: null, audience: 'ALL', shape: 'sphere', anchorX: 4 * CELL, anchorY: 5 * CELL, angle: 0, sizeFt: 20, widthFt: null,
   exact: true, element: 'none', animated: false, label: 'Spike Growth', spellId: 'spg', followTokenId: null, remainingRounds: 100,
   effect: 'damage', damage: '2d4', damageType: 'piercing', saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, difficultTerrain: true,
-  kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, createdAt: '2026-12-14T00:00:00.000Z',
+  movementCost: null, damageWhen: 'moved', concentrationOf: null,
+  kind: 'area', triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null, createdAt: '2026-12-14T00:00:00.000Z',
 };
 const STUB_AREAS: MapAreas = { areas: [], place: noop, erase: noop, clear: noop, mayErase: () => true };
 
@@ -77,14 +75,8 @@ const SPELLS = [
   spell('web', 'Web', 2, { shape: 'cube', sizeFt: 20 }, 'Concentration, up to 1 hour'),
 ];
 const SPIKE_AOE = spellAoE(SPELLS[0])!;
-const WAND_AOE = itemAreaAoE('Wand of Web', SPELLS, itemSymbol('', 'uncommon'))!.aoe;
+const WAND_AOE = itemAreaAoE('Wand of Web', SPELLS, itemSymbol(''))!.aoe;
 
-const INVENTORY: FifthEditionInventoryItem[] = [
-  { name: 'Wand of Web', quantity: 1, rarity: 'uncommon', charges: { max: 7, used: 1, recharge: 'dawn', rechargeRoll: '1d6+1' } },
-  { name: 'Caltrops (bag of 20)', quantity: 1, notes: '5 ft square' },
-  { name: 'Ball bearings (bag of 1000)', quantity: 1, notes: '10 ft square' },
-];
-const LIVE = { pickEquipment: noop, setItemQuantity: noop, drinkItem: noop, useItem: noop, setCharges: noop, changeCoins: noop, ammoCharges: 'auto' } as unknown as SheetLive;
 const CONTEXT = {
   campaign: { id: CAMPAIGN, name: 'Practice', gameSystem: 'FIFTH_EDITION', trackEncumbrance: false, rules: {}, automation: {} },
   trackEncumbrance: false, userRole: 'GM', refreshCampaign: async () => {},
@@ -115,7 +107,7 @@ function Stage({ label, tokens, draw }: { label: string; tokens: Token[]; draw: 
         const c = cellCentre(t.position, FRAME);
         ctx.beginPath();
         ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
+        ctx.fillStyle = themeRgb('bg-surface', '19 19 18');
         ctx.fill();
         ctx.lineWidth = 3 / viewport.zoom;
         ctx.strokeStyle = t.disposition === TokenDisposition.HOSTILE ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';
@@ -165,7 +157,7 @@ function AreaCard({ aoe, line = false, follow = null, strip = false }: { aoe?: t
     return null;
   });
   return (
-    <RailCard title="Spell area" onClose={noop} strip={strip}>
+    <RailCard title="Spell area" icon={Zap} onClose={noop} strip={strip}>
       <SpellAreaCard
         campaignId={CAMPAIGN} isGM mayDraw coarsePointer={false} userId="dm" tokens={PLAYER_TOKENS}
         config={config} setConfig={setConfig} anchored={false} clearAnchor={noop}
@@ -176,7 +168,7 @@ function AreaCard({ aoe, line = false, follow = null, strip = false }: { aoe?: t
   );
 }
 
-export default function Terrain() {
+function Terrain() {
   const queryClient = useQueryClient();
   useState(() => {
     queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN), SPELLS);
@@ -188,7 +180,7 @@ export default function Terrain() {
   useOpenWand();
   const tabs = (
     <CardTabs label="DM tools" value={tab} onChange={setTab} tabs={[
-      { value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls', count: 12 }, { value: 'lights', label: 'Lights', count: 3 }, { value: 'terrain', label: 'Terrain', count: 9 },
+      { value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'walls', label: 'Walls', icon: BrickWall, count: 12 }, { value: 'lights', label: 'Lights', icon: Lightbulb, count: 3 }, { value: 'terrain', label: 'Terrain', icon: Mountain, count: 9 },
     ]} />
   );
   return (
@@ -204,7 +196,7 @@ export default function Terrain() {
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">DM tools, Terrain</h2>
-                <RailCard title="DM tools" onClose={noop} tabs={tabs}>
+                <RailCard title="DM tools" icon={Layers} onClose={noop} tabs={tabs}>
                   {tab === 'fog'
                     ? <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled={fogOn} onFogEnabledChange={setFogOn} />
                     : <GmTerrainControls painting={painting} onPaintingChange={setPainting} count={9} onClearAll={noop} />}
@@ -212,7 +204,7 @@ export default function Terrain() {
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">DM tools, Fog off</h2>
-                <RailCard title="DM tools" onClose={noop} tabs={<CardTabs label="DM tools, Fog" value="fog" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
+                <RailCard title="DM tools" icon={Layers} onClose={noop} tabs={<CardTabs label="DM tools, Fog" value="fog" onChange={noop} tabs={[{ value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'walls', label: 'Walls', icon: BrickWall }, { value: 'lights', label: 'Lights', icon: Lightbulb }, { value: 'terrain', label: 'Terrain', icon: Mountain }]} />}>
                   <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled={false} onFogEnabledChange={noop} />
                 </RailCard>
               </section>
@@ -220,7 +212,7 @@ export default function Terrain() {
                 <h2 className="text-sm text-ink-muted">DM tools, Terrain, as a phone strip</h2>
                 <div className="relative overflow-hidden rounded-xl [container-type:size] h-[40rem]">
                   <div className="absolute inset-x-0 bottom-0">
-                    <RailCard title="DM tools" onClose={noop} strip tabs={<CardTabs label="DM tools, strip" value="terrain" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
+                    <RailCard title="DM tools" icon={Layers} onClose={noop} strip tabs={<CardTabs label="DM tools, strip" value="terrain" onChange={noop} tabs={[{ value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'walls', label: 'Walls', icon: BrickWall }, { value: 'lights', label: 'Lights', icon: Lightbulb }, { value: 'terrain', label: 'Terrain', icon: Mountain }]} />}>
                       <GmTerrainControls painting={false} onPaintingChange={noop} count={9} onClearAll={noop} />
                     </RailCard>
                   </div>
@@ -239,18 +231,12 @@ export default function Terrain() {
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">Token card</h2>
                 <div className="relative h-[8rem] rounded-xl bg-[#14161b]">
-                  <TokenDetailsCard token={FANATIC} square={FANATIC.position} hp={null} mayMove gmView terrain="In Spike Growth, difficult terrain" />
+                  <TokenDetailsCard token={FANATIC} hp={null} mayMove gmView terrain="In Spike Growth, difficult terrain" />
                 </div>
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">Spell area, from Spike Growth</h2>
                 <AreaCard aoe={SPIKE_AOE} />
-              </section>
-              <section className="flex flex-col gap-2">
-                <h2 className="text-sm text-ink-muted">Inventory</h2>
-                <div data-sheet-root className="rounded-2xl bg-surface p-4" style={sheetAccentVariables(undefined)}>
-                  <InventoryList inventory={INVENTORY} campaignId={null} showWeight={false} strengthScore={10} live={LIVE} />
-                </div>
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">Spell area, from the Wand of Web</h2>
@@ -262,4 +248,10 @@ export default function Terrain() {
       </SpellAreaCampaign.Provider>
     </CampaignContext.Provider>
   );
+}
+
+/** ?map=doors|notice|scene|object|fog|drag: doors, scenes and objects on the map (MapScreens.tsx). */
+export default function TerrainPage() {
+  const state = new URLSearchParams(window.location.search).get('map');
+  return state !== null ? <MapScreens state={state} /> : <Terrain />;
 }

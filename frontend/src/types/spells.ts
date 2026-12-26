@@ -47,6 +47,24 @@ export interface SpellSummary {
   higherLevel?: string | null;
   /** The hit points a healing spell gives back: "1d8+mod" (plus the spellcasting ability modifier), "4d8+15", or a flat "70". Grown by higherLevel (utils/spellDice.ts spellHealing). */
   healing?: string | null;
+  /** Darts or rays at the spell's own level (Magic Missile 3); each is its own spell attack where attackType is set. */
+  projectiles?: number | null;
+  /** More of them per slot level above the spell's (1). */
+  projectilesPerSlot?: number | null;
+  /** Damage on a hit at the end of the target's next turn ("2d4 acid"), not counted in damage; grown by higherLevel like it. */
+  delayedDamage?: string | null;
+  /** What a missed spell attack still deals: half of the damage on a hit, or none. */
+  missEffect?: 'half' | 'none' | null;
+  /** Hit points of creatures the spell affects, lowest first ("5d8"); grown by higherLevel. */
+  hpPool?: string | null;
+  /** Casting rolls no damage or healing (a rider, retaliation, a later turn); null reads it by SRD name (utils/spellDice.ts). */
+  noCastDamage?: boolean | null;
+  /** The damage entries are one sum, or alternatives; null reads it by SRD name. */
+  damageAddsUp?: boolean | null;
+  /** The damage entries higherLevel grows: "all", or damage types (the first entry of one); null grows the first. */
+  scaledDamage?: string | null;
+  /** What a successful saving throw leaves of the damage: half or none; null keeps half. */
+  saveEffect?: 'half' | 'none' | null;
   /** What casting it costs on a turn, from castingTime (utils/rules/fifthEdition.ts spellCostKind). */
   castingTimeKind?: SpellCostKind | null;
   /** The class spell lists it is on ("Wizard"), for a class filter; empty where none is known. */
@@ -82,6 +100,15 @@ export interface SpellInput {
   attackType?: SpellSummary['attackType'];
   higherLevel?: string | null;
   healing?: string | null;
+  projectiles?: number | null;
+  projectilesPerSlot?: number | null;
+  delayedDamage?: string | null;
+  missEffect?: SpellSummary['missEffect'];
+  hpPool?: string | null;
+  noCastDamage?: boolean | null;
+  damageAddsUp?: boolean | null;
+  scaledDamage?: string | null;
+  saveEffect?: SpellSummary['saveEffect'];
   classes?: string[];
 }
 
@@ -91,9 +118,9 @@ export interface SpellImportReport {
   dryRun: boolean;
   /** The bold Casting Time lines read: each is in one row that was imported, updated, refused or not read. */
   castingTimeLines: number;
-  counts: { imported: number; updated: number; skipped: number; errors: number };
+  counts: { imported: number; updated: number; unchanged?: number; kept?: number; skipped: number; errors: number };
   rows: Array<
-    | { line: number; name: string; status: 'imported' | 'updated'; warnings: string[] }
+    | { line: number; name: string; status: 'imported' | 'updated' | 'unchanged' | 'kept'; warnings: string[] }
     | { line: number; name: string; status: 'skipped'; reason: string }
     | { line: number; name: string; status: 'error'; errors: string[]; warnings: string[] }
   >;

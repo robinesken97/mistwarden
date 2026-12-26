@@ -110,6 +110,13 @@ describe('where a sheet gets its defenses', () => {
     expect(taken(sheet({ activeEffects: [{ id: 'a', name: 'Mind Blank' }] }), 'psychic')).toBe(0);
   });
 
+  it('the source of a lasting change is not an effect\'s name', () => {
+    const cursed = (source: string, modifiers: object[] = [], more: object = {}) => sheet({ ...more, activeEffects: [{ id: 'a', name: 'Curse', source, modifiers, lasting: { ends: 'manual', givenAt: '2026-12-21T10:00:00.000Z' } }] });
+    expect(taken(cursed('Stoneskin'), 'piercing')).toBe(10);
+    expect(taken(cursed('Rage'), 'slashing')).toBe(10);
+    expect(taken(cursed('Rage', [{ kind: 'resist', damage: ['fire'], level: 'resistance' }], { conditions: ['Unconscious'] }), 'fire')).toBe(5);
+  });
+
   it('an effect with modifiers of its own never asks the name table', () => {
     const own = sheet({ activeEffects: [{ id: 'a', name: 'Rage', modifiers: [resist(['fire'], 'resistance')] }] });
     expect(taken(own, 'slashing')).toBe(10);
@@ -156,17 +163,17 @@ describe('stat block defense text (parseDefenseText)', () => {
   it.each([
     ['a plain list', 'fire, poison', [{ kind: 'resist', damage: ['fire', 'poison'], level: 'resistance' }], []],
     ['nonmagical attacks', 'bludgeoning, piercing, and slashing from nonmagical attacks',
-      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], []],
+      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, attacks: true }], []],
     ['a plain part and a nonmagical part', 'acid, cold, fire, lightning, thunder; bludgeoning, piercing, and slashing from nonmagical attacks',
-      [{ kind: 'resist', damage: ['acid', 'cold', 'fire', 'lightning', 'thunder'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], []],
+      [{ kind: 'resist', damage: ['acid', 'cold', 'fire', 'lightning', 'thunder'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, attacks: true }], []],
     ["that aren't silvered", "cold; bludgeoning, piercing, and slashing from nonmagical attacks that aren't silvered",
-      [{ kind: 'resist', damage: ['cold'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, except: 'silvered' }], []],
+      [{ kind: 'resist', damage: ['cold'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, except: 'silvered', attacks: true }], []],
     ['not made with silvered weapons', 'Bludgeoning, Piercing, and Slashing from Nonmagical Attacks not made with Silvered Weapons',
-      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, except: 'silvered' }], []],
+      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, except: 'silvered', attacks: true }], []],
     ['that aren\u2019t adamantine (curly apostrophe)', 'bludgeoning, piercing, and slashing from nonmagical attacks that aren\u2019t adamantine',
-      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, except: 'adamantine' }], []],
+      [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, except: 'adamantine', attacks: true }], []],
     ['no semicolon: only bludgeoning, piercing and slashing are nonmagical', 'fire, bludgeoning, piercing, and slashing from nonmagical weapons',
-      [{ kind: 'resist', damage: ['fire'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], []],
+      [{ kind: 'resist', damage: ['fire'], level: 'resistance' }, { kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true, attacks: true }], []],
     ['nonmagical first, a note in brackets', 'damage from spells; nonmagical bludgeoning, piercing, and slashing (from stoneskin)',
       [{ kind: 'resist', damage: BPS, level: 'resistance', nonmagical: true }], ['damage from spells']],
     ['a condition it does not know stays unread', 'piercing from magic weapons wielded by good creatures', [], ['piercing from magic weapons wielded by good creatures']],
@@ -191,6 +198,16 @@ describe('a hit on a creature with a stat block', () => {
   const golem = { damageImmunities: "fire, poison, psychic; bludgeoning, piercing, and slashing from nonmagical attacks that aren't adamantine" };
   const taken = (block: unknown, type: 'slashing' | 'fire', hit?: Parameters<typeof damageAfterDefenses>[2], amount = 10) =>
     damageAfterDefenses(amount, type, hit, statBlockDefenses(block).modifiers).amount;
+
+  it('damage no attack deals meets no defense from nonmagical attacks, but one against nonmagical damage and a plain one', () => {
+    const fall = { attack: false } as const;
+    const from = 'bludgeoning, piercing, and slashing from nonmagical';
+    expect(taken(lycanthrope, 'slashing', fall)).toBe(10);
+    for (const text of [`${from} attacks`, `${from} weapons`]) expect(taken({ damageResistances: text }, 'slashing', fall)).toBe(10);
+    for (const text of ['nonmagical bludgeoning, piercing, and slashing (from stoneskin)', 'slashing']) expect(taken({ damageResistances: text }, 'slashing', fall)).toBe(5);
+    // It was never against this, so nothing "got through".
+    expect(damageAfterDefenses(10, 'slashing', fall, statBlockDefenses(lycanthrope).modifiers)).toEqual({ amount: 10, level: null, sources: [] });
+  });
 
   it.each([
     ['a plain weapon', undefined, 0],

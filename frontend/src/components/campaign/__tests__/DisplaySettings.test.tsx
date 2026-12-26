@@ -5,7 +5,6 @@
  */
 import { it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { chooseOption } from '@/test/select';
 import { DisplaySettingsButton } from '../DisplaySettings';
 import { areaDrawn, areaShow } from '../map/areaDisplay';
 
@@ -19,8 +18,8 @@ it('opens the fog and dice choices, and closes on Escape and on a press outside'
   fireEvent.click(button);
   expect(button).toHaveAttribute('aria-expanded', 'true');
   const panel = screen.getByRole('group', { name: 'Display on this device' });
-  expect(screen.getByRole('combobox', { name: 'Fog' })).toBeInTheDocument();
-  expect(screen.getByRole('combobox', { name: 'Dice animation' })).toBeInTheDocument();
+  expect(screen.getByRole('radiogroup', { name: 'Fog' })).toBeInTheDocument();
+  expect(screen.getByRole('radiogroup', { name: 'Dice animation' })).toBeInTheDocument();
   expect(follow()).toBeChecked();
 
   fireEvent.pointerDown(panel);
@@ -53,12 +52,22 @@ it('keeps the token names choice on this device, always until changed', () => {
   window.addEventListener('mistwarden:tokennames', heard);
   render(<DisplaySettingsButton />);
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
-  const names = screen.getByRole('combobox', { name: 'Token names' });
-  expect(names).toHaveValue('always');
-  chooseOption(names, 'hover');
+  const names = screen.getByRole('radiogroup', { name: 'Token names' });
+  expect(within(names).getByRole('radio', { name: 'Always' })).toBeChecked();
+  fireEvent.click(within(names).getByRole('radio', { name: 'On tap' }));
+  expect(within(names).getByRole('radio', { name: 'On tap' })).toBeChecked();
   expect(window.localStorage.getItem('mistwarden.tokenNames')).toBe('hover');
   expect(heard).toHaveBeenCalledTimes(1);
   window.removeEventListener('mistwarden:tokennames', heard);
+});
+
+it('closes from the card\'s X and hands focus back', () => {
+  render(<DisplaySettingsButton />);
+  const button = screen.getByRole('button', { name: 'Display on this device' });
+  fireEvent.click(button);
+  fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('group', { name: 'Display on this device' })).toBeNull();
+  expect(button).toHaveFocus();
 });
 
 it('keeps which spell areas, names and zone dots this device draws (Show on map)', () => {
@@ -68,13 +77,19 @@ it('keeps which spell areas, names and zone dots this device draws (Show on map)
   render(<DisplaySettingsButton />);
   fireEvent.click(screen.getByRole('button', { name: 'Display on this device' }));
   const group = screen.getByRole('group', { name: 'Show on map' });
-  expect(within(group).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Auras', 'Zones and spell areas', 'Area names', 'Zone dots on tokens']);
-  for (const s of within(group).getAllByRole('switch')) expect(s).toBeChecked();
+  expect(within(group).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual(['Auras', 'Zones and spell areas', 'Area names', 'Zone dots on tokens', 'Squares that are hit']);
+  // Everything is drawn at first, only the lit squares wait to be turned on.
+  expect(within(group).getByRole('switch', { name: 'Squares that are hit' })).not.toBeChecked();
+  expect(within(group).getByRole('switch', { name: 'Auras' })).toBeChecked();
+  expect(screen.getByText('Marks every square an area hits.')).toBeInTheDocument();
   fireEvent.click(within(group).getByRole('switch', { name: 'Area names' }));
   expect(within(group).getByRole('switch', { name: 'Area names' })).not.toBeChecked();
   expect(redraw).toHaveBeenCalledTimes(1);
   window.removeEventListener('mistwarden:areashow', redraw);
-  expect(areaShow()).toEqual({ auras: true, zones: true, names: false, dots: true });
+  expect(areaShow()).toEqual({ auras: true, zones: true, names: false, dots: true, hits: false });
+  fireEvent.click(within(group).getByRole('switch', { name: 'Squares that are hit' }));
+  expect(areaShow().hits).toBe(true);
+  expect(within(group).getByRole('switch', { name: 'Squares that are hit' })).toBeChecked();
   expect(areaDrawn({ followTokenId: 'tok' }, { ...areaShow(), auras: false })).toBe(false);
   expect(areaDrawn({ followTokenId: null }, { ...areaShow(), auras: false })).toBe(true);
 });

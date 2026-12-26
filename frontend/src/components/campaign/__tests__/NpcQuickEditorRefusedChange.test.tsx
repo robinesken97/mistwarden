@@ -44,12 +44,9 @@ vi.mock('@/components/assets/AssetGrid', () => ({ default: () => null }));
 
 import NpcQuickEditor from '../NpcQuickEditor';
 
-/** The hit points as the editor shows them: the field's value and "/ max". */
-const hpShown = () => {
-  const field = screen.getByLabelText(/^Hit points of /) as HTMLInputElement;
-  return `${field.value} ${field.nextElementSibling?.textContent ?? ''}`;
-};
-
+/** The hit points as the editor shows them, as they are read out. */
+const hpShown = () => screen.getByRole('img', { name: /^Hit points / }).getAttribute('aria-label');
+const toggle = (name: string) => screen.getByRole('switch', { name });
 
 const goblin: Token = {
   id: 'goblin', name: 'Goblin', characterId: null, imageUrl: '', position: { x: 0, y: 0 }, size: { width: 1, height: 1 },
@@ -70,48 +67,47 @@ beforeEach(() => {
   useGameStore.getState().clearGameState();
 });
 
-describe('Hide from Players', () => {
-  it('still offers to hide the token when hiding it was refused', async () => {
+describe('Visible to players', () => {
+  it('still shows the token visible when hiding it was refused', async () => {
     updateToken.mockRejectedValue(refused);
     open();
-    fireEvent.click(screen.getByRole('button', { name: /Hide from Players/ }));
+    fireEvent.click(toggle('Visible to players'));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Too many requests, please slow down', 'error'));
-    expect(screen.getByRole('button', { name: /Hide from Players/ })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Show to Players/ })).not.toBeInTheDocument();
+    expect(toggle('Visible to players')).toBeChecked();
   });
 
   it('shows the token hidden once the save goes through', async () => {
     updateToken.mockResolvedValue({ token: { ...goblin, visible: false } });
     open();
-    fireEvent.click(screen.getByRole('button', { name: /Hide from Players/ }));
-    expect(await screen.findByRole('button', { name: /Show to Players/ })).toBeInTheDocument();
+    fireEvent.click(toggle('Visible to players'));
+    await waitFor(() => expect(toggle('Visible to players')).not.toBeChecked());
   });
 
   it('follows the token when it is hidden from elsewhere, such as the token menu', async () => {
     open();
     act(() => useGameStore.getState().patchToken('goblin', { visible: false }));
-    expect(await screen.findByRole('button', { name: /Show to Players/ })).toBeInTheDocument();
+    await waitFor(() => expect(toggle('Visible to players')).not.toBeChecked());
   });
 });
 
-describe('Obscure Identity', () => {
-  it('still offers to obscure the token when obscuring it was refused', async () => {
+describe('Obscure identity', () => {
+  it('stays off when obscuring the token was refused', async () => {
     updateToken.mockRejectedValue(refused);
     open();
-    fireEvent.click(screen.getByRole('button', { name: /Obscure Identity/ }));
+    fireEvent.click(toggle('Obscure identity'));
     await waitFor(() => expect(showToast).toHaveBeenCalled());
-    expect(screen.getByRole('button', { name: /Obscure Identity/ })).toBeInTheDocument();
+    expect(toggle('Obscure identity')).not.toBeChecked();
   });
 });
 
 describe('the other quick controls', () => {
   it('put hit points back when the change was refused', async () => {
     updateToken.mockRejectedValue(refused);
-    open();
-    expect(hpShown()).toBe('7 / 7');
-    fireEvent.click(screen.getByRole('button', { name: /^One hit point less for / }));
+    open({ ...goblin, hp: { current: 5, max: 7, temp: 0 } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Hit points' }), { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Heal' }));
     await waitFor(() => expect(showToast).toHaveBeenCalled());
-    expect(hpShown()).toBe('7 / 7');
+    expect(hpShown()).toBe('Hit points 5, of 7');
   });
 
   it('put the disposition back when the change was refused', async () => {
@@ -121,6 +117,6 @@ describe('the other quick controls', () => {
     await waitFor(() => expect(showToast).toHaveBeenCalled());
     expect(updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin', { disposition: TokenDisposition.HOSTILE });
     expect(screen.getByRole('radio', { name: /Hostile/ })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByRole('radio', { name: /Neutral/ })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /Indifferent/ })).toHaveAttribute('aria-checked', 'true');
   });
 });

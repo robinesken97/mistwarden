@@ -7,6 +7,7 @@ import { extractAssetId, isExactAssetAddress, isSameOriginPath } from '../utils/
 import { escapeLikePattern } from '../utils/likePattern';
 import { sessionLetsPlayersAct } from '../utils/drawingRules';
 import { picturesInSharedDocuments } from './sharedDocumentPictures';
+import { documentsSeenBy, maySeeDocument } from '../utils/documentViewers';
 
 /**
  * Permission Verification Helpers
@@ -89,7 +90,7 @@ export function canMoveTokensNow(role: string | undefined, campaignStatus: strin
 }
 
 /** What both channels answer a player who moves during a pause. */
-export const PAUSED_MOVE_REFUSAL = 'Players cannot move tokens while the session is paused or ended';
+export const PAUSED_MOVE_REFUSAL = 'Players cannot move tokens while the session is paused or ended.';
 
 // Who may draw on a map, erase a drawing and be sent one: a file kept
 // identical in the browser (utils/drawingRules.ts), so the draw tool offers
@@ -546,7 +547,7 @@ export async function mapPictureAssetIdsHiddenFrom(userId: string, campaignIds: 
   const candidateIds = new Set(candidates.map((a) => a.id));
   const [atOtherTables, documents, gallery] = await Promise.all([
     picturesAtTables(tables),
-    picturesInSharedDocuments(ids, candidateIds),
+    picturesInSharedDocuments(ids, candidateIds, userId),
     picturesShownInGallery(ids, candidateIds, userId),
   ]);
   const picturesIn = new Map([...own].map(([campaignId, pictures]): [string, CampaignMapPictures] => [campaignId, {
@@ -599,7 +600,7 @@ async function mapPictureHiddenInCampaign(
   const own = campaignMapPictures(maps, currentMapId, seesSpiritPlane);
   if (!mapPictureHidden(asset, userId, { ...own, inSharedDocuments: new Set(), atOtherTables: new Map() })) return false;
   const [documents, atOtherTables, gallery] = await Promise.all([
-    picturesInSharedDocuments([campaignId], new Set([asset.id])),
+    picturesInSharedDocuments([campaignId], new Set([asset.id]), userId),
     tablesOf(userId, asset.id).then(picturesAtTables),
     picturesShownInGallery([campaignId], new Set([asset.id]), userId),
   ]);
@@ -812,8 +813,8 @@ export async function canReadAsset(
     // A player hears the campaign's sound only as it plays: the track on now
     // and the next one, loaded ahead for the crossfade (Mistwarden).
     if (membership && asset.type === 'AUDIO') return asset.uploadedById === userId || audioQueuedIn([asset.campaignId], asset.id);
-    // Mistwarden, 2026-12-12: a document the GM has hidden from the Documents tab is not served to the players either.
-    if (membership && asset.type === 'DOCUMENT' && (await documentHiddenIn(asset.id, asset.campaignId))) return false;
+    // Mistwarden, 2026-12-12: a document the GM keeps from this player on the Documents tab is not served to them either.
+    if (membership && asset.type === 'DOCUMENT' && (await documentHiddenIn(asset.id, asset.campaignId, userId))) return false;
     if (membership) return !(await mapPictureHiddenInCampaign(asset, asset.campaignId, userId));
     // Scoped to one campaign, but a map in another may point at it.
     if (await assetUsedInUserCampaign(asset.id, userId, asset.uploadedById)) return true;
@@ -888,6 +889,45 @@ export async function assetChangeFactsFor(userId: string): Promise<AssetChangeFa
 }
 
 /**
+ * Whose asset tags a user is sent and may search by (Mistwarden): a GLOBAL
+ * asset's, those of one they uploaded, and those of one in a campaign they
+ * run. The folder names of an imported ZIP are stored as tags, so the rest
+ * can say what the DM has planned. Null for an administrator, who has all.
+ *
+ * mayReadAssetTags asks this of one asset, readableTagsWhere of a query.
+ */
+interface AssetTagReader {
+  userId: string;
+  runs: readonly string[];
+}
+
+/** A user's AssetTagReader; `known` is their assetChangeFactsFor, where it has been read already. */
+export async function assetTagReaderFor(userId: string, isAdmin: boolean, known?: AssetChangeFacts): Promise<AssetTagReader | null> {
+  if (isAdmin) return null;
+  const roles = known?.roles ?? (await assetChangeFactsFor(userId)).roles;
+  return { userId, runs: [...roles].flatMap(([campaignId, role]) => (role === 'GM' ? [campaignId] : [])) };
+}
+
+function mayReadAssetTags(asset: Pick<AssetAccessFacts, 'scope' | 'uploadedById' | 'campaignId'>, reader: AssetTagReader | null): boolean {
+  return !reader || asset.scope === 'GLOBAL' || asset.uploadedById === reader.userId
+    || (asset.campaignId !== null && reader.runs.includes(asset.campaignId));
+}
+
+/** The asset as the reader is sent it: with an empty list where its tags are not theirs to read. */
+export function withReadableTags<T extends Pick<AssetAccessFacts, 'scope' | 'uploadedById' | 'campaignId'> & { tags: string[] }>(
+  asset: T,
+  reader: AssetTagReader | null
+): T {
+  return mayReadAssetTags(asset, reader) ? asset : { ...asset, tags: [] };
+}
+
+/** The assets whose tags the reader may search by, as a filter. */
+export function readableTagsWhere(reader: AssetTagReader | null): Prisma.AssetWhereInput {
+  if (!reader) return {};
+  return { OR: [{ scope: 'GLOBAL' }, { uploadedById: reader.userId }, { campaignId: { in: [...reader.runs] } }] };
+}
+
+/**
  * Whether a document has been shared with a campaign this user belongs to.
  *
  * A document is private to its uploader until a GM links it to a campaign, and
@@ -900,17 +940,48 @@ async function documentSharedWithUser(assetId: string, userId: string): Promise<
     where: {
       assetId,
       campaign: { memberships: { some: { userId } } },
-      // Mistwarden, 2026-12-12: a hidden one reaches only the campaign's GM.
-      OR: [{ hidden: false }, { campaign: { memberships: { some: { userId, role: 'GM' } } } }],
+      // Mistwarden, 2026-12-12: a hidden one reaches only the campaign's GM and the members it is shown to.
+      OR: [documentsSeenBy(userId), { campaign: { memberships: { some: { userId, role: 'GM' } } } }],
     },
     select: { id: true },
   });
   return link !== null;
 }
 
-/** Whether the campaign's GM keeps this document from the players (CampaignDocument.hidden). */
-async function documentHiddenIn(assetId: string, campaignId: string): Promise<boolean> {
-  return (await prisma.campaignDocument.count({ where: { assetId, campaignId, hidden: true } })) > 0;
+/** Whether the campaign's GM keeps this document from this member, who is not the GM. */
+async function documentHiddenIn(assetId: string, campaignId: string, userId: string): Promise<boolean> {
+  const link = await prisma.campaignDocument.findUnique({
+    where: { campaignId_assetId: { campaignId, assetId } },
+    select: { hidden: true, shownTo: true },
+  });
+  return !maySeeDocument(link, userId, false);
+}
+
+/**
+ * Who does not see documents listed in `campaignId` although it would show
+ * them: a document of another campaign, kept there from a member of that
+ * campaign, is refused to them wherever it is shared (canReadAsset), so a
+ * list here must not name it either.
+ */
+export async function documentsKeptAtHome(
+  assetIds: string[],
+  campaignId: string,
+  userIds: string[]
+): Promise<(assetId: string, userId: string) => boolean> {
+  const links = await prisma.campaignDocument.findMany({
+    where: { assetId: { in: assetIds }, campaignId: { not: campaignId }, hidden: true },
+    select: {
+      assetId: true, campaignId: true, hidden: true, shownTo: true,
+      asset: { select: { scope: true, campaignId: true } },
+      campaign: { select: { memberships: { where: { userId: { in: userIds }, role: { not: 'GM' } }, select: { userId: true } } } },
+    },
+  });
+  const kept = new Set(links
+    .filter((link) => link.asset.scope === 'CAMPAIGN' && link.asset.campaignId === link.campaignId)
+    .flatMap((link) => link.campaign.memberships
+      .filter((member) => !maySeeDocument(link, member.userId, false))
+      .map((member) => `${link.assetId}:${member.userId}`)));
+  return (assetId, userId) => kept.has(`${assetId}:${userId}`);
 }
 
 /**

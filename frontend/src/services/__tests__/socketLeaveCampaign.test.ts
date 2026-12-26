@@ -17,6 +17,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 class FakeSocket {
   handlers = new Map<string, Set<(data: unknown) => void>>();
   connected = false;
+  id?: string;
 
   on(event: string, cb: (data: unknown) => void) {
     if (!this.handlers.has(event)) this.handlers.set(event, new Set());
@@ -131,5 +132,25 @@ describe('the socket client after the person leaves the campaign page', () => {
 
     expect(joinedSecond).toBe(true);
     expect(client.getSocket()).toBe(current());
+  });
+
+  it('is at the table only on the connection that joined, not on one socket.io built again by itself', async () => {
+    const pending = client.connect('campaign-1');
+    await Promise.resolve();
+    Object.assign(current(), { id: 'a', connected: true });
+    current().fire('connect');
+    expect(client.isAtTable()).toBe(false);
+    current().fire('connected');
+    current().fire('authenticated');
+    await pending;
+    expect(client.isAtTable()).toBe(true);
+    expect([client.isAtTable('campaign-1'), client.isAtTable('campaign-2')]).toEqual([true, false]);
+
+    current().connected = false;
+    expect(client.isAtTable()).toBe(false);
+    Object.assign(current(), { id: 'b', connected: true });
+    expect(client.isAtTable()).toBe(false);
+    current().fire('authenticated');
+    expect(client.isAtTable()).toBe(true);
   });
 });

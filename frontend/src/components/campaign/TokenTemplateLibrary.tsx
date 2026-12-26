@@ -6,18 +6,18 @@
 
 import { statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
-import { useState, useEffect, useCallback, useRef, type RefObject } from 'react';
+import { useState, useEffect, useCallback, useId, useRef, type ReactNode } from 'react';
 import {
-  X,
-  Loader2,
   Stamp,
   Pencil,
   Trash2,
-  MapPin,
   Copy,
   ChevronDown,
   ChevronRight,
-  Upload,
+  Shield,
+  Heart,
+  Footprints,
+  CircleUserRound,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -26,25 +26,33 @@ import { apiErrorMessage } from '@/utils/errors';
 import { STAT_BLOCK_LIMITS } from '@/constants/statBlockLimits';
 import { playedGameSystem } from '@/constants/game-systems';
 import type { TokenTemplate, NpcStatBlock, Campaign } from '@/types';
-import { TokenType, AssetType, AssetScope, CampaignRole } from '@/types';
+import { TokenType, AssetType, CampaignRole } from '@/types';
 import type { TokenDisplayMode } from '@/types';
-import StatBlockEditor from './npc-stat-blocks/StatBlockEditor';
+import StatBlockEditor, { type StatSection } from './npc-stat-blocks/StatBlockEditor';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
+import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
+import ScenesMenu from './ScenesMenu';
+import { LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
+import { RowGroup } from '@/components/ui/Row';
+import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import { FilterSelect } from './LibraryRow';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { useServerConfigQuery } from '@/hooks/queries';
-import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
-import { assetNameFrom } from '@/utils/assetName';
+import { printedStatBlock } from '@/utils/companionPrinted';
+import { useAutofocusMark } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import NumberField from '@/components/ui/NumberField';
 import { toQuarter } from '@/utils/tokenSize';
-import { BackToList, useLibraryFormStep } from './libraryFormStep';
+import { DISPOSITION_WORDS } from '@/utils/tokenColours';
+import { EditorField, EditorHead, EditorSwitch, EditorWindow } from './EditorWindow';
+import { AREA_BOX, FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import FramedPicture from '@/components/assets/FramedPicture';
-import { OnOff } from '@/components/ui/SettingsBlocks';
-import { Select } from '@/components/ui/Input';
+import AssetPicker from '@/components/assets/AssetPicker';
+import { extractAssetId } from '@/utils/assetUrl';
+import { Block, Hint } from '@/components/ui/Block';
 
 function defaultStatBlockForNpc(): NpcStatBlock {
   return {
@@ -73,6 +81,8 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
   // ── Data state ──
   const [templates, setTemplates] = useState<TokenTemplate[]>([]);
   const [total, setTotal] = useState(0);
+  // The last request without search or filter found nothing: then there is nothing to filter.
+  const [noneAtAll, setNoneAtAll] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,21 +100,12 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
   const [editingTemplate, setEditingTemplate] = useState<TokenTemplate | null>(null);
   // The template whose Delete button was clicked, until it is confirmed or cancelled.
   const [templateToDelete, setTemplateToDelete] = useState<TokenTemplate | null>(null);
-  const [copyMenuId, setCopyMenuId] = useState<string | null>(null);
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
   // The template being copied, while the copy is on its way: one at a time.
   const [copyingId, setCopyingId] = useState<string | null>(null);
   // What the last copy did, named for the campaign it went to.
   const [notice, setNotice] = useState<string | null>(null);
   const [gmCampaigns, setGmCampaigns] = useState<Campaign[]>([]);
-  // On a narrow screen the form is a step of its own, in place of the list.
-  const {
-    asStep: formAsStep,
-    compact,
-    headingRef: formHeadingRef,
-    createButtonRef: formCreateButtonRef,
-    opened: formOpened,
-    closed: formClosed,
-  } = useLibraryFormStep(showForm);
 
   // ── Fetch templates ──
   const fetchTemplates = useCallback(async () => {
@@ -121,8 +122,9 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       });
       setTemplates(result.templates);
       setTotal(result.total);
+      if (!searchQuery && !typeFilter) setNoneAtAll(result.total === 0);
     } catch {
-      setError('Failed to load token templates');
+      setError('Failed to load token templates.');
     } finally {
       setIsLoading(false);
     }
@@ -194,7 +196,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to place token on map');
+      setError(apiErrorMessage(err) || 'Failed to place token on map.');
     } finally {
       setPlacingId(null);
     }
@@ -210,26 +212,20 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setTotal((prev) => prev - 1);
       if (expandedId === id) setExpandedId(null);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to delete template');
+      setError(apiErrorMessage(err) || 'Failed to delete template.');
     }
   }, [campaign, expandedId]);
 
   // ── Edit ──
-  // A wide screen folds the row away to make room for the form under the
-  // list. On a narrow one the list is out of sight while the form is open,
-  // and the row stays open so its Edit button can take focus back.
-  const handleEdit = useCallback((template: TokenTemplate, opener: HTMLElement) => {
+  const handleEdit = useCallback((template: TokenTemplate) => {
     setEditingTemplate(template);
     setShowForm(true);
-    if (!compact) setExpandedId(null);
-    formOpened(opener);
-  }, [compact, formOpened]);
+  }, []);
 
   const closeForm = useCallback(() => {
     setShowForm(false);
     setEditingTemplate(null);
-    formClosed();
-  }, [formClosed]);
+  }, []);
 
   // ── Copy to campaign ──
   const handleCopyToCampaign = useCallback(async (template: TokenTemplate, target: Campaign) => {
@@ -239,14 +235,16 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     setError(null);
     try {
       await api.copyTokenTemplateToCampaign(campaign.id, template.id, target.id);
-      setNotice(`Copied "${template.name}" to ${target.name}.`);
+      setNotice(`Copied “${template.name}” to ${target.name}.`);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to copy template');
+      setError(apiErrorMessage(err) || 'Failed to copy template.');
     } finally {
       setCopyingId(null);
-      setCopyMenuId(null);
     }
   }, [campaign, copyingId]);
+
+  const bare = noneAtAll && total === 0 && !searchQuery && !typeFilter;
+  const menuTemplate = menu ? templates.find((t) => t.id === menu.key) : undefined;
 
   return (
     <>
@@ -258,24 +256,16 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       className="max-w-md bg-paper-white shadow-2xl flex flex-col"
     >
       {/* Header */}
-      <SlideOverHeader title="Token Templates" count={total} countLabel={`${total} template${total !== 1 ? 's' : ''}`} />
+      <SlideOverHeader icon={Stamp} title="Token Templates" />
 
-      {/* The list, with its search and filters: out of sight while the form
-          is a step of its own, and kept mounted, so the control that opened
-          the form is there to take focus back. Hidden by its class, which
-          needs no help from the base styles' [hidden] rule against
-          `contents`, and by the attribute, for assistive technology */}
-      <div hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
       {/* Search & Filters */}
-      <LibrarySearchRow
+      <LibrarySearch
         noun="templates"
         value={searchQuery}
         onChange={setSearchQuery}
-        add={{ label: 'New template', buttonRef: formCreateButtonRef, run: (button) => { setEditingTemplate(null); setShowForm(true); formOpened(button); } }}
-      />
-
-      <LibraryScroll>
-        <LibraryFilterRow>
+        add={{ label: 'New template', run: () => { setEditingTemplate(null); setShowForm(true); } }}
+        filters={bare ? undefined : (
+          <LibraryFilterRow>
           <FilterSelect
             widest={['Objects', 'NPCs', 'Players']}
             short={typeFilter === '' ? 'Type' : typeFilter === 'npc' ? 'NPCs' : `${typeFilter.charAt(0).toUpperCase()}${typeFilter.slice(1)}s`}
@@ -288,89 +278,79 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
             <option value="npc">NPCs</option>
             <option value="player">Players</option>
           </FilterSelect>
-        </LibraryFilterRow>
-
-      {/* Error */}
-      {error && (
-        <div className="mx-4 mt-2 text-xs text-danger-ink bg-danger/10 border border-danger/20 rounded-ui px-3 py-2">
-          {error}
-        </div>
-      )}
-      {notice && (
-        <div role="status" className="mx-4 mt-2 text-xs text-success-ink bg-success/10 border border-success/20 rounded-ui px-3 py-2">
-          {notice}
-        </div>
-      )}
-
-      {/* Template List (no line over the first row: ROWS) */}
-      <div>
-        {isLoading && templates.length === 0 ? (
-          <div className="flex items-center justify-center py-12 text-stone-gray">
-            <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            Loading templates...
-          </div>
-        ) : templates.length === 0 ? (
-          <LibraryEmpty icon={Stamp} title={searchQuery ? 'No templates match your search.' : 'No saved token templates yet.'}>
-            <p className="text-xs text-stone-gray mt-1">
-              Save tokens from the map or create a new template to get started.
-            </p>
-          </LibraryEmpty>
-        ) : (
-          <div className="divide-y divide-moss-green/10">
-            {templates.map((template) => (
-              <TemplateRow
-                key={template.id}
-                template={template}
-                isExpanded={expandedId === template.id}
-                isPlacing={placingId === template.id}
-                showCopyMenu={copyMenuId === template.id}
-                gmCampaigns={gmCampaigns}
-                onToggle={() => setExpandedId(expandedId === template.id ? null : template.id)}
-                onPlace={() => handlePlace(template)}
-                onEdit={(opener) => handleEdit(template, opener)}
-                onDelete={() => setTemplateToDelete(template)}
-                onToggleCopyMenu={() => setCopyMenuId(copyMenuId === template.id ? null : template.id)}
-                isCopying={copyingId === template.id}
-                onCopyToCampaign={(target) => handleCopyToCampaign(template, target)}
-              />
-            ))}
-          </div>
+          </LibraryFilterRow>
         )}
-      </div>
+      />
+
+      <LibraryScroll className={LIST_SCROLL}>
+        <div {...menuHandlers}>
+          <LibraryStatus message={notice ? { ok: true, text: notice } : null} />
+          <LibraryStatus message={error ? { ok: false, text: error } : null} />
+          {isLoading && templates.length === 0 ? (
+            <p className={NONE}>Loading templates.</p>
+          ) : templates.length === 0 ? (
+            <p className={NONE}>{searchQuery || typeFilter ? 'No templates match.' : 'No saved token templates yet. Save tokens from the map or create a new template.'}</p>
+          ) : (
+            <RowGroup as="div" title={searchQuery.trim() ? 'Results' : 'All templates'} count={total}>
+              {templates.map((template) => (
+                <TemplateRow
+                  key={template.id}
+                  template={template}
+                  open={expandedId === template.id}
+                  placing={placingId === template.id}
+                  onToggle={() => setExpandedId(expandedId === template.id ? null : template.id)}
+                  onPlace={() => handlePlace(template)}
+                  more={<RowMore name={template.name} menuKey={template.id} open={menu?.key === template.id} onPress={toggleMenu} />}
+                />
+              ))}
+            </RowGroup>
+          )}
+        </div>
       </LibraryScroll>
-      </div>{/* the list */}
-
-      {formAsStep && <BackToList onClick={closeForm} />}
-
-      {/* Create / Edit Form: under the list, or in its place on a narrow screen */}
-      {showForm && (
-        // Keyed so switching straight from one template to another
-        // remounts the form — handleEdit leaves showForm true, so
-        // otherwise the previous template's field state carried over and
-        // saving wrote it onto the newly selected template.
-        <TemplateForm
-          key={editingTemplate?.id ?? 'new'}
-          campaignId={campaign?.id || ''}
-          editingTemplate={editingTemplate}
-          asStep={formAsStep}
-          headingRef={formHeadingRef}
-          onCreated={(t) => {
-            setTemplates((prev) => [t, ...prev]);
-            setTotal((prev) => prev + 1);
-            closeForm();
-          }}
-          onEdited={(t) => {
-            setTemplates((prev) => prev.map((x) => x.id === t.id ? t : x));
-            closeForm();
-          }}
-          onCancel={closeForm}
-        />
-      )}
     </SlideOver>
+    {showForm && (
+      // Keyed on the template, so another one starts from its own values.
+      <TemplateForm
+        key={editingTemplate?.id ?? 'new'}
+        campaignId={campaign?.id || ''}
+        editingTemplate={editingTemplate}
+        onCreated={(t) => {
+          setTemplates((prev) => [t, ...prev]);
+          setTotal((prev) => prev + 1);
+          closeForm();
+        }}
+        onEdited={(t) => {
+          setTemplates((prev) => prev.map((x) => x.id === t.id ? t : x));
+          closeForm();
+        }}
+        onCancel={closeForm}
+      />
+    )}
+    {menu && menuTemplate && (
+      <ScenesMenu
+        key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+        label={`More for ${menuTemplate.name}`}
+        sheetTitle={menuTemplate.name}
+        asPanel
+        opened={menu}
+        align={menu.align}
+        onClose={() => setMenu(null)}
+        items={[
+          { kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => handleEdit(menuTemplate) },
+          gmCampaigns.length > 0
+            ? { kind: 'command' as const, id: 'copy', label: 'Copy to campaign', icon: Copy, disabled: copyingId !== null, children: gmCampaigns.map((c) => ({ id: c.id, label: c.name, run: () => void handleCopyToCampaign(menuTemplate, c) })) }
+            : { kind: 'command' as const, id: 'copy', label: 'Copy to campaign', icon: Copy, note: 'No other campaigns where you are DM.', disabled: true, run: () => {} },
+          { kind: 'separator' as const, id: 'sep' },
+          { kind: 'command' as const, id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger' as const, run: () => setTemplateToDelete(menuTemplate) },
+        ]}
+      />
+    )}
     <ConfirmDialog
       isOpen={templateToDelete !== null}
       title="Delete token template"
-      message={`Delete the token template "${templateToDelete?.name ?? ''}"? Tokens already placed from it stay on their maps. This cannot be undone.`}
+      icon={Trash2}
+      subtitle={templateToDelete?.name}
+      message="Delete it from this campaign? Tokens already on a map stay. This cannot be undone."
       confirmLabel="Delete"
       variant="danger"
       onConfirm={() => templateToDelete && handleDelete(templateToDelete.id)}
@@ -384,151 +364,44 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
 // Template Row
 // ============================================
 
-interface TemplateRowProps {
+const TYPE_WORDS: Record<string, string> = { object: 'Object', npc: 'NPC', player: 'Player' };
+
+/** A template on the sheet's row: its token in the ring, type, footprint and note; opened, "Place" and the row's "...". */
+function TemplateRow({ template, open, placing, onToggle, onPlace, more }: {
   template: TokenTemplate;
-  isExpanded: boolean;
-  isPlacing: boolean;
-  showCopyMenu: boolean;
-  /** A copy of this template is on its way. */
-  isCopying: boolean;
-  gmCampaigns: Campaign[];
+  open: boolean;
+  placing: boolean;
   onToggle: () => void;
   onPlace: () => void;
-  /** Called with the Edit button, which takes focus back when the form's step closes. */
-  onEdit: (opener: HTMLElement) => void;
-  onDelete: () => void;
-  onToggleCopyMenu: () => void;
-  onCopyToCampaign: (target: Campaign) => void;
-}
-
-function TemplateRow({
-  template,
-  isExpanded,
-  isPlacing,
-  showCopyMenu,
-  isCopying,
-  gmCampaigns,
-  onToggle,
-  onPlace,
-  onEdit,
-  onDelete,
-  onToggleCopyMenu,
-  onCopyToCampaign,
-}: TemplateRowProps) {
-  const typeColors: Record<string, string> = {
-    object: 'bg-warning/10 text-warning-ink',
-    npc: 'bg-danger/10 text-danger-ink',
-    player: 'bg-token-player/10 text-token-player-ink',
-  };
-
+  more: ReactNode;
+}) {
+  const stats = template.statBlock as NpcStatBlock | null;
+  const facts = [
+    ...(stats?.ac != null ? [{ icon: <Shield aria-hidden="true" />, label: 'AC', value: stats.ac }] : []),
+    ...(template.hp ? [{ icon: <Heart aria-hidden="true" />, label: 'Hit points', value: `${template.hp.current} / ${template.hp.max}${template.hp.temp > 0 ? ` +${template.hp.temp} temporary` : ''}` }] : []),
+    ...(stats?.speed ? [{ icon: <Footprints aria-hidden="true" />, label: 'Speed', value: stats.speed }] : []),
+  ];
   return (
-    <div>
-      <button
-        onClick={onToggle}
-        className="w-full text-left px-4 py-2.5 flex items-center gap-3 hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
-      >
-        {/* Avatar */}
-        {template.imageUrl ? (
-          <FramedPicture
-            src={api.storedAssetSrc(template.imageUrl, 'tokens')}
-            alt={template.name}
-            className="w-8 h-8 rounded-full object-cover shrink-0 border border-moss-green/20"
-          />
-        ) : (
-          <TokenSymbol icon={statBlockIcon(template.statBlock) ?? 'person'} type={template.type} disposition={template.disposition} />
-        )}
-
-        <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium text-ink-black break-words">{template.name}</div>
-          <div className="text-xs text-stone-gray">
-            {template.size.width}x{template.size.height}
-            {template.notes && <span className="ml-1 truncate">&middot; {template.notes}</span>}
-          </div>
-        </div>
-
-        <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full shrink-0 ${typeColors[template.type] || typeColors.object}`}>
-          {template.type}
-        </span>
-
-        {isExpanded ? (
-          <ChevronDown className="w-4 h-4 text-stone-gray shrink-0" />
-        ) : (
-          <ChevronRight className="w-4 h-4 text-stone-gray shrink-0" />
-        )}
-      </button>
-
-      {isExpanded && (
-        <div className="px-4 pb-3 space-y-2">
-          <div className="flex flex-wrap gap-2">
-            <button
-              onClick={onPlace}
-              disabled={isPlacing}
-              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-ui bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
-            >
-              {isPlacing ? <Loader2 className="w-3 h-3 animate-spin" /> : <MapPin className="w-3 h-3" />}
-              {isPlacing ? 'Placing...' : 'Place on Map'}
-            </button>
-            <button
-              onClick={(e) => onEdit(e.currentTarget)}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 text-brand-ink hover:bg-moss-green/10 transition-colors"
-              title="Edit template"
-            >
-              <Pencil className="w-3 h-3" /> Edit
-            </button>
-            <div className="relative">
-              <button
-                onClick={onToggleCopyMenu}
-                className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-moss-green/20 text-stone-gray hover:border-moss-green/40 transition-colors"
-                title="Copy to another campaign"
-              >
-                <Copy className="w-3 h-3" /> Copy
-              </button>
-              {showCopyMenu && gmCampaigns.length > 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg py-1 min-w-[180px] max-h-48 overflow-y-auto">
-                  <div className="px-2 py-1 text-[9px] text-stone-gray uppercase tracking-wide font-semibold">
-                    Copy to campaign
-                  </div>
-                  {gmCampaigns.map((c) => (
-                    <button
-                      key={c.id}
-                      onClick={() => onCopyToCampaign(c)}
-                      disabled={isCopying}
-                      className="w-full text-left px-3 py-1.5 text-xs hover:bg-moss-green/5 transition-colors truncate disabled:opacity-50 disabled:cursor-wait"
-                    >
-                      {c.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {showCopyMenu && gmCampaigns.length === 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg p-3 min-w-[180px]">
-                  <p className="text-[10px] text-stone-gray">No other campaigns where you are DM.</p>
-                </div>
-              )}
-            </div>
-            <button
-              onClick={onDelete}
-              aria-label={`Delete ${template.name}`}
-              className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-ui border border-danger/20 text-danger-ink hover:bg-danger/10 transition-colors"
-            >
-              <Trash2 className="w-3 h-3" /> Delete
-            </button>
-          </div>
-
-          {/* Details */}
-          {template.statBlock && (
-            <div className="glass-panel p-2 text-[10px] text-stone-gray space-y-0.5">
-              <div>AC {(template.statBlock as NpcStatBlock).ac} &middot; Speed {(template.statBlock as NpcStatBlock).speed}</div>
-            </div>
-          )}
-          {template.hp && (
-            <div className="text-[10px] text-stone-gray">
-              HP: {template.hp.current}/{template.hp.max}{template.hp.temp > 0 && ` (+${template.hp.temp} temp)`}
-            </div>
-          )}
-        </div>
+    <SheetRow
+      menuKey={template.id}
+      bare
+      symbol={template.imageUrl ? (
+        <FramedPicture src={api.storedAssetSrc(template.imageUrl, 'tokens')} alt={template.name} className="size-10 rounded-full object-cover" />
+      ) : (
+        <TokenSymbol icon={statBlockIcon(template.statBlock)} name={template.name} type={template.type} disposition={template.disposition} className="size-10" />
       )}
-    </div>
+      title={template.name}
+      parts={[TYPE_WORDS[template.type] ?? TYPE_WORDS.object, `${template.size.width} × ${template.size.height}`, ...(template.notes ? [template.notes] : [])]}
+      trailing={open ? (
+        <OpenedRowActions>
+          <SheetRowButton onClick={onPlace} disabled={placing} aria-label="Place on map">Place</SheetRowButton>
+          {more}
+        </OpenedRowActions>
+      ) : undefined}
+      open={open}
+      onToggle={onToggle}
+      details={{ facts }}
+    />
   );
 }
 
@@ -603,18 +476,15 @@ function changedTemplateFields(
 interface TemplateFormProps {
   campaignId: string;
   editingTemplate: TokenTemplate | null;
-  /** The form is a step of its own, in the list's place: it fills the panel. */
-  asStep: boolean;
-  /** For the heading, which takes focus as the step opens. */
-  headingRef: RefObject<HTMLHeadingElement | null>;
   onCreated: (t: TokenTemplate) => void;
   onEdited: (t: TokenTemplate) => void;
   onCancel: () => void;
 }
 
-function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreated, onEdited, onCancel }: TemplateFormProps) {
+export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited, onCancel }: TemplateFormProps) {
+  const id = useId();
+  const nameFocus = useAutofocusMark();
   const isEdit = !!editingTemplate;
-  const { data: serverConfig } = useServerConfigQuery();
   // The stat block editor interprets a template differently per game system,
   // so this form needs the campaign's system as well as its id.
   const { campaign } = useCampaign();
@@ -635,44 +505,19 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
     editingTemplate?.hp?.max !== undefined ? String(editingTemplate.hp.max) : ''
   );
   const [statBlock, setStatBlock] = useState<NpcStatBlock | null>(
-    (editingTemplate?.statBlock as NpcStatBlock | null) ?? null
+    // As printed: a template made of a grown companion's token is edited as the token is.
+    printedStatBlock((editingTemplate?.statBlock as NpcStatBlock | null) ?? null)
   );
   const [showStatBlock, setShowStatBlock] = useState(false);
+  const statSection = useState<StatSection>('stats');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const tokenLimit = getUploadLimit(serverConfig, AssetType.TOKEN);
-    if (file.size > tokenLimit) { setFormError(`Image must be under ${formatUploadLimit(tokenLimit)}`); return; }
 
-    setIsUploading(true);
-    setFormError(null);
-    try {
-      // Fields before the file so the server can name the type if it rejects an
-      // oversize upload mid-stream.
-      const formData = new FormData();
-      formData.append('type', AssetType.TOKEN);
-      formData.append('scope', AssetScope.CAMPAIGN);
-      formData.append('campaignId', campaignId);
-      formData.append('name', assetNameFrom(file.name.replace(/\.[^.]+$/, '')));
-      formData.append('file', file);
-      const { asset } = await api.uploadAsset(formData);
-      setImageUrl(asset.id);
-    } catch (err) {
-      setFormError(apiErrorMessage(err) || 'Failed to upload image');
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
-  };
 
   const handleSubmit = async () => {
-    if (!name.trim()) { setFormError('Name is required'); return; }
+    if (!name.trim()) { setFormError('Name is required.'); return; }
     const hpMax = readTemplateHpMax(hpMaxText);
     if (hpMax === undefined) {
       setFormError(`Max HP must be a whole number from 1 to ${MAX_TEMPLATE_HP.toLocaleString()}, or empty for no hit points`);
@@ -709,182 +554,106 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
         onCreated(created);
       }
     } catch (err) {
-      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update template' : 'Failed to create template'));
+      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update template.' : 'Failed to create template.'));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div
-      className={cn(
-        'bg-parchment/40 p-4 space-y-3 overflow-y-auto',
-        asStep ? 'flex-1 min-h-0' : 'border-t border-moss-green/20 max-h-[60vh]'
-      )}
-    >
-      <div className="flex items-center justify-between">
-        <h3 ref={headingRef} tabIndex={-1} className="text-xs font-semibold text-brand-ink uppercase tracking-wide">
-          {isEdit ? 'Edit Template' : 'New Token Template'}
-        </h3>
-        {/* As a step, Back to the list above the form does this. */}
-        {!asStep && (
-          <button onClick={onCancel} aria-label="Close form" className="text-stone-gray hover:text-ink p-0.5">
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </div>
-
-      {formError && (
-        <div className="text-xs text-danger-ink bg-danger/10 rounded-sm px-2 py-1">{formError}</div>
-      )}
-
-      {/* Name */}
-      <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Name *</label>
-        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasure Chest" maxLength={STAT_BLOCK_LIMITS.maxNameLength} className="input-field w-full text-sm" />
-      </div>
-
-      {/* Image */}
-      <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Image</label>
-        <div className="flex items-center gap-2">
-          {imageUrl ? (
-            <FramedPicture
-              src={api.storedAssetSrc(imageUrl, 'tokens')}
-              alt="Token" className="w-10 h-10 rounded-full object-cover border border-moss-green/20"
-            />
-          ) : (
-            <div className="w-10 h-10 rounded-full bg-stone-gray/10 flex items-center justify-center border border-dashed border-stone-gray/30">
-              <Upload className="w-4 h-4 text-stone-gray" />
-            </div>
-          )}
-          <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleImageUpload} className="hidden" />
-          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="text-[10px] text-brand-ink hover:underline flex items-center gap-1">
-            {isUploading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
-            {imageUrl ? 'Change' : 'Upload'}
-          </button>
-          {imageUrl && <button type="button" onClick={() => setImageUrl('')} className="text-[10px] text-danger-ink hover:text-danger-ink">Remove</button>}
-        </div>
-      </div>
-
-      {/* Type & Display Mode */}
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Token Type</label>
-          <Select value={type} onChange={(e) => setType(e.target.value)} className="w-full text-xs">
-            <option value="object">Object</option>
-            <option value="npc">NPC</option>
-            <option value="player">Player</option>
-          </Select>
-        </div>
-        <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Display Mode</label>
-          <Select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="w-full text-xs">
-            <option value="pog">Pog (circular)</option>
-            <option value="top-down">Top-Down</option>
-            <option value="full-art">Full Art</option>
-          </Select>
-        </div>
-      </div>
-
-      {/* Size & Disposition */}
-      <div className="grid grid-cols-3 gap-2">
-        <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Width</label>
-          <NumberField value={width} onChange={setWidth} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Width in squares" className="input-field input-field-number w-full text-xs text-center" />
-        </div>
-        <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Height</label>
-          <NumberField value={height} onChange={setHeight} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Height in squares" className="input-field input-field-number w-full text-xs text-center" />
-        </div>
-        <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Disposition</label>
-          <Select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="w-full text-xs">
-            <option value="">None</option>
-            <option value="friendly">Friendly</option>
-            <option value="neutral">Neutral</option>
-            <option value="hostile">Hostile</option>
-          </Select>
-        </div>
-      </div>
-
-      {/* Hit points, and whether players see them */}
-      <div className="flex items-center gap-2">
-        <label htmlFor="template-hp-max" className="text-[10px] text-stone-gray">Max HP</label>
-        <input
-          id="template-hp-max"
-          type="number"
-          inputMode="numeric"
-          value={hpMaxText}
-          onChange={(e) => setHpMaxText(e.target.value)}
-          min={1}
-          max={MAX_TEMPLATE_HP}
-          className="input-field input-field-number w-16 text-xs text-center"
-          placeholder="None"
+    <EditorWindow icon={CircleUserRound} title={isEdit ? 'Edit template' : 'New token template'} subtitle={editingTemplate?.name ?? campaign?.name} verb={isEdit ? 'Save' : 'Create'}
+      values={{ name, type, disposition, displayMode, width, height, notes, imageUrl, showHpBar, hpMaxText, statBlock }}
+      canSubmit={!!name.trim()} busy={isSubmitting} error={formError} onSubmit={() => void handleSubmit()} onClose={onCancel}>
+      <EditorHead>Basics</EditorHead>
+      <EditorField label="Name" htmlFor={`${id}-name`}>
+        <input id={`${id}-name`} type="text" {...nameFocus} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasure Chest" maxLength={STAT_BLOCK_LIMITS.maxNameLength} className={cn(FIELD_BOX, 'w-full')} />
+      </EditorField>
+      <Block className="min-w-0">
+        <AssetPicker
+          label="Token image"
+          type={AssetType.TOKEN}
+          campaignId={campaignId}
+          selectedAssetId={extractAssetId(imageUrl)}
+          onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
+          columns={5}
+          searchPlaceholder="Search token images"
+          emptyMessage="No token images yet. Upload one to get started."
         />
-        <span className="ml-2 text-sm text-ink">Show HP Bar</span>
-        <OnOff
-          label="Show HP Bar"
-          checked={showHpBar}
+      </Block>
+      <Block>
+        <ChoiceSegments label="Token type" value={type} onChange={setType} options={[['player', 'Player'], ['npc', 'NPC'], ['object', 'Object']]} className={SCENE_SEG} />
+      </Block>
+      <Block>
+        <ChoiceSegments label="Display mode" value={displayMode} onChange={setDisplayMode} options={[['pog', 'Pog'], ['top-down', 'Top-down'], ['full-art', 'Full art']]} className={SCENE_SEG}
+          describedBy={displayMode === 'pog' ? `${id}-pog` : undefined} />
+        {displayMode === 'pog' && <Hint id={`${id}-pog`}>Pog is a round token.</Hint>}
+      </Block>
+
+      <EditorHead>On the map</EditorHead>
+      <div className="field-row grid auto-cols-fr grid-flow-col gap-x-2">
+        <EditorField label="Width">
+          <NumberField value={width} onChange={setWidth} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Width in squares" className={cn(NUMBER_BOX, 'w-full')} />
+        </EditorField>
+        <EditorField label="Height">
+          <NumberField value={height} onChange={setHeight} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Height in squares" className={cn(NUMBER_BOX, 'w-full')} />
+        </EditorField>
+        <EditorField label="Max HP" icon={<Heart />} htmlFor="template-hp-max">
+          <input
+            id="template-hp-max"
+            type="number"
+            inputMode="numeric"
+            value={hpMaxText}
+            onChange={(e) => setHpMaxText(e.target.value)}
+            min={1}
+            max={MAX_TEMPLATE_HP}
+            className={cn(NUMBER_BOX, 'w-full placeholder:font-bold')}
+            placeholder="None"
+          />
+        </EditorField>
+      </div>
+      <Block>
+        <ChoiceSegments label="Disposition" value={disposition} onChange={setDisposition} className={cn(SCENE_SEG, '[&_[role=radio]]:px-1 max-[389px]:[&_[role=radiogroup]]:auto-cols-auto pointer-coarse:[&_[role=radiogroup]]:auto-cols-auto')}
+          options={[['', 'None'], ['friendly', 'Friendly'], ['neutral', DISPOSITION_WORDS.neutral], ['hostile', 'Hostile']]} />
+      </Block>
+      <Block>
+        <EditorSwitch label="Show HP bar" hint="The bar under the token." checked={showHpBar}
           onChange={(on) => {
             setShowHpBar(on);
             // A bar needs hit points to show; start from 10 as the form always has.
             if (on && hpMaxText.trim() === '') setHpMaxText('10');
           }}
         />
-      </div>
+      </Block>
 
       {/* Stat Block (NPC only) */}
       {type === 'npc' && (
-        <div className="border-t border-moss-green/10 pt-2">
-          <button
+        <Block className="min-w-0">
+          <Button
             type="button"
+            variant="soft"
+            className="w-full"
+            aria-expanded={showStatBlock}
             onClick={() => {
               if (!statBlock) setStatBlock(defaultStatBlockForNpc());
               setShowStatBlock((prev) => !prev);
             }}
-            className="flex items-center gap-1 w-full text-left py-1 text-[10px] font-semibold text-brand-ink uppercase tracking-wide hover:underline transition-colors"
           >
-            {showStatBlock ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-            Stat Block
-            {!statBlock && <span className="ml-1 text-stone-gray normal-case font-normal">(none)</span>}
-          </button>
+            {showStatBlock ? <ChevronDown aria-hidden="true" className="size-4" /> : <ChevronRight aria-hidden="true" className="size-4" />}
+            Stat block{!statBlock && <span className="font-normal text-ink-muted">(none)</span>}
+          </Button>
           {showStatBlock && statBlock && (
-            <div className="pl-1 pt-1">
-              <StatBlockEditor
-                statBlock={statBlock}
-                onChange={setStatBlock}
-                gameSystem={playedGameSystem(campaign?.gameSystem)}
-              />
-              <button
-                type="button"
-                onClick={() => { setStatBlock(null); setShowStatBlock(false); }}
-                className="mt-2 text-[10px] text-danger-ink hover:text-danger-ink flex items-center gap-1"
-              >
-                <Trash2 className="w-3 h-3" /> Clear stat block
-              </button>
+            <div className="pt-3">
+              <StatBlockEditor statBlock={statBlock} onChange={setStatBlock} gameSystem={playedGameSystem(campaign?.gameSystem)} sectionState={statSection} />
+              <Button type="button" variant="soft" className="mt-2 w-full text-danger-ink!" onClick={() => { setStatBlock(null); setShowStatBlock(false); }}>
+                <Trash2 aria-hidden="true" className="size-4" /> Clear stat block
+              </Button>
             </div>
           )}
-        </div>
+        </Block>
       )}
 
-      {/* Notes */}
-      <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Notes</label>
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="input-field w-full text-xs resize-y" placeholder="Optional description or notes" maxLength={STAT_BLOCK_LIMITS.maxNotesLength} />
-      </div>
-
-      {/* Submit */}
-      <div className="flex gap-2 pt-1">
-        <Button onClick={handleSubmit} disabled={isSubmitting || !name.trim()} className="flex-1 text-xs py-2">
-          {isSubmitting ? (
-            <><Loader2 className="w-3 h-3 animate-spin inline mr-1" />{isEdit ? 'Saving...' : 'Creating...'}</>
-          ) : (
-            isEdit ? 'Save Changes' : 'Create Template'
-          )}
-        </Button>
-        <Button onClick={onCancel} variant="secondary" className="text-xs py-2 px-4">Cancel</Button>
-      </div>
-    </div>
+      <EditorHead>Notes</EditorHead>
+      <textarea aria-label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className={AREA_BOX} placeholder="Only you see these notes." maxLength={STAT_BLOCK_LIMITS.maxNotesLength} />
+    </EditorWindow>
   );
 }

@@ -68,7 +68,8 @@ If you become a collaborator, here's what the codebase expects:
 
 ### Styling and themes
 
-Mistwarden ships 16 themes, including four dark ones, plus user-defined custom colors. Three rules keep
+Mistwarden ships four themes, two dark (Mistwarden, Midnight Court) and two light (Warm Earth, Slate Modern), plus
+user-defined custom colors. Three rules keep
 every screen working across all of them, and `utils/__tests__/themeTokens.test.ts` enforces each, so
 breaking one fails the build:
 

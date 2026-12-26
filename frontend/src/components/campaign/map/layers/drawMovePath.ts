@@ -19,7 +19,7 @@ import { cellCentre, type GridFrame } from '@/utils/tokenCentre';
 import { stepCosts, straightPath, type Cell, type MoveRules } from '@/utils/movementCost';
 import { drawMapTip } from '../mapTip';
 import { viewportFrame, type Viewport } from './types';
-import { themeRgb } from '../themeRgb';
+import { mapRgb } from '../themeRgb';
 
 export interface PathStep {
   cell: Cell;
@@ -74,7 +74,7 @@ export interface MovePathState {
 // The theme's success and danger (default theme), as mapTip.ts writes them out: a canvas cannot read a class.
 const GREEN = 'rgb(50, 203, 100)';
 const RED = 'rgb(224, 152, 148)';
-const dotFill = (): string => themeRgb('bg-base', '20 20 19');
+const dotFill = (): string => mapRgb('bg-base', '9 9 8');
 const INK = 'rgb(255, 255, 255)';
 
 export function drawMovePath(ctx: CanvasRenderingContext2D, state: MovePathState, viewport: Viewport): void {

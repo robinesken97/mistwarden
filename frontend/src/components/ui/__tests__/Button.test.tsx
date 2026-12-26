@@ -47,3 +47,12 @@ describe('Button on a touch screen', () => {
     expect(classesOf(screen.getByRole('button', { name: 'Start Combat' }))).not.toContain('touch-target');
   });
 });
+
+describe('A main button that is off', () => {
+  it('is grey, not pale lilac, and keeps its lilac while it loads', () => {
+    render(<><Button disabled>Create</Button><Button loading>Save</Button></>);
+
+    expect(classesOf(screen.getByRole('button', { name: 'Create' }))).toContain('disabled:bg-fill');
+    expect(classesOf(screen.getByRole('button', { name: /Save/ }))).not.toContain('disabled:bg-fill');
+  });
+});

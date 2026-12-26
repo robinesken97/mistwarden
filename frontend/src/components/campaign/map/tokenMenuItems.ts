@@ -4,19 +4,30 @@
 // the map draws this list, and whether there is a menu at all is whether the
 // list has anything in it, so the two cannot disagree.
 //
+// Groups, between hairlines, in this order: this token's play, the fight, its
+// place, what players see, the token itself, and Remove alone. What the DM
+// needs seldom stands in "More", in the same order of groups.
+//
 // Pure: no React, no DOM. What a viewer may do is decided by the caller
 // (utils/tokenCharacter, MapCanvas's move rule) and handed in.
 // ============================================
 
+import { Bookmark, BookOpen, Castle, Copy, Dices, Ellipsis, Eye, EyeOff, Footprints, Ghost, Heart, HeartCrack, HeartPlus, Link, Map as MapIcon, MoveRight, MoveVertical, PawPrint, Pencil, RotateCcw, RotateCw, Scaling, ScrollText, Search, Skull, Sparkles, Sun, Swords, Tag, Trash2, type LucideIcon, VenetianMask, WandSparkles, Waves, Wind, Zap } from 'lucide-react';
 import { CampaignRole, TokenLayer, TokenType, type Token } from '@/types';
-import type { MenuAction, MenuItem } from '@/components/ui/menu';
+import { submenuRows, type MenuAction, type MenuItem, type SubmenuChoice } from '@/components/ui/menu';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { ROTATION_STEP } from '@/utils/tokenRotation';
+import type { Weakness } from '@/utils/rules/creatureTraits';
+import { WEAKNESS_LABEL, type CreatureMenuView } from './creatureMenu';
 import { TOKEN_SIZES, sizeLabel } from './tokenResize';
 
 /** What the menu's items do, each given the token the menu is open on. */
 export interface TokenMenuActions {
   viewSheet: (token: Token) => void;
+  /** Opens the stat block of a creature without a sheet; left out in Player Preview, where no block is drawn. */
+  statBlock?: (token: Token) => void;
+  /** Opens Apply effect with the token as the source (ApplyEffectDialog.tsx). */
+  applyEffect?: (token: Token) => void;
   /** Rolls from the token's character's sheet. */
   rollCharacter: (token: Token) => void;
   /** Temporary hit points, for its character or for the creature itself. */
@@ -45,6 +56,26 @@ export interface TokenMenuActions {
   remove: (token: Token) => void;
   /** Opens the Teleport card for the token (p08). */
   teleport?: (token: Token) => void;
+  /** Opens the window that places what this caster summoned or raised (map/SummonWindow.tsx). */
+  placeCreatures?: (token: Token) => void;
+  /** Opens Push or pull for the token: forced movement (D2, map/PushDialog.tsx). */
+  push?: (token: Token) => void;
+  /** The GM rolls initiative for these tokens, identical creatures together. */
+  rollGroup?: (tokenIds: string[]) => void;
+  /** The GM says that the creature is in its lair, or is not. */
+  setInLair?: (token: Token, inLair: boolean) => void;
+  /** The GM marks the creature as out of breath. */
+  outOfBreath?: (token: Token) => void;
+  /** The GM says that this befalls the creature. */
+  weakness?: (token: Token, weakness: Weakness) => void;
+  /** Opens the GM's window for a disease, a poison or a madness (AfflictionDialog.tsx). */
+  afflict?: (token: Token) => void;
+  /** The token's next moves take the creatures it grapples along, or leave them. */
+  setTakeAlong?: (token: Token, on: boolean) => void;
+  /** A player sets how high their token is, in feet. */
+  setHeight?: (token: Token, feet: number) => void;
+  /** The DM asks what Find Traps cast by this creature senses (map/TrapNotices.tsx). */
+  senseTraps?: (token: Token) => void;
 }
 
 /** The viewer, what they may do with this token, and the table around it. */
@@ -71,7 +102,7 @@ export interface TokenMenuView {
   mayRotate: boolean;
   /** The map on screen, or null while none is. */
   mapId: string | null;
-  /** The campaign's maps, in its order; Move to Map… offers all but the one on screen and the templates. */
+  /** The campaign's maps, in its order; Move to Map offers all but the one on screen and the templates. */
   maps: ReadonlyArray<{ id: string; name: string; isTemplate?: boolean }>;
   /** A crossing between the planes, or a move to another map, is on its way. */
   busy: { crossing: boolean; moving: boolean };
@@ -85,6 +116,16 @@ export interface TokenMenuView {
   mayDismount?: boolean;
   /** The viewer may move the token, so may teleport it by a spell (p08); off by default. */
   mayTeleport?: boolean;
+  /** The viewer may push or pull the token: the GM, or a player with a creature of theirs to push it from (D2); off by default. */
+  mayPush?: boolean;
+  /** The token is a character of a 5E campaign, so may have cast a summoning spell; read for the GM alone. */
+  mayPlaceCreatures?: boolean;
+  /** What applies of the GM's rare actions on a creature (map/creatureMenu.ts); read for the GM alone. */
+  creature?: CreatureMenuView;
+  /** The viewer is the token's player and may move it, so sets its height; the GM does in Edit Token. Off by default. */
+  mayRaise?: boolean;
+  /** The token grapples a creature and the viewer may move it: whether its moves take that one along (map/grapples.ts). Left out, it holds none. */
+  takesAlong?: boolean;
 }
 
 /** What the token menu is built from: the view, and what its items do. */
@@ -92,141 +133,192 @@ export interface TokenMenuContext extends TokenMenuView {
   actions: TokenMenuActions;
 }
 
+/** The heights a player's Height offers, in feet. */
+const HEIGHTS: readonly number[] = [0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 120];
+const heightLabel = (feet: number): string => (feet === 0 ? 'On the ground' : `${feet} ft`);
+
+const WEAKNESS_ICON: Record<Weakness, LucideIcon> = { sunlight: Sun, runningWater: Waves, stake: Heart };
+
 /** A command the token menu offers. */
 function command(
   id: string,
   label: string,
+  icon: LucideIcon,
   run: () => void,
-  extra: Pick<MenuAction, 'tone' | 'strong' | 'title' | 'keepsOpen' | 'busy'> = {},
+  extra: Pick<MenuAction, 'tone' | 'title' | 'keepsOpen' | 'busy' | 'checked'> = {},
 ): MenuAction {
-  return { kind: 'command', id, label, run, ...extra };
+  return { kind: 'command', id, label, icon, run, ...extra };
+}
+
+/** A row that opens `children`; none without any. */
+function submenu(id: string, label: string, icon: LucideIcon, children: SubmenuChoice[], value?: string): MenuItem[] {
+  return children.length > 0 ? [{ kind: 'command', id, label, icon, value, children }] : [];
+}
+
+/** The groups that have rows, a hairline between them. */
+function grouped(groups: ReadonlyArray<[string, MenuItem[]]>): MenuItem[] {
+  return groups.filter(([, rows]) => rows.length > 0)
+    .flatMap(([id, rows], i): MenuItem[] => (i > 0 ? [{ kind: 'separator', id: `separator-${id}` }, ...rows] : rows));
 }
 
 export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] {
   const act = ctx.actions;
-  const items: MenuItem[] = [];
+  const isGM = ctx.role === CampaignRole.GM;
+  const type = token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
+  const controls = gmTokenControls(type);
+  const { mapId } = ctx;
+
+  const play: MenuItem[] = [];
+  const fight: MenuItem[] = [];
+  const place: MenuItem[] = [];
+  const see: MenuItem[] = [];
+  const itself: MenuItem[] = [];
+  const remove: MenuItem[] = [];
+  /** The DM's rare entries, by group, for "More". */
+  const rare: Record<'play' | 'fight' | 'place' | 'itself', SubmenuChoice[]> = { play: [], fight: [], place: [], itself: [] };
 
   // The character's sheet and rolls, by the same rules as the initiative
   // tracker's menu.
-  if (token.characterId) {
-    if (ctx.mayViewSheet) items.push(command('view-sheet', 'View Character Sheet', () => act.viewSheet(token)));
-    if (ctx.mayRoll) items.push(command('roll', 'Roll...', () => act.rollCharacter(token)));
-    if (ctx.mayGrantTemporaryHp) items.push(command('temporary-hp', 'Temporary HP...', () => act.grantTemporaryHp(token)));
+  if (token.characterId && ctx.mayViewSheet) play.push(command('view-sheet', 'View Character Sheet', ScrollText, () => act.viewSheet(token)));
+  // As a press does (tokenPress.ts): the block of a creature without a sheet to open.
+  if (isGM && token.statBlock && !(token.characterId && ctx.mayViewSheet) && act.statBlock) {
+    const statBlock = act.statBlock;
+    play.push(command('stat-block', 'Stat block', BookOpen, () => statBlock(token)));
   }
+  if (token.characterId && ctx.mayRoll) play.push(command('roll', 'Roll', Dices, () => act.rollCharacter(token)));
+  // A creature's own rolls. The `characterId` check is what keeps a token
+  // typed NPC and bound to a character (a companion, or a PC the GM re-typed)
+  // from offering Roll twice: it rolls from the sheet, above.
+  if (isGM && type === TokenType.NPC && !token.characterId) play.push(command('roll-creature', 'Roll', Dices, () => act.rollCreature(token)));
+  if (isGM && act.applyEffect) {
+    const applyEffect = act.applyEffect;
+    play.push(command('apply-effect', 'Apply effect', Sparkles, () => applyEffect(token)));
+  }
+  if (isGM && ctx.mayPlaceCreatures && act.placeCreatures) {
+    const placeCreatures = act.placeCreatures;
+    play.push(command('place-creatures', 'Place creatures', PawPrint, () => placeCreatures(token)));
+  }
+  // A character's temporary hit points by whoever may grant them; a creature's own only the GM changes.
+  if ((token.characterId || isGM) && ctx.mayGrantTemporaryHp) play.push(command('temporary-hp', 'Temporary HP', HeartPlus, () => act.grantTemporaryHp(token)));
+
+  // The rare actions on a creature, each only where it applies (map/creatureMenu.ts).
+  if (isGM) {
+    const { groupIds, inOrder, inLair, mayRunOutOfBreath, weaknesses = [], mayAfflict } = ctx.creature ?? {};
+    play.push(...submenu('weakness', 'Weakness', HeartCrack,
+      weaknesses.map((w) => ({ id: `weakness:${w}`, label: WEAKNESS_LABEL[w], icon: WEAKNESS_ICON[w], run: () => act.weakness?.(token, w) }))));
+    if (mayAfflict) rare.play.push({ id: 'affliction', label: 'Affliction', icon: Skull, run: () => act.afflict?.(token) });
+    if (mayRunOutOfBreath) rare.play.push({ id: 'breath', label: 'Out of breath', icon: Wind, run: () => act.outOfBreath?.(token) });
+    // Find Traps cast by this creature: the DM's alone, for the answer names what the players are not sent.
+    if (type !== TokenType.OBJECT && act.senseTraps) {
+      const sense = act.senseTraps;
+      rare.play.push({ id: 'sense-traps', label: 'Sense traps', icon: Search, run: () => sense(token) });
+    }
+    if (mapId && !inOrder) fight.push(command('add-to-initiative', 'Add to Initiative', Zap, () => act.addToInitiative(token, mapId)));
+    if (groupIds) fight.push(command('roll-group', 'Roll initiative as group', Swords, () => act.rollGroup?.(groupIds)));
+    if (inLair !== undefined) rare.fight.push({ id: 'lair', label: 'Mark as in Lair', icon: Castle, checked: inLair, run: () => act.setInLair?.(token, !inLair) });
+  }
+
+  // Teleport by a spell (Misty Step, Dimension Door), for anyone who may move the token; forced movement (D2),
+  // pushed away from or pulled toward a creature, without its own movement. Rare for the DM, a player's own way for a player.
+  const moves: SubmenuChoice[] = [];
+  if (ctx.mayTeleport && act.teleport) {
+    const teleport = act.teleport;
+    moves.push({ id: 'teleport', label: 'Teleport', icon: WandSparkles, run: () => teleport(token) });
+  }
+  if (ctx.mayPush && act.push) {
+    const push = act.push;
+    moves.push({ id: 'push', label: 'Push or pull', icon: MoveRight, run: () => push(token) });
+  }
+  if (isGM) rare.place.push(...moves);
+  else place.push(...submenuRows(moves));
 
   // The menu stays open so presses add up.
   if (ctx.mayRotate) {
-    items.push(
-      command('rotate-left', 'Rotate Left', () => act.rotate(token, -ROTATION_STEP), {
-        title: `Turn ${ROTATION_STEP} degrees anticlockwise`, keepsOpen: true,
-      }),
-      command('rotate-right', 'Rotate Right', () => act.rotate(token, ROTATION_STEP), {
-        title: `Turn ${ROTATION_STEP} degrees clockwise`, keepsOpen: true,
-      }),
-    );
+    place.push(...submenu('rotate', 'Rotate', RotateCw, [
+      { id: 'rotate-left', label: 'Rotate Left', icon: RotateCcw, run: () => act.rotate(token, -ROTATION_STEP), title: `Turn ${ROTATION_STEP} degrees anticlockwise`, keepsOpen: true },
+      { id: 'rotate-right', label: 'Rotate Right', icon: RotateCw, run: () => act.rotate(token, ROTATION_STEP), title: `Turn ${ROTATION_STEP} degrees clockwise`, keepsOpen: true },
+    ]));
   }
 
-  // Teleport by a spell (Misty Step, Dimension Door), for anyone who may move the token.
-  if (ctx.mayTeleport && act.teleport) {
-    const teleport = act.teleport;
-    items.push(command('teleport', 'Teleport', () => teleport(token), { tone: 'accent' }));
-  }
-
-  // The GM's Size, after the turns: ½ × ½ (Tiny) to 4 × 4, and a size set
-  // elsewhere (a creature's 5 × 5, an old 2 × 1) shown as it is.
-  if (ctx.role === CampaignRole.GM) {
+  // The GM's Size: ½ × ½ (Tiny) to 4 × 4, and a size set elsewhere (a
+  // creature's 5 × 5, an old 2 × 1) shown as it is. Choosing keeps the menu open.
+  if (isGM) {
     const current = sizeLabel(token.size);
-    const options = TOKEN_SIZES.map((n) => ({ value: String(n), label: sizeLabel({ width: n, height: n }) }));
     const square = token.size.width === token.size.height && (TOKEN_SIZES as readonly number[]).includes(token.size.width);
     const value = square ? String(token.size.width) : current;
-    items.push({
-      kind: 'select',
-      id: 'size',
-      label: 'Size',
-      value,
-      options: square ? options : [{ value: current, label: current }, ...options],
-      onChange: (chosen) => { if (chosen !== value) act.resize(token, Number(chosen)); },
-    });
+    const options = TOKEN_SIZES.map((n) => ({ value: String(n), label: sizeLabel({ width: n, height: n }) }));
+    if (!square) options.unshift({ value: current, label: current });
+    place.push(...submenu('size', 'Size', Scaling, options.map((o) => ({
+      id: `size:${o.value}`, label: o.label, checked: o.value === value, keepsOpen: true,
+      run: () => { if (o.value !== value) act.resize(token, Number(o.value)); },
+    })), current));
+  }
+
+  // A player's Height, in the place of the GM's Size; a height set elsewhere stands in its order.
+  if (ctx.role === CampaignRole.PLAYER && ctx.mayRaise) {
+    const now = token.elevation ?? 0;
+    place.push(...submenu('height', 'Height', MoveVertical, [...new Set([...HEIGHTS, now])].sort((a, b) => a - b).map((feet) => ({
+      id: `height:${feet}`, label: heightLabel(feet), checked: feet === now, keepsOpen: true,
+      run: () => { if (feet !== now) act.setHeight?.(token, feet); },
+    })), heightLabel(now)));
+  }
+
+  // Grappling (SRD 5.1): the menu stays open, so the check is seen to change.
+  const { takesAlong } = ctx;
+  if (takesAlong !== undefined) {
+    place.push(command('take-along', 'Take along', Link, () => act.setTakeAlong?.(token, !takesAlong), { checked: takesAlong, keepsOpen: true, title: 'A move takes the grappled creature along' }));
   }
 
   // Riding, for anyone who may move the token: off its mount, or on one.
   if (token.mountedOn && ctx.mayDismount) {
-    items.push(command('dismount', 'Dismount', () => act.dismount(token)));
-  } else if (ctx.mounts && ctx.mounts.length > 0) {
-    items.push({
-      kind: 'command',
-      id: 'mount-on',
-      label: 'Mount on…',
-      tone: 'accent',
-      children: ctx.mounts.map((m) => ({ id: `mount:${m.id}`, label: m.name, run: () => act.mountOn(token, m.id) })),
-    });
+    place.push(command('dismount', 'Dismount', Footprints, () => act.dismount(token)));
+  } else {
+    place.push(...submenu('mount-on', 'Mount on', Footprints, (ctx.mounts ?? []).map((m) => ({ id: `mount:${m.id}`, label: m.name, run: () => act.mountOn(token, m.id) }))));
   }
 
-  if (ctx.role !== CampaignRole.GM) return items;
+  if (isGM) {
+    const otherMaps = ctx.maps.filter((m) => m.id !== mapId && !m.isTemplate);
+    if (otherMaps.length > 0) {
+      place.push({
+        kind: 'command',
+        id: 'move-to-map',
+        label: 'Move to Map',
+        icon: MapIcon,
+        busy: { active: ctx.busy.moving, label: 'Moving' },
+        children: otherMaps.map((m) => ({ id: `map:${m.id}`, label: m.name, run: () => act.moveToMap(token, m.id) })),
+      });
+    }
+    // Creatures cross planes; scenery does not.
+    if (controls.crossPlanes) {
+      const inSpirit = token.layer !== TokenLayer.TOKEN;
+      rare.place.push({
+        id: 'plane', label: 'Spirit Realm', icon: Ghost, checked: inSpirit, busy: { active: ctx.busy.crossing, label: 'Moving' },
+        run: () => act.setLayer(token, inSpirit ? TokenLayer.TOKEN : TokenLayer.SPIRIT),
+      });
+    }
 
-  const type = token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
-  const controls = gmTokenControls(type);
+    const seen: SubmenuChoice[] = [];
+    if (controls.hide) seen.push({ id: 'visibility', label: 'Hide from Players', icon: EyeOff, checked: !token.visible, run: () => act.setVisible(token, !token.visible) });
+    if (controls.obscure) {
+      seen.push({ id: 'identity', label: 'Obscure Identity', icon: VenetianMask, checked: !!token.obscured, run: () => act.setObscured(token, !token.obscured) });
+      seen.push({ id: 'name', label: 'Hide Name', icon: Tag, checked: !!token.nameHidden, run: () => act.setNameHidden(token, !token.nameHidden) });
+    }
+    see.push(...submenu('players-see', 'Players see', Eye, seen));
 
-  // A creature's own rolls. The `characterId` check is what keeps a token
-  // typed NPC and bound to a character (a companion, or a PC the GM re-typed)
-  // from offering Roll... twice: it rolls from the sheet, above.
-  if (type === TokenType.NPC && !token.characterId) {
-    items.push(command('roll-creature', 'Roll...', () => act.rollCreature(token)));
-  }
-  // A creature's own hit points, which only the GM changes.
-  if (!token.characterId && ctx.mayGrantTemporaryHp) {
-    items.push(command('temporary-hp', 'Temporary HP...', () => act.grantTemporaryHp(token)));
-  }
+    // Every token type. The editor shows a player token its name, image,
+    // darkvision and controller; the NPC-only sections stay hidden.
+    itself.push(command('edit', 'Edit', Pencil, () => act.edit(token)));
+    rare.itself.push(
+      { id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => act.duplicate(token) },
+      { id: 'save-as-template', label: 'Save as Template', icon: Bookmark, run: () => act.saveAsTemplate(token) },
+    );
+    const more = [rare.play, rare.fight, rare.place, rare.itself].flatMap((group) => group.map((choice, i) => ({ ...choice, rule: i === 0 })));
+    itself.push(...submenu('more', 'More', Ellipsis, more));
 
-  // Every token type. The editor shows a player token its name, image,
-  // darkvision and controller; the NPC-only sections stay hidden.
-  items.push(command('edit', 'Edit Token', () => act.edit(token), { tone: 'brand', strong: true }));
-
-  const { mapId } = ctx;
-  if (mapId) items.push(command('add-to-initiative', 'Add to Initiative', () => act.addToInitiative(token, mapId), { tone: 'accent' }));
-
-  items.push(
-    command('duplicate', 'Duplicate Token', () => act.duplicate(token)),
-    command('save-as-template', 'Save as Template', () => act.saveAsTemplate(token)),
-  );
-
-  if (controls.hide) {
-    items.push(command('visibility', token.visible ? 'Hide from Players' : 'Reveal to Players', () => act.setVisible(token, !token.visible)));
-  }
-  if (controls.obscure) {
-    items.push(command('identity', token.obscured ? 'Reveal Identity' : 'Obscure Identity', () => act.setObscured(token, !token.obscured)));
-    items.push(command('name', token.nameHidden ? 'Show Name to Players' : 'Hide Name from Players', () => act.setNameHidden(token, !token.nameHidden)));
-  }
-
-  // Creatures cross planes; scenery does not.
-  if (controls.crossPlanes) {
-    const toSpirit = token.layer === TokenLayer.TOKEN;
-    items.push(command(
-      'plane',
-      toSpirit ? 'Send to Spirit Realm' : 'Return to Material Plane',
-      () => act.setLayer(token, toSpirit ? TokenLayer.SPIRIT : TokenLayer.TOKEN),
-      { tone: toSpirit ? 'spirit' : 'brand', busy: { active: ctx.busy.crossing, label: 'Moving…' } },
-    ));
+    remove.push(command('remove', 'Remove from Map', Trash2, () => act.remove(token), { tone: 'danger' }));
   }
 
-  // The rule above Move to Map… goes with it: with no other map to move to,
-  // the rule above Remove from Map is the only one.
-  const otherMaps = ctx.maps.filter((m) => m.id !== mapId && !m.isTemplate);
-  if (otherMaps.length > 0) {
-    items.push({ kind: 'separator', id: 'separator-moves' });
-    items.push({
-      kind: 'command',
-      id: 'move-to-map',
-      label: 'Move to Map…',
-      tone: 'accent',
-      busy: { active: ctx.busy.moving, label: 'Moving…' },
-      children: otherMaps.map((m) => ({ id: `map:${m.id}`, label: m.name, run: () => act.moveToMap(token, m.id) })),
-    });
-  }
-  items.push({ kind: 'separator', id: 'separator-remove' });
-
-  items.push(command('remove', 'Remove from Map', () => act.remove(token), { tone: 'danger' }));
-  return items;
+  return grouped([['play', play], ['fight', fight], ['place', place], ['see', see], ['token', itself], ['remove', remove]]);
 }
 
 /** Actions that do nothing, for asking what the menu holds without opening it. */

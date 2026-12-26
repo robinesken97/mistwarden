@@ -15,6 +15,8 @@ import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
 type Handler = (payload: { characterId: string; character?: Character }) => void;
 const handlers = new Map<string, Handler>();
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }),
 }));
@@ -37,8 +39,8 @@ vi.mock('@/hooks/queries', () => ({
 vi.mock('@/services/api', () => ({
   api: { getUser: vi.fn().mockResolvedValue({ user: { displayName: 'Owner' } }), updateCharacter: vi.fn() },
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ character }: { character: Character }) => {
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ character }: { character: Character }) => {
     if ((character.data as { broken?: boolean }).broken) throw new Error('This sheet cannot be drawn');
     return <p>The whole sheet</p>;
   },
@@ -60,7 +62,7 @@ describe('a sheet that cannot be drawn', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<CharacterSheetViewerModal character={broken} campaignId="camp-1" membership={membership} onClose={() => {}} />);
 
-    expect(screen.getByText('Error Loading Character Sheet')).toBeInTheDocument();
+    expect(screen.getByText('Error loading character sheet')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Shadow Assassin' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close dialog' })).toBeInTheDocument();
   });
@@ -68,7 +70,7 @@ describe('a sheet that cannot be drawn', () => {
   it('draws the sheet again when a version that can be drawn arrives', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<CharacterSheetViewerModal character={broken} campaignId="camp-1" membership={membership} onClose={() => {}} />);
-    expect(screen.getByText('Error Loading Character Sheet')).toBeInTheDocument();
+    expect(screen.getByText('Error loading character sheet')).toBeInTheDocument();
 
     act(() => {
       handlers.get('character.updated')?.({
@@ -78,14 +80,14 @@ describe('a sheet that cannot be drawn', () => {
     });
 
     expect(screen.getByText('The whole sheet')).toBeInTheDocument();
-    expect(screen.queryByText('Error Loading Character Sheet')).toBeNull();
+    expect(screen.queryByText('Error loading character sheet')).toBeNull();
   });
 
   it('shows an error inside the sheet editor, which stays open', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     render(<CharacterSheetEditorModal character={broken} onClose={() => {}} />);
 
-    expect(screen.getByText('Error Loading Character Sheet')).toBeInTheDocument();
+    expect(screen.getByText('Error loading character sheet')).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Edit Character Sheet: Shadow Assassin' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Close dialog' })).toBeInTheDocument();
   });

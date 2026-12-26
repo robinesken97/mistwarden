@@ -10,13 +10,14 @@
 // ============================================
 
 import { useEffect, useId, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { Copy, CopyPlus, X } from 'lucide-react';
+import { Button } from '@/components/ui';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
-import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { FieldLabel, SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
-import { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, DIALOG_ACTIONS, DIALOG_CARD, DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useTableLayout } from '@/contexts/LayoutContext';
 import { MAP_LIMITS } from '@/constants/mapLimits';
@@ -38,17 +39,10 @@ interface SceneCopyDialogProps {
 }
 
 const TEXT: Record<SceneCopyKind, { title: string; submit: string }> = {
-  duplicate: { title: 'Duplicate scene', submit: 'Duplicate and open to prepare' },
+  duplicate: { title: 'Duplicate scene', submit: 'Duplicate' },
   duplicateTemplate: { title: 'Duplicate template', submit: 'Duplicate' },
   saveAsTemplate: { title: 'Save as template', submit: 'Save as template' },
 };
-
-/** The secondary and primary buttons' look: 40 px with a mouse, 44 on a touch screen. */
-export const SCENE_BUTTON =
-  'inline-flex min-w-0 items-center justify-center gap-2 min-h-10 pointer-coarse:min-h-11 px-4 rounded-xl text-sm whitespace-nowrap transition-colors ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60';
-export const SCENE_BUTTON_SECONDARY = `${SCENE_BUTTON} border border-brand font-medium text-brand-ink hover:bg-brand/10`;
-export const SCENE_BUTTON_PRIMARY = `${SCENE_BUTTON} bg-brand font-semibold text-brand-text hover:brightness-110`;
 
 type Part = 'leave' | 'copy';
 
@@ -85,7 +79,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
   const help = kind === 'saveAsTemplate'
     ? 'The picture, grid, walls and lights are always copied. A template is never active and never reaches players.'
     : kind === 'duplicate'
-      ? `The picture, grid, walls and lights are always copied.${tableName ? ` The table stays on ${tableName}.` : ''}`
+      ? `The picture, grid, walls and lights are always copied. The copy opens to prepare${tableName ? `, the table stays on ${tableName}` : ''}.`
       : 'The picture, grid, walls and lights are always copied. The copy is a template too.';
 
   return (
@@ -96,10 +90,13 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
           ref={trapRef}
           role="dialog"
           aria-modal="true"
+          // A narrow dialog: its buttons share the row at every screen size (DIALOG_ACTIONS reads this, as Modal's sm and md panels set it).
+          data-narrow=""
           aria-labelledby={titleId}
           className={cn(
-            'flex w-full flex-col gap-2 overflow-y-auto border border-brand/20 bg-surface-light p-4 shadow-2xl',
-            phone ? 'max-h-[calc(100dvh-1rem)] rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem] rounded-xl',
+            'fields-mid flex w-full flex-col gap-2 overflow-y-auto border-float-edge bg-surface p-4',
+            DIALOG_CARD,
+            phone ? 'max-h-[calc(100dvh-1rem)] rounded-b-none pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem]',
           )}
         >
           {phone && (
@@ -120,17 +117,13 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             </div>
           )}
           <form onSubmit={(e) => { void submit(e); }} className="contents">
-            <div className="-mt-3 -mr-3 flex items-center gap-2">
-              <h2 id={titleId} className="min-w-0 flex-1 font-heading text-lg leading-6 font-bold text-brand-ink">{TEXT[kind].title}</h2>
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={busy}
-                aria-label="Close"
-                title="Close"
-                className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
+            {/* 16 px of ink from the head's line to the first label: the dialog's 8 px gap and 8 more. */}
+            <div data-modal-head-box="" className={cn('flex min-h-10 items-center gap-u12', DIALOG_HEAD_LINE, 'mb-u8')}>
+              <div className="min-w-0 flex-1">
+                <DialogHeading icon={kind === 'saveAsTemplate' ? CopyPlus : Copy} title={TEXT[kind].title} subtitle={sourceName} titleId={titleId} />
+              </div>
+              <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
+                <X className="size-[1.125rem]" aria-hidden="true" />
               </button>
             </div>
             <BlockStack>
@@ -144,18 +137,18 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
                   required
                 />
               </Block>
-              <ChoiceSegments label="Tokens" value={tokens} onChange={setTokens} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
-              <ChoiceSegments label="Fog" value={fog} onChange={setFog} options={[['leave', 'Reset'], ['copy', 'Copy']]} disabled={busy} />
-              <ChoiceSegments label="Drawings" value={drawings} onChange={setDrawings} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} />
+              <ChoiceSegments label="Tokens" value={tokens} onChange={setTokens} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} className={SCENE_SEG} />
+              <ChoiceSegments label="Fog" value={fog} onChange={setFog} options={[['leave', 'Reset'], ['copy', 'Copy']]} disabled={busy} className={SCENE_SEG} />
+              <ChoiceSegments label="Drawings" value={drawings} onChange={setDrawings} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} className={SCENE_SEG} />
             </BlockStack>
             {/* The labels' line boxes bring most of the 12 px; the note adds 4 px of its own, so its ink is 12 px under the segments. */}
-            <Hint id={helpId} className="mt-1">{help}</Hint>
-            {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
-            <div className={DIALOG_ACTIONS}>
-              <button type="button" onClick={onClose} disabled={busy} className={SCENE_BUTTON_SECONDARY}>Cancel</button>
-              <button type="submit" disabled={busy || !name.trim()} aria-describedby={helpId} className={SCENE_BUTTON_PRIMARY}>
+            <Hint id={helpId} className="mt-1 text-center">{help}</Hint>
+            {error && <p role="alert" className="text-center text-sm text-danger-ink">{error}</p>}
+            <div className={cn(DIALOG_ACTIONS, 'mt-u8')}>
+              <Button type="button" variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
+              <Button type="submit" variant="soft-accent" disabled={busy || !name.trim()} aria-describedby={helpId}>
                 {TEXT[kind].submit}
-              </button>
+              </Button>
             </div>
           </form>
         </div>

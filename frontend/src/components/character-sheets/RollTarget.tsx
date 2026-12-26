@@ -11,18 +11,25 @@
 // (/dev/roll) and the tests draw them with no table behind them.
 // ============================================
 
-import { Fragment, useState } from 'react';
+import { useState } from 'react';
+import { Ruler } from 'lucide-react';
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useCurrentTurnTokenId, useGameStore, useSelectedTokenId, useTokenList } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import { Select } from '@/components/ui/Select';
-import StatusPill from '@/components/ui/StatusPill';
+import { PartsLine } from '@/components/ui/TermParts';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import { cn } from '@/utils/cn';
 import StateIcon from '@/components/ui/StateIcon';
+import { nameSymbol } from '@/components/ui/nameSymbol';
 import GlyphIcon from '@/components/ui/GlyphIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { STATE_ICON_GLYPHS, type StateIcon as StateIconName, type StateIconGlyph } from '@/components/campaign/map/stateIconData';
+import { pageSides } from '@/utils/tokenSides';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { tokenDistanceFt, type ContextEffect, type ContextMap, type FeatureOnTarget, type TargetDisposition } from '@/utils/rules/targetContext';
 import { optionalRulesOf, type OptionalRules } from '@/utils/rules/optionalRules';
 
@@ -35,17 +42,17 @@ export interface RollTable {
   optionalRules?: OptionalRules;
 }
 
-/** The table, for the character's token on the map on screen; null without a campaign, a map or that token. */
-export function useRollTable(characterId: string | undefined): RollTable | null {
+/** The table, for the character's token (or `tokenId`, a creature's) on the map on screen; null without a campaign, a map or that token. */
+export function useRollTable(characterId: string | undefined, tokenId?: string): RollTable | null {
   const campaignContext = useOptionalCampaign();
   const viewedMap = campaignContext?.viewedMap ?? null;
   const tokens = useTokenList();
   const effects = useGameStore((s) => s.effects);
-  if (!characterId || !viewedMap) return null;
-  const attacker = tokens.find((t) => t.characterId === characterId && (t.layer ?? 'token') === 'token');
+  if (!(characterId || tokenId) || !viewedMap) return null;
+  const attacker = tokens.find((t) => (tokenId ? t.id === tokenId : t.characterId === characterId && (t.layer ?? 'token') === 'token'));
   if (!attacker) return null;
   // shortcut: the walls are the map's as it was loaded; a wall drawn since counts once the map is read again.
-  return { attacker, map: { ...viewedMap, tokens }, effects, optionalRules: optionalRulesOf(campaignContext?.campaign?.optionalRules) };
+  return { attacker, map: { ...viewedMap, tokens, sides: pageSides(tokens, campaignContext?.campaign, campaignContext?.userRole === 'GM') }, effects, optionalRules: optionalRulesOf(campaignContext?.campaign?.optionalRules) };
 }
 
 /** A token the attack can be aimed at, with its distance from the attacker. */
@@ -93,11 +100,13 @@ export function useHeldTarget(table: RollTable | null): [string | null, (id: str
 /** For tests: forget every held target. */
 export const forgetHeldTargets = () => held.clear();
 
-const DISPOSITION: Record<TargetDisposition, { word: string; tone: 'danger' | 'ok' | 'muted' }> = {
-  hostile: { word: 'Hostile', tone: 'danger' },
-  friendly: { word: 'Friendly', tone: 'ok' },
-  neutral: { word: 'Neutral', tone: 'muted' },
+const DISPOSITION: Record<TargetDisposition, { word: string; tone: string }> = {
+  hostile: { word: 'Hostile', tone: 'text-danger-ink' },
+  friendly: { word: 'Friendly', tone: 'text-success-ink' },
+  neutral: { word: DISPOSITION_WORDS.neutral, tone: 'text-ink-muted' },
 };
+
+const SYMBOL = cn('mr-1.5 inline-block', ICON_ON_CAPS_14);
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -106,10 +115,10 @@ const SKULL: StateIconGlyph = { x: 0, y: -0.5, parts: [{ d: 'M12 3a8 8 0 0 0-5 1
 const PERSON: StateIconGlyph = { x: 0, y: 0.5, parts: [{ d: 'M8 8A4 4 0 1 0 16 8A4 4 0 1 0 8 8Z' }, { d: 'M4 21c0-4 4-6 8-6s8 2 8 6' }] };
 
 /** A token's symbol in the target menu, in its side's colour (mock ctx 5): hostile a skull in red, anyone else a person, a friend's in blue. */
-function TargetSymbol({ token }: { token: Token }) {
+function TargetSymbol({ token, size, className }: { token: Token; size: number; className?: string }) {
   const hostile = token.disposition === 'hostile';
   const tone = hostile ? 'text-danger-ink' : token.disposition === 'friendly' || token.type === 'player' ? 'text-info-ink' : 'text-ink-muted';
-  return <GlyphIcon glyph={hostile ? SKULL : PERSON} size={16} className={tone} />;
+  return <GlyphIcon glyph={hostile ? SKULL : PERSON} size={size} className={cn(tone, className)} />;
 }
 
 const NO_TARGET = '';
@@ -120,15 +129,13 @@ export interface RollTargetBlockProps {
   onTarget: (id: string | null) => void;
   /** What the app read from the chosen target. */
   read?: { disposition: TargetDisposition | null; distanceFt: number; conditions: readonly string[] } | null;
-  /** What the map gives this attack, one pill each: "Long range", "Flanking: advantage", "Half cover +2 AC". */
+  /** What the map gives this attack, a part each: "Long range", "Flanking: advantage", "Half cover +2 AC". */
   notes?: readonly string[];
 }
 
 /**
- * Target (mock ctx 3 and 9): the ghost select over the tokens, nearest first, then what the app read from the chosen one.
- * Closed, the ghost select is pulled out by its padding and its air (mock r4b): its value starts on the header's text edge and sits
- * 12 px from the header and the line below, ink to ink, as every part of a block does (40 px box, 44 on touch, an 11.2 px cap band).
- * Open, it is filled in place.
+ * Target (mock ctx 3 and 9): the select over the tokens, nearest first, then what the app read from the chosen one. A field's
+ * box as in every window: the chosen name in the middle, its symbol at the left.
  */
 export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] }: RollTargetBlockProps) {
   const chosen = options.find((o) => o.token.id === targetId) ?? null;
@@ -141,26 +148,27 @@ export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] 
         aria-label="Target"
         value={chosen ? chosen.token.id : NO_TARGET}
         onChange={(e) => onTarget(e.target.value || null)}
-        optionIcon={(value) => { const token = byId.get(value); return token ? <TargetSymbol token={token} /> : null; }}
-        className="w-auto self-start aria-[expanded=false]:-mx-3 aria-[expanded=false]:-my-[.9rem] pointer-coarse:aria-[expanded=false]:-my-[1.025rem]"
+        optionIcon={(value, closed) => { const token = byId.get(value); return token ? <TargetSymbol token={token} size={closed ? 14 : 16} /> : null; }}
+        className={SELECT_BOX}
       >
         <option value={NO_TARGET}>{chosen ? 'No target' : 'Choose target'}</option>
         {options.map((o) => <option key={o.token.id} value={o.token.id} data-hint={`${o.distanceFt} ft`}>{o.name}</option>)}
       </Select>
       {chosen && read ? (
         <>
-          <div className="flex flex-wrap gap-1.5" aria-label="Read from the token">
-            {read.disposition && <StatusPill size="md" tone={DISPOSITION[read.disposition].tone}>{DISPOSITION[read.disposition].word}</StatusPill>}
-            <StatusPill size="md">{`${read.distanceFt} ft`}</StatusPill>
-            {read.conditions.map((c) => (
-              <StatusPill key={c} size="md" tone="warn" icon={c in STATE_ICON_GLYPHS ? <StateIcon name={c as StateIconName} size={14} /> : undefined}>{capital(c)}</StatusPill>
-            ))}
-            {notes.map((n) => <StatusPill key={n} size="md" tone="brand">{n}</StatusPill>)}
+          {/* pb-0.5: the 14 px symbols reach 2 px under the words, 12 px of ink to the note. */}
+          <div aria-label="Read from the token" className="pb-0.5">
+            <PartsLine spoken center parts={[
+              ...(read.disposition ? [<span key="side" className={DISPOSITION[read.disposition].tone}><TargetSymbol token={chosen.token} size={14} className={SYMBOL} />{DISPOSITION[read.disposition].word}</span>] : []),
+              <span key="far"><Ruler aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />{`${read.distanceFt} ft`}</span>,
+              ...read.conditions.map((c) => <span key={c}>{c in STATE_ICON_GLYPHS && <StateIcon name={c as StateIconName} size={14} className={SYMBOL} />}{capital(c)}</span>),
+              ...notes,
+            ]} />
           </div>
-          <Hint className="mb-1">Read from the token: disposition, distance and conditions</Hint>
+          <Hint>Read from the token: disposition, distance and conditions.</Hint>
         </>
       ) : (
-        <Hint className="mb-1">Optional. Or select a token on the map before you open this. With a target the app reads its conditions</Hint>
+        <Hint>Optional. Or select a token on the map before you open this. With a target the app reads its conditions.</Hint>
       )}
     </Block>
   );
@@ -178,15 +186,13 @@ export function RollAppliesBlock({ features }: { features: readonly FeatureOnTar
   return (
     <Block>
       <BlockHeader tone="sub" as="div">Applies</BlockHeader>
-      <div className="flex flex-wrap gap-1.5">
-        {applying.map((f) => (
-          <Fragment key={f.feature}>
-            <StatusPill size="md" tone="brand" icon={<GlyphIcon glyph={FEATURE_GLYPH[f.feature]} size={14} />}>{f.feature}</StatusPill>
-            <StatusPill size="md" tone="brand">{f.reason}</StatusPill>
-          </Fragment>
-        ))}
-      </div>
-      <Hint className="mb-1">Class features this target triggers. Add their dice to the damage roll</Hint>
+      {applying.map((f) => (
+        <PartsLine key={f.feature} spoken center className="pb-0.5" parts={[
+          <span key="feature"><GlyphIcon glyph={FEATURE_GLYPH[f.feature]} size={14} className={SYMBOL} />{f.feature}</span>,
+          <span key="why">{nameSymbol(f.reason) && <span className={cn('[&>*]:size-3.5', SYMBOL)}>{nameSymbol(f.reason)}</span>}{f.reason}</span>,
+        ]} />
+      ))}
+      <Hint>Class features this target triggers. Add their dice to the damage roll.</Hint>
     </Block>
   );
 }

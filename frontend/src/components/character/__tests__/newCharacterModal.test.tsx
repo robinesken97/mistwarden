@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Create New Character.
  */
@@ -33,20 +34,20 @@ beforeEach(() => {
 });
 
 const show = () => render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} />);
-const typeName = (name: string) => fireEvent.change(screen.getByLabelText(/Character Name/), { target: { value: name } });
+const typeName = (name: string) => fireEvent.change(screen.getByLabelText(/Character name/), { target: { value: name } });
 
 describe('the character name', () => {
   it('takes as many characters as the server does', async () => {
     show();
     const name = 'A'.repeat(SHEET_NAME_MAX);
     typeName(name);
-    fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create character/ }));
     await waitFor(() => expect(createCharacter).toHaveBeenCalledWith(expect.objectContaining({ name })));
   });
 
   it('stops at that many', () => {
     show();
-    expect(screen.getByLabelText(/Character Name/)).toHaveAttribute('maxLength', String(SHEET_NAME_MAX));
+    expect(screen.getByLabelText(/Character name/)).toHaveAttribute('maxLength', String(SHEET_NAME_MAX));
   });
 });
 
@@ -61,7 +62,7 @@ describe('the game system', () => {
     show();
     const campaignBox = screen.getByLabelText(/^Campaign/);
     await waitFor(() => expect(optionLabels(screen.getByLabelText(/^Campaign/)).some((l) => /Freeform/.test(l))).toBe(true));
-    const systemBox = screen.getByLabelText(/^Game System/);
+    const systemBox = screen.getByLabelText(/^Game system/);
 
     chooseOption(campaignBox, 'camp-lantern');
     await waitFor(() => expect(systemBox).toHaveValue('FIFTH_EDITION'));
@@ -71,7 +72,7 @@ describe('the game system', () => {
     await waitFor(() => expect(systemBox).toHaveValue(''));
 
     typeName('Aldra');
-    fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create character/ }));
     await waitFor(() => expect(createCharacter).toHaveBeenCalled());
     expect(getStarterSheet).toHaveBeenCalledWith('null', 'blank');
     expect(createCharacter.mock.calls[0][0]).toMatchObject({ campaignId: 'camp-flex', gameSystem: undefined });
@@ -84,22 +85,22 @@ describe('the game system', () => {
     show();
     await waitFor(() => expect(optionLabels(screen.getByLabelText(/^Campaign/)).some((l) => /Freeform/.test(l))).toBe(true));
     chooseOption(screen.getByLabelText(/^Campaign/), 'camp-flex');
-    await waitFor(() => expect(screen.getByLabelText(/^Game System/)).toBeDisabled());
+    await waitFor(() => expect(screen.getByLabelText(/^Game system/)).toBeDisabled());
   });
 });
 
 // A campaign stored with a system this build does not have, such as the
-// value of one CozyVTT no longer supports, is played as one with none.
+// value of one the app no longer supports, is played as one with none.
 describe('a campaign of a system this build does not have', () => {
   it('chooses Flexible, held, and creates a Flexible character in it', async () => {
     listCampaigns.mockResolvedValue({ campaigns: [{ id: 'camp-old', name: 'Old Campaign', gameSystem: 'SOMETHING_ELSE' }] });
     show();
     await waitFor(() => expect(optionLabels(screen.getByLabelText(/^Campaign/)).some((l) => /Old Campaign/.test(l))).toBe(true));
     chooseOption(screen.getByLabelText(/^Campaign/), 'camp-old');
-    await waitFor(() => expect(screen.getByLabelText(/^Game System/)).toBeDisabled());
+    await waitFor(() => expect(screen.getByLabelText(/^Game system/)).toBeDisabled());
 
     typeName('Aldra');
-    fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create character/ }));
     await waitFor(() => expect(createCharacter).toHaveBeenCalled());
     expect(getStarterSheet).toHaveBeenCalledWith('null', 'blank');
     expect(createCharacter.mock.calls[0][0]).toMatchObject({ campaignId: 'camp-old', gameSystem: undefined });
@@ -114,7 +115,7 @@ describe('the Horror d100 starting sheets', () => {
     expect(screen.queryByText(/Investigator/)).toBeNull();
     fireEvent.click(screen.getByRole('radio', { name: /Private Detective \(Example\)/ }));
     typeName('Aldra');
-    fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create character/ }));
     await waitFor(() => expect(getStarterSheet).toHaveBeenCalledWith(GameSystem.HORROR_D100, 'privateinvestigator'));
   });
 });
@@ -137,7 +138,7 @@ describe('the Blank Character Sheet', () => {
     fireEvent.click(example);
     fireEvent.click(screen.getByRole('radio', { name: /Blank Character Sheet/ }));
     typeName('Aldra');
-    fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create character/ }));
 
     await waitFor(() => expect(createCharacter).toHaveBeenCalled());
     expect(getStarterSheet).toHaveBeenCalledTimes(1);
@@ -154,15 +155,15 @@ describe('the note under the form', () => {
   });
 });
 
-describe('Create & Publish as Template', () => {
+describe('Create & publish as template', () => {
   it('publishes nothing on a later Create Character after a failed create', async () => {
     createCharacter.mockRejectedValueOnce({ response: { status: 500, data: { message: 'Database unavailable' } } });
     show();
     typeName('Aldra');
-    fireEvent.click(screen.getByRole('button', { name: /Create & Publish as Template/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create & publish as template/ }));
     expect(await screen.findByText('Database unavailable')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create character/ }));
     await waitFor(() => expect(createCharacter).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText('Database unavailable')).toBeNull());
     expect(createCharacterTemplate).not.toHaveBeenCalled();
@@ -175,7 +176,7 @@ describe('Create & Publish as Template', () => {
     );
     show();
     typeName('Aldra');
-    fireEvent.click(screen.getByRole('button', { name: /Create & Publish as Template/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create & publish as template/ }));
 
     await waitFor(() => expect(createCharacterTemplate).toHaveBeenCalled());
     expect(createCharacterTemplate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Aldra', gameSystem: null, data: stored }));
@@ -189,7 +190,7 @@ describe('Create & Publish as Template', () => {
     const onSuccess = vi.fn();
     render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={onSuccess} />);
     typeName('Aldra');
-    fireEvent.click(screen.getByRole('button', { name: /Create & Publish as Template/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create & publish as template/ }));
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(onSuccess).toHaveBeenCalledWith(
@@ -204,7 +205,7 @@ describe('Create & Publish as Template', () => {
     const onSuccess = vi.fn();
     render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={onSuccess} />);
     typeName('Aldra');
-    fireEvent.click(screen.getByRole('button', { name: /Create & Publish as Template/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create & publish as template/ }));
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(onSuccess.mock.calls[0][1]).toBeUndefined();
@@ -214,7 +215,7 @@ describe('Create & Publish as Template', () => {
 // Enter in the name field makes the browser click the form's default button: the first submit button of the form,
 // the footer's too, since they belong to it by form=. jsdom has no implicit submission, so do what the browser does.
 const pressEnter = () => {
-  const form = screen.getByLabelText(/Character Name/).closest('form') as HTMLFormElement;
+  const form = screen.getByLabelText(/Character name/).closest('form') as HTMLFormElement;
   const submit = Array.from(form.elements).find((el) => el instanceof HTMLButtonElement && el.type === 'submit') as HTMLButtonElement;
   if (!submit.disabled) fireEvent.click(submit);
 };
@@ -232,9 +233,9 @@ describe('Enter in the name field', () => {
     show();
     typeName('Aldra');
     // The browser's own check stops the submit before it fires: requestSubmit returns without a submit event.
-    const field = screen.getByLabelText(/Character Name/) as HTMLInputElement;
+    const field = screen.getByLabelText(/Character name/) as HTMLInputElement;
     field.setCustomValidity('blocked');
-    fireEvent.click(screen.getByRole('button', { name: /Create & Publish as Template/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Create & publish as template/ }));
     expect(createCharacter).not.toHaveBeenCalled();
     field.setCustomValidity('');
     pressEnter();
@@ -244,16 +245,31 @@ describe('Enter in the name field', () => {
 });
 
 describe('the publish button', () => {
-  it('is a plain button, after Create Character, and publishes once', async () => {
+  it('is a plain button, so Enter only creates, and publishes once', async () => {
     show();
-    const buttons = screen.getAllByRole('button');
-    const create = screen.getByRole('button', { name: /Create Character/ });
-    const publish = screen.getByRole('button', { name: /Create & Publish as Template/ });
+    const publish = screen.getByRole('button', { name: /Create & publish as template/ });
     expect(publish).toHaveAttribute('type', 'button');
-    expect(buttons.indexOf(publish)).toBeGreaterThan(buttons.indexOf(create));
     typeName('Aldra');
     fireEvent.click(publish);
     await waitFor(() => expect(createCharacterTemplate).toHaveBeenCalledTimes(1));
     expect(createCharacter).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the groups under sub-headers', () => {
+  it('puts the fields under two sub-headers and still creates the character', async () => {
+    render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} preselectedGameSystem={GameSystem.FIFTH_EDITION} />);
+    for (const head of ['Basics', 'Template']) expect(screen.getByRole('heading', { name: head })).toBeInTheDocument();
+    typeName('Aria');
+    fireEvent.click(screen.getByRole('button', { name: /Create character/ }));
+    await waitFor(() => expect(createCharacter).toHaveBeenCalledWith(expect.objectContaining({ name: 'Aria' })));
+  });
+
+  it('has no head over a single field: the name, campaign and system fields share Basics', () => {
+    render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} campaign={{ id: 'c1', name: 'Lantern', gameSystem: GameSystem.FIFTH_EDITION } as never} />);
+    expect(screen.queryByRole('heading', { name: 'System' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Campaign and system' })).toBeNull();
+    expect(screen.getByRole('heading', { name: 'Basics' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Game system/)).toBeInTheDocument();
   });
 });

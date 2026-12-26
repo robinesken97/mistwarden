@@ -32,6 +32,8 @@ import type { Viewport } from '@/components/campaign/map/layers/types';
 import { difficultCellSet } from '@/utils/movementCost';
 import { cellCentre } from '@/utils/tokenCentre';
 import { themeRgb } from '@/components/campaign/map/themeRgb';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import teleportSymbol from '@/assets/library-icons/glyph-teleport.svg?url';
 
 const CELL = 50;
 const W = 12;
@@ -50,8 +52,8 @@ const SPEED = Number(QUERY.get('speed') ?? 30);
 const BUDGET = QUERY.has('nospeed') ? null : SPEED * (QUERY.has('dash') ? 2 : 1);
 const OFF = QUERY.has('off');
 const REASON = QUERY.has('terrain')
-  ? 'That is 45 ft, 20 ft left this turn. Difficult terrain on the straight line costs double, shorter steps can go around it'
-  : 'That is 45 ft, 20 ft left this turn';
+  ? 'That is 45 ft, 20 ft left this turn. Difficult terrain on the straight line costs double, shorter steps can go around it.'
+  : 'That is 45 ft, 20 ft left this turn.';
 const GM = !QUERY.has('player');
 const REFUSED = <MoveRefusedCard move={{ tokenId: 'ilse', mapId: 'dev', x: 10, y: 4, reason: REASON }} onClose={() => undefined} />;
 const TABLE = { campaign: { id: 'dev', automation: { movement: OFF ? 'manual' : 'auto' } }, userRole: GM ? 'GM' : 'PLAYER' } as unknown as React.ContextType<typeof CampaignContext>;
@@ -98,7 +100,7 @@ function Stage({ label, tokens, draw }: { label: string; tokens: Token[]; draw: 
         const c = cellCentre(t.position, { width: W, height: H, gridSize: CELL, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 });
         ctx.beginPath();
         ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = themeRgb('bg-surface', '30 30 29');
+        ctx.fillStyle = themeRgb('bg-surface', '19 19 18');
         ctx.fill();
         ctx.lineWidth = 3 / viewport.zoom;
         ctx.strokeStyle = t.disposition === TokenDisposition.HOSTILE ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';
@@ -155,7 +157,7 @@ export default function MoveTele() {
     return null;
   });
   const misty = sample({ dest: { x: 4, y: 6 }, check: SEEN });
-  const door = sample({ spell: { name: 'Dimension Door', level: 4, school: 'Conjuration', castingTime: '1 action' }, reach: { rangeFt: 500, takeAlongMax: 1 }, takeAlong: ['odo'], blocked: 'Tap a square on the map to arrive there' });
+  const door = sample({ spell: { name: 'Dimension Door', level: 4, school: 'Conjuration', castingTime: '1 action' }, reach: { rangeFt: 500, takeAlongMax: 1 }, takeAlong: ['odo'], blocked: 'Tap a square on the map to arrive there.' });
   return (
     <CampaignContext.Provider value={TABLE}>
     {QUERY.has('refused') && GM && <><TableNoticeHost /><TableNotice>{REFUSED}</TableNotice></>}
@@ -176,7 +178,7 @@ export default function MoveTele() {
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Token card</h2>
             <div className="relative h-[90rem] rounded-xl bg-[#14161b]">
-              <TokenDetailsCard token={CARD_TOKEN} square={ILSE.position} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView={GM} onClose={noop} />
+              <TokenDetailsCard token={CARD_TOKEN} hp={{ current: 27, max: 27, temp: 0 }} mayMove gmView={GM} onClose={noop} />
             </div>
           </section>
         </div>
@@ -187,13 +189,13 @@ export default function MoveTele() {
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Teleport card, Misty Step</h2>
-            <RailCard title="Teleport" onClose={noop}>
+            <RailCard title="Teleport" icon={<SymbolGlyph src={teleportSymbol} />} onClose={noop}>
               <TeleportCard campaignId="dev" isGM={false} token={ILSE_T} tokens={[ILSE_T, ODO]} inFight teleport={misty} />
             </RailCard>
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Teleport card, Dimension Door</h2>
-            <RailCard title="Teleport" onClose={noop}>
+            <RailCard title="Teleport" icon={<SymbolGlyph src={teleportSymbol} />} onClose={noop}>
               <TeleportCard campaignId="dev" isGM={false} token={ILSE_T} tokens={[ILSE_T, ODO]} inFight teleport={door} />
             </RailCard>
           </section>

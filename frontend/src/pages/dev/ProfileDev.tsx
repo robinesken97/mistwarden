@@ -30,19 +30,27 @@ const CONTEXT = {
 
 (api as unknown as Record<string, unknown>).getUserPreferences = async () => ({});
 
-/** The words of the button that opens each form. */
-const OPENS: Record<string, string> = { edit: 'Edit', email: 'Change Email', regenerate: 'Backup Codes', disable: 'Disable', delete: 'Delete Account' };
+/** What opens each form, pressed one after the other: a button's words or its aria-label. */
+const OPENS: Record<string, string[]> = {
+  edit: ['More for Arlo', 'Edit profile'], email: ['Change'], delete: ['Delete account'],
+  regenerate: ['More for two-factor authentication', 'New backup codes'],
+  disable: ['More for two-factor authentication', 'Disable MFA'],
+};
 const SETUP = QUERY.get('setup');
 const QR = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><path d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0zM4 4h1v1H4zM6 5h1v2H6z"/></svg>')}`;
 const SAMPLE = {
-  qrCodeUrl: QR, secret: 'SAMPLE SAMPLE SAMPLE SAMPLE',
+  qrCodeUrl: QR, secret: 'SAMPLESAMPLESAMPLESAMPLE',
   backupCodes: Array.from({ length: 10 }, (_, i) => `SAMPLE-${String(i).padStart(2, '0')}`),
 };
 
 export default function ProfileDev() {
   useEffect(() => {
-    const words = OPENS[QUERY.get('open') ?? ''];
-    if (words) [...document.querySelectorAll('main button')].find((b): b is HTMLButtonElement => b.textContent?.trim() === words)?.click();
+    // A menu's rows are on the page one tick after the press that opened it.
+    (OPENS[QUERY.get('open') ?? ''] ?? []).forEach((words, i) => setTimeout(() => {
+      [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === words)?.click();
+    }, 300 + i * 300));
+    // The delete form stands at the foot: in view, so a picture shows it.
+    if (QUERY.get('open') === 'delete') setTimeout(() => document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight) el.scrollTop = el.scrollHeight; }), 900);
   }, []);
   return (
     <AuthContext.Provider value={CONTEXT}>

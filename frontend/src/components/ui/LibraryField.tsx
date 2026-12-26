@@ -42,7 +42,8 @@ const LibraryField = forwardRef<HTMLButtonElement, LibraryFieldProps>(function L
       type="button"
       aria-haspopup="dialog"
       className={cn(
-        'library-field grid min-h-15 w-full grid-cols-[2.5rem_minmax(0,1fr)_1.25rem] content-center items-center gap-x-3 rounded-xl py-2 pr-3 text-left',
+        // Rows: 1fr | name | line 2 | 1fr, as .library-row's: the 40 px symbol spans them all, so what it needs beyond the text goes to the 1fr rows, not into the gap between name and line 2.
+        'library-field grid min-h-15 w-full grid-cols-[2.5rem_minmax(0,1fr)_1.25rem] grid-rows-[minmax(0,1fr)_auto_auto_minmax(0,1fr)] content-center items-center gap-x-3 rounded-xl py-2 pr-3 text-left',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50',
         ghost ? 'pl-0 hover:bg-fill' : 'bg-fill pl-2.5 hover:bg-fill-on',
         className,
@@ -51,14 +52,14 @@ const LibraryField = forwardRef<HTMLButtonElement, LibraryFieldProps>(function L
     >
       {picked ? (
         <>
-          <span className="col-start-1 row-span-2 row-start-1 size-10 self-center">{symbol}</span>
-          <span className="col-start-2 row-start-1 text-base leading-5 font-bold text-ink [overflow-wrap:break-word] [text-box:trim-both_cap_alphabetic]">{name}</span>
+          <span className="col-start-1 row-span-4 row-start-1 size-10 self-center">{symbol}</span>
+          <span className="col-start-2 row-start-2 text-base leading-5 font-semibold text-ink [overflow-wrap:break-word] [text-box:trim-both_cap_alphabetic]">{name}</span>
           {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
         </>
       ) : (
-        <span className="col-span-2 col-start-1 row-span-2 row-start-1 text-base leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{placeholder}</span>
+        <span className="col-span-2 col-start-1 row-span-4 row-start-1 text-base leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{placeholder}</span>
       )}
-      <ChevronRight className="col-start-3 row-span-2 row-start-1 size-5 text-ink-muted" aria-hidden="true" />
+      <ChevronRight className="col-start-3 row-span-4 row-start-1 size-5 text-ink-muted" aria-hidden="true" />
     </button>
   );
 });

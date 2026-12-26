@@ -31,11 +31,12 @@ import {
 } from '../validators/documents';
 import {
   canReadAsset, type AssetAccessFacts, canPlaceAssetAtScope, mayChangeAsset, mapPictureAssetIdsHiddenFrom,
-  assetChangeFactsFor,
+  assetChangeFactsFor, assetTagReaderFor, readableTagsWhere, withReadableTags,
 } from '../services/permissions';
 import { assetUsageFor } from '../services/assetUsage';
 import { mayRemoveAsset } from '../services/assetRemoval';
 import { recordDocumentPictures, assetIdsNamedInBytes, assetIdsNamedInFile } from '../services/sharedDocumentPictures';
+import { maySeeDocument } from '../utils/documentViewers';
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
 import { AssetFramingSchema } from '../validators/assetFraming';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
@@ -116,7 +117,8 @@ export const uploadLimiter = rateLimit({
  * What a client is told about an asset. Selected, not included: where a file
  * sits on the server is the server's business, so filePath and thumbnailPath
  * stay out of every response, the one that creates or changes the row
- * included.
+ * included. The tags are not everyone's who may read the asset: a response
+ * that can reach someone else goes through withReadableTags.
  */
 const ASSET_PUBLIC_SELECT = {
   id: true,
@@ -291,6 +293,10 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       where.scope = scope;
     }
 
+    const isAdmin = req.session.platformRole === 'ADMIN';
+    const facts = isAdmin ? undefined : await assetChangeFactsFor(userId);
+    const tagReader = await assetTagReaderFor(userId, isAdmin, facts);
+
     // Conditions that must all hold, each with an OR of its own: the search
     // and the map pictures kept from a member.
     const conditions: Prisma.AssetWhereInput[] = [];
@@ -300,14 +306,19 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     // Prisma matches an array's items by exact case, so the spellings of the
     // tag in use are looked up first (Dragon, dragon), a handful at most, and
     // matched as they are; the visibility rules below then apply as to any
-    // filter. In AND, as those rules use OR.
+    // filter. In AND, as those rules use OR. A tag counts only on an asset
+    // whose tags the caller is sent, so neither the rows nor their count tell
+    // of one that is kept from them.
     if (search) {
+      const readable = readableTagsWhere(tagReader);
       const spellings = await prisma.$queryRaw<Array<{ tag: string }>>`
-        SELECT DISTINCT tag FROM "Asset", unnest(tags) AS tag WHERE lower(tag) = lower(${search})`;
+        SELECT DISTINCT tag FROM "Asset", unnest(tags) AS tag
+        WHERE lower(tag) = lower(${search})
+          AND (${tagReader === null} OR scope = 'GLOBAL' OR "uploadedById" = ${userId} OR "campaignId" = ANY(${[...(tagReader?.runs ?? [])]}::text[]))`;
       conditions.push({
         OR: [
           { name: { contains: escapeLikePattern(search), mode: 'insensitive' } },
-          ...(spellings.length > 0 ? [{ tags: { hasSome: spellings.map((row) => row.tag) } }] : []),
+          ...(spellings.length > 0 ? [{ AND: [{ tags: { hasSome: spellings.map((row) => row.tag) } }, readable] }] : []),
         ],
       });
     }
@@ -317,17 +328,19 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     // asks too). Only campaign assets: a member's own personal upload is
     // theirs wherever it is used.
     const hideMapPictures = async (memberCampaignIds: string[]) => {
-      // Mistwarden, 2026-12-12: and the documents the GM has hidden from the Documents tab.
-      const [pictures, hiddenDocs] = await Promise.all([
+      // Mistwarden, 2026-12-12: and the documents the GM keeps from this member on the Documents tab. Only in the
+      // document's own campaign, as canReadAsset asks: hidden at another table it is shared with, it stays listed here.
+      const [pictures, hiddenLinks] = await Promise.all([
         mapPictureAssetIdsHiddenFrom(userId, memberCampaignIds),
-        prisma.campaignDocument.findMany({ where: { campaignId: { in: memberCampaignIds }, hidden: true }, select: { assetId: true } }),
+        prisma.campaignDocument.findMany({
+          where: { campaignId: { in: memberCampaignIds }, hidden: true },
+          select: { assetId: true, campaignId: true, hidden: true, shownTo: true, asset: { select: { campaignId: true } } },
+        }),
       ]);
+      const hiddenDocs = hiddenLinks.filter((link) => link.asset.campaignId === link.campaignId && !maySeeDocument(link, userId, false));
       const hidden = [...pictures, ...hiddenDocs.map((link) => link.assetId)];
       if (hidden.length > 0) conditions.push({ OR: [{ scope: { not: 'CAMPAIGN' } }, { id: { notIn: hidden } }] });
     };
-
-    // Campaign filter
-    const isAdmin = req.session.platformRole === 'ADMIN';
 
     // Admin-only: filter by uploader. `none` lists the assets whose uploader's
     // account was deleted, which with no campaign are readable by admins alone.
@@ -335,6 +348,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
       where.uploadedById = uploadedBy === 'none' ? null : uploadedBy;
     }
 
+    // Campaign filter
     if (campaignId) {
       // Admin bypasses membership check, and is shown the whole library.
       if (!isAdmin) {
@@ -394,9 +408,8 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     // Each says whether the caller may delete it, move it out of its scope,
     // or rewrite it if it is a document, by the rule those routes apply, so a
     // page offers those controls exactly when they would be taken.
-    const facts = isAdmin ? undefined : await assetChangeFactsFor(userId);
     const assets = await Promise.all(
-      rows.map(async (asset) => ({ ...asset, canChange: await mayChangeAsset(asset, userId, isAdmin, facts) }))
+      rows.map(async (asset) => ({ ...withReadableTags(asset, tagReader), canChange: await mayChangeAsset(asset, userId, isAdmin, facts) }))
     );
 
     return res.json({
@@ -412,7 +425,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     logger.error('Error listing assets', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to list assets',
+      message: 'Failed to list assets.',
     });
   }
 });
@@ -429,6 +442,7 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
  *   - name: Asset name (optional, defaults to original filename)
  *   - description: Asset description (optional)
  *   - tags: Comma-separated tags (optional)
+ *   - hidden: 'true' keeps a campaign's document from its players until the DM shows it (optional)
  */
 router.post(
   '/upload',
@@ -523,6 +537,12 @@ router.post(
         }
         return res.status(400).json({ error: 'Validation Error', message: DRAWN_MAP_TAG_REFUSAL });
       }
+      if (metadata.value.hidden && !(type === 'DOCUMENT' && assetScope === 'CAMPAIGN')) {
+        if (req.file?.path) {
+          await deleteFile(req.file.path);
+        }
+        return res.status(400).json({ error: 'Validation Error', message: 'Only a document of a campaign can be uploaded hidden' });
+      }
       req.uploadMetadata = metadata.value;
 
       // Set asset metadata on request for file validation. The campaign comes
@@ -545,7 +565,7 @@ router.post(
       }
       return res.status(500).json({
         error: 'Internal Server Error',
-        message: 'Failed to process upload request',
+        message: 'Failed to process upload request.',
       });
     }
   },
@@ -572,7 +592,7 @@ router.post(
           req.campaignId
         );
       }
-      const { name, description, tags } = req.uploadMetadata ?? { name: '', description: null, tags: [] };
+      const { name, description, tags, hidden } = req.uploadMetadata ?? { name: '', description: null, tags: [], hidden: false };
       const file = req.file!;
       // What the bytes are (validateFileType), never what the browser said:
       // the export writes this into its archive, and it decides the thumbnail.
@@ -612,6 +632,8 @@ router.post(
           name: name || shortenFileName(originalName, MAX_ASSET_NAME_LENGTH),
           description,
           tags,
+          // With the row itself: a document without a link is every member's to read.
+          ...(hidden && req.campaignId && { campaignLinks: { create: { campaignId: req.campaignId, linkedById: userId, hidden: true } } }),
         },
         select: ASSET_PUBLIC_SELECT,
       });
@@ -653,7 +675,7 @@ router.post(
 
       return res.status(500).json({
         error: 'Internal Server Error',
-        message: 'Failed to save asset',
+        message: 'Failed to save asset.',
       });
     }
   }
@@ -854,7 +876,7 @@ router.get('/framing', authenticated, async (req: AuthenticatedRequest, res: Res
     return res.json({ framings });
   } catch (error) {
     logger.error('Error fetching asset framings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch the framings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch the framings.' });
   }
 });
 
@@ -884,6 +906,8 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       });
     }
 
+    const shown = withReadableTags(asset, await assetTagReaderFor(userId, req.session.platformRole === 'ADMIN'));
+
     // Which campaign an asset is in is for its members. A reader whose
     // campaign uses the asset, or who was shared a document, is told neither
     // its name nor its id.
@@ -892,15 +916,15 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         where: { userId_campaignId: { userId, campaignId: asset.campaign.id } },
         select: { userId: true },
       });
-      if (!member) return res.json({ asset: { ...asset, campaign: null, campaignId: null } });
+      if (!member) return res.json({ asset: { ...shown, campaign: null, campaignId: null } });
     }
 
-    return res.json({ asset });
+    return res.json({ asset: shown });
   } catch (error) {
     logger.error('Error fetching asset', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to fetch asset',
+      message: 'Failed to fetch asset.',
     });
   }
 });
@@ -1060,7 +1084,7 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
     logger.error('Error deleting asset', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to delete asset',
+      message: 'Failed to delete asset.',
     });
   }
 });
@@ -1108,7 +1132,7 @@ router.get('/:id/download', authenticated, async (req: AuthenticatedRequest, res
     logger.error('Error downloading asset', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to download asset',
+      message: 'Failed to download asset.',
     });
   }
 });
@@ -1186,7 +1210,7 @@ router.post('/documents', authenticated, uploadLimiter, async (req: Authenticate
     return res.status(201).json({ asset });
   } catch (error) {
     logger.error('Error creating document', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create document' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create document.' });
   }
 });
 
@@ -1269,7 +1293,7 @@ router.put('/documents/:id/content', authenticated, async (req: AuthenticatedReq
     return res.status(200).json({ asset: updated });
   } catch (error) {
     logger.error('Error updating document content', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save document' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save document.' });
   }
 });
 
@@ -1333,7 +1357,7 @@ router.put(
       return next();
     } catch (error) {
       logger.error('Error checking a drawn picture to save over', { err: error });
-      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the picture' });
+      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the picture.' });
     }
   },
   (req: UploadRequest, res: Response, next: NextFunction) => {
@@ -1413,7 +1437,7 @@ router.put(
       }
     } catch (error) {
       logger.error('Error saving over a drawn picture', { err: error });
-      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the picture' });
+      return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the picture.' });
     } finally {
       // The upload and its thumbnail were copied into place, or are not wanted.
       for (const leftover of [upload, thumbnail]) {
@@ -1575,7 +1599,7 @@ router.get('/documents/:id', authenticated, async (req: AuthenticatedRequest, re
     logger.error('Error serving document', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to serve document',
+      message: 'Failed to serve document.',
     });
   }
 });
@@ -1637,7 +1661,7 @@ router.get('/maps/:id', authenticated, async (req: AuthenticatedRequest, res: Re
     logger.error('Error serving map', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to serve map',
+      message: 'Failed to serve map.',
     });
   }
 });
@@ -1683,7 +1707,7 @@ router.get('/tokens/:id', authenticated, async (req: AuthenticatedRequest, res: 
     logger.error('Error serving token', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to serve token',
+      message: 'Failed to serve token.',
     });
   }
 });
@@ -1816,7 +1840,7 @@ router.get('/audio/:id', authenticated, async (req: AuthenticatedRequest, res: R
     }
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to stream audio',
+      message: 'Failed to stream audio.',
     });
   }
 });
@@ -1877,7 +1901,7 @@ router.get('/avatars/:userId', authenticated, async (req: AuthenticatedRequest, 
     logger.error('Error serving avatar', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to serve avatar',
+      message: 'Failed to serve avatar.',
     });
   }
 });
@@ -2031,12 +2055,14 @@ router.patch('/:id/scope', authenticated, async (req: AuthenticatedRequest, res:
     // As the list says of each asset, so the Asset Library can keep offering
     // Delete and Move by the server's rule once the asset is somewhere new.
     const canChange = await mayChangeAsset(updated, userId, isAdmin);
-    return res.json({ message: 'Asset scope updated successfully', asset: { ...updated, canChange } });
+    // A DM can move token art to a table where they only play: its tags are that table's DM's from then on.
+    const shown = withReadableTags(updated, await assetTagReaderFor(userId, isAdmin));
+    return res.json({ message: 'Asset scope updated successfully', asset: { ...shown, canChange } });
   } catch (error) {
     logger.error('Error updating asset scope', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to update asset scope',
+      message: 'Failed to update asset scope.',
     });
   }
 });
@@ -2118,7 +2144,7 @@ router.patch('/:id/framing', authenticated, async (req: AuthenticatedRequest, re
     return res.json({ message: 'Framing updated', asset: { ...updated, canChange: true } });
   } catch (error) {
     logger.error('Error updating asset framing', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the framing' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the framing.' });
   }
 });
 

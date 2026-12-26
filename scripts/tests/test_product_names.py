@@ -1,6 +1,7 @@
+# Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 """No tracked text file names another company's product for a feature of ours.
 
-Paint is described in its own words, CozyVTT's look in its own words too, and
+Paint is described in its own words, the app's look in its own words too, and
 a planned feature by what it is. The same names are refused in commit messages
 by the local commit check. The patterns are kept encoded, so the repository carries no product name
 even here; a type foundry credited for a font is not one.

@@ -74,6 +74,8 @@ describe('hit point deltas', () => {
   it('a lower maximum pulls current hit points down with it', () => {
     expect(setMaxHitPoints(sheet(), 10).hp).toEqual({ maximum: 10, current: 10, temporary: 5 });
     expect(setMaxHitPoints(sheet(), 30).hp?.current).toBe(12);
+    // Effects that raise the maximum (Aid) keep the current hit points they allow.
+    expect(setMaxHitPoints(sheet(), 10, 5).hp?.current).toBe(12);
     expect(() => setMaxHitPoints(sheet(), 0)).toThrow();
   });
 });
@@ -122,7 +124,7 @@ describe('casting by automation mode', () => {
   });
   it('words the log line', () => {
     expect(castText('Fireball', { level: 3 })).toBe('casts Fireball (3rd level)');
-    expect(castText('Detect Magic', 'ritual')).toBe('casts Detect Magic (ritual)');
+    expect(castText('Detect Magic', 'ritual')).toBe('casts Detect Magic (ritual, 10 minutes longer)');
     expect(castText('Light', null)).toBe('casts Light');
   });
 });

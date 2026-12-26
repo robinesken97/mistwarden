@@ -11,35 +11,37 @@
  * host over the map.
  */
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/services/api';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
-import { useConcentrationSave } from '@/components/character/useConcentrationSave';
-import { concentrationMode, endConcentration } from '@/utils/sheetMechanics';
-import type { Character } from '@/types';
+import { concentrationJudged, concentrationSaveRoll, useConcentrationSave } from '@/components/character/useConcentrationSave';
+import { useSheetView } from '@/components/sheet/useSheetView';
+import { useAskRoll } from '@/components/sheet/useAskRoll';
+import { lineText } from '@/utils/logLine';
+import { concentrationMode, dropConcentrationSave, endConcentration } from '@/utils/sheetMechanics';
+import { MessageType, type Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/useDeathSaves';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { FoldingNotice } from '@/components/ui/PromptCard';
+import StateIcon from '@/components/ui/StateIcon';
+import { Heart } from 'lucide-react';
+import { holdNotices, InTableNotice, typingIn, useHeld, type Held } from '@/components/ui/noticeFold';
+import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
+import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
+import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { ConcentrationHint, DeathSaveHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { CARD_COLUMN, NOTICE_EDGES_CLASS } from '@/constants/layout';
+import { cn } from '@/utils/cn';
 
-// ── The open dock panel's slot (DesktopTable): on a phone or a tablet the prompt goes in the panel, under its header ──
+// ── The table's notices stack in one place over the map (TableNoticeHost), so two never cover each other ──
 
-let panelSlot: HTMLElement | null = null;
 const slotListeners = new Set<() => void>();
-
-/** The ref of the slot in the dock panel, given only while the panel is open. */
-export function setDeathSaveNoticeSlot(element: HTMLElement | null) {
-  if (panelSlot === element) return;
-  panelSlot = element;
-  for (const listener of slotListeners) listener();
-}
-
-// ── Otherwise the table's notices stack in one place over the map (TableNoticeHost), so two never cover each other ──
-
 let floatSlot: HTMLElement | null = null;
 const setFloatSlot = (element: HTMLElement | null) => {
   if (floatSlot === element) return;
@@ -47,31 +49,134 @@ const setFloatSlot = (element: HTMLElement | null) => {
   for (const listener of slotListeners) listener();
 };
 
-/** Where a table notice goes now: the open dock panel's slot, else the stack over the map. */
-export function useNoticeSlot(): HTMLElement | null {
-  return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => panelSlot ?? floatSlot);
+/** Where a table notice goes: the stack over the map. */
+function useNoticeSlot(): HTMLElement | null {
+  return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => floatSlot);
 }
+
+// The order the notices came in: a box joins the slot by it.
+let arrivals = 0;
 
 /** A notice in its slot, in the character's accent colour; `null` until the page has a slot. */
 export function TableNotice({ themeColor, children, ...data }: { themeColor?: string; children: React.ReactNode } & { [key: `data-${string}`]: boolean | undefined }) {
   const slot = useNoticeSlot();
+  // The card's own box, put in the slot in the order it came, so nothing in it is drawn anew: what was typed stays.
+  const [box] = useState(() => {
+    const el = document.createElement('div');
+    // Alone in its slot, a card may be held below its height (its rows scroll); several keep theirs and the stack scrolls.
+    el.className = 'flex flex-col only:min-h-0';
+    el.dataset.arrived = String(++arrivals);
+    return el;
+  });
+  useLayoutEffect(() => {
+    if (!slot) return;
+    slot.insertBefore(box, [...slot.children].find((c) => Number((c as HTMLElement).dataset.arrived) > Number(box.dataset.arrived)) ?? null);
+    // A card that comes or goes moves the others (stackSettle); noticeFold says when one unfolds.
+    stackMoved();
+    return () => { box.remove(); stackMoved(); };
+  }, [slot, box]);
+  // Counted once a card is in the stack: a new card folds whatever stood in front of the cards, unless it is typed in.
+  const shown = !!slot;
+  useLayoutEffect(() => {
+    if (!shown) return;
+    holdNotices((typingIn()?.dataset.holds as Held | undefined) ?? null);
+    useTableChrome.setState((st) => ({ waiting: st.waiting + 1 }));
+    return () => {
+      useTableChrome.setState((st) => ({ waiting: st.waiting - 1 }));
+      if (!useTableChrome.getState().waiting) holdNotices(null);
+    };
+  }, [shown]);
   if (!slot) return null;
-  return createPortal(<div className={slot === panelSlot ? 'px-3 pt-3' : undefined} style={sheetAccentVariables(themeColor)} {...data}>{children}</div>, slot);
+  return createPortal(
+    <div data-table-card="" onClickCapture={holdPressAfterMove} className="flex min-h-0 flex-col" style={sheetAccentVariables(themeColor)} {...data}>
+      <InTableNotice.Provider value>{children}</InTableNotice.Provider>
+    </div>,
+    box,
+  );
 }
 
 /**
- * The stack the table's notices (a death save, a concentration save) go in
- * while no dock panel is open: on the body, as the compact layout's panels
- * are (compact/BottomSheet.tsx), mounted after an open panel, so it is in
- * front of it; a dialog opened later is in front of it. Compact: under the
- * header, clear of the bottom bar. Wide: at the foot of the map, clear of the
- * panel, its chat field and the toasts at the top right. Mounted once.
+ * The stack the table's notices (a death save, a concentration save, the
+ * table's questions) go in: on the body, as the
+ * compact layout's panels are (compact/BottomSheet.tsx), so it is in front
+ * of the dock's panel; a dialog opened later is in front of it. Over the
+ * table's floating frame: above the bottom bar, the full width
+ * on a phone and elsewhere a column of a stat block's width beside the rail,
+ * the newest at the foot (on a phone an open stat block's head over them,
+ * `noticeHeadSlot`); it says how far up it reaches (`notices`), which a
+ * stat block and the area card keep clear of. Off the table: under the header,
+ * and at the foot from 1024 px. Once it does not fit it scrolls, held at the
+ * newest (column-reverse). The scroller is 12 px wider than the cards: its bar
+ * lies beside them, and their shadows are not cut at the sides. Mounted once.
  */
 export function TableNoticeHost() {
+  const cover = useTableChrome((st) => st.mapCover);
+  const rail = useTableChrome((st) => st.rail);
+  const block = useStatBlockCards((st) => st.cards.length > 0);
+  const layout = useTableLayout();
+  const table = cover.top > 0;
+  const held = useHeld();
+  // Under the top cards, over what is held open below: a phone's stat block, the dock's sheet.
+  const toastRoom = useTableChrome((st) => st.toastRoom);
+  // A phone's panel as its head alone stands on the cards (DesktopTable).
+  const sheetHead = useTableChrome((st) => st.sheetHead);
+  // A phone's video stands between those and the cards: the oldest scroll out where it is (AtmosphereYouTube).
+  const videoRoom = useTableChrome((st) => st.videoRoom);
+  const atTop = table && held !== null && (held === 'sheet' || isPhoneLayout(layout));
+  const stack = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = stack.current;
+    if (!el || !table) return;
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      useTableChrome.setState({
+        notices: el.offsetHeight && !atTop ? Math.max(0, Math.round(window.innerHeight - box.top)) : 0,
+        stackFoot: el.offsetHeight && atTop ? Math.round(box.bottom) : 0,
+      });
+    };
+    measure();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    watch?.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      watch?.disconnect();
+      window.removeEventListener('resize', measure);
+      useTableChrome.setState({ notices: 0, stackFoot: 0 });
+    };
+  }, [table, cover, atTop, toastRoom, sheetHead, videoRoom]);
+  const clear = (px: number) => (px ? `min(${px}px, 50dvh)` : undefined);
+  // Under a notice at the top of the column; wide and on a tablet an open stat block's head stays in its place above the stack.
+  const top = cover.top ? `calc(${clear(cover.top)} + ${toastRoom + (sheetHead?.height ?? 0) + (atTop ? 0 : videoRoom)}px${block && !isPhoneLayout(layout) ? ' + 4.25rem' : ''})` : undefined;
+  const headSlot = useCallback((el: HTMLDivElement | null) => useTableChrome.setState({ noticeHeadSlot: el }), []);
   return (
     <FloatingLayer>
-      <div className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]">
-        <div ref={setFloatSlot} className="pointer-events-auto flex w-full max-w-[48rem] flex-col gap-2 empty:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]" />
+      <div
+        data-notice-host=""
+        className={cn(
+          'pointer-events-none fixed inset-x-0 z-50 flex justify-center',
+          table
+            ? cn('top-[calc(0.5rem+env(safe-area-inset-top))] px-2 sm:justify-end', atTop ? 'items-start' : 'items-end', cover.bottom ? 'bottom-2' : 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]')
+            : cn(NOTICE_EDGES_CLASS, 'items-start px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]'),
+        )}
+        style={{
+          marginTop: top, marginRight: cover.right || undefined, marginBottom: atTop ? undefined : clear(sheetHead?.foot ?? cover.bottom), marginLeft: cover.left || undefined,
+          // Left of the rail, 8 px between them as between the other cards.
+          paddingRight: table && layout !== 'phone' && rail ? rail + 16 : undefined,
+        }}
+      >
+        <div
+          ref={stack}
+          className={cn(
+            'pointer-events-auto flex max-h-full w-full flex-col',
+            table ? CARD_COLUMN.max : 'max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]',
+          )}
+        >
+          <div ref={headSlot} className="shrink-0 pb-2 empty:hidden" />
+          {/* A hard upper edge, no fade: the map never shows through a card's words, and an open card's head stands at it. */}
+          <div className="-mx-2 -mb-2 flex min-h-0 flex-col-reverse overflow-y-auto px-2 pb-2 has-[>:empty]:hidden">
+            <div ref={setFloatSlot} className="flex flex-col gap-2 has-[>:only-child]:min-h-0" />
+          </div>
+        </div>
       </div>
     </FloatingLayer>
   );
@@ -117,33 +222,66 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
   const tokenId = useGameStore((s) => Object.values(s.tokens).find((t) => t.characterId === characterId)?.id);
   const mapId = useGameStore((s) => s.tokensMapId);
   const mode = concentrationMode(automation as Parameters<typeof concentrationMode>[0]);
+  // With real dice (useSheetView) the app rolls nothing here either: no save rolls itself, and the number is asked for.
+  const { realDice } = useSheetView(characterId);
+  const asked = useAskRoll();
+  /** The sheet as stored now, changed and saved; false where it could not be. */
+  const change = (next: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
+    api.getCharacter(characterId)
+      .then(({ character: fresh }) => api.updateCharacter(characterId, { data: next(fresh.data as FifthEditionCharacterData), updatedAt: fresh.updatedAt }))
+      .then(() => true, () => false);
   const save = useConcentrationSave({
-    socket, characterId, concentration: data?.concentration, mayRoll: !!shown, ownsCharacter: !!shown && !isGm, mode,
+    socket: realDice ? null : socket, characterId, concentration: data?.concentration, mayRoll: !!shown, ownsCharacter: !!shown && !isGm, mode: realDice ? 'suggest' : mode,
     rollContext: tokenId && mapId ? { tokenId, mapId } : undefined,
+    local: realDice && shown && data ? {
+      roll: async ({ dc }) => {
+        const { expression, purpose } = concentrationSaveRoll(data, 'normal', shown.gameSystem);
+        const total = await asked.total(expression, purpose, { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> });
+        if (total === null) return null;
+        const passed = total >= dc;
+        const ends = !passed && mode === 'auto';
+        const held = data.concentration?.spell;
+        if (!await change((sheet) => concentrationJudged(sheet, ends))) return null;
+        if (ends && held) {
+          void socket.sendChatMessage({
+            content: lineText('ends concentration on', held),
+            sheet: { characterId, ...(tokenId && mapId && { tokenId, mapId }) },
+            type: MessageType.PLAYER,
+            clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+          });
+        }
+        return { total, passed };
+      },
+      dismiss: () => void change(dropConcentrationSave),
+    } : undefined,
   });
   // A sheet of the character open at the table says it in its own notice bar.
   const onASheet = useDeathSavesOnASheet(shown?.id);
   if (!shown || onASheet) return null;
   // A failed save in suggest or manual: the player ends it here, as on the sheet.
-  const end = () => {
-    void api.getCharacter(characterId).then(({ character: fresh }) =>
-      api.updateCharacter(characterId, { data: endConcentration(fresh.data as FifthEditionCharacterData).sheet, updatedAt: fresh.updatedAt }),
-    ).catch(() => undefined);
-  };
+  const end = () => void change((sheet) => endConcentration(sheet).sheet);
   // An open panel on a phone or a tablet covers the screen: the prompts go in it, above its content, so they hide nothing.
   return (
     <>
       {(deathSaves.due || deathSaves.pending) && (
         <TableNotice themeColor={data?.themeColor} data-death-save-notice>
-          <DeathSaveHint name={shown.name} deathSave={deathSaves} />
+          <FoldingNotice title="Death save" icon={Heart} danger lead={deathSaves.due ? `${shown.name} is at 0 hit points. Roll a death save.` : deathSaves.pending?.text}>
+            <DeathSaveHint name={shown.name} deathSave={realDice ? { ...deathSaves, roll: undefined } : deathSaves} />
+          </FoldingNotice>
         </TableNotice>
       )}
       {save.check && (
         <TableNotice themeColor={data?.themeColor} data-concentration-notice>
-          <ConcentrationHint check={save.check} holding={!!data?.concentration}
-            live={{ concentrationMode: mode, rollConSave: save.roll, endConcentration: end, dismissConcentrationCheck: save.dismiss }} />
+          <FoldingNotice title="Concentration" icon={<StateIcon name="concentrating" size={20} />} danger
+            lead={save.check.result
+              ? `${save.check.result.passed ? 'Held' : 'Broken'}${save.check.result.total === null ? '' : ` with a Constitution save of ${save.check.result.total}`}.`
+              : `${save.check.damage === undefined ? 'Damage' : `${save.check.damage} damage`} while concentrating on ${save.check.spell}.`}>
+            <ConcentrationHint check={save.check} holding={!!data?.concentration} byHand={realDice}
+              live={{ concentrationMode: mode, rollConSave: save.roll, endConcentration: end, dismissConcentrationCheck: save.dismiss }} />
+          </FoldingNotice>
         </TableNotice>
       )}
+      {asked.dialog}
     </>
   );
 }

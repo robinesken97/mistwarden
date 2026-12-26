@@ -64,7 +64,7 @@ const FEAT_CATEGORIES: Array<{
     label: 'General Feats',
     icon: Circle,
     color: 'text-ink-secondary',
-    bgColor: 'bg-ink/5 border-ink/10',
+    bgColor: 'bg-ink/5 border-hairline',
     description: 'General feats available to all characters',
   },
   {
@@ -105,7 +105,7 @@ export const FeatsList: React.FC<FeatsListProps> = ({ feats }) => {
                 .map((feat, index) => (
                   <div
                     key={`${feat.name}-${index}`}
-                    className="bg-paper border border-ink/10 rounded-lg p-3 shadow-xs"
+                    className="bg-paper border border-hairline rounded-lg p-3 shadow-xs"
                   >
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
@@ -138,7 +138,7 @@ export const FeatsList: React.FC<FeatsListProps> = ({ feats }) => {
       {/* Empty State */}
       {Object.values(feats).every(arr => !arr || arr.length === 0) && (
         <div className="text-center py-8 text-ink-muted italic">
-          No feats recorded yet
+          No feats recorded yet.
         </div>
       )}
     </div>

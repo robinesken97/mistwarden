@@ -4,10 +4,11 @@
 // coin in its metal's colour (themes.ts COIN_HUES), the number in lining
 // figures, the unit muted after it. `named`: the coin names its metal in a tooltip.
 // The number is priceForRow's (thousands as "12.5k" in list slots) or, with
-// `exact`, priceInBrief's (the whole number, "30.000").
+// `exact`, priceInBrief's (the whole number, "30.000"). `bare`: a row's second
+// line, where the coin says the unit and the word is only read out.
 // ============================================
 
-import { priceForRow, priceInBrief } from '@/utils/itemCost';
+import { coinsInWords, priceForRow, priceInBrief } from '@/utils/itemCost';
 import { cn } from '@/utils/cn';
 import Tooltip from './Tooltip';
 
@@ -59,22 +60,33 @@ export interface PriceProps {
   small?: boolean;
   /** The coin names its metal in a tap tooltip: only for a price that is not inside a button (a row's). */
   named?: boolean;
+  /** The unit for a screen reader only: the coin alone says it (a Library row's second line, rules §5). */
+  bare?: boolean;
   /** Variant D (pilot, canvas G [60280732]): the unit written inside the coin, after the number; the coin's diameter and letter size. */
   around?: 20 | 24;
   className?: string;
 }
 
 /** "5000 gp" as coin, number, muted unit; the words on their cap band, centred on the coin. */
-export default function Price({ costCp, exact = false, small = false, named = false, around, className }: PriceProps) {
+export default function Price({ costCp, exact = false, small = false, named = false, bare = false, around, className }: PriceProps) {
   const text = exact ? priceInBrief(costCp) : priceForRow(costCp);
   if (!text) return null;
   const at = text.lastIndexOf(' ');
   const coin = text.slice(at + 1) as Coin;
   if (around) {
+    // The exact price of a mixed sum keeps its coins ("15 gp 5 sp"), never one sum of the smallest.
+    const pairs = exact ? coinsInWords(costCp!).match(/\S+ \S+/g)! : [text];
     return (
-      <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap [font-variant-numeric:lining-nums_tabular-nums]', className)}>
-        <span className="[text-box:trim-both_cap_alphabetic]">{text.slice(0, at)}</span>
-        <UnitCoin coin={coin} size={around} named={named} />
+      <span className={cn('inline-flex items-center gap-3 whitespace-nowrap [font-variant-numeric:lining-nums_tabular-nums]', className)}>
+        {pairs.map((pair) => {
+          const [amount, unit] = pair.split(' ') as [string, Coin];
+          return (
+            <span key={unit} className="inline-flex items-center gap-1.5">
+              <span className="[text-box:trim-both_cap_alphabetic]">{amount}</span>
+              <UnitCoin coin={unit} size={around} named={named} />
+            </span>
+          );
+        })}
       </span>
     );
   }
@@ -82,7 +94,7 @@ export default function Price({ costCp, exact = false, small = false, named = fa
     <span className={cn('inline-flex items-center gap-1.5 whitespace-nowrap [font-variant-numeric:lining-nums_tabular-nums]', className)}>
       <CoinIcon coin={coin} size={small ? 12 : 14} named={named} />
       <span className="[text-box:trim-both_cap_alphabetic]">
-        {text.slice(0, at)} <span className="text-ink-muted">{coin}</span>
+        {text.slice(0, at)} <span className={bare ? 'sr-only' : 'text-ink-muted'}>{coin}</span>
       </span>
     </span>
   );

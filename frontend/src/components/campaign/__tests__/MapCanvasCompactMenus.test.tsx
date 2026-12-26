@@ -10,7 +10,7 @@ import { render, screen, fireEvent, act, within, createEvent } from '@testing-li
 import { useState, type ReactNode } from 'react';
 import { TokenLayer, TokenType, type CampaignMap, type Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
-import { contact, mouse } from '@/test/pointer';
+import { contact } from '@/test/pointer';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -55,6 +55,8 @@ const h = vi.hoisted(() => {
   };
 });
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', async () => {
   const { useSyncExternalStore } = await import('react');
@@ -108,12 +110,11 @@ vi.mock('@/contexts/WebSocketContext', async () => {
       return () => () => undefined;
     },
   });
-  return {
-    useWebSocket: () => {
-      useSyncExternalStore(h.subscribe, h.snapshot);
-      return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
-    },
+  const useWebSocket = () => {
+    useSyncExternalStore(h.subscribe, h.snapshot);
+    return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };
   };
+  return { useWebSocket, useOptionalWebSocket: useWebSocket };
 });
 
 vi.mock('@/contexts/AuthContext', () => ({
@@ -131,8 +132,10 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { menuRow } from '@/test/tokenMenu';
 import MapCanvasOnly from '../MapCanvas';
 import { LayoutProvider } from '@/contexts/LayoutContext';
+import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 import { useGameStore } from '@/stores/gameStore';
 
 function mapNamed(id: string, extra: Partial<CampaignMap> = {}): CampaignMap {
@@ -202,7 +205,7 @@ function rightClick(x: number, y: number) {
 
 /** The menu open on the map, or null. */
 function openMenu(): HTMLElement | null {
-  const menus = document.querySelectorAll<HTMLElement>('div.fixed.z-50.glass-panel');
+  const menus = document.querySelectorAll<HTMLElement>('div.fixed.z-50.rounded-xl');
   if (menus.length > 1) throw new Error(`${menus.length} menus open`);
   return menus[0] ?? null;
 }
@@ -267,8 +270,7 @@ describe('the token menu on the compact layout', () => {
     expect(sheetNamed('Goblin')).toHaveAttribute('aria-modal', 'true');
     expect(openMenu()).toBeNull();
     expect(sheetLabels()).toEqual([
-      'Rotate Left', 'Rotate Right', 'Teleport', 'Size', 'Roll...', 'Edit Token', 'Add to Initiative', 'Duplicate Token', 'Save as Template',
-      'Hide from Players', 'Obscure Identity', 'Hide Name from Players', 'Send to Spirit Realm', '---', 'Move to Map…', '---', 'Remove from Map',
+      'Roll', 'Apply effect', '---', 'Add to Initiative', '---', 'Rotate', 'Size', 'Move to Map', '---', 'Players see', '---', 'Edit', 'More', '---', 'Remove from Map',
     ]);
   });
 
@@ -292,7 +294,7 @@ describe('the token menu on the compact layout', () => {
     show(goblin({ hp: { current: 5, max: 7, temp: 0 } }), hero('char-alice', 'alice'));
     rightClick(0, 19);
     expect(within(sheetNamed('Goblin')).getByText('5 / 7 HP')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
 
     rightClick(2, 19);
     expect(within(sheetNamed('Hero')).getByText("Alice's")).toBeInTheDocument();
@@ -302,6 +304,7 @@ describe('the token menu on the compact layout', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
+    fireEvent.click(menuRow('Rotate'));
     await choose('Rotate Right');
 
     expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { rotation: 45 });
@@ -314,7 +317,7 @@ describe('the token menu on the compact layout', () => {
     show(goblin());
     rightClick(0, 19);
     expect(sheetNamed('Goblin')).toBeInTheDocument();
-    await choose('Edit Token');
+    await choose('Edit');
 
     expect(onEditToken).toHaveBeenCalledWith(expect.objectContaining({ id: 'tok-goblin' }));
     expect(screen.queryByRole('dialog', { name: 'Goblin' })).toBeNull();
@@ -324,19 +327,19 @@ describe('the token menu on the compact layout', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    fireEvent.click(screen.getByRole('button', { name: 'Move to Map…' }));
-    expect(sheetLabels()).toEqual(['Back to Goblin', 'Move to Map…', 'Map B', 'Map C']);
+    fireEvent.click(screen.getByRole('button', { name: 'Move to Map' }));
+    expect(sheetLabels()).toEqual(['Back to Goblin', 'Move to Map', 'Map B', 'Map C']);
     await choose('Map C');
 
     expect(h.api.moveTokens).toHaveBeenCalledWith('campaign-1', 'map-a', ['tok-goblin'], 'map-c');
     expect(screen.queryByRole('dialog', { name: 'Goblin' })).toBeNull();
   });
 
-  it('closes on Cancel and on its backdrop', () => {
+  it('closes on its X and on its backdrop', () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
     expect(screen.queryByRole('dialog', { name: 'Goblin' })).toBeNull();
 
     rightClick(0, 19);
@@ -353,22 +356,22 @@ describe('the token menu on the compact layout', () => {
     expect(screen.queryByRole('dialog', { name: 'Goblin' })).toBeNull();
   });
 
-  it("opens a creature's Roll... picker as a sheet at full height", async () => {
+  it("opens a creature's Roll picker as a sheet at full height", async () => {
     render(<MapCanvas />);
     show(goblin());
     rightClick(0, 19);
-    await choose('Roll...');
+    await choose('Roll');
 
     const picker = sheetNamed('Roll for Goblin');
     expect(picker).toHaveAttribute('aria-modal', 'true');
     expect(within(picker).getByPlaceholderText('e.g. 2d6+3')).toBeInTheDocument();
   });
 
-  it("opens a character's Roll... picker as a sheet at full height", async () => {
+  it("opens a character's Roll picker as a sheet at full height", async () => {
     render(<MapCanvas />);
     show(hero('char-alice', 'alice'));
     rightClick(2, 19);
-    await choose('Roll...');
+    await choose('Roll');
 
     expect(sheetNamed('Roll for Character')).toHaveAttribute('aria-modal', 'true');
     expect(screen.getByText('Loading rolls')).toBeInTheDocument();
@@ -383,11 +386,11 @@ describe('the door menu on the compact layout', () => {
   }
   const rightClickDoor = () => fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
 
-  it("is an action sheet named by the door's state, the emoji shown but not read, with what it may become", () => {
+  it("is an action sheet named by the door's state, its symbol shown but not read, with what it may become", () => {
     renderWithDoor('door-closed');
     rightClickDoor();
     expect(sheetNamed('Closed Door')).toBeInTheDocument();
-    expect(within(sheetNamed('Closed Door')).getByText('🚪')).toHaveAttribute('aria-hidden', 'true');
+    expect(sheetNamed('Closed Door').querySelector('svg.lucide-door-closed')).toHaveAttribute('aria-hidden', 'true');
     expect(sheetLabels()).toEqual(['Open Door', 'Lock Door']);
     expect(openMenu()).toBeNull();
   });
@@ -420,7 +423,7 @@ describe('the token menu from the keyboard on the compact layout', () => {
     await act(async () => { fireEvent.keyDown(map, { key: 'Enter' }); });
     await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
     const first = document.activeElement as HTMLElement;
-    expect(first).toHaveTextContent('Rotate Left');
+    expect(first).toHaveTextContent('Roll');
 
     const held = createEvent.keyDown(first, { key: 'Enter', repeat: true });
     fireEvent(first, held);
@@ -464,16 +467,41 @@ describe('a token near the foot of the screen', () => {
     HTMLDivElement.prototype.getBoundingClientRect = originalDiv;
   });
 
+  /**
+   * Where the sheet left the token: the sheet closed, then its menu opened by
+   * key as the desktop draws it, at the token's centre. The key pans a token
+   * only into the whole uncovered part, which reaches down to 700.
+   */
+  function stoodAt(id: string) {
+    fireEvent.click(screen.getByRole('button', { name: 'Close menu' }));
+    act(() => { switchLayout(false); });
+    act(() => { useGameStore.getState().selectToken(id); });
+    const map = screen.getByRole('application', { name: 'Map' });
+    map.focus();
+    fireEvent.keyDown(map, { key: 'Enter' });
+    const menu = openMenu()!;
+    return [menu.style.left, menu.style.top];
+  }
+
   it('is panned into the map above its action sheet, so a turn is seen', () => {
-    render(<MapCanvas />);
+    render(<Switchable><MapCanvasOnly /></Switchable>);
     // Square (2, 1) has its centre at (125, 925) on the map, below the sheet's top at 400.
     show(token('tok-low', 'Low Scout', 2, 1));
     rightClick(2, 1);
     expect(sheetNamed('Low Scout')).toBeInTheDocument();
 
-    // Panned up until the centre is two squares above the sheet, at 300:
-    // the pointer there is over the token, whose card shows beside the sheet's name.
-    mouse.move(surface(), { clientX: 125, clientY: 300 });
-    expect(screen.getAllByText('Low Scout')).toHaveLength(2);
+    // Two squares above the sheet.
+    expect(stoodAt('tok-low')).toEqual(['125px', '300px']);
+  });
+
+  it('is panned clear of an uneven cover too', () => {
+    useTableChrome.setState({ mapCover: { top: 100, right: 0, bottom: 60, left: 80 } });
+    render(<Switchable><MapCanvasOnly /></Switchable>);
+    show(token('tok-edge', 'Edge Scout', 0, 1));
+    rightClick(0, 1);
+
+    // Uncovered: x from 80, y 100 to 640; two squares in from the left and from the sheet's top.
+    expect(stoodAt('tok-edge')).toEqual(['180px', '300px']);
+    act(() => { useTableChrome.setState({ mapCover: NO_COVER }); });
   });
 });

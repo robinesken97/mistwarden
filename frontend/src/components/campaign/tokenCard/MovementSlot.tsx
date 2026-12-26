@@ -3,8 +3,9 @@
 // The token card's movement block (page p08, approved move-tele mock cards
 // 4 to 7), for a creature in the fight: the figures Moved of the budget and Left, a bar of the
 // share of its speed it has used, when the count starts again, then Dash as a
-// button row (it spends the action and gives the speed again for the turn), and
-// the Automation line. Nothing outside a fight.
+// button row (it spends the action and gives the speed again for the turn;
+// where the character's sheet has Cunning Action or Step of the Wind, Use opens
+// both ways, MoveButton), and the Automation line. Nothing outside a fight.
 //
 // The feet moved and the budget are the server's (map/movementBudget.ts),
 // which refuses a move past it (backend services/movement.ts), so Left never
@@ -12,9 +13,10 @@
 // Unknown speed: Moved alone, no bar.
 //
 // Below Dash, in the same rows (Mistwarden, 2026-12-14, logic only): Stand
-// up while the token is prone (half its speed from the movement, prone off;
+// up while the token is prone (half its walking speed from the movement, prone off;
 // the server's `economy.use` standUp), Climb and Swim (each foot costs one
-// more without that speed; `economy.set` moving), and for the DM Surprised
+// more without that speed; `economy.set` moving), Fly and Burrow only for a
+// creature this viewer knows to have that speed, and for the DM Surprised
 // (no move, action or reaction on its first turn; `economy.set` surprised).
 //
 // With the campaign's movement rule off nothing is counted and nothing says
@@ -22,9 +24,10 @@
 // either there is no block.
 // ============================================
 
-import { useState } from 'react';
+import { PREVIEW_OFF, useTableChrome } from '@/stores/tableChromeStore';
+import { useState, type ReactNode } from 'react';
 import socket from '@/services/socket';
-import { movementRule, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
+import { movementBudgetFt, movementRule } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -32,6 +35,12 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 import { Row } from '@/components/ui/Row';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useTurnMovement, type TurnMovement } from '@/components/campaign/map/movementBudget';
+import { useBonusMoves } from '@/components/character/useBonusMoves';
+import MoveButton from '@/components/character/MoveButton';
+import type { BonusMove } from '@/utils/bonusMoves';
+import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
+import { useGameStore } from '@/stores/gameStore';
+import { ALWAYS_MODES, MOVE_LABEL, MOVE_SPEED, standUpOf, useSheetHasSpeed, useSpeedModes, type CardMode, type SpeedMode } from './moveModes';
 import { ActionDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
@@ -40,10 +49,10 @@ function Parts({ parts }: { parts: string[] }) {
   return <span className="library-row-parts text-sm">{parts.map((part) => <span key={part}>{part}</span>)}</span>;
 }
 
-/** "Left" in the tone of what is left: green, yellow once a third or less is left. */
+/** What is left of the budget, in one count so the group head holds one line on a phone: green, yellow once a third or less is left. */
 export function leftChip(budgetFt: number, movedFt: number): { tone: 'ok' | 'warn'; text: string } {
   const left = Math.max(0, budgetFt - movedFt);
-  return { tone: left * 3 <= budgetFt ? 'warn' : 'ok', text: `Left ${left} ft` };
+  return { tone: left * 3 <= budgetFt ? 'warn' : 'ok', text: `${left} of ${budgetFt} ft left` };
 }
 
 /** Stand up, Dash: one width, so the buttons' right edges and the switches below share a column. */
@@ -57,20 +66,19 @@ export default function MovementSlot(props: TokenCardSlotProps) {
   return moved ? <MovementBlock {...props} {...moved} /> : null;
 }
 
-const MOVE_LABEL: Record<MoveMode, string> = { climb: 'Climb', swim: 'Swim' };
-const MOVE_SPEED: Record<MoveMode, string> = { climb: 'climbing', swim: 'swimming' };
-
-function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt, dashed, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
+function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
+  // In the player preview the rows stand as the player would have them, off: a press would act as the DM.
+  const previewing = useTableChrome((s) => s.playerPreview);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
-  // The speed the budget is made of: Dash gives it again, standing up costs half of it.
-  const speed = budgetFt === null ? null : dashed ? budgetFt / 2 : budgetFt;
+  // The speed the budget is made of: Dash gives it again.
+  const speed = budgetFt === null ? null : budgetFt / movementBudgetFt(1, { dashed, dashes });
   const left = budgetFt === null ? null : leftChip(budgetFt, movedFt);
   const canDash = interactive && (gmView || mayMove === true);
   const prone = (token.conditions ?? []).some((c) => c.trim().toLowerCase() === 'prone');
-  // Said on the row before asking: the server checks the same (utils/movementCost.ts standUpRefusal).
-  const cannotStand = counted && speed !== null ? standUpRefusal(speed, { dashed, movementFt: movedFt }) : null;
+  // Said on the row before asking.
+  const stand = standUpOf({ movedFt, budgetFt, walkFt, dashed, dashes }, counted);
   const send = async (ask: () => ReturnType<typeof socket.setEconomy>) => {
     setBusy(true);
     setRefused(null);
@@ -78,7 +86,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt,
       const ack = await ask();
       if (!ack.ok) setRefused(ack.error);
     } catch (err) {
-      setRefused(err instanceof Error ? err.message : 'No answer from the server');
+      setRefused(err instanceof Error ? err.message : 'No answer from the server.');
     } finally {
       setBusy(false);
     }
@@ -87,14 +95,27 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt,
   // (Dash can then only have come from the action); with both used the source is unknown and the turn's chips give an action back.
   const undoDash = () => send(() => socket.setEconomy({ tokenId: token.id, patch: { dashed: false, ...(!bonusUsed && { action: false }) } }));
   const takeDash = () => send(() => socket.takeStandardAction({ tokenId: token.id, action: 'dash' }));
-  const dashRefusal = !dashed && actionUsed ? 'The action is used this turn' : null;
-  const setMoving = (mode: MoveMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
-  const standRow = prone && (
+  const dash = {
+    dashed: !!dashed, actionUsed, disabled: !canDash || busy || previewing, distance: speed === null ? 'Double speed' : `${dashed ? budgetFt : speed * 2} ft`,
+    onUse: () => void takeDash(), onUndo: () => void undoDash(),
+  };
+  const setMoving = (mode: CardMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
+  const modeRow = (mode: CardMode) => (
+    <Row
+      key={mode}
+      lead={<ActionDisc name={mode} />}
+      title={MOVE_LABEL[mode]}
+      line={<Parts parts={mode === 'fly' || mode === 'burrow' ? [`Uses the ${MOVE_SPEED[mode]} speed`]
+        : formSpeeds?.[mode] ? [`${formSpeeds[mode]} ft`, 'No extra cost'] : [`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
+      trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy || previewing} onChange={(on) => void setMoving(mode, on)} />}
+    />
+  );
+  const standRow = canDash && prone && (
     <Row
       lead={<ActionDisc name="standUp" />}
       title="Stand up"
-      line={<Parts parts={cannotStand ? [cannotStand] : ['Prone', ...(!counted ? [] : [speed === null ? 'Half speed' : `${standUpCostFt(speed)} ft`])]} />}
-      trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || !!cannotStand} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
+      line={<Parts parts={stand.refusal ? [stand.refusal] : ['Prone', ...(stand.cost ? [stand.cost] : [])]} />}
+      trailing={<Button variant="soft" className={SLOT_BUTTON} disabled={!canDash || busy || previewing || !!stand.refusal} onClick={() => void send(() => socket.takeStandardAction({ tokenId: token.id, action: 'standUp' }))}>Stand</Button>}
     />
   );
   const surprisedRow = (gmView || surprised) && (
@@ -102,17 +123,20 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt,
       lead={<ActionDisc name="surprised" />}
       title="Surprised"
       line={<Parts parts={['Loses the first turn', 'No reaction']} />}
-      trailing={<OnOff label="Surprised" checked={surprised} disabled={!gmView || !interactive || busy} onChange={(on) => void send(() => socket.setEconomy({ tokenId: token.id, patch: { surprised: on } }))} />}
+      trailing={<OnOff label="Surprised" checked={surprised} disabled={!gmView || !interactive || busy || previewing} onChange={(on) => void send(() => socket.setEconomy({ tokenId: token.id, patch: { surprised: on } }))} />}
     />
   );
+  // Who may not move the token sees what it is doing, never a switch it cannot press.
+  const shownModes = canDash ? ALWAYS_MODES : ALWAYS_MODES.filter((mode) => mode === moving);
   const problem = refused && <Hint className="text-danger-ink">{refused}</Hint>;
+  const offNote = previewing && canDash && <Hint>{PREVIEW_OFF}</Hint>;
   if (!counted) {
     if (!standRow && !surprisedRow) return null;
     return (
       <Block aria-label="Turn">
         <BlockHeader tone="sub" as="div">Turn</BlockHeader>
         <BlockRows>{standRow}{surprisedRow}</BlockRows>
-        {problem && <div className={AFTER_ROWS}>{problem}</div>}
+        {(problem || offNote) && <div className={AFTER_ROWS}>{problem}{offNote}</div>}
       </Block>
     );
   }
@@ -121,8 +145,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt,
       <BlockHeader
         tone="sub"
         as="div"
-        count={budgetFt === null ? `Moved ${movedFt} ft` : `${movedFt} of ${budgetFt} ft`}
-        end={left && <span className={LEFT_TONE[left.tone]}>{left.text}</span>}
+        count={left ? <span className={LEFT_TONE[left.tone]}>{left.text}</span> : `Moved ${movedFt} ft`}
       >
         Movement
       </BlockHeader>
@@ -138,31 +161,89 @@ function MovementBlock({ token, interactive, gmView, mayMove, movedFt, budgetFt,
           <i className="block h-full rounded-[5px] bg-ink/35" style={{ width: `${Math.min(100, (movedFt / budgetFt) * 100)}%` }} />
         </div>
       )}
-      <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>
+      {canDash && <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>}
       {/* A list of its own, no gap: the rows' own 12 / line / 12; 24 px of ink from the note above (index.css .hint + .row-list). */}
-      <BlockRows>
-      <Row
-        lead={<ActionDisc name="dash" />}
-        title="Dash"
-        line={<Parts parts={dashRefusal ? [dashRefusal] : [dashed ? 'Action used' : 'Action', speed === null ? 'Double speed' : `${speed * 2} ft`]} />}
-        trailing={<Button variant="soft" className={SLOT_BUTTON} aria-label={dashed ? 'Undo Dash' : 'Use Dash'} disabled={!canDash || busy || !!dashRefusal} onClick={() => void (dashed ? undoDash() : takeDash())}>{dashed ? 'Undo' : 'Use'}</Button>}
-      />
-      {standRow}
-      {(['climb', 'swim'] as const).map((mode) => (
-        <Row
-          key={mode}
-          lead={<ActionDisc name={mode} />}
-          title={MOVE_LABEL[mode]}
-          line={<Parts parts={[`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
-          trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
-        />
-      ))}
-      {surprisedRow}
-      </BlockRows>
-      <div className={AFTER_ROWS}>
-        {problem}
-        <AutomationHint ruleKey="movement">Counted by the app.</AutomationHint>
-      </div>
+      {(canDash || dashed || surprisedRow || shownModes.length > 0) && (
+        <BlockRows>
+          {!canDash ? dashed && <DashRow {...dash} />
+            : token.characterId
+              ? <BonusDashRow {...dash} characterId={token.characterId} tokenId={token.id} say={setRefused} without={{ dashed: false, ...(!bonusUsed && { action: false }) }} />
+              : <DashRow {...dash} />}
+          {standRow}
+          {shownModes.map(modeRow)}
+          {canDash && (token.characterId && !formSpeeds
+            ? <SheetSpeedRows characterId={token.characterId} token={token} moving={moving} row={modeRow} />
+            : <SpeedRows has={(mode) => !!(formSpeeds?.[mode] ?? npcSpeedOf(token.statBlock?.speed, mode))} token={token} moving={moving} row={modeRow} />)}
+          {surprisedRow}
+        </BlockRows>
+      )}
+      {canDash && (
+        <div className={AFTER_ROWS}>
+          {problem}
+          {offNote}
+          <AutomationHint ruleKey="movement">Counted by the app.</AutomationHint>
+        </div>
+      )}
     </Block>
+  );
+}
+
+interface SpeedRowsProps {
+  token: TokenCardSlotProps['token'];
+  moving: TurnMovement['moving'];
+  row: (mode: SpeedMode) => ReactNode;
+}
+
+function SpeedRows({ has, token, moving, row }: SpeedRowsProps & { has: (mode: SpeedMode) => boolean }) {
+  return <>{useSpeedModes(token, moving, has).map(row)}</>;
+}
+
+/** A character's, read from its sheet. */
+function SheetSpeedRows({ characterId, ...rows }: SpeedRowsProps & { characterId: string }) {
+  return <SpeedRows {...rows} has={useSheetHasSpeed(characterId)} />;
+}
+
+interface DashRowProps {
+  dashed: boolean;
+  actionUsed: boolean;
+  disabled: boolean;
+  /** The budget the turn has with Dash. */
+  distance: string;
+  onUse: () => void;
+  onUndo: () => void;
+  /** Dash as a bonus action, for a sheet that has it (`off`: why not). */
+  bonus?: { move: BonusMove; off?: string; onTake: () => void };
+}
+
+function DashRow({ dashed, actionUsed, disabled, distance, onUse, onUndo, bonus }: DashRowProps) {
+  // Two ways and one of them open: the menu, with Undo as its last row. Else one button.
+  const ways = bonus && (!dashed || !actionUsed || !bonus.off) ? bonus : undefined;
+  const refusal = !dashed && actionUsed && !(bonus && !bonus.off) ? 'The action is used this turn.' : null;
+  return (
+    <Row
+      lead={<ActionDisc name="dash" />}
+      title="Dash"
+      line={<Parts parts={[...(refusal ? [refusal] : [actionUsed ? 'Action used' : 'Action', distance])]} />}
+      trailing={ways && !disabled
+        ? <MoveButton name="Dash" move={ways.move} actionOff={actionUsed} bonusOff={ways.off} back={dashed ? { word: 'Undo', run: onUndo } : undefined}
+            onTake={(asBonus) => (asBonus ? ways.onTake() : onUse())} className={SLOT_BUTTON} />
+        : <Button variant="soft" className={SLOT_BUTTON} aria-label={dashed ? 'Undo Dash' : 'Use Dash'} disabled={disabled || (!dashed && actionUsed)} onClick={dashed ? onUndo : onUse}>{dashed ? 'Undo' : 'Use'}</Button>}
+    />
+  );
+}
+
+/** The Dash row of a character's token, for who may move it: its sheet says whether the bonus action takes Dash too. */
+function BonusDashRow({ characterId, tokenId, say, without, ...row }: DashRowProps & { characterId: string; tokenId: string; say: (problem: string | null) => void; without: { dashed: false; action?: false } }) {
+  const economy = useGameStore((s) => s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy) ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
+  const turn = useBonusMoves({ characterId, tokenId, economy, socket, say });
+  const press = (job: () => Promise<unknown>) => () => { say(null); void job(); };
+  const move = turn.moves.dash;
+  return (
+    <DashRow
+      {...row}
+      onUse={press(() => turn.take('dash', false))}
+      onUndo={press(() => turn.undo('dash', without))}
+      bonus={move && { move, off: turn.why('dash'), onTake: press(() => turn.take('dash', true)) }}
+    />
   );
 }

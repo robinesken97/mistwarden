@@ -6,13 +6,15 @@
  * form fields; this panel then says how many of its fields Mistwarden fills,
  * so a form with other field names shows it fills in part.
  */
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { FileText, Loader2, Trash2, Upload } from 'lucide-react';
+import { FileText, Trash2, Upload } from 'lucide-react';
 import { api } from '@/services/api';
 import { queryKeys } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { Row, RowGroup } from '@/components/ui/Row';
 
 type State =
   | { kind: 'loading' }
@@ -34,8 +36,9 @@ async function readState(): Promise<State> {
 export default function SheetFormPanel() {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
-  const inputId = useId();
+  const input = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -65,6 +68,7 @@ export default function SheetFormPanel() {
   };
 
   const remove = async () => {
+    setAsking(false);
     setBusy(true);
     setMessage(null);
     try {
@@ -78,42 +82,38 @@ export default function SheetFormPanel() {
     }
   };
 
+  const uploaded = state.kind === 'present' || state.kind === 'unreadable';
+  const words = state.kind === 'present' ? `Mistwarden fills ${state.matched} of its ${state.total} fields.`
+    : state.kind === 'unreadable' ? 'It could not be read here.' : undefined;
+
   return (
-    <section className="space-y-3" aria-labelledby={`${inputId}-title`}>
-      <h3 id={`${inputId}-title`} className="flex items-center gap-2 font-body text-base font-semibold leading-6 text-ink">
-        <FileText className="w-4 h-4 text-accent-ink" aria-hidden="true" />
-        Sheet form PDF
-      </h3>
-      <p className="text-sm text-ink-secondary">
-        A fillable 5E character sheet form (a PDF with form fields). When one is uploaded, a 5E character's print view
-        offers <strong>Form PDF</strong>: the form filled with the character. One per server; a new upload replaces it.
-      </p>
-      <p className="text-sm text-ink" aria-live="polite">
-        {state.kind === 'loading' && <span className="inline-flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Checking…</span>}
-        {state.kind === 'none' && 'No form uploaded.'}
-        {state.kind === 'unreadable' && 'A form is uploaded, but it could not be read here.'}
-        {state.kind === 'present' && `A form is uploaded: Mistwarden fills ${state.matched} of its ${state.total} fields.`}
-      </p>
-      {message && <p className={`text-sm ${message.error ? 'text-danger-ink' : 'text-success-ink'}`} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
-      <div className="flex flex-wrap gap-2">
-        <label htmlFor={inputId} className={`btn-primary inline-flex min-h-11 cursor-pointer items-center gap-2 focus-within:outline-2 focus-within:outline-brand ${busy ? 'pointer-events-none opacity-60' : ''}`}>
-          <Upload className="w-4 h-4" aria-hidden="true" />
-          {state.kind === 'present' || state.kind === 'unreadable' ? 'Replace form…' : 'Upload form…'}
-          <input
-            id={inputId}
-            type="file"
-            accept="application/pdf,.pdf"
-            className="sr-only"
-            disabled={busy}
-            onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }}
-          />
-        </label>
-        {(state.kind === 'present' || state.kind === 'unreadable') && (
-          <Button type="button" variant="secondary" icon={Trash2} onClick={() => void remove()} disabled={busy} className="min-h-11">
-            Remove
-          </Button>
-        )}
-      </div>
-    </section>
+    <RowGroup title="Sheet form PDF" icon={FileText} headAs="h2" note={<>A fillable 5E character sheet form (a PDF with form fields). When one is uploaded, a 5E character's print view offers <strong>Form PDF</strong>: the form filled with the character. One per server, a new upload replaces it.</>}>
+      <Row aria-live="polite" title={state.kind === 'loading' ? 'Checking the form' : uploaded ? 'A form is uploaded' : 'No form uploaded'} line={words} />
+      {message && <p className={`mt-3 text-sm ${message.error ? 'text-danger-ink' : 'text-success-ink'}`} role={message.error ? 'alert' : 'status'}>{message.text}</p>}
+      <input
+        ref={input}
+        type="file"
+        accept="application/pdf,.pdf"
+        aria-label="Sheet form PDF file"
+        className="hidden"
+        onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }}
+      />
+      <Button variant="soft" icon={Upload} className="mt-3 h-11 w-full" loading={busy} disabled={busy || state.kind === 'loading'} onClick={() => input.current?.click()}>
+        {uploaded ? 'Replace form' : 'Upload form'}
+      </Button>
+      {uploaded && (
+        <Button variant="soft" icon={Trash2} className="mt-2 h-11 w-full text-danger-ink!" disabled={busy} onClick={() => setAsking(true)}>Remove</Button>
+      )}
+      <ConfirmDialog
+        isOpen={asking}
+        title="Remove the form?"
+        icon={Trash2}
+        subtitle="Sheet form PDF"
+        message="Print / PDF then offers the print view only. The file is deleted for good."
+        confirmLabel="Remove"
+        onConfirm={() => void remove()}
+        onCancel={() => setAsking(false)}
+      />
+    </RowGroup>
   );
 }

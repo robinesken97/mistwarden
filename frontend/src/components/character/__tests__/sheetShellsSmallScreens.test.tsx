@@ -24,6 +24,8 @@ import CharacterSheetEditorModal from '../CharacterSheetEditorModal';
 import { fantasyD20Character } from '@/components/character-sheets/fantasy-d20/__tests__/fantasyD20Fixture';
 import indexCss from '@/index.css?raw';
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }),
 }));
@@ -51,7 +53,7 @@ const FRAME = {
   overlay: ['p-0', 'sm:p-4', 'short:p-0'],
   dialog: [
     'h-dvh', 'max-h-dvh', 'rounded-none', 'border-0',
-    'sm:h-auto', 'sm:max-h-[95vh]', 'sm:rounded-xl', 'sm:border-2',
+    'sm:h-auto', 'sm:max-h-[95vh]', 'sm:rounded-xl', 'sm:border',
     'short:h-dvh', 'short:max-h-dvh', 'short:rounded-none', 'short:border-0',
   ],
 };
@@ -91,7 +93,7 @@ describe('the character sheet', () => {
   it('wraps the player and system line under a long name', () => {
     const { dialog } = open();
     const line = within(dialog).getByText(/^Player:/).parentElement;
-    expect(classes(line)).toContain('flex-wrap');
+    expect(classes(line)).toContain('library-row-parts'); // wraps whole parts (index.css)
   });
 
   it('sizes both ways out for a finger', () => {
@@ -132,14 +134,14 @@ describe('the character editor', () => {
 
   it('sizes its close button for a finger', () => {
     const dialog = open();
-    expect(classes(within(dialog).getByRole('button', { name: 'Close dialog' }))).toContain('touch-target');
+    expect(classes(within(dialog).getByRole('button', { name: 'Close dialog' }))).toContain('size-11');
   });
 
   it('puts the discard question over itself', async () => {
     const dialog = open();
     await userEvent.type(within(dialog).getByLabelText('Character name'), ' the Bold');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Close dialog' }));
-    const question = screen.getByRole('dialog', { name: 'Discard Changes?' });
+    const question = screen.getByRole('dialog', { name: 'Discard changes?' });
     expect(dialog.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

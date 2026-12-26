@@ -9,6 +9,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import type { CharacterData } from '../../../../types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { openNth } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
@@ -19,7 +20,8 @@ const ring = (fields: Record<string, unknown>) => ({ name: 'Ring of Protection',
 async function openInventory(item: Record<string, unknown>) {
   const onSave = vi.fn<(data: CharacterData) => Promise<void>>().mockResolvedValue(undefined);
   render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ inventory: [item] })} onSave={onSave} onCancel={vi.fn()} />);
-  fireEvent.click(screen.getByRole('tab', { name: /Inventory/ }));
+  fireEvent.click(screen.getByRole('radio', { name: /Inventory/ }));
+  openNth(1);
   return async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());

@@ -26,6 +26,11 @@ export interface MoveRules {
   diagonalRule?: 'flat' | 'alternating';
   /** The map's difficult squares (difficultCellSet). */
   difficult: ReadonlySet<string>;
+  /**
+   * Squares where each foot costs more than difficult terrain's 2, by cellKey: the feet a foot costs there (Plant
+   * Growth, Wall of Thorns: 4; utils/areaGeometry.ts areaMovementCosts). Not added to difficult terrain: the dearer counts.
+   */
+  costly?: ReadonlyMap<string, number>;
   /** The moving token's size in squares; 1 by 1 when missing. */
   size?: { width: number; height: number } | null;
   /**
@@ -35,20 +40,29 @@ export interface MoveRules {
   slowed?: boolean;
 }
 
-/** How a combatant moves this turn: climbing or swimming (TurnEconomy.moving). Walking is the default and has no value. */
-export type MoveMode = 'climb' | 'swim';
-export const MOVE_MODES: readonly MoveMode[] = ['climb', 'swim'];
+/** The kind of a move, by the speed it uses (TurnEconomy.moving; SRD 5.1, Using Different Speeds). No value: not chosen, which is not the same as walking. */
+export const MOVE_MODES = ['walk', 'climb', 'swim', 'fly', 'burrow'] as const;
+export type MoveMode = (typeof MOVE_MODES)[number];
 
-/** Whether a move in `mode` costs extra: climbing or swimming without the speed for it (SRD 5.1, Climbing, Swimming, Crawling). */
-export function moveIsSlowed(mode: MoveMode | null | undefined, speeds: { climb?: number | null; swim?: number | null }): boolean {
-  if (!mode) return false;
+/**
+ * Whether each foot costs 1 extra: crawling, which is all a prone creature can do, squeezing through a space one size
+ * smaller, or climbing or swimming without the speed for it (SRD 5.1, Climbing, Swimming, Crawling; Being Prone; Squeezing
+ * into a Smaller Space). `conditions`: the mover's token's. Two of them at once still cost 1 extra.
+ */
+export function moveIsSlowed(mode: MoveMode | null | undefined, speeds: { climb?: number | null; swim?: number | null }, conditions?: readonly string[] | null): boolean {
+  if (conditions?.some((c) => typeof c === 'string' && ['prone', 'squeezing'].includes(c.trim().toLowerCase()))) return true;
+  if (mode !== 'climb' && mode !== 'swim') return false;
   const speed = speeds[mode];
   return !(typeof speed === 'number' && speed > 0);
 }
 
-/** What one foot costs: 1, plus 1 into difficult terrain, plus 1 while climbing or swimming without the speed (3 for both). */
-export function moveMultiplier(difficult: boolean, slowed: boolean): number {
-  return 1 + (difficult ? 1 : 0) + (slowed ? 1 : 0);
+/**
+ * What one foot costs: 1, plus 1 into difficult terrain, plus 1 while climbing or swimming without the speed (3 for
+ * both). `ground`: what a foot of the ground costs where it costs more than that (Plant Growth's 4), in place of the 1
+ * and the difficult terrain's 1; climbing or swimming adds its foot on top.
+ */
+export function moveMultiplier(difficult: boolean, slowed: boolean, ground = 1): number {
+  return Math.max(1 + (difficult ? 1 : 0), ground) + (slowed ? 1 : 0);
 }
 
 export const cellKey = (cell: Cell): string => `${cell.x},${cell.y}`;
@@ -79,22 +93,27 @@ export function straightPath(from: Cell, to: Cell): Cell[] {
   return path;
 }
 
-/** Whether any square of a token's footprint at `cell` is difficult terrain. */
-function entersDifficult(cell: Cell, rules: MoveRules): boolean {
+/** Whether any square of a token's footprint at `cell` is difficult terrain, and the dearest foot of ground under it (1 where none costs more). */
+function groundUnder(cell: Cell, rules: MoveRules): { difficult: boolean; ground: number } {
   const width = Math.max(1, Math.ceil(rules.size?.width ?? 1));
   const height = Math.max(1, Math.ceil(rules.size?.height ?? 1));
+  let difficult = false;
+  let ground = 1;
   for (let dx = 0; dx < width; dx++) {
     for (let dy = 0; dy < height; dy++) {
-      if (rules.difficult.has(cellKey({ x: cell.x + dx, y: cell.y + dy }))) return true;
+      const key = cellKey({ x: cell.x + dx, y: cell.y + dy });
+      if (rules.difficult.has(key)) difficult = true;
+      ground = Math.max(ground, rules.costly?.get(key) ?? 1);
     }
   }
-  return false;
+  return { difficult, ground };
 }
 
 /**
  * What each step of `path` costs in feet, from `from`: a square is the map's
  * feet per square, twice that where the token's footprint enters difficult
- * terrain, once more while climbing or swimming without the speed (`slowed`);
+ * terrain, four times where it enters Plant Growth's overgrowth (`costly`),
+ * once more while climbing or swimming without the speed (`slowed`);
  * on the alternating rule every second diagonal counts two squares.
  */
 export function stepCosts(from: Cell, path: readonly Cell[], rules: MoveRules): number[] {
@@ -107,13 +126,68 @@ export function stepCosts(from: Cell, path: readonly Cell[], rules: MoveRules): 
       if (rules.diagonalRule === 'alternating' && diagonals % 2 === 0) squares = 2;
     }
     prev = cell;
-    return squares * rules.feetPerSquare * moveMultiplier(entersDifficult(cell, rules), rules.slowed === true);
+    const under = groundUnder(cell, rules);
+    return squares * rules.feetPerSquare * moveMultiplier(under.difficult, rules.slowed === true, under.ground);
   });
 }
 
 /** The feet a move along `path` from `from` costs (stepCosts added up). */
 export function pathCostFt(from: Cell, path: readonly Cell[], rules: MoveRules): number {
   return stepCosts(from, path, rules).reduce((sum, ft) => sum + ft, 0);
+}
+
+/** The most squares cheapestCostFt looks at: a stretch of some 70 by 70. */
+const WAY_CELLS_MAX = 5000;
+
+/**
+ * The feet the cheapest way from `from` to `to` costs, square by square with the costs of stepCosts, going round what is
+ * dear, or `atMostFt` where none is cheaper. It looks at the squares a way of the straight line's length can touch, on a
+ * map of `width` by `height` squares, not at walls: the caller knows none here. A stretch of more than WAY_CELLS_MAX
+ * squares is not searched.
+ */
+export function cheapestCostFt(from: Cell, to: Cell, rules: MoveRules, map: { width: number; height: number }, atMostFt: number): number {
+  const a = { x: Math.round(from.x), y: Math.round(from.y) };
+  const b = { x: Math.round(to.x), y: Math.round(to.y) };
+  const aside = Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / 2);
+  const left = Math.max(Math.min(a.x, b.x) - aside, 0);
+  const right = Math.min(Math.max(a.x, b.x) + aside, map.width - Math.max(1, Math.ceil(rules.size?.width ?? 1)));
+  const low = Math.max(Math.min(a.y, b.y) - aside, 0);
+  const high = Math.min(Math.max(a.y, b.y) + aside, map.height - Math.max(1, Math.ceil(rules.size?.height ?? 1)));
+  if ((right - left + 1) * (high - low + 1) > WAY_CELLS_MAX) return atMostFt;
+  // Dijkstra, a list of squares for each cost: every step costs a whole number of squares. On the alternating rule a square
+  // is two, reached with an even or an odd number of diagonals.
+  const most = Math.ceil(atMostFt / rules.feetPerSquare);
+  const reached: Array<Array<Cell & { odd: boolean }>> = [[{ ...a, odd: false }]];
+  const done = new Set<string>();
+  const dear = new Map<string, number>();
+  const multiplier = (cell: Cell): number => {
+    const key = cellKey(cell);
+    let found = dear.get(key);
+    if (found === undefined) {
+      const under = groundUnder(cell, rules);
+      found = moveMultiplier(under.difficult, rules.slowed === true, under.ground);
+      dear.set(key, found);
+    }
+    return found;
+  };
+  for (let spent = 0; spent < most; spent++) {
+    for (const at of reached[spent] ?? []) {
+      if (at.x === b.x && at.y === b.y) return spent * rules.feetPerSquare;
+      const key = `${cellKey(at)},${at.odd}`;
+      if (done.has(key)) continue;
+      done.add(key);
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          const next = { x: at.x + dx, y: at.y + dy };
+          if ((dx === 0 && dy === 0) || next.x < left || next.x > right || next.y < low || next.y > high) continue;
+          const diagonal = rules.diagonalRule === 'alternating' && dx !== 0 && dy !== 0;
+          const cost = Math.ceil(spent + (diagonal && at.odd ? 2 : 1) * multiplier(next));
+          if (cost < most) (reached[cost] ??= []).push({ ...next, odd: diagonal ? !at.odd : at.odd });
+        }
+      }
+    }
+  }
+  return atMostFt;
 }
 
 /** The feet of a straight line from `from` to `to`, terrain left out: how far a spell's range reaches. */
@@ -134,19 +208,30 @@ export function movementRule(automation: unknown): 'auto' | 'manual' {
   return modes.length > 0 && modes.every((mode) => mode === 'manual') ? 'manual' : 'auto';
 }
 
-/** The feet a combatant may move this turn: its speed for how it moves, the same again once it has taken Dash. */
-export function movementBudgetFt(speedFt: number, economy: { dashed?: boolean }): number {
-  return speedFt * (economy.dashed ? 2 : 1);
+/** What a turn's Dashes leave on the economy: `dashed`, and how many (`dashes`, one where only the flag says so). */
+type Dashed = { dashed?: boolean; dashes?: number };
+
+/** The feet a combatant may move this turn: its speed for how it moves, and the same again for each Dash it took. */
+export function movementBudgetFt(speedFt: number, economy: Dashed): number {
+  return speedFt * (economy.dashed ? 1 + (economy.dashes ?? 1) : 1);
 }
 
 /** The feet left this turn; below 0 where the speed dropped after the move. */
-export function movementLeftFt(speedFt: number, economy: { dashed?: boolean; movementFt: number }): number {
+export function movementLeftFt(speedFt: number, economy: Dashed & { movementFt: number }): number {
   return movementBudgetFt(speedFt, economy) - economy.movementFt;
 }
 
 /**
+ * The speed standing up is reckoned from: the walking speed, not a faster flying one. A creature with no walking speed
+ * (a printed 0, or none known) stands by its best speed, else it could never get up. `bestFt`: its largest speed.
+ */
+export function standUpSpeedFt(walkFt: number | null | undefined, bestFt: number | null): number | null {
+  return walkFt ? walkFt : bestFt;
+}
+
+/**
  * What standing up from prone costs: half the creature's speed (SRD 5.1, Being Prone), rounded down to whole feet.
- * The speed is the one the budget is made of, before Dash.
+ * The speed is standUpSpeedFt's, before Dash.
  */
 export function standUpCostFt(speedFt: number): number {
   return Math.max(0, Math.floor(speedFt / 2));
@@ -155,11 +240,12 @@ export function standUpCostFt(speedFt: number): number {
 /**
  * Why the creature cannot stand up now, or null: "You can't stand up if you don't have enough movement left, or if
  * your speed is 0" (SRD 5.1, Being Prone). A speed of 0 (grappled, restrained, exhaustion 5) leaves no movement.
+ * `bestFt`: the largest speed the creature has, which its movement is measured by (a flyer stands and flies on).
  */
-export function standUpRefusal(speedFt: number, economy: { dashed?: boolean; movementFt: number }): string | null {
-  if (!(speedFt > 0)) return 'Speed 0: the creature cannot stand up';
+export function standUpRefusal(speedFt: number, economy: Dashed & { movementFt: number }, bestFt = speedFt): string | null {
+  if (!(speedFt > 0)) return 'Speed 0: the creature cannot stand up.';
   const cost = standUpCostFt(speedFt);
-  if (movementLeftFt(speedFt, economy) < cost) return `Standing up takes ${cost} ft of movement: not enough left this turn`;
+  if (movementLeftFt(bestFt, economy) < cost) return `Standing up takes ${cost} ft of movement: not enough left this turn.`;
   return null;
 }
 

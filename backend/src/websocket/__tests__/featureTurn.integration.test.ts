@@ -14,7 +14,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState, setState, type CombatantEntry } from '../initiativeState';
+import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 
 jest.setTimeout(20000);
@@ -142,7 +142,18 @@ describe('Survivor, at the start of the turn', () => {
 describe('a rage at the end of the turn', () => {
   const barbarian = (level: number) => ({ classes: [{ name: 'Barbarian', level }], activeEffects: [{ name: 'Rage' }] });
 
+  it('ends where the clock is on auto and nothing kept it up, one kept by hand too', async () => {
+    await setSheet(barbarian(5));
+    await start();
+    setState(campaignId, { ...getState(campaignId), dice: { tokA: 'screen' } });
+    expect(await player.timeout(5000).emitWithAck('initiative.endTurn', { tokenId: 'tokA', turnId: getState(campaignId).turnId })).toMatchObject({ ok: true });
+    await heard();
+    expect(toGm.map((h) => h.text)).toEqual([expect.stringMatching(/^Rage: is over: no attack on an enemy and no damage taken/)]);
+    expect((await stored() as { activeEffects?: unknown[] }).activeEffects).toEqual([]);
+  });
+
   it('is said to end unless it was kept up, and not with Persistent Rage', async () => {
+    await setMode('suggest');
     await setSheet(barbarian(5));
     await start();
     await next(); // Aria's turn ends
@@ -222,5 +233,29 @@ describe('the Regenerate spell effect', () => {
     await until(hpIs(41));
     expect((await stored()).hp.current).toBe(41);
     await heard(2);
+  });
+});
+
+describe('half a Flurry of Blows the sheet noted itself', () => {
+  const marks = [{ id: 'f', name: 'Flurry of Blows' }, { id: 's', name: 'Stunning Strike' }];
+  const left = async () => ((await stored()) as unknown as { riderUses?: unknown[] }).riderUses;
+
+  it('ends where a fight begins and where it ends', async () => {
+    await setSheet({ riderUses: marks });
+    await start();
+    await until(async () => (await left())?.length === 1);
+    expect(await left()).toEqual([marks[1]]);
+    await setSheet({ riderUses: marks });
+    gm.emit('initiative.end');
+    await until(async () => (await left())?.length === 1);
+    expect(await left()).toEqual([marks[1]]);
+  });
+
+  it('ends with a rest the DM passes for the table, not with minutes', async () => {
+    await setSheet({ riderUses: marks });
+    expect(await call(gm, 'time.pass', { minutes: 10 })).toMatchObject({ ok: true });
+    expect(await left()).toEqual(marks);
+    expect(await call(gm, 'time.pass', { rest: 'short' })).toMatchObject({ ok: true });
+    expect(await left()).toEqual([marks[1]]);
   });
 });

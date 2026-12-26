@@ -11,10 +11,13 @@ import type { ItemSummary } from '@/types/items';
 import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
-import { formatModifier } from '@/utils/rules/fifthEdition';
-import { attackDamage, collectModifiers, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack } from '@/utils/rules/effects';
+import { attackDamage, attackFits, collectModifiers, critExpression, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack, type SweepReach } from '@/utils/rules/effects';
+import { rollDiceExpression, rollDiceTerms, type SourcedModifier } from '@/utils/rules/effects/evaluate';
+import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
+import { spellSymbol, spellSymbolRule, type SpellSymbolSpec } from '@/utils/libraryRowContent';
+import type { SpellSummary } from '@/types/spells';
 
 /** An attack as the sheet lists it, stored or worked out: what the print view, the PDF and the roll picker read of both. */
 export type AttackRow = Pick<FifthEditionAttack, 'name' | 'attackBonus' | 'damageRoll' | 'damageType' | 'range' | 'properties' | 'notes' | 'additionalDamage'>;
@@ -22,6 +25,22 @@ export type AttackRow = Pick<FifthEditionAttack, 'name' | 'attackBonus' | 'damag
 /** The sheet's attacks in the order the Actions list draws them: the stored rows, then the worked-out ones no stored row stands for (deriveAttacks leaves those out). */
 export function listedAttacks(data: FifthEditionCharacterData, derived: readonly DerivedAttack[] = []): AttackRow[] {
   return [...(data.attacks ?? []), ...derived];
+}
+
+/**
+ * An attack's distance and properties as they are said: each distance once and with its unit. A ranged attack carries "range 150/600" among
+ * its properties (the rules read it there, attackReach): that pair is its range, so it takes the single number's place.
+ */
+export function attackFacts(range: number | null | undefined, properties: readonly string[] = []): { label: 'Reach' | 'Range'; distance: string | null; properties: string[] } {
+  const reaches = range != null && range <= 10;
+  const all = properties.filter(Boolean);
+  const pair = reaches ? undefined : all.find((p) => /^range \d+\/\d+$/i.test(p));
+  const feet = pair?.slice('range '.length) ?? range;
+  return {
+    label: reaches ? 'Reach' : 'Range',
+    distance: feet == null ? null : `${feet} ft`,
+    properties: all.filter((p) => p !== pair).map((p) => p.replace(/^(range|thrown) \(?(?:range )?(\d+\/\d+)\)?$/i, '$1 $2 ft')),
+  };
 }
 
 /**
@@ -71,24 +90,44 @@ function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectV
  * expression, the purpose with its damage types and rider dice in the bracketed line for the log's header and chips
  * (rollKinds.ts rollParts: "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)"), then `label`
  * (a further damage line's, "Two-handed") and Critical, the typed parts the roll carries (`damageParts`), and the one-hit
- * riders the hit spends (their effects end).
+ * riders the hit spends (their effects end). `added` are the dice the player put on this roll (Sneak Attack): written like
+ * the riders', and doubled like theirs on a critical hit.
  */
 export function attackDamageRoll(
-  attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>,
-  options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string } = {},
-): { expression: string; purpose: string; damageParts: DamageRollPart[]; spent: AttackRider[] } {
-  const { expression, parts, spent } = attackDamage(attack, options);
+  attack: Parameters<typeof attackDamage>[0],
+  options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string; added?: ReadonlyArray<DamageRollPart & { label: string }> } = {},
+): { expression: string; purpose: string; damageParts: DamageRollPart[]; /** Who each part's dice come from, in the parts' order: for display only. */ sources: string[]; spent: AttackRider[] } {
+  const rolled = attackDamage(attack, options);
+  const added = (options.added ?? []).map((a) => ({ ...a, expression: options.critical ? critExpression(a.expression) : a.expression, type: a.type ?? rolled.parts[0].type }));
+  const parts = [...rolled.parts, ...added];
+  const expression = [rolled.expression, ...added.map((a) => a.expression)].join('+');
+  const { spent } = rolled;
   const types = [...new Set(parts.map((p) => p.type).filter((t): t is NonNullable<typeof t> => !!t))];
-  const riders = parts.slice(1).map((p) => `${p.label} +${p.expression}`);
+  // A bracket in a feature's name ("Sneak Attack (2d6)") would nest in the line's own, and the log would read no types off it.
+  const sources = parts.map((p) => p.label.replace(/\s*\([^()]*\)/g, ''));
+  const riders = parts.slice(1).map((p, i) => `${sources[i + 1]} +${p.expression}`);
   const critical = options.critical ? (options.label ? 'critical' : 'Critical') : undefined;
   const line = [...types, ...riders, options.label, critical].filter(Boolean).join(', ');
-  return { expression, purpose: damagePurpose(attack.name, line || undefined), damageParts: parts.map(({ expression, type }) => ({ expression, type })), spent };
+  return { expression, purpose: damagePurpose(attack.name, line || undefined), damageParts: parts.map(({ expression, type }) => ({ expression, type })), sources, spent };
 }
 
-/** A spell's school as the sheet's spell list names it (a spell of the player's own; a library spell's is read from the library), by name. */
-export function sheetSpellSchool(data: FifthEditionCharacterData, name: string): string | undefined {
-  const key = name.trim().toLowerCase();
-  return data.spellcasting?.spells?.find((spell) => spell.name?.trim().toLowerCase() === key)?.school || undefined;
+/** The dice effects add to an attack's d20, by its reach, as they follow it: "+1d4" (Bless), "-1d4" (Bane), "" for none. */
+export function attackRollDice(attack: Pick<AttackRow, 'range' | 'properties'>, mods: readonly SourcedModifier[], data: unknown): string {
+  return rollDiceExpression(rollDiceTerms([`attack.${attackFits(attack, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, data));
+}
+
+/**
+ * A spell's symbol by name as the Spells tab draws it (sheet/tab-spells): the sheet's row, with its library spell's school and damage where
+ * `linked` (one entry for each row) was read. None for a name that is no row of the sheet and says nothing on its own: the caller keeps its glyph.
+ */
+export function sheetSpellSymbol(data: FifthEditionCharacterData, name: string, linked?: readonly (SpellSummary | null)[]): SpellSymbolSpec | undefined {
+  const rows = data.spellcasting?.spells ?? [];
+  const key = spellKey(name);
+  const at = rows.findIndex((spell) => spell.name && spellKey(spell.name) === key);
+  const row = rows[at];
+  const link = linked?.[at];
+  if (!row && spellSymbolRule({ name }) === 'school') return undefined;
+  return spellSymbol({ ...(row ?? { name }), ...link, school: link?.school ?? row?.school });
 }
 
 /** The sheet with a worked-out attack written into its attacks as a manual row. Throws where the list is full. */
@@ -98,17 +137,6 @@ export function addManualAttack(sheet: FifthEditionCharacterData, attack: Derive
   return { ...sheet, attacks: [...attacks, manualAttackRow(attack) as FifthEditionAttack] };
 }
 
-/** What a worked-out attack's numbers are made of, one line each, for its "Auto" tag. */
-export function derivedAttackLines(attack: DerivedAttack): string[] {
-  const terms = (list: DerivedAttack['toHit']['terms']) => list.map((t) => `${t.label} ${formatModifier(t.amount)}`).join(' + ');
-  const dice = attack.damageRoll.match(/^\d*d\d+/)?.[0];
-  const source = attack.source === 'library' ? 'Item Library' : attack.source === 'srd' ? 'SRD weapon table' : attack.derivedFrom.feature ?? 'Feature';
-  return [
-    `To hit ${formatModifier(attack.attackBonus)} = ${terms(attack.toHit.terms)}`,
-    `Damage ${attack.damageRoll} = ${dice ? `${dice} + ` : ''}${terms(attack.damage.terms)}`,
-    `Dice from ${source}`,
-    ...(attack.proficient ? [] : ['Not proficient, so no proficiency bonus']),
-    ...attack.toHitDice.map((d) => (d.dice.startsWith('-') ? `${d.label} takes ${d.dice.slice(1)} off the roll, not off this number` : `${d.label} adds ${d.dice} to the roll, not to this number`)),
-    ...attack.riders.map((r) => ('expression' in r.damage ? `${r.name} ${r.damage.expression} ${r.on ? 'is added on a hit' : 'is not included'}` : `${r.name} is not included`)),
-  ];
-}
+/** What a sweep does with the action (Whirlwind Attack, Volley): one attack against each creature near, target after target. */
+export const sweepParts = (sweep: SweepReach): string[] =>
+  ['The whole action', 'One attack each', 'ofSelf' in sweep ? `Within ${sweep.ofSelf} ft of you` : `Within ${sweep.ofPoint} ft of a point`];

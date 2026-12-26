@@ -7,10 +7,11 @@
  * - Who: the GM on any row; a player from a character they own, on a row they
  *   are sent (not hidden, not pending) on a creature they may name, as
  *   `effect.apply` lets them name one.
- * - The check: rolled on the server from the caster's sheet (its spellcasting
- *   ability's modifier, what effects add to its checks), posted as any roll
+ * - The check: rolled on the server (or thrown by hand: `ask`, then `typed`) from the caster's sheet (its spellcasting
+ *   ability's modifier, what effects add to its checks; conditions, exhaustion and load as for every ability check, services/effectClock.ts skillCheck), posted as any roll
  *   is, in the member's name. The GM may cast without a sheet: `checkBonus`
- *   then stands for the modifier.
+ *   then stands for the modifier. Its DC says the spell's level: only a member told
+ *   that level is answered it (memberToldLevel), and the DMs read it in a line of their own.
  * - The slot: with a caster named and the campaign's slotsOnCast on `auto`, the server
  *   spends one slot of exactly `slotLevel` from that sheet (or a pact slot of that level),
  *   or refuses "No level N slot left". It is spent even when the check fails (SRD: the
@@ -28,17 +29,21 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { formatModifier, spellcastingAbilityKey, spellcastingAbilityModifier, ABILITY_LABELS } from '../utils/rules/fifthEdition';
-import { checkTerms, collectModifiers, rollDiceExpression, rollDiceTerms } from '../utils/rules/effects/evaluate';
-import { readEffects, type AbilityKey } from '../utils/rules/effects/model';
+import { checkTerms, collectModifiers } from '../utils/rules/effects/evaluate';
+import { readEffects, type AbilityKey, type Effect } from '../utils/rules/effects/model';
 import { dispelNeed } from '../utils/rules/effects/dispel';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { slotsOnCastMode, takeSpellSlot } from '../utils/featureSpend';
-import { emitCharacterUpdated } from '../websocket/utils';
+import { emitCharacterUpdated, sendSystemMessage } from '../websocket/utils';
 import type { EffectDispel } from '../validators/effects';
 import { rollForMember } from './dice';
+import { effectsOn, skillCheck } from './effectClock';
+import { placedTokens } from './fogCover';
 import { clearEffectConditions } from './effectConditions';
-import { resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
+import { memberToldLevel, resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
 import { sheetReadByAll } from './sheetHp';
+import { castingSheet } from './spellAbility';
+import { typedExpression, typedWords, type Asked } from './typedRolls';
 
 /** Thrown inside a transaction to roll it back. */
 class Refused extends Error {}
@@ -46,20 +51,20 @@ class DryRun extends Error {}
 
 const refuse = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
-/** What `effect.dispel` answers: whether the effect ended, and the check where one was rolled. */
-export interface DispelResult { ended: boolean; check?: { dc: number; total: number; bonus: number } }
+/** What `effect.dispel` answers: whether the effect ended, and the check where one was rolled; its `dc` only to who is told the spell's level. */
+export interface DispelResult { ended: boolean; check?: { dc?: number; total: number; bonus: number } }
 
-/** The caster's check: the ability's modifier and what effects add to its checks, and the dice they add; undefined for no spellcasting ability. */
-function casterCheck(sheet: unknown): { bonus: number; dice: string; ability: AbilityKey } | undefined {
+/** The caster's check: the ability's modifier and what effects add to its checks; undefined for no spellcasting ability. `applied`: the effects on the caster. */
+function casterCheck(sheet: unknown, applied: Effect[]): { bonus: number; ability: AbilityKey } | undefined {
   const name = spellcastingAbilityKey((sheet as { spellcasting?: { ability?: unknown } } | null)?.spellcasting?.ability);
   if (!name) return undefined;
   const ability = name.slice(0, 3) as AbilityKey;
-  const mods = collectModifiers({ sheet });
+  const mods = collectModifiers({ sheet, applied });
   const bonus = spellcastingAbilityModifier(sheet) + checkTerms(sheet, ability, mods).reduce((t, term) => t + term.amount, 0);
-  return { bonus, dice: rollDiceExpression(rollDiceTerms([`check.${ability}`, 'check.all'], mods, sheet)), ability };
+  return { bonus, ability };
 }
 
-export async function dispelEffect(io: Server, member: EffectMember, data: EffectDispel): Promise<EffectOutcome<DispelResult>> {
+export async function dispelEffect(io: Server, member: EffectMember, data: EffectDispel): Promise<EffectOutcome<DispelResult | Asked>> {
   const gm = member.role === 'GM';
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot cast Dispel Magic');
   const row = await prisma.activeEffect.findFirst({ where: { id: data.id, campaignId: member.campaignId } });
@@ -88,11 +93,25 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
 
   const need = dispelNeed(effect, data.slotLevel, data.spellLevel);
   if ('refused' in need) return refuse(need.refused);
-  const own = 'check' in need && caster ? casterCheck(caster.sheet) : undefined;
+  const told = await memberToldLevel(member, row);
+  // What only the DM knows of counts in a roll the DMs alone read.
+  const hiddenToo = gm && !!(row.hidden || caster?.secret);
+  const applied = data.casterCharacterId ? await effectsOn(member.campaignId, { targetCharacterId: data.casterCharacterId, targetTokenId: null }, hiddenToo) : [];
+  const own = caster ? casterCheck(await castingSheet(member.campaignId, caster.sheet, { name: 'Dispel Magic' }), applied) : undefined;
+  // Who is not told the level is refused the same whether or not it takes a check.
+  if (caster && !own && ('check' in need || !told)) return refuse(`${caster.name} has no spellcasting ability`);
   if ('check' in need) {
-    if (caster && !own) return refuse(`${caster.name} has no spellcasting ability`);
     if (!own && data.checkBonus === undefined) return refuse('Name the caster (casterCharacterId), or the check\'s bonus (checkBonus)');
   }
+  let expression = `1d20${formatModifier(own?.bonus ?? data.checkBonus ?? 0)}`;
+  let floor: Awaited<ReturnType<typeof skillCheck>>['floor'];
+  if (own) {
+    // As every ability check: conditions, exhaustion and load, and the dice effects add. The token says whether a source of fear is in sight.
+    const token = (await placedTokens(member.campaignId)).find((p) => p.token.characterId === data.casterCharacterId)?.token;
+    ({ expression, floor } = await skillCheck(member.campaignId, token ?? { id: '', characterId: data.casterCharacterId, conditions: [] }, '', own.ability, expression, hiddenToo, [], !data.ask));
+  }
+  // Answered whether or not this one takes a check, which the asker may not be told.
+  if (data.ask) return { ok: true, expression, floor: floor?.value };
 
   // Only `auto` spends; in suggest and manual the player counts by hand (no prompt UI for dispel).
   const campaign = await prisma.campaign.findUnique({ where: { id: member.campaignId }, select: { automation: true } });
@@ -111,16 +130,17 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
       if (dry && !dry.ok) return refuse(dry.error);
     }
     const bonus = own?.bonus ?? data.checkBonus ?? 0;
+    const { typed } = data;
     const rolled = await rollForMember(io, { campaignId: member.campaignId, userId: member.userId, role: member.role }, {
-      expression: `1d20${own?.dice ?? ''}${formatModifier(bonus)}`,
+      expression: typed ? typedExpression(typed) : expression,
       characterName: caster?.name ?? 'Dispel Magic',
-      purpose: `Dispel Magic on ${effect.name}${own ? ` (${ABILITY_LABELS[own.ability]})` : ''}`,
+      purpose: `Dispel Magic on ${effect.name}${own ? ` (${ABILITY_LABELS[own.ability]})` : ''}${typed ? typedWords(typed) : ''}`,
       kind: 'check',
-      label: `DC ${need.check.dc}`,
       ...((row.hidden || caster?.secret) && { secret: true }),
-    });
+    }, undefined, undefined, undefined, undefined, typed ? undefined : floor);
     if (!rolled.ok) return refuse(rolled.error);
-    check = { dc: need.check.dc, total: rolled.roll.result, bonus };
+    await sendSystemMessage(member.campaignId, null, { action: 'effect.dispel' }, `Dispel Magic on ${effect.name}: DC ${need.check.dc}`);
+    check = { ...(told && { dc: need.check.dc }), total: rolled.roll.result, bonus };
     passed = rolled.roll.result >= need.check.dc;
   }
 
@@ -146,6 +166,6 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
   if (check && !passed) return { ok: true, ended: false, check };
 
   await resendEffects(member.campaignId, io);
-  if (count > 0) await clearEffectConditions([row]);
+  if (count > 0) await clearEffectConditions([row], { spellOver: true });
   return { ok: true, ended: count > 0, ...(check && { check }) };
 }

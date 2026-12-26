@@ -69,7 +69,7 @@ fi
 #
 # The prepared file opens with psql's restricted mode under a key the backup
 # cannot know, so psql refuses every backslash command in it, then replaces
-# the public schema so a backup from an older CozyVTT applies cleanly. The
+# the public schema so a backup from an older version applies cleanly. The
 # dump follows, without the lines this server would reject or that name the
 # database user of the instance the backup came from (SET transaction_timeout,
 # ALTER ... OWNER TO, GRANT, REVOKE) and without the dump's own \restrict
@@ -293,7 +293,7 @@ if [[ -n "${DATABASE_URL:-}" ]]; then
   DB_PORT=5432
   if [[ "$HOST_PORT" == *:* ]]; then DB_PORT="${HOST_PORT##*:}"; fi
   # This script backs up and restores the public schema. An address ending in
-  # ?schema=<name> keeps CozyVTT's data in a schema of its own, which the
+  # ?schema=<name> keeps the app's data in a schema of its own, which the
   # Admin Panel's Create Backup and Restore handle.
   DB_SCHEMA=public
   if [[ "$DATABASE_URL" == *\?* ]]; then

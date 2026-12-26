@@ -2,13 +2,13 @@
  * The roster keeps its list while it refetches, and shows the newest answer.
  *
  * Every refetch (a member joining, a character brought in, an edit saved
- * from the roster) blanked the list to "Loading roster..." until the answer
+ * from the roster) blanked the list to "Loading roster." until the answer
  * came, which dropped a drag or hover in progress, and two refetches that
  * answered out of order left the older roster on screen.
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, act, waitFor } from '@testing-library/react';
+import { render, screen, act, waitFor, fireEvent } from '@testing-library/react';
 import { CampaignRole, type RosterMember } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 
@@ -60,7 +60,7 @@ it('keeps the list on screen while it refetches, and keeps the newest answer', a
   act(() => { handlers['roster.updated']?.(); });
   act(() => { handlers['roster.updated']?.(); });
 
-  expect(screen.queryByText('Loading roster...')).toBeNull();
+  expect(screen.queryByText('Loading roster.')).toBeNull();
   expect(screen.getByText('Ash')).toBeTruthy();
 
   await act(async () => { newer.resolve({ roster: [member('dm', 'Mara'), member('p1', 'Ash', 7), member('p2', 'Bryn')] }); await newer.promise; });
@@ -85,3 +85,16 @@ it('seeds an NPC sheet\'s hit points from tokenSheets without listing it, and a 
   await waitFor(() => expect(useGameStore.getState().characterHp['npc-sheet']).toBeUndefined());
   expect(useGameStore.getState().characterHp['p1-char']).toMatchObject({ current: 7 });
 });
+
+// Added for Mistwarden on 2026-12-20.
+it('shows a character in a form (Wild Shape, Polymorph) with the form\'s hit points, the ones its buttons change', async () => {
+  const druid = member('p1', 'Ash', 30);
+  druid.characters[0].hp = { current: 30, max: 40, temp: 0, form: { current: 7, max: 11 } };
+  getCampaignCharacters.mockResolvedValue({ roster: [member('dm', 'Mara'), druid] });
+  render(<CampaignRoster />);
+  fireEvent.click(await screen.findByTitle('Change hit points'));
+  expect(screen.getByRole('img', { name: 'Hit points 7, of 11' })).toBeInTheDocument();
+  act(() => useGameStore.getState().setCharacterHp('p1-char', { current: 30, max: 40, temp: 0 }));
+  expect(await screen.findByRole('img', { name: 'Hit points 30, of 40' })).toBeInTheDocument();
+});
+

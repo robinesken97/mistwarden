@@ -90,23 +90,18 @@ describe('SlideOver', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  // Every panel's X was its own size, the Creature Library's and Token
-  // Templates' about 28 px. On a touch screen it is at least 44 px, its icon
-  // centred in it, whatever look the panel gives it; with a mouse it keeps
-  // that look's size. jsdom evaluates no media query, so the classes are
-  // what is checked.
-  it("gives its Close button 44 px on a touch screen, keeping the panel's own look", () => {
+  // Every panel's X was its own size and look. It is the dialogs' X now (ui/Modal CLOSE_BUTTON): a 44 px box on every pointer,
+  // the small fill and the keyboard ring on its icon; the panel only places it.
+  it("draws its Close button as the dialogs' X, whatever the panel", () => {
     render(
       <SlideOver open onClose={() => {}}>
         <SlideOverTitle>Creature Library</SlideOverTitle>
-        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" />
+        <SlideOverClose className="-my-1" />
       </SlideOver>
     );
     const close = screen.getByRole('button', { name: 'Close' });
     const classes = (close.getAttribute('class') ?? '').split(/\s+/);
-    expect(classes).toEqual(
-      expect.arrayContaining(['touch-target', 'pointer-coarse:[&>svg]:mx-auto', 'btn-secondary', 'p-1.5', 'shrink-0'])
-    );
+    expect(classes).toEqual(expect.arrayContaining(['size-11', 'left-4', '[&>svg]:p-[0.375rem]', '-my-1']));
   });
 
   it('closes when the backdrop is clicked', () => {

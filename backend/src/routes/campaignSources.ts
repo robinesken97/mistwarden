@@ -18,7 +18,7 @@ router.get('/', campaignMember, async (req: AuthenticatedRequest, res: Response)
     return res.json(await listCampaignSources(req.params.campaignId));
   } catch (error) {
     logger.error('Error listing a campaign\'s library sources:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library sources' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library sources.' });
   }
 });
 
@@ -28,7 +28,7 @@ router.put('/:tag', campaignGM, async (req: AuthenticatedRequest, res: Response)
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error('Error saving a campaign\'s library source:', error);
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the library source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to save the library source.' });
   }
 });
 

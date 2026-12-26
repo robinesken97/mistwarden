@@ -1,0 +1,328 @@
+{
+  "weapon": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "pc",
+    "targetTokenId": "orc",
+    "roll": {
+      "expression": "1d20+4",
+      "settled": true
+    },
+    "damage": {
+      "expression": "1d4+2+3d6",
+      "parts": [
+        {
+          "expression": "1d4+2",
+          "type": "bludgeoning"
+        },
+        {
+          "expression": "3d6",
+          "type": "bludgeoning"
+        }
+      ],
+      "terms": [
+        {
+          "label": "Sneak Attack",
+          "amount": 0,
+          "kind": "feature",
+          "key": "class:rogue",
+          "dice": "3d6"
+        }
+      ],
+      "weapon": true
+    },
+    "cover": "half",
+    "weaponAttack": {
+      "range": 5
+    },
+    "weapon": {
+      "name": "Club"
+    },
+    "stopAfterHit": true,
+    "requestId": "press-1",
+    "spend": true,
+    "bonus": "unlocked",
+    "haste": true,
+    "feature": "Frenzy"
+  },
+  "heal": {
+    "kind": "heal",
+    "mapId": "map-1",
+    "actorTokenId": "pc",
+    "targetTokenIds": [
+      "pc"
+    ],
+    "heal": {
+      "expression": "1d8+3"
+    },
+    "spell": {
+      "id": "cure wounds",
+      "name": "Cure Wounds",
+      "slotLevel": 1
+    },
+    "requestId": "press-1",
+    "castFrom": "item"
+  },
+  "potion": {
+    "kind": "heal",
+    "mapId": "map-1",
+    "actorTokenId": "pc",
+    "targetTokenIds": [
+      "bob"
+    ],
+    "heal": {
+      "expression": "2d4+2"
+    },
+    "secret": true
+  },
+  "effect": {
+    "kind": "effect",
+    "mapId": "map-1",
+    "actorTokenId": "pc",
+    "targetTokenIds": [
+      "pc",
+      "bob"
+    ],
+    "spell": {
+      "id": "bless",
+      "name": "Bless",
+      "slotLevel": 1
+    },
+    "requestId": "press-1",
+    "anyway": true
+  },
+  "hold": {
+    "kind": "save",
+    "mapId": "map-1",
+    "actorTokenId": "pc",
+    "targetTokenIds": [
+      "orc",
+      "wolf"
+    ],
+    "ability": "wis",
+    "spell": {
+      "id": "hold person",
+      "name": "Hold Person",
+      "slotLevel": 3
+    },
+    "requestId": "press-1"
+  },
+  "area": {
+    "kind": "save",
+    "mapId": "map-1",
+    "actorTokenId": "pc",
+    "targetTokenIds": [],
+    "ability": "dex",
+    "area": {
+      "shape": "sphere",
+      "anchorX": 120,
+      "anchorY": 80,
+      "angle": 0.7168146928204138,
+      "sizeFt": 20
+    },
+    "damage": {
+      "expression": "8d6",
+      "parts": [
+        {
+          "expression": "8d6",
+          "type": "fire"
+        }
+      ]
+    },
+    "spell": {
+      "id": "fireball",
+      "name": "Fireball",
+      "slotLevel": 3
+    },
+    "requestId": "press-1"
+  },
+  "rays": [
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "orc",
+      "roll": {
+        "expression": "1d20+7"
+      },
+      "damage": {
+        "expression": "2d6",
+        "parts": [
+          {
+            "expression": "2d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "scorching ray",
+        "name": "Scorching Ray",
+        "slotLevel": 3
+      },
+      "requestId": "press-1"
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "orc",
+      "roll": {
+        "expression": "1d20+7"
+      },
+      "damage": {
+        "expression": "2d6",
+        "parts": [
+          {
+            "expression": "2d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "scorching ray",
+        "name": "Scorching Ray",
+        "slotLevel": 3
+      },
+      "requestId": "press-1"
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "wolf",
+      "roll": {
+        "expression": "1d20+7"
+      },
+      "damage": {
+        "expression": "2d6",
+        "parts": [
+          {
+            "expression": "2d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "scorching ray",
+        "name": "Scorching Ray",
+        "slotLevel": 3
+      },
+      "requestId": "press-1"
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "orc",
+      "roll": {
+        "expression": "1d20+7"
+      },
+      "damage": {
+        "expression": "2d6",
+        "parts": [
+          {
+            "expression": "2d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "scorching ray",
+        "name": "Scorching Ray",
+        "slotLevel": 3
+      },
+      "requestId": "press-1"
+    }
+  ],
+  "action": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "dragon",
+    "targetTokenId": "pc",
+    "roll": {
+      "expression": "1d20+7"
+    },
+    "damage": {
+      "expression": "1d10+4",
+      "parts": [
+        {
+          "expression": "1d10+4",
+          "type": "piercing"
+        }
+      ]
+    },
+    "weapon": {
+      "name": "Bite"
+    }
+  },
+  "breath": {
+    "kind": "save",
+    "mapId": "map-1",
+    "actorTokenId": "dragon",
+    "targetTokenIds": [],
+    "ability": "dex",
+    "dc": 17,
+    "damage": {
+      "expression": "16d6",
+      "parts": [
+        {
+          "expression": "16d6",
+          "type": "fire"
+        }
+      ]
+    },
+    "onSuccess": "half",
+    "action": {
+      "name": "Fire Breath"
+    },
+    "area": {
+      "shape": "cone",
+      "anchorX": 120,
+      "anchorY": 80,
+      "angle": 0,
+      "sizeFt": 60,
+      "exact": true
+    }
+  },
+  "featureCone": {
+    "kind": "save",
+    "mapId": "map-1",
+    "actorTokenId": "pc",
+    "targetTokenIds": [],
+    "feature": {
+      "index": 2,
+      "name": "Breath Weapon"
+    },
+    "place": {
+      "anchorX": 120,
+      "anchorY": 80,
+      "angle": 0
+    },
+    "requestId": "press-1",
+    "spend": true
+  },
+  "featureOne": {
+    "kind": "save",
+    "mapId": "map-1",
+    "actorTokenId": "pc",
+    "targetTokenIds": [
+      "orc"
+    ],
+    "feature": {
+      "index": 0,
+      "name": "Intimidating Presence"
+    },
+    "requestId": "press-1"
+  },
+  "featureAbout": {
+    "kind": "save",
+    "mapId": "map-1",
+    "actorTokenId": "pc",
+    "targetTokenIds": [],
+    "feature": {
+      "index": 1,
+      "name": "Turn Undead"
+    },
+    "requestId": "press-1"
+  }
+}

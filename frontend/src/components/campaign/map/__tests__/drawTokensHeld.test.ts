@@ -11,6 +11,7 @@
 import { describe, it, expect } from 'vitest';
 import { drawTokens, type TokenDrawState } from '../layers/drawTokens';
 import type { Viewport } from '../layers/types';
+import { recordingContext as recordingCanvas } from '@/test/recordingCanvas';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 
@@ -68,6 +69,18 @@ describe('a token held on its own square', () => {
     expect(letter?.alpha).toBeCloseTo(0.6);
     // The last thing drawn, a badge or the bar, is not faded.
     expect(held.filter((c) => c.name === 'fill').slice(-1)[0]?.alpha).toBe(1);
+  });
+});
+
+describe('a token the aim would hit', () => {
+  it('has its hit-point bar lifted clear of the aim\'s ring', () => {
+    const top = (aimed: ReadonlySet<string> | null) => {
+      const { ctx, calls } = recordingCanvas(document.createElement('canvas'));
+      drawTokens(ctx, { ...state(null), currentTurnTokenId: null, peekTokenId: null, selectedTokenId: null, aimed }, viewport);
+      // The bar is drawn from its own origin, the highest one over the token.
+      return Math.min(...calls.filter((c) => c.method === 'translate').map((c) => c.args[1] as number).filter((y) => y > 0));
+    };
+    expect(top(new Set(['t1']))).toBeLessThan(top(null) - 4);
   });
 });
 

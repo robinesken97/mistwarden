@@ -15,9 +15,16 @@ import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { Textarea } from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
+import { Hint } from '@/components/ui/Block';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { RingSymbol } from '@/components/common/ChangeList';
+import { CLOSE_BUTTON, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
+import TitleTile from '@/components/ui/TitleTile';
 import { CAP, EX } from '@/components/ui/SettingsBlocks';
 import { Tag } from '@/components/ui/SettingsBlocks';
 import type { AiDraftResult, AiHelpStatus } from '@/types/aiHelp';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /** The help's state for a campaign: null while it loads, `failed` when this member cannot use it at all (a spectator, an old server). */
 export function useAiHelpStatus(campaignId: string | null | undefined) {
@@ -60,14 +67,11 @@ export function Chip({ icon: Icon, children }: { icon: LucideIcon; children: Rea
   );
 }
 
+/** Why something cannot be done, or did not work: a row with a ringed symbol, red for an error. */
 function Notice({ icon: Icon, title, children, tone }: { icon: LucideIcon; title: string; children?: ReactNode; tone?: 'danger' }) {
   return (
-    <div role={tone === 'danger' ? 'alert' : 'status'} className="flex items-start gap-3 rounded-[10px] bg-ink/5 p-3">
-      <Icon className={cn('mt-0.5 size-5 shrink-0', tone === 'danger' ? 'text-danger-ink' : 'text-ink-muted')} aria-hidden="true" />
-      <div className="min-w-0">
-        <p className="text-base font-semibold leading-5 text-ink">{title}</p>
-        {children && <p className="mt-1 text-sm leading-5 text-ink-muted">{children}</p>}
-      </div>
+    <div role={tone === 'danger' ? 'alert' : 'status'}>
+      <Row lead={<RingSymbol ring={tone === 'danger' ? 'border-ring-harm text-ink-secondary' : undefined}><Icon aria-hidden="true" /></RingSymbol>} title={title} line={children} />
     </div>
   );
 }
@@ -75,7 +79,7 @@ function Notice({ icon: Icon, title, children, tone }: { icon: LucideIcon; title
 /** Why a trigger is locked, or null: the server has no AI, or the DM has not turned it on. */
 export function unavailableReason(status: AiHelpStatus | null): { title: string; line: string } | null {
   if (!status) return null;
-  if (!status.serverEnabled) return { title: 'AI help is off on this server', line: 'Your DM can turn it on in the campaign settings.' };
+  if (!status.serverEnabled) return { title: 'AI help is off on this server', line: 'An admin can turn it on.' };
   if (!status.allowed) return { title: 'AI help is off in this campaign', line: 'Your DM can turn it on in the campaign settings.' };
   return null;
 }
@@ -114,16 +118,28 @@ interface PanelProps {
   useHint: string;
   onUse: (text: string) => void;
   onClose: () => void;
+  /** The draft's own Discard, where the panel's X asks first; `onClose` without it. */
+  onDiscard?: () => void;
+  /** Says whether a draft stands in the panel. */
+  onDraftChange?: (has: boolean) => void;
   /** Exactly what is sent to the provider. */
   privacy: ReactNode;
+  /** In a window of the caller's (the session note): group heads and rows, no card and no head of its own. */
+  inline?: boolean;
 }
 
 /** The panel: inputs, then Write; while writing, dimmed; then the editable draft with Use, Try again and Discard. */
-export function AiHelpPanel({ title, status, used, children, writeLabel, canWrite = true, write, onDrafted, useLabel, useHint, onUse, onClose, privacy }: PanelProps) {
+export function AiHelpPanel({ title, status, used, children, writeLabel, canWrite = true, write, onDrafted, useLabel, useHint, onUse, onClose, onDiscard = onClose, onDraftChange, privacy, inline }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const limitReached = status.left <= 0;
+  const hasDraft = draft !== null;
+  // Taken back as the panel goes: a draft used the moment it is drawn is told of only after the press.
+  useEffect(() => {
+    onDraftChange?.(hasDraft);
+    return () => onDraftChange?.(false);
+  }, [hasDraft, onDraftChange]);
 
   const run = async () => {
     setBusy(true);
@@ -139,13 +155,45 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
     }
   };
 
-  const quota = <p className="text-sm leading-5 text-ink-muted">{status.left} of {status.limit} left today{error ? '. A failed try is not counted.' : ''}</p>;
+  const quota = <p className="text-sm leading-5 text-ink-muted">{status.left} of {status.limit} left today.{error ? ' A failed try is not counted.' : ''}</p>;
+
+  if (inline) {
+    // The body of a window (SessionSummaryHelp): its title and X are the window's.
+    if (draft !== null) {
+      return (
+        <RowGroup title="Draft by AI">
+          <Textarea aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} className="block h-44 resize-none rounded-[12px]! border-brand/60! bg-surface-dark! p-3! text-base leading-6" />
+          <Hint className={cn('mt-u12 text-wrap!', CAP)}>{useHint}</Hint>
+          <div className={cn('mt-u16', CAP)}>{quota}</div>
+          <div className="mt-u16 grid grid-cols-2 gap-u8">
+            <Button variant="soft" onClick={() => { setDraft(null); setError(null); void run(); }} disabled={limitReached || busy}>Try again</Button>
+            <Button variant="soft-accent" onClick={() => onUse(draft)} disabled={!draft.trim()}>{useLabel}</Button>
+          </div>
+        </RowGroup>
+      );
+    }
+    const off = busy || limitReached || !canWrite;
+    return (
+      <div aria-busy={busy}>
+        <RowGroup title="What goes in">
+          <fieldset disabled={busy} className={cn('m-0 min-w-0 border-0 p-0', busy && 'opacity-60')}>{children}</fieldset>
+        </RowGroup>
+        {error && <div className="mt-u12"><Notice icon={Info} tone="danger" title={error}>Nothing was changed. Try again in a minute.</Notice></div>}
+        {limitReached && !error && <div className="mt-u12"><Notice icon={Clock} title="Daily limit reached">You used {status.used} of {status.limit} drafts today. Try again tomorrow.</Notice></div>}
+        {busy && <Hint className={cn('mt-u24 text-wrap!', CAP)}>This can take up to a minute. Nothing is changed meanwhile.</Hint>}
+        {!limitReached && <div className={cn(busy ? 'mt-u16' : error ? 'mt-u12' : 'mt-u24', CAP)}>{quota}</div>}
+        <Hint className={cn('mt-u16', CAP)}>Your DM can see this draft.</Hint>
+        <Hint className={cn('mt-u16 text-wrap!', CAP)}><b className="font-semibold text-ink-secondary">Sent to the AI provider:</b> {privacy}</Hint>
+        <Button variant={off ? 'soft' : 'soft-accent'} className="mt-u16 w-full" disabled={off} onClick={() => void run()}>{busy ? 'Writing' : error ? 'Try again' : writeLabel}</Button>
+      </div>
+    );
+  }
 
   if (draft !== null) {
     return (
-      <section aria-label={title} className="flex flex-col gap-3 rounded-xl bg-ink/5 p-4">
-        <div className="flex min-h-6 items-center justify-between gap-3">
-          <h4 className="text-base font-semibold leading-6 text-ink">{title}</h4>
+      <section aria-label={title} className="flex flex-col gap-3 rounded-2xl bg-surface p-4 ring-1 ring-float-edge">
+        <div className={cn('flex min-h-6 items-center justify-between gap-3', DIALOG_HEAD_LINE)}>
+          <h4 className={cn('leading-6', CARD_TITLE_CLASS)}>{title}</h4>
           <Tag>Draft by AI</Tag>
         </div>
         <Textarea
@@ -158,7 +206,7 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
         <AiButton kind="primary" icon={Check} onClick={() => onUse(draft)} disabled={!draft.trim()}>{useLabel}</AiButton>
         <div className="grid grid-cols-2 gap-3">
           <AiButton kind="soft" icon={RefreshCw} onClick={() => { setDraft(null); setError(null); void run(); }} disabled={limitReached || busy}>Try again</AiButton>
-          <AiButton kind="soft" icon={X} onClick={onClose}>Discard</AiButton>
+          <AiButton kind="soft" icon={X} onClick={onDiscard}>Discard</AiButton>
         </div>
         <p className="text-sm leading-5 text-ink-muted">{useHint}</p>
         {quota}
@@ -167,10 +215,10 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
   }
 
   return (
-    <section aria-label={title} aria-busy={busy} className="flex flex-col gap-3 rounded-xl bg-ink/5 p-4">
-      <div className="flex min-h-6 items-center justify-between gap-3">
-        <h4 className="flex items-center gap-2 text-base font-semibold leading-6 text-ink"><Sparkles className="size-4 text-brand-ink" aria-hidden="true" />{title}</h4>
-        <button type="button" onClick={onClose} aria-label="Close" className="-my-2.5 -mr-2.5 grid size-11 place-items-center rounded-[10px] text-ink-muted hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"><X className="size-5" aria-hidden="true" /></button>
+    <section aria-label={title} aria-busy={busy} className="flex flex-col gap-3 rounded-2xl bg-surface p-4 ring-1 ring-float-edge">
+      <div className={cn('flex min-h-10 items-center justify-between gap-u12', DIALOG_HEAD_LINE)}>
+        <h4 className={cn('flex min-w-0 items-center gap-u12 leading-6', CARD_TITLE_CLASS)}><TitleTile icon={Sparkles} />{title}</h4>
+        <button type="button" onClick={onClose} aria-label="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}><X className="size-[1.125rem]" aria-hidden="true" /></button>
       </div>
       <fieldset disabled={busy} className={cn('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', busy && 'opacity-60')}>
         {used}

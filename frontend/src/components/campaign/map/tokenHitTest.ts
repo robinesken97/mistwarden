@@ -6,8 +6,8 @@
 
 import type { Token } from '@/types';
 import { TokenLayer } from '@/types';
-import type { CharacterHpInfo } from '@/utils/characterHp';
-import { tokenFogCell } from './coords';
+import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
+import { underPaintedFog } from '@/utils/tokenFog';
 import { gridFrame } from './layers/types';
 import { hexDistance, isHexGrid, shiftCell, type GridFrame } from '@/utils/tokenCentre';
 import { coupledIds } from './mounts';
@@ -60,14 +60,15 @@ export function isTokenDowned(
   characterHpCache: Record<string, CharacterHpInfo>
 ): boolean {
   const hp = effectiveTokenHp(token, characterHpCache);
-  return hp !== null ? hp.current <= 0 : token.down === true;
+  // In a form the form's hit points are the ones in play (a Polymorph may be cast on a creature at 0).
+  return hp !== null ? hpInPlay(hp).current <= 0 : token.down === true;
 }
 
 /**
  * What a viewer is allowed to see of the map.
  *
- * `revealedCells` is null until fog data arrives, which means "show everything"
- * — the same convention the fog layer uses.
+ * `revealedCells`: the open squares of the player the DM previews; null for
+ * no cover, on a player's own page always.
  */
 export interface TokenVisibility {
   isGM: boolean;
@@ -88,9 +89,9 @@ export interface TokenVisibility {
  * Written out here because the draw loop and the hover panel both need it and
  * used to disagree. Drawing skipped fogged tokens; hit testing did not, so the
  * lower-left panel happily named a creature standing in unrevealed dark that
- * the player could not see and had been given no other hint about. Fog is a
- * *rendering* filter — the token really is in the client's data, unlike a
- * GM-hidden one, which the server never sends at all.
+ * the player could not see and had been given no other hint about. A player is
+ * not sent a token under the painted fog, as one the GM hides, so the cover
+ * here is for the DM's Player Preview, whose page holds every token.
  *
  * Deliberately excludes the dragged-token skip: that is a drawing concern (it
  * is drawn as a ghost instead), and a dragged token must stay hit-testable.
@@ -105,11 +106,8 @@ export function isTokenVisibleTo(token: Token, view: TokenVisibility): boolean {
   }
 
   if (view.revealedCells && !view.isOwnToken(token)) {
-    // Token grid Y is bottom-left origin; fog rows are top-left. See coords.ts.
-    const grid = view.grid ?? gridFrame({ width: view.mapWidth, height: view.mapHeight });
-    if (!view.revealedCells.has(tokenFogCell(token, grid))) {
-      return false;
-    }
+    const { revealedCells } = view;
+    if (underPaintedFog(token, view.grid ?? gridFrame({ width: view.mapWidth, height: view.mapHeight }), (cell) => revealedCells.has(cell))) return false;
   }
 
   return true;

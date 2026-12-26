@@ -1,5 +1,6 @@
+# Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 # ============================================================================
-# CozyVTT — Root .gitignore
+# Mistwarden — Root .gitignore
 # Sub-directories (backend/, frontend/) have their own .gitignore for
 # project-specific patterns. This file covers anything at the repo root or
 # common to both projects.

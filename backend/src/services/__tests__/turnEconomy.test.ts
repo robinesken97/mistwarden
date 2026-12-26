@@ -7,7 +7,7 @@
 
 import type { Server } from 'socket.io';
 import { contestWinner, modeOf, spendsSlot } from '../turnEconomy';
-import { canReact, clearOffers, offerReaction, reachFt, resolveReaction, reachesLeft, reactionTimeoutMs, sideOf, withinReach } from '../reactions';
+import { canReact, clearOffers, offerReaction, reachFt, resolveReaction, reachesLeft, reactionTimeoutMs, weaponReachFt, withinReach } from '../reactions';
 import { clearState, freshEconomy, getState, projectCombatState, setState, startTurn, withoutCombatants, type CombatState, type CombatantEntry } from '../../websocket/initiativeState';
 import { CHECK_EXPRESSION, EconomyUseSchema } from '../../validators/economy';
 import { AutomationSchema } from '../../validators/campaigns';
@@ -84,18 +84,36 @@ describe('a contest', () => {
 });
 
 describe('reach', () => {
+  const GRID = { feetPerSquare: 5 };
   it('is 5 feet to a creature next to it, diagonals included, and a stat block\'s longest reach', () => {
-    expect(withinReach(token('a', 0), token('b', 1, { position: { x: 1, y: 1 } }), 5, 5)).toBe(true);
-    expect(withinReach(token('a', 0), token('b', 2), 5, 5)).toBe(false);
-    expect(withinReach(token('a', 0), token('b', 2), 10, 5)).toBe(true);
+    expect(withinReach(token('a', 0), token('b', 1, { position: { x: 1, y: 1 } }), 5, GRID)).toBe(true);
+    expect(withinReach(token('a', 0), token('b', 2), 5, GRID)).toBe(false);
+    expect(withinReach(token('a', 0), token('b', 2), 10, GRID)).toBe(true);
     // A Large creature (2 squares) next to the one beside it.
-    expect(withinReach(token('ogre', 0, { size: { width: 2, height: 2 } }), token('b', 2), 5, 5)).toBe(true);
+    expect(withinReach(token('ogre', 0, { size: { width: 2, height: 2 } }), token('b', 2), 5, GRID)).toBe(true);
     expect(reachFt(token('a', 0))).toBe(5);
     expect(reachFt(token('a', 0, { statBlock: { actions: [{ desc: 'Melee Weapon Attack: +5 to hit, reach 10 ft., one target.' }] } }))).toBe(10);
+    // Prose about the creature is no reach.
+    expect(reachFt(token('a', 0, { statBlock: { description: 'Its howl has a reach 60 ft. beyond the walls.' } }))).toBe(5);
+  });
+
+  it('counts the height, the larger of the two distances, as an attack measures it', () => {
+    expect(withinReach(token('a', 0), token('b', 1, { elevation: 5 }), 5, GRID)).toBe(true);
+    expect(withinReach(token('a', 0), token('b', 1, { elevation: 10 }), 5, GRID)).toBe(false);
+    expect(withinReach(token('a', 0), token('b', 1, { elevation: 10 }), 10, GRID)).toBe(true);
+  });
+
+  it('of a sheet is its equipped melee weapons\' (SRD 5.1, the reach property)', () => {
+    const row = (name: string, extra: Record<string, unknown> = {}) => ({ name, equipped: true, ...extra });
+    expect(['Glaive', 'Halberd', 'Lance', 'Pike', 'Whip'].map((n) => weaponReachFt({ inventory: [row(n)] }))).toEqual([10, 10, 10, 10, 10]);
+    expect([[], [row('Longsword')], [row('Longbow')], [row('Glaive', { equipped: false })], [row('Whip', { requiresAttunement: true })]].map((inventory) => weaponReachFt({ inventory }))).toEqual([5, 5, 5, 5, 5]);
+    // A library weapon by its own data, whatever its name.
+    expect(weaponReachFt({ inventory: [row('Long Fang', { kind: 'weapon', damage: '1d10 slashing', properties: ['reach', 'two-handed'] })] })).toBe(10);
+    expect([weaponReachFt(null), weaponReachFt({ inventory: 'x' })]).toEqual([5, 5]);
   });
 
   it('left offers a foe that can react, on the other side, the move out of its reach', () => {
-    const hero = token('hero', 4, { type: 'player', disposition: null });
+    const hero = token('hero', 4, { type: 'player', disposition: null, controlledBy: 'u1' });
     const foes = [
       token('near', 2),
       token('far', 0, { statBlock: { actions: 'reach 10 ft.' } }),
@@ -105,10 +123,14 @@ describe('reach', () => {
       token('neutral', 2, { disposition: 'neutral' }),
     ];
     // From x 3 (next to x 2, 15 ft from x 0) to x 4.
-    expect(reachesLeft(hero, { x: 3, y: 0 }, foes, 5).map((t) => t.id)).toEqual(['near']);
+    expect(reachesLeft(hero, { x: 3, y: 0 }, foes, GRID).map((t) => t.id)).toEqual(['near']);
+    // Nor one on the other plane.
+    expect(reachesLeft(hero, { x: 3, y: 0 }, [token('ghost', 2, { layer: 'spirit' }), token('near', 2)], GRID).map((t) => t.id)).toEqual(['near']);
     // From x 1 (inside every reach) to x 4: the reach-10 foe too.
-    expect(reachesLeft(hero, { x: 1, y: 0 }, foes, 5).map((t) => t.id)).toEqual(['near', 'far']);
-    expect(sideOf(token('x', 0, { disposition: 'neutral' }))).toBeNull();
+    expect(reachesLeft(hero, { x: 1, y: 0 }, foes, GRID).map((t) => t.id)).toEqual(['near', 'far']);
+    // A sheet marked an NPC's is a foe, whatever its kind of token (services/sides.ts tells).
+    const villain = token('villain', 2, { type: 'player', disposition: null });
+    expect([undefined, new Map([['hero', 'party'], ['villain', 'hostile']] as const)].map((sides) => reachesLeft(hero, { x: 3, y: 0 }, [villain], GRID, undefined, null, sides).length)).toEqual([0, 1]);
     expect(canReact(token('x', 0, { conditions: ['incapacitated'] }))).toBe(false);
   });
 });

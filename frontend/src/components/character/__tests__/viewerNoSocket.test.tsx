@@ -8,6 +8,8 @@ import { render, screen } from '@testing-library/react';
 import type { Character } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }),
@@ -16,8 +18,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => undefined,
 }));
 vi.mock('@/services/api', () => ({ api: {} }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll, onSpendHitDie }: { onRoll?: unknown; onSpendHitDie?: unknown }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onRoll, onSpendHitDie }: { onRoll?: unknown; onSpendHitDie?: unknown }) => (
     <div>
       {onRoll ? <button type="button">Roll Stealth</button> : <span>Stealth</span>}
       {onSpendHitDie ? <button type="button">Spend hit die</button> : null}

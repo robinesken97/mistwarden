@@ -95,6 +95,16 @@ describe('tokenSentTo', () => {
     }
   });
 
+  it('never carries the creature\'s description or notes, whoever is sent it, so neither does a look through a player', () => {
+    const statBlock: object = { ac: 15, description: 'SECRET prose', notes: 'SECRET note', actions: [{ name: 'Nip', description: 'A bite.' }] };
+    for (const t of [{ ...token, statBlock }, { ...token, statBlock, obscured: true }]) {
+      for (const own of [true, false]) {
+        expect(JSON.stringify(tokenSentTo(t, own))).not.toContain('SECRET');
+        expect(JSON.stringify(tokenSentTo(t, own, false, true))).not.toContain('SECRET');
+      }
+    }
+  });
+
   it('carries the stat block\'s actions, bonus actions and reactions to the controller alone, never the stat block', () => {
     const statBlock: object = { ac: 15, traits: [{ name: 'Keen Sight', description: 'x' }], actions: [{ name: 'Scimitar', description: 'Melee Weapon Attack.' }], reactions: [{ name: 'Parry', description: 'Adds 2 to its AC.' }] };
     const captain = { ...token, statBlock, statActions: undefined as StatAction[] | undefined };
@@ -119,9 +129,9 @@ describe('tokenSentTo', () => {
   });
 
   it('carries blindsight, truesight and the two sense flags to the controller only', () => {
-    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true };
+    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true, formSight: { darkvision: 0, blindsight: 6, truesight: 0 } };
     expect(tokenSentTo(keen, true)).toMatchObject({ blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true });
-    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness']) {
+    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'formSight']) {
       expect(tokenSentTo(keen, false)).not.toHaveProperty(field);
       expect(tokenSentTo({ ...keen, obscured: true }, false)).not.toHaveProperty(field);
     }
@@ -144,7 +154,12 @@ describe('tokenSentTo', () => {
     const inv = { conditions: ['Invisible'] };
     expect(hiddenByInvisibility({ ...inv, controlledBy: 'user-b' })).toBe(false);
     expect(hiddenByInvisibility({ ...inv, disposition: 'friendly' })).toBe(false);
-    expect(hiddenByInvisibility({ ...inv, type: 'player' })).toBe(false);
+    // Whose sheet a player's kind of token has decides, and where that is not known it is hidden (rules/effects/aura.ts sideKnown).
+    expect(hiddenByInvisibility({ ...inv, type: 'player' })).toBe(true);
+    const sheet = { ...inv, id: 't', type: 'player', disposition: null };
+    expect((['party', 'hostile'] as const).map((side) => hiddenByInvisibility(sheet, new Map([['t', side]])))).toEqual([false, true]);
+    const bound = { ...token, id: 't', type: 'player' as const, controlledBy: null, disposition: null, conditions: ['Invisible'] };
+    expect((['party', 'hostile'] as const).map((side) => hiddenByInvisibility(tokenSentTo(bound, false, false, false, false, new Map([['t', side]]))))).toEqual([false, true]);
     expect(hiddenByInvisibility({ ...inv, type: 'player', disposition: 'hostile' })).toBe(true);
     expect(hiddenByInvisibility({ ...inv, disposition: 'hostile' })).toBe(true);
     expect(hiddenByInvisibility({ ...inv, disposition: 'neutral' })).toBe(true);
@@ -154,6 +169,14 @@ describe('tokenSentTo', () => {
     // An ally's copy is not hidden though its Invisible is DM only: decided on the token, not the copy.
     const ally = { ...token, conditions: ['Invisible'], hiddenConditions: ['Invisible'], obscured: false };
     expect(hiddenByInvisibility(tokenSentTo(ally, false))).toBe(false);
+  });
+
+  it('tells the controller which spell summoned it, never who cast it, and nobody else anything', () => {
+    const stored = { casterCharacterId: 'char-9', casterTokenId: 'tok-9', spell: 'Conjure Animals', slotLevel: 5, concentration: true, effectId: 'row-9', castAt: '2026-12-01', released: true };
+    const summoned = { ...token, summon: stored as unknown };
+    expect(tokenSentTo(summoned, true).summon).toEqual({ spell: 'Conjure Animals', slotLevel: 5, concentration: true });
+    for (const t of [summoned, { ...summoned, obscured: true }]) for (const revealed of [true, false]) expect(tokenSentTo(t, false, true, revealed, true)).not.toHaveProperty('summon');
+    for (const none of [null, undefined, 'x', {}]) expect(tokenSentTo({ ...token, summon: none as unknown }, true)).not.toHaveProperty('summon');
   });
 
   it('carries the creature template link to the controller only', () => {
@@ -176,5 +199,8 @@ describe('tokenSentTo', () => {
     expect(tokenSentTo(hidden, false)).not.toHaveProperty('icon');
     expect(tokenSentTo(hidden, true).icon).toBe('humanoid');
     expect(tokenSentTo({ ...hidden, icon: 'fiend' }, false).icon).toBe('fiend');
+    // Named or not (Mistwarden, 2026-12-22).
+    expect(tokenSentTo({ ...hidden, nameHidden: false }, false)).not.toHaveProperty('icon');
+    expect(tokenSentTo({ ...hidden, nameHidden: false }, true).icon).toBe('humanoid');
   });
 });

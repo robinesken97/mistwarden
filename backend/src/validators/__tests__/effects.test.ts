@@ -44,6 +44,11 @@ describe('effect schemas', () => {
     expect(formulaSchema.safeParse(formula).success).toBe(false);
   });
 
+  it('takes an attack with properties, monk weapons and a condition', () => {
+    const attack = { kind: 'attack', attack: { name: 'Bite', abilities: ['str', 'dex'], die: { count: 1, sides: 6 }, damageType: 'piercing', range: 10, properties: ['reach'], monkWeapons: true, when: ['noBodyArmor', 'noShield'] } };
+    expect(modifierSchema.parse(attack)).toEqual(attack);
+  });
+
   it.each([
     ['a stat no effect can change', { kind: 'bonus', target: 'luck', amount: 1 }],
     ['a bonus of nothing', { kind: 'bonus', target: 'ac' }],
@@ -59,6 +64,8 @@ describe('effect schemas', () => {
     ['a floor with neither', { kind: 'minRoll', on: { kind: 'check' } }],
     ['a level of proficiency that is not one', { kind: 'proficiency', what: 'skill', key: '*', level: 'third' }],
     ['a roll mode that is not one', { kind: 'roll', on: { kind: 'save' }, mode: 'always' }],
+    ['an attack with an unknown condition', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'piercing', when: ['indoors'] } }],
+    ['an attack gated on a roll context a stat never knows', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'piercing', when: ['vsMagic'] } }],
     ['an attack with no ability', { kind: 'attack', attack: { name: 'Bite', abilities: [], die: { count: 1, sides: 6 }, damageType: 'piercing' } }],
     ['a rest hook of an unknown kind', { kind: 'rest', hook: { do: 'sing' } }],
     ['slots back without a maximum level', { kind: 'rest', hook: { do: 'slots', budget: 3 } }],
@@ -108,6 +115,23 @@ describe('effect schemas', () => {
     expect(modifierSchema.parse(modifier)).toEqual(modifier);
   });
 
+  it('takes an innate spell that is named or picked, and refuses one that is both or neither', () => {
+    const named = { kind: 'spell', spell: 'Darkness', noSlot: true, level: 2, minLevel: 5, concentration: true, uses: { max: 1, recharge: 'long' }, ability: 'cha' };
+    const picked = { kind: 'spell', pick: { id: 'a', level: 3, list: 'wizard' }, noSlot: true, uses: { max: 1, recharge: 'short' }, ability: 'int' };
+    expect(modifierSchema.parse(named)).toEqual(named);
+    expect(modifierSchema.parse(picked)).toEqual(picked);
+    expect(modifierSchema.safeParse({ ...named, pick: picked.pick }).success).toBe(false);
+    expect(modifierSchema.safeParse({ kind: 'spell', noSlot: true }).success).toBe(false);
+    expect(modifierSchema.safeParse({ ...named, minLevel: 21 }).success).toBe(false);
+  });
+
+  it('keeps the uses and picks of innate spells on a sheet, and refuses a bad count', () => {
+    const sheet = (innate: unknown) => ({ ...blank, spellcasting: { ...blank.spellcasting, innate } });
+    const good = [{ key: 'infernal legacy|hellish rebuke', used: 1 }, { key: 'signature spell|a', used: 0, spell: 'Fireball' }];
+    expect(fifthEditionCharacterDataSchema.parse(sheet(good)).spellcasting?.innate).toEqual(good);
+    expect(fifthEditionCharacterDataSchema.safeParse(sheet([{ key: 'x', used: -1 }])).success).toBe(false);
+  });
+
   it('takes a turn hook that gives temporary hit points, and refuses one that gives none', () => {
     const effect = (hooks: unknown) => ({ name: 'Heroism', source: { kind: 'spell', name: 'Heroism' }, modifiers: [], hooks });
     expect(effectSchema.safeParse(effect([{ at: 'turnStart', of: 'target', action: { tempHp: { ability: 'cha' } } }])).success).toBe(true);
@@ -134,6 +158,38 @@ describe('effect schemas', () => {
     const active = (n: number) => ({ ...blank, activeEffects: [{ id: 'a', name: 'A', modifiers: Array.from({ length: n }, () => mod) }] });
     expect(fifthEditionCharacterDataSchema.safeParse(active(20)).success).toBe(true);
     expect(fifthEditionCharacterDataSchema.safeParse(active(21)).success).toBe(false);
+  });
+
+  describe('a bonus action attack, shove or grapple as data', () => {
+    const ok = (modifier: unknown) => modifierSchema.safeParse(modifier).success;
+    const hook = (value: unknown) => ok({ kind: 'bonusAttack', hook: value });
+    it('takes each event with what it opens, and keeps it as it is', () => {
+      const whole = { kind: 'bonusAttack', hook: { on: 'attackAction', with: [{ names: ['glaive', 'halberd'], properties: ['heavy'] }, { kind: 'unarmed' }], unlock: { do: 'attack', with: [{ hands: 1, melee: true }], dice: { count: 1, sides: 4 } } } };
+      expect(modifierSchema.parse(whole)).toEqual(whole);
+      expect(hook({ on: 'meleeCritOrZero', unlock: { do: 'attack' } })).toBe(true);
+      expect(hook({ on: 'hit', with: [{ kind: 'improvised' }], unlock: { do: 'grapple' } })).toBe(true);
+      expect(hook({ on: 'dash', unlock: { do: 'attack', straight: { damage: 5 } } })).toBe(true);
+      expect(hook({ on: 'dash', unlock: { do: 'shove', straight: { push: 10 } } })).toBe(true);
+      expect(ok({ kind: 'bonusAction', does: ['dash', 'disengage', 'hide'] })).toBe(true);
+    });
+    it.each<[string, unknown]>([
+      ['an unknown event', { on: 'jump', unlock: { do: 'attack' } }],
+      ['a weapon named by nothing', { on: 'hit', with: [{}], unlock: { do: 'attack' } }],
+      ['no weapon in the list', { on: 'hit', with: [], unlock: { do: 'attack' } }],
+      ['five weapons', { on: 'hit', with: Array(5).fill({ melee: true }), unlock: { do: 'attack' } }],
+      ['a property that is none', { on: 'hit', with: [{ properties: ['shiny'] }], unlock: { do: 'attack' } }],
+      ['dice past the limit', { on: 'hit', unlock: { do: 'attack', dice: { count: 5, sides: 4 } } }],
+      ['dice for the straight walk', { on: 'dash', unlock: { do: 'attack', straight: { damage: '1d6' } } }],
+      ['21 damage for the straight walk', { on: 'dash', unlock: { do: 'attack', straight: { damage: 21 } } }],
+      ['another push', { on: 'dash', unlock: { do: 'shove', straight: { push: 30 } } }],
+      ['a straight walk without Dash', { on: 'hit', unlock: { do: 'attack', straight: { damage: 5 } } }],
+      ['a weapon for Dash', { on: 'dash', with: [{ melee: true }], unlock: { do: 'attack' } }],
+      ['a field it does not know', { on: 'hit', unlock: { do: 'attack' }, twice: true }],
+    ])('refuses %s', (_name, value) => { expect(hook(value)).toBe(false); });
+    it('refuses another action as a bonus action', () => {
+      expect(ok({ kind: 'bonusAction', does: ['dodge'] })).toBe(false);
+      expect(ok({ kind: 'bonusAction', does: [] })).toBe(false);
+    });
   });
 
   it('refuses an effect past its size', () => {

@@ -11,9 +11,10 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react';
 import type { LightSource } from '@/types/walls';
+import { GEAR_LIGHTS, lightSquares } from '@/utils/rules/gearRules';
 import { BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { OnOff } from '@/components/ui/SettingsBlocks';
-import { CardButton, CardSelect, ColourGrid, GroupHeading, Seg, Sep, Slider, type SegOption } from './map/cardParts';
+import { ButtonRow, CardButton, CardMore, CardSelect, ColourGrid, GroupHeading, Seg, Slider, type SegOption } from './map/cardParts';
 import { presetNameOf } from './map/mapControlItems';
 
 export type LightToolMode = 'light-place' | 'light-select' | null;
@@ -31,12 +32,12 @@ const DEFAULT_PLACEMENT: LightPlacementDefaults = {
   color: '#ffcc66',
 };
 
-/** Named presets matching common TTRPG light sources (radii in grid squares). */
+/** The SRD 5.1 lights of rules/gearRules.ts, and a campfire, which is no SRD gear (radii in grid squares; `dim` is the whole radius). */
 export const LIGHT_PRESETS: Array<{ label: string; bright: number; dim: number }> = [
-  { label: 'Candle',    bright: 1,  dim: 2 },
-  { label: 'Torch',     bright: 4,  dim: 8 },
-  { label: 'Lamp',      bright: 3,  dim: 6 },
-  { label: 'Lantern',   bright: 6,  dim: 12 },
+  { label: 'Candle',    ...lightSquares(GEAR_LIGHTS.candle) },
+  { label: 'Torch',     ...lightSquares(GEAR_LIGHTS.torch) },
+  { label: 'Lamp',      ...lightSquares(GEAR_LIGHTS.lamp) },
+  { label: 'Lantern',   ...lightSquares(GEAR_LIGHTS.hoodedLantern) },
   { label: 'Campfire',  bright: 8,  dim: 16 },
 ];
 
@@ -56,7 +57,13 @@ const MODES: SegOption<Exclude<LightToolMode, null>>[] = [
   { value: 'light-place', label: 'Place' },
   { value: 'light-select', label: 'Select' },
 ];
-const SWATCHES = LIGHT_COLOR_PRESETS.map((c) => ({ name: c.label, value: c.value }));
+/** The presets, and three more that fill the grid's second row. */
+export const LIGHT_SWATCHES = [
+  ...LIGHT_COLOR_PRESETS.map((c) => ({ name: c.label, value: c.value })),
+  { name: 'Blood Red', value: '#ff4444' },
+  { name: 'Deep Blue', value: '#3366ff' },
+  { name: 'Rose', value: '#ff99cc' },
+];
 
 interface GmLightControlsProps {
   lightMode: LightToolMode;
@@ -119,15 +126,6 @@ export default function GmLightControls({
   onDefaultsChange,
   placementDefaults = DEFAULT_PLACEMENT,
 }: GmLightControlsProps) {
-  const [confirmClear, setConfirmClear] = useState(false);
-
-  const handleClearAll = () => {
-    if (!confirmClear) { setConfirmClear(true); return; }
-    setConfirmClear(false);
-    onClearAll();
-  };
-
-
   // Debounced version of onSelectedLightChange for slider drags — prevents
   // raycasting on every input tick (fixes the freezing issue).
   const debouncedSelectedChange = useDebouncedCallback(
@@ -191,7 +189,7 @@ export default function GmLightControls({
         <GroupHeading>For everyone on this scene</GroupHeading>
         {/* Global light: everything in line of sight counts as lit. Off, lights and darkvision decide, which is when lights matter. */}
         <BlockRows>
-          <BlockRow label="Global light" hint={!lightingEnabled || lightsDecideBy ? undefined : globalIllumination ? 'Everything in sight counts as lit' : 'Off. Lights and darkvision decide'}>
+          <BlockRow label="Global light" hint={!lightingEnabled || lightsDecideBy ? undefined : globalIllumination ? 'Everything in sight counts as lit.' : 'Off. Lights and darkvision decide.'}>
             <OnOff label="Global light" checked={globalIllumination} disabled={!lightingEnabled || !!lightsDecideBy} onChange={onGlobalIlluminationChange} />
           </BlockRow>
         </BlockRows>
@@ -205,28 +203,28 @@ export default function GmLightControls({
       {lightingEnabled && !globalIllumination && lightCount === 0 && (
         <Hint>No lights placed and Global light is off: players see only their darkvision.</Hint>
       )}
-      <Sep />
       <Seg label="Mode" options={MODES} value={lightMode} onChange={onLightModeChange} deselect />
       {lightMode && (
-        <Hint>{lightMode === 'light-place' ? 'Click the map to place a light.' : 'Click a light to change it; drag it to move it.'}</Hint>
+        <Hint>{lightMode === 'light-place' ? 'Tap the map to place a light.' : 'Tap a light to change it, drag it to move it.'}</Hint>
       )}
 
       {/* The light's settings: the chosen one's in Select, the next one's in Place. */}
       {lightMode && (<>
-        {isEditing && (
-          <BlockRows ruleFirst>
-            <BlockRow label="This light" hint={selectedLight.enabled ? 'Lit' : 'Out. It sheds no light'}>
-              <OnOff label="This light" checked={selectedLight.enabled} onChange={(enabled) => updateSelected({ enabled })} />
+        {isEditing && <GroupHeading>This light</GroupHeading>}
+        <BlockRows>
+          {isEditing && (
+            <BlockRow label="Lit" hint="Off, it sheds no light.">
+              <OnOff label="Lit" checked={selectedLight.enabled} onChange={(enabled) => updateSelected({ enabled })} />
             </BlockRow>
-          </BlockRows>
-        )}
-        <CardSelect label="Preset" value={preset} onChange={applyPreset}>
-          {LIGHT_PRESETS.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
-          {preset === 'Custom' && <option value="Custom">Custom</option>}
-        </CardSelect>
+          )}
+          <CardSelect label="Preset" title="Candle, Torch, Lamp, Lantern, Campfire or Custom." value={preset} onChange={applyPreset}>
+            {LIGHT_PRESETS.map((p) => <option key={p.label} value={p.label}>{p.label}</option>)}
+            {preset === 'Custom' && <option value="Custom">Custom</option>}
+          </CardSelect>
+        </BlockRows>
         <Slider
           label="Bright light"
-          valueText={`${displayBright.toFixed(1)} sq`}
+          valueText={`${+displayBright.toFixed(1)} sq`}
           min={0}
           max={50}
           step={0.5}
@@ -239,7 +237,7 @@ export default function GmLightControls({
         />
         <Slider
           label="Dim light"
-          valueText={`${displayDim.toFixed(1)} sq`}
+          valueText={`${+displayDim.toFixed(1)} sq`}
           min={0.5}
           max={50}
           step={0.5}
@@ -250,16 +248,12 @@ export default function GmLightControls({
             else updateDefaults({ dimRadius: v, brightRadius: Math.min(v, placementDefaults.brightRadius) });
           }}
         />
-        <ColourGrid label="Colour" swatches={SWATCHES} value={displayColor} onChange={setColour} />
-        {isEditing && <CardButton onClick={() => onDeleteSelected?.()} danger>Delete light</CardButton>}
+        <ColourGrid label="Color" swatches={LIGHT_SWATCHES} value={displayColor} onChange={setColour} />
       </>)}
 
-      {lightCount > 0 && (<>
-        <Sep />
-        <CardButton onClick={handleClearAll} onBlur={() => setConfirmClear(false)} danger>
-          {confirmClear ? 'Confirm clear all?' : `Clear all (${lightCount})`}
-        </CardButton>
-      </>)}
+      <ButtonRow more={<CardMore actions={lightCount > 0 ? [{ id: 'clear', label: `Clear all (${lightCount})`, ask: 'Press again to clear all lights.', run: onClearAll }] : []} />}>
+        {isEditing && <CardButton onClick={() => onDeleteSelected?.()} danger>Delete light</CardButton>}
+      </ButtonRow>
     </>
   );
 }

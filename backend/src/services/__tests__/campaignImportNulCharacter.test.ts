@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * A campaign archive's text holding U+0000, the null character.
  *
@@ -33,7 +34,7 @@ async function archive(contents: { campaign?: Record<string, unknown>; maps?: ob
   const maps = contents.maps ?? [];
   const files: Record<string, string> = {
     'manifest.json': JSON.stringify({
-      formatVersion: 1, exportedAt: '2026-11-01T00:00:00.000Z', exportedFrom: 'CozyVTT test', campaignName: 'Nul',
+      formatVersion: 1, exportedAt: '2026-11-01T00:00:00.000Z', exportedFrom: 'Mistwarden test', campaignName: 'Nul',
       gameSystem: 'FIFTH_EDITION', mapCount: maps.length, tokenCount: 0, creatureCount: contents.creatures?.length ?? 0,
       tokenTemplateCount: contents.templates?.length ?? 0, assetCount: 0, includesAudio: false, totalSizeBytes: 0,
     }),

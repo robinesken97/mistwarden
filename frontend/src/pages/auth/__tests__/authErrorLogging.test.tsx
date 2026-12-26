@@ -60,8 +60,8 @@ describe('a wrong two-factor code', () => {
     verifyMFA.mockRejectedValue(refusalOf({ token: '424242' }));
     render(<MemoryRouter><MFAVerifyPage /></MemoryRouter>);
 
-    fireEvent.change(screen.getByLabelText('Authentication Code'), { target: { value: '424242' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Verify Code' }));
+    fireEvent.change(screen.getByLabelText('Authentication code'), { target: { value: '424242' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify code' }));
     await screen.findByText('Invalid authentication code. Please try again.');
 
     await waitFor(() => expect(consoleError).toHaveBeenCalled());

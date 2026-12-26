@@ -12,6 +12,8 @@ export interface SpeciesNumbers {
   flexibleAbilities?: boolean;
   skills: string[];
   skillChoices?: number;
+  /** The skills `skillChoices` are picked from (any skill without it). */
+  skillsFrom?: string[];
   languages: string[];
   languageChoices?: number;
   proficiencies: string[];
@@ -59,9 +61,13 @@ export interface CharacterOptionRow<T> {
   gameSystem: string | null;
   campaignId: string | null;
   data: T;
+  /** A species' or feat's symbol an administrator picked (utils/optionIcons). */
+  icon?: string | null;
   /** Null for a reader without the right to an imported book's texts. */
   description: string | null;
   featureTexts: Record<string, string> | null;
+  /** A feature's own short line by its name (a feat's by the feat's), null where the texts are (utils/featureLines.ts). */
+  shorts?: Record<string, string> | null;
 }
 
 export type SpeciesRow = CharacterOptionRow<SpeciesData>;

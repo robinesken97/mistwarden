@@ -52,3 +52,59 @@ export interface TeleportCheck {
 export type TeleportAck =
   | { ok: true; check: TeleportCheck; moved: boolean }
   | { ok: false; error: string; reason?: 'range' | 'lineOfSight'; check?: TeleportCheck };
+
+/** `token.push` (backend services/forcedMove.ts): push a token away from, or pull it toward, a creature or a point. */
+export interface ForcedMoveRequest {
+  tokenId: string;
+  mapId: string;
+  /** The creature it is pushed from or pulled toward (the caster, the shover); or `from`, never both. */
+  fromTokenId?: string;
+  /** A point in map pixels, in place of `fromTokenId`. */
+  from?: { x: number; y: number };
+  feet: number;
+  direction: 'away' | 'toward';
+  /** What moves it, for the chat's line ("Thunderwave", "Shove"). */
+  source?: string;
+  /** The resolved combat event that grants the push (backend services/pushGrants.ts): the server checks feet, direction and origin against it. */
+  eventId?: string;
+  /** Only walk it: nothing moves. */
+  preview?: boolean;
+}
+
+/** Where a push stopped and why. */
+export interface PushResult {
+  to: GridCell;
+  path: GridCell[];
+  movedFt: number;
+  /** `early`: a creature this player is not sent stopped it, unnamed. */
+  stoppedBy: 'edge' | 'wall' | 'creature' | 'origin' | 'early' | null;
+}
+
+/** `local`: no answer from the server (not connected, or none in time), as socket.ts askFor says; the request may be tried again. Without it the server itself refused. */
+export type ForcedMoveAck = { ok: true; result: PushResult; moved: boolean } | { ok: false; error: string; local?: true };
+
+/** `area.move` (backend services/areaMove.ts): its caster moves an area that moves (Flaming Sphere, Moonbeam) toward a point in map pixels. */
+export interface AreaMoveRequest {
+  mapId: string;
+  areaId: string;
+  to: { x: number; y: number };
+  preview?: boolean;
+}
+
+export interface AreaMoveResult {
+  to: GridCell;
+  anchor: { x: number; y: number };
+  movedFt: number;
+  /** The creature it rammed, by token id; null to a player not sent it. */
+  rammed: string | null;
+  /** `early`: a creature this player is not sent stopped it, unnamed. */
+  stoppedBy: 'wall' | 'edge' | 'creature' | 'early' | null;
+}
+
+/** How far one move of an area goes, and what it costs its caster in a fight. */
+export interface AreaReach {
+  feet: number;
+  cost: 'bonus' | 'action';
+}
+
+export type AreaMoveAck = { ok: true; result: AreaMoveResult; moved: boolean; reach: AreaReach } | { ok: false; error: string };

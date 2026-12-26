@@ -40,6 +40,7 @@ import { buildDumpArgs, buildRestoreArgs, prepareDumpForRestore, pgConnection, t
 import { SERVER_BUILT_PATH, UPLOAD_LIMITS, getUploadsDirectory } from '../utils/fileUtils';
 import { sessionMaxAge, rememberMeMaxAge } from '../config/sessionDurations';
 import { extractArchiveSafely, openArchiveFile, isSafeArchivePath, ArchiveRefusedError, ArchiveLimitError } from '../utils/archive';
+import { trimStoredFormCopies } from '../services/transform';
 import { RESTORE_LIMITS, restoreRefusalOf } from '../services/backupLimits';
 import { writeZipTo, ZipInputError, type ZipEntrySource } from '../utils/zipWriter';
 import {
@@ -59,8 +60,16 @@ import { backupsInProgress } from '../services/backupsInProgress';
 import { uploadsDiskUsage } from '../services/uploadsDisk';
 import { adminLibrary, deleteLibrarySource, updateLibrarySource } from '../services/librarySources';
 import { listFeatureMappings, setFeatureMapping } from '../services/featureMappings';
+import { NO_ENCOUNTER_TABLE, deleteEncounterTable, readEncounterTable, storeEncounterTable } from '../services/encounterTable';
+import { EncounterTableSchema } from '../validators/encounter';
+import { issueMessages } from '../validators/issueMessages';
 import { FeatureMappingWriteSchema } from '../validators/featureMappings';
 import logger from '../utils/logger';
+import { clearAllStealth } from '../services/stealth';
+import { markConditionsHiddenBefore } from '../services/effectConditions';
+import { clearRollRequests } from '../services/rollRequests';
+import { clearEventPrompts } from '../services/eventPrompts';
+import { forgetReported } from '../services/trapDetection';
 import { clearAllState as clearCombatStates, loadCombatStates } from '../websocket/initiativeState';
 
 const execFileAsync = promisify(execFile);
@@ -214,7 +223,7 @@ router.get('/stats', async (_req, res) => {
     });
   } catch (error) {
     logger.error('Error fetching admin stats', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch stats' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch stats.' });
   }
 });
 
@@ -256,7 +265,7 @@ router.get('/settings', async (_req, res) => {
     return res.json({ settings });
   } catch (error) {
     logger.error('Error fetching system settings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch settings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch settings.' });
   }
 });
 
@@ -354,7 +363,7 @@ router.put('/settings', async (req, res) => {
     return res.json({ message: 'Settings updated successfully', settings });
   } catch (error) {
     logger.error('Error updating system settings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update settings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update settings.' });
   }
 });
 
@@ -428,7 +437,7 @@ router.post('/users', hashingPerAddress, async (req, res) => {
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error creating user', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create user' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create user.' });
   }
 });
 
@@ -529,7 +538,7 @@ router.post('/users/invite', hashingPerAddress, async (req, res) => {
   } catch (error) {
     if (answeredBusy(res, error)) return;
     logger.error('Error inviting user', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to invite user' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to invite user.' });
   }
 });
 
@@ -595,7 +604,7 @@ router.post('/users/:id/resend-invite', async (req, res) => {
     });
   } catch (error) {
     logger.error('Error resending invitation', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to resend invitation' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to resend invitation.' });
   }
 });
 
@@ -634,7 +643,7 @@ router.post('/users/:id/approve', async (req, res) => {
     return res.json({ message: 'User account approved.' });
   } catch (error) {
     logger.error('Error approving user', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to approve user' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to approve user.' });
   }
 });
 
@@ -658,7 +667,7 @@ router.delete('/users/:id/sign-in-lock', async (req, res) => {
     return res.json({ message: 'Sign-in lock cleared.' });
   } catch (error) {
     logger.error('Error clearing a sign-in lock', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to clear the sign-in lock' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to clear the sign-in lock.' });
   }
 });
 
@@ -712,7 +721,7 @@ router.post('/users/:id/reset-mfa', async (req, res) => {
     return res.json({ message: 'MFA has been reset. The user signs in with their password alone until they turn it on again; an administrator is asked to set it up again within 7 days.' });
   } catch (error) {
     logger.error('Error resetting MFA', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset MFA' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to reset MFA.' });
   }
 });
 
@@ -726,7 +735,7 @@ router.get('/library', async (_req, res) => {
     return res.json(await adminLibrary());
   } catch (error) {
     logger.error('Error listing the library sources', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library sources' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the library sources.' });
   }
 });
 
@@ -743,7 +752,7 @@ router.patch('/library/:tag', async (req, res) => {
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error('Error updating a library source', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the library source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to update the library source.' });
   }
 });
 
@@ -761,7 +770,7 @@ router.delete('/library/:tag', async (req, res) => {
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error('Error deleting a library source', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the library source' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the library source.' });
   }
 });
 
@@ -774,7 +783,7 @@ router.get('/feature-mappings', async (_req, res) => {
     return res.json({ mappings: await listFeatureMappings() });
   } catch (error) {
     logger.error('Error listing the feature mappings', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the feature mappings' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to list the feature mappings.' });
   }
 });
 
@@ -797,7 +806,46 @@ router.put('/feature-mappings', async (req, res) => {
     return res.status(outcome.status).json(outcome.body);
   } catch (error) {
     logger.error('Error writing a feature mapping', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the feature mapping' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to write the feature mapping.' });
+  }
+});
+
+// ============================================
+// GET, PUT and DELETE /api/admin/encounter-table
+// The table encounters are rated by (services/encounterTable.ts): one for the
+// instance, replaced as a whole. The app ships none.
+// ============================================
+router.get('/encounter-table', async (_req, res) => {
+  try {
+    const stored = await readEncounterTable();
+    return res.json({ table: stored?.table ?? null, updatedAt: stored?.updatedAt ?? null });
+  } catch (error) {
+    logger.error('Error reading the encounter table', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to read the encounter table.' });
+  }
+});
+
+router.put('/encounter-table', async (req, res) => {
+  try {
+    const parsed = EncounterTableSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: issueMessages(parsed.error) });
+    const stored = await storeEncounterTable(parsed.data);
+    await writeAdminLog(req.session.userId!, 'Stored the encounter table', 'INFO');
+    return res.json(stored);
+  } catch (error) {
+    logger.error('Error storing the encounter table', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to store the encounter table.' });
+  }
+});
+
+router.delete('/encounter-table', async (req, res) => {
+  try {
+    if (!(await deleteEncounterTable())) return res.status(404).json({ error: 'Not Found', message: NO_ENCOUNTER_TABLE });
+    await writeAdminLog(req.session.userId!, 'Deleted the encounter table', 'INFO');
+    return res.json({ deleted: true });
+  } catch (error) {
+    logger.error('Error deleting the encounter table', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to delete the encounter table.' });
   }
 });
 
@@ -896,7 +944,7 @@ router.get('/activity', async (_req, res) => {
     return res.json({ recentUsers, recentSessions, onlineUsers, recentLogs: logs });
   } catch (error) {
     logger.error('Error fetching admin activity', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch activity' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch activity.' });
   }
 });
 
@@ -1219,7 +1267,7 @@ router.post('/backups', async (req, res) => {
       return res.status(500).json({ error: 'Backup Failed', message: 'Database dump failed. Check server logs for details.' });
     }
     logger.error('Backup error', { err: error });
-    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create backup' });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to create backup.' });
   }
 });
 
@@ -1434,7 +1482,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
       return res.status(500).json({ error: 'Configuration Error', message: 'DATABASE_URL is not set' });
     }
 
-    // 3. Check the dump is a complete CozyVTT backup that runs nothing but
+    // 3. Check the dump is a complete Mistwarden backup that runs nothing but
     // SQL, and write the copy psql loads: the schema is replaced first, and a
     // setting this server would reject (a dump written by a newer pg_dump) is
     // dropped from the header. See utils/pgRestore.ts for why each matters.
@@ -1524,10 +1572,14 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
     // connections ended before the load and new ones are refused until the
     // restore ends; ending any that got in regardless is a cheap safety net,
     // since such a socket would keep the identity and campaign role it cached
-    // from the replaced database. The in-memory combat state belonged to the
-    // old data.
+    // from the replaced database. The in-memory combat state, Stealth
+    // totals, roll requests and reported traps belonged to the old data.
     await endEveryLiveSocket('The instance was restored from a backup. Sign in again.');
     clearAllCombatState();
+    clearAllStealth();
+    clearRollRequests();
+    clearEventPrompts();
+    forgetReported();
     // The restored database may be one that was never set up.
     forgetSetupComplete();
 
@@ -1603,10 +1655,18 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
       });
     }
 
+    // 8c. The copy of its creature a form keeps (hp.form.creature) is cut to
+    // what this version keeps of it (services/transform.ts): a backup brings
+    // no more of a library row than a form started here would. A failure is
+    // logged: the copy is read through the same pick-list anyway.
+    await trimStoredFormCopies(prisma).catch((err: unknown) => logger.error('Trimming the stored forms after restore failed', { code: errorCode(err) }));
+
     // The fights the backup holds replace the ones in memory, which would
     // otherwise be written over them. A failure leaves no fight under way.
     clearCombatStates();
     await loadCombatStates().catch((err: unknown) => logger.error('Could not read the restored initiative state', { err }));
+    // As at the server's start: the migrations above note what a backup from before the marks holds.
+    await markConditionsHiddenBefore();
 
     // A sheet that could not be converted is left as it was and named in the
     // server log; the restore says how many, and is not complete.

@@ -18,11 +18,36 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { closeEverywhere, useSharedClose } from '@/hooks/useSharedClose';
+import { dropConcentrationSave, endConcentration } from '@/utils/sheetMechanics';
+import { collectModifiers, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
+import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
+import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import type socketClient from '@/services/socket';
 import type { ConcentrationResultEvent } from '@/types';
-import type { FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
+import type { FifthEditionCharacterData, FifthEditionConcentration } from '@/types/game-systems/fifthEdition';
 import type { ConcentrationCheck } from '@/components/character-sheets/fifth-edition/sheetLive';
-import type { RollMode } from '@/utils/rollModes';
+
+/** The roll of a save the server does not make (off the table, or the player's own dice): the Constitution save with the dice the effects add. */
+export function concentrationSaveRoll(sheet: FifthEditionCharacterData, rollMode: RollMode, system: string | null) {
+  const worked = fifthEditionSaveBreakdown(sheet, 'constitution');
+  const dice = rollDiceExpression(rollDiceTerms(['save.con', 'save.all'], collectModifiers({ sheet }), sheet));
+  return applyRollMode(`1d20${dice}${formatModifier(worked.total)}`, 'Constitution Save (Concentration)', rollMode, system);
+}
+
+/** The sheet once such a save is judged: the oldest one owed taken off, and the concentration ended where `ends`. */
+export function concentrationJudged(sheet: FifthEditionCharacterData, ends: boolean): FifthEditionCharacterData {
+  const taken = dropConcentrationSave(sheet);
+  return ends ? endConcentration(taken).sheet : taken;
+}
+
+/** What a concentration asks: the failed save it offers to end it for (`total`), else the oldest one owed. */
+export function concentrationCheckOf(held: { spell: string; pendingSaves?: Array<{ dc?: number; damage?: number; total?: number | null }> } | null | undefined): ConcentrationCheck | null {
+  const save = held?.pendingSaves?.find((s) => s.total !== undefined) ?? held?.pendingSaves?.[0];
+  if (!held || !save) return null;
+  const { dc, damage, total } = save;
+  return { ...(dc !== undefined && { dc }), ...(damage !== undefined && { damage }), spell: held.spell, ...(total !== undefined && { result: { total, passed: false }, offer: true }) };
+}
 
 export interface ConcentrationSave {
   /** The oldest save owed, or the last one rolled with how it went; null for none. */
@@ -46,47 +71,64 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   /** The token the roll is made for (the server masks or hides it as the token says), and a secret roll. */
   rollContext?: { tokenId?: string; mapId?: string; secret?: boolean };
   /** Without a joined table: rolls the save in the page's own log and saves the sheet (no `roll` where nothing can roll), or takes it off. */
-  local?: { roll?: (save: { dc: number; damage: number }, spell: string) => Promise<{ total: number; passed: boolean } | null>; dismiss: () => void };
+  local?: { roll?: (save: { dc: number }, spell: string) => Promise<{ total: number; passed: boolean } | null>; dismiss: () => void };
 }): ConcentrationSave {
-  const [result, setResult] = useState<ConcentrationCheck | null>(null);
-  const owed = concentration?.pendingSaves?.[0] ?? null;
+  // `of`: when the concentration it was about started, so it goes once another one is held (its End would end that one).
+  const [result, setResult] = useState<(ConcentrationCheck & { of?: string }) | null>(null);
+  const startedAt = concentration?.startedAt;
+  const lastStarted = useRef(startedAt);
+  useEffect(() => { if (startedAt) lastStarted.current = startedAt; }, [startedAt]);
+  // Cleared, not only hidden: it would be back once the new one ends.
+  if (result?.of && startedAt && result.of !== startedAt) setResult(null);
+  useSharedClose(`concentration:${characterId}`, () => setResult(null));
+  const open = concentrationCheckOf(concentration);
+  const offered = !!open?.result;
+  const owed = concentration?.pendingSaves?.find((s) => s.total === undefined) ?? null;
   const spell = concentration?.spell ?? '';
   const table = !!socket && mayRoll;
+  const dc = owed?.dc;
 
   useEffect(() => {
     if (!socket) return;
     const said = (event: ConcentrationResultEvent) => {
       if (event.characterId !== characterId) return;
-      setResult({ dc: event.dc, damage: event.damage, spell: event.spell, result: { total: event.total, passed: event.passed } });
+      // A failure left to somebody to end stands on the sheet (`concentrationCheckOf`), not only on this page.
+      if (!event.passed && event.ended === false) { setResult(null); return; }
+      setResult({ dc: event.dc, damage: event.damage, spell: event.spell, result: { total: event.total, passed: event.passed }, of: lastStarted.current });
     };
     socket.on('concentration.result', said);
     return () => { socket.off('concentration.result', said); };
   }, [socket, characterId]);
 
+  const ask = () => { socket?.emitConcentrationRoll({ characterId, mode: rollMode, ...rollContext }); };
   const roll = table
-    ? () => { setResult(null); socket!.emitConcentrationRoll({ characterId, mode: rollMode, ...rollContext }); }
-    : local?.roll && mayRoll && owed
-      ? () => { void local.roll!(owed, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled }); }); }
+    ? () => { setResult(null); ask(); }
+    : local?.roll && mayRoll && owed && dc !== undefined // without its DC only the server can judge it
+      ? () => { void local.roll!({ dc }, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled, of: startedAt }); }); }
       : undefined;
 
-  // Auto: the owner's page rolls it as soon as it shows it, once for each save owed. Two pages of the owner's asking
-  // at once is harmless: the server takes the save off as it rolls, and a request that finds none does nothing.
+  // Auto: the owner's page rolls it as soon as it shows it, once for each save owed, also when the table comes or goes meanwhile: the
+  // other side may have it already. Two saves can look the same (a hidden one has no numbers), so a page that asked the table asks it
+  // again for each read of the sheet that owes one. Asking too often is harmless: the server takes the save off as it rolls, and a
+  // request that finds none does nothing, so the result shown stays.
   const owedKey = owed ? `${concentration?.pendingSaves?.length}:${owed.dc}:${owed.damage}` : null;
-  const asked = useRef<string | null>(null);
+  const asked = useRef<{ key: string; read: unknown } | null>(null); // `read`: the sheet's concentration the table was asked for, null for a roll of the page's own
   useEffect(() => {
     if (!owedKey) { asked.current = null; return; }
-    if (mode !== 'auto' || !ownsCharacter || !roll || asked.current === owedKey) return;
-    asked.current = owedKey;
-    roll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each save owed
-  }, [owedKey, mode, ownsCharacter]);
+    const last = asked.current;
+    if (mode !== 'auto' || !ownsCharacter || !roll) return;
+    if (last?.key === owedKey && !(table && last.read && last.read !== concentration)) return;
+    asked.current = { key: owedKey, read: table ? concentration : null };
+    if (table) ask(); else roll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each read or save owed
+  }, [owedKey, concentration, table, mode, ownsCharacter]);
 
   return {
-    check: owed ? { ...owed, spell } : result,
-    roll: owed ? roll : undefined,
+    check: open ?? result,
+    roll: owed && !offered ? roll : undefined,
     dismiss: () => {
-      if (!owed) { setResult(null); return; }
-      if (table) socket!.emitConcentrationDismiss({ characterId });
+      if (!open) { closeEverywhere(`concentration:${characterId}`); return; }
+      if (table) socket!.emitConcentrationDismiss({ characterId, ...(offered && { offer: true as const }) });
       else if (mayRoll) local?.dismiss();
     },
   };

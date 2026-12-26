@@ -3,7 +3,9 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { addFeaturesWithUses, knownFeatureUses, setFeatureUsed, takeRest } from '../featureUses';
+import { addFeaturesWithUses, knownFeatureUses, setFeatureUsed, exhaustionAfterLongRest, takeRest } from '../featureUses';
+import { changeFeaturePool } from '../featureBlocks';
+import { collectSheetFeatures } from '../featureEntries';
 import { levelUp, undoLastLevelUp, type LibraryClass } from '../levelUp';
 
 const score = (s: number) => ({ score: s, modifier: Math.floor((s - 10) / 2) });
@@ -137,10 +139,62 @@ describe('takeRest', () => {
     expect(changes).toEqual(['Uses back: Ki (4), Relentless Endurance (1), Dawnstone Charm (1)', 'Hit points 12 → 30', 'Hit dice regained: 3', 'Spell slots back: 1st (3)', 'Exhaustion 2 → 1']);
   });
 
+  it('never takes off the exhaustion that hunger or thirst gave, until it is freed', () => {
+    const first = takeRest(sheet({ exhaustionLevel: 2, needsExhaustion: 1 }), 'long').sheet;
+    expect(first).toMatchObject({ exhaustionLevel: 1, needsExhaustion: 1 });
+    const second = takeRest(first, 'long');
+    expect(second.sheet.exhaustionLevel).toBe(1);
+    expect(second.changes).toContainEqual(expect.stringMatching(/^Exhaustion stays 1: .*hunger or thirst/));
+    // A day with full food and water sets it to 0.
+    expect(takeRest({ ...second.sheet, needsExhaustion: 0 }, 'long').sheet.exhaustionLevel).toBe(0);
+    // Lowered by the DM below what was kept: the lower number counts.
+    expect(exhaustionAfterLongRest({ exhaustionLevel: 1, needsExhaustion: 3 })).toMatchObject({ level: 1, reason: expect.any(String) });
+    expect(exhaustionAfterLongRest({ exhaustionLevel: 0, needsExhaustion: 3 })).toEqual({ level: 0, reason: null });
+    expect(exhaustionAfterLongRest({ exhaustionLevel: 3 })).toEqual({ level: 2, reason: null });
+  });
+
+  it('ends at the halved maximum where exhaustion 4 stays', () => {
+    const worn = (needsExhaustion?: number) => takeRest(sheet({ hp: { maximum: 30, current: 3, temporary: 0 }, exhaustionLevel: 4, needsExhaustion }), 'long').sheet;
+    expect(worn(4)).toMatchObject({ exhaustionLevel: 4, hp: { current: 15 } });
+    expect(worn()).toMatchObject({ exhaustionLevel: 3, hp: { current: 30 } });
+  });
+
+  it('frees Overchannel again on a long rest only', () => {
+    const used = sheet({ overchannelUsed: 2 });
+    expect(takeRest(used, 'short').sheet.overchannelUsed).toBe(2);
+    const { sheet: s, changes } = takeRest(used, 'long');
+    expect(s.overchannelUsed).toBeUndefined();
+    expect(changes).toContain('Uses back: Overchannel (2)');
+  });
+
+  it('clears the dice whose time is over on either rest, and keeps those of other features', () => {
+    const luck = { die: 6, from: 'Lia', featureName: 'Shared Luck' };
+    const held = sheet({ grantedDice: [{ die: 8, from: 'Lia', featureName: 'Bardic Inspiration' }, luck, { die: 4, from: 'Cleo', featureName: 'Guidance' }] } as Partial<FifthEditionCharacterData>);
+    for (const kind of ['short', 'long'] as const) {
+      const rested = takeRest(held, kind);
+      expect(rested.sheet.grantedDice).toEqual([luck]);
+      expect(rested.changes.join(' ')).toContain('Dice over');
+    }
+    expect(takeRest(sheet({ grantedDice: [{ die: 4, from: 'Cleo', featureName: 'Resistance' }] } as Partial<FifthEditionCharacterData>), 'short').sheet).not.toHaveProperty('grantedDice');
+  });
+
   it('gives back at least one hit die, and says nothing changed on a rested sheet', () => {
     const one = sheet({ hitDice: [{ class: 'Monk', die: 'd8', maximum: 1, remaining: 0 }] });
     expect(takeRest(one, 'long').sheet.hitDice?.[0].remaining).toBe(1);
     expect(takeRest(sheet(), 'long').changes).toEqual([]);
     expect(takeRest(sheet(), 'long').sheet).toEqual(sheet());
+  });
+});
+
+describe('ki once counted by its uses, its pool already in use', () => {
+  const old = sheet({ featuresAndTraits: [{ name: 'Ki', description: '', uses: { max: 5, used: 3, recharge: 'long' }, pool: { max: 5, used: 1, recharge: 'short' } }] } as Partial<FifthEditionCharacterData>);
+  const spent = (s: FifthEditionCharacterData) => collectSheetFeatures(s)[0].pool?.used;
+
+  it('keeps the point that is given back', () => {
+    expect(spent(changeFeaturePool(old, 0, 'Ki', { restore: 1 }).sheet)).toBe(0);
+  });
+
+  it('stays whole after a short rest, though the old uses come back on a long one', () => {
+    expect(spent(takeRest(old, 'short').sheet)).toBe(0);
   });
 });

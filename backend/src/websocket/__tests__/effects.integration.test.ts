@@ -10,6 +10,7 @@
  *   automation says (suggest holds it for the GM, auto applies it, manual
  *   refuses it).
  * - A proposal the GM leaves for ten minutes expires.
+ * - The same spell again: from the same source it takes the place of its row, from another both stay.
  * - Who may end one, and what a player is never sent.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -21,6 +22,8 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
+import { collectModifiers } from '../../utils/rules/effects/evaluate';
+import type { Effect } from '../../utils/rules/effects/model';
 import { EFFECTS_PER_TARGET_MAX, PENDING_TTL_MS, type EffectView } from '../../services/effects';
 
 jest.setTimeout(30000);
@@ -82,7 +85,7 @@ beforeAll(async () => {
     { userId: p2Id, campaignId, role: 'PLAYER', characterIds: [charB] },
   ] });
   const here = (await prisma.map.create({ data: {
-    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([
       tok('tokA', { characterId: charA, controlledBy: p1Id, type: 'player' }),
       tok('tokB', { characterId: charB, controlledBy: p2Id, type: 'player' }),
@@ -92,8 +95,8 @@ beforeAll(async () => {
     ]),
   } })).id;
   const far = (await prisma.map.create({ data: {
-    campaignId, name: 'Elsewhere', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
-    tokens: toJson([tok('stranger')]),
+    campaignId, name: 'Elsewhere', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
+    tokens: toJson([tok('stranger'), ...Array.from({ length: 20 }, (_, i) => tok(`foe${i}`))]),
   } })).id;
   void far;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: here } });
@@ -293,6 +296,216 @@ describe('a player applies', () => {
       .toMatchObject({ ok: false, error: expect.stringContaining('at most') });
     await eventually(() => gm.state().length, (n) => n === EFFECTS_PER_TARGET_MAX);
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(EFFECTS_PER_TARGET_MAX);
+  });
+});
+
+describe('the same spell again', () => {
+  // Past the ceiling of fifty applies a second, which the proposals above come close to.
+  beforeAll(() => sleep(1000));
+
+  const aid = (level: number, extra: object = {}) => effect('Aid', { modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 * (level - 1) }], duration: { rounds: 4800 }, spellLevel: level, ...extra });
+  /** Past the five seconds in which the same request is the same request. */
+  const later = () => prisma.activeEffect.updateMany({ where: { campaignId }, data: { createdAt: new Date(Date.now() - 60_000) } });
+  const rowsNow = () => prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
+  const put = async (s: Seat, payload: object): Promise<Answer> => {
+    const answer = await call(s.socket, 'effect.apply', payload);
+    expect(answer).toEqual(expect.objectContaining({ ok: true }));
+    return answer;
+  };
+  const sheetOf = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as Record<string, unknown> & { hp: { temporary: number; temporaryFrom?: { effectId: string } } };
+
+  it('from the same source, whoever applies it, leaves the new row, also at another slot level', async () => {
+    await setMode('auto');
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    for (const [who, level] of [[p1, 2], [gm, 4], [p1, 3]] as const) {
+      const { applied } = await put(who, { targets: [{ characterId: charB }], effect: aid(level), sourceCharacterId: charA });
+      const rows = await rowsNow();
+      expect(rows.map((r) => r.id)).toEqual(applied);
+      expect(rows[0].effect).toMatchObject({ spellLevel: level });
+      await later();
+    }
+  });
+
+  it('cast again by the DM, a hidden one stays hidden, on that target alone; a player’s cast is open as before', async () => {
+    await setMode('auto');
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    await put(gm, { targets: [{ characterId: charB }], effect: aid(2), sourceCharacterId: charA, hidden: true });
+    await later();
+    await put(gm, { targets: [{ characterId: charB }, { tokenId: 'gob' }], effect: aid(3), sourceCharacterId: charA });
+    const rows = await rowsNow();
+    expect(rows.map((r) => [r.targetCharacterId ?? r.targetTokenId, r.hidden]).sort()).toEqual([[charB, true], ['gob', false]].sort());
+    await later();
+    await put(p1, { targets: [{ characterId: charB }], effect: aid(2), sourceCharacterId: charA });
+    expect((await rowsNow()).filter((r) => r.targetCharacterId === charB).map((r) => r.hidden)).toEqual([false]);
+  });
+
+  it('within five seconds answers with the old row', async () => {
+    const gm = await seat('gm');
+    const cast = { targets: [{ characterId: charB }], effect: aid(2), sourceCharacterId: charA };
+    const first = await put(gm, cast);
+    expect((await put(gm, cast)).applied).toEqual(first.applied);
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(1);
+  });
+
+  it('within five seconds at another level is a new cast: the last one counts, and its own double send stays one', async () => {
+    await setMode('auto');
+    const p1 = await seat('p1');
+    const at = (level: number) => ({ targets: [{ characterId: charA }], effect: aid(level), sourceCharacterId: charA });
+    const low = await put(p1, at(2));
+    const high = await put(p1, at(3));
+    expect(high.applied).not.toEqual(low.applied);
+    expect((await put(p1, at(3))).applied).toEqual(high.applied);
+    const rows = await rowsNow();
+    expect(rows.map((r) => r.id)).toEqual(high.applied);
+    expect(rows[0].effect).toMatchObject({ spellLevel: 3 });
+  });
+
+  it('keeps both rows from two sources, from no source named, of another name, and on another target', async () => {
+    const gm = await seat('gm');
+    const on = [{ characterId: charB }];
+    for (const payload of [
+      { targets: on, effect: aid(2), sourceCharacterId: charA },
+      { targets: on, effect: aid(2), sourceCharacterId: charB },
+      { targets: on, effect: effect('Bless', { duration: { rounds: 10 } }), sourceCharacterId: charA },
+      { targets: [{ tokenId: 'gob' }], effect: aid(2), sourceCharacterId: charA },
+      { targets: on, effect: aid(2) },
+      { targets: on, effect: aid(2) },
+    ]) {
+      await put(gm, payload);
+      await later();
+    }
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(6);
+  });
+
+  it('adds up what is no spell, and a change with no duration', async () => {
+    const gm = await seat('gm');
+    const drain = (kind: string, extra: object = {}) => ({ name: `Drain ${kind}`, source: { kind, name: 'Bite' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: -5 }], ...extra });
+    for (const e of [drain('spell'), drain('spell'), drain('feature', { duration: { rounds: 10 } }), drain('feature', { duration: { rounds: 10 } })]) {
+      await put(gm, { targets: [{ characterId: charB }], effect: e, sourceTokenId: 'gob' });
+      await later();
+    }
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(4);
+  });
+
+  it('cast again with concentration: its condition stays on, the concentration too, and no end hook runs', async () => {
+    const gm = await seat('gm');
+    const before = await sheetOf(charA);
+    await prisma.character.update({ where: { id: charA }, data: { data: toJson({ ...before, concentration: { spell: 'Hold Person', pendingSaves: [] } }) } });
+    const cast = {
+      targets: [{ tokenId: 'gob' }], sourceCharacterId: charA, concentration: true,
+      effect: effect('Hold Person', { modifiers: [{ kind: 'condition', condition: 'paralyzed' }], duration: { rounds: 10 }, concentration: true, onEnd: effect('Afterwards', { duration: { rounds: 1 } }) }),
+    };
+    const gobHas = async () => (await prisma.map.findMany({ where: { campaignId } })).flatMap((m) => m.tokens as unknown as Array<{ id: string; conditions: string[] }>).find((t) => t.id === 'gob')!.conditions;
+    const said: unknown[] = [];
+    for (const event of ['effect.hook', 'chat.message', 'concentration.result']) gm.socket.on(event, (m: unknown) => said.push(m));
+    try {
+      await put(gm, cast);
+      await later();
+      const { applied } = await put(gm, cast);
+      const rows = await rowsNow();
+      expect(rows.map((r) => r.id)).toEqual(applied);
+      expect(rows[0]).toMatchObject({ concentrationOf: charA, remainingRounds: 10, setConditions: ['paralyzed'] });
+      expect(await gobHas()).toEqual(['Paralyzed']);
+      expect((await sheetOf(charA)).concentration).toMatchObject({ spell: 'Hold Person' });
+      expect(said).toEqual([]);
+      // The new row holds the condition now, so it comes off with it.
+      expect(await call(gm.socket, 'effect.end', { id: applied![0] })).toMatchObject({ ok: true });
+      expect(await gobHas()).toEqual([]);
+    } finally {
+      await prisma.character.update({ where: { id: charA }, data: { data: toJson(before) } });
+    }
+  });
+
+  it('never lowers the temporary hit points still there, takes a higher roll, and takes them along when it ends', async () => {
+    const gm = await seat('gm');
+    const told: Array<{ character?: { data: { hp: unknown } } }> = [];
+    gm.socket.on('character.updated', (m: (typeof told)[number]) => told.push(m));
+    let last = '';
+    for (const [roll, held] of [[8, 8], [5, 8], [11, 11]]) {
+      last = (await put(gm, { targets: [{ characterId: charB }], sourceCharacterId: charA, effect: effect('False Life', { modifiers: [{ kind: 'tempHp', amount: roll }], duration: { rounds: 600 } }) })).applied![0];
+      expect((await sheetOf(charB)).hp).toMatchObject({ temporary: held, temporaryFrom: { effectId: last, amount: held } });
+      // An open sheet is told the new mark, so its next save does not bring the old one back.
+      if (roll === 5) await eventually(() => told.at(-1)?.character?.data.hp, (hp) => (hp as { temporaryFrom?: { effectId: string } } | undefined)?.temporaryFrom?.effectId === last);
+      await later();
+    }
+    expect(await call(gm.socket, 'effect.end', { id: last })).toMatchObject({ ok: true });
+    expect((await sheetOf(charB)).hp.temporary).toBe(0);
+  });
+
+  it('a proposal accepted keeps the higher temporary hit points too', async () => {
+    await setMode('suggest');
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    const cast = (roll: number) => ({ targets: [{ characterId: charB }], sourceCharacterId: charA, effect: effect('False Life', { modifiers: [{ kind: 'tempHp', amount: roll }], duration: { rounds: 600 } }) });
+    await put(gm, cast(8));
+    await later();
+    const [proposal] = (await put(p1, cast(5))).pending!;
+    expect(await call(gm.socket, 'effect.accept', { id: proposal })).toMatchObject({ ok: true });
+    expect((await sheetOf(charB)).hp).toMatchObject({ temporary: 8, temporaryFrom: { effectId: proposal } });
+    expect(await call(gm.socket, 'effect.end', { id: proposal })).toMatchObject({ ok: true });
+    expect((await sheetOf(charB)).hp.temporary).toBe(0);
+  });
+
+  it('a concentration named beside the effect makes it a running spell, without a duration too', async () => {
+    const gm = await seat('gm');
+    for (const source of [charA, charA, charB]) {
+      await put(gm, { targets: [{ tokenId: 'gob' }], effect: effect('Bless'), sourceCharacterId: source, concentration: true });
+      await later();
+    }
+    const rows = await rowsNow();
+    expect(rows.map((r) => r.sourceCharacterId).sort()).toEqual([charA, charB].sort());
+    // Stored on the effect, where the rules read it: the two casters' rows count once.
+    expect(collectModifiers({ applied: rows.map((r) => r.effect as unknown as Effect) })).toHaveLength(1);
+  });
+
+  it('grants its temporary hit points anew, never the sum', async () => {
+    const gm = await seat('gm');
+    const cast = { targets: [{ characterId: charB }], sourceCharacterId: charA, effect: effect('False Life', { modifiers: [{ kind: 'tempHp', amount: 6 }], duration: { rounds: 600 } }) };
+    await put(gm, cast);
+    await later();
+    const { applied } = await put(gm, cast);
+    expect((await sheetOf(charB)).hp).toMatchObject({ temporary: 6, temporaryFrom: { effectId: applied![0] } });
+    expect(await call(gm.socket, 'effect.end', { id: applied![0] })).toMatchObject({ ok: true });
+    expect((await sheetOf(charB)).hp.temporary).toBe(0);
+  });
+
+  it('keeps the mark unless the new cast names one', async () => {
+    const p1 = await seat('p1');
+    const cast = { targets: [{ characterId: charA }], sourceCharacterId: charA, effect: effect("Hunter's Mark", { modifiers: [{ kind: 'rider', rider: { dice: { count: 1, sides: 6 }, onlyMarked: true } }], duration: { rounds: 600 } }) };
+    for (const [markTarget, expected] of [[{ tokenId: 'gob' }, 'gob'], [undefined, 'gob'], [{ characterId: charB }, charB]] as const) {
+      await put(p1, { ...cast, ...(markTarget && { markTarget }) });
+      const rows = await rowsNow();
+      expect(rows).toHaveLength(1);
+      expect(rows[0].effect).toMatchObject({ markTargetId: expected });
+      await later();
+    }
+  });
+
+  it('a proposal replaces nothing until the DM accepts it', async () => {
+    await setMode('suggest');
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    const old = (await put(gm, { targets: [{ tokenId: 'gob' }], effect: aid(2), sourceCharacterId: charA })).applied![0];
+    await prisma.activeEffect.updateMany({ where: { id: old }, data: { createdAt: new Date(Date.now() - 60_000) } });
+    const [proposal] = (await put(p1, { targets: [{ tokenId: 'gob' }], effect: aid(3), sourceCharacterId: charA })).pending!;
+    expect((await rowsNow()).map((r) => [r.id, r.pending])).toEqual([[old, false], [proposal, true]]);
+    expect(await call(gm.socket, 'effect.accept', { id: proposal })).toMatchObject({ ok: true });
+    expect((await rowsNow()).map((r) => [r.id, r.pending])).toEqual([[proposal, false]]);
+  });
+
+  it('on twenty targets at once, some of them full: every row is replaced, none refused', async () => {
+    const gm = await seat('gm');
+    const cast = { targets: Array.from({ length: 20 }, (_, i) => ({ tokenId: `foe${i}` })), effect: aid(2), sourceTokenId: 'gob' };
+    const first = (await put(gm, cast)).applied!;
+    await prisma.activeEffect.createMany({ data: Array.from({ length: EFFECTS_PER_TARGET_MAX - 1 }, (_, i) => ({ campaignId, targetTokenId: 'foe0', appliedById: gmId, effect: toJson(effect(`Other ${i}`)) })) });
+    await later();
+    const { applied } = await put(gm, cast);
+    expect(applied).toHaveLength(20);
+    const rows = (await rowsNow()).filter((r) => (r.effect as { name: string }).name === 'Aid');
+    expect(rows.map((r) => r.id).sort()).toEqual([...applied!].sort());
+    expect(rows.some((r) => first.includes(r.id))).toBe(false);
+    // One more spell is still one too many, and the refusal takes nothing off.
+    await later();
+    expect(await call(gm.socket, 'effect.apply', { targets: [{ tokenId: 'foe0' }, { tokenId: 'foe1' }], effect: aid(2), sourceTokenId: 'stranger' })).toMatchObject({ ok: false, error: expect.stringContaining('at most') });
+    expect(await prisma.activeEffect.count({ where: { id: { in: applied! } } })).toBe(20);
   });
 });
 

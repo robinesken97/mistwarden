@@ -38,16 +38,9 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 
 /** Hand-built rows that stay for now, each with why (Waves 2 and 3 of the row unification take them). */
 const HAND_ROWS: Record<string, [number, string]> = {
-  '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 3 (admin dashboard rows onto SettingsRow)'],
-  '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
-  '/src/components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx': [1, 'the sheet spell rows: Wave 3 (sheet rows onto the primitive)'],
-  '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
-  '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
-  '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
-  '/src/pages/AdminPage.tsx': [2, 'admin table footers: Wave 3'],
-  '/src/pages/CharacterPrintPage.tsx': [1, 'the print page footer, not a row'],
-  '/src/pages/ProfilePage.tsx': [1, 'the profile form footer: Wave 3 (profile and MFA)'],
-  '/src/pages/SetupWizardPage.tsx': [1, 'the setup wizard footer (actions), not a row'],
+  '/src/components/sheet/tab-spells/ClassHead.tsx': [1, 'the class rows are a table whose columns run through every row (subgrid), not a row'],
+  '/src/components/admin/AdminLibraryTab.tsx': [1, 'the books from 1024 px are a table of counts, a column per kind, not a row'],
+  '/src/components/character/StepFrame.tsx': [1, 'the builder footer (step buttons), not a row'],
 };
 
 /** Segmented controls and switches outside the shared ones, each with why. */
@@ -56,15 +49,10 @@ const LOCAL_SEGMENTS: Record<string, [number, string]> = {
   '/src/components/campaign/map/cardParts.tsx': [2, 'Seg (the rail cards\' adapter of the house segment: shared sizes and label) and the ColourGrid swatches'],
   '/src/components/ui/SettingsBlocks.tsx': [1, 'OnOff: the one switch'],
   '/src/components/admin/ClassIconDialog.tsx': [1, 'an icon grid picker (a radiogroup of tiles), not segments'],
-  '/src/components/campaign/AtmosphereMoods.tsx': [1, 'mood tiles (a radiogroup of cards), not segments'],
-  '/src/components/campaign/ItemEditor.tsx': [2, 'the type tiles and the material rows (a radiogroup of shared rows)'],
-  '/src/components/campaign/PaintStrip.tsx': [1, 'the paint colour strip: Wave 3 (audit item 8, PaintControls/PaintStrip)'],
   '/src/components/campaign/RulesetControls.tsx': [1, 'the ruleset cards (a radiogroup of cards)'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'level-up choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/NewCharacterChooser.tsx': [1, 'start choice cards: Wave 3 (builder Segmented)'],
   '/src/components/character/builder/gearSteps.tsx': [1, 'gear package cards: Wave 3 (builder Segmented)'],
-  '/src/components/character/builder/ui.tsx': [1, 'builder Segmented: Wave 3 (onto ChoiceSegments)'],
-  '/src/components/documents/NewDocumentDialog.tsx': [2, 'document kind and template cards (radiogroups of cards)'],
 };
 
 /** A sub-header spaced by hand (tone="sub"): its own bottom margin in numbers, a margin on what follows it, or its group's line at another distance than 16. */
@@ -73,10 +61,7 @@ const SUB_HEADER_BY_HAND = [
   /<BlockHeader\b(?=[^>]*\btone="sub")[^>]*>[^\n]*<\/BlockHeader>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?(?:\{[^\n]*\(\s*)?<\w+\b[^>]*className="[^"]*(?<![\w])-?m[ty]-\d/g,
   /className="[^"]*\bborder-t\b[^"]*\bpt-[^4"][^"]*"[^>]*>\s*<(?:BlockHeader\b[^>]*\btone="sub"|GroupHeading)/g,
 ];
-const SUB_HEADERS: Record<string, [number, string]> = {
-  '/src/components/character-sheets/fifth-edition/FifthEditionCharacterView.tsx': [1, 'the sheet\'s Notes panel: the sheet wave'],
-  '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx': [1, 'the sheet\'s own skills: the sheet wave'],
-};
+const SUB_HEADERS: Record<string, [number, string]> = {};
 
 function audit(match: (file: string, source: string) => number, allowed: Record<string, [number, string]>) {
   const found = Object.fromEntries(Object.entries(SOURCES).map(([file, source]) => [file, match(file, source)]).filter(([, n]) => (n as number) > 0)) as Record<string, number>;
@@ -142,6 +127,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     };
     const bad = Object.entries(SOURCES).flatMap(([file, source]) => [...source.matchAll(TAG)].flatMap((m) => {
       const cn = /\sclassName=(?:"([^"]*)"|\{([^{}]*)\})/.exec(attrsAt(source, m.index + m[0].length));
+      // The switch under an attack (Divine Smite) is lower than a row: the owner's sketch draws it so (bogen-final, 2026-12-22).
+      if (file.endsWith('/tab-sheet/fight/AttackBlock.tsx') && source.includes('data-attack-switch') && (cn?.[1] ?? '').startsWith('min-h-11! py-0! ')) return [];
       return cn && OVERRIDE.test(cn[1] ?? cn[2]) ? [`${file}: <${m[1]} className=${cn[1] ?? cn[2]}>`] : [];
     }));
     expect(bad).toEqual([]);
@@ -176,7 +163,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(own('/ui/Field.tsx')).toMatch(/className="hint text-sm /);
     expect(STYLESHEETS['/src/index.css']).toMatch(/\.hint \{ line-height: var\(--row-l2-lh\); text-box: trim-both cap alphabetic; text-wrap: pretty; \}/);
     // Two notes under a prompt card's buttons keep the 12 px between them.
-    expect(own('/ui/PromptCard.tsx')).toMatch(/-mt-1 flex flex-col gap-3">\{children\}/);
+    expect(own('/ui/PromptCard.tsx')).toMatch(/className="flex shrink-0 flex-col gap-3">\{children\}/);
     // The Safari 17 fallback is layered, so a caller's margin utility still wins.
     expect(STYLESHEETS['/src/index.css']).toMatch(/@layer components \{ @supports not \(text-box: trim-both cap alphabetic\) \{ \.hint \{ margin-block/);
     // No hand-drawn 12 px note beside the Hint in the pass-time card.
@@ -185,7 +172,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
-    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--grp-head', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
     // A plain 1fr over and under a Library row's lines let the clipped second line make the row 74 to 86 px high, not 64.
@@ -194,8 +181,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('draws the action rows\' symbols from the action map, not a second set in the file', () => {
     // The standard actions carried their own lucide icons and a grey SymbolDisc ring; the token card's movement rows had no symbol at all.
-    const actions = SOURCES['/src/components/character-sheets/fifth-edition/components/StandardActions.tsx'];
-    expect(actions).not.toMatch(/lucide-react/);
+    const actions = SOURCES['/src/components/sheet/tab-sheet/Actions.tsx'];
+    expect(actions).toMatch(/<ActionIcon name=\{key as ActionIconName\}/);
     expect(actions).not.toMatch(/SymbolDisc|GREY_RING/);
     const movement = SOURCES['/src/components/campaign/tokenCard/MovementSlot.tsx'];
     expect(movement).not.toMatch(/<SettingsRow/);
@@ -207,18 +194,6 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(dice).not.toMatch(/-top-px|[-+]\d+px\)/);
   });
 
-  it('sets every gap between two lines of a dice entry from --row-l2, with no mt-u8, no px and no mono expression line', () => {
-    const dice = Object.entries(SOURCES).find(([file]) => file.endsWith('/DiceResult.tsx'))?.[1] ?? '';
-    expect(dice).not.toMatch(/mt-u8|-top-\[\.0625rem\]|font-mono text-xs leading-4|py-\[\.1em\]|flex-\[1_1_4rem\]/);
-    expect(dice).toMatch(/LINE_GAP = 'mt-\(--row-l2\)'/);
-    expect(dice).toMatch(/gap-y-\(--row-l2\)/);
-    // One layout (the formula after the dice) and one total column for the dice panel and the sheet's log: no layout switch, no mono expression line of the log's own.
-    expect(dice).not.toMatch(/DiceLogDev|DiceLogLayout|layout === /);
-    const log = Object.entries(SOURCES).find(([file]) => file.endsWith('/play/PlayRollLog.tsx'))?.[1] ?? '';
-    expect(log).not.toMatch(/font-mono|mt-u8|LayoutContext/);
-    expect(log).toMatch(/rollColumns/);
-  });
-
   it('has one note-to-first-row rule in the block and no prop for it (24 px, Robin 15.12.)', () => {
     const tsx = Object.entries(SOURCES).filter(([, source]) => /\bafterNote\b/.test(source)).map(([file]) => file);
     expect(tsx).toEqual([]);
@@ -228,44 +203,22 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(css).toMatch(/p \+ \.sheet-rows \{ margin-top: calc\(var\(--head-gap\)/);
   });
 
-  it('spaces the sheet\'s sections by one token, with no hairline between them', () => {
-    const view = Object.entries(SOURCES).find(([file]) => file.endsWith('/FifthEditionCharacterView.tsx'))?.[1] ?? '';
-    expect(view).not.toMatch(/'flex min-w-0 flex-col gap-4'|grid gap-7/);
-    expect(view).toMatch(/gap-y-\(--sheet-gap\)/);
-    expect(view).toMatch(/className=\{SHEET_COLUMN\}/);
-    const places = Object.entries(SOURCES).find(([file]) => file.endsWith('/EquipmentPlaces.tsx'))?.[1] ?? '';
-    expect(places).not.toMatch(/not-first:border-t|not-last:border-b/);
-    const inventory = Object.entries(SOURCES).find(([file]) => file.endsWith('/InventoryList.tsx'))?.[1] ?? '';
-    expect(inventory).not.toMatch(/'mt-2\.5'|mb-1\.5 grid/);
-    expect(inventory).toMatch(/row-group-ruled/);
-  });
-
   it('has one button in a sheet\'s heads: the ghost HeadButton, which has no height there; a worded one is HEAD_GHOST', () => {
     const file = (name: string) => Object.entries(SOURCES).find(([path]) => path.endsWith(`/${name}.tsx`))?.[1] ?? '';
     expect(file('HeadButton')).toMatch(/-my-4[^]*<IconButton ghost size="hit"/);
-    for (const name of ['FifthEditionCharacterView', 'FeatureGroups', 'AttacksList', 'ActiveEffects', 'SpellcastingBlock', 'SkillsList']) {
+    for (const name of ['FeatureGroups', 'SkillsList']) {
       const heads = file(name).match(/<h[2-4] className=\{(?:SHEET_TITLE|cn\(HEAD_ROW)[^]*?<\/h[2-4]>/g) ?? [];
       for (const head of heads) expect(head, name).not.toMatch(/SHEET_CHIP|SHEET_PILL|<Button|<Select|\bborder\b|rounded-full/);
     }
     expect(file('FeaturePointer')).not.toMatch(/StatusPill|CHIP_LINK/);
-    // 12 px over every head's line, 16 at the standard actions' group line, 12 between the turn's chips.
-    expect(file('SpellcastingBlock').match(/const HEAD_ROW = .*/)?.[0]).toMatch(/pb-3'/);
+    // 12 px over every head's line.
     expect(file('FeatureGroups')).not.toMatch(/pb-2\.5'/);
-    expect(file('AttacksList')).not.toMatch(/'mt-3 border-t border-ink\/12 pt-3'/);
-    expect(file('StandardActions')).not.toMatch(/grid-cols-2 gap-2"|mt-2\.5 border-t/);
   });
 
-  it('spaces the dev pages\' sheet columns by the sheet\'s own class', () => {
-    for (const name of ['RideSheet', 'ActTurn', 'EquipmentSheet']) {
-      const source = Object.entries(SOURCES).find(([path]) => path.endsWith(`/dev/${name}.tsx`))?.[1];
-      if (source !== undefined) expect(source, name).not.toMatch(/flex flex-col gap-4/);
-    }
-  });
-
-  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under one hairline', () => {
+  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-4), under its group head', () => {
     const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
-    expect(footer).toMatch(/border-t border-ink\/12 px-3 py-4/);
-    expect(footer).not.toMatch(/px-4/);
+    expect(footer).toMatch(/px-4 pb-4/);
+    expect(footer).not.toMatch(/border-t/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
   it('keeps the GM dialogs on the shared blocks (groups, rows, notes, the Modal footer): no hand hairline, stat tile, radio card or note', () => {
@@ -283,8 +236,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     for (const name of ['ConfigureVibeModal.tsx', 'CampaignImportDialog.tsx', 'InvitePlayerModal.tsx']) expect(src(name), `${name}: a scroller without the fade`).toMatch(/scrollFade\(more, \{ axis: 'y' \}\)/);
     expect(src('InvitePlayerModal.tsx'), 'InvitePlayerModal: the people list is RadioList and RadioRow').toMatch(/<RadioList[^>]*scrolls=[\s\S]*<RadioRow/);
     expect(src('InvitePlayerModal.tsx'), 'InvitePlayerModal: a hand list of rows, max-h or a margin on the note').not.toMatch(/INVITEE_|max-h-64|<Hint className/);
-    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults asks first, with the shared ConfirmDialog').toMatch(/<ConfirmDialog[\s\S]*confirmLabel="Restore Defaults"/);
-    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults a block gap (24 px) under Add Period, not in its block').toMatch(/>\s*Add Period\s*<\/Button>\s*\)\}\s*<Button[^>]*>\s*Restore Defaults/);
+    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults asks first, with the shared ConfirmDialog').toMatch(/<ConfirmDialog[\s\S]*confirmLabel="Restore"/);
+    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore defaults is the list row after Add period (sketch 3b)').toMatch(/addLine\(Plus, 'Add period'[\s\S]*addLine\(RotateCcw, 'Restore defaults', handleRestoreDefaults\)/);
     expect(src('NoticeText.tsx'), 'NoticeText: an address breaks after a slash, never inside a word').toMatch(/<wbr \/>/);
     const creatures = src('CreatureLibrary.tsx');
     expect(creatures, 'CreatureLibrary: the credit and the notes are Hint, not italic or hand-ruled text').not.toMatch(/\bitalic\b|px-4 py-2 border-t|<p className="(mt-[14] )?text-xs text-stone-gray( mt-1)?">/);
@@ -318,11 +271,11 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('draws the combat and session panels from the shared blocks (no hand hairline, sub-header, head or note)', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
-    expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-ink\/10|mt-2\.5/);
+    expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-(?:hairline|ink\/10)|mt-2\.5/);
     expect(src('InitiativeTracker.tsx')).not.toMatch(/border-moss-green\/10|space-y-1"|text-xs text-stone-gray text-center|text-xs mt-1/);
     // The combatant row: no override of the row (a trailing `!`), no rounded or filled row box, no break inside a word.
-    // The one `!` allowed is the name button's `min-h-0!`: it keeps its drawn size where the phone's panel gives every button 44 px (.finger-controls, unlayered).
-    expect(src('InitiativeTracker.tsx').replace(/touch-hit min-h-0!/g, 'touch-hit')).not.toMatch(/[\w\])]!['" ]|\brow\b[^"'\n]*rounded-lg|overflow-wrap:anywhere|col-span-full/);
+    // The `!` allowed are the name button's `min-h-0! min-w-0!`: it keeps its drawn size where the phone's panel gives every button 44 px (.finger-controls, unlayered).
+    expect(src('InitiativeTracker.tsx').replace(/touch-hit min-h-0! min-w-0!/g, 'touch-hit')).not.toMatch(/[\w\])]!['" ]|\brow\b[^"'\n]*rounded-lg|overflow-wrap:anywhere|col-span-full/);
     expect(src('GmToolPanelContainer.tsx')).not.toMatch(/uppercase tracking-wider/);
     for (const file of ['VibeTracker.tsx', 'SessionControls.tsx']) {
       expect(src(file)).not.toMatch(/text-sm font-semibold text-brand-ink|text-xs text-warm-gray|italic|bg-parchment\/60/);
@@ -336,15 +289,10 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(css).toMatch(/\.row\.row-fill::before \{[^}]*inset: \.25rem -\.5rem;[^}]*border-radius/);
   });
 
-  it('draws the chat and the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
-    const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
-    const chat = src('ChatMessage.tsx') + src('ChatPanel.tsx');
-    expect(chat).not.toMatch(/italic|border-moss-green|mt-2 pt-2 border-t|space-y-2/);
-    expect(chat).toMatch(/PanelHeader/);
-    const log = src('PlayRollLog.tsx');
-    // Every entry is a card; a roll is the dice panel's own dense DiceResult, never a second version of its kind word.
-    expect(log).toMatch(/<DiceResult\b[^>]*\bdense\b/);
-    expect(log).not.toMatch(/border-l-4|font-semibold text-brand-ink|KIND_INK|<Row\b/);
+  it("draws the play page's log with the table's own list, no rows or cards of its own", () => {
+    const log = Object.entries(SOURCES).find(([file]) => file.endsWith('/play/PlayLog.tsx'))?.[1] ?? '';
+    expect(log).toMatch(/<LogList\b/);
+    expect(log).not.toMatch(/<li\b|<Row\b|<DiceResult\b|border-l-4|font-mono/);
   });
 
   it('keeps the Scenes files on the shared blocks (no hand group label, hand note, hand step pill or middle-dot size line)', () => {
@@ -361,9 +309,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(src('/campaign/TokenTransferConfirmation.tsx')).not.toMatch(/Loader2|grid-cols-2 gap-2|max-h-36|min-h-8|aria-pressed|-mx-2|variant="secondary"|touch-target|DIALOG_ACTIONS/);
     expect(src('/campaign/InvitationModal.tsx')).not.toMatch(/text-warm-gray|space-y-2|py-8|text-lg font-semibold|DIALOG_ACTIONS|sr-only|has-\[:checked\]|variant="danger"|max-h-64|mt-u/);
     expect(src('/map/StatBlockCards.tsx')).not.toMatch(/ · |text-\[0\.8125rem\]|leading-4|font-body font-bold text-ink/);
-    expect(src('/compact/ToolStrip.tsx')).not.toMatch(/leading-snug/);
     // A Hint takes no margin of its own: its gaps come from the Block, a list after it from index.css (.hint + .row-list, .group-note).
-    for (const file of ['/campaign/TemporaryHpDialog.tsx', '/campaign/TokenTransferConfirmation.tsx', '/campaign/InvitationModal.tsx', '/map/StatBlockCards.tsx', '/compact/ToolStrip.tsx']) {
+    for (const file of ['/campaign/TemporaryHpDialog.tsx', '/campaign/TokenTransferConfirmation.tsx', '/campaign/InvitationModal.tsx', '/map/StatBlockCards.tsx']) {
       expect(src(file)).not.toMatch(/<Hint[^>]*className="[^"]*\bm[tblrxy]?-/);
     }
   });

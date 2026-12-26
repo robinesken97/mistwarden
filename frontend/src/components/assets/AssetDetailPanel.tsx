@@ -1,38 +1,25 @@
-import { useId, useState, useEffect, type ReactNode } from 'react';
+import { useId, useState, useEffect } from 'react';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
-import {
-  Download,
-  Trash2,
-  Calendar,
-  HardDrive,
-  FileType,
-  User,
-  Check,
-  Tag as TagIcon,
-  MapPin,
-  FileAudio,
-  Image as ImageIcon,
-  ArrowRightLeft,
-  Crop,
-  FileText,
-  type LucideIcon,
-} from 'lucide-react';
+import { AssetDeleteDialog } from '@/components/admin/AdminDialogs';
+import { Download, Trash2, Image as ImageIcon, FileAudio, ArrowRightLeft, Crop, type LucideIcon } from 'lucide-react';
 import { Asset, AssetType, AssetScope, PlatformRole, Campaign } from '../../types';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../services/api';
 import campaignService from '../../services/campaign.service';
 import Button from '@/components/ui/Button';
-import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
+import SlideOver, { SlideOverClose, useSlideOverTitleId } from '@/components/ui/SlideOver';
+import { DialogHeading, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
 import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
-import { formatFileSize } from '@/utils/format';
+import { formatFileSize, dayText } from '@/utils/format';
 import FramingDialog from './FramingDialog';
-import { SCOPE_SYMBOL } from './assetTile';
+import FramedPicture from './FramedPicture';
+import AssetTags from './AssetTags';
 import { Select } from '@/components/ui/Input';
-import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
-import { Row } from '@/components/ui/Row';
-import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { Hint } from '@/components/ui/Block';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { CAP, FieldLabel } from '@/components/ui/SettingsBlocks';
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
 
@@ -44,26 +31,30 @@ interface AssetDetailPanelProps {
   onUpdate?: (asset: Asset) => void;
 }
 
-/** A block of the panel: its header (a 20 px icon, bold), then its body 24 px of ink under it (index.css .card-body). */
-function Section({ icon, title, body, children }: { icon: LucideIcon; title: string; body?: string; children: ReactNode }) {
+/** The panel's head, a dialog's: the symbol tile, the name over its type and scope, and the X. */
+function Head({ icon, name, parts }: { icon: LucideIcon; name: string; parts: string[] }) {
   return (
-    <div>
-      <BlockHeader icon={icon} bold>{title}</BlockHeader>
-      <div className={cn('card-body', body)}>{children}</div>
+    <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'flex shrink-0 items-start gap-u8')}>
+      <div className="min-w-0 flex-1">
+        <DialogHeading icon={icon} title={name} subtitle={parts} titleId={useSlideOverTitleId()} />
+      </div>
+      <SlideOverClose className="-my-0.5" />
     </div>
   );
 }
 
-/** A fact of the asset: the label, its value on the line under it (a leading icon makes the label bold, as every ringed row). */
-function FactRow({ icon: Icon, label, value, mono }: { /** null: an empty symbol slot, so the text starts in the same column as the rows that have one. */ icon?: LucideIcon | null; label: string; value: string; mono?: boolean }) {
-  return (
-    <Row
-      lead={Icon ? <Icon className="size-5 text-ink-secondary" aria-hidden="true" /> : Icon === null ? <span /> : undefined}
-      title={label}
-      line={<span className={cn('[overflow-wrap:anywhere]', mono && 'font-mono')}>{value}</span>}
-    />
-  );
+/** A fact of the asset: its label, and the value in the panel's one value column. */
+function Fact({ label, value }: { label: string; value: string }) {
+  return <Row title={label} trailing={<span className={cn('w-33 text-center text-sm leading-5 text-ink-secondary [overflow-wrap:anywhere]', CAP)}>{value}</span>} />;
 }
+
+/** An id or a file name, which is long: under its label, in the monospace face. */
+function CodeFact({ label, value }: { label: string; value: string }) {
+  return <Row title={label} line={<span className="font-mono [overflow-wrap:anywhere]">{value}</span>} />;
+}
+
+/** Scopes in the order every control of the library shows them. */
+const SCOPES = [AssetScope.USER, AssetScope.CAMPAIGN, AssetScope.GLOBAL];
 
 /**
  * AssetDetailPanel Component
@@ -139,17 +130,6 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
     availableMoveScopes.push(AssetScope.GLOBAL);
 
   // ---------- Helpers ----------
-  const formatDate = (dateString: string): string => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
   const getAssetUrl = (): string => {
     if (currentAsset.type === AssetType.MAP) return api.getAssetUrl(currentAsset.id, 'maps');
     if (currentAsset.type === AssetType.TOKEN) return api.getAssetUrl(currentAsset.id, 'tokens');
@@ -158,29 +138,10 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
     return '';
   };
 
-  const getTypeIcon = () => {
-    switch (currentAsset.type) {
-      case AssetType.MAP:
-        return <MapPin className="w-5 h-5 text-accent-ink" />;
-      case AssetType.TOKEN:
-        return <User className="w-5 h-5 text-brand-ink" />;
-      case AssetType.AUDIO:
-        return <FileAudio className="w-5 h-5 text-spirit-ink" />;
-      case AssetType.AVATAR:
-        return <User className="w-5 h-5 text-accent-ink" />;
-      default:
-        return <ImageIcon className="w-5 h-5 text-stone-gray" />;
-    }
-  };
-
-  const scopeIcon = (scope: AssetScope) => {
-    const Glyph = SCOPE_SYMBOL[scope];
-    return <Glyph className="w-4 h-4" />;
-  };
-
   // ---------- Handlers ----------
+  // The scope it has stands chosen; pressing it again takes a choice back.
   const chooseScope = (scope: AssetScope) => {
-    setMoveScope(scope);
+    setMoveScope(scope === currentAsset.scope ? null : scope);
     setMoveCampaignId('');
     setMoveError(null);
     setMoveSuccess(false);
@@ -228,224 +189,136 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
     }
   };
 
+  const isToken = currentAsset.type === AssetType.TOKEN;
+  const selected = moveScope ?? currentAsset.scope;
+
   return (
     <>
-      <ConfirmDialog
-        isOpen={confirmOpen}
-        title="Delete Asset"
-        message={`Are you sure you want to delete "${currentAsset.name}"? This action cannot be undone.`}
-        confirmLabel="Delete"
-        variant="danger"
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setConfirmOpen(false)}
-      />
+      <AssetDeleteDialog asset={confirmOpen ? currentAsset : null} onConfirm={handleConfirmDelete} onCancel={() => setConfirmOpen(false)} />
       {/* The page mounts this inside AnimatePresence, which plays the exits. */}
-      <SlideOver
-        open
-        onClose={onClose}
-        className="max-w-2xl bg-paper-white shadow-2xl overflow-y-auto"
-      >
-        {/* Header */}
-        <div className="sticky top-0 z-10 bg-moss-green/10 backdrop-blur-xs border-b border-moss-green/20 p-6">
-          <div className="flex items-start justify-between">
-            <div className="flex-1 min-w-0">
-              <SlideOverTitle className="text-2xl font-bold text-brand-ink mb-1 truncate">
-                {currentAsset.name}
-              </SlideOverTitle>
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-moss-green/20 rounded-md text-sm text-stone-gray">
-                  {getTypeIcon()}
-                  {currentAsset.type}
-                </span>
-                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-moss-green/20 rounded-md text-sm text-stone-gray">
-                  {scopeIcon(currentAsset.scope)}
-                  {assetScopeLabel(currentAsset.scope)}
-                </span>
-              </div>
-            </div>
-            <SlideOverClose
-              className="p-2 hover:bg-moss-green/10 rounded-lg transition-colors"
-              iconClassName="w-6 h-6 text-stone-gray"
-            />
-          </div>
+      <SlideOver open onClose={onClose} className="flex flex-col sm:max-w-96 bg-surface p-u16 shadow-2xl">
+        <Head icon={currentAsset.type === AssetType.AUDIO ? FileAudio : ImageIcon} name={currentAsset.name} parts={[currentAsset.type.charAt(0) + currentAsset.type.slice(1).toLowerCase(), assetScopeLabel(currentAsset.scope)]} />
 
-          {/* Action Buttons */}
-          <div className="flex items-center gap-3 mt-4">
-            <Button
-              onClick={handleDownload}
-              className="flex-1 flex items-center justify-center gap-2"
-            >
-              <Download className="w-5 h-5" />
-              Download
-            </Button>
-            {canDelete && (
-              <Button
-                onClick={handleDelete}
-                variant="danger" className="flex items-center justify-center gap-2"
-              >
-                <Trash2 className="w-5 h-5" />
-                Delete
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* Content: blocks 24 px apart, each a block header and, 24 px under it, its body (index.css .card-body). */}
-        <BlockStack className="p-6">
+        <div className="-mx-u16 -mb-u16 min-h-0 flex-1 overflow-y-auto p-u16">
           {/* Preview */}
-          <Section icon={ImageIcon} title="Preview" body="flex flex-col gap-3">
-            <div className="relative w-full rounded-lg overflow-hidden bg-moss-green/10">
-              {currentAsset.type === AssetType.AUDIO ? (
-                <div className="flex items-center justify-center h-64">
-                  <div className="text-center">
-                    <FileAudio className="w-20 h-20 mx-auto mb-4 text-spirit-ink" />
-                    <audio src={getAssetUrl()} controls className="mx-auto" />
-                  </div>
-                </div>
-              ) : previewFailed ? (
-                // In state, as React renders it: the fallback used to
-                // replace React's own nodes here with innerHTML.
-                <div className="flex items-center justify-center h-64">
-                  <div className="text-stone-gray">Preview not available</div>
-                </div>
-              ) : (
-                <img
-                  src={getAssetUrl()}
-                  alt={currentAsset.name}
-                  className="w-full h-auto"
-                  onError={() => setPreviewFailed(true)}
-                />
-              )}
+          {currentAsset.type === AssetType.AUDIO ? (
+            <audio src={getAssetUrl()} controls className="h-11 w-full" />
+          ) : previewFailed ? (
+            // In state, as React renders it: the fallback used to
+            // replace React's own nodes here with innerHTML.
+            <div className="grid aspect-4/3 place-items-center rounded-xl bg-fill text-sm text-ink-muted">Preview not available</div>
+          ) : isToken || currentAsset.type === AssetType.AVATAR ? (
+            <div className="grid aspect-4/3 place-items-center rounded-xl bg-fill">
+              <FramedPicture
+                src={getAssetUrl()}
+                framingOf={isToken ? currentAsset.id : null}
+                alt={currentAsset.name}
+                className="aspect-square h-[64%] rounded-full border-2 border-ink/45 object-cover"
+                onError={() => setPreviewFailed(true)}
+              />
             </div>
+          ) : (
+            <img src={getAssetUrl()} alt={currentAsset.name} className="block aspect-4/3 w-full rounded-xl bg-fill object-contain" onError={() => setPreviewFailed(true)} />
+          )}
+
+          <div className="mt-u16 flex gap-u8">
             {/* Mistwarden, 2026-12-05: how the picture sits in a token's circle, for whoever may change it. */}
-            {currentAsset.type === AssetType.TOKEN && canDelete && (
-              <Button variant="secondary" icon={Crop} onClick={() => setFramingOpen(true)} className="self-start">
+            {isToken && canDelete && (
+              <Button variant="soft" icon={Crop} onClick={() => setFramingOpen(true)} className="flex-1">
                 Adjust framing
               </Button>
             )}
-          </Section>
+            <Button variant="soft" icon={Download} onClick={handleDownload} className="flex-1">
+              Download
+            </Button>
+          </div>
 
-          {/* Description */}
           {currentAsset.description && (
-            <Section icon={FileText} title="Description">
-              <p className="text-stone-gray whitespace-pre-wrap">{currentAsset.description}</p>
-            </Section>
+            <RowGroup title="Description">
+              <p className={cn('text-sm leading-5 whitespace-pre-wrap text-ink-muted', CAP)}>{currentAsset.description}</p>
+            </RowGroup>
           )}
 
-          {/* Tags */}
           {currentAsset.tags.length > 0 && (
-            <Section icon={TagIcon} title="Tags" body="flex items-center gap-2 flex-wrap">
-              {currentAsset.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 px-3 py-1 bg-warm-amber/15 text-accent-ink rounded-full text-sm"
-                >
-                  <TagIcon className="w-3 h-3" />
-                  {tag}
-                </span>
-              ))}
-            </Section>
+            <RowGroup title="Tags">
+              <AssetTags tags={currentAsset.tags} />
+            </RowGroup>
           )}
 
-          {/* Move to… */}
           {canMove && availableMoveScopes.length > 0 && (
-            <Section icon={ArrowRightLeft} title="Move to…">
-              <Block>
-                {/* Scope: one offered is a soft button, chosen in a segment's fill so only the move itself is lilac. Two or more are segments filling the width */}
-                {availableMoveScopes.length === 1 ? (
-                  <Button
-                    variant="soft"
-                    className={moveScope ? 'bg-fill-on!' : undefined}
-                    icon={SCOPE_SYMBOL[availableMoveScopes[0]]}
-                    aria-pressed={moveScope === availableMoveScopes[0]}
-                    onClick={() => chooseScope(availableMoveScopes[0])}
+            <RowGroup title="Move to">
+              <div role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
+                {SCOPES.filter((scope) => scope === currentAsset.scope || availableMoveScopes.includes(scope)).map((scope) => (
+                  <button
+                    key={scope}
+                    type="button"
+                    onClick={() => chooseScope(scope)}
+                    aria-pressed={selected === scope}
+                    className={cn(SEGMENT_BUTTON, 'min-h-10', selected === scope ? SEGMENT_ON : SEGMENT_OFF)}
                   >
-                    {assetScopeLabel(availableMoveScopes[0])}
-                  </Button>
-                ) : (
-                  <div role="group" aria-label="Move to" className={cn('grid grid-flow-col auto-cols-fr', SEGMENT_TRACK)}>
-                    {availableMoveScopes.map((scope) => (
-                      <button
-                        key={scope}
-                        type="button"
-                        onClick={() => chooseScope(scope)}
-                        aria-pressed={moveScope === scope}
-                        className={cn(SEGMENT_BUTTON, moveScope === scope ? SEGMENT_ON : SEGMENT_OFF)}
-                      >
-                        {scopeIcon(scope)}
-                        {assetScopeLabel(scope)}
-                      </button>
+                    {assetScopeLabel(scope)}
+                  </button>
+                ))}
+              </div>
+
+              {moveScope === AssetScope.CAMPAIGN && (
+                <div className="fields-mid mt-u16 flex flex-col gap-u12">
+                  <FieldLabel htmlFor={campaignFieldId}>Campaign</FieldLabel>
+                  <Select id={campaignFieldId} value={moveCampaignId} onChange={(e) => setMoveCampaignId(e.target.value)} className={SELECT_BOX}>
+                    <option value="">Choose a campaign</option>
+                    {campaignTargets.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
                     ))}
-                  </div>
-                )}
+                  </Select>
+                </div>
+              )}
 
-                {/* Campaign picker */}
-                {moveScope === AssetScope.CAMPAIGN && (
-                  <Block>
-                    <FieldLabel htmlFor={campaignFieldId}>Select campaign</FieldLabel>
-                    <Select
-                      id={campaignFieldId}
-                      value={moveCampaignId}
-                      onChange={(e) => setMoveCampaignId(e.target.value)}
-                      className="w-full text-sm"
-                    >
-                      <option value="">— choose a campaign —</option>
-                      {campaignTargets.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </Select>
-                  </Block>
-                )}
-
-                {/* Error / success */}
-                {moveError && <Hint role="alert" className="text-danger-ink!">{moveError}</Hint>}
-                {moveSuccess && (
-                  <Hint role="status" className="flex items-center gap-1 text-brand-ink!">
-                    <Check className="-my-1 size-4 shrink-0" aria-hidden="true" />
-                    <span className="[text-box:trim-both_cap_alphabetic]">Asset moved successfully.</span>
-                  </Hint>
-                )}
-
-                {/* Confirm button */}
-                {moveScope && !moveSuccess && (
-                  <Button
-                    onClick={handleMove}
-                    disabled={moveScope === AssetScope.CAMPAIGN && !moveCampaignId}
-                    loading={moving}
-                    icon={ArrowRightLeft}
-                  >
-                    {moving ? 'Moving' : `Move to ${assetScopeLabel(moveScope)}`}
-                  </Button>
-                )}
-              </Block>
-            </Section>
+              {moveError && <Hint role="alert" className="mt-u16 text-danger-ink!">{moveError}</Hint>}
+              {moveSuccess ? (
+                <Hint role="status" className="mt-u16">Asset moved successfully.</Hint>
+              ) : (
+                <Button
+                  variant="soft"
+                  onClick={handleMove}
+                  disabled={!moveScope || (moveScope === AssetScope.CAMPAIGN && !moveCampaignId)}
+                  loading={moving}
+                  icon={ArrowRightLeft}
+                  className="mt-u16 w-full"
+                >
+                  {moving ? 'Moving' : `Move to ${assetScopeLabel(selected).toLowerCase()}`}
+                </Button>
+              )}
+            </RowGroup>
           )}
 
-          {/* Scope is fixed notice for avatars */}
           {isScopeFixed && (
-            <div className="p-3 bg-warm-amber/10 border border-warm-amber/30 rounded-lg text-sm text-stone-gray">
-              Avatar assets are always stored in your personal library and cannot be moved.
-            </div>
+            <RowGroup title="Move to">
+              <p className={cn('text-sm leading-5 text-ink-muted', CAP)}>Avatar assets are always stored in your personal library and cannot be moved.</p>
+            </RowGroup>
           )}
 
-          {/* Metadata */}
-          <Section icon={HardDrive} title="Metadata">
-              <FactRow icon={HardDrive} label="File Size" value={formatFileSize(currentAsset.fileSize, { decimals: 2, largest: 'MB' })} />
-              <FactRow icon={FileType} label="MIME Type" value={currentAsset.mimeType} />
-              <FactRow icon={FileType} label="Original Filename" value={currentAsset.originalName} />
-              <FactRow icon={User} label="Uploaded By" value={user?.id === currentAsset.uploadedById ? 'You' : 'Another user'} />
-              <FactRow icon={Calendar} label="Uploaded On" value={formatDate(currentAsset.createdAt)} />
-          </Section>
+          <RowGroup title="Details">
+            <Fact label="File size" value={formatFileSize(currentAsset.fileSize, { largest: 'MB' })} />
+            <Fact label="File type" value={currentAsset.mimeType} />
+            <Fact label="Original filename" value={currentAsset.originalName} />
+            <Fact label="Uploaded by" value={user?.id === currentAsset.uploadedById ? 'You' : 'Another user'} />
+            <Fact label="Uploaded on" value={dayText(currentAsset.createdAt, new Date(), true)} />
+          </RowGroup>
 
-          {/* Technical Details */}
-          <Section icon={FileType} title="Technical Details">
-              <FactRow mono icon={FileType} label="Asset ID" value={currentAsset.id} />
-              <FactRow mono icon={null} label="Filename" value={currentAsset.filename} />
-              {currentAsset.campaignId && <FactRow mono icon={null} label="Campaign ID" value={currentAsset.campaignId} />}
-          </Section>
-        </BlockStack>
+          <RowGroup title="Technical details">
+            <CodeFact label="File ID" value={currentAsset.id} />
+            <CodeFact label="Filename" value={currentAsset.filename} />
+            {currentAsset.campaignId && <CodeFact label="Campaign ID" value={currentAsset.campaignId} />}
+          </RowGroup>
+
+          {canDelete && (
+            <Button variant="soft" icon={Trash2} onClick={handleDelete} className="mt-7 w-full text-danger-ink!">
+              Delete
+            </Button>
+          )}
+        </div>
       </SlideOver>
       {currentAsset.type === AssetType.TOKEN && (
         <FramingDialog

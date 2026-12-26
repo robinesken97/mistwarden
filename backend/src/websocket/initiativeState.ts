@@ -11,10 +11,14 @@
  * before.
  */
 
+import { randomUUID } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import logger from '../utils/logger';
+import type { MoveMode } from '../utils/movementCost';
+import type { BonusEvent, BonusUnlock, WeaponMatch } from '../utils/rules/effects/bonusAttacks';
+import { openBonuses } from '../services/turnCosts';
 
 export interface CombatantEntry {
   tokenId: string;
@@ -23,13 +27,16 @@ export interface CombatantEntry {
   name: string;
   imageUrl: string;
   initiative: number | null;
-  hp: { current: number; max: number; temp: number } | null;
+  /** `form`: the character is in a form (Wild Shape, Polymorph); its hit points are the ones in play, `current` and `max` the character's own, kept (as `character.hp.updated` sends them). */
+  hp: { current: number; max: number; temp: number; form?: { current: number; max: number } } | null;
   type: 'player' | 'npc' | 'object';
   disposition: 'friendly' | 'neutral' | 'hostile' | null;
   /** The token's character, for the tracker to open its sheet; null for a creature. */
   characterId: string | null;
   /** Set only on a projected copy, never stored: the token is down and `hp` was kept back (tokenSentTo). */
   down?: boolean;
+  /** Set only on a projected copy, never stored: the form it has taken (a character's Wild Shape or Polymorph, a creature's Shapechanger), for who may know it (services/initiative.ts formsIn). */
+  form?: string;
   /** What the combatant has spent this turn (TurnEconomy). Always on a sent copy; read a stored one through economyOf. */
   economy?: TurnEconomy;
   /**
@@ -57,17 +64,117 @@ export interface TurnEconomy {
    * would tell a creature's speed. Absent while the campaign's movement rule is off.
    */
   budgetFt?: number | null;
+  /** Set beside `budgetFt`, for the same readers: the walking speed before Dash, half of which standing up costs; null for an unknown one. */
+  walkFt?: number | null;
+  /** Set beside `budgetFt`, for the same readers: nonmagical difficult terrain costs it no extra movement (Land's Stride). */
+  strides?: true;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
+  /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */
+  dashes?: number;
   /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it (reaction.offer) or the next turn starts. */
-  readied?: { trigger: string };
-  /** Climbing or swimming: without that speed each foot costs 1 extra (utils/movementCost.ts moveIsSlowed). Walking where absent. */
-  moving?: 'climb' | 'swim';
+  readied?: {
+    trigger: string;
+    /** The spell cast with Ready, held by concentration until it is let go (services/heldSpells.ts). */
+    spell?: HeldSpell;
+    /** The reaction was taken: the spell is let go and can be cast now. */
+    released?: true;
+  };
+  /**
+   * A spell with a casting time of a minute or more under way (services/heldSpells.ts): how many turns' actions it takes,
+   * how many it has had, and the creature's turn (turnsBegun) that gave the last one. Goes on past a turn start.
+   */
+  casting?: { spell: HeldSpell; rounds: number; done: number; at: number };
+  /** The kind of move chosen: climbing or swimming without that speed costs 1 extra a foot (utils/movementCost.ts moveIsSlowed). Absent: not chosen, any speed the creature has (services/creatureSpeeds.ts moveKinds). */
+  moving?: MoveMode;
   /** This turn's weapon changes that were free (economy.equip, utils/rules/equipCosts.ts). Absent for none; gone with the next turn start. */
   weaponChanges?: number;
+  /** Each Dash, Disengage and Dodge taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
+  taken?: TakenMove[];
+  /**
+   * The Attack action under way (services/turnCosts.ts): the weapon attacks still to make and how many it gave, both null
+   * where a stat block's Multiattack does not say. Still there at 0 left; gone with the next turn start. `second`: it is
+   * the additional action of Action Surge. `multi`: a stat block's Multiattack gave it, which a grapple or shove is no part of.
+   */
+  attacks?: { left: number | null; of: number | null; second?: true; multi?: true };
+  /** The attacks still to make with this turn's bonus action, where it gives more than one (Flurry of Blows). */
+  bonusAttacks?: { left: number; of: number };
+  /**
+   * The Flurry of Blows strikes of this turn, by combat event id, in every automation mode and the DM's secret ones too: an
+   * odd number leaves one strike open, and each pair costs 1 ki (services/combatCosts.ts takeClaim). To the DM and the controller.
+   */
+  flurry?: string[];
+  /** The extra action of Haste is used this turn. */
+  hasteUsed?: true;
+  /** Action Surge used this turn: `action` was free again. */
+  surged?: true;
+  /** Each attack and cast counted this turn, in order: what the rules of a later one ask for, and what taking one back gives back (economy.set `undo`). */
+  counted?: CountedAct[];
+  /** What happened this turn that can open a bonus action attack, shove or grapple (rules/effects/bonusAttacks.ts), only for a creature with such a feature. Never sent: `open` says what is open. Gone as the turn passes. */
+  events?: TurnEvent[];
+  /** The last stretch walked in one direction. Never sent, and gone as the turn passes. */
+  straight?: StraightWalk;
+  /** The creatures it made a melee attack against this turn, by token id, only for one with a feature that asks (rules/effects/model.ts OpportunityRule `notFromAttacked`). Never sent, to its player neither. Gone as the turn passes. */
+  struck?: string[];
+  /** Set only on a copy, never stored: the bonus action attacks, shoves and grapples open now (services/turnCosts.ts openBonuses), to the DM and the token's controller alone. */
+  open?: OpenBonus[];
 }
+
+/** A spell its caster holds: the library's id where it has one, and the slot it goes with (null for a cantrip or a ritual). */
+export interface HeldSpell { id?: string; name: string; slotLevel: number | null; /** A long casting begun as the ritual. */ ritual?: true }
+
+/** An attack or a Dash of this turn. */
+export interface TurnEvent {
+  /** The attack's combat event, or 'dash'. */
+  id: string;
+  on: BonusEvent[];
+  /** Those of `on` its player is not to know of: they came of a creature they are not sent. */
+  hidden?: BonusEvent[];
+  /** The features whose hook the weapon fits. */
+  hooks: Array<{ feature: string; on: BonusEvent; unlock: BonusUnlock }>;
+}
+
+/** `at`: where it ended. `acts`: how many attacks and casts were counted before it, so one made since ends it. */
+export interface StraightWalk { step: { x: number; y: number }; feet: number; at: { x: number; y: number }; acts: number }
+
+/** A bonus action attack, shove or grapple that is open: the feature it comes from, the weapon it is made with and its damage dice where the feature names them, what the straight walk adds now (`damage`, `push` in feet). `hidden`, to the DM alone: the player is not told. */
+export interface OpenBonus { feature: string; do: BonusUnlock['do']; with?: WeaponMatch[]; dice?: { count: number; sides: number }; damage?: number; push?: 10; hidden?: true }
+
+/** One attack or cast counted on the turn. */
+export interface CountedAct {
+  /** The combat event's id (a grapple's or shove's: the contest's). */
+  id: string;
+  /** What it took: an attack of the action, the action itself, the bonus action or an attack of it, Haste's action, the reaction. Absent where nothing was left to take, or its player kept the slot. */
+  took?: 'attack' | 'action' | 'bonus' | 'haste' | 'reaction';
+  /** What it took is of Action Surge's additional action. */
+  second?: true;
+  /** A weapon attack made with the Attack action (Haste's too), so a bonus attack may follow. */
+  attack?: true;
+  /** That attack was with a light melee weapon (two-weapon fighting). */
+  light?: true;
+  /** That attack was an unarmed strike or with a monk weapon (Martial Arts). */
+  monk?: true;
+  /** What the turn's first action had left as this attack opened Action Surge's: comes back with it. */
+  before?: TurnEconomy['attacks'];
+  /** That attack was a shot of this weapon, which has the loading property. */
+  loaded?: string;
+  /** A spell: cast with a bonus action, a cantrip with a casting time of 1 action, or any other. */
+  spell?: 'bonus' | 'cantrip' | 'other';
+  /** The cast's group of attacks, and how many of its rays are still to roll where the spell says how many it has. */
+  group?: string;
+  rays?: number;
+  /** One attack of a feature that makes one against each creature near (Whirlwind Attack, Volley): the feature, and the token attacked. */
+  sweep?: { feature: string; target: string };
+  /** The effect Frenzy this attack put on (services/combatCosts.ts startFrenzy): taking the attack back takes it off. */
+  frenzy?: string;
+  /** The feature that opened this bonus action attack, shove or grapple: once a turn. Sent to the DM alone (toldEconomy). */
+  unlocked?: string;
+}
+
+/** One Dash, Disengage or Dodge: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage' | 'dodge'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
 
 /** Nothing spent. */
 export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, reaction: false, movementFt: 0 });
@@ -75,18 +182,121 @@ export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, r
 /** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
 export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
 
-/** The economy without what a readied action waits for and the count of free weapon changes: the table sees the action spent, not the plan. */
+/** The economy without what a readied action waits for, the spell being cast, the count of free weapon changes, what a Dash cost and the attacks counted: the table sees the action spent, not the plan nor how many attacks a creature has. */
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
-  const { readied: _readied, weaponChanges: _weaponChanges, ...rest } = economy;
+  const {
+    readied: _readied, casting: _casting, weaponChanges: _weaponChanges, taken: _taken,
+    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
+  } = economy;
   return rest;
 }
 
-/** The acting combatant's turn begins: its economy is cleared. Changes `state` in place, and returns it. */
+/** The economy as the DM (`all`) or the token's controller is sent it: what is open in place of what happened, on its own turn (`acting`) alone. `at`: where its token stands. */
+export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: boolean; acting: boolean; at?: { x: number; y: number } }): TurnEconomy {
+  const { events: _events, straight: _straight, struck: _struck, ...rest } = economy;
+  // Which feature a bonus action was opened by is the DM's alone, always: it may have come of a creature the player is not sent.
+  if (!all && rest.counted) rest.counted = rest.counted.map(({ unlocked: _unlocked, ...act }) => act);
+  const open = acting ? openBonuses(economy, all, at) : [];
+  return { ...rest, ...(open.length > 0 && { open }) };
+}
+
+/** A turn of this fight that has begun. `ended`: its end has come once, with what comes of it. */
+export interface BegunTurn { turnId: string; tokenId: string; round: number; ended?: true }
+
+/** How many begun turns a fight keeps: as far back as Previous turn finds a turn under its own id. */
+const TURNS_KEPT = 100;
+
+/** The begun turns, the one now among them (a fight stored before they were kept has none). */
+function turnsOf(state: CombatState): BegunTurn[] {
+  const turns = state.turns ?? [];
+  if (!state.turnId || !state.currentTokenId || turns.some((t) => t.turnId === state.turnId)) return turns;
+  return [...turns, { turnId: state.turnId, tokenId: state.currentTokenId, round: state.round }];
+}
+
+/**
+ * The marker one combatant back, over the start of a round into the round before (services/initiative.ts previousTurn).
+ * Nothing is undone and nothing begins: the turn has its own id again, so what is counted by it (a use once a turn, a card,
+ * a request sent twice) reads as it did, and everything spent stays spent. A combatant that had no turn there (it joined
+ * later) gets one that counts as ended. Changes `state` in place; false on the fight's first turn, which has none before it.
+ */
+export function stepBack(state: CombatState): boolean {
+  const at = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
+  const wraps = at <= 0;
+  if (state.combatants.length === 0 || (wraps && state.round <= 1)) return false;
+  const turns = turnsOf(state);
+  const here = turns.findIndex((t) => t.turnId === state.turnId);
+  const { tokenId } = state.combatants[wraps ? state.combatants.length - 1 : at - 1];
+  const round = wraps ? state.round - 1 : state.round;
+  const begun = turns.slice(0, Math.max(here, 0)).reverse().find((t) => t.tokenId === tokenId && t.round === round);
+  const turn: BegunTurn = begun ?? { turnId: randomUUID(), tokenId, round, ended: true };
+  state.turns = begun ? turns : [...turns.slice(0, Math.max(here, 0)), turn, ...turns.slice(Math.max(here, 0))];
+  state.currentTokenId = tokenId;
+  state.round = round;
+  state.turnId = turn.turnId;
+  return true;
+}
+
+/**
+ * What the pass from the turn of `before` to the one now is, for what runs at a turn's end and start: without the end of a
+ * turn that ended before, the start of one that had begun, or a round that had started. `before` is read before the pass.
+ */
+export function turnChange(before: CombatState, now: CombatState): { prev: string | null; next: string | null; roundWrapped: boolean } {
+  const turns = before.turns ?? [];
+  return {
+    prev: turns.some((t) => t.turnId === before.turnId && t.ended) ? null : before.currentTokenId,
+    next: turns.some((t) => t.turnId === now.turnId) ? null : now.currentTokenId,
+    roundWrapped: now.round > Math.max(before.round, ...turns.map((t) => t.round)),
+  };
+}
+
+/**
+ * The acting combatant's turn begins: its economy is cleared, the turn gets a new id (`turnId`), and a stop at count 20
+ * is over. A turn that had begun before Previous turn went back over it goes on instead: its id and all it has spent.
+ * The turn before it (`turnId` as it comes in) has ended. Changes `state` in place, and returns it.
+ */
 export function startTurn(state: CombatState): CombatState {
+  const { turnId: left } = state;
+  const turns = (state.turns ?? []).map((t): BegunTurn => (t.turnId === left ? { ...t, ended: true } : t));
+  const here = left === undefined ? -1 : turns.findIndex((t) => t.turnId === left);
+  const ahead = here < 0 ? undefined : turns.slice(here + 1).find((t) => t.tokenId === state.currentTokenId && t.round === state.round);
+  delete state.lairStop;
+  if (ahead) {
+    state.turns = turns;
+    state.turnId = ahead.turnId;
+    return state;
+  }
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
-  if (acting) acting.economy = freshEconomy();
+  // What the turn before opened is over with it.
+  for (const c of state.combatants) if (c.economy) { delete c.economy.events; delete c.economy.straight; delete c.economy.struck; }
+  if (acting) {
+    const { casting } = economyOf(acting);
+    acting.economy = { ...freshEconomy(), ...(casting && { casting }) };
+    state.turnsBegun = { ...state.turnsBegun, [acting.tokenId]: (state.turnsBegun?.[acting.tokenId] ?? 0) + 1 };
+  }
+  state.turnId = randomUUID();
+  if (state.currentTokenId) {
+    // Right after the turn before it: those begun already stay ahead.
+    const place = here < 0 ? turns.length : here + 1;
+    state.turns = [...turns.slice(0, place), { turnId: state.turnId, tokenId: state.currentTokenId, round: state.round }, ...turns.slice(place)].slice(-TURNS_KEPT);
+  }
   return state;
 }
+
+/**
+ * A turn's id as a player is told it, `sent` saying which combatants their order lists: a hidden one's turn goes by the first
+ * of the hidden turns in a row that it belongs to, so their copy does not say that the turn passed from one to the next. A
+ * new round is told, and begins a new id.
+ */
+export function toldTurnId(state: CombatState, turnId: string, sent: (tokenId: string) => boolean): string {
+  const turns = turnsOf(state);
+  let at = turns.findIndex((t) => t.turnId === turnId);
+  if (at < 0 || sent(turns[at].tokenId)) return turnId;
+  while (at > 0 && !sent(turns[at - 1].tokenId) && turns[at - 1].round === turns[at].round) at -= 1;
+  return turns[at].turnId;
+}
+
+/** The id a request to pass the turn must name: the stop's while the turn is held at count 20, else the turn's. */
+export const turnIdNow = (state: Pick<CombatState, 'turnId' | 'lairStop'>): string | undefined => state.lairStop?.turnId ?? state.turnId;
 
 export interface CombatState {
   active: boolean;
@@ -97,7 +307,41 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** Only on a projected copy: the acting combatant's death save is made this turn (deathSaveRolledNow). */
   deathSaveRolled?: boolean;
+  /** Only on a projected copy: the characters whose death save is still owed from a turn Next Round passed (deathSavesOwed), each to the GM and its owner. */
+  deathSavesOwed?: string[];
+  /**
+   * The turn now: a new id each time the turn passes (startTurn), absent outside a fight. `initiative.endTurn` and
+   * `initiative.next` name it, so a request sent twice, or after the turn has passed, ends nothing (services/initiative.ts).
+   */
+  turnId?: string;
+  /**
+   * How many turns of its own each combatant has begun in this fight (`startTurn`): whether a reaction card is from before
+   * its reactor's latest turn (services/reactions.ts cardLate). Server only: projectCombatState names its fields one by
+   * one and leaves it out, so no player is told when a hidden creature's turn began. Stored with the fight; an older
+   * stored fight without it reads as 0.
+   */
+  turnsBegun?: Record<string, number>;
+  /** The combatants that have made an attack or taken damage since their last turn ended, by tokenId (services/idleTurn.ts). Server only, as `turnsBegun`. */
+  stirred?: string[];
+  /** Where their dice are rolled in this fight, by tokenId, as far as the server has seen (services/idleTurn.ts). Server only, as `turnsBegun`. */
+  dice?: Record<string, 'screen' | 'hand'>;
+  /** The slots a standard action took since their last turn ended, by tokenId (services/idleTurn.ts). Server only, as `turnsBegun`. */
+  elsewhere?: Record<string, Array<'action' | 'bonus'>>;
+  /** The turns begun in this fight, in their order: those after the turn now are what Previous turn went back over. Server only, as `turnsBegun`. */
+  turns?: BegunTurn[];
+  /**
+   * The creatures the DM says are in their lair, by tokenId (services/lairTurn.ts), each with the lair actions marked as
+   * used, of the last round and the one before. Here and not on the combatant, whose fields are copied into every
+   * player's order. The GM's copy alone has it and `lairStop`.
+   */
+  lairs?: Record<string, LairMark>;
+  /** The turn is held at initiative count 20 of `round`: the acting combatant's turn goes on, and requests to pass it name this id (turnIdNow). `ofTurn`: only on the GM's projected copy, the turn's own id, for what is used once a turn. */
+  lairStop?: { turnId: string; round: number; ofTurn?: string };
+  /** The last round whose count 20 has passed; absent for none. Server only. */
+  lairRound?: number;
 }
+
+export interface LairMark { used?: Array<{ round: number; action: string }> }
 
 const campaignStates = new Map<string, CombatState>();
 
@@ -167,49 +411,112 @@ export function setState(campaignId: string, state: CombatState): void {
       if (!state.combatants.some((c) => c.tokenId === tokenId)) rolled.delete(tokenId);
     }
   }
+  keepDeathSaveTurns(campaignId, state);
+}
+
+/**
+ * The turns ("round/tokenId") of each campaign's fight whose character made its death save: the prompt is not offered
+ * again in them, also where the order brings one back in the same round. Keys rather than flags, as the turn moves by
+ * changing the state in place. Never sent: a client is told of the acting combatant's alone (projectCombatState).
+ */
+const deathSaveTurns = new Map<string, Set<string>>();
+const turnKey = (state: CombatState, tokenId = state.currentTokenId) => `${state.round}/${tokenId}`;
+
+/** Forget the marks of another round, and those of tokens no longer in the order. One of a turn still kept (`turns`) stays: Previous turn may come back to it. */
+function keepDeathSaveTurns(campaignId: string, state: CombatState): void {
+  const turns = deathSaveTurns.get(campaignId);
+  if (!turns) return;
+  const inOrder = new Set(state.combatants.map((c) => c.tokenId));
+  const now = new Set([...inOrder].map((tokenId) => turnKey(state, tokenId)));
+  for (const t of state.turns ?? []) if (inOrder.has(t.tokenId)) now.add(`${t.round}/${t.tokenId}`);
+  for (const key of turns) if (!now.has(key)) turns.delete(key);
+  if (turns.size === 0) deathSaveTurns.delete(campaignId);
+}
+
+/** A new fight starts with no death save made or owed: started again without an end, or after an order emptied, the last one's would still stand. */
+export function clearDeathSaves(campaignId: string): void {
+  deathSaveTurns.delete(campaignId);
+  deathSavesOwed.delete(campaignId);
+}
+
+/**
+ * The characters of each campaign whose death save is owed from a turn the GM's Next Round passed over (services/initiative.ts
+ * nextRound): that turn began and ended at once, so its save is made after it, off the character's turn. Taken by the save
+ * (markDeathSaveRolled 'owed'), and lapsed as the character's next turn begins (that turn asks its own), as it is healed,
+ * stable or dead (services/deathSavePrompt.ts registerDeathSaveHooks), or the fight ends.
+ */
+const deathSavesOwed = new Map<string, Set<string>>();
+
+/** A death save is owed from a passed turn (services/deathSavePrompt.ts). */
+export function oweDeathSave(campaignId: string, characterId: string): void {
+  const owed = deathSavesOwed.get(campaignId) ?? new Set<string>();
+  if (owed.has(characterId)) return;
+  deathSavesOwed.set(campaignId, owed.add(characterId));
+  bump(campaignId);
+  scheduleWrite(campaignId);
+}
+
+/** A save owed from an earlier turn lapses: the character's own turn has begun and asks its own, or it makes no death saves any more. */
+export function dropDeathSaveOwed(campaignId: string, characterId: string | null | undefined): void {
+  if (!characterId || !deathSavesOwed.get(campaignId)?.delete(characterId)) return;
+  bump(campaignId);
+  scheduleWrite(campaignId);
+}
+
+/** The characters whose death save is owed now, while the fight runs. */
+export function deathSavesOwedNow(campaignId: string): string[] {
+  return campaignStates.get(campaignId)?.active ? [...(deathSavesOwed.get(campaignId) ?? [])] : [];
 }
 
 /**
  * Marks the death save of the acting combatant's character as made this
- * turn. False where it is not that character's turn, or already marked.
- */
-/**
- * The turn ("round/tokenId") of each campaign whose character made its death
- * save: the prompt is not offered again in it. A key rather than a flag, as
- * the turn moves by changing the state in place.
- */
-const deathSaveTurns = new Map<string, string>();
-const turnKey = (state: CombatState) => `${state.round}/${state.currentTokenId}`;
-
-/**
- * Marks the death save of the acting combatant's character as made this
  * turn: 'marked'; 'already' where it was made this turn (a second tab, the
- * sheet's prompt and the table's); 'notTurn' where it is not that
- * character's turn. Synchronous, so of two requests only one is 'marked'.
+ * sheet's prompt and the table's); 'owed' where it is not its turn but a
+ * save is owed from one Next Round passed (taken now); 'notTurn' where it is
+ * neither. Synchronous, so of two requests only one is 'marked' or 'owed'.
  */
-export function markDeathSaveRolled(campaignId: string, characterId: string): 'marked' | 'already' | 'notTurn' {
+export function markDeathSaveRolled(campaignId: string, characterId: string): 'marked' | 'owed' | 'already' | 'notTurn' {
   const state = campaignStates.get(campaignId);
   if (!state?.active) return 'notTurn';
   const acting = state.combatants.find((c) => c.tokenId === state.currentTokenId);
-  if (acting?.characterId !== characterId) return 'notTurn';
+  if (acting?.characterId !== characterId) {
+    if (!deathSavesOwed.get(campaignId)?.delete(characterId)) return 'notTurn';
+    bump(campaignId);
+    scheduleWrite(campaignId);
+    return 'owed';
+  }
   if (deathSaveRolledNow(campaignId)) return 'already';
-  deathSaveTurns.set(campaignId, turnKey(state));
+  // A save owed from a passed turn is taken by this one too (the turn may have come without passTurn: its combatant removed).
+  deathSavesOwed.get(campaignId)?.delete(characterId);
+  deathSaveTurns.set(campaignId, (deathSaveTurns.get(campaignId) ?? new Set<string>()).add(turnKey(state)));
   bump(campaignId);
   scheduleWrite(campaignId);
   return 'marked';
 }
 
-/** Undoes a mark whose roll was refused, so the turn's save can still be made. */
-export function unmarkDeathSaveRolled(campaignId: string): void {
-  if (!deathSaveTurns.delete(campaignId)) return;
+/**
+ * Undoes a mark whose roll was refused, so the turn's save (or the one owed, `owedBy`'s) can still be made. An owed one
+ * only while the fight still runs and that character's own turn has not begun meanwhile (that turn asks its own).
+ * `turn`: the turn marked (actingTurn, read with the mark), as it may have passed while the roll was made.
+ */
+export function unmarkDeathSaveRolled(campaignId: string, owedBy?: string, turn = actingTurn(campaignId)): void {
+  if (owedBy) {
+    const state = campaignStates.get(campaignId);
+    if (state?.active && state.combatants.find((c) => c.tokenId === state.currentTokenId)?.characterId !== owedBy) oweDeathSave(campaignId, owedBy);
+    return;
+  }
+  if (!deathSaveTurns.get(campaignId)?.delete(turn)) return;
   bump(campaignId);
   scheduleWrite(campaignId);
 }
 
+/** The turn now, as its death save's mark names it. */
+export const actingTurn = (campaignId: string): string => turnKey(getState(campaignId));
+
 /** Whether the acting combatant's death save is made in the turn now. */
 export function deathSaveRolledNow(campaignId: string): boolean {
   const state = campaignStates.get(campaignId);
-  return !!state?.active && deathSaveTurns.get(campaignId) === turnKey(state);
+  return !!state?.active && !!deathSaveTurns.get(campaignId)?.has(turnKey(state));
 }
 
 /**
@@ -225,12 +532,14 @@ export function clearAllState(): void {
   campaignStates.clear();
   playerRolls.clear();
   deathSaveTurns.clear();
+  deathSavesOwed.clear();
 }
 
 export function clearState(campaignId: string): void {
   campaignStates.delete(campaignId);
   playerRolls.delete(campaignId);
   deathSaveTurns.delete(campaignId);
+  deathSavesOwed.delete(campaignId);
   bump(campaignId);
   scheduleWrite(campaignId);
 }
@@ -277,16 +586,21 @@ const writeChains = new Map<string, Promise<void>>();
 /** What is stored: the state and the player-roll marks, or null when there is no fight. */
 interface StoredCombat extends CombatState {
   playerRolls: string[];
-  /** deathSaveTurns' key, where the turn's death save is made. */
+  /** deathSaveTurns' keys. */
+  deathSaveTurns?: string[];
+  /** The one key a fight stored before every turn of the round was kept. Read only. */
   deathSaveTurn?: string;
+  /** deathSavesOwed's characters. */
+  deathSavesOwed?: string[];
 }
 
 function stored(campaignId: string): StoredCombat | null {
   const state = campaignStates.get(campaignId);
   const rolls = [...(playerRolls.get(campaignId) ?? [])];
   if (!state && rolls.length === 0) return null;
-  const turn = deathSaveTurns.get(campaignId);
-  return { ...(state ?? defaultState()), playerRolls: rolls, ...(turn && { deathSaveTurn: turn }) };
+  const turns = [...(deathSaveTurns.get(campaignId) ?? [])];
+  const owed = [...(deathSavesOwed.get(campaignId) ?? [])];
+  return { ...(state ?? defaultState()), playerRolls: rolls, ...(turns.length > 0 && { deathSaveTurns: turns }), ...(owed.length > 0 && { deathSavesOwed: owed }) };
 }
 
 /** Write the campaign's state as it is now, after the writes before it. A campaign deleted meanwhile is skipped. */
@@ -296,7 +610,8 @@ function writeNow(campaignId: string): Promise<void> {
   const write = async () => {
     const value = stored(campaignId);
     const json = value ? JSON.stringify(value) : null;
-    await prisma.$executeRaw`UPDATE "Campaign" SET "combatState" = ${json}::jsonb WHERE id = ${campaignId}`;
+    // The time is bound, not NOW(): the column holds UTC, whatever zone the database keeps.
+    await prisma.$executeRaw`UPDATE "Campaign" SET "combatState" = ${json}::jsonb, "combatChangedAt" = ${new Date()} WHERE id = ${campaignId}`;
   };
   const chain = (writeChains.get(campaignId) ?? Promise.resolve()).then(write, write);
   writeChains.set(campaignId, chain);
@@ -304,6 +619,22 @@ function writeNow(campaignId: string): Promise<void> {
     if (writeChains.get(campaignId) === chain) writeChains.delete(campaignId);
   }).catch(() => undefined);
   return chain;
+}
+
+/**
+ * Store a change to the state that only the DMs are told of. The version stays, so a send to the table in flight is not
+ * dropped and none is owed: a player cannot tell that anything changed.
+ */
+export function storeQuietly(campaignId: string): void {
+  if (campaignStates.has(campaignId)) scheduleWrite(campaignId);
+}
+
+/** Change what nobody is told of (`stirred`, `dice`, `elsewhere`): written, with no new version and no send. */
+export function setQuietly(campaignId: string, change: Pick<CombatState, 'stirred' | 'dice' | 'elsewhere'>): void {
+  const state = campaignStates.get(campaignId);
+  if (!state) return;
+  Object.assign(state, change);
+  storeQuietly(campaignId);
 }
 
 function scheduleWrite(campaignId: string): void {
@@ -333,7 +664,18 @@ function isStoredCombat(value: unknown): value is StoredCombat {
     && Array.isArray(v.combatants)
     && v.combatants.every((c) => typeof c?.tokenId === 'string' && typeof c?.mapId === 'string')
     && (v.playerRolls === undefined || (Array.isArray(v.playerRolls) && v.playerRolls.every((id) => typeof id === 'string')))
-    && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string');
+    && (v.deathSaveTurns === undefined || (Array.isArray(v.deathSaveTurns) && v.deathSaveTurns.every((key) => typeof key === 'string')))
+    && (v.deathSaveTurn === undefined || typeof v.deathSaveTurn === 'string')
+    && (v.deathSavesOwed === undefined || (Array.isArray(v.deathSavesOwed) && v.deathSavesOwed.every((id) => typeof id === 'string')))
+    && (v.turnId === undefined || typeof v.turnId === 'string')
+    && (v.stirred === undefined || (Array.isArray(v.stirred) && v.stirred.every((id) => typeof id === 'string')))
+    && (v.dice === undefined || (typeof v.dice === 'object' && v.dice !== null && Object.values(v.dice).every((word) => word === 'screen' || word === 'hand')))
+    && (v.elsewhere === undefined || (typeof v.elsewhere === 'object' && v.elsewhere !== null && Object.values(v.elsewhere).every((slots) => Array.isArray(slots) && slots.every((slot) => slot === 'action' || slot === 'bonus'))))
+    && (v.turns === undefined || (Array.isArray(v.turns) && v.turns.every((t) => typeof t?.turnId === 'string' && typeof t.tokenId === 'string' && typeof t.round === 'number')))
+    && (v.lairRound === undefined || typeof v.lairRound === 'number')
+    && (v.lairStop === undefined || (typeof v.lairStop?.turnId === 'string' && typeof v.lairStop.round === 'number'))
+    && (v.lairs === undefined || (typeof v.lairs === 'object' && v.lairs !== null && Object.values(v.lairs).every((l) => typeof l === 'object' && l !== null
+      && (l.used === undefined || (Array.isArray(l.used) && l.used.every((u) => typeof u?.round === 'number' && typeof u.action === 'string'))))));
 }
 
 /** "mapId/tokenId" of every token on those of `mapIds` that are maps of the campaign. */
@@ -366,17 +708,21 @@ export async function loadCombatStates(): Promise<number> {
         logger.warn('Stored initiative state not read: not in the shape written', { campaignId: row.id });
         continue;
       }
-      const { playerRolls: rolls = [], deathSaveTurn, ...stored } = value;
-      if (deathSaveTurn) deathSaveTurns.set(row.id, deathSaveTurn);
-      else deathSaveTurns.delete(row.id);
+      const { playerRolls: rolls = [], deathSaveTurn, deathSaveTurns: turns = deathSaveTurn ? [deathSaveTurn] : [], deathSavesOwed: owed = [], ...stored } = value;
+      deathSaveTurns.set(row.id, new Set(turns));
+      if (owed.length) deathSavesOwed.set(row.id, new Set(owed));
+      else deathSavesOwed.delete(row.id);
       // A combatant whose token or map is gone (deleted, or a restore of an
       // older backup) is left out, and the turn passes on as a removal does.
       const there = await tokensOnMaps(row.id, [...new Set(stored.combatants.map((c) => c.mapId))]);
       const state = withoutCombatants(stored, (c) => !there.has(`${c.mapId}/${c.tokenId}`)) ?? stored;
+      // A fight stored before turns had ids gets one, so the acting player can end the turn.
+      if (state.active && !state.turnId) state.turnId = randomUUID();
       campaignStates.set(row.id, state);
       const kept = rolls.filter((id) => state.combatants.some((c) => c.tokenId === id));
       if (kept.length) playerRolls.set(row.id, new Set(kept));
       else playerRolls.delete(row.id);
+      keepDeathSaveTurns(row.id, state);
       bump(row.id);
       if (state !== stored) scheduleWrite(row.id);
       loaded += 1;
@@ -424,9 +770,20 @@ export function withoutCombatants(state: CombatState, gone: (entry: CombatantEnt
       currentTokenId = kept[0].tokenId;
       if (state.active) round += 1;
     }
-    return startTurn({ ...state, combatants: kept, currentTokenId, round });
+    const next = startTurn({ ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round });
+    // The round ended with its count 20 still to come (everyone at 20 or higher): it has passed now, unheld (services/lairTurn.ts tellCountPassed).
+    if (round > state.round && (state.lairRound ?? 0) < state.round) next.lairRound = state.round;
+    return next;
   }
-  return { ...state, combatants: kept, currentTokenId, round };
+  return { ...withoutLairsOf(state, kept), combatants: kept, currentTokenId, round };
+}
+
+/** The state without the lairs of those not in `kept`; with none left a stop held for them is over. */
+function withoutLairsOf(state: CombatState, kept: CombatantEntry[]): CombatState {
+  if (!state.lairs) return state;
+  const { lairs, lairStop, ...rest } = state;
+  const left = Object.entries(lairs).filter(([tokenId]) => kept.some((c) => c.tokenId === tokenId));
+  return left.length === 0 ? rest : { ...rest, lairs: Object.fromEntries(left), ...(lairStop && { lairStop }) };
 }
 
 /**
@@ -453,8 +810,11 @@ export interface CombatantSource {
   disposition?: 'friendly' | 'neutral' | 'hostile' | null;
   characterId?: string | null;
   down?: boolean;
+  /** Its form's name, where this recipient may know it. */
+  form?: string;
   /** Who controls it: their readied trigger is sent to them (projectCombatState). */
   controlledBy?: string | null;
+  position?: { x: number; y: number };
 }
 
 /**
@@ -478,13 +838,16 @@ export function projectCombatState(
   /** The player the copy is for: a readied trigger and the movement budget go to the GM and the token's controller alone. */
   viewerId?: string,
   /** Each combatant's movement budget (services/movement.ts budgetsOf). */
-  budgets?: ReadonlyMap<string, number | null>
+  budgets?: ReadonlyMap<string, Pick<TurnEconomy, 'budgetFt' | 'walkFt' | 'strides'>>,
+  /** deathSavesOwedNow, those of them this recipient is told (the GM all, a player their own characters'). */
+  deathSavesOwed: readonly string[] = []
 ): CombatState {
   const combatants: CombatantEntry[] = [];
   for (const entry of state.combatants) {
     const token = tokens.get(entry.tokenId);
+    const told = () => toldEconomy(economyOf(entry), { all: isGM, acting: state.active && state.currentTokenId === entry.tokenId, at: token?.position });
     if (!token) {
-      if (isGM) combatants.push({ ...entry, economy: economyOf(entry) });
+      if (isGM) combatants.push({ ...entry, economy: told() });
       continue;
     }
     combatants.push({
@@ -496,12 +859,20 @@ export function projectCombatState(
       disposition: token.disposition ?? null,
       characterId: token.characterId ?? null,
       economy: isGM || (!!viewerId && token.controlledBy === viewerId)
-        ? { ...economyOf(entry), ...(budgets?.has(entry.tokenId) && { budgetFt: budgets.get(entry.tokenId) }) }
+        ? { ...told(), ...budgets?.get(entry.tokenId) }
         : withoutTrigger(economyOf(entry)),
       // As the token is sent to this recipient, so a masked one never carries it.
       ...(token.down === true && { down: true }),
+      ...(token.form && { form: token.form }),
     });
   }
   const currentTokenId = combatants.some((c) => c.tokenId === state.currentTokenId) ? state.currentTokenId : null;
-  return { active: state.active, round: state.round, currentTokenId, combatants, ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }) };
+  return {
+    active: state.active, round: state.round, currentTokenId, combatants,
+    ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }),
+    ...(state.active && deathSavesOwed.length > 0 && { deathSavesOwed: [...deathSavesOwed] }),
+    ...(state.active && state.turnId && { turnId: isGM ? turnIdNow(state) : toldTurnId(state, state.turnId, (tokenId) => tokens.has(tokenId)) }),
+    ...(isGM && state.lairs && { lairs: state.lairs }),
+    ...(isGM && state.active && state.lairStop && { lairStop: { ...state.lairStop, ...(state.turnId && { ofTurn: state.turnId }) } }),
+  };
 }

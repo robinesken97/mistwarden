@@ -6,22 +6,27 @@
 import { useState } from 'react';
 import { CAMPAIGN_ROLE_SHORT, CAMPAIGN_ROLE_LABEL, campaignGmName, campaignOwnerName, ownerDiffersFromGm } from '@/utils/campaignRoles';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { Info, Users, Crown, Calendar, UserPlus, KeyRound} from 'lucide-react';
+import { Users, Crown, Calendar, UserPlus, KeyRound, User, Info, ChevronRight } from 'lucide-react';
 import { CampaignRole } from '@/types';
 import type { AccessRevoked, CampaignStatus } from '@/types';
 import GameSystemBadge from '../common/GameSystemBadge';
 import InvitePlayerModal from './InvitePlayerModal';
 import LeaveCampaign from './LeaveCampaign';
-import { AboutButton } from '../common/AboutDialog';
+import AboutDialog from '../common/AboutDialog';
 import Button from '@/components/ui/Button';
-import { Block, BlockHeader, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
-import { Row } from '@/components/ui/Row';
-import { SettingsCard } from '@/components/ui/SettingsBlocks';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { PartsLine } from '@/components/ui/TermParts';
+import { RingSymbol } from '@/components/common/ChangeList';
+import OpenRow from '@/components/common/OpenRow';
 
-/** A detail row's symbol: the grey disc of the invite row in the campaign settings, the icon 20 px. */
-const RING = 'grid size-full place-items-center rounded-full bg-fill text-ink-secondary';
-/** A detail row's value, at its right. */
-const VALUE = 'text-base text-ink';
+import { AddLine } from '@/components/sheet/tab-effects/AddRows';
+import { dayText } from '@/utils/format';
+/** A detail row's value, centred in its column at the row's end. */
+const VALUE = 'block w-24 text-center text-base break-words text-ink';
+
+const STATUS_LABEL: Record<CampaignStatus, string> = {
+  PREPARATION: 'Preparation', ACTIVE: 'Active', PAUSED: 'Paused', COMPLETED: 'Completed', ARCHIVED: 'Archived', INACTIVE: 'Inactive',
+};
 
 interface CampaignInfoProps {
   /** Told when the member has left the campaign from here (useAccessRevoked). */
@@ -29,18 +34,27 @@ interface CampaignInfoProps {
 }
 
 /**
- * The GM's Invite Player button and its dialog: in this card, and at the top
- * of the wide layout's Party tab.
+ * The GM's Invite Player button and its dialog: a button in this card, and with
+ * `row` the dashed add row at the end of the Party tab's players.
  */
-export function InvitePlayerButton() {
+export function InvitePlayerButton({ row = false }: { row?: boolean }) {
   const { campaign } = useCampaign();
   const [showInviteModal, setShowInviteModal] = useState(false);
   const [inviteKey, setInviteKey] = useState(0);
+  const invite = () => { setInviteKey((k) => k + 1); setShowInviteModal(true); };
   return (
     <>
-      <Button variant="soft" icon={UserPlus} className="w-full" onClick={() => { setInviteKey((k) => k + 1); setShowInviteModal(true); }}>
-        Invite Player
-      </Button>
+      {row ? (
+        <div data-row-item="">
+          <button type="button" className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" onClick={invite}>
+            <AddLine icon={UserPlus}>Invite player</AddLine>
+          </button>
+        </div>
+      ) : (
+        <Button variant="soft" className="w-full" onClick={invite}>
+          Invite player
+        </Button>
+      )}
       {/* Mounted from its first opening on, so it fades out on close. */}
       {campaign && inviteKey > 0 && (
         <InvitePlayerModal
@@ -59,6 +73,7 @@ export function InvitePlayerButton() {
 
 export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
   const { campaign, userRole } = useCampaign();
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   if (!campaign) {
     return (
@@ -72,117 +87,47 @@ export default function CampaignInfo({ onLeft }: CampaignInfoProps) {
     );
   }
 
-  // Get status badge styling
-  const getStatusBadge = (status: CampaignStatus) => {
-    const badges = {
-      PREPARATION: {
-        label: 'Preparation',
-        class: 'bg-warm-amber/15 text-accent-ink border-warm-amber/30',
-      },
-      ACTIVE: {
-        label: 'Active',
-        class: 'bg-moss-green/15 text-brand-ink border-moss-green/30',
-      },
-      PAUSED: {
-        label: 'Paused',
-        class: 'bg-stone-gray/20 text-stone-gray border-stone-gray/30',
-      },
-      COMPLETED: {
-        label: 'Completed',
-        class: 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/30',
-      },
-      ARCHIVED: {
-        label: 'Archived',
-        class: 'bg-warm-gray/20 text-warm-gray border-warm-gray/30',
-      },
-      INACTIVE: {
-        label: 'Inactive',
-        class: 'bg-warm-gray/20 text-warm-gray border-warm-gray/30',
-      },
-    };
-
-    return badges[status] || badges.PREPARATION;
-  };
-
-  const statusBadge = getStatusBadge(campaign.status);
   const memberCount = campaign.memberships?.length || 0;
   // The person running the game, which is not necessarily the person who
   // created it.
   const gmName = campaignGmName(campaign);
   const showOwner = ownerDiffersFromGm(campaign);
   const ownerName = campaignOwnerName(campaign);
+  const detail = (Icon: typeof Crown, title: string, value: string | number, label?: string) => (
+    <Row lead={<RingSymbol><Icon aria-hidden="true" /></RingSymbol>} title={title} trailing={<span className={VALUE} title={label}>{value}</span>} />
+  );
 
   return (
-    <SettingsCard frame title="Campaign info" icon={Info}>
-      <BlockStack>
-        {/* Campaign Name: the title may be long, so its box grows with its lines (h-auto) */}
-        <Block>
-          <BlockHeader as="h3" size={20} bold className="h-auto leading-6">{campaign.name}</BlockHeader>
-          {/* A clamped text is not trimmed in every engine: the trim is off and the 20 px line's air (5 px) given back, so its words keep the 12 px. */}
-          {campaign.description && <Hint className="-my-[.3125rem] line-clamp-3 [text-box:normal]!">{campaign.description}</Hint>}
-          {/* Status and Game System Badges */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <span
-              className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${statusBadge.class}`}
-            >
-              {statusBadge.label}
-            </span>
-            <GameSystemBadge gameSystem={campaign.gameSystem} size="md" />
-          </div>
-        </Block>
+    // No card or head of its own: it is the Campaign info dialog's body, whose title and tile already name it (ui-design-rules §6, 18.12.).
+    <div>
+      {/* The campaign: its name, what it is about, its state and game system, centred. */}
+      <div className="flex flex-col items-center gap-u12 text-center">
+        <h3 className="font-body text-[1rem] font-bold leading-5 text-ink [text-box:trim-both_cap_alphabetic]">{campaign.name}</h3>
+        {/* A clamped text is not trimmed in every engine: the trim is off and the 20 px line's air (5 px) given back. */}
+        {campaign.description && <p className="-my-[.3125rem] line-clamp-3 text-balance text-sm text-ink-muted">{campaign.description}</p>}
+        <PartsLine spoken className="mt-u4 text-ink-muted" parts={[STATUS_LABEL[campaign.status] ?? STATUS_LABEL.PREPARATION, <GameSystemBadge gameSystem={campaign.gameSystem} size="md" />]} />
+      </div>
 
-        {/* Details */}
-        <BlockRows>
-          <Row lead={<span className={RING}><Crown className="size-5" aria-hidden="true" /></span>} title={CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} trailing={<span className={VALUE}>{gmName}</span>} />
-
-          {/* Only worth saying once the two have come apart — while the creator
-              still runs the game, naming them twice is noise. */}
-          {showOwner && (
-            <Row lead={<span className={RING}><KeyRound className="size-5" aria-hidden="true" /></span>} title="Owner" trailing={<span className={VALUE}>{ownerName}</span>} />
-          )}
-
-          <Row lead={<span className={RING}><Users className="size-5" aria-hidden="true" /></span>} title="Members" trailing={<span className={VALUE}>{memberCount}</span>} />
-
-          {campaign.lastPlayedAt && (
-            <Row lead={<span className={RING}><Calendar className="size-5" aria-hidden="true" /></span>} title="Last played" trailing={<span className={VALUE}>{new Date(campaign.lastPlayedAt).toLocaleDateString()}</span>} />
-          )}
-        </BlockRows>
-
-        {/* GM Actions - Invite Player Button */}
-        {userRole === 'GM' && (
-          <div className="block-group">
-            <InvitePlayerButton />
-          </div>
-        )}
-
-        {/* User Role Badge, and the way out of the campaign */}
-        {userRole && (
-          <Block className="block-group">
-            <BlockRows>
-              <Row
-                title="Your role"
-                trailing={(
-                  <span
-                    className={`inline-block px-2.5 py-1 rounded-full border text-xs font-medium ${
-                      userRole === 'GM'
-                        ? 'bg-moss-green/15 text-brand-ink border-moss-green/40'
-                        : 'bg-spirit-purple/15 text-spirit-ink border-spirit-purple/40'
-                    }`}
-                  >
-                    {CAMPAIGN_ROLE_LABEL[userRole]}
-                  </span>
-                )}
-              />
-            </BlockRows>
-            <LeaveCampaign campaign={campaign} userRole={userRole} onLeft={onLeft} />
-          </Block>
-        )}
-
+      <RowGroup title="Details">
+        {detail(Crown, CAMPAIGN_ROLE_SHORT[CampaignRole.GM], gmName)}
+        {/* Only worth saying once the two have come apart — while the creator
+            still runs the game, naming them twice is noise. */}
+        {showOwner && detail(KeyRound, 'Owner', ownerName)}
+        {detail(Users, 'Members', memberCount)}
+        {campaign.lastPlayedAt && detail(Calendar, 'Last played', dayText(campaign.lastPlayedAt))}
+        {userRole && detail(User, 'Your role', userRole === CampaignRole.GM ? CAMPAIGN_ROLE_SHORT[userRole] : CAMPAIGN_ROLE_LABEL[userRole], CAMPAIGN_ROLE_LABEL[userRole])}
         {/* The credits for the game rules the sheets and creatures here use. */}
-        <div className="block-group flex justify-center">
-          <AboutButton />
+        <OpenRow lead={<RingSymbol><Info aria-hidden="true" /></RingSymbol>} title="About Mistwarden" label="About Mistwarden" trailing={<ChevronRight className="size-5 text-ink-muted" aria-hidden="true" />} onOpen={() => setAboutOpen(true)} />
+      </RowGroup>
+
+      {/* The way out of the campaign, and for the GM the invitation. */}
+      {userRole && (
+        <div className="mt-u12 flex flex-col gap-u16">
+          <LeaveCampaign campaign={campaign} userRole={userRole} onLeft={onLeft} />
+          {userRole === 'GM' && <InvitePlayerButton />}
         </div>
-      </BlockStack>
-    </SettingsCard>
+      )}
+      <AboutDialog open={aboutOpen} onClose={() => setAboutOpen(false)} />
+    </div>
   );
 }

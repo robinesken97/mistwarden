@@ -1,0 +1,391 @@
+{
+  "weaponAttack": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-pc",
+    "targetTokenId": "tok-orc",
+    "roll": {
+      "expression": "2d20kh1+5"
+    },
+    "damage": {
+      "expression": "1d8+3",
+      "parts": [
+        {
+          "expression": "1d8+3",
+          "type": "slashing"
+        }
+      ],
+      "weapon": true
+    },
+    "traits": {
+      "magical": true
+    },
+    "cover": "half",
+    "weaponAttack": {
+      "range": 5,
+      "properties": [
+        "versatile (1d10)"
+      ],
+      "ability": "str"
+    },
+    "weapon": {
+      "name": "Longsword"
+    }
+  },
+  "weaponAttackSecret": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-pc",
+    "targetTokenId": "tok-orc",
+    "roll": {
+      "expression": "1d20+5"
+    },
+    "damage": {
+      "expression": "1d8+3",
+      "parts": [
+        {
+          "expression": "1d8+3",
+          "type": "slashing"
+        }
+      ],
+      "weapon": true
+    },
+    "weaponAttack": {
+      "range": 5,
+      "properties": [
+        "versatile (1d10)"
+      ],
+      "ability": "str"
+    },
+    "weapon": {
+      "name": "Longsword"
+    },
+    "secret": true
+  },
+  "weaponAttackCrit": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-pc",
+    "targetTokenId": "tok-orc",
+    "roll": {
+      "expression": "1d20+5"
+    },
+    "damage": {
+      "expression": "1d8+3",
+      "parts": [
+        {
+          "expression": "1d8+3",
+          "type": "slashing"
+        }
+      ],
+      "weapon": true
+    },
+    "autoCrit": true,
+    "knockOut": true,
+    "weaponAttack": {
+      "range": 5,
+      "properties": [
+        "versatile (1d10)"
+      ],
+      "ability": "str"
+    },
+    "weapon": {
+      "name": "Longsword"
+    }
+  },
+  "creatureBite": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-boss",
+    "targetTokenId": "tok-pc",
+    "roll": {
+      "expression": "1d20+10"
+    },
+    "damage": {
+      "expression": "2d10+6+1d6",
+      "parts": [
+        {
+          "expression": "2d10+6",
+          "type": "piercing"
+        },
+        {
+          "expression": "1d6",
+          "type": "fire"
+        }
+      ]
+    },
+    "weapon": {
+      "name": "Bite"
+    }
+  },
+  "weaponAttackTwoHanded": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-pc",
+    "targetTokenId": "tok-orc",
+    "roll": {
+      "expression": "1d20+6"
+    },
+    "damage": {
+      "expression": "2d6+3",
+      "parts": [
+        {
+          "expression": "2d6+3",
+          "type": "slashing"
+        }
+      ],
+      "weapon": true
+    },
+    "weaponAttack": {
+      "range": 5,
+      "properties": [
+        "heavy",
+        "two-handed"
+      ],
+      "ability": "str",
+      "twoHanded": true
+    },
+    "weapon": {
+      "name": "Greatsword"
+    }
+  },
+  "weaponAttackOpportunity": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-pc",
+    "targetTokenId": "tok-orc",
+    "roll": {
+      "expression": "1d20+5"
+    },
+    "damage": {
+      "expression": "1d8+3",
+      "parts": [
+        {
+          "expression": "1d8+3",
+          "type": "slashing"
+        }
+      ],
+      "weapon": true
+    },
+    "weaponAttack": {
+      "range": 5,
+      "properties": [
+        "versatile (1d10)"
+      ],
+      "ability": "str"
+    },
+    "weapon": {
+      "name": "Longsword"
+    },
+    "reaction": true
+  },
+  "creatureFlatBite": {
+    "kind": "attack",
+    "mapId": "map-1",
+    "actorTokenId": "tok-boss",
+    "targetTokenId": "tok-pc",
+    "roll": {
+      "expression": "1d20+4"
+    },
+    "damage": {
+      "expression": "1",
+      "parts": [
+        {
+          "expression": "1",
+          "type": "piercing"
+        }
+      ]
+    },
+    "weapon": {
+      "name": "Bite"
+    }
+  },
+  "creatureBreath": {
+    "kind": "save",
+    "mapId": "map-1",
+    "actorTokenId": "tok-boss",
+    "targetTokenIds": [
+      "tok-pc",
+      "tok-orc"
+    ],
+    "ability": "dex",
+    "dc": 17,
+    "damage": {
+      "expression": "16d6",
+      "parts": [
+        {
+          "expression": "16d6",
+          "type": "fire"
+        }
+      ]
+    },
+    "onSuccess": "half",
+    "action": {
+      "name": "Fire Breath"
+    }
+  },
+  "spellSave": [
+    {
+      "kind": "save",
+      "mapId": "map-1",
+      "actorTokenId": "tok-pc",
+      "targetTokenIds": [
+        "tok-orc",
+        "tok-goblin"
+      ],
+      "ability": "dex",
+      "damage": {
+        "expression": "9d6",
+        "parts": [
+          {
+            "expression": "9d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "f",
+        "name": "Fireball",
+        "slotLevel": 4
+      },
+      "casting": {
+        "metamagic": [
+          "Heightened Spell"
+        ],
+        "heightened": "tok-orc"
+      }
+    }
+  ],
+  "spellSaveTwoParts": [
+    {
+      "kind": "save",
+      "mapId": "map-1",
+      "actorTokenId": "tok-pc",
+      "targetTokenIds": [
+        "tok-orc"
+      ],
+      "ability": "dex",
+      "damage": {
+        "expression": "4d6+4d6",
+        "parts": [
+          {
+            "expression": "4d6",
+            "type": "fire"
+          },
+          {
+            "expression": "4d6",
+            "type": "radiant"
+          }
+        ]
+      },
+      "spell": {
+        "id": "fs",
+        "name": "Flame Strike",
+        "slotLevel": 5
+      }
+    }
+  ],
+  "spellSaveArea": [
+    {
+      "kind": "save",
+      "mapId": "map-1",
+      "actorTokenId": "tok-pc",
+      "targetTokenIds": [
+        "tok-goblin"
+      ],
+      "ability": "dex",
+      "area": {
+        "shape": "sphere",
+        "anchorX": 300,
+        "anchorY": 450,
+        "sizeFt": 20
+      },
+      "damage": {
+        "expression": "8d6",
+        "parts": [
+          {
+            "expression": "8d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "f",
+        "name": "Fireball",
+        "slotLevel": 3
+      }
+    }
+  ],
+  "spellRays": [
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "tok-pc",
+      "targetTokenId": "tok-orc",
+      "roll": {
+        "expression": "1d20+7"
+      },
+      "damage": {
+        "expression": "2d6",
+        "parts": [
+          {
+            "expression": "2d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "sr",
+        "name": "Scorching Ray",
+        "slotLevel": 2
+      }
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "tok-pc",
+      "targetTokenId": "tok-orc",
+      "roll": {
+        "expression": "1d20+7"
+      },
+      "damage": {
+        "expression": "2d6",
+        "parts": [
+          {
+            "expression": "2d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "spell": {
+        "id": "sr",
+        "name": "Scorching Ray",
+        "slotLevel": 2
+      }
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "tok-pc",
+      "targetTokenId": "tok-goblin",
+      "roll": {
+        "expression": "1d20+7"
+      },
+      "damage": {
+        "expression": "2d6",
+        "parts": [
+          {
+            "expression": "2d6",
+            "type": "fire"
+          }
+        ]
+      },
+      "cover": "threeQuarters",
+      "spell": {
+        "id": "sr",
+        "name": "Scorching Ray",
+        "slotLevel": 2
+      }
+    }
+  ]
+}

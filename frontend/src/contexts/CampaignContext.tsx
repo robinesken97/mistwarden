@@ -20,7 +20,7 @@ import api from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { Advancement, CampaignAutomation, RuleParams } from '@/types/librarySources';
-import type { Campaign, CampaignRole, CampaignStatus, CampaignMap, VibeSettings, CharacterHpUpdatedBroadcast, GmTransferredBroadcast, MemberRoleChangedBroadcast, VibeSettingsUpdatedBroadcast, CampaignSettingsUpdatedBroadcast } from '@/types';
+import type { Campaign, CampaignRole, CampaignStatus, CampaignMap, VibeSettings, CharacterHpUpdatedBroadcast, GmTransferredBroadcast, MemberRoleChangedBroadcast, VibeSettingsUpdatedBroadcast, CampaignSettingsUpdatedBroadcast, OpenSession } from '@/types';
 import type { OptionalRules } from '@/utils/rules/optionalRules';
 import socketClient from '@/services/socket';
 import { apiErrorMessage, apiErrorStatus, errorSummary } from '@/utils/errors';
@@ -217,9 +217,9 @@ interface CampaignContextState {
   /** The vibe periods as saved, and the vibe they leave in force (null for none) */
   updateVibeSettings: (settings: VibeSettings, currentVibe: string | null) => void;
   /** Current open session (id, sessionNumber, startedAt) — null when no active session */
-  activeSession: { id: string; sessionNumber: number; startedAt: string } | null;
+  activeSession: OpenSession | null;
   /** Set active session — called by SessionControls after start/resume REST response */
-  setActiveSession: (session: { id: string; sessionNumber: number; startedAt: string } | null) => void;
+  setActiveSession: (session: OpenSession | null) => void;
   /** Update campaign.status in local state — called by session WebSocket listeners */
   updateCampaignStatus: (status: CampaignStatus) => void;
   /** Active particle effect name ('rain' | 'mist' | 'leaves' | 'sparkles' | 'snow' | null) */
@@ -312,7 +312,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   // Vibe tracker — cached visual effect for the current period
   const [activeVibeEffect, setActiveVibeEffect] = useState<{ hue: string; filter: string } | null>(null);
   // Current open session (for SessionControls)
-  const [activeSession, setActiveSession] = useState<{ id: string; sessionNumber: number; startedAt: string } | null>(null);
+  const [activeSession, setActiveSession] = useState<OpenSession | null>(null);
   // Atmosphere state — effect + audio
   const [activeAtmosphereEffect, setActiveAtmosphereEffect] = useState<string | null>(null);
   // Each load is numbered and only the newest is applied, so the answer for
@@ -458,13 +458,13 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
 
       // Handle specific errors
       if (apiErrorStatus(err) === 403) {
-        setError('You do not have permission to view this campaign');
+        setError('You do not have permission to view this campaign.');
         redirectTimer.current = setTimeout(() => navigate('/dashboard'), 2000);
       } else if (apiErrorStatus(err) === 404) {
         setError('Campaign not found');
         redirectTimer.current = setTimeout(() => navigate('/dashboard'), 2000);
       } else {
-        setError(apiErrorMessage(err) || 'Failed to load campaign');
+        setError(apiErrorMessage(err) || 'Failed to load campaign.');
       }
     } finally {
       if (isNewest()) setLoading(false);
@@ -682,8 +682,8 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   useEffect(() => {
     const handleSettings = (data: CampaignSettingsUpdatedBroadcast) => {
       if (shownCampaignId.current !== data?.campaignId) return;
-      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules } = data;
-      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation, rules: rules as Partial<RuleParams>, ...(optionalRules !== undefined && { optionalRules: optionalRules as Partial<OptionalRules> }) } : null));
+      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules, playersSeeTargetNumbers } = data;
+      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation, rules: rules as Partial<RuleParams>, ...(optionalRules !== undefined && { optionalRules: optionalRules as Partial<OptionalRules> }), playersSeeTargetNumbers } : null));
     };
     socketClient.on('campaign.settings.updated', handleSettings);
     return () => {
@@ -773,6 +773,17 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
     const prepared = preparedRef.current;
     if (prepared && prepared.id === mapId) setPrepared(next(prepared));
   }, [setPrepared, putTableMap]);
+
+  // A scene's conditions changed: the GM is sent the list alone (a player gets the map anew), and what reads them off
+  // the map on screen (an attack's preview) must see it.
+  useEffect(() => {
+    const handleScene = ({ mapId, sceneConditions }: { mapId: string; sceneConditions: CampaignMap['sceneConditions'] | null }) =>
+      updateMap(mapId, (map) => ({ ...map, sceneConditions: sceneConditions ?? [] }));
+    socketClient.on('map:scene:updated', handleScene);
+    return () => {
+      socketClient.off('map:scene:updated', handleScene);
+    };
+  }, [updateMap]);
 
   // The page shows the table's map, now `map`, with its tokens. Preparing
   // ends: the table has come to the prepared map, or the page went with it.
@@ -926,7 +937,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   }, []);
 
   // Every roll at the table, in order, for the damage controls' Crit pre-set (utils/critDamage.ts):
-  // heard here, where it is always mounted, not in the Dice panel, which may be closed.
+  // heard here, where it is always mounted, not in the Log, which may be closed.
   useEffect(() => {
     socketClient.onDiceRolled(noteRoll);
     // A token's hit points changed or the turn moved on: the crit's pre-set ends.

@@ -23,7 +23,7 @@
 //   Some things here are the page's own and fed by no socket: the
 //   cross-highlight peek and the selected token, which sit beside the
 //   tokens because the map, the tracker and the keyboard all read them;
-//   and the open session tab and the chat's unread count, which the
+//   and the open session tab and the log's unread count, which the
 //   rail's tab bar and its panels both read.
 //
 // Write access: components and socket handlers mutate ONLY through the
@@ -66,15 +66,17 @@ const EMPTY_COMBAT: CombatState = {
 /** Where this browser remembers the open session tab; the key the rail has always used. */
 export const SESSION_TAB_KEY = 'cozyvtt-session-tab';
 
-/** The session tab this browser last had open, or the chat. */
+/** The session tab this browser last had open, or the log. */
 function storedSessionTab(): SessionTab {
   const stored = optionalStorage.getItem(SESSION_TAB_KEY);
-  return isSessionTab(stored) ? stored : 'chat';
+  // The Gallery is Handouts now. A stored 'chat' or 'dice', the two tabs the log replaced, is no tab any more and reads as the log.
+  if (stored === 'gallery') return 'handouts';
+  return isSessionTab(stored) ? stored : 'log';
 }
 
-/** Whether the chat is on screen, so a message arriving is read as it comes. */
-function chatOnScreen(s: { sessionTab: SessionTab; sessionShown: boolean }): boolean {
-  return s.sessionShown && s.sessionTab === 'chat';
+/** Whether the log is on screen, so a message arriving is read as it comes. */
+function logOnScreen(s: { sessionTab: SessionTab; sessionShown: boolean }): boolean {
+  return s.sessionShown && s.sessionTab === 'log';
 }
 
 interface GameState {
@@ -162,13 +164,13 @@ interface GameState {
   /** The map `drawings` are for. */
   drawingsMapId: string | null;
   /**
-   * The session panel open in the rail (Chat, Dice, Initiative, Notes or
+   * The session panel open in the rail (Log, Initiative, Notes or
    * Session), remembered in this browser under `SESSION_TAB_KEY`.
    */
   sessionTab: SessionTab;
   /**
    * How many chat messages from someone else arrived while the chat was not
-   * on screen: the Chat tab's badge. Back to none when the chat is opened.
+   * on screen: the Log tab's badge. Back to none when the log is opened.
    */
   unreadChat: number;
   /**
@@ -252,11 +254,11 @@ interface GameState {
   removeDrawing: (drawingId: string) => void;
   /** `drawings:cleared`, or a role that may not have some of them. */
   removeDrawings: (match: (drawing: Drawing) => boolean) => void;
-  /** Open a session panel. Opening the chat reads what arrived meanwhile. */
+  /** Open a session panel. Opening the log reads what arrived meanwhile. */
   setSessionTab: (tab: SessionTab) => void;
-  /** `chat.message` from someone else: one more unread, unless the chat is on screen. */
+  /** `chat.message` from someone else: one more unread, unless the log is on screen. */
   countUnreadChat: () => void;
-  /** The session panels are shown or put away. Shown on the chat, it reads what arrived meanwhile. */
+  /** The session panels are shown or put away. Shown on the log, it reads what arrived meanwhile. */
   setSessionShown: (shown: boolean) => void;
   /**
    * Session teardown, and a page's start: what a page that opens a campaign
@@ -470,13 +472,13 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   setSessionTab: (tab) => {
     optionalStorage.setItem(SESSION_TAB_KEY, tab);
-    set((s) => ({ sessionTab: tab, unreadChat: chatOnScreen({ ...s, sessionTab: tab }) ? 0 : s.unreadChat }));
+    set((s) => ({ sessionTab: tab, unreadChat: logOnScreen({ ...s, sessionTab: tab }) ? 0 : s.unreadChat }));
   },
 
   setSessionShown: (shown) =>
-    set((s) => ({ sessionShown: shown, unreadChat: chatOnScreen({ ...s, sessionShown: shown }) ? 0 : s.unreadChat })),
+    set((s) => ({ sessionShown: shown, unreadChat: logOnScreen({ ...s, sessionShown: shown }) ? 0 : s.unreadChat })),
 
-  countUnreadChat: () => set((s) => (chatOnScreen(s) ? s : { unreadChat: s.unreadChat + 1 })),
+  countUnreadChat: () => set((s) => (logOnScreen(s) ? s : { unreadChat: s.unreadChat + 1 })),
 
   clearGameState: () =>
     set({
@@ -549,6 +551,11 @@ export function useTokenListIgnoringMovement(): Token[] {
 /** Characters' hit points by character id, for the roster and the map's HP bars. */
 export function useCharacterHp(): Record<string, CharacterHpInfo> {
   return useGameStore((s) => s.characterHp);
+}
+
+/** Whether the character is dead, as far as this member is told (with its hit points). */
+export function useCharacterDead(characterId: string | null | undefined): boolean {
+  return useGameStore((s) => !!(characterId && s.characterHp[characterId]?.dead));
 }
 
 /** The symbol each character's class gives its token, by character id. */

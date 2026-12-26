@@ -8,7 +8,7 @@
  * none and Back left the campaign page, losing whatever was typed in it. A
  * window on the compact layout now holds the entry as a sheet does: Back
  * closes it through its own close, the one Escape calls, so the editor asks
- * Discard Changes? first, and the page stays. The desktop's history is as
+ * Discard changes? first, and the page stays. The desktop's history is as
  * it was.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -18,6 +18,8 @@ import { useState, type ReactNode } from 'react';
 import { TableHosts } from '@/components/campaign/tableHosts';
 import { LayoutProvider, useCompactLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
+import { closeLibrary, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import { DOCK_PANEL_KEY } from '@/hooks/useWidePanel';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import Modal from '@/components/ui/Modal';
 import type { MenuItem } from '@/components/ui/menu';
@@ -30,6 +32,8 @@ import type { SessionToolKey } from '@/components/campaign/SessionToolbar';
 import ActionSheet from '../ActionSheet';
 import { BottomSheet } from '../BottomSheet';
 
+// The parts of a roll are the hook's own test (sheetRollTerms.test.ts); here it would read the library.
+vi.mock('@/components/sheet/useSheetRollTerms', () => ({ useSheetRollTerms: () => () => ({}) }));
 vi.mock('react-router', () => ({ useNavigate: () => () => undefined }));
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: 'GM' }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
@@ -164,7 +168,7 @@ describe('Back with a window opened from a panel in the dock', () => {
     );
   }
 
-  it('closes the window over the open dock, then leaves the page', async () => {
+  it('closes the window over the open sheet, then the sheet, then leaves the page', async () => {
     arriveAt('/campaigns/c3');
     render(<CompactPage party={<PartyWithWindow />} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Party' }));
@@ -173,8 +177,13 @@ describe('Back with a window opened from a panel in the dock', () => {
 
     await pressBack();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Leave this campaign?' })).toBeNull());
-    // The dock is not a sheet of the history: it stays open, and the entry goes with the window.
+    // The phone's sheet holds the history too: it stays open under the window, and the next Back closes it.
     expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.pathname).toBe('/campaigns/c3');
+    expect(onSheetEntry()).toBe(true);
+
+    await pressBack();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'false'));
     expect(window.location.pathname).toBe('/campaigns/c3');
     await waitFor(() => expect(onSheetEntry()).toBe(false));
 
@@ -187,7 +196,7 @@ const sheetCharacter = { ...fantasyD20Character(), userId: 'owner' } as Characte
 const membership = { userId: 'owner', campaignId: sheetCharacter.campaignId, role: 'PLAYER', characterIds: [] } as unknown as CampaignMembership;
 const editor = () => screen.queryByRole('dialog', { name: `Edit Character Sheet: ${sheetCharacter.name}` });
 const viewer = () => screen.queryByRole('dialog', { name: sheetCharacter.name });
-const discardQuestion = () => screen.queryByRole('dialog', { name: 'Discard Changes?' });
+const discardQuestion = () => screen.queryByRole('dialog', { name: 'Discard changes?' });
 
 describe("Back with a window a token's action sheet opened", () => {
   /**
@@ -217,7 +226,7 @@ describe("Back with a window a token's action sheet opened", () => {
     );
   }
 
-  it('asks Discard Changes? before closing the editor opened from the sheet, and the page stays', async () => {
+  it('asks Discard changes? before closing the editor opened from the sheet, and the page stays', async () => {
     arriveAt('/campaigns/c4');
     render(<TokenMenuPage />);
     fireEvent.click(screen.getByRole('button', { name: 'View Character Sheet' }));
@@ -283,7 +292,7 @@ describe("Back with a window a token's action sheet opened", () => {
  * editor open over the sheet it then did nothing at all.
  */
 describe('Back after the layout turns compact with a window open over a window', () => {
-  it("asks Discard Changes? for the editor opened over the character's sheet", async () => {
+  it("asks Discard changes? for the editor opened over the character's sheet", async () => {
     arriveAt('/campaigns/c7');
     function Viewer({ compact }: { compact: boolean }) {
       const [open, setOpen] = useState(true);
@@ -425,6 +434,52 @@ describe('Back after the layout turns compact with a window open over a window',
     await waitFor(() => expect(isOpen('Party')).toBe(false));
     await waitFor(() => expect(onSheetEntry()).toBe(false));
     expect(window.location.pathname).toBe('/campaigns/c10');
+  });
+});
+
+describe("Back with the panel's hold taken after the window's", () => {
+  afterEach(() => { localStorage.clear(); act(() => closeLibrary()); });
+
+  it('closes the Library sheet first after a reload with the panel open under it', async () => {
+    localStorage.setItem(DOCK_PANEL_KEY, JSON.stringify({ open: true, party: true, size: 'mid' }));
+    act(() => openLibrary('spells'));
+    arriveAt('/campaigns/c6');
+    render(<CompactPage />);
+
+    await pressBack();
+    expect(useTableChrome.getState().library).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'true');
+
+    await pressBack();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'false'));
+    expect(window.location.pathname).toBe('/campaigns/c6');
+  });
+
+  it('closes the window first after the phone was turned and turned back', async () => {
+    function Page({ layout }: { layout: 'phone' | 'phone-landscape' }) {
+      const [maps, setMaps] = useState(false);
+      return (
+        <LayoutProvider compact layout={layout}>
+          <TableHosts parts={{ map: <div />, session: <div />, party: <button type="button" onClick={() => setMaps(true)}>open maps</button> }}>
+            <DesktopTable layout={layout} campaign={campaign} isOwner onOpenTool={() => undefined} onOpenShortcuts={() => undefined} onLeft={() => undefined} />
+          </TableHosts>
+          <MapLibrary open={maps} onClose={() => setMaps(false)} />
+        </LayoutProvider>
+      );
+    }
+    arriveAt('/campaigns/c7');
+    const { rerender } = render(<Page layout="phone" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Party' }));
+    fireEvent.click(screen.getByText('open maps'));
+    rerender(<Page layout="phone-landscape" />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    rerender(<Page layout="phone" />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    await pressBack();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Map Library' })).toBeNull());
+    expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.pathname).toBe('/campaigns/c7');
   });
 });
 

@@ -170,6 +170,9 @@ export function readProficiencyGroups(sheet: unknown): ProficiencyGroups {
   return withLanguages(categorizeProficiencyList(unique, oldLanguages), oldLanguages);
 }
 
+/** One part of a list split at its commas: the last of "A, B, and C" is C, not "and C". */
+export const listEntry = (part: string): string => part.trim().replace(/^and\s+/i, '');
+
 /**
  * Flatten the four boxes into the array older readers expect.
  *
@@ -179,7 +182,7 @@ export function readProficiencyGroups(sheet: unknown): ProficiencyGroups {
  */
 export function flattenProficiencyGroups(groups: ProficiencyGroups): string[] {
   const split = (value: string) =>
-    value.split(',').map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+    value.split(',').map(listEntry).filter((entry) => entry.length > 0);
 
   // A box of 2,000 characters can hold a thousand entries, so four of them
   // can pass what the server keeps in a list. The boxes keep all of it, and

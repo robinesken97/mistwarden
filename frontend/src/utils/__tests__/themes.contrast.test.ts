@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { PRESET_THEMES, deriveReadableTokens, type ThemeColors } from '@/themes';
+import { PRESET_THEMES, buildCustomThemeColors, deriveReadableTokens, type ThemeColors } from '@/themes';
 import { contrastRatioChannels, AA_TEXT, AA_LARGE } from '../color';
 
 /** Backgrounds text is rendered on, by the token that provides them. */
@@ -60,13 +60,29 @@ const TEXT_TOKENS: TextToken[] = [
     resolve: (_c, d) => d['--rgb-info-ink'] },
 ];
 
+/** The presets and a dark and a light custom theme, as the settings build one. */
+const WITH_CUSTOM: ReadonlyArray<{ name: string; colors: ThemeColors }> = [
+  ...PRESET_THEMES,
+  { name: 'Custom dark', colors: buildCustomThemeColors({ primary: '150 130 220', accent: '230 160 60', background: '24 26 30', text: '230 230 230' }) },
+  { name: 'Custom light', colors: buildCustomThemeColors({ primary: '60 90 120', accent: '190 110 40', background: '250 248 242', text: '30 30 30' }) },
+];
+
 describe('preset theme contrast', () => {
   it('ships the themes the picker expects', () => {
-    expect(PRESET_THEMES.length).toBeGreaterThanOrEqual(16);
+    expect(PRESET_THEMES.map((t) => t.id)).toEqual(['mistwarden', 'cozy-default', 'midnight-court', 'slate-modern']);
   });
 
-  describe.each(PRESET_THEMES.map((t) => [t.name, t] as const))('%s', (_name, theme) => {
+  describe.each(WITH_CUSTOM.map((t) => [t.name, t] as const))('%s', (_name, theme) => {
     const derived = deriveReadableTokens(theme.colors);
+
+    // A ring is a symbol: 3:1 on page, card and fill.
+    it.each(['help', 'harm', 'plain'])('the %s ring stands 3:1 on page, card and fill', (kind) => {
+      const ring = derived[`--rgb-ring-${kind}`];
+      const c = theme.colors;
+      for (const bg of [c.bgBase, c.bgSurface, c.bgSurfaceLight]) {
+        expect(contrastRatioChannels(ring, bg), `${theme.name}: ring ${kind} (${ring}) on ${bg}`).toBeGreaterThanOrEqual(AA_LARGE);
+      }
+    });
 
     it.each(
       TEXT_TOKENS.flatMap((token) =>
@@ -97,6 +113,14 @@ describe('preset theme contrast', () => {
       const label = derived['--rgb-brand-text'];
       const ratio = contrastRatioChannels(label, theme.colors.brand);
       expect(ratio, `${theme.name}: brand-text (${label}) on brand (${theme.colors.brand}) = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT);
+    });
+
+    // The badges and counts of the sheet head fill with brand-ink, the brand as it reads on the page.
+    it('on-brand label meets AA against the brand-ink fill', () => {
+      const label = derived['--rgb-on-brand'];
+      const fill = derived['--rgb-brand-ink'];
+      const ratio = contrastRatioChannels(label, fill);
+      expect(ratio, `${theme.name}: on-brand (${label}) on brand-ink (${fill}) = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT);
     });
 
     // Brand buttons hover to brand-hover, the fill moved away from its label.
@@ -178,5 +202,36 @@ describe('derived tokens never weaken an authored color', () => {
     const before = contrastRatioChannels(theme.colors.inkMuted, theme.colors.bgBase);
     const after = contrastRatioChannels(derived['--rgb-ink-muted'], theme.colors.bgBase);
     expect(after).toBeGreaterThanOrEqual(Math.min(before, AA_LARGE));
+  });
+});
+
+// The map's tip plates (map/mapTip.ts) are drawn on the raised surface with the theme's ink: words and the toned borders must read on it in every theme.
+describe('map tip plate', () => {
+  for (const theme of PRESET_THEMES) {
+    it(`${theme.id}: ink and the toned borders read on the raised surface`, () => {
+      const d = deriveReadableTokens(theme.colors);
+      expect(contrastRatioChannels(theme.colors.ink, theme.colors.bgSurfaceLight)).toBeGreaterThanOrEqual(AA_TEXT);
+      for (const token of ['--rgb-brand-ink', '--rgb-success-ink', '--rgb-danger-ink']) {
+        expect(contrastRatioChannels(d[token]!, theme.colors.bgSurfaceLight)).toBeGreaterThanOrEqual(AA_LARGE);
+      }
+    });
+  }
+});
+
+// Robin's approved darks and rings of the default theme (22.12.), exactly: no derivation may nudge them.
+describe('the default theme', () => {
+  const { colors } = PRESET_THEMES[0];
+  const derived = deriveReadableTokens(colors);
+
+  it('has exactly the approved page, card, fill, well and rings', () => {
+    expect([colors.bgBase, colors.bgSurface, colors.paper, colors.bgSurfaceLight, colors.bgSurfaceDark]).toEqual(['9 9 8', '19 19 18', '19 19 18', '32 32 30', '5 5 4']);
+    expect(['help', 'harm', 'plain'].map((kind) => derived[`--rgb-ring-${kind}`])).toEqual(['46 187 92', '229 57 53', '177 175 167']);
+  });
+
+  // 42 42 40 is the hovered and chosen fill (index.css --color-fill-on).
+  it('keeps muted ink at 6.3:1 or more on every surface', () => {
+    for (const bg of [colors.bgBase, colors.bgSurface, colors.bgSurfaceLight, colors.bgSurfaceDark, '42 42 40']) {
+      expect(contrastRatioChannels(derived['--rgb-ink-muted'], bg), bg).toBeGreaterThanOrEqual(6.3);
+    }
   });
 });

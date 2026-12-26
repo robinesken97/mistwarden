@@ -5,8 +5,9 @@
  * `custom:<tag>`, with the book's edition and a dry run, as the creature,
  * spell and item imports take them. What is read is checked and stored as
  * the JSON class import stores it (services/classImport.ts): each entry on
- * its own, the same name under the same tag updated in place, the source
- * recorded (services/librarySources.ts).
+ * its own, the same name under the same tag updated in place when asked
+ * (replaceExisting, else kept as stored), the source recorded
+ * (services/librarySources.ts).
  */
 
 import { prisma } from '../config/database';
@@ -14,7 +15,7 @@ import { issueMessages } from '../validators/issueMessages';
 import { ImportMarkdownSchema, SourceTagSchema, importSource, type ImportOutcome } from './creatureImport';
 import { HeadingNotFoundError } from './statblockMarkdown';
 import { importClasses } from './classImport';
-import { readOptionMarkdown, type OptionKind } from './optionMarkdown';
+import { marksItsFeats, readOptionMarkdown, type OptionKind } from './optionMarkdown';
 import { forgetEmptySource } from './librarySources';
 
 const ImportOptionMarkdownSchema = ImportMarkdownSchema.strict();
@@ -53,7 +54,10 @@ export async function importOptionMarkdown(kind: OptionKind, input: unknown): Pr
       sourceTag: source.sourceTag,
       edition: source.edition,
       dryRun: source.dryRun ?? false,
-      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), skipped: count('skipped'), errors: count('error') },
+      replaceExisting: source.replaceExisting ?? false,
+      // Its feats are certain: the file marks each, and no other heading was taken for one.
+      ...(kind === 'feat' && marksItsFeats(read) && { marked: true }),
+      counts: { imported: count('imported'), updated: count('updated'), unchanged: count('unchanged'), kept: count('kept'), skipped: count('skipped'), errors: count('error') },
       rows,
     },
   };

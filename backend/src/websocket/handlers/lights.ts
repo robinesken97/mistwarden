@@ -133,7 +133,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
       if (lightReachesPlayers(removed)) resendSightAfterChange(io, campaignId, mapId);
     } catch (error) {
       logger.error('light:remove failed', { err: error });
-      socket.emit('error', { message: 'Failed to remove light source' });
+      socket.emit('error', { message: 'Failed to remove light source.' });
     }
   });
 
@@ -191,7 +191,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
       if (lightChangeReachesPlayers(before, updated)) resendSightAfterChange(io, campaignId, mapId);
     } catch (error) {
       logger.error('light:update failed', { err: error });
-      socket.emit('error', { message: 'Failed to update light source' });
+      socket.emit('error', { message: 'Failed to update light source.' });
     }
   });
 
@@ -241,7 +241,7 @@ export function registerLightHandlers(io: Server, socket: AuthenticatedSocket): 
       if (lightListChangeReachesPlayers(before, next)) resendSightAfterChange(io, campaignId, mapId);
     } catch (error) {
       logger.error('lights:replace failed', { err: error });
-      socket.emit('error', { message: 'Failed to replace light sources' });
+      socket.emit('error', { message: 'Failed to replace light sources.' });
     }
   });
 

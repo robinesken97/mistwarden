@@ -25,13 +25,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Info } from 'lucide-react';
 import { useCampaign, TableKeptMovingError, type PreparingEnded } from '@/contexts/CampaignContext';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
+import { TABLE_CARD } from '@/constants/layout';
+import { floatingBanner, useTableChrome } from '@/stores/tableChromeStore';
 import { useToast } from '@/contexts/ToastContext';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useTableSwitch } from '@/hooks/useTableSwitch';
 import { SIDEWAYS_QUERY } from '@/constants/layout';
 import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
-import Modal from '@/components/ui/Modal';
 import { dialogOpened, nextOpening } from '@/components/campaign/compact/sheetHistory';
 import { apiErrorMessage } from '@/utils/errors';
 import TokenTransferConfirmation from './TokenTransferConfirmation';
@@ -62,6 +63,7 @@ export default function PreparingBanner() {
   const { isPreparing, viewedMap, currentMap, backToTable, preparingEnded, clearPreparingEnded } = useCampaign();
   const compact = useCompactLayout();
   const phone = isPhoneLayout(useTableLayout());
+  const coverLeft = useTableChrome((st) => st.mapCover.left);
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const { showToast } = useToast();
   const tableSwitch = useTableSwitch();
@@ -136,29 +138,20 @@ export default function PreparingBanner() {
       Spirit Layer (opening it, its style, who is in the realm), Atmosphere, the time of day and the session controls.
     </p>
   );
-  const confirm = (
-    <Modal
-      open={tableSwitch.pending !== null}
-      onClose={tableSwitch.cancel}
+  const confirm = tableSwitch.pending && (
+    <TokenTransferConfirmation
       title="Bring everyone here"
-      size="sm"
-      closeDisabled={tableSwitch.switching}
-    >
-      {tableSwitch.pending && (
-        <TokenTransferConfirmation
-          tokens={tableSwitch.tableTokens}
-          fromMap={currentMap}
-          targetMap={tableSwitch.pending}
-          onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
-          onCancel={tableSwitch.cancel}
-          isSwitching={tableSwitch.switching}
-        />
-      )}
-    </Modal>
+      tokens={tableSwitch.tableTokens}
+      fromMap={currentMap}
+      targetMap={tableSwitch.pending}
+      onConfirm={(ids) => { void tableSwitch.confirm(ids); }}
+      onCancel={tableSwitch.cancel}
+      isSwitching={tableSwitch.switching}
+    />
   );
 
-  // One strip under the top bar, over the map only: the words, What reaches
-  // the table?, then the two ways out. On a phone upright the two ways out
+  // A floating card under the top cards, over the map only: the words, What reaches the table?, then the two
+  // ways out. On a phone upright the two ways out
   // are a row of their own, two equal buttons; on its side they are short.
   const bar = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
   return (
@@ -167,9 +160,14 @@ export default function PreparingBanner() {
       <div
         role="region"
         aria-label="Preparing a map"
+        ref={floatingBanner}
+        data-table-card=""
+        style={{ left: coverLeft + 8 }}
         // 60 px tall on touch, 56 with a mouse: 8 + the buttons + 8, its 1 px border inside.
         className={cn(
-          'flex flex-wrap items-center text-sm text-ink border-b border-[color-mix(in_srgb,var(--color-warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_12%,var(--color-surface))]',
+          'flex flex-wrap items-center text-sm text-ink',
+          TABLE_CARD, 'absolute right-[max(0.5rem,env(safe-area-inset-right))] top-17 z-[31]',
+          'border-[color-mix(in_srgb,var(--color-warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_12%,var(--color-surface))]',
           // 8 + a row of 44 (+ 8 + the buttons' 44 on a phone upright) + 8, its 1 px border inside.
           'gap-x-2 px-4 pt-2 pb-2', phone && !short ? 'gap-y-2' : 'gap-y-1',
         )}
@@ -200,7 +198,7 @@ export default function PreparingBanner() {
             onClick={() => { void goBack(); }}
             loading={leaving}
             aria-label="Back to the table"
-            title="Show the table's map again; the map you are preparing stays as you left it"
+            title="Show the table's map again. The map you are preparing stays as you left it."
           >
             {short ? 'Back' : 'Back to the table'}
           </Button>
@@ -210,7 +208,7 @@ export default function PreparingBanner() {
             onClick={() => { void tableSwitch.requestSwitch(viewedMap); }}
             loading={tableSwitch.switching && !tableSwitch.pending}
             aria-label="Bring everyone here"
-            title="Make this the active scene, moving every player onto it"
+            title="Make this the active scene, moving every player onto it."
           >
             {short ? 'Bring everyone' : 'Bring everyone here'}
           </Button>

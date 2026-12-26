@@ -1,31 +1,42 @@
 // ============================================
 // Desktop Table: the campaign table, in each of its four arrangements
 //
-// A slim top bar (back · title · connection · Live · from tablet width the
-// GM's Atmosphere, a pill naming the track that plays, and Settings, on the
-// wide layout everyone's Shortcuts, then AI · As player ▾ · ⋯, framed icon
-// buttons from tablet width) over the map, and the panel tabs in groups (Party, Initiative, Dice,
-// Chat │ Notes, Gallery │ the GM's Scenes, Library │ Documents │ Table; on a
-// phone Scenes, Library and Documents stay in ⋯), placed by `layout`:
+// The title (back · campaign · connection · Live · time of day), the bar's
+// buttons (the GM's Atmosphere, naming the track that plays, and Settings, on
+// the wide layout everyone's Shortcuts, then AI · As player ▾ · ⋯) and the
+// panel tabs in groups (Party │ Initiative, Log │ Notes, Handouts │ the
+// GM's Scenes, a Library │ Session; on a phone the GM's Scenes and Library
+// stay in ⋯), placed by `layout`:
 //
-// - wide (from 1,024 px): a labelled tab column on the left and the chosen
-//   tab's panel beside it. Tapping the open tab folds the panel to the
-//   column: folded by default below 1,280 px, open from there, the choice
-//   kept per device (useWidePanel).
-// - tablet (an iPad upright) and phone (a phone upright): a dock at the
-//   foot, folded to its tab row by default. A tab opens its panel at 40 %
-//   of the screen over the map's foot (on a phone tall, as 40 % showed little
-//   under the header; 2026-12-06), tapping it again folds it, and its
-//   grip drags it between folded, 40 % and tall (60 % on a tablet, up to the
-//   top bar on a phone), kept per device (useDockPanel). The map keeps its
-//   size and view under an open dock; its controls move above it
-//   (tableChromeStore's mapCover).
-// - phone-landscape (a phone on its side): the tabs in the top bar, a
-//   panel opening on the left as on the wide layout.
+// Everything floats over the map, which runs to every edge: opaque cards of
+// one family (TABLE_CARD) 8 px from the edge, the safe areas and each other.
+// Two cards at the top, the title and the buttons.
 //
-// On a phone the bar is slimmer: the session's state is a dot, AI and
-// As player are icons, and the Library tabs are tiles at the top of ⋯,
-// which rises as a sheet. The map's own tools are a rail on its right edge (MapCanvas).
+// - wide: the tabs are a rail on the left, as tall as its entries, and the
+//   chosen tab's panel a card beside it. Tapping the open tab folds the panel
+//   to the rail: folded by default below 1,280 px, open from there, the
+//   choice kept per device (useWidePanel).
+// - tablet: the tabs are a card at the foot, and a tab opens its panel as a
+//   sheet over it, centred, 480 px at most.
+// - phone (a phone upright): a tablet's arrangement, the sheet as wide as the
+//   screen leaves.
+// - phone-landscape (a phone on its side): the tabs a card between the two at
+//   the top, the panel a card opening on the left.
+//
+// A tablet's sheet opens at its last size, at first tall (662 px as the sketch
+// draws it, or as much as the top cards leave), and its grip drags it between
+// folded, 40 % and tall. A phone's opens at rest, from y 185 with the top
+// cards in sight, and the grip pulls it up to 8 px under them; it rises that
+// far by itself where the screen is too short for the rest position, and it
+// stands on an on-screen keyboard. Tapping the open tab folds a sheet; the
+// size is kept per device (useDockPanel), and on a phone the browser's Back
+// closes the panel before it leaves. The map keeps its size and view under
+// whatever opens over it; its controls stand clear (tableChromeStore's
+// mapCover).
+//
+// On a phone the session's state is a dot, and the GM's Library tabs are tiles
+// at the top of ⋯, which rises as a sheet. The map's own tools are a rail on its
+// right edge (MapCanvas).
 //
 // The map, the session panels and the Party content are the page's, drawn
 // once and moved into this arrangement's slots (tableHosts.tsx), so they
@@ -35,31 +46,41 @@
 // the page's too, so its buttons only ask the page to open them.
 // ============================================
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { createElement, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
-  ArrowLeft, BookOpen, ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog, Music,
-  PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Sun, Wand, type LucideIcon,
+  ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
+  PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
-import type { TableLayout } from '@/constants/layout';
+import { ABOVE_PHONE_TABS_CLASS, DOCK_FOOT, TABLE_CARD, type TableLayout, CARD_COLUMN } from '@/constants/layout';
+import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useOpenSheet, type ShownCharacter } from '@/stores/openSheetStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
-import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
-import { setDeathSaveNoticeSlot } from '@/components/campaign/DeathSaveTurnNotice';
-import { SHEET_WIDTH, useSheet } from '@/components/campaign/compact/BottomSheet';
+import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome, NO_COVER, floatingBanner } from '@/stores/tableChromeStore';
+import { holdNotices, useHeld } from '@/components/ui/noticeFold';
+import { useSheet } from '@/components/campaign/compact/BottomSheet';
+import { sheetOpened, UNDER_EVERY_SHEET } from '@/components/campaign/compact/sheetHistory';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
 import { startTour } from '@/components/campaign/tour/tourSteps';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
 import { LIBRARY_ICONS } from '@/components/campaign/libraryIcons';
 import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabSubtitle, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
+import TokenSymbol from '@/components/campaign/TokenSymbol';
+import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
+import { useCreatureBar } from '@/components/campaign/map/creature/CreatureBar';
+import TargetFoot, { useTargetFold } from '@/components/campaign/TargetFoot';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
-import TopBarMenu, { BAR_BUTTON, BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
+import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
+import SceneLine from '@/components/campaign/SceneLine';
+import Tooltip from '@/components/ui/Tooltip';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
@@ -67,6 +88,9 @@ import { PanelHeader } from '@/components/ui';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
+import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
+import { PLACE_CREATURES_EVENT } from '@/utils/summoning';
+import { periodIcon } from '@/utils/periodPicture';
 
 interface DesktopTableProps {
   /** Which arrangement to draw; the wide one by default. */
@@ -85,23 +109,55 @@ interface DesktopTableProps {
 const asPlayerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ asPlayerSlot: el }); };
 const mapmakerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ mapmakerSlot: el }); };
 
-/** The session status chip after the title: Live, Paused or Inactive; on a phone a dot, named for screen readers. */
-function StatusChip({ status, dot = false }: { status: CampaignStatus; dot?: boolean }) {
+// The floating cards' side edges, clear of a notch.
+const EDGE_LEFT = 'left-[max(0.5rem,env(safe-area-inset-left))]';
+const EDGE_RIGHT = 'right-[max(0.5rem,env(safe-area-inset-right))]';
+/** A tablet's sheet from below: a card of its own over the tab card, centred, the map in sight beside it. */
+/** A tablet's tall sheet, as the upright sketch draws it: 662 px. */
+const TABLET_TALL_REM = 41.375;
+/** A phone's sheet at rest starts this far under its pulled-up place (app-rahmen: 185 against 68). */
+const PHONE_REST_REM = 7.3125;
+/** The least a phone's sheet keeps at rest, its head and a message field, before it rises instead (a keyboard). */
+const PHONE_SHEET_MIN = '20rem';
+const TABLET_SHEET = cn(TABLE_CARD, 'absolute mx-auto flex max-w-[30rem] flex-col overflow-hidden', EDGE_LEFT, EDGE_RIGHT);
+/** A tablet's sheet leaves the two columns of map tools free at its right, and as much at its left to stay centred (below 716 px of width). */
+const TABLET_SHEET_WIDTH = 'max-w-[min(30rem,calc(100%-14.75rem))]';
+/** The map tools' two columns with the 8 px on both sides of them: half of what a tablet's sheet leaves free. */
+const TOOLS_STRIP_REM = 7.375;
+const COVER_SIDES = ['top', 'right', 'bottom', 'left'] as const;
+
+/**
+ * A panel list scrolled off its start fades out under the panel's head (24 px);
+ * at rest it stays whole. Only a list that starts right under the head, and not
+ * one with a fade of its own (ScrollCue).
+ */
+function fadeUnderHead(e: UIEvent<HTMLDivElement>) {
+  const list = e.target as HTMLElement;
+  if (list.closest('[data-sheet]')) return;
+  if (list.getBoundingClientRect().top - e.currentTarget.getBoundingClientRect().top > 1 || list.className.includes('mask-image')) return;
+  list.style.maskImage = list.scrollTop > 0 ? 'linear-gradient(transparent, black 1.5rem)' : '';
+}
+
+/**
+ * The session status chip after the title: Live, Paused or Inactive; on a phone
+ * a dot, named for screen readers; in a floating title card the dot and word alone.
+ */
+function StatusChip({ status, dot = false, plain = false }: { status: CampaignStatus; dot?: boolean; plain?: boolean }) {
   const label = SESSION_STATUS_LABELS[status];
   if (!label) return null;
   if (dot) {
-    const fill = status === CampaignStatus.ACTIVE ? 'bg-success' : status === CampaignStatus.PAUSED ? 'bg-warm-amber' : 'bg-stone-gray/50';
-    return <span role="img" aria-label={label} title={label} className={cn('mx-1 size-2 shrink-0 rounded-full', fill)} />;
+    const fill = status === CampaignStatus.ACTIVE ? 'bg-success-ink' : status === CampaignStatus.PAUSED ? 'bg-warm-amber' : 'bg-stone-gray/50';
+    return <span role="img" aria-label={label} title={label} className={cn('size-2 shrink-0 rounded-full', fill)} />;
   }
-  const look = status === CampaignStatus.ACTIVE
-    ? 'bg-success/10 text-success-ink'
-    : status === CampaignStatus.PAUSED ? 'bg-warm-amber/10 text-accent-ink' : 'bg-stone-gray/10 text-stone-gray';
+  const [ink, wash] = status === CampaignStatus.ACTIVE
+    ? ['text-success-ink', 'bg-success/10']
+    : status === CampaignStatus.PAUSED ? ['text-accent-ink', 'bg-warm-amber/10'] : ['text-ink-muted', 'bg-fill'];
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold', look)}>
+    <span className={cn('inline-flex shrink-0 items-center gap-1.5 font-semibold', ink, plain ? 'text-sm' : cn('rounded-full px-2.5 py-1 text-sm', wash))}>
       {status === CampaignStatus.PAUSED
         ? <PauseCircle className="w-3.5 h-3.5" aria-hidden="true" />
         : <span className={cn('w-2 h-2 rounded-full', status === CampaignStatus.ACTIVE ? 'bg-success animate-pulse' : 'bg-stone-gray/50')} />}
-      {label}
+      {plain ? <span className="[text-box:trim-both_cap_alphabetic]">{label}</span> : label}
     </span>
   );
 }
@@ -111,8 +167,8 @@ const LEVEL_BARS = [6, 11, 8, 12];
 
 /**
  * The Atmosphere button from tablet width (Mistwarden, 2026-12-05; a player's
- * reads "Music" and opens what plays and the queue): a pill
- * with a music note in a brand circle, then the track that plays and a level
+ * reads "Music" and opens what plays and the queue): a ghost button
+ * with a music note, then the track that plays and a level
  * moving gently, or "Atmosphere" while nothing plays. It reads the server's
  * now-playing state (stores/atmosphereStore); while the table is paused the
  * name stays and the level goes.
@@ -128,12 +184,10 @@ function AtmospherePill({ onOpen, label = 'Atmosphere' }: { onOpen: () => void; 
       onClick={onOpen}
       aria-label={label}
       title={name ? `${label}: ${name}` : label}
-      className="touch-hit inline-flex h-[38px] min-w-0 shrink items-center gap-2 rounded-full border border-brand/45 bg-brand/12 pr-3 pl-1.5 text-[13px] text-ink transition-colors hover:bg-brand/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      className="inline-flex h-11 min-w-0 shrink items-center gap-2 rounded-xl px-3 text-sm font-semibold text-ink-secondary transition-colors hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
     >
-      <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-brand-text">
-        <Music className="w-3.5 h-3.5" aria-hidden="true" />
-      </span>
-      <span className="max-w-[180px] min-w-0 truncate">{name ?? label}</span>
+      <Music className="size-3.5 shrink-0" aria-hidden="true" />
+      <span className="max-w-[180px] min-w-0 truncate py-1.5 [text-box:trim-both_cap_alphabetic]">{name ?? label}</span>
       {playing && (
         <span aria-hidden="true" data-testid="atmosphere-level" className="inline-flex h-3 shrink-0 items-end gap-0.5">
           {LEVEL_BARS.map((h, i) => (
@@ -145,9 +199,13 @@ function AtmospherePill({ onOpen, label = 'Atmosphere' }: { onOpen: () => void; 
   );
 }
 
-/** The dock's tab row: 56 px and its border on a phone, 52 and its border on a tablet, above the home indicator. */
-const DOCK_TABS_PHONE = 'calc(57px + env(safe-area-inset-bottom))';
-const DOCK_TABS_TABLET = 'calc(53px + env(safe-area-inset-bottom))';
+/** The rail's Sheet entry: the shown character's token ring, 20 px. */
+function SheetRing({ of }: { of: ShownCharacter }) {
+  return <TokenSymbol icon={null} name={of.name} type={of.player ? 'player' : 'npc'} disposition={null} className="size-5 [&>span]:text-xs!" />;
+}
+
+/** Which part of the panel a tab shows. */
+const partOf = (tab: WideTab) => (tab === 'party' || tab === 'sheet' ? tab : 'session');
 
 /** A Library tile at the top of the phone's ⋯ sheet: its icon over a 12 px label, 64 px tall. */
 function LibraryTile({ icon: Icon, label, tour, onSelect }: { icon: LucideIcon; label: string; tour: string; onSelect: () => void }) {
@@ -173,13 +231,14 @@ export default function DesktopTable({
   onLeft,
 }: DesktopTableProps) {
   const leavePage = useLeavePage();
-  const { userRole } = useCampaign();
+  const { userRole, viewedMap } = useCampaign();
   const { status } = useWebSocket();
   const isGM = userRole === 'GM';
   const { data: serverConfig } = useServerConfigQuery();
   const mapSlot = useTableSlot('map');
   const sessionSlot = useTableSlot('session');
   const partySlot = useTableSlot('party');
+  const sheetSlot = useTableSlot('sheet');
   const librarySlot = useTableSlot('library');
   // A Library panel (Scenes, Tokens, ...) shows in the panel slot, or a sheet
   // on the dock, without choosing a tab: closing it shows what was there.
@@ -194,22 +253,21 @@ export default function DesktopTable({
   const widePanel = useWidePanel();
   const dock = useDockPanel();
   const panel = docked ? dock : widePanel;
-  const activeTab: WideTab = panel.party ? 'party' : sessionTab;
-  const tabKeys = wideTabsFor(isGM, phone);
-  /** The tab whose Library panel shows (Scenes, Library, Documents), if any. */
+  // A 5E campaign's players and DM have a Sheet entry. Anyone else sees the panel's sheet when they open one from a menu.
+  const hasSheet = campaign.gameSystem === 'FIFTH_EDITION' && (isGM || userRole === 'PLAYER');
+  const sheetOf = useOpenSheet((s) => s.shown);
+  const part = panel.part === 'sheet' && !hasSheet && !sheetOf ? 'session' : panel.part;
+  const activeTab: WideTab = part === 'session' ? sessionTab : part;
+  const tabKeys = wideTabsFor(isGM, phone, hasSheet);
+  /** The tab whose Library panel shows (Scenes, Library), if any. */
   const libraryTab = tabOfLibrary(library);
-  /** The tab that takes the keyboard: the Library panel's while one shows (a phone has none for it), else the panel's. */
-  const focusTab: WideTab = libraryTab && tabKeys.includes(libraryTab) ? libraryTab : activeTab;
+  /** The tab that takes the keyboard: the Library panel's while one shows (the GM's phone has none for it), else the panel's. */
+  const focusTab: WideTab = libraryTab && tabKeys.includes(libraryTab) ? libraryTab : tabKeys.includes(activeTab) ? activeTab : 'party';
   /** The Library panel a tab opens: its own, or the Library tab's last one. */
-  const libraryOf = (tab: WideTab) => (tab === 'scenes' || tab === 'documents' ? tab : libraryTabPanel(isGM));
+  const libraryOf = (tab: WideTab) => (tab === 'scenes' ? tab : libraryTabPanel(isGM));
   /** The panel beside the tabs shows: a tab's, or a Library panel over it. */
   const sideShown = panel.open || library !== null;
 
-  // The chat counts as read only while its panel shows; folded or on Party,
-  // what arrives counts on the Chat tab's badge.
-  useEffect(() => {
-    setSessionShown(panel.open && !panel.party && library === null);
-  }, [panel.open, panel.party, library, setSessionShown]);
   // Another page shows the panels again; set directly, so a switch to the
   // compact layout, which sets its own value, does not read the chat as seen.
   // A Library panel left open is not open on the next table; a reload,
@@ -219,39 +277,61 @@ export default function DesktopTable({
     closeLibrary();
   }, []);
 
+  // The Documents panel, remembered from an earlier visit, is the Handouts tab now, for every role.
+  useEffect(() => {
+    if (useTableChrome.getState().library !== 'documents') return;
+    closeLibrary();
+    setSessionTab('handouts');
+    panel.choose({ open: true, part: 'session' });
+    // Once, as the table mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The Session tab is the DM's: one remembered, or open as the role changes, is the Log for anyone else.
+  useEffect(() => {
+    if (userRole && userRole !== 'GM' && sessionTab === 'session') setSessionTab('log');
+  }, [userRole, sessionTab, setSessionTab]);
+
   // A Library panel remembered from a GM's visit on this device is fitted to a player's role.
   useEffect(() => {
     if (userRole) fitLibraryToRole(userRole === 'GM');
   }, [userRole]);
 
   // Turning between a panel beside the tabs and the dock with the keyboard
-  // in the session panels or Party shows that part, so the control stays in
-  // sight.
+  // in the session panels, Party or the sheet shows that part, so the control stays in
+  // sight. A sheet that shows stays shown, whatever the other layout had open.
   useEffect(() => {
-    const part = partHoldingFocus();
-    if ((part === 'session' || part === 'party') && !panel.open) panel.choose({ open: true, party: part === 'party' });
+    const focused = partHoldingFocus();
+    if (useTableChrome.getState().sheetShown && library === null) panel.choose({ open: true, part: 'sheet' });
+    else if ((focused === 'session' || focused === 'party' || focused === 'sheet') && !panel.open) panel.choose({ open: true, part: focused });
     // As the layout mounts, and as the panel moves between the side and the dock.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docked]);
 
-  /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at 40 %, a phone's tall. */
+  /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at its last size, a phone's at rest. */
   const selectTab = (tab: WideTab) => {
-    // Scenes, Library and Documents show a Library panel: pressed again it closes and folds, as an open tab folds.
+    if (layout === 'phone') useTableChrome.setState((s) => ({ tabPresses: s.tabPresses + 1 }));
+    // Scenes and Library show a Library panel: pressed again it closes and folds, as an open tab folds.
     if (LIBRARY_TABS.includes(tab)) {
       if (libraryTab !== tab) { openLibrary(libraryOf(tab)); return; }
       closeLibrary();
-      if (panel.open) panel.choose({ open: false, party: panel.party });
+      if (panel.open) panel.choose({ open: false, part: panel.part });
       return;
     }
     // Over a Library panel a tab shows its own panel, never folds it.
     if (library !== null) closeLibrary();
+    // Opened or picked while prompts wait, the panel shows and their cards fold.
+    if (docked && useTableChrome.getState().waiting > 0) {
+      holdNotices('sheet');
+      if (peek && tab === activeTab) return;
+    }
     if (panel.open && tab === activeTab && library === null) {
-      panel.choose({ open: false, party: panel.party });
+      panel.choose({ open: false, part: panel.part });
       return;
     }
     if (isSessionTab(tab)) setSessionTab(tab);
-    if (docked && !panel.open) dock.choose({ open: true, party: tab === 'party', size: layout === 'phone' ? 'tall' : 'mid' });
-    else panel.choose({ open: true, party: tab === 'party' });
+    if (docked && !panel.open) dock.choose({ open: true, part: partOf(tab), ...(layout === 'phone' && { size: 'mid' }) });
+    else panel.choose({ open: true, part: partOf(tab) });
   };
 
   // The arrows, Home and End move between the tabs and show the one reached:
@@ -270,12 +350,12 @@ export default function DesktopTable({
     else {
       if (library !== null) closeLibrary();
       if (isSessionTab(next)) setSessionTab(next);
-      panel.choose({ open: true, party: next === 'party' });
+      panel.choose({ open: true, part: partOf(next) });
     }
     document.getElementById(`session-tab-${next}`)?.focus();
   };
 
-  // The open panel's header takes its count and actions (ChatPanel, DiceRoller).
+  // The open panel's header takes its count and actions (such as the Log).
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     useTableChrome.setState({ panelHeader: headerSlot && panel.open && library === null ? { tab: activeTab, el: headerSlot } : null });
@@ -292,37 +372,102 @@ export default function DesktopTable({
   // The ⋯ menu shows its rows, or Display on this device in their place.
   const [moreView, setMoreView] = useState<'rows' | 'display'>('rows');
   const [infoOpen, setInfoOpen] = useState(false);
+  // A way out for a player or spectator; the server refuses the DM and the owner.
+  const mayLeave = !!userRole && !isGM && !isOwner;
+  const [leaveAsked, setLeaveAsked] = useState(false);
 
   // ── The dock (tablet, phone upright) ──
   // Its panel stands on the tab row, over the map's foot; while the grip is
-  // dragged it follows the finger, and on release it snaps to folded, 40 %
-  // or tall, whichever is nearest. How much of the map it covers goes to
+  // dragged it follows the finger, and on release it snaps to folded, its
+  // low size (a tablet's 40 %, a phone's rest) or tall, whichever is nearest. How much of the map it covers goes to
   // the map (tableChromeStore), which keeps its rail and cards above it.
   const area = useRef<HTMLDivElement>(null);
+  const titleBar = useRef<HTMLElement>(null);
+  const tabList = useRef<HTMLElement>(null);
+  const sideCard = useRef<HTMLElement>(null);
   const dockPanel = useRef<HTMLElement>(null);
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const drag = useRef<{ y: number; height: number; moved: boolean } | null>(null);
-  const tabRows = layout === 'phone' ? DOCK_TABS_PHONE : DOCK_TABS_TABLET;
+  /** A phone's: how much of the screen's foot its on-screen keyboard covers (Safari; Chrome resizes the page). */
+  const keyboard = useKeyboardInset();
+  /** What the docked panel stands on: the tab card and the 8 px round it, or a phone's keyboard. */
+  const dockFoot = layout === 'phone' && keyboard > 0 ? `max(${DOCK_FOOT}, ${keyboard}px)` : DOCK_FOOT;
+  /** The top cards and the 8 px under them, which the sheet stays below. */
+  const toastRoom = useTableChrome((st) => st.toastRoom);
+  const underTopCards = useTableChrome((st) => st.mapCover.top) + toastRoom + 8;
+  // While prompts wait, an open panel their cards would lie on is its head alone (sketch karte/10-gedraenge no. 94): a press
+  // on it opens it again and the cards fold to their lines (noticeFold `held`), as they do while someone types in it.
+  const held = useHeld();
+  const waiting = useTableChrome((st) => st.waiting);
+  const notices = useTableChrome((st) => st.notices);
+  const stackFoot = useTableChrome((st) => st.stackFoot);
+  const mapRail = useTableChrome((st) => st.rail);
+  /** The card column would lie on a tablet's open sheet: the screen is too narrow for both side by side. */
+  const [lies, setLies] = useState(false);
+  const cardsLie = layout === 'phone' || (layout === 'tablet' && lies);
+  const peek = cardsLie && panel.open && waiting > 0 && held !== 'sheet' && dragHeight === null;
+  // Folded, it stands in front of nothing: the next card opens again.
+  useEffect(() => { if (!panel.open && held === 'sheet') holdNotices(null); }, [panel.open, held]);
+  // The chat counts as read only while its panel shows; folded, on Party or
+  // its head alone, what arrives counts on the Log tab's badge.
+  useEffect(() => {
+    setSessionShown(panel.open && part === 'session' && library === null && !peek);
+    useTableChrome.setState({ partyShown: panel.open && part === 'party' && library === null, sheetShown: panel.open && part === 'sheet' && library === null && !peek });
+  }, [panel.open, part, library, peek, setSessionShown]);
+  // A sheet someone asked for (the map, Initiative, Party) brings the panel up, a docked one at its middle height, in front of the prompts.
+  const raised = useOpenSheet((s) => s.raised);
+  const [raisedSeen, setRaisedSeen] = useState(raised);
+  const onRaised = useEffectEvent(() => {
+    setRaisedSeen(raised);
+    if (library !== null) closeLibrary();
+    if (docked && useTableChrome.getState().waiting > 0) holdNotices('sheet');
+    if (docked) dock.choose({ open: true, part: 'sheet', size: 'mid' });
+    else panel.choose({ open: true, part: 'sheet' });
+  });
+  useEffect(() => { if (raised !== raisedSeen) onRaised(); }, [raised, raisedSeen]);
+  // An area or a spell's creatures are placed on the map: the panel beside it stays, one that lies over it folds.
+  const fold = () => panel.choose({ open: false, part: panel.part });
+  const onPlaceArea = useEffectEvent(() => { if (layout !== 'wide' && panel.open) fold(); });
+  useEffect(() => {
+    const events = [PLACE_SPELL_AREA_EVENT, PLACE_CREATURES_EVENT];
+    events.forEach((name) => window.addEventListener(name, onPlaceArea));
+    return () => events.forEach((name) => window.removeEventListener(name, onPlaceArea));
+  }, []);
+  // The same for an action's targets (TargetFoot.tsx), whose bar stands in the sheet, in another tab's panel or over the map.
+  const targeting = useTargetFold({ open: panel.open, over: layout !== 'wide', fold, unfold: () => panel.choose({ open: true, part: panel.part }) });
+  const panelShown = panel.open && library === null;
+  // A creature's bar stands in its block; where that is folded or closed, here, whatever the panel shows.
+  const creatureBar = useCreatureBar();
+  const targetsInPanel = targeting && panelShown && (part !== 'sheet' || !!creatureBar);
+  const targetsOnMap = targeting && !panelShown;
+  const targetCard = useRef<HTMLDivElement>(null);
+  /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
+  const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
   const snapHeights = () => {
     const room = area.current?.clientHeight ?? 0;
     const tabs = room - (dockPanel.current ? dockPanel.current.offsetTop + dockPanel.current.offsetHeight : room);
-    const share = (f: number) => Math.min(room - tabs, Math.round(window.innerHeight * f) - tabs);
-    return { mid: share(0.4), tall: layout === 'phone' ? room - tabs : share(0.6) };
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    const tall = room - underTopCards - tabs;
+    if (layout === 'phone') return { mid: tall - PHONE_REST_REM * rem, tall };
+    const mid = Math.min(room - tabs, Math.round(window.innerHeight * 0.4) - tabs);
+    return { mid, tall: Math.min(tall, TABLET_TALL_REM * rem) };
   };
   // ── A Library panel on the dock: a sheet over a backdrop; Back, Escape, the
   // backdrop and its × close it, and a tab shows its own panel in its place.
   const libraryShown = docked && library !== null;
   const librarySheetRef = useSheet(libraryShown, true, closeLibrary);
-  /** On a tablet the grip resizes the Library sheet while it shows, else the dock; both share the dock's size. */
+  /** The grip resizes the Library sheet while it shows, else the dock; both share the dock's size. */
   const gripTarget = () => (libraryShown ? librarySheetRef.current : dockPanel.current);
   const dockDrag = libraryShown ? null : dragHeight;
   /** Sets the size; over the Library the dock stays folded or open as it was. */
-  const setDockSize = (size: 'mid' | 'tall') => dock.choose({ open: libraryShown ? dock.open : true, party: dock.party, size });
-  const toggleDockSize = () => setDockSize(dock.size === 'mid' ? 'tall' : 'mid');
+  const setDockSize = (size: 'mid' | 'tall') => dock.choose({ open: libraryShown ? dock.open : true, part: dock.part, size });
+  // A press on a sheet that is its head alone opens it and keeps its size.
+  const toggleDockSize = () => { if (peek) holdNotices('sheet'); else setDockSize(dock.size === 'mid' ? 'tall' : 'mid'); };
   const onGripDown = (e: ReactPointerEvent<HTMLElement>) => {
     const el = gripTarget();
-    if (!el) return;
+    // A sheet that is its head alone opens on the click (dockSection).
+    if (!el || (peek && !libraryShown)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { y: e.clientY, height: el.offsetHeight, moved: false };
   };
@@ -337,59 +482,105 @@ export default function DesktopTable({
     drag.current = null;
     if (!d) return;
     setDragHeight(null);
-    // A tap switches between 40 % and tall.
+    // A tap switches between the low size and tall.
     if (!d.moved) { toggleDockSize(); return; }
     const height = Math.max(0, d.height + d.y - e.clientY);
     const { mid, tall } = snapHeights();
     const snap = nearestDockSnap(height, mid, tall);
     if (snap !== 'folded') setDockSize(snap);
     else if (libraryShown) closeLibrary();
-    else dock.choose({ open: false, party: dock.party });
+    else dock.choose({ open: false, part: dock.part });
   };
+  // On a phone the browser's Back closes the open panel before it leaves the
+  // page; a sheet or dialog over it closes first, whichever took its hold
+  // first (sheetHistory).
+  const foldPanel = useEffectEvent(() => panel.choose({ open: false, part: panel.part }));
+  const backFolds = phone && panel.open;
+  useEffect(() => {
+    if (!backFolds) return undefined;
+    const entry = sheetOpened(() => foldPanel(), UNDER_EVERY_SHEET);
+    return () => entry.release();
+  }, [backFolds]);
+
+  // How much of the map lies under the frame: the top cards, the rail and an
+  // open panel, or the sheet and the tab card. The map keeps its size.
+  const banner = useTableChrome((st) => st.banner);
   useLayoutEffect(() => {
-    const el = dockPanel.current;
-    if (!docked || !el) {
-      useTableChrome.setState({ mapCover: 0 });
-      return undefined;
-    }
+    const room = area.current;
+    if (!room) return undefined;
     const measure = () => {
-      if (!drag.current) useTableChrome.setState({ mapCover: dock.open ? el.offsetHeight : 0 });
+      if (drag.current) return;
+      const next = { ...NO_COVER };
+      const sheet = docked && dock.open ? dockPanel.current : null;
+      // A choice's bar over the tabs covers the map as a sheet does; empty, it is hidden and covers nothing.
+      const foot = docked && targetCard.current?.offsetHeight ? targetCard.current : null;
+      const lying = sheet ?? foot;
+      // A tablet's sheet is narrow and centred: where it leaves the map tools' strip free, they reach down to the tabs.
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const aside = !!lying && !!tabList.current && room.clientWidth - lying.offsetLeft - lying.offsetWidth >= TOOLS_STRIP_REM * rem;
+      useTableChrome.setState({ sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
+      const bar = titleBar.current;
+      next.top = bar ? bar.offsetTop + bar.offsetHeight + banner : 0;
+      // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
+      const rail = layout === 'wide' ? tabList.current : null;
+      const edge = docked ? lying ?? tabList.current : (sideShown ? sideCard.current : rail);
+      if (edge && docked) next.bottom = room.clientHeight - edge.offsetTop;
+      else if (edge) next.left = edge.offsetLeft + edge.offsetWidth;
+      // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
+      const was = useTableChrome.getState().mapCover;
+      if (COVER_SIDES.some((side) => was[side] !== next[side])) useTableChrome.setState({ mapCover: next });
+      setLies(!!sheet && sheet.getBoundingClientRect().right + 8 > window.innerWidth - (mapRail ? mapRail + 16 : 8) - CARD_COLUMN.rem * rem);
+      // A phone's head stands on the cards (sketch no. 94): they keep their foot above the tabs and leave it room at the top.
+      const head = peek && layout === 'phone' && sheet && tabList.current
+        ? { foot: room.clientHeight - tabList.current.offsetTop, height: sheet.offsetHeight + 8 } : null;
+      const head0 = useTableChrome.getState().sheetHead;
+      if (head0?.foot !== head?.foot || head0?.height !== head?.height) useTableChrome.setState({ sheetHead: head });
+      // The room between the two top cards, where a notice stands if it fits on one line (ToastContainer).
+      const cards = bar?.children.length === 2 ? [...bar.children].map((c) => c.getBoundingClientRect()) : null;
+      const headerRoom = cards ? { top: cards[0].top, left: cards[0].right, right: cards[1].left } : null;
+      const room0 = useTableChrome.getState().headerRoom;
+      if (room0?.top !== headerRoom?.top || room0?.left !== headerRoom?.left || room0?.right !== headerRoom?.right) useTableChrome.setState({ headerRoom });
     };
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    observer?.observe(el);
-    return () => {
-      observer?.disconnect();
-      useTableChrome.setState({ mapCover: 0 });
-    };
-  }, [docked, dock.open, dock.size, dragHeight]);
-  const dockStyle = (dragged = dockDrag): React.CSSProperties => {
-    if (dragged !== null) return { bottom: tabRows, height: dragged };
-    // A phone's tall panel covers the header too, up to the screen's top (Robin, 2026-12-07); see phoneFull below.
-    // On a phone a panel is always full height, up to the screen's top over the header; no grip, its X closes it (Robin, 2026-12-07).
-    if (layout === 'phone') return { bottom: tabRows, top: 'env(safe-area-inset-top)' };
-    return { bottom: tabRows, height: `calc(${dock.size === 'tall' ? 60 : 40}dvh - ${tabRows})` };
+    for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [layout, docked, dock.open, dock.size, dragHeight, keyboard, sideShown, banner, peek, notices, mapRail, targetsOnMap]);
+  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null }); }, []);
+  const coverLeft = useTableChrome((st) => st.mapCover.left);
+  const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
+    if (dragged !== null) return { bottom: dockFoot, height: dragged };
+    if (layout === 'phone') {
+      const rest = `calc(${sheetTop}px + ${PHONE_REST_REM}rem)`;
+      return {
+        bottom: dockFoot,
+        top: size === 'tall' ? sheetTop : `max(${sheetTop}px, min(${rest}, 100% - ${dockFoot} - ${PHONE_SHEET_MIN}))`,
+      };
+    }
+    if (size === 'mid') return { bottom: dockFoot, height: `calc(40dvh - ${dockFoot})`, maxHeight: `calc(100% - ${sheetTop}px - ${dockFoot})` };
+    return { bottom: dockFoot, height: `${TABLET_TALL_REM}rem`, maxHeight: `calc(100% - ${sheetTop}px - ${dockFoot})` };
   };
 
   const aiOffered = isGM && serverConfig?.ai?.enabled === true;
   const [aiOpen, setAiOpen] = useState(false);
   const aiRoot = useRef<HTMLDivElement>(null);
   const aiButton = useRef<HTMLButtonElement>(null);
-  const header = 'bg-[color-mix(in_srgb,var(--color-brand)_10%,var(--color-canvas))]';
 
-  // ── The tabs: a column (wide), a row in the dock, or a row in the bar (phone on its side) ──
+  // ── The tabs: a rail (wide), a card at the foot (tablet, phone), or a card in the top bar (phone on its side) ──
   const tabs = (
     <nav
+      ref={tabList}
+      data-table-card
       role="tablist"
       aria-label="Panels"
       aria-orientation={layout === 'wide' ? 'vertical' : 'horizontal'}
       className={cn(
         'flex shrink-0',
-        layout === 'wide' && 'w-[5.75rem] flex-col gap-1 overflow-y-auto px-1.5 py-2 bg-surface border-r border-brand/20',
-        docked && 'border-t border-brand/20 bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
-        layout === 'tablet' && 'h-[calc(53px+env(safe-area-inset-bottom))]',
-        layout === 'phone' && 'h-[calc(57px+env(safe-area-inset-bottom))]',
-        layout === 'phone-landscape' && 'h-full',
+        // Over the panel beside it (z-35): as the sketch, its shadow falls on the panel.
+        layout === 'wide' && cn(TABLE_CARD, 'absolute top-17 z-[36] max-h-[calc(100%-4.75rem)] w-[4.875rem] flex-col gap-1 overflow-y-auto overscroll-contain p-1 pr-[0.1875rem]', EDGE_LEFT),
+        layout === 'tablet' && cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[43] h-[3.625rem] items-center px-1', EDGE_LEFT, EDGE_RIGHT),
+        layout === 'phone' && cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[43] h-[3.625rem] items-center px-px', EDGE_LEFT, EDGE_RIGHT),
+        layout === 'phone-landscape' && cn(TABLE_CARD, 'pointer-events-auto h-13 items-center px-px'),
       )}
     >
       {tabKeys.map((key, index) => {
@@ -399,7 +590,8 @@ export default function DesktopTable({
         const newGroup = index > 0 && WIDE_TAB_GROUP[key] !== WIDE_TAB_GROUP[tabKeys[index - 1]];
         return (
           <Fragment key={key}>
-          {newGroup && <span aria-hidden="true" className={cn('shrink-0 bg-brand/20', layout === 'wide' ? 'mx-2 h-px' : 'my-2 w-px')} />}
+          {/* On a tablet's tab card the groups stand apart by their gap alone; a phone's keeps one step. */}
+          {newGroup && !phone && <span aria-hidden="true" className={cn('shrink-0', layout === 'wide' ? 'mx-2 my-1 h-px bg-ink/20' : 'mx-1 w-px')} />}
           <button
             type="button"
             id={`session-tab-${key}`}
@@ -413,20 +605,18 @@ export default function DesktopTable({
             className={cn(
               'relative flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-colors',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-              // Ten tabs fit a column 768 px tall (an iPad on its side) at 56 px tall, at 48 (still a finger's size) up to 800 px tall.
-              layout === 'wide' && 'h-14 [@media(max-height:50rem)]:h-12 flex-col gap-0.5 rounded-[10px] px-1 text-xs focus-visible:outline-offset-2',
-              layout === 'tablet' && 'h-13 min-w-0 flex-1 flex-col gap-0.5 px-1 text-xs',
-              layout === 'phone' && 'h-14 min-w-11 flex-1 flex-col gap-0.5 px-1.5 text-xs',
-              layout === 'phone-landscape' && 'h-13 min-w-[3.625rem] flex-col gap-0.5 px-1.5 text-xs',
-              // Same weight when chosen: semibold "Documents" overflowed the tab.
-              shown ? 'bg-brand/15 text-brand-ink' : 'text-ink-muted hover:text-ink hover:bg-ink/5',
-              shown && (layout === 'wide' ? 'shadow-[inset_3px_0_0_var(--color-brand)]'
-                : docked ? 'shadow-[inset_0_3px_0_var(--color-brand)]' : 'shadow-[inset_0_-3px_0_var(--color-brand)]'),
+              // The column fits 768 px of height (an iPad on its side) at 56 px a tab, at 48 (still a finger's size) up to 800 px.
+              layout === 'wide' && 'h-14 [@media(max-height:50rem)]:h-12 flex-col gap-1.5 rounded-xl px-1 text-xs',
+              layout === 'tablet' && 'h-12 min-w-0 flex-1 flex-col gap-1.5 rounded-xl px-1 text-xs',
+              // A phone's share the card by their words, each at least a finger wide.
+              phone && 'h-12 min-w-11 flex-auto flex-col gap-1.5 rounded-xl px-0.5 text-xs',
+              // Same weight when chosen: a semibold long word overflowed the tab.
+              shown ? 'bg-fill-on text-brand-ink' : 'text-ink-muted hover:text-ink hover:bg-fill',
             )}
           >
-            <Icon className="w-5 h-5" aria-hidden="true" />
-            {label}
-            {key === 'chat' && unreadChat > 0 && (
+            <span className="flex h-[1.0625rem] w-5 shrink-0 items-center justify-center">{key === 'sheet' && sheetOf ? <SheetRing of={sheetOf} /> : <Icon className="size-5 shrink-0" aria-hidden="true" />}</span>
+            <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
+            {key === 'log' && unreadChat > 0 && (
               <span
                 className="absolute top-1 right-2 min-w-5 h-5 px-1 rounded-full bg-brand text-brand-text text-xs font-bold flex items-center justify-center"
                 aria-label={unreadBadge(unreadChat).label}
@@ -443,37 +633,54 @@ export default function DesktopTable({
 
   // ── The panel: beside the tabs (wide, phone on its side) or in the dock ──
   // Folded it stays laid out and inert: beside the tabs clipped to nothing,
-  // in the dock out of sight at its 40 % height.
+  // in the dock out of sight at its last height.
   const panelBody = (
-    <div className="relative min-h-0 flex-1">
+    <div className="relative min-h-0 flex-1" onScrollCapture={fadeUnderHead}>
       {/* The session panels are the page's, moved in here (tableHosts.tsx). */}
-      <div ref={sessionSlot.ref} className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', panel.party && 'invisible')} />
+      <div ref={sessionSlot.ref} className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', part !== 'session' && 'invisible')} />
       {/* The Party content is the page's, moved in here. */}
       <div
         ref={partySlot.ref}
         role="tabpanel"
         aria-labelledby="session-tab-party"
         data-tour="panel-party"
-        className={cn('absolute inset-0 overflow-y-auto scroll-py-u8 p-4', layout !== 'wide' && 'finger-controls', !panel.party && 'invisible')}
+        // The first entry stands 24 px under the head's line (app-rahmen).
+        className={cn('absolute inset-0 overflow-y-auto scroll-py-u8 p-4 pt-6', layout !== 'wide' && 'finger-controls', part !== 'party' && 'invisible')}
+      />
+      {/* The character sheet, which scrolls by itself. */}
+      <div
+        ref={sheetSlot.ref}
+        role="tabpanel"
+        {...(hasSheet ? { 'aria-labelledby': 'session-tab-sheet' } : { 'aria-label': 'Sheet' })}
+        data-tour="panel-sheet"
+        className={cn('absolute inset-0', part !== 'sheet' && 'invisible')}
       />
     </div>
   );
+  // The sheet's own head stands in for the panel's, with the fold button in it (SheetHost).
+  const foldSlot = useTableChrome((s) => s.sheetFoldSlot);
+  const inSheet = part === 'sheet' && !peek ? foldSlot : null;
   const foldButton = (
     <button
       type="button"
-      onClick={() => panel.choose({ open: false, party: panel.party })}
+      onClick={() => panel.choose({ open: false, part: panel.part })}
       aria-label="Fold panel"
       title="Fold panel"
-      // 40 px drawn and framed, as the Library header's close; a finger gets 44 (touch-hit).
-      className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      // Only where the panel lies over the map: the tour folds it there before a step about the map.
+      data-tour={layout === 'wide' ? undefined : 'fold-panel'}
+      className={cn('inline-flex shrink-0 items-center justify-center text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-brand',
+        inSheet ? 'hit-44 size-8 rounded-lg' : 'size-11 rounded-xl focus-visible:outline-offset-2')}
     >
-      {docked ? <ChevronDown className="w-4 h-4" aria-hidden="true" /> : <PanelLeftClose className="w-4 h-4" aria-hidden="true" />}
+      {/* A phone's sheet and a tablet's go down; a phone's head has the sketch's X. */}
+      {layout === 'phone' ? <X className="size-4" aria-hidden="true" />
+        : docked ? <ChevronDown className="size-4" aria-hidden="true" />
+          : <PanelLeftClose className="size-4" aria-hidden="true" />}
     </button>
   );
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
-  const panelHeader = (
+  const panelHeader = inSheet ? createPortal(foldButton, inSheet) : (
     <PanelHeader
-      className="border-b border-ink/10"
+      className={peek ? 'border-transparent' : 'border-ink/20'}
       icon={WIDE_TAB_LOOKS[activeTab].icon}
       title={WIDE_TAB_LOOKS[activeTab].label}
       subtitle={wideTabSubtitle(activeTab, isGM)}
@@ -483,17 +690,21 @@ export default function DesktopTable({
       </>}
     />
   );
-  // 384 px below 1,280 px wide, 448 from there (in rem, so a 4K screen's larger text widens it too); a phone on its side
-  // gets 384 as well, the narrowest the Library's rows fit with their pills.
-  const panelWidth = 'w-96 xl:w-112';
+  // 384 px at every width (in rem, so a 4K screen's larger text widens it too), the narrowest the Library's rows fit with
+  // their pills; the card's content is that less its 1 px edges.
+  const panelWidth = 'w-[23.875rem]';
   const sidePanel = (
     <section
+      ref={sideCard}
       id="wide-panel"
       aria-label={WIDE_TAB_LOOKS[libraryTab ?? activeTab].label}
       inert={!sideShown || undefined}
+      data-table-card={sideShown || undefined}
       className={cn(
-        'relative shrink-0 overflow-hidden border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]',
-        sideShown ? cn(panelWidth, 'border-r') : 'w-0',
+        'absolute top-17 z-[35] overflow-hidden [&_.overflow-y-auto]:overscroll-contain',
+        'bottom-[max(0.5rem,env(safe-area-inset-bottom))]',
+        layout === 'wide' ? 'left-[calc(max(0.5rem,env(safe-area-inset-left))+5.375rem)]' : EDGE_LEFT,
+        sideShown ? cn(TABLE_CARD, 'w-96') : 'w-0',
       )}
     >
       {/* A Library panel over the tab's, which stays laid out under it. */}
@@ -501,16 +712,17 @@ export default function DesktopTable({
       <div className={cn('flex h-full flex-col', panelWidth, library && 'invisible')} inert={library !== null || undefined}>
         {panelHeader}
         {panelBody}
+        {targetsInPanel && <TargetFoot className="shrink-0 border-t border-hairline" />}
       </div>
     </section>
   );
-  /** The grip: drag between folded, 40 % and tall; a tap switches 40 % and tall. 44 px tall for a finger. Not on a phone. */
-  const grip = layout !== 'phone' && (
+  /** The grip: drag between folded, the low size and tall; a tap switches the last two. 44 px tall for a finger. */
+  const grip = (
     <div
       role="button"
       tabIndex={0}
       aria-label="Panel height"
-      title="Drag to resize; tap to switch heights"
+      title="Drag to resize, tap to switch heights."
       onPointerDown={onGripDown}
       onPointerMove={onGripMove}
       onPointerUp={onGripUp}
@@ -520,9 +732,12 @@ export default function DesktopTable({
         e.preventDefault();
         toggleDockSize();
       }}
-      className="flex h-5 pointer-coarse:h-11 shrink-0 cursor-grab touch-none items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+      // 20 px in the panel; a finger's 44 reach down over the header's middle, clear of its buttons.
+      // The character sheet's head stands 4 px lower than beside the map (bogen-final); its rings leave the grip 20 px, so it is wider.
+      className={cn('relative z-10 mx-auto flex h-5 shrink-0 cursor-grab touch-none items-start justify-center pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+        inSheet && library === null ? '-mb-4 w-48' : 'w-32 pointer-coarse:-mb-6 pointer-coarse:h-11')}
     >
-      <span className="h-1 w-9 rounded-full bg-ink/25" aria-hidden="true" />
+      <span className="h-1 w-9 rounded-full bg-ink/30" aria-hidden="true" />
     </div>
   );
 
@@ -533,39 +748,35 @@ export default function DesktopTable({
       aria-label={WIDE_TAB_LOOKS[activeTab].label}
       inert={!panel.open || undefined}
       data-dock-size={panel.open ? dock.size : 'folded'}
-      style={dockStyle()}
-      className={cn(
-        // As wide as a sheet is drawn (SHEET_WIDTH): on a tablet held upright a full-width panel stretched every button to 800 px.
-        `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]`,
-        layout === 'phone' ? 'fixed z-50' : 'absolute z-40',
-        'pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
-        !panel.open && dockDrag === null && 'invisible',
-      )}
+      data-table-card={panel.open || undefined}
+      // A prompt that arrives while someone types in it leaves it open (noticeFold `typingIn`).
+      data-holds={cardsLie ? 'sheet' : undefined}
+      onClick={peek ? (e) => { if (!(e.target as HTMLElement).closest('button')) holdNotices('sheet'); } : undefined}
+      // Its head alone: a phone's stands on the cards, a tablet's stays at the foot under them.
+      style={peek ? { bottom: layout === 'phone' && notices ? notices + 8 : dockFoot } : dockStyle()}
+      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40', peek && 'cursor-pointer', !panel.open && dockDrag === null && 'invisible')}
     >
       {grip}
       {panelHeader}
-      {/* The death save prompt's place while the panel is open (DeathSaveTurnNotice): in flow, so it covers nothing. */}
-      <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} className="shrink-0 empty:hidden" />
-      {panelBody}
+      {/* Kept mounted, so what was typed stays. */}
+      <div className={peek ? 'h-0 overflow-hidden' : 'contents'} inert={peek || undefined}>{panelBody}</div>
+      {targetsInPanel && !peek && <TargetFoot className="shrink-0 border-t border-hairline" />}
     </section>
   );
 
   const librarySheet = libraryShown && (
     <>
-      {/* Fixed, so it covers the header too; on a tablet under the sheet, which sits in the map's area like the dock. */}
-      <div aria-hidden="true" onClick={closeLibrary} style={{ bottom: tabRows }} className={cn('fixed inset-x-0 top-0 bg-black/40', layout === 'phone' ? 'z-50' : 'z-40')} />
+      {/* Fixed, so it covers the top cards too, under the sheet; the tabs stay in sight (their card lies over it). */}
+      <div aria-hidden="true" onClick={closeLibrary} className="fixed inset-0 z-[42] bg-black/40" />
       <div
         ref={librarySheetRef}
         role="dialog"
         aria-modal="true"
         aria-label={WIDE_TAB_LOOKS[libraryTab ?? activeTab].label}
-        data-dock-size={layout === 'phone' ? undefined : dock.size}
-        // On a phone full height up to the screen's top (Robin, 2026-12-07); on a tablet the dock's size and grip.
-        style={layout === 'phone' ? { bottom: tabRows } : dockStyle(dragHeight)}
-        className={cn(
-          `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`,
-          layout === 'phone' ? 'fixed top-[env(safe-area-inset-top)] z-50' : 'absolute z-40',
-        )}
+        data-dock-size={dock.size}
+        // The dock's size and grip.
+        style={dockStyle(dragHeight)}
+        className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-[42]')}
       >
         {grip}
         <div ref={librarySlot.ref} className="finger-controls flex min-h-0 flex-1 flex-col overflow-y-auto" />
@@ -573,191 +784,230 @@ export default function DesktopTable({
     </>
   );
 
-  // ── On a phone the Library tabs are tiles at the top of ⋯ ──
+  // ── On the GM's phone the Library tabs are tiles at the top of ⋯ ──
   const libraryTiles = (
     <div role="group" aria-label="Library" className="px-4 pt-1 pb-2">
-      <div className="pb-2 text-xs font-medium text-ink-muted">Library</div>
       <div className="grid grid-cols-3 gap-2">
-        {isGM && (
-          <>
-            <LibraryTile icon={MapIcon} label="Scenes" tour="tool-maps" onSelect={() => onOpenTool('maps')} />
-            <LibraryTile icon={LIBRARY_ICONS.tokens} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
-            <LibraryTile icon={Skull} label="Creatures" tour="tool-creatures" onSelect={() => onOpenTool('creatures')} />
-          </>
-        )}
+        <LibraryTile icon={MapIcon} label="Scenes" tour="tool-maps" onSelect={() => onOpenTool('maps')} />
+        <LibraryTile icon={LIBRARY_ICONS.tokens} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
+        <LibraryTile icon={Skull} label="Creatures" tour="tool-creatures" onSelect={() => onOpenTool('creatures')} />
         <LibraryTile icon={Sparkles} label="Spells" tour="spells" onSelect={() => openLibrary('spells')} />
-        {isGM && <LibraryTile icon={LIBRARY_ICONS.items} label="Items" tour="items" onSelect={() => openLibrary('items')} />}
+        <LibraryTile icon={LIBRARY_ICONS.items} label="Items" tour="items" onSelect={() => openLibrary('items')} />
         <LibraryTile icon={ScrollText} label="Options" tour="options" onSelect={() => openLibrary('options')} />
-        <LibraryTile icon={BookOpen} label="Documents" tour="documents" onSelect={() => openLibrary('documents')} />
       </div>
     </div>
   );
 
-  return (
+  // What has room leaves ⋯ for the bar: from tablet width the DM's Atmosphere and Settings, and Shortcuts on the wide layout.
+  const barButtons = (
     <>
-      <header
-        className={cn(
-          'relative z-40 flex h-12 pointer-coarse:h-13 shrink-0 items-center gap-1 border-b border-brand/20',
-          layout === 'wide' ? 'px-2' : 'pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))]',
-          phone && 'h-13',
-          header,
-        )}
+      {isGM && !phone && (
+        <>
+          <AtmospherePill onOpen={() => onOpenTool('atmosphere')} />
+          <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign settings" title="Campaign settings" className={BAR_ICON}>
+            <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
+          </button>
+        </>
+      )}
+      {!isGM && !phone && <AtmospherePill label="Music" onOpen={() => onOpenTool('atmosphere')} />}
+      {layout === 'wide' && (
+        <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_ICON}>
+          <Keyboard className="w-[18px] h-[18px]" aria-hidden="true" />
+        </button>
+      )}
+
+      {aiOffered && (
+        <div ref={aiRoot} className="relative shrink-0">
+          <button
+            ref={aiButton}
+            type="button"
+            onClick={() => setAiOpen((shown) => !shown)}
+            aria-label="AI writing help"
+            aria-expanded={aiOpen}
+            title="AI writing help"
+            className={cn(BAR_ICON, aiOpen && BAR_BUTTON_ON)}
+          >
+            <Wand className="w-[18px] h-[18px]" aria-hidden="true" />
+          </button>
+          <AiWriteCard open={aiOpen} onClose={() => setAiOpen(false)} campaignId={campaign.id} phone={phone} root={aiRoot} button={aiButton} />
+        </div>
+      )}
+
+      {/* As player ▾ runs on the map's preview, so the map draws it here (MapCanvas). */}
+      <span ref={asPlayerSlot} className="contents" />
+
+      <TopBarMenu
+        label="More"
+        icon={Ellipsis}
+        align="right"
+        tour="more-menu"
+        sheet={layout === 'phone'}
+        framed
+        onOpenChange={(open) => { if (!open) setMoreView('rows'); }}
+        listClassName={layout === 'phone'
+          ? ABOVE_PHONE_TABS_CLASS
+          : moreView === 'display' || layout === 'phone-landscape' ? 'w-72' : undefined}
       >
-        {layout === 'wide' ? (
-          <button
-            type="button"
-            // Asking first about work the page holds, such as Paint not saved.
-            onClick={() => leavePage('/dashboard')}
-            className="inline-flex shrink-0 items-center gap-2 h-10 pointer-coarse:h-11 px-4 rounded-xl border border-brand text-base font-medium text-brand-ink hover:bg-brand/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-            Dashboard
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => leavePage('/dashboard')}
-            aria-label="Back to the dashboard"
-            title="Dashboard"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-          >
-            <ChevronLeft className="w-5.5 h-5.5" aria-hidden="true" />
-          </button>
-        )}
-        {layout === 'wide' && <span className="h-6 w-px shrink-0 bg-brand/20" aria-hidden="true" />}
-        <h1
-          className={cn('mx-1 min-w-0 truncate font-heading leading-6 font-bold text-brand-ink', phone ? 'text-[17px]' : 'text-lg')}
-          title={campaign.name}
-        >
-          {campaign.name}
-        </h1>
-        {/* Only while not connected: connecting, offline, or an error with Retry. */}
-        {status !== 'connected' && <ConnectionStatus />}
-        <StatusChip status={campaign.status} dot={phone} />
-        {campaign.currentVibe && !phone && (
-          <span className="inline-flex shrink-0 items-center text-accent-ink" title={`Time of Day: ${campaign.currentVibe}`}>
-            <Sun className="w-4 h-4" aria-hidden="true" />
-            <span className="sr-only">Time of Day: {campaign.currentVibe}</span>
-          </span>
-        )}
-        <span className="min-w-1 flex-1" />
-        {layout === 'phone-landscape' && tabs}
-
-        {/* What has room leaves ⋯ for the bar (points 28 and 11: the space before it is a spacer, nothing reserved):
-            from tablet width the DM's Atmosphere pill and Settings, and Shortcuts on the wide layout; from tablet width
-            the bar's buttons are framed icons, 6 px apart (a phone's keep the header's spacing). */}
-        <div className={phone ? 'contents' : 'mr-1 flex shrink-0 items-center gap-1.5'}>
-        {isGM && !phone && (
-          <>
-            <AtmospherePill onOpen={() => onOpenTool('atmosphere')} />
-            <span className="mx-1 h-[22px] w-px shrink-0 bg-ink/16" aria-hidden="true" />
-            <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign Settings" title="Campaign Settings" className={BAR_ICON}>
-              <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
-            </button>
-          </>
-        )}
-        {!isGM && !phone && <AtmospherePill label="Music" onOpen={() => onOpenTool('atmosphere')} />}
-        {layout === 'wide' && (
-          <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_ICON}>
-            <Keyboard className="w-[18px] h-[18px]" aria-hidden="true" />
-          </button>
-        )}
-
-        {aiOffered && (
-          <div ref={aiRoot} className="relative shrink-0">
+        {moreView === 'display' ? (
+          <div data-tour="display-panel" role="group" aria-label={DISPLAY_SETTINGS_LABEL} className="px-3 pb-3">
             <button
-              ref={aiButton}
               type="button"
-              onClick={() => setAiOpen((shown) => !shown)}
-              aria-label="AI writing help"
-              aria-expanded={aiOpen}
-              title="AI writing help"
-              className={phone ? cn(BAR_BUTTON, 'border border-brand text-brand-ink font-semibold px-0', aiOpen && BAR_BUTTON_ON) : cn(BAR_ICON, aiOpen && BAR_BUTTON_ON)}
+              data-keep-open
+              onClick={() => setMoreView('rows')}
+              className="-ml-1 mb-1 inline-flex min-h-10 pointer-coarse:min-h-11 items-center gap-1 rounded-lg px-1 text-sm font-semibold text-ink hover:bg-brand/10"
             >
-              <Wand className={phone ? 'w-4 h-4' : 'w-[18px] h-[18px]'} aria-hidden="true" />
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              {DISPLAY_SETTINGS_LABEL}
             </button>
-            <AiWriteCard open={aiOpen} onClose={() => setAiOpen(false)} campaignId={campaign.id} phone={phone} root={aiRoot} button={aiButton} />
-          </div>
-        )}
-
-        {/* As player ▾ runs on the map's preview, so the map draws it here (MapCanvas). */}
-        <span ref={asPlayerSlot} className="contents" />
-
-        <TopBarMenu
-          label="More"
-          icon={Ellipsis}
-          align="right"
-          tour="more-menu"
-          sheet={layout === 'phone'}
-          framed={!phone}
-          onOpenChange={(open) => { if (!open) setMoreView('rows'); }}
-          listClassName={layout === 'phone'
-            ? 'bottom-[calc(57px+env(safe-area-inset-bottom))]'
-            : moreView === 'display' || layout === 'phone-landscape' ? 'w-72' : undefined}
-        >
-          {moreView === 'display' ? (
-            <div data-tour="display-panel" role="group" aria-label={DISPLAY_SETTINGS_LABEL} className="px-3 pb-3">
-              <button
-                type="button"
-                data-keep-open
-                onClick={() => setMoreView('rows')}
-                className="-ml-1 mb-1 inline-flex min-h-10 pointer-coarse:min-h-11 items-center gap-1 rounded-lg px-1 text-sm font-semibold text-ink hover:bg-brand/10"
-              >
-                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                {DISPLAY_SETTINGS_LABEL}
-              </button>
+            <div data-card-body="" className="flex flex-col">
               <DisplaySettings />
             </div>
-          ) : (
-            <>
-              {/* On a phone Library is the top of ⋯, as tiles. */}
-              {phone && libraryTiles}
-              {!isGM && phone && <MenuRow icon={Music} label="Music" onSelect={() => onOpenTool('atmosphere')} />}
-              {isOwner && !isGM && (
-                <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the DM role" onSelect={() => onOpenTool('settings')} />
-              )}
-              {isGM && (
-                <>
-                  {/* Mapmaker, where the map offers it, is the map's own row (MapCanvas). */}
-                  <span ref={mapmakerSlot} className="contents" />
-                  {phone && (
-                    <>
-                      <MenuRow icon={Cloud} label="Atmosphere" tour="tool-atmosphere" onSelect={() => onOpenTool('atmosphere')} />
-                      <MenuRow icon={Settings} label="Campaign Settings" tour="tool-settings" onSelect={() => onOpenTool('settings')} />
-                    </>
-                  )}
-                </>
-              )}
-              {(isOwner && !isGM || phone) && <MenuSeparator />}
-              {layout !== 'wide' && <MenuRow icon={Keyboard} label={phone ? 'Shortcuts' : 'Keyboard shortcuts'} onSelect={onOpenShortcuts} />}
-              <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
-              <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />
-              <MenuRow icon={Info} label="Campaign info" more onSelect={() => setInfoOpen(true)} />
-            </>
+          </div>
+        ) : (
+          <>
+            {/* On the GM's phone Library is the top of ⋯, as tiles; a player's is a tab in the bar. */}
+            {phone && isGM && libraryTiles}
+            {!isGM && phone && <MenuRow icon={Music} label="Music" onSelect={() => onOpenTool('atmosphere')} />}
+            {isOwner && !isGM && (
+              <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the DM role" onSelect={() => onOpenTool('settings')} />
+            )}
+            {isGM && (
+              <>
+                {/* Mapmaker, where the map offers it, is the map's own row (MapCanvas). */}
+                <span ref={mapmakerSlot} className="contents" />
+                {phone && (
+                  <>
+                    <MenuRow icon={Cloud} label="Atmosphere" tour="tool-atmosphere" onSelect={() => onOpenTool('atmosphere')} />
+                    <MenuRow icon={Settings} label="Campaign settings" tour="tool-settings" onSelect={() => onOpenTool('settings')} />
+                  </>
+                )}
+              </>
+            )}
+            {(isOwner && !isGM || phone) && <MenuSeparator />}
+            {layout !== 'wide' && <MenuRow icon={Keyboard} label="Keyboard shortcuts" onSelect={onOpenShortcuts} />}
+            <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
+            <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />
+            <MenuRow icon={Info} label="Campaign info" more onSelect={() => setInfoOpen(true)} />
+            {mayLeave && (
+              <>
+                <MenuSeparator />
+                <MenuRow icon={LogOut} label="Leave campaign" tone="danger" onSelect={() => setLeaveAsked(true)} />
+              </>
+            )}
+          </>
+        )}
+      </TopBarMenu>
+    </>
+  );
+
+  // Asking first about work the page holds, such as Paint not saved.
+  const toDashboard = () => leavePage('/dashboard');
+  // The name adds only an ellipsis' room to its card's narrowest width (the
+  // grid's column), so it is the first thing a crowded top bar shortens. A
+  // phone's takes a second line first.
+  const title = (box: string, look: string) => (
+    <h1 className={cn('grid min-w-0 grid-cols-[minmax(1.75rem,1fr)]', box)} title={campaign.name}>
+      <span className={cn('font-bold', layout === 'phone' ? 'line-clamp-2 leading-5 [overflow-wrap:anywhere]' : 'truncate', look)}>{campaign.name}</span>
+    </h1>
+  );
+  // Only while not connected: connecting, offline, or an error with Retry.
+  const connection = status !== 'connected' && <ConnectionStatus />;
+
+  const topCards = (
+    <header ref={titleBar} className={cn('pointer-events-none absolute top-2 z-[41] flex justify-between gap-2', EDGE_LEFT, EDGE_RIGHT)}>
+      {/* On the wide layout the title card ends where the panel does, open or not.
+          Short of room, the name gives way first, then the buttons' track. Under
+          768 px a lost connection is its symbol and Retry, without the word. */}
+      <div
+        data-table-card
+        className={cn(
+          TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only',
+          layout === 'wide' && 'w-[29.375rem]',
+          // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
+          // Where a second button narrows it, the time of day is its symbol alone, so the name keeps its room.
+          layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
+          // The tabs' card takes a sideways phone's middle.
+          layout === 'phone-landscape' && '[&_[role=status]_span]:sr-only',
+        )}
+      >
+        <button
+          type="button"
+          onClick={toDashboard}
+          aria-label={layout === 'wide' ? undefined : 'Back to the dashboard'}
+          title="Dashboard"
+          className={cn(
+            'inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-xl text-base font-semibold text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+            layout === 'wide' && 'pl-2 pr-3',
           )}
-        </TopBarMenu>
-        </div>
-      </header>
+        >
+          <ChevronLeft className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
+        </button>
+        {layout === 'wide' && <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true" />}
+        {title('ml-1', 'py-1.5 font-body text-base text-ink [text-box:trim-both_cap_alphabetic]')}
+        {connection}
+        {/* At the card's right end where the card is wider than its content. */}
+        <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
+          {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
+          {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
+          <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
+          {campaign.currentVibe && (
+            <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
+              {/* The DM's card is the narrowest: below 15.5rem the symbol would wrap the name, and the DM has the time in Session. */}
+              <span className={cn('ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary', isGM && '@max-[15.5rem]:hidden')}>
+                {createElement(periodIcon(campaign.currentVibe), { className: 'size-4 shrink-0', strokeWidth: 1.75, 'aria-hidden': true })}
+                <span className="sr-only">Time of day: </span>
+                <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>
+              </span>
+            </Tooltip>
+          )}
+        </span>
+      </div>
+      {layout === 'phone-landscape' && tabs}
+      <div data-table-card className={cn(TABLE_CARD, 'pointer-events-auto flex h-13 min-w-0 items-center gap-1 px-[0.1875rem]', layout === 'phone' && 'max-[375px]:px-0')}>
+        {barButtons}
+      </div>
+    </header>
+  );
 
-      {/* Session Paused Banner — visible to players when session is paused */}
-      {campaign.status === CampaignStatus.PAUSED && !isGM && <SessionPausedBanner />}
+  // Seen by players while the session is paused.
+  const paused = campaign.status === CampaignStatus.PAUSED && !isGM;
 
+  return (
+    <>
       {/* Relative, so it clips what is absolutely placed inside it. */}
       <div ref={area} className={cn('relative flex min-h-0 flex-1 overflow-hidden', docked && 'flex-col')}>
+        {topCards}
+        {/* Under the top cards, between the panel and the map's tools. */}
+        {paused && (
+          <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
+            <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
+          </div>
+        )}
         {layout === 'wide' && tabs}
         {(layout === 'wide' || layout === 'phone-landscape') && sidePanel}
 
-        {/* The map is the page's, moved in here (tableHosts.tsx). */}
-        <main ref={mapSlot.ref} className={cn('relative min-w-0 min-h-0 flex-1 bg-canvas', layout !== 'wide' && 'finger-controls')} />
+        {/* The map is the page's, moved in here (tableHosts.tsx). It fills the screen under the cards. */}
+        <main ref={mapSlot.ref} className={cn('absolute inset-0 bg-canvas', layout !== 'wide' && 'finger-controls')} />
 
         {docked && dockSection}
+        {targetsOnMap && (
+          <TargetFoot
+            ref={targetCard}
+            style={docked ? { bottom: dockFoot } : { left: coverLeft + 8 }}
+            className={docked
+              ? cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40')
+              : cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[34] w-96')}
+          />
+        )}
         {librarySheet}
         {docked && tabs}
       </div>
 
-      <Modal open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
+      <Modal icon={Info} open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
         <CampaignInfo onLeft={onLeft} />
       </Modal>
+      {leaveAsked && <LeaveCampaignDialog campaign={campaign} onClose={() => setLeaveAsked(false)} onLeft={onLeft} />}
     </>
   );
 }

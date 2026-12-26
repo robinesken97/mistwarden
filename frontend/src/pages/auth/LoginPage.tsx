@@ -15,7 +15,9 @@ import { AboutButton } from '@/components/common/AboutDialog';
 import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
 import { readSignInNotice, forgetSignInNotice } from '@/services/signInNotice';
 import { AFTER_SIGN_IN, keepingReturnPath, returnPathFrom } from '@/utils/returnTo';
-import { Lantern } from '@/components/common/MistwardenArt';
+import AuthPage, { AUTH_BODY, AUTH_LINK, AuthField, AuthLead, AuthLinks } from '@/components/common/AuthCard';
+import { LogIn } from 'lucide-react';
+import { Row } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 
 export default function LoginPage() {
@@ -70,14 +72,14 @@ export default function LoginPage() {
 
     // Validate email
     if (!email) {
-      errors.email = 'Email is required';
+      errors.email = 'Email is required.';
     } else if (!isValidEmail(email)) {
-      errors.email = 'Please enter a valid email address';
+      errors.email = 'Please enter a valid email address.';
     }
 
     // Validate password
     if (!password) {
-      errors.password = 'Password is required';
+      errors.password = 'Password is required.';
     }
 
     setFieldErrors(errors);
@@ -123,168 +125,66 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-page flex items-center justify-center px-4">
-      <main id="main-content" className="glass-panel corner-marks max-w-md w-full p-8 space-y-6">
-        {/* Header */}
-        <div className="flex flex-col items-center gap-2 text-center">
-          <Lantern />
-          <p className="text-xs uppercase tracking-[0.14em] text-warm-gray">Mistwarden</p>
-          <h1 className="text-3xl font-semibold text-ink font-heading">
-            Welcome Back
-          </h1>
-          <p className="text-sm text-warm-gray">
-            Sign in to your Mistwarden account
-          </p>
-        </div>
-
+    <AuthPage
+      icon={LogIn}
+      title="Welcome back"
+      subtitle="Sign in to your Mistwarden account."
+      foot={<AboutButton className="mt-3 min-h-11 gap-1.5 text-ink-muted [&>svg]:size-4.5" />}
+    >
+      <form onSubmit={handleSubmit} className={AUTH_BODY}>
         {/* Why the sign-in page was opened */}
-        {notice && !error && (
-          <div role="status" className="bg-warm-amber/10 border border-warm-amber/30 rounded-lg p-4">
-            <p className="text-sm text-brand-ink">{notice}</p>
-          </div>
-        )}
+        {notice && !error && <AuthLead tone="ink" role="status">{notice}</AuthLead>}
+        {error && <AuthLead tone="bad" role="alert">{error}</AuthLead>}
 
-        {/* Error Alert */}
-        {error && (
-          <div role="alert" className="bg-spirit-red/10 border border-spirit-red/30 rounded-lg p-4">
-            <p className="text-sm text-danger-ink font-medium">{error}</p>
-          </div>
-        )}
+        <AuthField
+          id="email"
+          label="Email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, email: undefined }));
+          }}
+          error={fieldErrors.email}
+          placeholder="your@email.com"
+          disabled={loading}
+          aria-required="true"
+        />
+        <AuthField
+          id="password"
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setFieldErrors((prev) => ({ ...prev, password: undefined }));
+          }}
+          error={fieldErrors.password}
+          placeholder="Enter your password"
+          disabled={loading}
+          aria-required="true"
+        />
 
-        {/* Login Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Email Input */}
-          <div>
-            <label
-              htmlFor="email"
-              className="block text-sm font-medium text-brand-ink mb-1"
-            >
-              Email
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, email: undefined }));
-              }}
-              className={`input-field w-full ${
-                fieldErrors.email ? 'border-spirit-red focus:ring-spirit-red' : ''
-              }`}
-              placeholder="your@email.com"
-              disabled={loading}
-              aria-required="true"
-              aria-invalid={!!fieldErrors.email}
-              aria-describedby={fieldErrors.email ? 'email-error' : undefined}
-            />
-            {fieldErrors.email && (
-              <p id="email-error" role="alert" className="mt-1 text-xs text-danger-ink">{fieldErrors.email}</p>
-            )}
-          </div>
-
-          {/* Password Input */}
-          <div>
-            <label
-              htmlFor="password"
-              className="block text-sm font-medium text-brand-ink mb-1"
-            >
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                setFieldErrors((prev) => ({ ...prev, password: undefined }));
-              }}
-              className={`input-field w-full ${
-                fieldErrors.password ? 'border-spirit-red focus:ring-spirit-red' : ''
-              }`}
-              placeholder="Enter your password"
-              disabled={loading}
-              aria-required="true"
-              aria-invalid={!!fieldErrors.password}
-              aria-describedby={fieldErrors.password ? 'password-error' : undefined}
-            />
-            {fieldErrors.password && (
-              <p id="password-error" role="alert" className="mt-1 text-xs text-danger-ink">{fieldErrors.password}</p>
-            )}
-          </div>
-
-          {/* Remember Me & Forgot Password */}
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-3 text-sm text-ink">
-              <span aria-hidden="true">Remember me</span>
-              <OnOff label="Remember me" checked={rememberMe} onChange={setRememberMe} disabled={loading} />
-            </span>
-
-            <Link
-              to="/auth/forgot-password"
-              className="touch-target inline-flex items-center text-sm text-brand-ink hover:underline transition-colors"
-            >
-              Forgot password?
-            </Link>
-          </div>
-
-          {/* Submit Button */}
-          <Button
-            type="submit"
-            disabled={loading}
-            className="w-full"
-          >
-            {loading ? (
-              <span className="flex items-center justify-center">
-                <svg
-                  className="animate-spin -ml-1 mr-3 h-5 w-5 text-white"
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                >
-                  <circle
-                    className="opacity-25"
-                    cx="12"
-                    cy="12"
-                    r="10"
-                    stroke="currentColor"
-                    strokeWidth="4"
-                  ></circle>
-                  <path
-                    className="opacity-75"
-                    fill="currentColor"
-                    d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                  ></path>
-                </svg>
-                Signing in...
-              </span>
-            ) : (
-              'Sign In'
-            )}
-          </Button>
-        </form>
-
-        {/* Register Link — only shown when public registration is enabled */}
-        {registrationAllowed && (
-          <div className="text-center">
-            <p className="text-sm text-warm-gray">
-              Don't have an account?{' '}
-              <Link
-                to="/auth/register"
-                className="text-brand-ink hover:underline font-medium transition-colors"
-              >
-                Create one
-              </Link>
-            </p>
-          </div>
-        )}
-
-        <div className="flex justify-center">
-          <AboutButton />
+        <div className="mt-3">
+          <Row
+            flush
+            title={<span aria-hidden="true">Remember me</span>}
+            trailing={<OnOff label="Remember me" checked={rememberMe} onChange={setRememberMe} disabled={loading} />}
+          />
         </div>
-      </main>
-    </div>
+
+        <Button type="submit" variant="soft-accent" loading={loading} className="mt-1 w-full">
+          {loading ? 'Signing in' : 'Sign in'}
+        </Button>
+
+        <AuthLinks>
+          <Link to="/auth/forgot-password" className={AUTH_LINK}>Forgot password?</Link>
+          {/* Only shown when public registration is enabled */}
+          {registrationAllowed && <Link to="/auth/register" className={AUTH_LINK}>Create account</Link>}
+        </AuthLinks>
+      </form>
+    </AuthPage>
   );
 }

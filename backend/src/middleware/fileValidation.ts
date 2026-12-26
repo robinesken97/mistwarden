@@ -183,7 +183,7 @@ export async function validateFileType(
 
     res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to validate file type',
+      message: 'Failed to validate file type.',
     });
   }
 }
@@ -250,7 +250,7 @@ export async function validateFileSize(
 
     res.status(500).json({
       error: 'Internal Server Error',
-      message: 'Failed to validate file size',
+      message: 'Failed to validate file size.',
     });
   }
 }

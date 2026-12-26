@@ -9,10 +9,13 @@
 // Take M, and both choices carry the question, so a screen reader says it.
 // ============================================
 
+import { cn } from '@/utils/cn';
+import { NUMBER_BOX } from './npcEditor/shared';
 import { Fragment, useId, useState } from 'react';
-import { ShieldPlus } from 'lucide-react';
+import { Heart, ShieldPlus } from 'lucide-react';
 import { Button, Field, Hint, Input, Modal } from '@/components/ui';
 import { grantTemporaryHitPoints, MAX_TEMPORARY_HIT_POINTS } from '@/utils/rules/hitPoints';
+import RuleText from '@/components/ui/RuleText';
 
 interface TemporaryHpDialogProps {
   /** Who gets them, as this viewer may name them. */
@@ -24,6 +27,8 @@ interface TemporaryHpDialogProps {
   /** Give them `temporary` temporary hit points in place of any they have. */
   onTake: (temporary: number) => void;
   onClose: () => void;
+  /** The number typed before it opened. */
+  start?: number;
 }
 
 /** A whole number of hit points a grant may give, or null. */
@@ -34,8 +39,8 @@ function grantedAmount(text: string): number | null {
   return amount >= 1 && amount <= MAX_TEMPORARY_HIT_POINTS ? amount : null;
 }
 
-export default function TemporaryHpDialog({ name, current, system, onTake, onClose }: TemporaryHpDialogProps) {
-  const [text, setText] = useState('');
+export default function TemporaryHpDialog({ name, current, system, onTake, onClose, start }: TemporaryHpDialogProps) {
+  const [text, setText] = useState(start ? String(start) : '');
   const [choice, setChoice] = useState<{ keep: number; take: number } | null>(null);
   const formId = useId();
   const questionId = useId();
@@ -77,15 +82,14 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
   );
 
   return (
-    <Modal open onClose={onClose} title="Temporary Hit Points" icon={ShieldPlus} size="sm" footer={footer}>
+    <Modal mid open onClose={onClose} title="Temporary hit points" icon={ShieldPlus} size="sm" footer={footer}>
       {choice ? (
         <Hint id={questionId} className="text-ink-secondary!">
-          {name} already has {choice.keep} temporary hit points. Temporary hit points don't add together: keep the{' '}
-          {choice.keep} they have, or take the {choice.take} new ones.
+          {name} <RuleText text={`already has ${choice.keep} temporary hit points. Temporary hit points don't add together: keep the ${choice.keep} they have, or take the ${choice.take} new ones.`} />
         </Hint>
       ) : (
         <form id={formId} onSubmit={submit}>
-          <Field label={`Temporary hit points for ${name}`} hint={current > 0 ? `They have ${current} now.` : undefined}>
+          <Field label={`Temporary hit points for ${name}`} icon={<Heart />} hint={current > 0 ? `They have ${current} now.` : undefined}>
             {(control) => (
               <Input
                 {...control}
@@ -97,7 +101,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 data-autofocus
-                className="pointer-coarse:min-h-11"
+                className={cn(NUMBER_BOX, 'w-24! self-center pointer-coarse:min-h-11')}
               />
             )}
           </Field>

@@ -8,7 +8,8 @@
  *   and name, never by a template row, so they outlast a book's deletion,
  *   re-import and an SRD re-seed.
  * - Re-sync: the character's owner, or the GM of its campaign (while the owner
- *   is still in it), never a spectator; a 5E sheet. A dry run answers what
+ *   is still in it), never a spectator; a 5E sheet. The items of its
+ *   inventory get their mapping's effects with it. A dry run answers what
  *   would change and writes nothing; otherwise the change is made on the row
  *   read afresh under its lock.
  */
@@ -21,7 +22,7 @@ import { resyncFeatures, type MappingRow, type OriginLibrary, type ResyncResult 
 import { sheetClassLevels } from '../utils/rules/fifthEdition';
 import type { FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
-import { featureMappingSchema, type FeatureMappingWrite } from '../validators/featureMappings';
+import { featureMappingSchema, riderWarnings, type FeatureMappingWrite } from '../validators/featureMappings';
 
 // ── Mappings ──
 
@@ -49,7 +50,9 @@ export async function setFeatureMapping(input: FeatureMappingWrite): Promise<{ s
   }
   const data = { source: input.source ?? null, mapping: toJson(input.mapping) };
   const row = await prisma.featureMapping.upsert({ where: { kind_owner_name: key }, create: { ...key, ...data }, update: data });
-  return { status: 200, body: { mapping: { kind: row.kind, owner: row.owner, name: row.name, source: row.source, mapping: row.mapping, updatedAt: row.updatedAt } } };
+  // A spell's rider without a type is the weapon's by its own text (Hunter's Mark).
+  const warnings = input.kind === 'spell' ? [] : riderWarnings(input.mapping);
+  return { status: 200, body: { mapping: { kind: row.kind, owner: row.owner, name: row.name, source: row.source, mapping: row.mapping, updatedAt: row.updatedAt }, ...(warnings.length > 0 && { warnings }) } };
 }
 
 // ── The library a sheet's origins are read from ──
@@ -86,7 +89,13 @@ export function shapeOriginLibrary(rows: OriginRows): OriginLibrary {
   return {
     classes: rows.classes.map((c) => ({
       name: c.name,
-      features: (Array.isArray(rec(c.progression).levels) ? (rec(c.progression).levels as unknown[]) : []).flatMap((l, i) => strings(rec(l).features).map((name) => ({ name, level: i + 1 }))),
+      features: [
+        ...(Array.isArray(rec(c.progression).levels) ? (rec(c.progression).levels as unknown[]) : []).flatMap((l, i) => strings(rec(l).features).map((name) => ({ name, level: i + 1 }))),
+        ...(Array.isArray(rec(c.progression).optionalFeatures) ? (rec(c.progression).optionalFeatures as unknown[]) : []).flatMap((f) => {
+          const { name, level } = rec(f);
+          return typeof name === 'string' && typeof level === 'number' ? [{ name, level }] : [];
+        }),
+      ],
     })),
     subclasses: rows.subclasses.map((c) => ({
       name: c.name,
@@ -141,8 +150,8 @@ export type SyncOutcome = { ok: true; result: Omit<ResyncResult, 'sheet'>; chara
 
 const notHere: Refusal = { ok: false, status: 404, error: 'Character not found' };
 
-/** Whether `userId` may re-sync this character: its owner, or the GM of its campaign while the owner is in it; not a spectator; a 5E sheet. */
-export async function syncAccess(characterId: string, userId: string): Promise<{ ok: true; isGm: boolean } | Refusal> {
+/** Whether `userId` may re-sync this character (or change what `what` names): its owner, or the GM of its campaign while the owner is in it; not a spectator; a 5E sheet. */
+export async function syncAccess(characterId: string, userId: string, what = 'Feature re-sync'): Promise<{ ok: true; isGm: boolean } | Refusal> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { userId: true, campaignId: true, gameSystem: true } });
   const membership = character?.campaignId
     ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId, campaignId: character.campaignId } }, select: { role: true } })
@@ -151,16 +160,18 @@ export async function syncAccess(characterId: string, userId: string): Promise<{
   const gmOf = membership?.role === 'GM' && !!character?.campaignId && (await ownerStillIn(character.userId, character.campaignId));
   // Anyone else is answered as if it were not there.
   if (!character || (!mine && !gmOf) || membership?.role === 'SPECTATOR') return notHere;
-  if (character.gameSystem !== 'FIFTH_EDITION') return { ok: false, status: 400, error: 'Feature re-sync is for 5E characters only' };
+  if (character.gameSystem !== 'FIFTH_EDITION') return { ok: false, status: 400, error: `${what} is for 5E characters only` };
   return { ok: true, isGm: membership?.role === 'GM' };
 }
 
 /** The changed entries checked as a sheet save checks them; the first refusal, or null. */
 function entriesRefusal(result: ResyncResult): string | null {
   const entries = rec(result.sheet).featuresAndTraits as unknown[];
-  for (const index of new Set(result.changes.map((c) => c.index))) {
+  // An inventory row takes a mapping's effects, checked as the mapping was read.
+  const changes = result.changes.filter((c) => !c.item);
+  for (const index of new Set(changes.map((c) => c.index))) {
     const parsed = fifthEditionFeatureEntrySchema.safeParse(entries[index]);
-    if (!parsed.success) return `${result.changes.find((c) => c.index === index)!.feature}: ${parsed.error.issues[0]?.message ?? 'does not check'}`;
+    if (!parsed.success) return `${changes.find((c) => c.index === index)!.feature}: ${parsed.error.issues[0]?.message ?? 'does not check'}`;
   }
   return null;
 }

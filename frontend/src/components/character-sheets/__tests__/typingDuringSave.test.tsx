@@ -14,6 +14,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import type { ComponentType } from 'react';
 import type { Character } from '@/types';
 import type { CharacterSheetProps } from '../types';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FifthEditionCharacterSheet } from '../fifth-edition/FifthEditionCharacterSheet';
 import { FantasyD20CharacterSheet } from '../fantasy-d20/FantasyD20CharacterSheet';
 import { HorrorD100CharacterSheet } from '../horror-d100/HorrorD100CharacterSheet';
@@ -24,6 +25,9 @@ import { horrorD100Character } from '../horror-d100/__tests__/sheetFixture';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
+  // What the 5E view mode's sheet reads of the library.
+  useCampaignItemsQuery: () => ({ data: undefined }),
+  useCampaignSpellsQuery: () => ({ data: undefined }),
 }));
 
 const flexible = {
@@ -73,7 +77,10 @@ describe.each(cases)('the $name sheet', ({ Sheet, character, field }) => {
   it('goes back to the read-only sheet when nothing was typed during the save', async () => {
     const { onSave, finish } = heldSave();
     const onDirtyChange = vi.fn();
-    render(<Sheet character={character()} mode="edit" onSave={onSave} onDirtyChange={onDirtyChange} />);
+    // The 5E view mode reads the library through React Query, as under the app's provider.
+    render(<Sheet character={character()} mode="edit" onSave={onSave} onDirtyChange={onDirtyChange} />, {
+      wrapper: ({ children }) => <QueryClientProvider client={new QueryClient()}>{children}</QueryClientProvider>,
+    });
 
     fireEvent.change(screen.getByPlaceholderText(field), { target: { value: 'Typed before saving' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

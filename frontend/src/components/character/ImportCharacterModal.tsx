@@ -6,15 +6,18 @@
  * with validation, preview, and name conflict handling.
  */
 
+import DropZone from '@/components/ui/DropZone';
 import { useState, useCallback } from 'react';
-import { Upload, AlertCircle, CheckCircle } from 'lucide-react';
+import { Upload, AlertCircle, Dices } from 'lucide-react';
 import { readJSONFile, validateImportedCharacter } from '@/utils/character-export';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import type { GameSystem } from '@/types';
-import { Block, Button, Hint, Modal } from '@/components/ui';
+import { Block, Button, Modal } from '@/components/ui';
+import { ModalLead } from '@/components/ui/Modal';
 import { BlockStack } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { ListScroll, RingSymbol } from '@/components/common/ChangeList';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
 import type { CharacterData } from '@/types';
 
@@ -94,7 +97,7 @@ export default function ImportCharacterModal({
         }
       }
     } catch (err: unknown) {
-      setError(errorMessage(err) || 'Failed to read file');
+      setError(errorMessage(err) || 'Failed to read file.');
     } finally {
       setIsLoading(false);
     }
@@ -160,13 +163,15 @@ export default function ImportCharacterModal({
   };
 
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
-      title={isTemplate ? 'Import Template' : 'Import Character'}
+      title={isTemplate ? 'Import template' : 'Import character'}
       icon={Upload}
-      size="lg"
+      size="md"
       closeDisabled={isLoading}
+      fitContent
+      phoneSheet
       footer={previewData && (
         <>
           <Button onClick={onClose} disabled={isLoading} variant="secondary">
@@ -179,47 +184,30 @@ export default function ImportCharacterModal({
           >
             {isLoading ? (
               <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                Importing...
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-current"></div>
+                Importing.
               </>
             ) : (
               <>
                 <Upload className="w-4 h-4" />
-                {isTemplate ? 'Publish as Template' : 'Import Character'}
+                {isTemplate ? 'Publish as template' : 'Import character'}
               </>
             )}
           </Button>
         </>
       )}
     >
+      <ListScroll>
         {isTemplate && !previewData && (
-          <Hint className="mb-4">
+          <ModalLead>
             Any character JSON works here, including one exported from another Mistwarden
             instance. Publishing it as a template makes it available for everyone here to
-            copy — the original character is not affected.
-          </Hint>
+            copy. The original character is not affected.
+          </ModalLead>
         )}
         {/* File Upload Area */}
         {!previewData && (
-          <div
-            onDragOver={handleDragOver}
-            onDragLeave={handleDragLeave}
-            onDrop={handleDrop}
-            className={`
-              border-2 border-dashed rounded-lg p-12 text-center transition-all
-              ${isDragging ? 'border-moss-green bg-moss-green/10' : 'border-moss-green/30 hover:border-moss-green/50'}
-            `}
-          >
-            <Upload className="w-16 h-16 text-brand-ink mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-ink mb-2">
-              {isDragging ? 'Drop file here' : 'Upload Character JSON'}
-            </h3>
-            <p className="sr-only">
-              {isTemplate ? 'The file will be published as a template.' : ''}
-            </p>
-            <p className="text-sm text-ink mb-4">
-              Drag and drop a JSON file, or click to browse
-            </p>
+          <div>
             <input
               type="file"
               accept=".json,application/json"
@@ -227,13 +215,15 @@ export default function ImportCharacterModal({
               className="hidden"
               id="character-file-input"
             />
-            <label
-              htmlFor="character-file-input"
-              className="btn-primary inline-block cursor-pointer"
-            >
-              Choose File
-            </label>
-            <Hint className="mt-4">Maximum file size: 5MB</Hint>
+            <DropZone
+              aria-label="Choose a character JSON file"
+              dragging={isDragging}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={() => document.getElementById('character-file-input')?.click()}
+              note="A JSON file up to 5 MB."
+            />
           </div>
         )}
 
@@ -241,7 +231,7 @@ export default function ImportCharacterModal({
         {isLoading && !previewData && (
           <div className="text-center py-8">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-moss-green mb-4"></div>
-            <p className="text-ink">Reading file...</p>
+            <p className="text-ink">Reading the file.</p>
           </div>
         )}
 
@@ -250,7 +240,6 @@ export default function ImportCharacterModal({
           <div className="bg-spirit-red/10 border border-spirit-red/30 rounded-lg p-4 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-danger-ink shrink-0 mt-0.5" />
             <div>
-              <h4 className="font-semibold text-danger-ink mb-1">Import Error</h4>
               <p className="text-sm text-ink">{error}</p>
             </div>
           </div>
@@ -258,31 +247,17 @@ export default function ImportCharacterModal({
 
         {/* Preview */}
         {previewData && (
-          <div>
-            <div className="space-y-4">
-            <div className="bg-moss-green/10 border border-moss-green/30 rounded-lg p-4">
-              <div className="flex items-start gap-3">
-                <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="font-semibold text-brand-ink mb-1">
-                    {isTemplate ? 'Sheet Loaded Successfully' : 'Character Loaded Successfully'}
-                  </h4>
-                  <p className="text-sm text-ink">
-                    {isTemplate
-                      ? 'Review the details below, then publish it as a template.'
-                      : 'Review the character details below before importing.'}
-                  </p>
-                </div>
-              </div>
-            </div>
+          // A flex column: in a block the lead's 24 and the group head's own margin collapse to 24 instead of 28.
+          <div className="flex flex-col">
+            <ModalLead>{isTemplate ? 'Loaded. Check the details, then publish.' : 'Loaded. Check the details, then import.'}</ModalLead>
 
-            {/* Name Conflict Warning */}
+            {(nameConflict || notice) && <div className="space-y-4">
+            {/* Name conflict */}
             {nameConflict && (
               <div className="bg-sunset-orange/10 border border-sunset-orange/30 rounded-lg p-4">
                 <div className="flex items-start gap-3">
                   <AlertCircle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="font-semibold text-accent-ink mb-1">Name Conflict</h4>
                     <p className="text-sm text-ink">
                       {isTemplate
                         ? `A template named "${previewData.name}" already exists. This one will be named "${importName}" — edit it below if you'd rather use something else.`
@@ -301,14 +276,14 @@ export default function ImportCharacterModal({
               </div>
             )}
 
-            </div>
+            </div>}
 
-            {/* Character Preview */}
-            <RowGroup title={isTemplate ? 'Template Preview' : 'Character Preview'} className="row-group-ruled">
+            {/* Character preview */}
+            <RowGroup title={isTemplate ? 'Template preview' : 'Character preview'}>
               <BlockStack>
                 {/* Name */}
                 <Block>
-                  <FieldLabel htmlFor="import-name">{isTemplate ? 'Template Name' : 'Character Name'}</FieldLabel>
+                  <FieldLabel htmlFor="import-name">{isTemplate ? 'Template name' : 'Character name'}</FieldLabel>
                   <input
                     id="import-name"
                     type="text"
@@ -340,20 +315,13 @@ export default function ImportCharacterModal({
 
               {/* Game System */}
               <Row
-                title="Game System"
+                lead={<RingSymbol><Dices /></RingSymbol>}
+                title="Game system"
                 trailing={previewData.gameSystem ? <GameSystemBadge gameSystem={previewData.gameSystem} size="lg" /> : undefined}
                 line={previewData.gameSystem ? undefined : 'Flexible (No specific system)'}
               />
             </RowGroup>
 
-            {/* Data Preview */}
-            <RowGroup title={isTemplate ? 'Sheet Data' : 'Character Data'}>
-              <div className="bg-paper rounded-sm border border-moss-green/20 p-3 max-h-48 overflow-y-auto">
-                <pre className="text-xs text-ink-muted whitespace-pre-wrap">
-                  {JSON.stringify(previewData.data, null, 2)}
-                </pre>
-              </div>
-            </RowGroup>
           </div>
         )}
 
@@ -363,6 +331,7 @@ export default function ImportCharacterModal({
             Selected file: <span className="font-medium text-ink">{file.name}</span>
           </div>
         )}
+      </ListScroll>
     </Modal>
   );
 }

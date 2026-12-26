@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { chooseOption, nativeSelect } from '@/test/select';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -62,7 +62,11 @@ function renderLibrary() {
 }
 
 const entries = (select: HTMLElement) => Array.from(nativeSelect(select).options).map((o) => (o.parentElement?.tagName === 'OPTGROUP' ? `${(o.parentElement as HTMLOptGroupElement).label}/` : '') + o.textContent);
-const go = (name: string) => userEvent.click(screen.getByRole('tab', { name }));
+const category = () => screen.getByRole('combobox', { name: 'Category' });
+const go = (name: string) => chooseOption(category(), name.toLowerCase());
+/** A row as a whole: its title is the button, its parts stand beside it. */
+const rowOf = (title: HTMLElement) => title.closest<HTMLElement>('[data-row-item]')!;
+const parts = (title: HTMLElement) => [...rowOf(title).querySelectorAll('.library-row-parts > span')].map((c) => c.textContent);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -74,47 +78,36 @@ beforeEach(() => {
 });
 
 describe('Library › Options', () => {
-  it('lists the segments in order and starts on Species, for a player', async () => {
+  it('starts another category at the top of its list', async () => {
     renderLibrary();
-    expect(within(screen.getByRole('tablist', { name: 'Character options' })).getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Species', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
-    expect(screen.getByRole('tab', { name: 'Species' })).toHaveAttribute('aria-selected', 'true');
+    await screen.findByRole('button', { name: /^Dwarf/ });
+    const list = document.querySelector<HTMLElement>('[data-library-scroll]')!;
+    list.scrollTop = 500;
+    go('Feats');
+    await screen.findByRole('button', { name: /^Grappler/ });
+    expect(list.scrollTop).toBe(0);
+  });
+
+  it('lists the categories in order and starts on Species, for a player', async () => {
+    renderLibrary();
+    expect(entries(category())).toEqual(['Species', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);
+    expect(category()).toHaveTextContent('Species');
     expect(await screen.findByRole('button', { name: /^Dwarf/ })).toBeInTheDocument();
     // Read-only: no New or Import.
     expect(screen.queryByRole('button', { name: /^(New|Import)/ })).toBeNull();
   });
 
-  it('moves between segments with the arrows', async () => {
+  it('draws a feat with its prerequisite and the score it raises, each a part of its own', async () => {
     renderLibrary();
-    await screen.findByRole('button', { name: /^Dwarf/ });
-    // The panel's focus trap moves focus to its first control in an animation frame after it opens; wait for that, or it can land after the focus() below and the arrow goes to the wrong control.
-    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
-    screen.getByRole('tab', { name: 'Species' }).focus();
-    await userEvent.keyboard('{ArrowRight}');
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Classes' })).toHaveAttribute('aria-selected', 'true'));
-    expect(await screen.findByRole('button', { name: /^Fighter/ })).toBeInTheDocument();
-  });
-
-  it('draws a feat with its prerequisite, its source for a screen reader only', async () => {
-    renderLibrary();
-    await go('Feats');
-    const grappler = await screen.findByRole('button', { name: /^Grappler/ });
-    expect(within(grappler).getByText('SRD')).toBeInTheDocument();
-    expect(within(grappler).getByText('Requires STR 13')).toBeInTheDocument();
-    // A half-feat adds the score it raises.
-    const keen = screen.getByRole('button', { name: /^Homebrew Feat/ });
-    expect(within(keen).getByText('No prerequisite · +1 INT')).toBeInTheDocument();
-    expect(within(keen).getByText('ABC')).toBeInTheDocument();
-    const own = screen.getByRole('button', { name: /^Lantern Lore/ });
-    expect(within(own).getByText('No prerequisite')).toBeInTheDocument();
-    expect(within(own).getByText('Campaign')).toHaveClass('sr-only');
+    go('Feats');
+    expect(parts(await screen.findByRole('button', { name: /^Grappler/ }))).toEqual(['Requires STR 13']);
+    expect(parts(screen.getByRole('button', { name: /^Homebrew Feat/ }))).toEqual(['No prerequisite', '+1 INT']);
+    expect(parts(screen.getByRole('button', { name: /^Lantern Lore/ }))).toEqual(['No prerequisite']);
   });
 
   it('draws a species as size, speed and its special, "Medium" for one without a size', async () => {
     renderLibrary();
-    const dwarf = await screen.findByRole('button', { name: /^Dwarf/ });
-    expect(within(dwarf).getByText('Medium')).toBeInTheDocument();
-    expect(within(dwarf).getByText('25 ft')).toBeInTheDocument();
+    expect(parts(await screen.findByRole('button', { name: /^Dwarf/ })).slice(0, 2)).toEqual(['Medium', '25 ft']);
     expect(screen.getAllByText('Small')).toHaveLength(1);
   });
 
@@ -148,29 +141,26 @@ describe('Library › Options', () => {
 
   it('reads a class’s text when its row opens', async () => {
     renderLibrary();
-    await go('Classes');
+    go('Classes');
     const fighter = await screen.findByRole('button', { name: /^Fighter/ });
-    expect(within(fighter).getByText('d10')).toBeInTheDocument();
-    // The SRD's primary abilities, and the caster kind in words.
-    expect(within(fighter).getByText('STR · DEX')).toBeInTheDocument();
-    expect(within(fighter).getByText('No spells')).toBeInTheDocument();
-    // Hit die | caster kind | abilities: the abilities last, so a class with none or one leaves no gap before it.
-    expect([...fighter.querySelectorAll('.library-row-l2 > span')].map((c) => c.textContent)).toEqual(['d10', 'No spells', 'STR\u2009·\u2009DEX']);
+    // Hit die | caster kind | the SRD's primary abilities, each a part of its own.
+    expect(parts(fighter)).toEqual(['d10', 'No spells', 'STR', 'DEX']);
     expect(api.getCampaignClass).not.toHaveBeenCalled();
     await userEvent.click(fighter);
     expect(await screen.findByText('A master of arms.')).toBeInTheDocument();
-    expect(screen.getByText(/You regain hit points/)).toBeInTheDocument();
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && /You regain hit points/.test(el.textContent ?? ''))).toBeInTheDocument();
     expect(screen.getByText('Subclasses: Champion')).toBeInTheDocument();
   });
 
   it('shows only the book’s row of a name an SRD row shares, until the Source filter says SRD', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({
       ...OPTIONS,
-      species: [row({ id: 'a', name: 'Dwarf' }), row({ id: 'b', name: 'Dwarf', source: 'custom:xyz' }), row({ id: 'c', name: 'Elf' })],
+      species: [row({ id: 'a', name: 'Dwarf', data: { subspecies: [] } }), row({ id: 'b', name: 'Dwarf', source: 'custom:xyz', data: { subspecies: [] } }), row({ id: 'c', name: 'Elf', data: { subspecies: [] } })],
     });
     renderLibrary();
     expect(await screen.findAllByRole('button', { name: /^Dwarf/ })).toHaveLength(1);
-    expect(screen.getByRole('button', { name: /^Dwarf.*XYZ/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /^Dwarf/ }));
+    expect(rowOf(screen.getByRole('button', { name: /^Dwarf/ }))).toHaveTextContent('Source: XYZ');
     chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'srd');
     expect(screen.getAllByRole('button', { name: /^(Dwarf|Elf)/ })).toHaveLength(2);
     expect(api.listCampaignCharacterOptions).toHaveBeenCalledWith('campaign-1', true);
@@ -179,7 +169,7 @@ describe('Library › Options', () => {
   it('shows the SRD’s row of a shared name beside the book’s once both are picked', async () => {
     api.listCampaignCharacterOptions.mockResolvedValue({ ...OPTIONS, backgrounds: [row({ id: 'a', name: 'Acolyte' }), row({ id: 'b', name: 'Acolyte', source: 'custom:xyz' })] });
     renderLibrary();
-    await go('Backgrounds');
+    go('Backgrounds');
     expect(await screen.findAllByRole('button', { name: /^Acolyte/ })).toHaveLength(1);
     const source = screen.getByRole('combobox', { name: 'Source' });
     chooseOption(source, 'custom:xyz');
@@ -193,17 +183,18 @@ describe('Library › Options', () => {
     await screen.findByRole('button', { name: /^Dwarf/ });
     chooseOption(screen.getByRole('combobox', { name: 'Source' }), 'srd');
     expect(screen.getByRole('combobox', { name: 'Source' })).toHaveTextContent('SRD');
-    await go('Feats');
-    expect(screen.getByRole('combobox', { name: 'Source' })).toHaveTextContent(/^Source$/);
+    go('Feats');
+    expect(await screen.findByRole('combobox', { name: 'Source' })).toHaveTextContent(/^Source$/);
   });
 
   it('lists every 5E condition with its rules text, without asking the server', async () => {
     renderLibrary();
-    await go('Conditions');
+    go('Conditions');
     for (const name of FIFTH_EDITION_CONDITIONS) expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
     expect(api.listCampaignClasses).not.toHaveBeenCalled();
     // A core rule: no source on the row and no Source filter (Robin 14.12.); the SRD credit stays.
-    expect(screen.getByRole('button', { name: /^Blinded/ }).textContent).not.toMatch(/SRD/);
+    await userEvent.click(screen.getByRole('button', { name: /^Blinded/ }));
+    expect(rowOf(screen.getByRole('button', { name: /^Blinded/ })).textContent).not.toMatch(/SRD|Source:/);
     expect(screen.queryByRole('combobox', { name: 'Source' })).toBeNull();
     expect(screen.getByText(/System Reference Document 5\.1/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /^Prone/ }));
@@ -212,7 +203,7 @@ describe('Library › Options', () => {
 
   it('filters feats by type, and every segment by source, by name on search', async () => {
     renderLibrary();
-    await go('Feats');
+    go('Feats');
     await screen.findByRole('button', { name: /^Grappler/ });
     chooseOption(screen.getByRole('combobox', { name: 'Type' }), 'half');
     expect(screen.queryByRole('button', { name: /^Grappler/ })).toBeNull();

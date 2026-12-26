@@ -11,25 +11,34 @@
 // (utils/movementCost.ts movementRule): the table moves by feel.
 // ============================================
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '@/services/api';
+import type socketClient from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
-import type { CampaignMap, Token } from '@/types';
-import { difficultCellSet, moveIsSlowed, type Cell, type MoveRules } from '@/utils/movementCost';
+import type { CampaignMap, Character, Token } from '@/types';
+import { difficultCellSet, moveIsSlowed, type Cell, type MoveMode, type MoveRules } from '@/utils/movementCost';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
+import { collectModifiers } from '@/utils/rules/effects/evaluate';
 
 /** The feet a combatant moved this turn and whether it took Dash; null outside an active fight or for a token not in it. */
 export interface TurnMovement {
   movedFt: number;
   /** The feet it may move this turn, Dash counted; null where this viewer is not told or the speed is not known. */
   budgetFt: number | null;
+  /** The walking speed, which standing up is reckoned from; null where this viewer is not told or it is not known. */
+  walkFt: number | null;
   dashed: boolean;
-  /** Climbing or swimming this turn (TurnEconomy.moving), null walking. */
-  moving: 'climb' | 'swim' | null;
+  /** How many times (TurnEconomy.dashes). */
+  dashes: number;
+  /** The kind of move chosen this turn (TurnEconomy.moving), null for none. */
+  moving: MoveMode | null;
   /** Surprised (CombatantEntry.surprised). */
   surprised: boolean;
   /** The turn's action and bonus action as the server marks them. */
   actionUsed: boolean;
   bonusUsed: boolean;
+  /** Nonmagical difficult terrain costs it nothing more (TurnEconomy.strides). */
+  strides: boolean;
 }
 
 export function useTurnMovement(tokenId: string | null | undefined): TurnMovement | null {
@@ -40,12 +49,15 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
     return entry ? (entry.economy?.movementFt ?? 0) : null;
   });
   const budgetFt = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.budgetFt ?? null : null));
+  const walkFt = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.walkFt ?? null : null));
   const dashed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.dashed === true : false));
+  const dashes = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.dashes ?? 1 : 1));
   const moving = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.moving ?? null : null));
   const surprised = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.surprised === true : false));
   const actionUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.action === true : false));
   const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
-  return movedFt === null ? null : { movedFt, budgetFt, dashed, moving, surprised, actionUsed, bonusUsed };
+  const strides = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.strides === true : false));
+  return movedFt === null ? null : { movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed, strides };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */
@@ -66,6 +78,33 @@ const covers = (t: Pick<Token, 'position' | 'size'>, cell: Cell) => {
 };
 
 const NO_CELLS: ReadonlySet<string> = new Set();
+const NO_COSTS: ReadonlyMap<string, number> = new Map();
+const NO_MAGIC = { cells: NO_CELLS, costs: NO_COSTS };
+
+/** Where a changed sheet is heard. */
+type Heard = Pick<typeof socketClient, 'on' | 'off'> | null;
+
+/**
+ * Land's Stride where no turn economy says it (outside a fight): read off the sheet of the token's character, the
+ * server's rule in a fight (services/creatureSpeeds.ts). Who may not read the sheet gets false, the plain ruler.
+ * A sheet that changes (a level-up) is taken in while the ruler stays on.
+ */
+function useSheetStrides(characterId: string | null | undefined, socket?: Heard): boolean {
+  const [strider, setStrider] = useState<string | null>(null);
+  useEffect(() => {
+    if (!characterId) return;
+    let stale = false;
+    const take = (character: Character) => {
+      const strides = character.gameSystem === 'FIFTH_EDITION' && collectModifiers({ sheet: character.data }).some(({ modifier }) => modifier.kind === 'terrain');
+      if (!stale) setStrider(strides ? characterId : null);
+    };
+    const changed = (data: { characterId?: string; character?: Character }) => { if (data.characterId === characterId && data.character?.data) take(data.character); };
+    void api.getCharacter(characterId).then(({ character }) => take(character)).catch(() => undefined);
+    socket?.on('character.updated', changed);
+    return () => { stale = true; socket?.off('character.updated', changed); };
+  }, [characterId, socket]);
+  return !!characterId && strider === characterId;
+}
 
 /**
  * The measured path's token and its budget: the token on the ruler's start
@@ -79,6 +118,14 @@ export function useMovePath(
   areaCells: ReadonlySet<string> = NO_CELLS,
   /** Whether the campaign's movement rule is on. */
   counted = true,
+  /** The squares where a foot costs more (Plant Growth: utils/areaGeometry.ts areaMovementCosts), as the server counts them. */
+  costly: ReadonlyMap<string, number> = NO_COSTS,
+  /** The tokens whose move takes a grappled creature along at half their speed (map/grapples.ts). */
+  halved: ReadonlySet<string> = NO_CELLS,
+  /** What of the areas' ground a spell made: all that slows a token that `strides`, as the server counts it on its turn. */
+  magic: { cells: ReadonlySet<string>; costs: ReadonlyMap<string, number> } = NO_MAGIC,
+  /** For the sheet changing while the ruler stays on. */
+  socket?: Heard,
 ): MovePathSource | null {
   const square = !!map && (map.gridType ?? 'square') === 'square';
   const token = useMemo(() => {
@@ -89,20 +136,25 @@ export function useMovePath(
   const fighting = useTurnMovement(token?.id);
   const moved = counted ? fighting : null;
   const cells = map?.difficultCells;
-  const difficult = useMemo(() => new Set([...difficultCellSet(cells), ...areaCells]), [cells, areaCells]);
-  const feetPerSquare = map?.feetPerSquare || 5;
+  const sheetStrides = useSheetStrides(moved ? null : token?.characterId, socket);
+  const strides = moved ? moved.strides === true : sheetStrides;
+  const difficult = useMemo(() => (strides ? magic.cells : new Set([...difficultCellSet(cells), ...areaCells])), [strides, magic.cells, cells, areaCells]);
+  const ground = strides ? magic.costs : costly;
+  // Dragging a creature costs double, whatever a foot costs (SRD 5.1, Grappling), as the server counts it on the creature's turn.
+  const dragging = !!moved && !!token && halved.has(token.id);
+  const feetPerSquare = (map?.feetPerSquare || 5) * (dragging ? 2 : 1);
   const diagonalRule = map?.diagonalRule === 'alternating' ? 'alternating' : 'flat';
   const movedFt = moved?.movedFt ?? 0;
   const budgetFt = moved?.budgetFt ?? null;
   const x = token?.position.x;
   const y = token?.position.y;
   const size = token?.size;
-  // Climbing or swimming without the speed costs double, as the server counts it (services/movement.ts).
+  // Crawling, and climbing or swimming without the speed, cost double, as the server counts it (services/movement.ts).
   // shortcut: a character's climbing or swimming speed lives in its sheet's effects, which this map does not read; it counts as none here, the server's count is right.
   const statSpeed = token?.statBlock?.speed;
-  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') });
+  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') }, token?.conditions);
   return useMemo(
-    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, size, slowed }, movedFt, budgetFt }),
-    [x, y, size, feetPerSquare, diagonalRule, difficult, slowed, movedFt, budgetFt],
+    () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly: ground, size, slowed }, movedFt, budgetFt }),
+    [x, y, size, feetPerSquare, diagonalRule, difficult, ground, slowed, movedFt, budgetFt],
   );
 }

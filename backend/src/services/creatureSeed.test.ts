@@ -5,7 +5,7 @@
  * SRD stat blocks stored before hit points were tracked.
  */
 
-import { transformMonster, backfillStatBlockHp } from './creatureSeed';
+import { transformMonster } from './creatureSeed';
 
 /** Minimal Open5e monster — only the fields the transform reads. */
 const goblin = {
@@ -78,48 +78,11 @@ describe('transformMonster', () => {
     expect(statBlock.speed).toBe('30 ft.');
     expect(statBlock.abilities.dex).toBe(14);
   });
-});
 
-// ============================================
-// backfillStatBlockHp
-// ============================================
-
-describe('backfillStatBlockHp', () => {
-  it('adds hit points to a stat block that has none', () => {
-    const result = backfillStatBlockHp({ ac: 15, speed: '30 ft.' }, 7, '2d6');
-
-    expect(result).toEqual({ ac: 15, speed: '30 ft.', hpMax: 7, hitDice: '2d6' });
-  });
-
-  it('leaves every other key untouched', () => {
-    const existing = {
-      ac: 15,
-      speed: '30 ft.',
-      actions: [{ name: 'Scimitar', description: 'Melee attack' }],
-      notes: 'GM-curated text',
-    };
-
-    const result = backfillStatBlockHp(existing, 7, '2d6');
-
-    expect(result!.actions).toEqual(existing.actions);
-    expect(result!.notes).toBe('GM-curated text');
-  });
-
-  it('returns null when the stat block already has hit points', () => {
-    expect(backfillStatBlockHp({ ac: 15, hpMax: 42 }, 7, '2d6')).toBeNull();
-  });
-
-  it('keeps existing hit dice rather than overwriting them', () => {
-    const result = backfillStatBlockHp({ ac: 15, hitDice: '3d6' }, 7, '2d6');
-
-    expect(result!.hitDice).toBe('3d6');
-    expect(result!.hpMax).toBe(7);
-  });
-
-  it('returns null for unusable stat blocks', () => {
-    expect(backfillStatBlockHp(null, 7)).toBeNull();
-    expect(backfillStatBlockHp(undefined, 7)).toBeNull();
-    expect(backfillStatBlockHp('not an object', 7)).toBeNull();
-    expect(backfillStatBlockHp([], 7)).toBeNull();
+  it('keeps the words before the legendary actions, which say how many it can take, and none where Open5e gives none', () => {
+    // SRD 5.1, Adult Red Dragon (CC BY 4.0, GAME_CONTENT_NOTICES.md).
+    const legendary_desc = "The dragon can take 3 legendary actions, choosing from the options below. Only one legendary action option can be used at a time and only at the end of another creature's turn. The dragon regains spent legendary actions at the start of its turn.";
+    expect(transformMonster({ ...goblin, legendary_desc }).statBlock.legendaryDescription).toBe(legendary_desc);
+    expect(transformMonster(goblin).statBlock).not.toHaveProperty('legendaryDescription');
   });
 });

@@ -21,7 +21,9 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { conditionsThroughSheet, coupledCharacter } from '../../utils/sheetConditions';
+import { changeInventory } from '../../services/itemGive';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { collectModifiers, deriveAttacks, readEffects, switchableStates, type Effect } from '../../utils/rules/effects';
 import { clearState } from '../initiativeState';
 
 jest.setTimeout(30000);
@@ -82,7 +84,7 @@ beforeAll(async () => {
     { userId: pId, campaignId, role: 'PLAYER', characterIds: [charA] },
   ] });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Keep', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Keep', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([
       tok('tokA', { characterId: charA, controlledBy: pId, type: 'player' }),
       tok('gob'),
@@ -150,6 +152,41 @@ describe('an effect with a condition', () => {
     expect(await tokenConditions('gob')).toEqual([]);
   });
 
+  it('is the DM\'s alone while hidden effects alone give it, on a sheet and on a token', async () => {
+    const marks = async (id: string) => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Array<{ id: string; hiddenConditions?: string[] }>).find((t) => t.id === id)!.hiddenConditions ?? [];
+    for (const [target, id] of [[{ characterId: charA }, 'tokA'], [{ tokenId: 'gob' }, 'gob']] as const) {
+      const [hidden] = await apply([target], gives('Drow Poison', 'poisoned'), { hidden: true });
+      expect(await marks(id)).toEqual(['Poisoned']);
+      const [open] = await apply([target], gives('Stench', 'poisoned'));
+      expect(await marks(id)).toEqual([]);
+      await end(open);
+      expect(await marks(id)).toEqual(['Poisoned']);
+      const [second] = await apply([target], gives('Stench', 'poisoned'));
+      // The open one takes the condition over from the one that ends.
+      await end(hidden);
+      expect([await tokenConditions(id), await marks(id)]).toEqual([['Poisoned'], []]);
+      await end(second);
+      expect([await tokenConditions(id), await marks(id)]).toEqual([[], []]);
+    }
+  });
+
+  it('stays the DM\'s alone when the character is given an item', async () => {
+    const score = { score: 10, modifier: 0 };
+    await setSheet({ class: 'Fighter', level: 1, race: 'Human', proficiencyBonus: 2, stats: { strength: score, dexterity: score, constitution: score, intelligence: score, wisdom: score, charisma: score } });
+    const [id] = await apply([{ characterId: charA }], gives('Drow Poison', 'poisoned'), { hidden: true });
+    expect(await changeInventory(campaignId, charA, (inventory) => { inventory.push({ id: randomUUID(), name: 'Rope', quantity: 1 }); return { body: {} }; })).toMatchObject({ status: 200 });
+    expect(await sheetOf()).toMatchObject({ inventory: [{ name: 'Rope' }], conditions: ['poisoned'], hiddenConditions: ['poisoned'] });
+    await end(id);
+  });
+
+  it('is not taken from view by a hidden effect where it was there before', async () => {
+    await setSheet({ conditions: ['poisoned'] });
+    const [id] = await apply([{ characterId: charA }], gives('Drow Poison', 'poisoned'), { hidden: true });
+    expect(await sheetOf()).not.toHaveProperty('hiddenConditions');
+    await end(id);
+    expect((await sheetOf()).conditions).toEqual(['poisoned']);
+  });
+
   it('a proposal sets nothing until the DM accepts it', async () => {
     const answer = await call(player, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: gives('Hold Person', 'paralyzed'), sourceCharacterId: charA });
     expect(answer).toMatchObject({ ok: true, applied: [] });
@@ -211,5 +248,105 @@ describe('condition immunity', () => {
     expect(await tokenConditions('golem')).toEqual([]);
     await apply([{ tokenId: 'golem' }], gives('Web', 'restrained'));
     expect(await tokenConditions('golem')).toEqual(['Restrained']);
+  });
+});
+
+describe('Sleep on a creature with Fey Ancestry', () => {
+  const fey = { featuresAndTraits: ['Fey Ancestry'], race: 'Elf' };
+  const said = 'Sleep: Immune to magical sleep (Fey Ancestry): the condition was not set';
+  const setTrait = async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<Record<string, unknown>>).map((t) => (t.id === 'gob' ? { ...t, controlledBy: pId, statBlock: { traits: [{ name: 'Fey Ancestry', description: '' }] } } : t))) } });
+  };
+  afterEach(async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<Record<string, unknown>>).map((t) => (t.id === 'gob' ? { ...t, controlledBy: null, statBlock: undefined } : t))) } });
+  });
+
+  it.each(['a character', 'a creature'])('sets no condition on %s, and the DM alone is told why', async (which) => {
+    if (which === 'a character') await setSheet(fey);
+    else await setTrait();
+    const toGm = collect<{ text: string }>(gm, 'effect.hook');
+    const toPlayer = collect<{ text: string }>(player, 'effect.hook');
+    const [id] = await apply([which === 'a character' ? { characterId: charA } : { tokenId: 'gob' }], srdSpellEffect('sleep'));
+    toGm.stop(); toPlayer.stop();
+    expect([(await sheetOf()).conditions, await tokenConditions('tokA'), await tokenConditions('gob')]).toEqual([[], [], []]);
+    expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).setConditions).toEqual([]);
+    expect(toGm.got.map((t) => t.text)).toEqual([said]);
+    expect(toPlayer.got).toEqual([]);
+  });
+
+  it('puts one without it to sleep, and knocks one with it out by any other means', async () => {
+    await apply([{ characterId: charA }, { tokenId: 'gob' }], srdSpellEffect('sleep'));
+    expect([(await sheetOf()).conditions, await tokenConditions('gob')]).toEqual([['unconscious'], ['Unconscious']]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await setSheet(fey);
+    await apply([{ characterId: charA }], gives('Heavy Blow', 'unconscious'));
+    expect((await sheetOf()).conditions).toEqual(['unconscious']);
+  });
+
+  it('does not take over a knock-out that ends while the spell still runs', async () => {
+    await setSheet(fey);
+    await apply([{ characterId: charA }], srdSpellEffect('sleep'));
+    const [blow] = await apply([{ characterId: charA }], gives('Heavy Blow', 'unconscious'));
+    expect((await sheetOf()).conditions).toEqual(['unconscious']);
+    await end(blow);
+    expect((await sheetOf()).conditions).toEqual([]);
+  });
+});
+
+// Mistwarden (2026-12-25): a feature's timed state (utils/rules/effects/states.ts), switched on by the player with effect.apply.
+describe('a feature\'s state', () => {
+  const features = [{ name: 'Mindless Rage', description: '' }, { name: 'Channel Divinity: Sacred Weapon', description: '' }];
+  type Sent = { effects: Array<{ id: string; remainingRounds: number | null; canEnd: boolean; effect: Effect }> };
+  const attackTerms = async () => {
+    const sheet = { ...(await sheetOf()), inventory: [{ name: 'Mace', equipped: true }], stats: { charisma: { score: 16 } } };
+    const applied = (await prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: charA, pending: false } })).flatMap((r) => readEffects([r.effect]) ?? []);
+    return deriveAttacks(sheet, collectModifiers({ sheet, applied }))[0].toHit.terms.filter((t) => t.label === 'Sacred Weapon').map((t) => t.amount);
+  };
+
+  it('Mindless Rage: frightened is not set while a Rage is on the sheet, and is without one', async () => {
+    await setSheet({ featuresAndTraits: features, activeEffects: [{ id: 'r', name: 'Rage' }] });
+    const [id] = await apply([{ characterId: charA }], gives('Fear', 'frightened'));
+    expect((await sheetOf()).conditions).toEqual([]);
+    await end(id);
+    await setSheet({ featuresAndTraits: features });
+    await apply([{ characterId: charA }], gives('Fear', 'frightened', { duration: { rounds: 5 } }));
+    expect((await sheetOf()).conditions).toEqual(['frightened']);
+  });
+
+  it('Sacred Weapon: put on by its player, counted on the clock, gone after its minute or by hand', async () => {
+    await setSheet({ featuresAndTraits: features });
+    const [{ effect }] = switchableStates(await sheetOf());
+    const states = collect<Sent>(player, 'effects.state');
+    const switchOn = async () => {
+      const answer = await call(player, 'effect.apply', { targets: [{ characterId: charA }], sourceCharacterId: charA, effect });
+      expect(answer).toMatchObject({ ok: true, applied: [expect.any(String)] });
+      await sleep(250);
+      return answer.applied![0];
+    };
+    expect(await attackTerms()).toEqual([]);
+    const id = await switchOn();
+    expect(states.got.at(-1)!.effects).toEqual([expect.objectContaining({ id, remainingRounds: 10, canEnd: true, effect: expect.objectContaining({ name: 'Sacred Weapon', inState: { key: 'sacred-weapon', ends: ['unconscious'] } }) })]);
+    expect(await attackTerms()).toEqual([3]);
+    expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true });
+    await sleep(250);
+    expect(await prisma.activeEffect.count({ where: { id } })).toBe(0);
+    expect(await attackTerms()).toEqual([]);
+    const again = await switchOn();
+    expect(await call(player, 'effect.end', { id: again })).toMatchObject({ ok: true });
+    await sleep(250);
+    states.stop();
+    expect(await attackTerms()).toEqual([]);
+  });
+
+  it('a player may not switch one on on a creature they do not control beyond a proposal, and a state with a stray key is refused', async () => {
+    await setSheet({ featuresAndTraits: features });
+    const [{ effect }] = switchableStates(await sheetOf());
+    const answer = await call(player, 'effect.apply', { targets: [{ tokenId: 'gob' }], sourceCharacterId: charA, effect });
+    expect(answer.applied ?? []).toEqual([]);
+    expect(await prisma.activeEffect.count({ where: { campaignId, pending: false } })).toBe(0);
+    const stray = { ...effect, inState: { key: 'sacred-weapon', rounds: 5 } };
+    expect(await call(player, 'effect.apply', { targets: [{ characterId: charA }], sourceCharacterId: charA, effect: stray })).toMatchObject({ ok: false, error: expect.stringContaining('rounds') });
   });
 });

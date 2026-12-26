@@ -13,9 +13,13 @@
 import type { CampaignMembership, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
 import { controlsToken } from '@/utils/tokenOwnership';
+import type { CharacterHpInfo } from '@/utils/characterHp';
 import { tokenCentre } from '@/utils/tokenCentre';
 import { viewportFrame, type ViewportGrid } from './layers/types';
-import { tokenSentTo, hiddenByInvisibility } from '@/utils/tokenMask';
+import { tokenSentTo, hiddenByInvisibility, isAllyToken } from '@/utils/tokenMask';
+import type { Side } from '@/utils/rules/effects/aura';
+import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
+import type { EffectView } from '@/types/effects';
 
 /** The plane a previewed viewer is on: what they are sent, and see through. */
 export type PreviewPlane = 'material' | 'spirit';
@@ -128,12 +132,12 @@ export function decodePreviewSelection(value: string): PreviewSelection | null {
  *
  * A player: the tokens they control, the same rule as a real player's own
  * view and the server's. One token: that token only. The party: every
- * player-type token, whoever controls it, which is the union an in-person
- * table wants on the projector.
+ * player-type token on the party's side (`sides`), whoever controls it, which is
+ * the union an in-person table wants on the projector.
  */
-export function previewOwnFor(selection: ResolvedPreviewSelection | null, plane: PreviewPlane): (t: Token) => boolean {
+export function previewOwnFor(selection: ResolvedPreviewSelection | null, plane: PreviewPlane, sides?: ReadonlyMap<string, Side>): (t: Token) => boolean {
   if (!selection) return () => false;
-  const chosen = ownByKind(selection);
+  const chosen = ownByKind(selection, sides);
   return (t) => onViewersPlane(t, plane) && chosen(t);
 }
 
@@ -161,7 +165,7 @@ export function previewRevealsFor(selection: ResolvedPreviewSelection | null): (
   return (t) => t.revealedTo?.includes(userId) === true;
 }
 
-function ownByKind(selection: ResolvedPreviewSelection): (t: Token) => boolean {
+function ownByKind(selection: ResolvedPreviewSelection, sides?: ReadonlyMap<string, Side>): (t: Token) => boolean {
   switch (selection.kind) {
     case 'player': {
       // The previewed member is a player: previewOptions lists only those.
@@ -173,7 +177,7 @@ function ownByKind(selection: ResolvedPreviewSelection): (t: Token) => boolean {
       return (t) => t.id === tokenId;
     }
     case 'party':
-      return (t) => t.type === TokenType.PLAYER;
+      return (t) => t.type === TokenType.PLAYER && isAllyToken(t, sides);
   }
 }
 
@@ -189,13 +193,14 @@ export function tokensShownInPreview(
   viewerOwn: (t: Token) => boolean,
   canSee: ((cx: number, cy: number, invisible?: boolean) => boolean) | null,
   viewport: ViewportGrid,
-  plane: PreviewPlane
+  plane: PreviewPlane,
+  sides?: ReadonlyMap<string, Side>
 ): Token[] {
   return tokens.filter((t) => {
     if (!onViewersPlane(t, plane)) return false;
     if (viewerOwn(t) || !canSee) return true;
     const centre = tokenCentre(t, viewportFrame(viewport));
-    return canSee(centre.x, centre.y, hiddenByInvisibility(t));
+    return canSee(centre.x, centre.y, hiddenByInvisibility(t, sides));
   });
 }
 
@@ -215,12 +220,82 @@ export function previewTokens(
   canSee: ((cx: number, cy: number, invisible?: boolean) => boolean) | null,
   viewport: ViewportGrid,
   plane: PreviewPlane,
-  viewerRevealed: (t: Token) => boolean = () => false
+  viewerRevealed: (t: Token) => boolean = () => false,
+  sheets: PreviewSheets | null = null
 ): Token[] {
-  const shown = tokensShownInPreview(tokens, viewerOwn, canSee, viewport, plane);
+  const shown = tokensShownInPreview(tokens, viewerOwn, canSee, viewport, plane, sheets?.sides);
   // A rider names its mount only where the mount is shown too, as the server sends it.
   const shownIds = new Set(shown.map((t) => t.id));
-  return shown.map((t) => tokenSentTo(t, viewerControls(t), !!t.mountedOn && shownIds.has(t.mountedOn), viewerRevealed(t)));
+  const named = previewSheetNamed(sheets, shown, viewerControls);
+  return shown.map((t) => {
+    const own = viewerControls(t);
+    const sheet = !!t.characterId && named(t.characterId);
+    // A hidden name goes without the link to its sheet, so the hit points the viewer is shown go with the token (backend spirit-layer.ts tokenForRecipient).
+    const hp = !own && sheet !== 'owner' && t.nameHidden === true && t.characterId && (sheet || t.showHpBar === true) ? sheets?.hp?.[t.characterId] : undefined;
+    return tokenSentTo(hp ? { ...t, hp, showHpBar: true } : t, own, !!t.mountedOn && shownIds.has(t.mountedOn), viewerRevealed(t), sheet, sheets?.sides);
+  });
+}
+
+/** What the preview knows of the campaign's sheets: whose each is, the members' roles, and the previewed player, if one is. */
+export interface PreviewSheets {
+  characters: ReadonlyArray<{ id: string; userId: string; npc?: boolean }>;
+  memberships: ReadonlyArray<Pick<CampaignMembership, 'userId' | 'role'>>;
+  /** The previewed player; none for a token or the party. */
+  viewerUserId: string | null;
+  /** The hit points of the sheets, by character id. */
+  hp?: Record<string, CharacterHpInfo>;
+  /** The tokens' sides (utils/tokenSides.ts). */
+  sides?: ReadonlyMap<string, Side>;
+}
+
+/**
+ * Which sheets a token may name to the previewed viewer (its `characterId`), as
+ * the server's rule has it (services/sheetHp.ts sheetIdsSentTo): a player
+ * character's, the previewed player's own, and one a shown token is bound to
+ * that they control or whose bar is on, unless its name or its identity is kept; `'owner'` for the previewed player's own. A sheet not among the campaign's names
+ * itself to nobody. The DM's campaign payload says of each whether it is an
+ * NPC's; without that a player character is one a PLAYER member owns.
+ */
+export function previewSheetNamed(
+  sheets: PreviewSheets | null,
+  shown: ReadonlyArray<Token>,
+  viewerControls: (t: Token) => boolean
+): (characterId: string) => boolean | 'owner' {
+  if (!sheets) return () => false;
+  const players = new Set(sheets.memberships.filter((m) => m.role === 'PLAYER').map((m) => m.userId));
+  const viaToken = new Set(shown.filter((t) => t.characterId && (viewerControls(t) || (t.showHpBar === true && !t.nameHidden && !t.obscured))).map((t) => t.characterId as string));
+  const owners = new Map(sheets.characters.map((c) => [c.id, c.userId]));
+  const marks = new Map(sheets.characters.map((c) => [c.id, c.npc]));
+  return (characterId) => {
+    const owner = owners.get(characterId);
+    if (owner === undefined) return false;
+    if (owner === sheets.viewerUserId) return 'owner';
+    const npc = marks.get(characterId);
+    return (npc === undefined ? players.has(owner) : !npc) || viaToken.has(characterId);
+  };
+}
+
+/**
+ * The sheets' hit points as the previewed viewer is sent them, from the GM's
+ * own: without what an effect hidden from the players gives the maximum, and
+ * current ones no higher (backend services/sheetHp.ts hitPointsSent). Whose
+ * hit points they see at all is the token's `characterId` (previewSheetNamed).
+ *
+ * shortcut: a hidden effect's share counts by itself, so beside an exhaustion
+ * that halves the maximum it is off by half; have the server send the preview
+ * its numbers if that matters.
+ */
+export function previewHp(cache: Record<string, CharacterHpInfo>, effects: readonly EffectView[]): Record<string, CharacterHpInfo> {
+  const out = { ...cache };
+  for (const id of new Set(effects.flatMap((e) => (e.hidden && !e.pending && e.targetCharacterId ? [e.targetCharacterId] : [])))) {
+    const hp = cache[id];
+    if (!hp) continue;
+    const hidden = effects.filter((e) => e.hidden && !e.pending && e.targetCharacterId === id).map((e) => e.effect);
+    const bonus = hpMaxBonus({}, collectModifiers({ applied: hidden }));
+    const max = Math.max(1, hp.max - bonus);
+    out[id] = { ...hp, max, current: bonus > 0 ? Math.min(hp.current, max) : hp.current };
+  }
+  return out;
 }
 
 /**

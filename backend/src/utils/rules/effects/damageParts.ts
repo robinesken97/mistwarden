@@ -14,7 +14,7 @@ import type { HitPart } from './res';
 /** One typed part of a damage roll, in the order of the expression; `type` null where it is not known. */
 export interface DamageRollPart { expression: string; type: DamageType | null }
 
-const MAX_PARTS = 8;
+export const MAX_PARTS = 8;
 /** The dice parser's limit for a whole expression. */
 const MAX_LENGTH = 200;
 
@@ -23,10 +23,10 @@ const TERMS = new RegExp(`^[+-]?${TERM}(?:[+-]${TERM})*$`);
 const EACH_TERM = new RegExp(`([+-]?)(${TERM})`, 'g');
 
 /** An expression as the dice parser sees it: in lower case, without the spaces around its operators. */
-const asParsed = (expression: string) => expression.toLowerCase().trim().replace(/\s*([-+*/])\s*/g, '$1');
+const asParsed = (expression: string) => expression.toLowerCase().replace(/\u2212/g, '-').trim().replace(/\s*([-+*/])\s*/g, '$1');
 
 /** The terms of an expression or of a roll's formula ("7 + 4 - 1"), each with its sign; null where it holds more than terms added and taken off. */
-function signedTerms(text: string): Array<{ sign: 1 | -1; term: string }> | null {
+export function signedTerms(text: string): Array<{ sign: 1 | -1; term: string }> | null {
   const parsed = asParsed(text);
   if (!TERMS.test(parsed)) return null;
   return [...parsed.matchAll(EACH_TERM)].map(([, sign, term]) => ({ sign: sign === '-' ? -1 : 1, term }));
@@ -44,6 +44,10 @@ export function soundDamageParts(raw: unknown, expression: string): DamageRollPa
   if (parts.map((p) => asParsed(p.expression)).join('+') !== asParsed(expression)) return null;
   return signedTerms(expression) && parts.every((p) => signedTerms(p.expression)) ? parts : null;
 }
+
+/** The damage type of each group of dice of an expression, in their order, by its sound parts; empty where they say none. */
+export const typesOfDice = (raw: unknown, expression: string): Array<DamageType | null> =>
+  (soundDamageParts(raw, expression) ?? []).flatMap((p) => (p.expression.match(/\d*d\d+/gi) ?? []).map(() => p.type));
 
 /** A roll's breakdown with its damage parts, where they are sound for what was rolled; as it is otherwise. */
 export function withDamageParts<B extends { expression: string }>(breakdown: B, raw: unknown): B & { parts?: DamageRollPart[] } {

@@ -1,16 +1,17 @@
 /**
  * The character menu open now (the roster's and the initiative tracker's,
  * `CharacterContextMenu`), a row a line, for the tests that pin what it
- * shows: `[icon] Label`, and how the item looks after it when it is not the
+ * shows: `[icon] Label` (or `Label` for an item without one), and how the item looks after it when it is not the
  * plain item. An item with any other classes, markup or attributes fails the
- * test, so a change to how the menu is built shows as a change.
+ * test, so a change to how the menu is built shows as a change. A separator
+ * is `---`.
  */
 
-const MENU = 'fixed z-50 bg-soft-cream border-2 border-moss-green/30 rounded-lg shadow-2xl py-2 min-w-[200px] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain';
-const ITEM = 'w-full flex items-center gap-3 px-4 py-2 pointer-coarse:min-h-11 text-sm hover:bg-moss-green/10 transition-colors';
+const MENU = 'fixed z-50 flex w-max min-w-[12.5rem] max-w-80 flex-col rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain';
+const ITEM = 'flex h-8 flex-none items-center gap-3 rounded-lg px-3 text-left text-base hover:bg-fill disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent pointer-coarse:h-11';
 const LOOKS: Record<string, string> = {
-  [`${ITEM} text-stone-gray`]: '',
-  [`${ITEM} text-danger-ink hover:bg-danger/10`]: ' (danger)',
+  [`${ITEM} text-ink`]: '',
+  [`${ITEM} text-danger-ink`]: ' (danger)',
 };
 
 /** The open character menu, or null. */
@@ -24,17 +25,22 @@ export function characterMenuRows(): string[] {
   const menu = openCharacterMenu();
   if (!menu) throw new Error('no character menu open');
   return Array.from(menu.children).map((row) => {
+    if (row.className === 'h-px bg-hairline my-1') return '---';
     if (!(row instanceof HTMLButtonElement)) throw new Error(`an unknown row: ${row.outerHTML}`);
     const attributes = Array.from(row.attributes).map((a) => a.name);
-    if (attributes.join() !== 'class') throw new Error(`"${row.textContent}" carries ${attributes.join(', ')}`);
+    const off = attributes.includes('disabled') ? ' (off)' : '';
+    if (attributes.filter((a) => a !== 'disabled').join() !== 'class') throw new Error(`"${row.textContent}" carries ${attributes.join(', ')}`);
     const look = LOOKS[row.className];
     if (look === undefined) throw new Error(`"${row.textContent}" looks unlike any item: ${row.className}`);
-    const [icon, label, ...rest] = Array.from(row.children);
+    // A menu without symbols (the initiative's, as its sketch draws it) is its words alone.
+    const parts = Array.from(row.children);
+    if (parts.length === 1 && parts[0] instanceof HTMLSpanElement && parts[0].attributes.length === 0) return `${parts[0].textContent}${look}${off}`;
+    const [icon, label, ...rest] = parts;
     if (rest.length > 0 || !(label instanceof HTMLSpanElement) || label.attributes.length > 0) {
       throw new Error(`"${row.textContent}" is laid out unlike an item: ${row.innerHTML}`);
     }
-    const name = /^lucide lucide-([a-z0-9-]+)(?: lucide-[a-z0-9-]+)* w-4 h-4$/.exec(icon?.getAttribute('class') ?? '')?.[1];
+    const name = /^lucide lucide-([a-z0-9-]+)(?: lucide-[a-z0-9-]+)* size-4\.5 shrink-0(?: text-ink-muted)?$/.exec(icon?.getAttribute('class') ?? '')?.[1];
     if (icon?.tagName.toLowerCase() !== 'svg' || !name) throw new Error(`"${row.textContent}" has no icon as an item has: ${icon?.outerHTML}`);
-    return `[${name}] ${label.textContent}${look}`;
+    return `[${name}] ${label.textContent}${look}${off}`;
   });
 }

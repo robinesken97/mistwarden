@@ -62,6 +62,7 @@ describe('mounting a token on another', () => {
 
     const make = (name: string) => prisma.map.create({
       data: {
+        fogEnabled: false,
         campaignId, name, imageUrl: '/api/assets/maps/placeholder', baseLayerUrl: '/api/assets/maps/placeholder',
         width: 10, height: 10, gridSize: 50, tokens: [], annotations: [],
       },

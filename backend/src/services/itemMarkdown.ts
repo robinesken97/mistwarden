@@ -39,6 +39,12 @@
  *
  * HTML comments (`<!-- p. 12 -->`) are left out, and a word a line wrap split
  * is put back together (markdownText.ts).
+ *
+ * Added for Mistwarden on 2026-12-18: an entry also ends at a heading of its
+ * own level with text of its own and no table below it (reported as skipped),
+ * a paragraph printed twice is dropped, a magic weapon's damage and an
+ * armor's Armor Class are read from its text where it names exactly one, and
+ * the warnings say what only looks wrong in the text (markdownText.ts).
  */
 
 import { CreateItemSchema, type CreateItem, type ItemKind } from '../validators/items';
@@ -47,7 +53,8 @@ import { magicNameBonus } from '../utils/rules/effects/attacks';
 import { issueMessages } from '../validators/issueMessages';
 import { plainLatex } from './statblockMarkdown';
 import { titleCase } from './spellMarkdown';
-import { joinHyphenated, withoutComments, wordsOf } from './markdownText';
+import { readNaturalOne } from './featureMarks';
+import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWords } from './markdownText';
 
 export type ItemBlockRow =
   | { status: 'item'; line: number; name: string; item: CreateItem; warnings: string[] }
@@ -56,6 +63,8 @@ export type ItemBlockRow =
 
 export const SKIPPED_TABLE_NO_KIND = 'Table under a heading that names no kind of item: not read';
 export const SKIPPED_SERVICE = 'A service priced per day, night or the like, with no weight: not an item';
+/** A heading at an item's level after it that starts no item: it ends the item, and its text is no item's. Added for Mistwarden on 2026-12-18. */
+export const SKIPPED_AFTER_ITEM = 'A heading at the level of the item above it, with no type line: ends that item, its own text not read';
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
@@ -255,8 +264,8 @@ function readTypeLine(type: TypeLine) {
   };
 }
 
-/** The description's lines as text: LaTeX made plain, rules out, blank runs one paragraph break, split words joined. */
-function readDescription(lines: string[], words: Set<string>): string {
+/** The description's lines as text: LaTeX made plain, rules out, blank runs one paragraph break, cleaned (markdownText.ts). */
+function readDescription(lines: string[], words: Set<string>): { text: string; warnings: string[] } {
   const kept: string[] = [];
   for (const raw of lines) {
     if (RULE.test(raw)) continue;
@@ -265,7 +274,56 @@ function readDescription(lines: string[], words: Set<string>): string {
     kept.push(line.trim() === '' ? '' : line);
   }
   while (kept.length && kept[kept.length - 1] === '') kept.pop();
-  return joinHyphenated(kept.join('\n'), words);
+  return cleanText(kept.join('\n'), words);
+}
+
+/** Dice and a weapon's damage type as a stat line writes them: "1d8 slashing", "Damage: 2d6 piercing"; not "takes 1d6 slashing damage", an effect's. */
+const STAT_DAMAGE = /(?<![\w+])(?:(?<label>Damage:?\s+))?(?<dice>\d+d\d+|\d+) (?<type>bludgeoning|piercing|slashing)\b(?<after>\s+damage\b)?/gi;
+/** An Armor Class as a stat line writes it: "AC 14 + Dex modifier (max 2)", "Armor Class: 18". */
+const STAT_AC = /\b(?:AC|Armor Class)(?: \(AC\))?:? (\d{1,2}(?: \+ Dex(?:terity)? modifier(?: \(max(?:imum)? 2\))?)?)(?![\d+])/g;
+const VERSATILE = /\bversatile \((\d+d\d+)\)/gi;
+
+const distinct = (values: string[]) => [...new Set(values)];
+
+/**
+ * A magic weapon's or armor's numbers its type line does not give, read from
+ * its text where the text names exactly one (Added for Mistwarden on
+ * 2026-12-18): a weapon's damage as a stat line writes it ("1d8 slashing"),
+ * its versatile die ("versatile (1d10)"), an armor's Armor Class ("AC 14 +
+ * Dex modifier (max 2)"). Each value read is said, and so is one not read:
+ * none in the text, or several.
+ */
+function fieldsFromText(kind: ItemKind, text: string): { fields: Record<string, unknown>; warnings: string[] } {
+  const fields: Record<string, unknown> = {};
+  const warnings: string[] = [];
+  if (kind === 'weapon') {
+    const damage = distinct([...text.matchAll(STAT_DAMAGE)]
+      .filter((m) => m.groups!.label || !m.groups!.after)
+      .map((m) => `${m.groups!.dice} ${m.groups!.type.toLowerCase()}`));
+    if (damage.length === 1) {
+      fields.damage = damage[0];
+      warnings.push(`Damage read from its text: "${damage[0]}"`);
+    } else {
+      warnings.push(damage.length ? `No damage field: its text names several (${damage.map((d) => `"${d}"`).join(', ')}), none taken` : 'No damage field: its text names none as a stat line ("1d8 slashing")');
+    }
+    const versatile = distinct([...text.matchAll(VERSATILE)].map((m) => m[1]));
+    if (versatile.length === 1) {
+      fields.properties = [`Versatile (${versatile[0]})`];
+      warnings.push(`Property read from its text: "Versatile (${versatile[0]})"`);
+    } else if (versatile.length > 1) {
+      warnings.push(`Versatile not read: its text names several dice (${versatile.join(', ')})`);
+    }
+  }
+  if (kind === 'armor') {
+    const ac = distinct([...text.matchAll(STAT_AC)].map((m) => m[1]));
+    if (ac.length === 1) {
+      fields.armorClass = ac[0];
+      warnings.push(`Armor Class read from its text: "${ac[0]}"`);
+    } else {
+      warnings.push(ac.length ? `No Armor Class field: its text names several (${ac.map((a) => `"${a}"`).join(', ')}), none taken` : 'No Armor Class field: its text names none ("AC 14 + Dex modifier")');
+    }
+  }
+  return { fields, warnings };
 }
 
 function readName(text: string): string {
@@ -287,7 +345,7 @@ const headingKey = (text: string) => plain(text).toLowerCase();
 /** Every table and entry in the file, as an item, skipped or refused, in file order. */
 export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: string[] } = {}): ItemBlockRow[] {
   const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), false);
-  const words = wordsOf(markdown);
+  const doc: DocWords = docWords(markdown);
   const headings: Array<{ index: number; level: number; text: string }> = [];
   lines.forEach((l, index) => {
     const h = HEADING.exec(l);
@@ -321,11 +379,19 @@ export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: s
     const n = lines.findIndex((l, k) => k > index && l.trim() !== '');
     return n < 0 || HEADING.test(lines[n]);
   };
+  /** A heading over a table ("Lantern Colours", then its rows): the item's own, at any level. */
+  const overTable = (index: number) => lines.find((l, k) => k > index && l.trim() !== '')?.trim().startsWith('|') ?? false;
   const rows: Array<ItemBlockRow & { order: number }> = [];
   entries.forEach((e, k) => {
     const nextEntry = entries[k + 1] ? entries[k + 1].line - 1 : lines.length;
-    const ender = headings.find((h) => h.index >= e.bodyFrom && h.index < nextEntry && (h.level < e.level || (h.level === e.level && empty(h.index)) || stops.has(headingKey(h.text))));
+    // A heading at the item's level with text of its own and no table is the next entry's, or a section after the
+    // items (Mistwarden, 2026-12-18: the text of one item ran on into the next heading); deeper ones are the item's.
+    const atLevel = (h: { index: number; level: number }) => h.level === e.level && !empty(h.index) && !overTable(h.index);
+    const ender = headings.find((h) => h.index >= e.bodyFrom && h.index < nextEntry && (h.level < e.level || (h.level === e.level && empty(h.index)) || atLevel(h) || stops.has(headingKey(h.text))));
     const end = ender ? ender.index : nextEntry;
+    if (ender && atLevel(ender) && !stops.has(headingKey(ender.text))) {
+      rows.push({ order: ender.index + 1, status: 'skipped', line: ender.index + 1, name: readName(ender.text), reason: SKIPPED_AFTER_ITEM });
+    }
     const absorbed = headings.filter((h) => h.index >= e.bodyFrom && h.index < end).length;
     const warnings = absorbed ? [`Its text runs over ${absorbed} heading(s), read as part of the item: check where it ends`] : [];
     const t = readTypeLine(e.type);
@@ -334,7 +400,13 @@ export function readItemMarkdown(markdown: string, options: { stopAtHeadings?: s
       return;
     }
     const { kind, ...rest } = t;
-    rows.push({ order: e.line, ...checked(e.line, e.name, { kind, ...rest, description: readDescription([...(e.firstParagraph ? [e.firstParagraph] : []), ...lines.slice(e.bodyFrom, end)], words) }, warnings) });
+    const description = readDescription([...(e.firstParagraph ? [e.firstParagraph] : []), ...lines.slice(e.bodyFrom, end)], doc.words);
+    const filled = fieldsFromText(kind, description.text);
+    warnings.push(...description.warnings, ...finishedTextWarnings(description.text, doc), ...filled.warnings);
+    // What the weapon does to its holder on a natural 1 (services/featureMarks.ts); the paragraph stays in the text.
+    const drawback = kind === 'weapon' ? readNaturalOne(e.name, description.text) : null;
+    if (drawback) warnings.push(`"On a Natural 1" read as a rule of the item${'prompt' in drawback[0].trigger!.action ? ': its words are said, nothing is rolled' : ''}`);
+    rows.push({ order: e.line, ...checked(e.line, e.name, { kind, ...rest, ...filled.fields, description: description.text, ...(drawback && { effects: drawback }) }, warnings) });
   });
 
   // Tables: a header line with a name and a Cost column, then its rule.

@@ -23,6 +23,7 @@ import { useMotionExit } from '@/utils/motion';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/utils/cn';
 import { PanelHeader } from './PanelHeader';
+import { CLOSE_BUTTON } from './Modal';
 
 export interface SlideOverProps {
   open: boolean;
@@ -73,13 +74,13 @@ export const PanelCollapseContext = createContext<{ collapsed: boolean; setColla
  */
 export const PanelCloseContext = createContext<{ back: string } | 'fold' | null>(null);
 
-/** A Library header's close: Back to the tab under it, Fold, or an X; `className` gives its look. */
+/** A Library header's close: Back to the tab under it, Fold, or an X; `className` gives its look. The named one is as wide as its name, though a panel head sizes its buttons square. */
 function HeaderClose({ className, iconClassName }: { className: string; iconClassName: string }) {
   const { close } = useSlideOver('HeaderClose');
   const kind = useContext(PanelCloseContext);
   if (kind && kind !== 'fold') {
     return (
-      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'gap-1.5 px-2.5 text-sm font-medium')}>
+      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
         <ArrowLeft className={iconClassName} aria-hidden="true" />
         <span className="max-w-28 truncate">{kind.back}</span>
       </button>
@@ -231,30 +232,21 @@ export function SlideOverTitle({ children, ...rest }: HTMLAttributes<HTMLHeading
 }
 
 export interface SlideOverCloseProps {
-  /** The button's look; each panel keeps the one it had. */
+  /** Placing the X in the head (a margin); its look is the dialogs' X (CLOSE_BUTTON). */
   className?: string;
-  /** The X icon's size and colour. Default 'w-5 h-5'. */
-  iconClassName?: string;
   /** Hover text. */
   title?: string;
 }
 
 /**
- * The panel's X button, named "Close". On a touch screen it is at least 44 by
- * 44 px with its icon centred, as <Button iconOnly> is; with a mouse it keeps
- * the size the panel's own look gives it.
+ * The panel's X button, named "Close": the dialogs' X (ui/Modal CLOSE_BUTTON), a 44 px box on the head's right padding edge
+ * whose hover fill and keyboard ring are 32 px, centred on the glyph: 6 px from the panel's edge where the card's padding is 16 (side panel, phone dialog), 14 px elsewhere. The head must have 16 px of right padding.
  */
-export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: SlideOverCloseProps) {
+export function SlideOverClose({ className, title }: SlideOverCloseProps) {
   const { close } = useSlideOver('SlideOverClose');
   return (
-    <button
-      type="button"
-      onClick={close}
-      className={cn('touch-target pointer-coarse:[&>svg]:mx-auto', className)}
-      title={title}
-      aria-label="Close"
-    >
-      <X className={iconClassName} aria-hidden="true" />
+    <button type="button" onClick={close} className={cn(CLOSE_BUTTON, className)} title={title} aria-label="Close">
+      <X className="size-[1.125rem]" aria-hidden="true" />
     </button>
   );
 }
@@ -287,13 +279,13 @@ function CollapsibleHeader({ children }: { children: ReactNode }) {
  * A Library panel's header (Mistwarden, 2026-12-04): the tab panels'
  * PanelHeader, its heading naming the panel, the count beside it and the X
  * last, drawn 40 px with its icon 16 px from the edge (a finger gets 44,
- * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext,
- * 2026-12-05) it is taller: a 40 px tile with the tab's icon, the title in
- * 21 px over a line about it, the count 10 px beside the title, and the X
- * framed (PanelHeader's tall header). The Scenes and Documents panels draw
- * the same header.
+ * touch-hit), as the Token Manager's is. In the Library tab (PanelTabsContext)
+ * it is the tall header: the tab's tile, one title for all of them over a line
+ * about it and the fold without a frame. A list with a group head passes no
+ * count: the head says it. Outside the tab, `icon`
+ * gives the panel the same tile before its title, the X as before.
  */
-export function SlideOverHeader({ title, count, countLabel }: { title: string; count?: number; countLabel?: string }) {
+export function SlideOverHeader({ title, icon, count, countLabel }: { title: string; icon?: LucideIcon; count?: number; countLabel?: string }) {
   const { titleId } = useSlideOver('SlideOverHeader');
   const tabbed = useContext(PanelTabsContext);
   if (tabbed) {
@@ -308,7 +300,7 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
           countLabel={countLabel}
           actions={
             <HeaderClose
-              className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+              className="inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-[12px] text-ink-secondary hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               iconClassName="w-[18px] h-[18px]"
             />
           }
@@ -321,6 +313,8 @@ export function SlideOverHeader({ title, count, countLabel }: { title: string; c
     <PanelHeader
       title={title}
       titleId={titleId}
+      // The panel's own icon in the TitleTile before the title, as the tabbed head's (Robin 18.12.).
+      icon={icon}
       count={count}
       countLabel={countLabel}
       actions={

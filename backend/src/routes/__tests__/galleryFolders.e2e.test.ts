@@ -18,11 +18,10 @@ process.env.UPLOAD_DIR = UPLOAD_DIR;
 
 jest.mock('../../websocket/utils', () => ({
   ...jest.requireActual('../../websocket/utils'),
-  broadcastToCampaign: jest.fn(),
   broadcastToUser: jest.fn(),
 }));
 
-import { broadcastToCampaign } from '../../websocket/utils';
+import { broadcastToUser } from '../../websocket/utils';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 
@@ -104,12 +103,13 @@ describe('gallery folders', () => {
   });
 
   it('keep the order the DM sets, a folder left out where its name falls', async () => {
-    jest.mocked(broadcastToCampaign).mockClear();
+    jest.mocked(broadcastToUser).mockClear();
     const put = await gm.put(url('/folders')).send({ folders: [SECRET_FOLDER, 'Act 10', 'Act 2', 'Act 2', 'Gone'] });
     expect(put.status).toBe(200);
     // "Act 1" was left out: it goes after the last ordered name before its own, none, so first.
     expect(put.body.folders).toEqual(['Act 1', SECRET_FOLDER, 'Act 10', 'Act 2']);
-    expect(broadcastToCampaign).toHaveBeenCalledWith(campaignId, 'gallery.changed', { campaignId });
+    // The folders are the DM's: no player hears of them.
+    expect(jest.mocked(broadcastToUser).mock.calls).toEqual([[gmId, 'gallery.changed', { campaignId }]]);
     expect((await gm.get(url())).body.folders).toEqual(put.body.folders);
     // Duplicates dropped; a folder with no picture kept in the stored order.
     const { galleryFolderOrder } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { galleryFolderOrder: true } });
@@ -123,11 +123,12 @@ describe('gallery folders', () => {
   });
 
   it('rename moves every picture in the folder, and the folder keeps its place', async () => {
-    jest.mocked(broadcastToCampaign).mockClear();
+    jest.mocked(broadcastToUser).mockClear();
     const res = await gm.patch(url('/folders/rename')).send({ from: 'Act 10', to: 'Finale' });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ moved: 1, folders: ['Act 1', SECRET_FOLDER, 'Finale', 'Act 2'] });
-    expect(broadcastToCampaign).toHaveBeenCalledWith(campaignId, 'gallery.changed', { campaignId });
+    // The folders are the DM's: no player hears of them.
+    expect(jest.mocked(broadcastToUser).mock.calls).toEqual([[gmId, 'gallery.changed', { campaignId }]]);
     const pictures = (await gm.get(url())).body.pictures as Array<{ name: string; folder: string; shownToAll: boolean }>;
     expect(pictures.find((p) => p.name === 'Ruins')).toMatchObject({ folder: 'Finale', shownToAll: true });
     expect(pictures.some((p) => p.folder === 'Act 10')).toBe(false);

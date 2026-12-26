@@ -12,6 +12,7 @@ vi.mock('@/services/api', () => ({ default: api, api }));
 
 import BackstoryHelp from '../BackstoryHelp';
 import SessionSummaryHelp from '../SessionSummaryHelp';
+import { unavailableReason } from '../AiHelp';
 
 const status = (over: object = {}) => ({ serverEnabled: true, allowed: true, limit: 10, used: 3, left: 7, ...over });
 const FACTS = { name: 'Mira Voss', species: 'Hill Dwarf', className: 'Wizard', background: 'Sage', alignment: 'Neutral Good' };
@@ -55,7 +56,7 @@ describe('backstory help', () => {
     backstory(onUse);
     await open();
     for (const chip of ['Mira Voss', 'Hill Dwarf', 'Wizard', 'Sage', 'Neutral Good']) expect(screen.getByText(chip)).toBeTruthy();
-    expect(screen.getByText('7 of 10 left today')).toBeTruthy();
+    expect(screen.getByText('7 of 10 left today.')).toBeTruthy();
     expect(screen.getByText('Your DM can see this draft.')).toBeTruthy();
     expect(screen.getByText(/your keywords and your character's name, species, class, background and alignment/)).toBeTruthy();
 
@@ -105,8 +106,90 @@ describe('backstory help', () => {
     backstory();
     await open();
     expect(screen.getByText('Daily limit reached')).toBeTruthy();
-    expect(screen.getByText('0 of 10 left today')).toBeTruthy();
+    expect(screen.getByText('0 of 10 left today.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Write draft' })).toBeDisabled();
+  });
+});
+
+describe('a written backstory draft', () => {
+  const drafted = async (onUse = vi.fn()) => {
+    api.writeBackstory.mockResolvedValue({ text: 'Mira grew up in Karrow Deep.', left: 6, limit: 10 });
+    backstory(onUse);
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Write draft' }));
+    fireEvent.change(await screen.findByLabelText('Draft'), { target: { value: 'My own words.' } });
+  };
+  const keep = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
+  };
+
+  it('asks before Escape or the trigger throws it away', async () => {
+    await drafted();
+    fireEvent.keyDown(screen.getByLabelText('Draft'), { key: 'Escape' });
+    await keep();
+    fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
+    await keep();
+    fireEvent.click(screen.getByRole('button', { name: 'Write with AI' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+    await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
+    // A fresh panel has nothing to lose.
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('button', { name: 'Write draft' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard draft' })).toBeNull();
+  });
+
+  it('lets Escape close the open question, keeping the draft', async () => {
+    await drafted();
+    fireEvent.keyDown(screen.getByLabelText('Draft'), { key: 'Escape' });
+    const keepButton = await screen.findByRole('button', { name: 'Keep editing' });
+    fireEvent.keyDown(keepButton, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull());
+    expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
+  });
+
+  it.each(['Use draft', 'Discard'])('counts the typed keywords as written no longer after "%s"', async (button) => {
+    api.writeBackstory.mockResolvedValue({ text: 'Mira grew up in Karrow Deep.', left: 6, limit: 10 });
+    const onWritten = vi.fn();
+    render(<BackstoryHelp campaignId="c1" fieldId="bs" facts={FACTS} onUse={vi.fn()} onWritten={onWritten} />);
+    await open();
+    fireEvent.change(screen.getByLabelText('Keywords (optional)'), { target: { value: 'lost a brother' } });
+    expect(onWritten).toHaveBeenLastCalledWith(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Write draft' }));
+    await screen.findByLabelText('Draft');
+    fireEvent.click(screen.getByRole('button', { name: button }));
+    expect(onWritten).toHaveBeenLastCalledWith(false);
+    // Typed anew they count again.
+    await open();
+    fireEvent.change(screen.getByLabelText('Keywords (optional)'), { target: { value: 'an old debt' } });
+    expect(onWritten).toHaveBeenLastCalledWith(true);
+  });
+
+  it('counts nothing as written where "Use draft" is pressed the moment the draft appears', async () => {
+    api.writeBackstory.mockResolvedValue({ text: 'Mira grew up in Karrow Deep.', left: 6, limit: 10 });
+    const onWritten = vi.fn();
+    render(<BackstoryHelp campaignId="c1" fieldId="bs" facts={FACTS} onUse={vi.fn()} onWritten={onWritten} />);
+    await open();
+    // Pressed as it is drawn, before the panel has told that a draft stands in it.
+    let pressed = false;
+    const seen = new MutationObserver(() => {
+      const use = screen.queryByRole('button', { name: 'Use draft' });
+      if (use && !pressed) { pressed = true; use.click(); }
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Write draft' }));
+    await waitFor(() => expect(pressed).toBe(true));
+    await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
+    seen.disconnect();
+    await waitFor(() => expect(onWritten).toHaveBeenLastCalledWith(false));
+  });
+
+  it('asks nothing on its own Discard', async () => {
+    await drafted();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.queryByLabelText('Draft')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Keep editing' })).toBeNull();
   });
 });
 
@@ -126,7 +209,8 @@ describe('session summary help', () => {
     const log = screen.getByRole('switch', { name: "The session's chat and dice log you could see" });
     expect(notes).toHaveAttribute('aria-checked', 'true');
     expect(log).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Only what was visible to you, no DM secrets')).toBeTruthy();
+    expect(screen.getByText('Only what was visible to you, no DM secrets.')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Summarize session' })).toBeInTheDocument();
     fireEvent.click(log);
     fireEvent.click(screen.getByRole('button', { name: 'Write summary' }));
     expect(await screen.findByLabelText('Draft')).toHaveValue('The party crossed the bridge.');
@@ -134,6 +218,36 @@ describe('session summary help', () => {
     expect(api.summarizeSession).toHaveBeenCalledWith('c1', { noteId: 'n1', useNotes: true, useLog: false });
     fireEvent.click(screen.getByRole('button', { name: 'Add to notes' }));
     expect(onAdd).toHaveBeenCalledWith('The party crossed the bridge.');
+  });
+
+  it('closes its window on the X', async () => {
+    summary();
+    const trigger = await screen.findByRole('button', { name: 'Summarize session' });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    expect(screen.getByRole('button', { name: 'Summarize session' })).toBeEnabled();
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Write summary' })).toBeNull());
+  });
+
+  it('asks before Escape or the X throws a written draft away', async () => {
+    api.summarizeSession.mockResolvedValue({ text: 'The party crossed the bridge.', left: 6, limit: 10 });
+    summary();
+    const trigger = await screen.findByRole('button', { name: 'Summarize session' });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Write summary' }));
+    fireEvent.change(await screen.findByLabelText('Draft'), { target: { value: 'My own words.' } });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep editing' }));
+    expect(screen.getByLabelText('Draft')).toHaveValue('My own words.');
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Discard draft' }));
+    await waitFor(() => expect(screen.queryByLabelText('Draft')).toBeNull());
+  });
+
+  it('sends an admin, not the DM, after a server that has no AI', () => {
+    expect(unavailableReason({ serverEnabled: false, allowed: false, limit: 10, used: 0, left: 10 })?.line).toBe('An admin can turn it on.');
   });
 
   it('cannot write with both switches off', async () => {
