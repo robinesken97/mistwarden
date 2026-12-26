@@ -884,12 +884,20 @@ exports[`what the level-up saves > a new second class, hit points rolled here 1`
         },
       },
       {
+        "blocksMode": {
+          "uses": "computed",
+        },
         "description": "",
         "name": "Arcane Recovery",
         "origin": {
           "kind": "class",
           "level": 1,
           "owner": "Wizard",
+        },
+        "uses": {
+          "max": 1,
+          "recharge": "long",
+          "used": 0,
         },
       },
     ],
@@ -1001,12 +1009,20 @@ exports[`what the level-up saves > a new second class, hit points rolled here 1`
                 },
               },
               {
+                "blocksMode": {
+                  "uses": "computed",
+                },
                 "description": "",
                 "name": "Arcane Recovery",
                 "origin": {
                   "kind": "class",
                   "level": 1,
                   "owner": "Wizard",
+                },
+                "uses": {
+                  "max": 1,
+                  "recharge": "long",
+                  "used": 0,
                 },
               },
             ],

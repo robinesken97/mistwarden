@@ -73,17 +73,20 @@ describe("a player's End turn", () => {
     expect(button).toBeDisabled();
   });
 
-  it('comes back when the server refuses it or does not answer, so the player can try again', async () => {
-    emits.emitInitiativeEndTurn.mockResolvedValueOnce({ ok: false, error: 'No answer from the server.' });
+  it('is off only while the server has not answered', async () => {
+    let answer = (_: { ok: boolean; advanced?: boolean; error?: string }) => {};
+    emits.emitInitiativeEndTurn.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
     fight('h');
     render(<InitiativeTracker />);
     const button = screen.getByRole('button', { name: 'End turn' });
-    await act(async () => { fireEvent.click(button); });
-    expect(button).toBeEnabled();
-    await act(async () => { fireEvent.click(button); });
-    expect(emits.emitInitiativeEndTurn).toHaveBeenCalledTimes(2);
-    // Answered: it stays off until the next turn.
+    fireEvent.click(button);
     expect(button).toBeDisabled();
+    await act(async () => { answer({ ok: false, error: 'No answer from the server.' }); });
+    expect(button).toBeEnabled();
+    // Answered as passed with the turn still here: the DM holds it, and may take the hold back without passing it.
+    fireEvent.click(button);
+    await act(async () => { answer({ ok: true, advanced: true }); });
+    expect(button).toBeEnabled();
   });
 
   it('is offered again on their next turn', () => {

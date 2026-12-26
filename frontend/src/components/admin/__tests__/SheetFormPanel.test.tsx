@@ -4,7 +4,7 @@
  * form is a small one made here with pdf-lib.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PDFDocument } from 'pdf-lib';
 
@@ -46,5 +46,16 @@ describe('Sheet form PDF', () => {
     await screen.findByText('No form uploaded');
     fireEvent.change(screen.getByLabelText('Sheet form PDF file'), { target: { files: [new File(['%PDF-1.7'], 'plain.pdf', { type: 'application/pdf' })] } });
     expect(await screen.findByRole('alert')).toHaveTextContent('The PDF has no form fields to fill.');
+  });
+
+  it('asks before it deletes the uploaded form', async () => {
+    api.getSheetForm.mockResolvedValue(await form(['CharacterName']));
+    api.deleteSheetForm.mockResolvedValue(undefined);
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+    expect(api.deleteSheetForm).not.toHaveBeenCalled();
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(api.deleteSheetForm).toHaveBeenCalledTimes(1));
   });
 });

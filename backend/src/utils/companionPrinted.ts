@@ -20,10 +20,11 @@ const TO_HIT = /[+\-−–]\s?\d+(?= to hit\b)/g;
 const SAVE_DC = /\bDC \d+(?= (?:Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw\b)/gi;
 /** "7 (1d8 + 3)": the average, the dice, their bonus. */
 const DICE = String.raw`\d+ \((\d{1,3})d(\d{1,3})(\s*[+\-−–]\s*\d+)?\)`;
-const FIRST_DICE = new RegExp(String.raw`\b${DICE}(?= [a-z]+ damage\b)`, 'i');
+const FIRST_DICE = new RegExp(String.raw`\b${DICE}(?= (?:[a-z]+ or )?[a-z]+ damage\b)`, 'i');
 /** Damage with dice or flat ("1 piercing damage"); the first of two alternatives may leave its type to the second. */
-const AMOUNT = String.raw`(?:${DICE}|\d+)(?= (?:(?:[a-z]+ ){0,2}damage\b|or \d+ \())`;
-const HIT_DAMAGE = new RegExp(String.raw`^(Hit:[*_]*\s*(?:the (?:target|creature) takes )?)(${AMOUNT})`, 'i');
+const AMOUNT = String.raw`(?:${DICE}|\d+)(?= (?:(?:[a-z]+ or )?(?:[a-z]+ ){0,2}damage\b|or \d+ \())`;
+/** "Hit: ", "Hit: the target takes ", "Hit: The target is knocked prone and takes ". */
+const HIT_DAMAGE = new RegExp(String.raw`^(Hit:[*_]*\s*(?:the (?:target|creature) (?:[a-z ,]*?\band )?takes )?)(${AMOUNT})`, 'i');
 const OR_DAMAGE = new RegExp(String.raw`(\bor )(${AMOUNT})`, 'gi');
 const SENTENCE_END = /\.\s+(?=[A-Z*_])|\n/;
 
@@ -44,7 +45,7 @@ function hitWith(hit: string, change: Change): string {
   const first = HIT_DAMAGE.exec(hit);
   if (!first) return hit;
   const after = first[0].length;
-  const typeAt = (at: number) => /^ ((?:[a-z]+ ){0,2})damage\b/i.exec(hit.slice(at))?.[1].toLowerCase();
+  const typeAt = (at: number) => /^ ((?:[a-z]+ or )?(?:[a-z]+ ){0,2})damage\b/i.exec(hit.slice(at))?.[1].toLowerCase();
   const end = SENTENCE_END.exec(hit)?.index ?? hit.length;
   const rest = hit.slice(after).replace(OR_DAMAGE, (all: string, or: string, amount: string, ...more: unknown[]) => {
     const at = after + (more.find((m) => typeof m === 'number') as number);

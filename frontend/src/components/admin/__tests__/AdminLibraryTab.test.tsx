@@ -115,7 +115,7 @@ describe('Administration › Library', () => {
     expect(screen.getByRole('list', { name: 'Stays' })).toHaveTextContent('Copied content kept');
     expect(screen.getByText(/This cannot be undone\./)).toBeInTheDocument();
     expect(api.deleteAdminLibrarySource).not.toHaveBeenCalled();
-    await userEvent.click(within(screen.getByRole('dialog', { name: 'Delete The Amber Codex' })).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Delete book' })).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(api.deleteAdminLibrarySource).toHaveBeenCalledWith('custom:abc'));
     // The rows under Tables and rules are read again with the books.
     await waitFor(() => expect(api.getEncounterTable).toHaveBeenCalledTimes(2));

@@ -311,6 +311,32 @@ describe('a zone with a condition', () => {
   });
 });
 
+describe('an area a creature holds by its concentration', () => {
+  const trait = (name: string, dc: number | null, list: string) => ({ name, description: `Its spellcasting ability is Intelligence${dc === null ? '' : ` (spell save DC ${dc})`}.\n\n${list}` });
+  /** What the save of the goblin that walks in is made against. */
+  const dcMet = async (traits: object[]) => {
+    await setMode('manual');
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+      tok('goblin', 2, 2), tok('mage', 2, 6, { statBlock: { gameSystem: 'FIFTH_EDITION', traits } }),
+    ]) } });
+    await place({ spellId: spells.Web, label: 'Web', concentrationOf: 'mage' });
+    const line = waitForEvent<{ text: string }>(gm, 'effect.hook');
+    await move('goblin', 10, 10);
+    return (await line).text;
+  };
+  it('has the save DC of its stat block', async () => {
+    expect(await dcMet([trait('Spellcasting', 17, '2nd level (3 slots): web')])).toContain('DC 17');
+  });
+  it('has that of the list that names the spell', async () => {
+    expect(await dcMet([trait('Innate Spellcasting', 11, 'At will: light'), trait('Spellcasting', 17, '2nd level (3 slots): web')])).toContain('DC 17');
+  });
+  it('has none of another list where the one that names the spell gives none', async () => {
+    const line = await dcMet([trait('Innate Spellcasting', 11, 'At will: light'), trait('Spellcasting', null, '2nd level (3 slots): web')]);
+    expect(line).toContain('the spell save DC');
+    expect(line).not.toContain('DC 11');
+  });
+});
+
 describe('once a turn, turn by turn', () => {
   it('saves against Grease at the end of each later turn of a creature that walked in on its own', async () => {
     await place({ spellId: spells.Grease, label: 'Grease', saveDc: EASY });

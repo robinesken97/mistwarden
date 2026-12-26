@@ -93,10 +93,10 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
     >
       <div ref={listRef} role="group" aria-label="Folders" className={cn('row-list row-list-ruled mt-1! mb-3! max-h-60 overflow-y-auto', scrollFade(more, { axis: 'y' }))}>
         {row('', noneLabel)}
-        {folders.map((f) => row(f, f))}
+        {folders.map((f) => row(f, f.split('/').join(' / ')))}
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <Field label="Folder" hint={hint ?? 'Pick one above or type a new one. Use / for a folder inside another, as in Act I/Arc C. Empty means no folder.'} error={error}>
+        <Field label="Folder" hint={hint ?? 'Pick one above or type a new one. Use / for a folder inside another, as in Act\u00a0I/\u2060Arc\u00a0C. Empty means no folder.'} error={error}>
           {(props) => (
             <Input {...props} value={path} onChange={(e) => { setPath(e.target.value); setPickedNone(false); }} maxLength={MAX_PATH} placeholder="New folder" autoComplete="off" className="h-11 rounded-[10px]! border-ink/20! bg-surface-dark! text-base" />
           )}

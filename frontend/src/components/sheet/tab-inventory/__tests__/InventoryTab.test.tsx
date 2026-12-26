@@ -171,6 +171,18 @@ describe('Inventory tab', () => {
     expect(live.pickEquipment).toHaveBeenCalledWith('attuned', null, { index: 4, name: 'Cloak of Elvenkind' });
   });
 
+  it('says before the press what Attune and Unattune cost in a fight', () => {
+    const equipFoot = vi.fn((changes: readonly string[]) => (changes.includes('worn') ? 'In combat, a worn item costs an action.' : undefined));
+    const inventory = [...gear.inventory.slice(0, 4), { name: 'Cloak of Elvenkind', requiresAttunement: true }, { name: 'Amulet', requiresAttunement: true, attuned: true }];
+    show({ live: fake({ equipFoot }), data: { ...gear, inventory } });
+    // Attuning puts a worn item on, which the fight charges for.
+    open('Cloak of Elvenkind');
+    expect(screen.getByRole('button', { name: 'Attune to Cloak of Elvenkind' })).toHaveAccessibleDescription('In combat, a worn item costs an action.');
+    // Giving up the attunement of something not worn changes nothing that is charged.
+    open('Amulet');
+    expect(screen.getByRole('button', { name: 'Unattune Amulet' })).not.toHaveAccessibleDescription();
+  });
+
   it('marks a fourth attuned item', () => {
     const inventory = ['A', 'B', 'C', 'D'].map((name) => ({ name, requiresAttunement: true, attuned: true }));
     const panel = show({ data: { ...gear, inventory } });

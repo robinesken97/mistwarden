@@ -21,7 +21,9 @@ import { CHOICE_RING } from '@/utils/optionIcons';
 import api from '@/services/api';
 import { GameSystem, type Campaign } from '@/types';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
-import { ChoiceList, ChoiceRow, Marks, PROSE } from './lists';
+import { PartsLine } from '@/components/ui/TermParts';
+import { ChoiceList, ChoiceRow, PROSE } from './lists';
+import { cn } from '@/utils/cn';
 
 export type StartWay = 'guided' | 'blank' | 'import';
 
@@ -76,7 +78,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
         </div>
       </RowGroup>
       {way === 'guided' && (
-        <div className="mt-6 flex flex-col gap-6">
+        <div className="fields-mid mt-6 flex flex-col gap-6">
           <EditorField label="Books from">
             <Select aria-label="Books from" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} className={SELECT_BOX}>
               <option value="">Instance library (no campaign)</option>
@@ -88,8 +90,8 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
               <OnOff label="Add to this campaign" checked={join} onChange={setJoin} />
             </SettingsRow>
           )}
-          <Marks>{[campaign ? 'Sources of this campaign' : 'Sources of the instance library', ...(sources.data ?? []).map(sourceName)]}</Marks>
-          {sources.data?.length === 0 && <p className={PROSE}>None yet: an administrator imports the SRD from the Spell Library&apos;s import menu.</p>}
+          <PartsLine center spoken parts={[campaign ? 'Sources of this campaign' : 'Sources of the instance library', ...(sources.data ?? []).map(sourceName)]} />
+          {sources.data?.length === 0 && <p className={cn(PROSE, 'text-center')}>None yet: an administrator imports the SRD from the Spell Library&apos;s import menu.</p>}
         </div>
       )}
     </Modal>

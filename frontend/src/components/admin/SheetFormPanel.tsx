@@ -13,6 +13,7 @@ import { api } from '@/services/api';
 import { queryKeys } from '@/hooks/queries';
 import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Row, RowGroup } from '@/components/ui/Row';
 
 type State =
@@ -35,6 +36,7 @@ async function readState(): Promise<State> {
 export default function SheetFormPanel() {
   const [state, setState] = useState<State>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
@@ -66,6 +68,7 @@ export default function SheetFormPanel() {
   };
 
   const remove = async () => {
+    setAsking(false);
     setBusy(true);
     setMessage(null);
     try {
@@ -99,8 +102,18 @@ export default function SheetFormPanel() {
         {uploaded ? 'Replace form' : 'Upload form'}
       </Button>
       {uploaded && (
-        <Button variant="soft" icon={Trash2} className="mt-2 h-11 w-full text-danger-ink!" disabled={busy} onClick={() => void remove()}>Remove</Button>
+        <Button variant="soft" icon={Trash2} className="mt-2 h-11 w-full text-danger-ink!" disabled={busy} onClick={() => setAsking(true)}>Remove</Button>
       )}
+      <ConfirmDialog
+        isOpen={asking}
+        title="Remove the form?"
+        icon={Trash2}
+        subtitle="Sheet form PDF"
+        message="Print / PDF then offers the print view only. The file is deleted for good."
+        confirmLabel="Remove"
+        onConfirm={() => void remove()}
+        onCancel={() => setAsking(false)}
+      />
     </RowGroup>
   );
 }

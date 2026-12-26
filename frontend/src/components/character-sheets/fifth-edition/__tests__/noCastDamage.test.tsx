@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SpellcastingBlock } from '../components/SpellcastingBlock';
 import { spellPress } from '@/components/sheet/target/request';
 import { spellBar } from '@/utils/combatRequests';
-import { NO_DAMAGE_ON_CAST } from '@/utils/spellDice';
+import { NO_DAMAGE_ON_CAST, ROLLS_LATER } from '@/utils/spellDice';
 import type { AreaSpec } from '@/utils/areaGeometry';
 import type { SpellSummary } from '@/types/spells';
 import type { SheetLive } from '../sheetLive';
@@ -60,7 +60,7 @@ function atTargets(row: Row, targets: string[], area?: AreaSpec) {
 describe.each(ROWS)('$name', (row) => {
   it('sends none of the row\'s damage at a target', () => {
     const requests = atTargets(row, ['orc']);
-    expect(requests.map((r) => r.kind)).toEqual(spellBar(row.name, row as SpellSummary) ? [] : row.attackType ? ['attack'] : row.saveAbility ? ['save'] : []);
+    expect(requests.map((r) => r.kind)).toEqual(spellBar(row.name, row as SpellSummary) || ROLLS_LATER.has(row.name) ? [] : row.attackType ? ['attack'] : row.saveAbility ? ['save'] : []);
     for (const request of requests) expect(request).not.toHaveProperty('damage');
   });
 
@@ -87,8 +87,15 @@ it('the table is the whole list', () => {
   expect(ROWS.map((r) => r.name).sort()).toEqual([...NO_DAMAGE_ON_CAST].sort());
 });
 
+it.each(['Delayed Blast Fireball', 'Dream', 'Flame Blade', 'Web'])('%s asks for no save and makes no attack at its cast', (name) => {
+  const row = ROWS.find((r) => r.name === name)!;
+  expect(atTargets(row, ['orc'])).toEqual([]);
+  // A library row that says the cast does roll keeps its request.
+  expect(atTargets({ ...row, noCastDamage: false }, ['orc'])).toHaveLength(1);
+});
+
 it('an area and several rays carry none either', () => {
-  const area = atTargets(ROWS.find((r) => r.name === 'Delayed Blast Fireball')!, [], { shape: 'sphere', anchorX: 300, anchorY: 300, angle: 0, sizeFt: 20, widthFt: null } as AreaSpec);
+  const area = atTargets({ ...ROWS.find((r) => r.name === 'Earthquake')!, area: { shape: 'sphere', sizeFt: 20 } }, [], { shape: 'sphere', anchorX: 300, anchorY: 300, angle: 0, sizeFt: 20, widthFt: null } as AreaSpec);
   const rays = atTargets(RAYS, ['a', 'b', 'c']);
   expect([area.length, rays.length]).toEqual([1, 3]);
   for (const request of [...area, ...rays]) expect(request).not.toHaveProperty('damage');

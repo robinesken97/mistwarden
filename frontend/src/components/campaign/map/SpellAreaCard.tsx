@@ -25,6 +25,8 @@ import { AREA_ELEMENTS, AREA_LIMITS, CONDITION_AREA_SAVES, type AreaDamageWhen, 
 import type { MapArea, NewArea } from '@/types/areas';
 import type { Token } from '@/types';
 import { ABILITY_KEYS, ABILITY_LABELS, fifthEditionSpellSaveDC, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useGameStore } from '@/stores/gameStore';
 import { castingClasses, sheetSpellsNamed, withNamedSpellAbility } from '@/utils/rules/spellAbility';
 import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { api } from '@/services/api';
@@ -49,6 +51,7 @@ import { AREA_ELEMENT_STYLES } from './layers/drawAreas';
 import type { MapAreas } from './useMapAreas';
 import SpellAreaPicker, { type ChosenSpell } from './SpellAreaPicker';
 import { areaParts } from './areaWords';
+import type { CreatureCasting, CreatureView } from './creatureParts';
 import { CardButton, Seg, GHOST_IN_ROW } from './cardParts';
 import { NO_TRAP_RULES, trapRuleFields, trapRulesProblem, type TrapRules } from './trapRules';
 import TriggerFields from './TriggerFields';
@@ -308,9 +311,9 @@ export default function SpellAreaCard({
   // Whose concentration may hold it: a character's token, a player's own only, or for the DM a creature with a stat block (the server's rule, services/areaConcentration.ts).
   const holderId = (t: Token) => t.characterId ?? t.id;
   const casters = followable.filter((t, i, all) => (!!t.characterId || (isGM && !!t.statBlock)) && all.findIndex((o) => holderId(o) === holderId(t)) === i);
-  // Whose DC an empty box stands for: the followed creature's, else for a condition its caster's (areaZones areaSaveDc).
-  const caster = followed ?? (choices.conditionSave ? tokens.find((t) => !!t.characterId && t.characterId === choices.concentrationOf) : undefined);
-  const casterDc = useCasterDc(caster, campaignId, { name: choices.label, id: choices.spellId });
+  // Whose DC an empty box stands for: the followed character's, else for a condition its caster's, a creature's too (areaZones areaSaveDc).
+  const caster = followed?.characterId ? followed : choices.conditionSave && choices.concentrationOf ? tokens.find((t) => holderId(t) === choices.concentrationOf) : undefined;
+  const casterDc = useCasterDc(caster, campaignId, { name: choices.spell?.label ?? choices.label, id: choices.spellId });
   // The DM's list holds the triggers too, so a kept one can be ended (p10).
   const placed = areas.areas;
   const theirs = isGM ? areas.areas.length > 0 : areas.areas.some((a) => a.authorId === userId && areas.mayErase(a));
@@ -569,7 +572,7 @@ export default function SpellAreaCard({
 
 /**
  * The save as a settings row (Robin 14.12.: no lone control in a gap): Save, what it does, and at the row's end the ability
- * (a ghost select) and, with one, its DC. An empty DC is the followed caster's spell save DC (the server's areaSaveDc): the box shows
+ * (a ghost select) and, with one, its DC. An empty DC is the caster's spell save DC (the server's areaSaveDc): the box shows
  * it as its placeholder and the second line says whose it is, typing overrides it (Robin 14.12.). Following nobody (a trigger, or an
  * area left alone), there is no DC to fall back to: "Type the DC".
  */
@@ -608,7 +611,24 @@ export function SaveRow({ choices, caster, casterDc = null }: { choices: AreaCho
   );
 }
 
-/** The followed character's save DC for the area's spell, the server's fallback for an area without its own (areaZones areaSaveDc); null without one. */
+/** A creature's save DC for the spell, of the trait that lists it, else of the first with one, as the server takes it (backend utils/creatureSpells.ts spellDcOf): the server reads its stat block for the DM. */
+function useCreatureDc(token: Token | undefined, spell: string): number | null {
+  const socket = useOptionalWebSocket()?.socket;
+  const mapId = useGameStore((s) => s.tokensMapId);
+  const id = token && !token.characterId ? token.id : null;
+  const [found, setFound] = useState<{ id: string; casting: CreatureCasting[] } | null>(null);
+  useEffect(() => {
+    if (!id || !mapId || !socket) return;
+    let live = true;
+    void socket.getCreature(mapId, id).then((ack) => { if (live) setFound({ id, casting: ack.ok ? (ack.creature as CreatureView).spellcasting ?? [] : [] }); });
+    return () => { live = false; };
+  }, [id, mapId, socket]);
+  const casting = id && found?.id === id ? found.casting : [];
+  const name = spell.toLowerCase();
+  return (casting.find((t) => [t.atWill, ...t.levels.map((l) => l.spells), t.perDay].flat().some((s) => s.name.toLowerCase() === name)) ?? casting.find((t) => t.saveDc !== null))?.saveDc ?? null;
+}
+
+/** The caster's save DC for the area's spell, the server's fallback for an area without its own (areaZones areaSaveDc); null without one. */
 export function useCasterDc(token: Token | undefined, campaignId?: string, spell?: { name: string; id: string | null }): number | null {
   const id = token?.characterId ?? null;
   const [found, setFound] = useState<{ id: string; sheet: unknown } | null>(null);
@@ -624,7 +644,8 @@ export function useCasterDc(token: Token | undefined, campaignId?: string, spell
   const sheet = id && found?.id === id ? found.sheet : null;
   const spells = sheet && (spell?.name || spell?.id) ? sheetSpellsNamed(sheet, spell) : [];
   const { linked } = useLinkedSpells(campaignId ?? null, castingClasses(sheet).length > 1 ? spells : []);
-  return sheet ? fifthEditionSpellSaveDC(withNamedSpellAbility(sheet, spells, linked.map((s) => s?.classes))) : null;
+  const creature = useCreatureDc(token, spell?.name ?? '');
+  return !id ? creature : sheet ? fifthEditionSpellSaveDC(withNamedSpellAbility(sheet, spells, linked.map((s) => s?.classes))) : null;
 }
 
 /** The DM's "Areas on this scene": each area's spell symbol in its school's ring, its label, the meta line and End. */

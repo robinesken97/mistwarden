@@ -95,6 +95,8 @@ export interface LogEntry {
   rows: LogRow[];
   /** The sheet line that made it (sheetLines.ts): what a summoning cast is read from. */
   line?: { text: string; userId: string | null };
+  /** A character's cast that names a slot, for "Place creatures" (useLogSummon.tsx). */
+  cast?: { characterId: string; spell: string; slotLevel: number };
 }
 
 // ── A row ──

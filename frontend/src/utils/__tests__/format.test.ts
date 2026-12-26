@@ -162,7 +162,7 @@ describe('formatDuration', () => {
 
   it('gives the largest whole unit, as the Admin Panel shows timeouts', () => {
     expect(lengths.map((ms) => formatDuration(ms, 'largest'))).toEqual(
-      ['0s', '29s', '30s', '1m', '1m', '1h', '1h', '2h', '1d'],
+      ['0s', '29s', '30s', '1m', '1m', '1h', '1h', '2h', '1 day'],
     );
   });
 

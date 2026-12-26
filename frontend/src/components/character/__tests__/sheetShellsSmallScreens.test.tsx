@@ -132,7 +132,7 @@ describe('the character editor', () => {
 
   it('sizes its close button for a finger', () => {
     const dialog = open();
-    expect(classes(within(dialog).getByRole('button', { name: 'Close dialog' }))).toContain('touch-target');
+    expect(classes(within(dialog).getByRole('button', { name: 'Close dialog' }))).toContain('size-11');
   });
 
   it('puts the discard question over itself', async () => {

@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-12-25.
 // ============================================
-// Place creatures, under the log's line of a summoning cast. The server says
-// such a cast nowhere else: the sheet posts "Maren casts Conjure Animals (3rd
-// level)" and no combat event, so the DM's log is where it is known. Under
+// Place creatures, under a summoning cast in the log: the cast's combat event,
+// or, from a sheet without a token on the map, its chat line "Maren casts
+// Conjure Animals (3rd level)". Under
 // each caster's newest cast alone, and gone once its creatures stand. A line
 // somebody typed offers the DM no more than the window; the server judges.
 // ============================================
@@ -14,7 +14,7 @@ import { usePlacedSummons } from '@/stores/summonStore';
 import { CampaignRole, type Campaign, type Token } from '@/types';
 import { playedGameSystem } from '@/constants/game-systems';
 import { spellKey } from '@/utils/rules/effects/summons';
-import { requestSummon, saidSummon, summonSpell, type SummonCast } from '@/utils/summoning';
+import { requestSummon, saidSummon, summonAt, summonSpell, type SummonCast } from '@/utils/summoning';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { LogBlock } from './model';
 import { CAP } from './parts';
@@ -35,12 +35,20 @@ function casterOf(name: string, senderId: string | null, campaign: Table, tokens
 export function openSummons(blocks: readonly LogBlock[], campaign: Table, tokens: readonly Token[], placed: readonly string[]): Map<string, SummonCast> {
   const newest = new Map<string, SummonCast>();
   // What a sheet said: a message as written, or the cast row made of it (sheetLines.ts).
-  const lines = blocks.flatMap((block) => (block.kind === 'group' ? block.entries.flatMap((e) => (e.line ? [{ key: e.key, ...e.line }] : []))
-    : block.kind === 'message' && !block.whisper && block.state.kind === 'sent' ? [{ key: block.key, text: block.text, userId: block.message.userId }] : []));
-  for (const line of lines) {
-    const said = saidSummon(line.text);
-    const caster = said && casterOf(said.caster, line.userId, campaign, tokens);
-    if (said && caster) newest.set(caster, { casterCharacterId: caster, spell: said.spell, slotLevel: said.slotLevel, logKey: line.key });
+  const said = (logKey: string, text: string, userId: string | null) => {
+    const cast = saidSummon(text);
+    const caster = cast && casterOf(cast.caster, userId, campaign, tokens);
+    if (cast && caster) newest.set(caster, { casterCharacterId: caster, spell: cast.spell, slotLevel: cast.slotLevel, logKey });
+  };
+  // One pass in block order: the newest cast of each caster wins, whether an event or a line told it.
+  for (const block of blocks) {
+    if (block.kind === 'group') {
+      for (const { key, cast, line, status } of block.entries) {
+        if (line) said(key, line.text, line.userId);
+        const summon = cast && status?.kind !== 'cancelled' ? summonAt(cast.spell, cast.slotLevel) : null;
+        if (cast && summon) newest.set(cast.characterId, { casterCharacterId: cast.characterId, ...summon, logKey: key });
+      }
+    } else if (block.kind === 'message' && !block.whisper && block.state.kind === 'sent') said(block.key, block.text, block.message.userId);
   }
   return new Map([...newest.values()]
     .filter((cast) => !placed.includes(cast.logKey!)

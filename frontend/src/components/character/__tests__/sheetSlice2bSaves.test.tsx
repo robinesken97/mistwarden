@@ -146,6 +146,13 @@ describe('a concentration save owed, read off the sheet (the server notes it, wh
     await flush();
     expect(live(hook).concentrationCheck).toEqual({ dc: 10, damage: 8, spell: 'Fly', result: { total: 3, passed: false } });
   });
+  it('loses a held spell to a failed save in suggest too', async () => {
+    const { hook, srv } = setup({ data: sheet({ concentration: { ...fly, holding: 'casting', pendingSaves: [{ dc: 10, damage: 4 }] } }), total: 3 });
+    await flush();
+    act(() => live(hook).rollConSave!());
+    await flush();
+    expect(srv.data().concentration).toBeNull();
+  });
   it('auto rolls at once on the owner\'s page and ends the concentration on a failure, keeping it on a pass', async () => {
     const failed = setup({ data: owing({ dc: 10, damage: 20 }), total: 4, campaign: { automation: { concentration: 'auto' } } });
     await flush();

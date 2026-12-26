@@ -36,7 +36,7 @@ import { endSacredWeapon, sacredWeaponLetGo, withoutSacredWeapon } from '../serv
 import { cursesOnSave, tellCurses, type CursesOnSave } from '../services/itemCurses';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
-import { endAreas } from '../services/areaZones';
+import { endAreas, zonesAfterMark } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
 import { sheetKeepingHiddenSaves, withoutConcentration } from '../utils/concentrationSaves';
@@ -423,7 +423,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 
     return res.status(201).json({
       message: 'Character created successfully',
-      character: characterForReader(character, isGm),
+      // With its classes, as the list gives each row, so the list is right without reading again.
+      character: { ...characterForReader(character, isGm), ...classesOf(character.gameSystem, character.data) },
     });
   } catch (error) {
     if (error instanceof CharacterLimitReached) {
@@ -1438,6 +1439,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       await bestEffort('Announcing a changed NPC mark', () => emitSheetMarkChange(getSocketInstance(), sheetCampaignId, updatedCharacter, character.npc, npc));
       // Whom its tokens name it to changed too (services/sheetHp.ts sheetIdsSentTo).
       await resendSheetNames(sheetCampaignId);
+      await bestEffort('zones after a changed NPC mark', () => zonesAfterMark(getSocketInstance(), sheetCampaignId, updatedCharacter.id));
     }
 
     return res.status(200).json({

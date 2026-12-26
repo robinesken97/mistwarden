@@ -30,6 +30,8 @@ export interface CastRequest {
   ritual: boolean;
   /** Whether the slot is spent: auto always, suggest when the player said yes, manual never. */
   spend: boolean;
+  /** The player goes on without a material that is missing, or with a save still owed. */
+  agreed?: boolean;
   /** Damage rolled with the cast (a higher slot's dice), as a roll of the table's; its total goes into the log line. */
   damage?: { expression: string; purpose: string; damageParts?: DamageRollPart[] };
   /**
@@ -110,7 +112,7 @@ export interface SheetLive {
   /** Such a spell may be cast at once all the same (Standard actions on Suggest, and the DM). `ownTurn`: a casting can begin now. */
   castAnyway?: { ownTurn: boolean };
   /** The long casting that has had all its turns: that spell is cast like any other now. */
-  castingDone?: HeldSpell;
+  castingDone?: HeldSpell & { dm?: true };
   /** A spell added or removed (utils/sheetSpells): saved on the sheet as stored now. */
   changeSpells?: (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => void;
   /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
@@ -198,6 +200,8 @@ export interface SheetLive {
   removeItem?: (index: number, name: string, seen?: RowSeen) => Promise<boolean>;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
+  /** The campaign's movement rule counts feet: standing up from Prone costs them (utils/movementCost.ts movementRule). */
+  movementCounted?: boolean;
   changeExhaustion: (delta: number) => void;
   /** The GM awards XP. */
   awardXp?: (amount: number) => void;

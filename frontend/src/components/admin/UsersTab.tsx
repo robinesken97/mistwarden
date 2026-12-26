@@ -509,7 +509,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
     <>
       <HeadRefresh slot={headSlot} onRefresh={() => void loadUsers()} busy={usersLoading} />
       <div className="flex flex-wrap gap-2">
-        <div className="flex min-w-60 flex-1"><SearchBox aria-label="Search by name or email" placeholder="Search by name or email" value={userSearch} onChange={setUserSearch} /></div>
+        <div className="flex min-w-60 flex-1"><SearchBox well aria-label="Search by name or email" placeholder="Search by name or email" value={userSearch} onChange={setUserSearch} /></div>
         <div className="flex gap-2 max-sm:w-full [&>button]:h-11 [&>button]:max-sm:flex-1">
           {/* Only offered when email can be delivered: the invitation link is the sole way into an invited account. */}
           {smtp && <Button variant="soft" icon={Mail} onClick={() => { setCreateUserMode('invite'); setCreateUserOpen(true); }}>Invite user</Button>}
@@ -625,7 +625,7 @@ export default function UsersTab({ active, headSlot, userId, serverConfig, onOpe
             <Input id="delete-user-email" type="email" className="mt-3 h-11 text-base" placeholder={deletingUser.email} value={deleteEmail} onChange={(e) => setDeleteEmail(e.target.value)} />
             <div className={cn(DIALOG_ACTIONS, 'pt-4')}>
               <Button variant="soft" onClick={closeDeleteModal}>Cancel</Button>
-              <Button variant="soft" className="text-danger-ink!" loading={isDeleting} disabled={deleteEmail !== deletingUser.email || isDeleting} onClick={() => void handleDeleteUser()}>Delete</Button>
+              <Button variant="danger" loading={isDeleting} disabled={deleteEmail !== deletingUser.email || isDeleting} onClick={() => void handleDeleteUser()}>Delete</Button>
             </div>
           </>
         )}

@@ -247,3 +247,17 @@ describe('GET /api/campaigns', () => {
     expect((await request(app).get('/api/campaigns')).status).toBe(401);
   });
 });
+
+// Mistwarden (2026-12-26): a new character's row in the list says its class without a reload.
+describe('POST /api/characters', () => {
+  it('answers a 5E character with its classes and level, as the list does', async () => {
+    const starter = await owner.get('/api/characters/templates/FIFTH_EDITION/blank');
+    const res = await owner.post('/api/characters').send({
+      name: 'New', gameSystem: 'FIFTH_EDITION',
+      data: { ...(starter.body.data as object), class: 'Cleric', level: 2, classes: [{ name: 'Cleric', level: 2 }] },
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.character).toMatchObject({ classes: [{ name: 'Cleric', level: 2 }], level: 2 });
+    await prisma.character.delete({ where: { id: res.body.character.id as string } });
+  });
+});

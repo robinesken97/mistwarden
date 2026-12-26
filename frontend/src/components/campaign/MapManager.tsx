@@ -898,8 +898,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         isOpen={!!mapToDelete}
         title={mapToDelete?.isTemplate ? 'Delete template' : 'Delete scene'}
         icon={Trash2}
-        subtitle={mapToDelete?.name}
-        message={`Delete "${mapToDelete?.name}"? This cannot be undone.`}
+        message="This cannot be undone."
+        thing={mapToDelete ? { symbol: <MapIcon aria-hidden="true" />, title: mapToDelete.name } : undefined}
         confirmLabel="Delete"
         variant="danger"
         onConfirm={handleConfirmDelete}

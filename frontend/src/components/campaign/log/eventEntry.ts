@@ -147,9 +147,12 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
   // '' (not told) and a cantrip show nothing.
   const slot = head.spell && head.spell.slotLevel ? slotCaption(head.spell.level) : null;
   const saveParts: LogPart[] = dc ? [{ kind: 'save', dc: dc.dc, abilities: dc.abilities }] : [];
+  // Only told: its row says what the chat line of a cast says, to everybody.
+  const told = event.kind === 'cast' && rows.length === 0;
+  const castParts = [event.spell?.from, event.spell?.ritual && 'Ritual', ...(told ? head.options : [])].flatMap((text): LogPart[] => (text ? [{ kind: 'text', text }] : []));
   const ownNotes: LogNote[] = [
     ...(dc && head.damage && event.onSuccess ? [{ kind: 'onSuccess', damage: event.onSuccess.damage, abilities: dc.abilities } as const] : []),
-    ...(viewer.isGm ? head.options : []).map((text) => ({ kind: 'option', text }) as const),
+    ...(viewer.isGm && !told ? head.options : []).map((text) => ({ kind: 'option', text }) as const),
   ];
   // The source's own row: over several targets, over a save's damage, and alone where the event has no target.
   const alone = rows.length === 0;
@@ -166,7 +169,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
       ring: from.ring,
       name: { text: from.name },
       states: [],
-      second: saveParts.length > 0 ? saveParts : head.spell ? [{ kind: 'text', text: 'Cast' }] : [],
+      second: saveParts.length > 0 ? saveParts : head.spell ? [{ kind: 'text', text: 'Cast' }, ...castParts] : [],
       middle: (roll && rolledMiddle(roll, slot)) ?? (slot && { show: null, caption: slot, mode: null }),
       result: sent && { kind: 'figure', value: sent.total, of, basis: 'rolled', applied: true, types: figureTypes(head.damage?.parts ?? [], true) },
       tint: null,
@@ -229,6 +232,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
   };
 
   const targets = rows.map((row, i) => targetRowOf(row, event.targets[i]));
+  const caster = event.kind === 'cast' && head.spell?.slotLevel && event.actor && !('masked' in event.actor) ? event.actor.characterId : undefined;
   return {
     key,
     at: event.createdAt,
@@ -238,5 +242,6 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     status: statusOf(head, viewer),
     head: headed && !alone ? headRow() : null,
     rows: alone ? [headRow()] : targets,
+    ...(caster && { cast: { characterId: caster, spell: head.spell!.name, slotLevel: Number(event.spell!.slotLevel) } }),
   };
 }

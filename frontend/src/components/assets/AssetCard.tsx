@@ -4,7 +4,7 @@ import { useMotionExit } from '@/utils/motion';
 import { FileImage, Music, User, MapPin, FileText } from 'lucide-react';
 import { Asset, AssetType } from '../../types';
 import { api } from '../../services/api';
-import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { AssetDeleteDialog } from '@/components/admin/AdminDialogs';
 import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize } from '@/utils/format';
 import { errorSummary } from '@/utils/errors';
@@ -130,16 +130,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
           onClose={() => setMenu(null)}
         />
       )}
-      <ConfirmDialog
-        isOpen={confirmOpen}
-        title="Delete asset"
-        message={`Are you sure you want to delete “${asset.name}”? This action cannot be undone.`}
-        confirmLabel="Delete"
-        variant="quiet"
-        isLoading={isDeleting}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setConfirmOpen(false)}
-      />
+      <AssetDeleteDialog asset={confirmOpen ? asset : null} isLoading={isDeleting} onConfirm={handleConfirmDelete} onCancel={() => setConfirmOpen(false)} />
     </>
   );
 

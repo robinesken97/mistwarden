@@ -33,7 +33,7 @@ export function formatLockTime(dateStr: string): string {
 /** A moment in a row's second line: "today 09:14", "yesterday 20:02", "20 Dec 18:40". */
 export function dayTime(dateStr: string, now: Date = new Date()): string {
   const ago = daysAgo(dateStr, now);
-  const day = ago === 'today' || ago === 'yesterday' ? ago : shortDay(dateStr, now);
+  const day = ago === 'today' ? 'Today' : ago === 'yesterday' ? 'Yesterday' : shortDay(dateStr, now);
   return `${day} ${formatLockTime(dateStr)}`;
 }
 

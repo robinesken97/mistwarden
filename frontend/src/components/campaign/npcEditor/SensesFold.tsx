@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { sheetSenseFeet, type TokenSense } from '@/utils/senses';
+import { formSensed } from '@/utils/visibilityRule';
 import type { Token, UpdateTokenRequest } from '@/types';
 import FoldHead from './FoldHead';
 import Switch from './Switch';
@@ -51,9 +52,11 @@ const inSquares = (n: number) => `${n} ${n === 1 ? 'square' : 'squares'}`;
 export default function SensesFold({ token, feetPerSquare, save }: { token: Token; feetPerSquare: number; save: (changes: UpdateTokenRequest) => void }) {
   // A linked character's sheet, for its senses beside the token's.
   const sheet = useLinkedSheet(token.characterId);
+  // In a form the form's senses hold, not the token's or the sheet's own: shown and changed here (the server writes them).
+  const holds = formSensed(token);
   const rows = SENSES.map((s) => {
-    const value = token[s.field] ?? 0;
-    const feet = sheet === undefined ? undefined : sheetSenseFeet(sheet, s.sense);
+    const value = holds[s.field] ?? 0;
+    const feet = sheet === undefined || token.formSight ? undefined : sheetSenseFeet(sheet, s.sense);
     return { ...s, value, feet, squares: feet ? squaresForFeet(feet, feetPerSquare) : undefined };
   });
   const differing = rows.filter((r) => r.squares !== undefined && Math.abs(r.squares - r.value) > 1e-9);
@@ -78,7 +81,7 @@ export default function SensesFold({ token, feetPerSquare, save }: { token: Toke
           )}
           <Switch title="Vision" hint="Off: its controller sees nothing through it. The token is still shown." checked={token.visionEnabled !== false} onChange={(on) => save({ visionEnabled: on })} />
           <Switch title="Sees invisible" hint="Invisible creatures and objects show up." checked={token.seesInvisible === true} onChange={(on) => save({ seesInvisible: on })} />
-          <Switch title="Ignores magical darkness" hint="Darkvision works in Darkness spells." checked={token.ignoresMagicalDarkness === true} onChange={(on) => save({ ignoresMagicalDarkness: on })} />
+          <Switch title="Ignores magical darkness" hint="Darkvision works in Darkness spells." checked={holds.ignoresMagicalDarkness === true} onChange={(on) => save({ ignoresMagicalDarkness: on })} />
         </div>
       </div>
     </FoldHead>

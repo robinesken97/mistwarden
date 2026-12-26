@@ -224,6 +224,7 @@ function TablesDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
     <ConfirmDialog
       isOpen={asking}
       title="Delete all roll tables of this book?"
+      subtitle={check?.report.source}
       icon={Trash2}
       message={`The file holds no tables, so every roll table of ${check?.report.source ?? 'the book'} is deleted: ${counts?.deleted ?? 0}. This cannot be undone.`}
       confirmLabel="Delete"

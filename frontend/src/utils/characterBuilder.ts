@@ -18,6 +18,7 @@ import {
   ABILITY_LABELS,
   FIFTH_EDITION_SKILLS,
   abilityModifier,
+  classPreparedMax,
   derivedBonus,
   fifthEditionArmorClassBreakdown,
   fifthEditionLooksLikeArmor,
@@ -26,10 +27,11 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { fifthEditionInitiativeModifier } from '@/utils/rules/initiative';
 import { IMPORTED_SPELL_PREFIX } from '@/utils/spells';
+import { gearRows, type GearRow } from '@/utils/startingGear';
 import { addFeaturesWithUses } from '@/utils/featureUses';
 import type { FeatureEntry } from '@/utils/featureEntries';
 import { mappedEntry, type FeatureOrigin, type MappingRow } from '@/utils/rules/effects';
-import { applyGrants, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
+import { applyGrants, classToolSource, grantOffers, grantSources, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { ASI_FEATURE, addSpells, learnOffers, offerFromList, offersOf, rowSpellAbility, type LearnOffer, averageHitDie, featureText, levelUp, raisedScore, type Ability, type ClassProgression, type LevelUpChoices, type LibraryClass, type LibrarySubclass } from '@/utils/levelUp';
 
 export const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
@@ -389,15 +391,17 @@ export interface BuildContext {
   optionalFeaturesOn?: boolean;
   /** The instance's feature mappings (rules/effects/resync.ts), read before the SRD table; the SRD table alone where absent. */
   mappings?: MappingRow[];
+  /** The names of the campaign's items (the instance's without a campaign), which counted starting gear is named by. */
+  items?: readonly string[];
 }
 
-/** The chosen starting equipment as item names. */
-export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined): string[] {
+/** The chosen starting equipment, a row for each thing. */
+export function startingItems(state: BuilderState, cls: LibraryClass | undefined, background: BackgroundRow | undefined, library?: readonly string[]): GearRow[] {
   const lines = cls?.progression.startingEquipment ?? [];
   return [
-    ...lines.map((options, i) => options[Math.min(state.equipmentChoices[i] ?? 0, options.length - 1)]),
+    ...lines.flatMap((options, i) => gearRows(options[Math.min(state.equipmentChoices[i] ?? 0, options.length - 1)], library)),
     // The pouch of coins is the background's gold, which goes to the purse.
-    ...(background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))),
+    ...(background?.data.equipment ?? []).filter((item) => !(background?.data.gold && /\b\d+\s*gp\b/i.test(item))).map((name) => ({ name, quantity: 1 })),
   ];
 }
 
@@ -413,6 +417,22 @@ function withWornArmor(rows: FifthEditionInventoryItem[]): FifthEditionInventory
     .reduce<(typeof read)[number] | null>((top, r) => (top === null || r.armor!.base > top.armor!.base ? r : top), null);
   const worn = new Set([best(false), best(true)]);
   return read.map((r) => (r.armor ? { ...r.row, armor: r.armor, equippable: true, ...(worn.has(r) ? { equipped: true } : {}) } : r.row));
+}
+
+/**
+ * A class that prepares, with no more of its spells picked than it can prepare: the picked ones are prepared on the new
+ * sheet. With more (a wizard's book) which of them is the player's choice, and none is.
+ */
+function withPrepared(sheet: FifthEditionCharacterData, className: string, picked: BuilderSpell[], edition?: string): FifthEditionCharacterData {
+  // A paladin prepares nothing before the level that gives the slots.
+  const casts = Object.values(sheet.spellcasting?.slots ?? {}).some((slot) => slot.total > 0);
+  const max = edition === '2024' || !casts ? undefined : classPreparedMax(sheet, className);
+  const names = new Set(picked.filter((s) => s.level > 0).map((s) => s.name.trim().toLowerCase()));
+  const spells = sheet.spellcasting?.spells ?? [];
+  const chosen = (s: (typeof spells)[number]) => !s.alwaysPrepared && s.level > 0 && !!s.class && s.class.toLowerCase() === className.toLowerCase() && names.has(s.name.trim().toLowerCase());
+  const count = spells.filter(chosen).length;
+  if (max === undefined || count === 0 || count > max) return sheet;
+  return { ...sheet, spellcasting: { ...sheet.spellcasting!, spells: spells.map((s) => (chosen(s) ? { ...s, prepared: true } : s)) } };
 }
 
 /**
@@ -484,7 +504,7 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     ...languages,
   ])];
   const inventory = withWornArmor([
-    ...startingItems(state, ctx.cls, background).map((name) => ({ name, quantity: 1 })),
+    ...startingItems(state, ctx.cls, background, ctx.items),
     ...state.items.map((i) => ({ ...i })),
   ]);
   const gold = state.gold ?? background?.data.gold ?? starter.currency?.gp ?? 0;
@@ -618,9 +638,15 @@ function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: Bui
     return [def.key, { proficient, expertise: false, bonus: derivedBonus(mod(ability), pb, proficient ? 'proficient' : 'none') }];
   })) as unknown as FifthEditionCharacterData['skills'];
   // What the features give (expertise, a subclass's skills, the Dwarf's tools), added to what the origins above gave; the picks are the player's.
-  const sources = grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []);
+  const tools = ctx.cls && classToolSource(ctx.cls.name, ctx.cls.progression.proficiencies?.tools);
+  const sources = [...grantSources(sheet.featuresAndTraits ?? [], ctx.mappings ?? []), ...(tools ? [tools.source] : [])];
+  // The class's own sentence goes once its choice is made.
+  if (tools && grantOffers(sheet, sources, state.grantPicks).some((o) => o.id.startsWith(`${tools.source.id}/`) && o.chosen.length >= o.count)) {
+    sheet.proficienciesAndLanguages = (sheet.proficienciesAndLanguages as string[]).filter((p) => p !== tools.sentence);
+  }
   const offers = grantOffers(sheet, sources, state.grantPicks);
   sheet = applyGrants(sheet, sources, state.grantPicks);
+  if (prog && ctx.cls) sheet = withPrepared(sheet, ctx.cls.name, state.spells, ctx.edition);
   sheet.passivePerception = 10 + (sheet.skills as unknown as Record<string, { bonus: number }>).perception.bonus;
   // Without effects: the stored total is read back as the Dexterity modifier plus the other bonus.
   sheet.initiative = fifthEditionInitiativeModifier(sheet, []);

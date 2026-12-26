@@ -252,6 +252,7 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   const warning = gmWord === undefined && listed === null ? { warning: `The library does not say which class lists hold ${spellName}: read as on the reader's` } : {};
   const input = { level, onClassList: onList, highestSlot: highestSlotLevel(sheet) };
   let reading = readScroll(input);
+  if (data.look) return { ok: true, ...reading, spell: spellName, level, usedUp: false, ...warning };
   let check: { total: number; dc: number } | undefined;
   if (reading.outcome === 'check') {
     if (data.byHand && !data.typed) return { ok: true, ...reading, spell: spellName, level, usedUp: false, ...warning };

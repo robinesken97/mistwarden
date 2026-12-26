@@ -122,7 +122,9 @@ describe('deleting an asset in the Admin Panel', () => {
     expect(dialog).toHaveTextContent('Goblin Cave');
     expect(dialog).toHaveTextContent('Dana the DM');
     expect(dialog).toHaveTextContent('The Hollow Crown');
-    expect(within(dialog).getByRole('list', { name: 'Deleted' })).toHaveTextContent('Goblin Cave');
+    // One thing: its row is the only place that names it.
+    expect(within(dialog).getByRole('listitem')).toHaveTextContent('Goblin Cave');
+    expect(within(dialog).getAllByText('Goblin Cave')).toHaveLength(1);
     expect(dialog).toHaveTextContent('This cannot be undone.');
     expect(api.deleteAsset).not.toHaveBeenCalled();
 
@@ -213,6 +215,7 @@ describe('deleting a backup', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(adminService.deleteBackup).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByText('cozyvtt-backup-2026-01-01.zip')).toBeInTheDocument();
   });
 
@@ -276,7 +279,7 @@ describe('the role chip beside a user', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Ada Admin');
     expect(adminService.updateUser).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove admin rights' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove rights' }));
 
     await waitFor(() => expect(adminService.updateUser).toHaveBeenCalledWith('u-3', { platformRole: PlatformRole.USER }));
   });

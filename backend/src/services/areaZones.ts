@@ -86,8 +86,8 @@
  * - Conditions (services/areaConditions.ts): an area with `condition` gives it on a failed save, with or without dice.
  *   It meets creatures as dice do, and as it appears (`appear`, `appearEnterTurnEnd`: appearSaves). A creature saves
  *   against one such area once a turn at most (savedThisTurn). The DC is the area's, the followed character's, else
- *   that of the caster in `concentrationOf`; with none the DM decides. syncZones ends the rows that leaving or the
- *   area's end takes off.
+ *   that of the caster in `concentrationOf`, a character's sheet or a creature's stat block;
+ *   with none the DM decides. syncZones ends the rows that leaving or the area's end takes off.
  * - Walls: a line that blocks sight is a wall for what players are sent
  *   (withAreaWalls, utils/areaGeometry.ts areaWalls).
  * - Magical darkness: an area with effect `magicalDarkness` and audience ALL
@@ -112,7 +112,7 @@ import { blocksSight } from '../utils/raycasting';
 import { tokenCentre, type GridFrame } from '../utils/tokenCentre';
 import { collectModifiers, featureAuras, type FeatureAura } from '../utils/rules/effects/evaluate';
 import { allied, auraGrantEffect, auraHolderOf, auraReaches, effectGivesAura, effectTouchesAura, type AuraGrantEffect, type Side } from '../utils/rules/effects/aura';
-import { sidesOf } from './sides';
+import { sidesForSight, sidesOf } from './sides';
 import { sheetConditions } from '../utils/sheetConditions';
 import { withMapsLocked } from '../utils/mapTokens';
 import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
@@ -136,6 +136,8 @@ import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
 import { castingSheet } from './spellAbility';
+import { mapOfToken } from './creatureCombat';
+import { spellDcOf } from '../utils/creatureSpells';
 import { tokenSentTo } from '../utils/tokenMask';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { defend, evadesSave, spellSaveEffect } from './combatEvents';
@@ -572,7 +574,9 @@ async function areaSaveDc(campaignId: string, area: MapArea, follow: Token | und
   const caster = follow?.characterId ?? (area.condition ? area.concentrationOf : null);
   if (!caster) return null;
   const c = await prisma.character.findFirst({ where: { id: caster, campaignId }, select: { data: true, gameSystem: true } });
-  if (c?.gameSystem !== 'FIFTH_EDITION') return null;
+  // A creature's concentration is held by its token.
+  if (!c) return spellDcOf((await mapOfToken(campaignId, caster))?.token.statBlock, await areaSpellName(prisma, area));
+  if (c.gameSystem !== 'FIFTH_EDITION') return null;
   const spell = area.label || area.spellId ? { name: area.label ?? '', id: area.spellId } : undefined;
   return fifthEditionSpellSaveDC(await castingSheet(campaignId, sheetAsRead(c.gameSystem, c.data), spell));
 }
@@ -1100,7 +1104,7 @@ export async function withAreaWalls<M extends Parameters<typeof frameOf>[0] & { 
 }
 
 /** A map with the magical darkness, the fog and the area lights players are sent on it (utils/spirit-layer.ts SightFrame). */
-export interface MagicalDarkness { magicalDarkness?: DarknessOutline[]; heavilyObscured?: FogArea[]; borneAt?: SightFrame['borneAt']; areaLights?: AreaLight[] }
+export interface MagicalDarkness { magicalDarkness?: DarknessOutline[]; heavilyObscured?: FogArea[]; borneAt?: SightFrame['borneAt']; areaLights?: AreaLight[]; sides?: SightFrame['sides'] }
 
 /** The area effects sight reads off the map: magical darkness, fog, and the light a Light or Daylight sheds. */
 export const SIGHT_EFFECTS = ['magicalDarkness', 'heavilyObscured', 'light', 'dimLight'] as const;
@@ -1119,9 +1123,12 @@ export async function withMagicalDarkness<M extends Parameters<typeof frameOf>[0
 }
 
 /** withMagicalDarkness for the same map with its tokens as they stood at different moments (before and after a move), the areas read once. */
-export async function sightMapReader<M extends Parameters<typeof frameOf>[0] & { id: string }>(map: M): Promise<(tokens: unknown) => M & MagicalDarkness> {
+export async function sightMapReader<M extends Parameters<typeof frameOf>[0] & { id: string; tokens?: unknown }>(map: M): Promise<(tokens: unknown) => M & MagicalDarkness> {
   const areas = await prisma.mapArea.findMany({ where: { mapId: map.id, kind: 'area', audience: 'ALL', effect: { in: [...SIGHT_EFFECTS] } } });
-  if (areas.length === 0) return () => map;
+  // Whom an invisible creature is hidden from hangs on its side.
+  const sides = await sidesForSight(async () => (await prisma.map.findUnique({ where: { id: map.id }, select: { campaignId: true } }))?.campaignId, readTokens(map.tokens as Prisma.JsonValue));
+  const known = sides.size > 0 ? { ...map, sides } : map;
+  if (areas.length === 0) return () => known;
   // Only a cone depends on the game system (its rule).
   const gameSystem = areas.some((a) => a.shape === 'cone')
     ? (await prisma.map.findUnique({ where: { id: map.id }, select: { campaign: { select: { gameSystem: true } } } }))?.campaign.gameSystem
@@ -1136,7 +1143,7 @@ export async function sightMapReader<M extends Parameters<typeof frameOf>[0] & {
     const lights = areaLights(standing, frame);
     const borne = new Set(standing.flatMap((a) => (a.followTokenId ? [a.followTokenId] : [])));
     return {
-      ...map, ...sightOf(standing),
+      ...known, ...sightOf(standing),
       ...(borne.size > 0 && { borneAt: (id: string, at: Pt) => (borne.has(id) ? sightOf(standing.map((a) => (a.followTokenId === id ? { ...a, anchorX: at.x, anchorY: at.y, exact: true } : a))) : null) }),
       ...(lights.length > 0 && { areaLights: lights }),
     };
@@ -1170,6 +1177,23 @@ export async function aurasAfterCharacter(io: Server, campaignId: string, charac
   const gives = featureAuras(collectModifiers({ sheet, applied }), sheet).length > 0;
   if (!gives && !(await radiating(campaignId, new Set(holding.flatMap((m) => readTokens(m.tokens).filter((t) => t.characterId === characterId).map((t) => t.id)))))) return;
   for (const map of holding) await syncZones(io, campaignId, map.id);
+}
+
+/** The side of creatures on these maps changed (a controller an effect gave or took, a summon let go): whom the auras reach is worked out again. */
+export async function zonesAfterSides(io: Server, campaignId: string, mapIds: Iterable<string>): Promise<void> {
+  for (const mapId of mapIds) await bestEffort('zones after a changed side', async () => { await syncZones(io, campaignId, mapId); });
+}
+
+/** The same on the map the table is on, where a member's role changed or a member left: whose tokens a player controls did too. */
+export async function zonesAfterMembers(io: Server, campaignId: string): Promise<void> {
+  const shown = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  await zonesAfterSides(io, campaignId, shown?.currentMapId ? [shown.currentMapId] : []);
+}
+
+/** The same for a sheet marked an NPC's or a player's character anew (routes/characters.ts). */
+export async function zonesAfterMark(io: Server, campaignId: string, characterId: string): Promise<void> {
+  const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
+  await zonesAfterSides(io, campaignId, maps.filter((m) => readTokens(m.tokens).some((t) => t.characterId === characterId)).map((m) => m.id));
 }
 
 /** A token was hidden or shown (routes/maps.ts): the rows of an aura it holds are named for it (zoneEffect). */

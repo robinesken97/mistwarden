@@ -11,7 +11,7 @@ import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spiri
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { resendEffects } from '../services/effects';
-import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
+import { bestEffort, sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
 import type { LeftForm } from '../services/transform';
@@ -56,6 +56,7 @@ import { inSerializableTransaction } from '../utils/serializable';
 import { byShownAt, seenSince } from '../utils/shownAt';
 import { takeOffDocumentLists } from '../utils/documentViewers';
 import { toJson, readJsonObject } from '../utils/prisma-json';
+import { characterSheets } from '../services/sides';
 import { hitPointsSent, membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
@@ -88,7 +89,7 @@ import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
-import { zonesAfterAreaRule } from '../services/areaZones';
+import { zonesAfterAreaRule, zonesAfterMembers } from '../services/areaZones';
 import { combatRollsKeptFrom } from '../services/combatEvents';
 import { campaignLogPage, createdBefore, messageAsSent, rollsAsSent, MESSAGE_INCLUDE, ROLL_INCLUDE } from '../services/campaignLog';
 import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
@@ -442,6 +443,7 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
             campaignId: true,
             gameSystem: true,
             name: true,
+            npc: true,
             tokenImageUrl: true,
             createdAt: true,
             updatedAt: true,
@@ -485,7 +487,9 @@ router.get('/:campaignId', campaignMember, async (req: AuthenticatedRequest, res
     const reader = { userId: req.session.userId!, role };
     const owned = campaignRest.characters.filter((c) => memberIds.has(c.userId));
     const readable = (await sheetReadRule(campaignId, owned, [reader])).whole;
-    const characters = owned.filter((c) => readable(reader, c));
+    // Whether each is an NPC's, as the server judges it (services/sides.ts), goes to the GM alone.
+    const played = role === 'GM' ? await characterSheets(campaignId, owned) : null;
+    const characters = owned.filter((c) => readable(reader, c)).map(({ npc: _npc, ...c }) => ({ ...c, ...(played && { npc: !played.has(c.id) }) }));
     const readableIds = new Set(characters.map((c) => c.id));
 
     return res.status(200).json({
@@ -1741,6 +1745,7 @@ router.post('/:campaignId/leave', campaignMember, async (req: AuthenticatedReque
  * what they see, a GM every hidden creature and its notes.
  */
 async function followNewRoles(campaignId: string, userIds: string[]): Promise<void> {
+  await bestEffort('zones after a new role', () => zonesAfterMembers(getSocketInstance(), campaignId));
   for (const userId of userIds) announceRosterChange(userId, [campaignId], 'member.role');
   await resendInitiative(campaignId);
   // Whom a token names an NPC sheet to goes by the roles and the seat (services/sheetHp.ts sheetIdsSentTo).

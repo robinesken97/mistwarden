@@ -28,6 +28,7 @@ import {
   ZoomIn,
   ZoomOut,
   Image as ImageIcon,
+  NotebookPen,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
@@ -695,7 +696,7 @@ export default function ProfilePage() {
                   />
                   <p className="text-right text-sm text-ink-muted">{displayName.length} of {DISPLAY_NAME_MAX_LENGTH}</p>
                 </SettingsField>
-                <SettingsField label={<>Bio <span className="font-normal text-ink-muted">(optional)</span></>} htmlFor="profile-bio">
+                <SettingsField label={<>Bio <span className="font-normal text-ink-muted">(optional)</span></>} htmlFor="profile-bio" className="fields-mid">
                   <textarea
                     id="profile-bio"
                     value={bio}
@@ -868,11 +869,11 @@ export default function ProfilePage() {
               </Button>
             ) : (
               <form onSubmit={handleDeleteAccount}>
-                <ul className="list-disc pb-1 pl-5 text-sm leading-6 text-ink-muted">
-                  <li>Your account and profile</li>
-                  <li>Your characters, personal notes and saved rolls</li>
-                  <li>Your avatar, and the personal files you uploaded that nothing uses</li>
-                </ul>
+                <div className="row-list pb-3">
+                  <Row lead={<UserRound className="size-5 text-ink-muted" aria-hidden="true" />} title="Your account and profile" />
+                  <Row lead={<NotebookPen className="size-5 text-ink-muted" aria-hidden="true" />} title="Your characters, personal notes and saved rolls" />
+                  <Row lead={<ImageIcon className="size-5 text-ink-muted" aria-hidden="true" />} title="Your avatar, and the personal files you uploaded that nothing uses" />
+                </div>
                 <p className="text-sm leading-6 text-ink-muted">
                   Your chat messages and dice rolls stay where they are, a whisper still read by the other person in
                   it, and the files you uploaded into a campaign
@@ -880,7 +881,7 @@ export default function ProfilePage() {
                   still uses stays on the server with no owner, and the campaign cannot show it again until an
                   administrator moves it there.
                 </p>
-                <p className="pb-6 text-sm leading-6 text-ink-muted">
+                <p className="pt-3 pb-6 text-sm leading-6 text-ink-muted">
                   Character templates you published stay in the shared library, and token templates and creatures
                   you made stay in their campaigns, no longer linked to you. Delete any you want gone first.
                   A campaign you own passes to whoever is running it as DM. One you run yourself has to be handed
@@ -909,7 +910,7 @@ export default function ProfilePage() {
                     autoComplete="current-password"
                   />
                 </SettingsField>
-                <div className="flex gap-2 pt-4 *:flex-1">
+                <div className={cn(DIALOG_ACTIONS, 'pt-4')}>
                   <Button
                     type="button"
                     variant="soft"
@@ -920,10 +921,9 @@ export default function ProfilePage() {
                   </Button>
                   <Button
                     type="submit"
-                    variant="soft"
+                    variant="danger"
                     loading={deleting}
                     disabled={deleteConfirmText !== 'DELETE' || !deletePassword}
-                    className={deleteConfirmText === 'DELETE' && deletePassword ? 'text-danger-ink!' : ''}
                   >
                     {deleting ? 'Deleting' : 'Delete my account'}
                   </Button>

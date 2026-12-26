@@ -95,7 +95,7 @@ const STALE = {
   merged: SHEET,
   applied: STATE === 'nothing' || STATE === 'picture' ? [] : [
     { path: ['name'], mine: 'Aria Moonshadow the Bold' },
-    { path: ['hitPoints', 'current'], mine: 12 },
+    { path: ['hp', 'current'], mine: 12 },
     { path: ['notes'], mine: 'Met the ferryman at the lantern gate.' },
   ],
   conflicts: STATE === 'nothing' || STATE === 'picture' ? [] : [

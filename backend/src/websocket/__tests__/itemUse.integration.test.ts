@@ -229,6 +229,15 @@ describe('the Spell Scroll', () => {
     });
   });
 
+  it('is only looked at with `look`: how it would be read, nothing rolled and nothing used up', async () => {
+    const before = await prisma.diceRoll.count({ where: { campaignId } });
+    const look = async (name: string) => call(player, 'item.scroll.read', { characterId: charId, itemIndex: await at(name), look: true });
+    expect(await look('Spell Scroll (Fireball)')).toMatchObject({ ok: true, outcome: 'cast', level: 3, usedUp: false });
+    expect(await look('Spell Scroll (Cone of Cold)')).toMatchObject({ ok: true, outcome: 'check', dc: 15, usedUp: false });
+    expect(await at('Spell Scroll (Fireball)')).toBeGreaterThan(-1);
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(before);
+  });
+
   it('refuses a row that is no Spell Scroll', async () => {
     expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: 0 })).toEqual({ ok: false, error: 'Longbow is no Spell Scroll' });
   });

@@ -238,6 +238,30 @@ describe('a weapon the cast puts on the caster (Spiritual Weapon)', () => {
   });
 });
 
+describe('a readied spell let go, with an effect of its own, in Suggest', () => {
+  const letGo = () => open(caster({ '2': { total: 3, expended: 0 } }), { effectAsks: () => true, letGo: { name: 'Spiritual Weapon', slotLevel: 2 } });
+
+  it.each([['Start it', undefined], ['No effect', true]] as const)('asks about the effect once, then takes the target: %s', async (said, noEffect) => {
+    await letGo();
+    await press('Spiritual Weapon');
+    await answer(said);
+    await bar();
+    await mark('orc');
+    expect(cast.mock.calls.map(([r]) => [r.noEffect, r.spend])).toEqual([[noEffect, false]]);
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+  });
+
+  it('asks once without a target too', async () => {
+    await letGo();
+    await press('Spiritual Weapon');
+    await answer('No effect');
+    const choice = await bar();
+    await act(async () => choice.without!());
+    expect(screen.queryByRole('button', { name: 'Start it' })).toBeNull();
+    expect(cast.mock.calls.map(([r]) => [r.noEffect, r.spend])).toEqual([[true, false]]);
+  });
+});
+
 describe('Bless, heals and touch', () => {
   it('Bless takes three, one more with each level, and casts at the level in the bar', async () => {
     await open(caster({ '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } }));

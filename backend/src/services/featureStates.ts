@@ -41,7 +41,7 @@ import { FRENZY, slotClaim, takeClaim } from './combatCosts';
 import { concentrationMode } from './creatureConcentration';
 import { rollOneDie } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { applyEffect, endRows, inForce, mayEnd, resendEffects, type EffectMember, type EffectOutcome } from './effects';
+import { applyEffect, endRows, inForce, mayEnd, resendEffects, type EffectMember, type EffectOutcome, type WithinApply } from './effects';
 import { featureUser } from './featureHeal';
 import { diceSaid } from './idleTurn';
 import { resendInitiativeState } from './initiative';
@@ -79,12 +79,12 @@ function priceOf(sheet: unknown, { name, cost }: { name: string; cost?: FeatureC
 }
 
 /** `applyEffect` for a request of a member: a feature's state goes on as the head of this file says. */
-export async function switchOn(io: Server, member: EffectMember, data: EffectApply): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[]; warning?: string }>> {
+export async function switchOn(io: Server, member: EffectMember, data: EffectApply, /** As applyEffect's, for an effect that is no such state. */ within?: WithinApply): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[]; warning?: string }>> {
   // A spell that puts its target into the same state is the spell's own effect.
   const key = data.effect.source.kind === 'feature' ? data.effect.inState?.key : undefined;
   const holder = key ? await holderOf(member.campaignId, data.targets) : null;
   const state = holder && switchableStates(sheetAsRead(holder.gameSystem, holder.data)).find((s) => s.key === key);
-  if (!holder || !state) return applyEffect(io, member, data);
+  if (!holder || !state) return applyEffect(io, member, data, within);
   const { campaignId } = member;
   const gm = member.role === 'GM';
   // Only somebody who may spend from the sheet: the state is its holder's own, whoever put the same name on it.

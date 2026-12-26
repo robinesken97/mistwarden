@@ -369,8 +369,11 @@ export interface CombatAnnounced {
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
   behind?: string;
-  /** The caster's own effect of this cast (`effect.apply` naming it), put on once the cast stands; a countered cast drops it. */
-  castEffect?: { request: unknown; by: CombatAnnounced['by'] };
+  /**
+   * What the caster's own effect of this cast (`effect.apply` naming it) changed as it was put on, for a counter to take back:
+   * its rows, the rows it took the place of, and the caster's temporary hit points from before with the grant they were (`hp.temporaryFrom`).
+   */
+  castEffect?: { rows: string[]; replaced: Array<{ id: string }>; temporary: number; grant?: { effectId: string; amount: number } };
   /** As CombatHit's. */
   turnId?: string;
   turnsBegun: number;
@@ -418,8 +421,8 @@ export interface CombatEvent {
   /** GM only: what was added to the damage after the hit. */
   additions?: CombatAddition[];
   heal?: CombatHealRolled;
-  /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip). */
-  spell?: { id: string | null; name: string; slotLevel: number | null };
+  /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip); of a told cast also what gave it (a feature, an item) and that it was a ritual. */
+  spell?: { id: string | null; name: string; slotLevel: number | null; from?: string; ritual?: true };
   /** The weapon an attack is made with, by the name the sheet gives it (the log: "attacks with Longsword"). Sent as the spell's name is: a secret event's to its actor's controller and the GMs only. */
   weapon?: { name: string };
   /** GMs only: the stat block entry that asks for these saves, by name (CombatSaveRequest `action`). */
@@ -514,7 +517,7 @@ export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' 
   /** Without `from` where the actor is masked: it may name a spell. */
   onSuccess?: { damage: CombatOnSuccess['damage']; from?: CombatOnSuccess['from'] };
   /** Without `slotLevel` where the viewer is not told the slot (a creature's cast); null stays a cantrip's. */
-  spell?: { id: string | null; name: string; slotLevel?: number | null };
+  spell?: { id: string | null; name: string; slotLevel?: number | null; from?: string; ritual?: true };
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey; abilities?: AbilityKey[] } | null;
   targets: CombatTargetSent[];
   /** A creature the viewer is not sent the token of goes under its placeholder name, without its token id. */
@@ -660,6 +663,8 @@ export interface CombatEffectRequest extends CombatPlainRequest {
 export interface CombatCastRequest extends CombatPlainRequest {
   kind: 'cast';
   spell: { id?: string; name: string; slotLevel?: number };
+  /** For the log alone, nothing is checked by it: the feature or item that gave the spell, and options the sheet's own roll had. */
+  said?: { from?: string; options?: Array<Metamagic | 'Overchannel'> };
 }
 
 export type CombatRequest = CombatAttackRequest | CombatSaveRequest | CombatHealRequest | CombatEffectRequest | CombatCastRequest;

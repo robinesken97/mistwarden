@@ -27,6 +27,7 @@ import GlyphIcon from '@/components/ui/GlyphIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { STATE_ICON_GLYPHS, type StateIcon as StateIconName, type StateIconGlyph } from '@/components/campaign/map/stateIconData';
+import { pageSides } from '@/utils/tokenSides';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { tokenDistanceFt, type ContextEffect, type ContextMap, type FeatureOnTarget, type TargetDisposition } from '@/utils/rules/targetContext';
@@ -51,7 +52,7 @@ export function useRollTable(characterId: string | undefined, tokenId?: string):
   const attacker = tokens.find((t) => (tokenId ? t.id === tokenId : t.characterId === characterId && (t.layer ?? 'token') === 'token'));
   if (!attacker) return null;
   // shortcut: the walls are the map's as it was loaded; a wall drawn since counts once the map is read again.
-  return { attacker, map: { ...viewedMap, tokens }, effects, optionalRules: optionalRulesOf(campaignContext?.campaign?.optionalRules) };
+  return { attacker, map: { ...viewedMap, tokens, sides: pageSides(tokens, campaignContext?.campaign, campaignContext?.userRole === 'GM') }, effects, optionalRules: optionalRulesOf(campaignContext?.campaign?.optionalRules) };
 }
 
 /** A token the attack can be aimed at, with its distance from the attacker. */

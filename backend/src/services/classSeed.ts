@@ -179,10 +179,24 @@ export function transformClass(c: Open5eClass): CreateClass {
   });
 }
 
+/**
+ * A subclass's spell table where the SRD prints it under no heading of its own ("**Life Domain Spells (table)**" in the
+ * subclass's opening words), as a feature named without the subclass's first word ("Domain Spells"), which is the name the
+ * SRD mappings know it by; and the opening words without it.
+ */
+function spellTableFrom(subclass: string, intro: string): { intro: string; table?: [string, string] } {
+  const m = /^\*\*(.+? Spells) \(table\)\*\*[ \t]*\n((?:[ \t]*(?:\|.*)?\n?)+)/m.exec(intro);
+  if (!m) return { intro };
+  const first = `${subclass.split(' ')[0]} `;
+  return { intro: intro.replace(m[0], '').trim(), table: [m[1].startsWith(first) ? m[1].slice(first.length) : m[1], m[2].trim()] };
+}
+
 /** The class's SRD subclasses as the library stores them. */
 export function transformSubclasses(c: Open5eClass, subclassLevel: number): CreateSubclass[] {
   return c.archetypes.filter((a) => a.document__slug === SRD_DOCUMENT).map((a) => {
-    const { intro, sections } = sectionsByHeading(a.desc, /#{2,6}/);
+    const { intro: opening, sections: headed } = sectionsByHeading(a.desc, /#{2,6}/);
+    const { intro, table } = spellTableFrom(a.name, opening);
+    const sections = table ? [table, ...headed] : headed;
     return CreateSubclassSchema.parse({
       name: a.name,
       className: c.name,

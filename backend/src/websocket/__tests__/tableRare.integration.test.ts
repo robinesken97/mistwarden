@@ -18,6 +18,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { saveRoller } from '../../services/effectClock';
 import { emitCharacterUpdated } from '../utils';
+import * as shared from '../shared';
 import { clearState, getState, setState, type CombatState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
 
 jest.setTimeout(15000);
@@ -36,12 +37,23 @@ let player: ClientSocket;
 type Answer = { ok: boolean; error?: string; warning?: string; economy?: TurnEconomy; amount?: number };
 const call = (socket: ClientSocket, event: string, payload?: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** How long a test waits to see that nothing comes. */
+const QUIET_MS = 200;
 const combatant = (tokenId: string, type: 'player' | 'npc'): CombatantEntry => ({
   tokenId, mapId, name: tokenId, imageUrl: '', initiative: 10, hp: null, type, disposition: type === 'npc' ? 'hostile' : null, characterId: type === 'player' ? charId : null,
 });
 const order = (): CombatState => ({ active: false, round: 0, currentTokenId: null, combatants: [combatant('mira', 'player'), combatant('ghoul', 'npc')] });
-const next = async () => { gm.emit('initiative.next'); await sleep(250); };
-const start = async () => { gm.emit('initiative.start'); await sleep(250); };
+/** Try `check` until it holds. */
+async function soon(check: () => unknown): Promise<void> {
+  for (const end = Date.now() + 8000; ;) {
+    try { await check(); return; } catch (err) { if (Date.now() > end) throw err; }
+    await sleep(25);
+  }
+}
+/** Asked again where it came too fast after the last. */
+const byGm = (event: string) => soon(async () => expect(await call(gm, event, {})).toMatchObject({ ok: true }));
+const next = () => byGm('initiative.next');
+const start = () => byGm('initiative.start');
 const economy = (tokenId: string) => getState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.economy;
 const tok = (id: string, x: number, extra: Record<string, unknown> = {}) => ({
   id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
@@ -71,6 +83,8 @@ const water = (extra: Record<string, unknown> = {}) => prisma.mapArea.create({ d
 } as never });
 
 beforeAll(async () => {
+  // These cases cast faster than one person can: the flood ceiling refused some on a quick run.
+  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   const users = await Promise.all(['gm', 'p'].map((name) => createTestUser({ email: `rare-${name}-${runId}@test.mistwarden.local`, displayName: `Rare ${name}` })));
   [gmId, playerId] = users.map((u) => u.id);
   campaignId = (await prisma.campaign.create({ data: { name: `Rare ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
@@ -159,7 +173,8 @@ describe('fire under water', () => {
     await water();
     await burn();
     await burn();
-    await sleep(200);
+    await soon(() => expect(told[0]).not.toEqual([]));
+    await sleep(QUIET_MS);
     gm.off('effect.hook', byGm);
     player.off('effect.hook', byPlayer);
     expect(told[0]).toEqual([expect.stringContaining('Fire under water')]);
@@ -173,8 +188,7 @@ describe('squeezing', () => {
     await place({}, { conditions: ['Squeezing'] });
     await start();
     player.emit('token.move.end', { mapId, tokenId: 'mira', x: 3, y: 1 });
-    await sleep(300);
-    expect(economy('mira')?.movementFt).toBe(20);
+    await soon(() => expect(economy('mira')?.movementFt).toBe(20));
   });
 
   it('gives disadvantage on a Dexterity save the server rolls', async () => {
@@ -209,25 +223,28 @@ describe('Dodge', () => {
   });
 });
 
-/** What a socket is told by `effect.hook` while `run` goes on. */
-async function hooksDuring(socket: ClientSocket, run: () => Promise<unknown>): Promise<string[]> {
+/** What a socket is told by `effect.hook` while `run` goes on, until it is told `wanted`; without one, that nothing more comes takes a moment. */
+async function hooksDuring(socket: ClientSocket, run: () => Promise<unknown>, wanted?: string): Promise<string[]> {
   const texts: string[] = [];
   const take = (hook: { effect: string; text: string }) => { if (hook.effect !== 'Rules') texts.push(hook.text); };
   socket.on('effect.hook', take);
   await run();
-  await sleep(200);
+  if (wanted) await soon(() => expect(texts).toContain(wanted));
+  else await sleep(QUIET_MS);
   socket.off('effect.hook', take);
   return texts;
 }
 const slotsUsed = async (level: number): Promise<number> => (await sheet()).spellcasting.slots[level].expended;
 const concentration = async () => (await sheet()).concentration ?? null;
 const setSheet = (change: Record<string, unknown>) => sheet().then((data) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...data, ...change }) } }));
+/** Damage came in while Mira concentrates: a save no d20 makes. */
+const owe = async () => setSheet({ concentration: { ...(await concentration()), pendingSaves: [{ dc: 30, damage: 60 }] } });
 /** End Mira's concentration as her sheet's End does: saved over HTTP by the page, here by the socket's failed save. */
 const breakConcentration = async () => {
   await setSheet({ concentration: { ...(await concentration()), pendingSaves: [{ dc: 30, damage: 60 }] } });
   await settings(await storedRules(), { concentration: 'auto' });
   player.emit('concentration.roll', { characterId: charId });
-  await sleep(300);
+  await soon(async () => expect(await concentration()).toBeNull());
 };
 
 describe('a spell cast with Ready', () => {
@@ -239,7 +256,7 @@ describe('a spell cast with Ready', () => {
     const offer = await offered;
     expect(offer.text).toBe('The door opens (Rare Burst)');
     expect((await call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })).ok).toBe(true);
-    await sleep(100);
+    await soon(async () => expect((await concentration())?.holding).toBeUndefined());
   };
 
   it('spends its slot and begins its concentration as it is readied', async () => {
@@ -267,8 +284,8 @@ describe('a spell cast with Ready', () => {
     await start();
     await ready({ name: 'Rare Burst', slotLevel: 3 });
     await next();
-    const told = await hooksDuring(player, next);
-    expect(told).toEqual(['The readied Rare Burst was not let go and is lost. A slot spent on it stays spent.']);
+    const lost = 'The readied Rare Burst was not let go and is lost. A slot spent on it stays spent.';
+    expect(await hooksDuring(player, next, lost)).toEqual([lost]);
     expect(economy('mira')?.readied).toBeUndefined();
     expect(await concentration()).toBeNull();
     expect(await slotsUsed(3)).toBe(1);
@@ -277,8 +294,7 @@ describe('a spell cast with Ready', () => {
   it('is lost with its slot where the concentration breaks', async () => {
     await start();
     await ready({ name: 'Rare Burst', slotLevel: 3 });
-    const told = await hooksDuring(player, breakConcentration);
-    expect(told).toContain('The concentration is over: the readied Rare Burst is lost. Its slot stays spent.');
+    await hooksDuring(player, breakConcentration, 'The concentration is over: the readied Rare Burst is lost. Its slot stays spent.');
     expect(economy('mira')?.readied).toBeUndefined();
     expect(await slotsUsed(3)).toBe(1);
     expect((await call(gm, 'ready.fire', { tokenId: 'mira' })).error).toBe('Nothing is readied');
@@ -293,8 +309,7 @@ describe('a spell cast with Ready', () => {
     await ready({ name: 'Rare Burst', slotLevel: 3 });
     expect(await concentration()).toMatchObject({ holding: 'readied' });
     gm.emit('initiative.end');
-    await sleep(300);
-    expect(await concentration()).toBeNull();
+    await soon(async () => expect(await concentration()).toBeNull());
   });
 
   it('refuses a casting time that is no action, a spell the sheet lacks, a slot that is gone, and one that would end a concentration unasked, and takes nothing', async () => {
@@ -367,6 +382,21 @@ describe('a spell cast with Ready', () => {
     expect(answers.filter((a) => a.ok)).toHaveLength(1);
     expect(await slotsUsed(3)).toBe(1);
   });
+
+  it('is not let go by its player while a concentration save is owed; the DM\'s own press goes on', async () => {
+    await settings({}, { concentration: 'suggest' });
+    await start();
+    expect((await ready({ name: 'Rare Burst', slotLevel: 3 })).ok).toBe(true);
+    await owe();
+    const offered = new Promise<ReactionOffer>((resolve) => player.once('reaction.offer', resolve));
+    await call(gm, 'ready.fire', { tokenId: 'mira' });
+    const { id } = await offered;
+    expect(await call(player, 'reaction.resolve', { id, choice: 'use' })).toEqual({ ok: false, error: 'Roll the concentration save first.' });
+    expect(economy('mira')).toMatchObject({ reaction: false, readied: { spell: { name: 'Rare Burst' } } });
+    expect(await concentration()).toMatchObject({ holding: 'readied', pendingSaves: [{ dc: 30 }] });
+    expect(await call(gm, 'reaction.resolve', { id, choice: 'use' })).toEqual({ ok: true });
+    expect(economy('mira')?.readied?.released).toBe(true);
+  });
 });
 
 describe('a casting time of a minute', () => {
@@ -398,17 +428,43 @@ describe('a casting time of a minute', () => {
     expect(await concentration()).toBeNull();
   });
 
+  it('is cast only once a concentration save it owes is rolled, or on the DM\'s word', async () => {
+    await settings({ longCasting: true }, { concentration: 'suggest' });
+    await start();
+    await begin();
+    almost();
+    economy('mira')!.casting!.done = 10;
+    await owe();
+    expect(await cast()).toMatchObject({ ok: false, error: 'Roll the concentration save first.' });
+    expect(await cast()).not.toHaveProperty('anyway');
+    const asDm = (more: Record<string, unknown> = {}) => call(gm, 'combat.request', { kind: 'cast', actorTokenId: 'mira', mapId, targetTokenIds: [], spell: { name: 'Alarm', slotLevel: 1 }, ...more });
+    expect(await asDm()).toMatchObject({ ok: false, error: 'Roll the concentration save first.', anyway: true });
+    expect(economy('mira')?.casting).toBeDefined();
+    expect(await asDm({ anyway: true })).toMatchObject({ ok: true });
+    expect(economy('mira')?.casting).toBeUndefined();
+  });
+
+  it('is lost by a failed save in Suggest too', async () => {
+    await settings({}, { concentration: 'suggest' });
+    await start();
+    await begin();
+    await owe();
+    player.emit('concentration.roll', { characterId: charId });
+    await soon(async () => expect(await concentration()).toBeNull());
+    await soon(() => expect(economy('mira')?.casting).toBeUndefined());
+  });
+
   it('is broken off by a turn without its action, and by a broken concentration, and keeps the slot', async () => {
     await start();
     await begin();
     await next();
     await next();
-    expect(await hooksDuring(player, next)).toEqual(['The casting of Alarm is broken off: the turn ended without its action. No slot is spent.']);
+    expect(await hooksDuring(player, next, 'The casting of Alarm is broken off: the turn ended without its action. No slot is spent.')).toEqual(['The casting of Alarm is broken off: the turn ended without its action. No slot is spent.']);
     expect(economy('mira')?.casting).toBeUndefined();
     expect(await concentration()).toBeNull();
     await next();
     await begin();
-    expect(await hooksDuring(player, breakConcentration)).toContain('The concentration is over: the casting of Alarm is broken off. No slot is spent.');
+    expect(await hooksDuring(player, breakConcentration, 'The concentration is over: the casting of Alarm is broken off. No slot is spent.')).toContain('The concentration is over: the casting of Alarm is broken off. No slot is spent.');
     expect(economy('mira')?.casting).toBeUndefined();
     expect(await slotsUsed(1)).toBe(0);
   });
@@ -431,7 +487,7 @@ describe('a casting time of a minute', () => {
     expect(economy('mira')?.casting).toBeUndefined();
     await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false } });
     await begin({ ...vigil, endsConcentration: true });
-    expect(await hooksDuring(player, () => sheetSaved({ concentration: { spell: 'Rare Snare' } }))).toEqual(['The concentration is over: the casting of Rare Vigil is broken off. No slot is spent.']);
+    expect(await hooksDuring(player, () => sheetSaved({ concentration: { spell: 'Rare Snare' } }), 'The concentration is over: the casting of Rare Vigil is broken off. No slot is spent.')).toEqual(['The concentration is over: the casting of Rare Vigil is broken off. No slot is spent.']);
   });
 
   it('is still held, on the sheet too, where the cast failed late', async () => {
@@ -456,6 +512,8 @@ describe('a casting time of a minute', () => {
     expect(economy('mira')?.casting).toBeDefined();
     expect((await call(player, 'combat.request', { kind: 'cast', actorTokenId: 'mira', mapId, targetTokenIds: [], spell: { name: 'Alarm' }, castFrom: 'ritual' })).ok).toBe(true);
     expect(economy('mira')?.casting).toBeUndefined();
+    const { data } = await prisma.combatEvent.findFirstOrThrow({ where: { campaignId }, orderBy: { createdAt: 'desc' } });
+    expect((data as { spell?: object }).spell).toMatchObject({ name: 'Alarm', ritual: true });
   });
 
   it('tells the DM alone of the new rule as a casting begins, once, and keeps the choice', async () => {
@@ -466,10 +524,10 @@ describe('a casting time of a minute', () => {
     player.on('effect.hook', byPlayer);
     await start();
     expect((await begin()).ok).toBe(true);
-    await sleep(200);
+    await soon(() => expect(told[0]).not.toEqual([]));
     await call(gm, 'economy.set', { tokenId: 'mira', patch: { action: false, casting: null } });
     expect((await begin()).ok).toBe(true);
-    await sleep(200);
+    await sleep(QUIET_MS);
     gm.off('effect.hook', byGm);
     player.off('effect.hook', byPlayer);
     expect(told[0]).toEqual([expect.stringContaining('Long casting times')]);
@@ -544,7 +602,7 @@ describe('a held concentration spell that is cast', () => {
     expect(await rows()).toHaveLength(1);
     expect(await concentration()).toMatchObject({ spell: 'Bless', startedAt: expect.any(String) });
     expect(await concentration()).not.toHaveProperty('holding');
-    await sleep(150);
+    await sleep(QUIET_MS);
     expect(await rows()).toHaveLength(1);
     await breakConcentration();
     expect(await concentration()).toBeNull();
@@ -584,6 +642,11 @@ describe('a held concentration spell that is cast', () => {
 });
 
 describe('a creature without a sheet that holds a spell', () => {
+  /** A creature's casting time is the library's: none of its own. */
+  beforeAll(async () => { await prisma.spellTemplate.create({ data: { campaignId, name: 'Rare Rite', level: 1, castingTime: '1 minute', source: 'custom', gameSystem: 'FIFTH_EDITION' } }); });
+  beforeAll(async () => { await prisma.spellTemplate.create({ data: { campaignId, name: 'Rare Vow', level: 1, castingTime: '1 minute', concentration: true, source: 'custom', gameSystem: 'FIFTH_EDITION' } }); });
+  afterAll(async () => { await prisma.spellTemplate.deleteMany({ where: { campaignId } }); });
+
   type Held = { spell: string; holding?: string } | undefined;
   const held = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'ghoul') as { creatureState?: { concentration?: Held } }).creatureState?.concentration;
   const ready = (name: string, socket = gm, more: Record<string, unknown> = {}) => call(socket, 'economy.use', { tokenId: 'ghoul', action: 'ready', trigger: 'The door opens', spell: { name, slotLevel: 1 }, ...more });
@@ -644,7 +707,7 @@ describe('a creature without a sheet that holds a spell', () => {
     await start();
     await next();
     await ready('Rare Burst');
-    expect(await hooksDuring(gm, () => call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { end: true } }))).toEqual(['The concentration is over: the readied Rare Burst is lost. Its slot stays spent.']);
+    expect(await hooksDuring(gm, () => call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { end: true } }), 'The concentration is over: the readied Rare Burst is lost. Its slot stays spent.')).toEqual(['The concentration is over: the readied Rare Burst is lost. Its slot stays spent.']);
     expect(economy('ghoul')?.readied).toBeUndefined();
     await call(gm, 'economy.set', { tokenId: 'ghoul', patch: { action: false } });
     await ready('Rare Burst');
@@ -654,8 +717,118 @@ describe('a creature without a sheet that holds a spell', () => {
     expect(await held()).toBeUndefined();
     await ready('Rare Burst');
     gm.emit('initiative.end');
-    await sleep(300);
+    await soon(async () => expect(await held()).toBeUndefined());
+  });
+
+  /** Damage came in while the ghoul concentrates: a save no d20 makes. */
+  const owe = async () => {
+    const tokens = readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).map((t) => {
+      const state = t.creatureState as { concentration?: object } | undefined;
+      return t.id === 'ghoul' ? { ...t, creatureState: { ...state, concentration: { ...state?.concentration, pendingSaves: [{ dc: 30, damage: 60 }] } } } : t;
+    });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+  };
+
+  it('loses it to a failed save in Suggest too', async () => {
+    await settings({}, { concentration: 'suggest' });
+    await start();
+    await next();
+    await ready('Rare Burst');
+    await owe();
+    await call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { save: 'roll' } });
+    await soon(async () => expect(await held()).toBeUndefined());
+    await soon(() => expect(economy('ghoul')?.readied).toBeUndefined());
+  });
+
+  it('casts a long casting that owes a save only on the DM\'s word', async () => {
+    await settings({}, { concentration: 'suggest' });
+    await start();
+    await next();
+    expect((await call(gm, 'economy.use', { tokenId: 'ghoul', action: 'castLong', spell: { name: 'Rare Rite', slotLevel: 1 } })).ok).toBe(true);
+    economy('ghoul')!.casting!.done = 10;
+    await owe();
+    const cast = (more: Record<string, unknown> = {}) => call(gm, 'combat.request', { kind: 'cast', actorTokenId: 'ghoul', mapId, targetTokenIds: [], spell: { name: 'Rare Rite', slotLevel: 1 }, ...more });
+    expect(await cast()).toMatchObject({ ok: false, error: 'Roll the concentration save first.', anyway: true });
+    expect(economy('ghoul')?.casting).toBeDefined();
+    expect(await cast({ anyway: true })).toMatchObject({ ok: true });
+    expect(economy('ghoul')?.casting).toBeUndefined();
+    await soon(async () => expect(await held()).toBeUndefined());
+  });
+
+  it.each(['auto', 'suggest'])('owes a save for damage, and a failed one loses the spell, in %s', async (mode) => {
+    await place({ hp: { current: 200, max: 200, temp: 0 } });
+    await settings({}, { concentration: mode });
+    await start();
+    await next();
+    await ready('Rare Burst');
+    // DC 30: no d20 makes it.
+    expect((await call(gm, 'token.damage', { mapId, tokenId: 'ghoul', parts: [{ amount: 60 }] })).ok).toBe(true);
+    if (mode === 'suggest') {
+      await soon(async () => expect(await held()).toMatchObject({ spell: 'Rare Burst', holding: 'readied', pendingSaves: [{ dc: 30, damage: 60 }] }));
+      await call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { save: 'roll' } });
+    }
+    await soon(async () => expect(await held()).toBeUndefined());
+    await soon(() => expect(economy('ghoul')?.readied).toBeUndefined());
+  });
+
+  const creature = (action: 'castLong' | 'castOn') => call(gm, 'economy.use', { tokenId: 'ghoul', action, ...(action === 'castLong' && { spell: { name: 'Rare Rite', slotLevel: 1 } }) });
+
+  it('begins a long casting, goes on with it turn by turn, and casts it once it is done', async () => {
+    await start();
+    await next();
+    expect((await creature('castLong')).ok).toBe(true);
+    expect(economy('ghoul')).toMatchObject({ action: true, casting: { spell: { name: 'Rare Rite' }, rounds: 10, done: 1 } });
+    expect(await held()).toMatchObject({ spell: 'Rare Rite', holding: 'casting' });
+    await next();
+    await next();
+    expect((await creature('castOn')).ok).toBe(true);
+    expect(economy('ghoul')).toMatchObject({ action: true, casting: { done: 2 } });
+    await next();
+    await next();
+    economy('ghoul')!.casting!.done = 9;
+    expect((await creature('castOn')).ok).toBe(true);
+    expect((await call(gm, 'combat.request', { kind: 'cast', actorTokenId: 'ghoul', mapId, targetTokenIds: [], spell: { name: 'Rare Rite', slotLevel: 1 } })).ok).toBe(true);
+    await soon(() => expect(economy('ghoul')?.casting).toBeUndefined());
+    await soon(async () => expect(await held()).toBeUndefined());
+  });
+
+  it('breaks a long casting off after a turn without the action', async () => {
+    await start();
+    await next();
+    await creature('castLong');
+    await next();
+    await next();
+    expect(await hooksDuring(gm, next, 'The casting of Rare Rite is broken off: the turn ended without its action. No slot is spent.')).toEqual(['The casting of Rare Rite is broken off: the turn ended without its action. No slot is spent.']);
+    expect(economy('ghoul')?.casting).toBeUndefined();
     expect(await held()).toBeUndefined();
+  });
+
+  // The stat block's Cast with no target says it by these two, in this order (SpellGroups.tsx).
+  it('keeps what a finished long casting has put down as the DM casts it with no target, and tells of no break', async () => {
+    await start();
+    await next();
+    expect((await call(gm, 'economy.use', { tokenId: 'ghoul', action: 'castLong', spell: { name: 'Rare Vow', slotLevel: 1 } })).ok).toBe(true);
+    economy('ghoul')!.casting!.done = 10;
+    const area = await prisma.mapArea.create({ data: { mapId, shape: 'sphere', anchorX: 0, anchorY: 0, sizeFt: 10, concentrationOf: 'ghoul' } });
+    expect((await call(gm, 'token.creature.update', { mapId, tokenId: 'ghoul', concentration: { start: { spell: 'Rare Vow' } } })).ok).toBe(true);
+    expect((await call(gm, 'economy.set', { tokenId: 'ghoul', patch: { casting: null } })).ok).toBe(true);
+    expect(economy('ghoul')?.casting).toBeUndefined();
+    expect(await held()).toMatchObject({ spell: 'Rare Vow' });
+    expect((await held())?.holding).toBeUndefined();
+    expect(await prisma.mapArea.count({ where: { id: area.id } })).toBe(1);
+    await next();
+    expect(await hooksDuring(gm, next)).toEqual([]);
+  });
+
+  it('ends the holding as the DM casts a long casting that needs no concentration with no target', async () => {
+    await start();
+    await next();
+    await creature('castLong');
+    economy('ghoul')!.casting!.done = 10;
+    expect((await call(gm, 'economy.set', { tokenId: 'ghoul', patch: { casting: null } })).ok).toBe(true);
+    expect(await held()).toBeUndefined();
+    await next();
+    expect(await hooksDuring(gm, next)).toEqual([]);
   });
 
   it('holds nothing by hand where the campaign keeps concentration by hand', async () => {
@@ -665,7 +838,10 @@ describe('a creature without a sheet that holds a spell', () => {
   });
 });
 
-it('a creature\'s own concentration on a readied spell begins as it is let go, with what it puts on', async () => {
+it.each([
+  ['with what it puts on', { kind: 'effect', targetTokenIds: ['mira'] }, 1],
+  ['cast at nobody', { kind: 'cast', targetTokenIds: [] }, 0],
+])('a creature\'s own concentration on a readied spell begins as it is let go, %s', async (_how, asked, rows) => {
   const held = async () => (readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'ghoul') as { creatureState?: { concentration?: object } }).creatureState?.concentration;
   await settings({}, { effects: 'auto', concentration: 'auto' });
   await start();
@@ -676,8 +852,8 @@ it('a creature\'s own concentration on a readied spell begins as it is let go, w
   await call(gm, 'ready.fire', { tokenId: 'ghoul' });
   expect((await call(gm, 'reaction.resolve', { id: (await offered).id, choice: 'use' })).ok).toBe(true);
   expect(await held()).toBeUndefined();
-  expect((await call(gm, 'combat.request', { kind: 'effect', actorTokenId: 'ghoul', mapId, targetTokenIds: ['mira'], spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
+  expect((await call(gm, 'combat.request', { ...asked, actorTokenId: 'ghoul', mapId, spell: { name: 'Bless', slotLevel: 1 } })).ok).toBe(true);
   expect(await held()).toMatchObject({ spell: 'Bless' });
   expect(await held()).not.toHaveProperty('holding');
-  expect(await prisma.activeEffect.count({ where: { campaignId, concentrationOf: 'ghoul' } })).toBe(1);
+  expect(await prisma.activeEffect.count({ where: { campaignId, concentrationOf: 'ghoul' } })).toBe(rows);
 });
