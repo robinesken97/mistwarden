@@ -177,6 +177,8 @@ describe('a weapon with the loading property', () => {
   });
 
   it('is warned of in suggest, and not looked at by hand', async () => {
+    // With bolts: a shot with none left is warned of too (Ammunition and charges).
+    await setSheet({ inventory: [{ name: 'Crossbow bolts', quantity: 20 }] });
     await automation('suggest');
     await bolt();
     expect(await bolt()).toMatchObject({ ok: true, warning: LOADED });

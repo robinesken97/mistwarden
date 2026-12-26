@@ -19,11 +19,13 @@ docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js
 
 2. As an administrator, in a campaign under **Library**, **Spells**, the "+" button: **Update SRD spells**. Without it Haste and Heroes' Feast keep asking for a saving throw, and Flame Strike and Ice Storm grow wrongly in a higher slot.
 3. In the same menu: **Import SRD character options** (**Update SRD character options** where they are there already). A Life cleric's domain spells and the subraces' darkvision come with it.
+4. Under **Library**, **Creatures**, the "+" button: **Import SRD creatures** (**Update SRD creatures** where they are there already). Creatures imported earlier get the sentence that heads their legendary actions; their pictures and favourites stay. Creatures already on maps, and your own copies, keep their old stat block: place them again.
+5. Under **Library**, **Items**, the "+" button: **Import SRD items** (**Update SRD items** where they are there already). A server updated from 1.2.0 has no SRD weapons, armor or magic items until then. Items of the same name from another source stay beside the SRD ones, and so does a campaign's changed version of an SRD item.
 
-Steps 2 and 3 need the server to reach `api.open5e.com`, and overwrite SRD entries you changed by hand. Symbols, short lines and your own books stay. SRD creatures have no update: only a first import brings the sentence that heads their legendary actions.
+Steps 2 to 5 need the server to reach `api.open5e.com`, and overwrite SRD entries you changed by hand. Symbols, short lines and your own books stay.
 
-4. Import your own books again (**Administration**, **Library**, **Import book**) with **Replace entries this tag already holds** on. This overwrites what you corrected by hand in those entries.
-5. Fill what the libraries and sheets stored before lacks: what a passed save leaves (without it a successful save can halve damage that should be none), item details, and the rolls and charges of healing potions, staffs and wands. Only missing values are written (an Acid Arrow stored with its later damage joined to the first is the one exception). Run each with `--dry-run` added first: it writes nothing.
+6. Import your own books again (**Administration**, **Library**, **Import book**) with **Replace entries this tag already holds** on. This overwrites what you corrected by hand in those entries.
+7. Fill what the libraries and sheets stored before lacks: what a passed save leaves (without it a successful save can halve damage that should be none), item details, and the rolls and charges of healing potions, staffs and wands. Only missing values are written (an Acid Arrow stored with its later damage joined to the first is the one exception). Run each with `--dry-run` added first: it writes nothing.
 
 ```bash
 docker compose exec -u appuser backend node dist/scripts/backfillSpellMechanics.js
@@ -32,8 +34,8 @@ docker compose exec -u appuser backend node dist/scripts/backfillInventoryLibrar
 docker compose exec -u appuser backend node dist/scripts/backfillChargedItems.js
 ```
 
-6. On each character sheet: "..." menu, **Update features**.
-7. Everyone reloads open Mistwarden pages. If you use the MCP server, run `npm ci` in `mcp/` and restart it.
+8. On each character sheet: "..." menu, **Update features**.
+9. Everyone reloads open Mistwarden pages. If you use the MCP server, run `npm ci` in `mcp/` and restart it.
 
 What changes in existing campaigns:
 
@@ -51,6 +53,12 @@ To clean up by hand:
 - Place lasting Web, Entangle, Grease, Sleet Storm and Black Tentacles areas again: one placed before gives no condition.
 
 Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
+
+### Fixed (what the table counts)
+- An attack roll with a weapon that has the Ammunition property now spends one piece, with or without a target, rolled or typed: on auto it is spent, on suggest a message offers it, on manual nothing happens (**Ammunition and charges**). Magic ammunition is never taken unasked: where only that is left, auto offers it too. Only the sheet's player and the DM are told about ammunition. A weapon with none left says so on its row and after the roll; the attack is rolled all the same. **Recover** on the ammunition in the inventory gets half of the spent pieces back. With real dice the same goes where the app asks for the attack's number (the roll menu of the map, initiative list or party). A sheet set to real dice sends nothing from its own attack rows: there, **Spend** stays on the ammunition.
+- With **Durations and round clock** on manual nothing ends by itself any more: rounds still count down and are shown at 0, and the DM is told of each effect or spell area whose time is over, to end it by hand. Turns, passed time and rests leave effects, control and areas as they are. (An Arcane Lock that Knock suppressed still locks again after its 10 minutes.)
+- An administrator can bring the SRD creatures up to date once they are imported (**Library**, **Creatures**, the "+" button: **Update SRD creatures**), as the spells can be. Pictures, favourites and your own creatures stay.
+- The item library's "+" button imports the SRD weapons, armor and magic items (**Import SRD items**, **Update SRD items**), for administrators. Before, only a new server got them, by itself after the setup wizard.
 
 ### Fixed (spells at the table)
 - The attack a lasting spell gives (Spiritual Weapon) is aimed like a weapon's on later turns: choose the target on the map, the hit is judged against its AC, the damage is applied from the log and the bonus action is counted. Its reach is measured from a token or a marked area named after the spell, and is not judged without one.

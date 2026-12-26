@@ -43,6 +43,7 @@
  * shortcut: half the expended ammunition is rounded down; the SRD sections read state no rounding for it.
  */
 
+import { srdWeaponByName } from './effects/attacks';
 import { srdChargedItem } from './effects/chargedItems';
 import { sheetTotalLevel } from './effects/formula';
 import type { Effect } from './effects/model';
@@ -116,7 +117,27 @@ export function ammoKindOf(row: Pick<UseRow, 'name' | 'subtype'>): AmmoKind | nu
 }
 
 /** A magic row (a bonus or a rarity), fired only when picked. */
-const isMagic = (row: UseRow) => !!row.bonus || !!row.libraryBonus || (!!row.rarity && row.rarity !== 'common');
+export const isMagic = (row: UseRow) => !!row.bonus || !!row.libraryBonus || (!!row.rarity && row.rarity !== 'common');
+
+/**
+ * The weapon the sheet's attack `attack` is made with, where it fires ammunition; null for any other attack. Its row of the
+ * inventory is the attack row's (`derivedFrom`), else the one of its name ("Hand Crossbow (Off-hand)"); an attack with
+ * none is read by itself. `properties`: the attack's, as a request names them.
+ */
+export function ammoWeapon(sheet: unknown, attack: string, properties: readonly string[] = []): UseRow | null {
+  const data = (sheet ?? {}) as { inventory?: unknown; attacks?: unknown };
+  const inventory = (Array.isArray(data.inventory) ? data.inventory : []) as Array<UseRow | null>;
+  const stored = ((Array.isArray(data.attacks) ? data.attacks : []) as Array<{ name?: unknown; properties?: unknown; derivedFrom?: { inventoryIndex?: unknown } } | null>)
+    .find((a) => typeof a?.name === 'string' && lower(a.name) === lower(attack));
+  const from = stored?.derivedFrom?.inventoryIndex;
+  const row = (typeof from === 'number' ? inventory[from] : undefined)
+    ?? inventory.find((r) => typeof r?.name === 'string' && (lower(r.name) === lower(attack) || lower(attack).startsWith(`${lower(r.name)} (`)));
+  const name = row?.name ?? attack;
+  const listed = [properties, stored?.properties, row?.properties, srdWeaponByName(name.replace(/ \([^)]*\)$/, ''))?.properties]
+    .flatMap((list) => (Array.isArray(list) ? list.filter((p): p is string => typeof p === 'string') : []));
+  const weapon = { name, properties: listed };
+  return usesAmmunition(weapon) ? weapon : null;
+}
 
 /** What firing a weapon once takes, and from where. */
 export interface AmmoSpend {
@@ -130,13 +151,13 @@ export interface AmmoSpend {
 }
 
 /**
- * One attack with the weapon at `weaponIndex` fires one piece of ammunition (SRD 5.1, Ammunition). The row is `chosen`
+ * One attack with `at` (a weapon's place in the inventory, or ammoWeapon's answer) fires one piece of ammunition (SRD 5.1, Ammunition). The row is `chosen`
  * where the caller names one, else the first plain row of the kind the weapon fires that has some, then the first magic
  * one. None left is no refusal: nothing is spent and the answer warns, as the table decides (the sheet's limits are soft).
  * A row at none stays in the list, so half its pieces can come back (recoverAmmunition).
  */
-export function spendAmmunition(inventory: readonly UseRow[], weaponIndex: number, chosen?: number | null): UseOutcome<AmmoSpend> {
-  const weapon = inventory[weaponIndex];
+export function spendAmmunition(inventory: readonly UseRow[], at: number | UseRow, chosen?: number | null): UseOutcome<AmmoSpend> {
+  const weapon = typeof at === 'number' ? inventory[at] : at;
   if (!weapon) return { ok: false, error: 'No item at that place in the inventory' };
   if (!usesAmmunition(weapon)) return { ok: false, error: `${weapon.name} does not fire ammunition` };
   const kind = weaponAmmoKind(weapon);

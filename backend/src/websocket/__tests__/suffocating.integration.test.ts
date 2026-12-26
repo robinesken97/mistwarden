@@ -135,7 +135,8 @@ describe('a creature the DM marks as out of breath', () => {
     expect(await guardHp()).toEqual({ current: 11, max: 11, temp: 3 });
     expect((await heroNow()).hp).toMatchObject({ current: 20, temporary: 5 });
     expect((await said('gm')).filter((t) => t.includes(text))).toHaveLength(2);
-    expect(await rows()).toEqual([]);
+    // With the round clock by hand the marks stay at 0, for the DM to end.
+    expect((await rows()).map((r) => r.remainingRounds)).toEqual('effectClock' in rules ? [0, 0] : []);
   });
 
   it('breathes again as the DM ends the effect, which its player may not', async () => {

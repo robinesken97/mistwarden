@@ -5,8 +5,9 @@
  *
  * - `item.ammo.spend`: one attack with a weapon that has the ammunition
  *   property fires a piece, from the row named or the one the rules pick;
- *   none left is a warning, not a refusal. The roll is not made here: the
- *   attack roll's own path calls this once per attack.
+ *   none left is a warning, not a refusal. The roll is not made here: an
+ *   attack roll's own path (combat.request, dice.roll with `shot`) fires by
+ *   `fireShot`, and this event takes the piece suggest mode offered there.
  * - `item.ammo.recover`: the minute's search after the battle, half of what
  *   each row fired since its last recovery back.
  * - `item.charges.cast`: a spell cast from a wand or staff, its charges
@@ -49,6 +50,7 @@ import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
+import { formOf } from './transform';
 import { campaignSettings, emitToTokenPeople, incapacitatedRefusal, surpriseRefusal } from './turnEconomy';
 import { objectSlot, slotClaim, takeClaim } from './combatCosts';
 import { carriedFlask, rowWeaponStats, srdWeaponByName } from '../utils/rules/effects/attacks';
@@ -58,9 +60,9 @@ import { ANTITOXIN } from '../utils/rules/gearRules';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import { spellLists, withBestSpellAbility } from '../utils/rules/spellAbility';
 import {
-  itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
+  ammoWeapon, itemSpellCast, onClassList, readScroll, recoverAmmunition, scrollSpellOf, scrollUsedUp, spendAmmunition, spendItemCharges, chargesOf, useUpOne,
   ANTITOXIN_EFFECT, attacksWithoutRow, gearLeft, healersKitOn, spendGear, usedGearOf,
-  abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook,
+  abilityBookOf, basicPoisonEffect, quantityOf, readAbilityBook, isMagic,
   type AmmoRecovered, type ItemCast, type KitHelp, type ScrollReading, type UsedGear, type UseRow,
 } from '../utils/rules/itemUse';
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
@@ -124,8 +126,10 @@ function rowAt(inventory: readonly UseRow[], index: number, name: string | undef
   return { ok: true, row };
 }
 
-/** What a throw took of the inventory (`piece`: the row it was of, as it stood), for giveThrownBack. */
-export interface ThrownPiece { warning?: string; piece?: { characterId: string; row: UseRow } }
+/** A piece suggest mode offers for an attack already rolled: `item.ammo.spend` with its `characterId` and `attack` takes it. */
+export interface AmmoOffer { characterId: string; attack: string; ammoName: string; left: number }
+/** What a throw or a shot took of the inventory (`piece`: the row it was of, as it stood; `ammo`: fired, so counted to be recovered), for giveThrownBack. */
+export interface ThrownPiece { warning?: string; piece?: { characterId: string; row: UseRow; ammo?: true }; offer?: AmmoOffer }
 
 /** One piece of the row named `name` taken for a throw (services/thrownFlasks.ts), by the mode that rules ammunition. A player is refused where none is left; the DM throws on, told so. */
 export async function takeThrown(actor: ItemActor, characterId: string, name: string, spend: boolean | undefined): Promise<Outcome<ThrownPiece>> {
@@ -140,15 +144,42 @@ export async function takeThrown(actor: ItemActor, characterId: string, name: st
   });
 }
 
-/** The piece of a throw that was not rolled back in the inventory: onto its row, found by its name as carriedFlask finds it, else as a row of its own. */
-export async function giveThrownBack(actor: ItemActor, { characterId, row }: NonNullable<ThrownPiece['piece']>): Promise<void> {
+/**
+ * The piece an attack roll of the sheet's `attack` fires, by the ammunition rule: auto takes it (`piece`), suggest offers it
+ * (`offer`), manual does neither. Magic ammunition is never taken unasked: auto offers it too. None left is said, never refused. Null where nothing is fired: no 5E character, a form,
+ * a weapon without ammunition. Who may is the caller's to check (the attack's own path).
+ */
+export async function fireShot(actor: ItemActor, characterId: string, attack: string, properties?: readonly string[]): Promise<Outcome<ThrownPiece> | null> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: actor.campaignId, gameSystem: 'FIFTH_EDITION' } });
+  if (!character) return null;
+  const mode = await ammoChargesMode(actor.campaignId);
+  if (mode === 'manual' || formOf(character.data) || !ammoWeapon(character.data, attack, properties)) return null;
+  return changeInventory<ThrownPiece>(actor, character, (sheet) => {
+    const inventory = inventoryOf(sheet);
+    const weapon = ammoWeapon(sheet, attack, properties);
+    const shot = weapon && spendAmmunition(inventory, weapon);
+    if (!shot?.ok) return { ok: true, inventory: null };
+    if (shot.index === null) return { ok: true, inventory: null, warning: shot.warning };
+    const row = inventory[shot.index]!;
+    if (mode === 'suggest' || isMagic(row)) return { ok: true, inventory: null, offer: { characterId, attack, ammoName: row.name, left: shot.left + 1 } };
+    return { ok: true, inventory: shot.inventory, piece: { characterId, row, ammo: true }, ...(shot.warning && { warning: shot.warning }) };
+  });
+}
+
+/** The piece of an attack that was not rolled back in the inventory: onto its row, found by its name as carriedFlask finds it, else as a row of its own. */
+export async function giveThrownBack(actor: ItemActor, { characterId, row, ammo }: NonNullable<ThrownPiece['piece']>): Promise<void> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: actor.campaignId } });
   if (!character) return;
   await changeInventory(actor, character, (sheet) => {
     const inventory = inventoryOf(sheet);
     const same = (r: UseRow) => typeof r.name === 'string' && lower(r.name) === lower(row.name);
     const index = inventory.findIndex(same);
-    return { ok: true, inventory: index >= 0 ? inventory.map((r, i) => (i === index ? { ...r, quantity: quantityOf(r) + 1 } : r)) : [...inventory, { ...row, quantity: 1 }] };
+    const back = (r: UseRow): UseRow => {
+      const { ammoSpent, ...rest } = { ...r, quantity: quantityOf(r) + 1 };
+      const fired = (ammoSpent ?? 0) - (ammo ? 1 : 0);
+      return fired > 0 ? { ...rest, ammoSpent: fired } : rest;
+    };
+    return { ok: true, inventory: index >= 0 ? inventory.map((r, i) => (i === index ? back(r) : r)) : [...inventory, { ...row, quantity: 1 }] };
   });
 }
 
@@ -159,9 +190,17 @@ export async function spendAmmo(actor: ItemActor, character: Character, data: Am
   const spending = spends(await ammoChargesMode(actor.campaignId), data.spend);
   return changeInventory<AmmoAnswer>(actor, character, (sheet) => {
     const inventory = inventoryOf(sheet);
-    const weapon = rowAt(inventory, data.weaponIndex, data.weaponName);
-    if (!weapon.ok) return weapon;
-    const shot = spendAmmunition(inventory, data.weaponIndex, data.ammoIndex);
+    let at: number | UseRow;
+    if (data.attack !== undefined) {
+      const weapon = ammoWeapon(sheet, data.attack);
+      if (!weapon) return refuse(`${data.attack} does not fire ammunition`);
+      at = weapon;
+    } else {
+      const weapon = rowAt(inventory, data.weaponIndex!, data.weaponName);
+      if (!weapon.ok) return weapon;
+      at = data.weaponIndex!;
+    }
+    const shot = spendAmmunition(inventory, at, data.ammoIndex);
     if (!shot.ok) return shot;
     const row = shot.index !== null ? inventory[shot.index]! : null;
     const warning = shot.warning ? { warning: shot.warning } : {};

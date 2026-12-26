@@ -686,6 +686,27 @@ describe.each(WALLS)('%s', (name, rounds, concentration) => {
     }
   });
 
+  if (name === 'Wall of Stone') {
+    it('with the round clock by hand is told as permanent once, and no longer hangs on the concentration', async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effectClock: 'manual' } } });
+      const told: string[] = [];
+      const on = (payload: { text: string }) => { told.push(payload.text); };
+      gm.on('effect.hook', on);
+      try {
+        await concentrateOn(name);
+        const placed = await wall();
+        await passAreaTime(server.io, campaignId, rounds / 10);
+        await passAreaTime(server.io, campaignId, 1);
+        await sleep(200);
+        expect(await areas()).toMatchObject([{ id: placed.id, remainingRounds: null, concentrationOf: null }]);
+        expect(told).toEqual(['Wall of Stone: it is permanent now.']);
+      } finally {
+        gm.off('effect.hook', on);
+        await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+      }
+    });
+  }
+
   if (concentration) {
     it('ends when its caster\'s concentration ends', async () => {
       await concentrateOn(name);

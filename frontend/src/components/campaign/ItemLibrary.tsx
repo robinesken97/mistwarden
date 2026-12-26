@@ -20,7 +20,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateCcw, Shield, Trash2, Weight, type LucideIcon } from 'lucide-react';
+import { BookOpen, Check, Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateCcw, Shield, Trash2, Weight, type LucideIcon } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
@@ -46,7 +46,7 @@ import { CURSE_NEEDS_TEXT, CurseFields, NEW_CURSE } from './CurseFields';
 import FoldHead from './npcEditor/FoldHead';
 import { FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
-import type { MenuItem } from '@/components/ui/menu';
+import type { MenuAction, MenuItem } from '@/components/ui/menu';
 import { fromSources, itemDisplayName, itemKindWord, itemMeta, type MetaPart, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
 import { nameSymbol } from '@/components/ui/nameSymbol';
@@ -112,6 +112,7 @@ function ItemLibraryContent() {
   const campaignId = campaign?.id ?? null;
   const queryClient = useQueryClient();
   const itemsQuery = useCampaignItemsQuery(campaignId);
+  const status = useQuery({ queryKey: ['item-seed-status'], queryFn: () => api.getItemSeedStatus() });
 
   const [search, setSearch] = useState('');
   /** Picked sources and STATES; none for all. */
@@ -165,6 +166,16 @@ function ItemLibraryContent() {
       await refresh();
     }
   }
+
+  const seed = () => run(async () => {
+    const r = await api.seedSrdItems();
+    await queryClient.invalidateQueries({ queryKey: ['item-seed-status'] });
+    return `Imported the SRD items: ${r.created} new, ${r.updated} brought up to date.`;
+  });
+  // The "+" button's import: an administrator's, as the spells' is.
+  const imports: MenuAction[] = status.data?.canSeed === true ? [
+    { kind: 'command', id: 'srd', label: status.data.srdCount > 0 ? 'Update SRD items' : 'Import SRD items', icon: BookOpen, run: () => void seed(), busy: { active: busy, label: 'Importing.' } },
+  ] : [];
 
   async function edit(item: ItemSummary | null) {
     if (!campaignId) return;
@@ -231,7 +242,7 @@ function ItemLibraryContent() {
     <>
       <SlideOverHeader icon={LIBRARY_ICONS.items} title="Item Library" />
 
-      <LibrarySearch noun="items" value={search} onChange={setSearch} add={{ label: 'New item', run: () => void edit(null) }}
+      <LibrarySearch noun="items" value={search} onChange={setSearch} add={{ label: 'New item', run: () => void edit(null) }} imports={imports}
         filters={
           <LibraryFilterRow>
           <FilterSelect aria-label="Kind" widest={ITEM_KINDS.map(capital)} short={kind === '' ? 'Kind' : capital(kind)} value={kind} onChange={(e) => setKind(e.target.value)}>
