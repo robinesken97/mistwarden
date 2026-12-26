@@ -753,6 +753,10 @@ describe('a lasting area just cast is offered to be placed', () => {
     expect(within(row).getByText('Web')).toBeTruthy();
     expect(within(row).getByRole('button', { name: 'Place area' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Place area' })).toHaveLength(1);
+    // Its X puts the offer away and leaves the result.
+    await userEvent.click(within(row).getByRole('button', { name: 'Dismiss' }));
+    expect(offered()).toBeNull();
+    expect(useTargets.getState().result?.source.name).toBe('Dagger');
   });
 
   it('not for an instant area (Fireball)', async () => {

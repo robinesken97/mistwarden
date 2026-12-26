@@ -227,7 +227,8 @@ const Result: FC<BarProps & { result: TargetResult }> = ({ props, core, result }
   // The spell just cast is named by its result; under another attack's or spell's, its offer says which spell it is.
   const own = offer?.key === result.source.key;
   const other = offer && !own && (
-    <Ask ring={offer.ring ?? PLAIN_RING} symbol={offer.symbol} title={offer.name} line="Its area is not on the map yet.">
+    // Its X puts the offer away alone: the result over it stays.
+    <Ask ring={offer.ring ?? PLAIN_RING} symbol={offer.symbol} title={offer.name} line="Its area is not on the map yet." onClose={() => useTargets.setState({ offer: null })} inResultColumn={!!mine.length}>
       <PlaceOffer core={core} />
     </Ask>
   );
