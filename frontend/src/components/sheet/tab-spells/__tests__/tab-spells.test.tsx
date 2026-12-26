@@ -516,6 +516,15 @@ describe('spells held until they go off', () => {
     expect(casts(l)).toEqual([expect.objectContaining({ name: 'Cure Wounds', slotLevel: 2, spend: false })]);
   });
 
+  it('asks in Suggest whether a released spell starts its effect, also where the window is the only way', async () => {
+    const l = live({ letGo: { name: 'Cure Wounds', slotLevel: 2 }, effectAsks: () => true });
+    await open(caster('sp-paladin'), { live: l });
+    await userEvent.click(button('Cast Cure Wounds'));
+    expect(l.cast).not.toHaveBeenCalled();
+    await userEvent.click(button('No effect'));
+    expect(casts(l)).toEqual([expect.objectContaining({ name: 'Cure Wounds', slotLevel: 2, spend: false, noEffect: true })]);
+  });
+
   it('begins a casting time of a minute in a fight instead of casting, and casts it once it is done', async () => {
     const spells = [...spellsOf('sp-paladin').spells, { name: 'Slow Rite', level: 2, castingTime: '1 minute', prepared: true, ritual: false, concentration: false }];
     const sheet = caster('sp-paladin', { concentration: null, spellcasting: { ...spellsOf('sp-paladin'), spells } });

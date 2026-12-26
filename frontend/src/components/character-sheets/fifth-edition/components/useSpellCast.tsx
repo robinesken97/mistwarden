@@ -361,7 +361,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const [metamagic, setMetamagic] = useState<Metamagic[]>([]);
   const [overchannel, setOverchannel] = useState(false);
   const mine = single?.mine ?? true;
-  // Readied and let go by its reaction: cast already, so it asks nothing and takes no slot, material or time.
+  // Readied and let go by its reaction: cast already, so it takes no slot, material or time, and asks only about its effect.
   const self = { id: linked?.id ?? spell.librarySpellId, name: spell.name };
   const letGo = live?.letGo && sameSpell(live.letGo, self) ? live.letGo : undefined;
   // One cast at a time, so a double click spends, logs and rolls once.
@@ -554,6 +554,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const asks = (step: Step, choice: Choice, keep = false, unaimed = false, now = false) => {
     if (unaimed && !UNAIMED_STEPS.includes(step)) return false;
     if (step === 'save') return !!owed && !beginsLong(choice, now);
+    if (letGo && step !== 'effect') return false;
     if (step === 'armor') return castBlock?.mode === 'suggest';
     if (step === 'long') return beginsLong(choice) && !!live?.castAnyway;
     if (step === 'material') return !!lacks;
@@ -644,7 +645,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     }
     setMetamagic([]);
     setOverchannel(false);
-    if (letGo) return finish(letGo.slotLevel, false, false, true, false, true);
+    if (letGo) return advance(letGo.slotLevel, null, false, false, false, true);
     if (!hasMenu) return advance(slotless ? null : usable.length ? choiceOf(usable[0]) : spell.level, null);
     single?.claim();
     toMenu();
@@ -736,7 +737,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
           ].filter(Boolean).join(' '),
         } : null}
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage}
-        back={before ? { label: 'Back', go: () => setFlow({ choice, step: before, spend: flow?.spend, now: now && STEPS.indexOf(before) > STEPS.indexOf('long'), ...(unaimed && { unaimed: true }) }) } : hasMenu && !unaimed ? { label: 'Back', go: toMenu } : { label: 'Cancel', go: close }}
+        back={before ? { label: 'Back', go: () => setFlow({ choice, step: before, spend: flow?.spend, now: now && STEPS.indexOf(before) > STEPS.indexOf('long'), ...(unaimed && { unaimed: true }) }) } : hasMenu && !unaimed && !letGo ? { label: 'Back', go: toMenu } : { label: 'Cancel', go: close }}
         onAnswer={(answer) => (answer?.effect === false ? finish(choice, flow?.spend, false, false, unaimed, now) : advance(choice, step, answer?.spend ?? flow?.spend, answer?.keep, unaimed, answer?.now ?? now))} />
     );
   };
