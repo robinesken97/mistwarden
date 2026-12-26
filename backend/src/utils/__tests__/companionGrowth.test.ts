@@ -69,6 +69,15 @@ describe('a stat block that grows with its owner', () => {
     expect(grownHitPoints({ ...low, current: 0 }, 20)).toEqual({ current: 0, max: 20 });
   });
 
+  it('nor one that was at 0 when its maximum fell, and healed there', () => {
+    const down = grownHitPoints({ current: 0, max: 20, temp: 0 }, 4);
+    expect(down).toMatchObject({ current: 0, max: 4 });
+    expect(grownHitPoints(applyHitPointChange(down, 4), 20)).toEqual({ current: 4, max: 20, temp: 0 });
+    // Lowered, hit to 0, lowered again, healed: what was lost before still counts.
+    const twice = grownHitPoints(applyHitPointChange(grownHitPoints({ current: 3, max: 20, temp: 0 }, 4), -1), 2);
+    expect(grownHitPoints(applyHitPointChange(twice, 2), 20)).toEqual({ current: 4, max: 20, temp: 0 });
+  });
+
   it.each([
     ['healed a point', 1, 4],
     ['healed past the lowered maximum', 100, 6],

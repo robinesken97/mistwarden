@@ -93,9 +93,8 @@ export function grownStatBlock<T>(statBlock: T, owner: unknown): T {
 export function grownHitPoints<T extends { current: number; max: number; owed?: { at: number; lost: number } }>(hp: T, max: number): T {
   if (hp.max === max) return hp;
   const { owed, ...rest } = hp;
-  if (hp.current <= 0) return { ...rest, max } as T;
   const lost = Math.max(hp.max - hp.current, owed ? owed.lost + owed.at - hp.current : 0);
-  const current = Math.max(1, Math.min(max, max - lost));
+  const current = hp.current <= 0 ? hp.current : Math.max(1, Math.min(max, max - lost));
   return { ...rest, max, current, ...(lost > max - current && { owed: { at: current, lost } }) } as T;
 }
 

@@ -47,9 +47,9 @@ export async function backfillItemFields({ dryRun = false } = {}): Promise<Recor
     const c = (counts[row.source] ??= { total: 0, written: 0 });
     c.total++;
     if (Object.keys(patch).length === 0) continue;
+    // Only the row as read: one edited meanwhile is left to the next run, and not counted.
+    if (!dryRun && (await prisma.itemTemplate.updateMany({ where: { id: row.id, updatedAt: row.updatedAt }, data: { ...patch, updatedAt: row.updatedAt } })).count === 0) continue;
     c.written++;
-    // Only the row as read: one edited meanwhile is left to the next run.
-    if (!dryRun) await prisma.itemTemplate.updateMany({ where: { id: row.id, updatedAt: row.updatedAt }, data: { ...patch, updatedAt: row.updatedAt } });
   }
   return counts;
 }

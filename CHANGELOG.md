@@ -24,7 +24,7 @@ docker compose exec -u appuser backend node dist/scripts/backfillNpcMark.js
 ```
 
 2. As an administrator, in a campaign under **Library**, **Spells**, the "+" button: **Update SRD spells**. Without it Haste and Heroes' Feast keep asking for a saving throw, and Flame Strike and Ice Storm grow wrongly in a higher slot.
-3. In the same menu: **Update SRD character options**. A Life cleric's domain spells and the subraces' darkvision come with it.
+3. In the same menu: **Import SRD character options** (**Update SRD character options** where they are there already). A Life cleric's domain spells and the subraces' darkvision come with it.
 
 Steps 2 and 3 need the server to reach `api.open5e.com`, and overwrite SRD entries you changed by hand. Symbols, short lines and your own books stay. SRD creatures have no update: only a first import brings the sentence that heads their legendary actions.
 

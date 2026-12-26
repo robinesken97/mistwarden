@@ -406,6 +406,15 @@ describe('Rage', () => {
     await eventually(async () => (await heroSheet()).exhaustionLevel, (level) => level === 1);
     expect(await heroRows()).toEqual([]);
   });
+
+  it('a frenzy that ends in the sixth level says that its holder is dead', async () => {
+    await begin(rager({ exhaustionLevel: 5 }));
+    const { applied: [id] = [] } = await use(rager({ exhaustionLevel: 5 }), 'rage');
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: gmId, effect: { name: 'Frenzy', source: { kind: 'feature', name: 'Frenzy' }, modifiers: [], duration: { until: 'manual' } } } });
+    seenByPlayer.length = 0;
+    await call(player, 'effect.end', { id });
+    await eventually(() => seenByPlayer, (seen) => seen.some((e) => e.startsWith('["character.hp.updated"') && e.includes('"dead":true')));
+  });
 });
 
 describe('the other features, the same way', () => {

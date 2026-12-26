@@ -382,7 +382,7 @@ export function withinTurnEndReach(
   const gap = (a: number, b: number, bw: number) => Math.max(0, b - (a + 1), a - (b + bw));
   const width = token.size?.width ?? 1;
   const height = token.size?.height ?? 1;
-  const within = (a: number, b: number, bw: number) => a >= b && a < b + bw;
+  const within = (a: number, b: number, bw: number) => b < a + 1 && a < b + bw;
   if (within(cell.x, token.position.x, width) && within(cell.y, token.position.y, height)) return true;
   const squares = Math.max(gap(cell.x, token.position.x, width), gap(cell.y, token.position.y, height));
   return (squares + 1) * frame.feetPerSquare <= area.sizeFt;
