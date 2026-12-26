@@ -16,7 +16,7 @@ const SRD: Record<string, unknown> = {
   darkness: { id: 'dk', source: 'srd', name: 'Darkness', level: 2, school: 'Evocation', castingTime: '1 action', concentration: true, classes: ['Sorcerer', 'Wizard'] },
 };
 
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }), useCampaignSpellsQuery: () => ({ data: undefined }) }));
 vi.mock('../components/LibraryLink', () => ({
   LibraryChangedNotice: () => <p>Library changed notice</p>,
   useLibraryReadable: () => true,

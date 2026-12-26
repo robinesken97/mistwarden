@@ -26,7 +26,12 @@ export function useSpellAreaPlacement(name: string, spellId?: string, resolved?:
 }
 
 /** `resolved`: the linked spell the sheet read by id, for one the campaign's list leaves out. */
-export function PlaceSpellArea({ name, spellId, resolved }: { name: string; spellId?: string; resolved?: SpellSummary | null }) {
+export function PlaceSpellArea(props: { name: string; spellId?: string; resolved?: SpellSummary | null }) {
+  // Without a map the list is not asked for at all.
+  return useContext(SpellAreaCampaign) ? <PlaceSpellAreaIn {...props} /> : null;
+}
+
+function PlaceSpellAreaIn({ name, spellId, resolved }: { name: string; spellId?: string; resolved?: SpellSummary | null }) {
   const place = useSpellAreaPlacement(name, spellId, resolved);
   if (!place) return null;
   return (
