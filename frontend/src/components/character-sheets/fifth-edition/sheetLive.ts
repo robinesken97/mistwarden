@@ -187,6 +187,8 @@ export interface SheetLive {
   removeItem?: (index: number, name: string, seen?: RowSeen) => Promise<boolean>;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;
   toggleCondition: (condition: string) => void;
+  /** The campaign's movement rule counts feet: standing up from Prone costs them (utils/movementCost.ts movementRule). */
+  movementCounted?: boolean;
   changeExhaustion: (delta: number) => void;
   /** The GM awards XP. */
   awardXp?: (amount: number) => void;

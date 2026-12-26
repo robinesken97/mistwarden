@@ -105,11 +105,13 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     return (own.find((c) => c.tokenId === props.tokenId) ?? own[0])?.tokenId;
   });
   const fighter = useGameStore((s) => (fighterId ? s.tokens[fighterId] : undefined));
-  const standUp = useStandUp(fighterId);
+  // The play page has no campaign context: its sheet's live moves say the rule.
+  const standUp = useStandUp(fighterId, live?.movementCounted);
   const previewing = useTableChrome((s) => s.playerPreview);
   const role = useOptionalCampaign()?.userRole;
   // As the server checks it (canControlToken): the DM, or the player the token names.
-  const mayStand = !!gm || (!!fighter && controlsToken(fighter, props.viewerId, role));
+  // Where this page holds no token (the play page), the owner is offered it and the server says whether it is theirs.
+  const mayStand = !!gm || (fighter ? controlsToken(fighter, props.viewerId, role) : live?.movementCounted === true);
   // "Give back" and "Stand up" need the creature block's 96 px: with one of them in the list, the whole column takes it.
   const slot = (!gm && views.some((v) => v.canGiveBack && !v.pending)) || (mayStand && !!standUp && [...mods.conditions, ...(data.conditions ?? [])].some((name) => conditionKey(name) === 'prone')) ? 'w-24' : 'w-18';
   // The answer to an affliction's step outlives its row, which the step replaces or ends.
