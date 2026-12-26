@@ -1061,6 +1061,8 @@ A large campaign takes as long to export as your connection needs; nothing gives
 
 **What's NOT included:**
 - Character sheets (player privacy)
+- Handouts and personal notes
+- Effects in force and the initiative order
 - Chat history
 - Session records
 - SRD creatures (they're re-imported on the target instance)
