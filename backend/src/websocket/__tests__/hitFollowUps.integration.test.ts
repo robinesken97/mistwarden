@@ -668,6 +668,53 @@ describe('a feature with a trigger on a hit', () => {
   });
 });
 
+describe('a trigger that asks what the hit was', () => {
+  const effect = (name: string, trigger: Partial<Trigger>, over: object = {}) => ({ name, effects: [{ name, source: { kind: 'feature', name }, modifiers: [], trigger: { on: 'hit', duration: { rounds: 1 }, ...trigger }, ...over }] });
+  const slow = effect('Test Hobble', { dealing: 'slashing', oncePerTurn: true, action: { modifiers: [{ kind: 'bonus', target: 'speed.walk', amount: -10 }] } });
+  const crit = effect('Test Wound', { dealing: 'slashing', critical: true, action: { modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'dis' }] } });
+  const bash = effect('Test Bash', { dealing: 'bludgeoning', action: { push: 5 } });
+  const names = (e: CombatEvent) => (e.targets[0].followUps ?? []).map((f) => f.name);
+  const fight = (turnId: string) => setState(campaignId, { active: true, round: 1, turnId, currentTokenId: 'hero', combatants: [combatant('hero', heroId), combatant('guard')] });
+
+  it('follows the damage type alone, once a turn, and a critical hit alone', async () => {
+    await sheet({ featuresAndTraits: [slow, crit, bash] });
+    fight('t1');
+    expect(names(await eventAt(await strike('hero', 'Club'), 'applied'))).toEqual(['Test Hobble']);
+    expect(names(await eventAt(await strike('hero', 'Club'), 'applied'))).toEqual([]);
+    fight('t2');
+    await place({ guard: { conditions: ['Paralyzed'] } });
+    expect(names(await eventAt(await strike('hero', 'Club', { autoCrit: true }), 'applied'))).toEqual(['Test Hobble', 'Test Wound']);
+    // The slowness again takes the older one's place, the wound stands beside it.
+    expect((await rows()).map((r) => r.effect.name).sort()).toEqual(['Attacks hindered', 'Slowed']);
+  });
+
+  it('rolls one low die of the hit again, once a turn, for its damage type', async () => {
+    await sheet({ featuresAndTraits: [{ name: 'Test Pierce', effects: [{ name: 'Test Pierce', source: { kind: 'feature', name: 'Test Pierce' }, modifiers: [{ kind: 'weaponDiceTwice', oneOf: 'piercing' }] }] }] });
+    // So many d4 and one of them is low.
+    const rerolled = async (type: string) => {
+      const id = await strike('hero', 'Shortbow', { damage: { expression: '90d4+2d4', parts: [{ expression: '90d4', type }, { expression: '2d4', type: 'fire' }], weapon: true }, weaponAttack: { range: 80 } }, 'alice');
+      await eventAt(id, 'resolved');
+      const { breakdown } = await prisma.diceRoll.findFirstOrThrow({ where: { combatEventId: id, kind: 'damage' } });
+      return (breakdown as unknown as { rolls: Array<{ type: string; rerolls?: unknown[] }> }).rolls.filter((t) => t.type === 'dice').map((t) => t.rerolls?.length ?? 0);
+    };
+    fight('p1');
+    expect(await rerolled('slashing')).toEqual([0, 0]);
+    expect(await rerolled('piercing')).toEqual([1, 0]);
+    expect(await rerolled('piercing')).toEqual([0, 0]);
+    fight('p2');
+    expect(await rerolled('piercing')).toEqual([1, 0]);
+  });
+
+  it('spares a creature more than one size larger than its holder', async () => {
+    const push = { featuresAndTraits: [effect('Test Bash', { maxSize: 'oneLarger', action: { push: 5 } })] };
+    await sheet({ ...push, race: 'Human' });
+    await place({ guard: { statBlock: { ...WEAK, creatureType: 'Large giant' } } });
+    expect(followUps(await eventAt(await strike('hero', 'Club'), 'applied'))).toMatchObject([{ result: 'takes' }]);
+    await sheet({ ...push, race: 'Lightfoot Halfling' });
+    expect(followUps(await eventAt(await strike('hero', 'Club'), 'applied'))).toMatchObject([{ result: 'notFor' }]);
+  });
+});
+
 describe('a follow-up that costs a use of another feature (Stunning Strike)', () => {
   type Offer = { id: string; eventId?: string; text: string; options?: Array<{ name: string }> };
   const monk = (used: number) => ({ classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: [{ name: 'Ki', pool: { max: { class: 'monk', fromLevel: 2 }, used, recharge: 'short' } }] });

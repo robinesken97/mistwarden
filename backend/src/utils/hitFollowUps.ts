@@ -14,10 +14,11 @@ import { formulaValue } from './rules/effects/formula';
 import { ammoKindOf, weaponAmmoKind } from './rules/itemUse';
 import type { DamageRollPart } from './rules/effects/damageParts';
 import type { BonusAttackBy } from './rules/effects/bonusAttacks';
+import type { HitPart } from './rules/effects/res';
 import type { FollowUpLasting } from './rules/effects/combatEvent';
 import type { SourcedTrigger } from './rules/effects/evaluate';
 import { DICE_SIDES } from './rules/effects/model';
-import type { AbilityKey, DiceFormula, Effect, EffectCondition, Formula, TurnHook } from './rules/effects/model';
+import type { AbilityKey, DiceFormula, Effect, EffectCondition, Formula, Modifier, TurnHook } from './rules/effects/model';
 
 /** What a follow-up keeps on a character's sheet, its dice not rolled yet. `diesAtZero` of a maximum is only said: it always does (services/lastingChanges.ts). */
 export type PlannedLasting = Exclude<FollowUpLasting, { kind: 'score' } | { kind: 'hpMax' }>
@@ -30,7 +31,9 @@ export interface PlannedFollowUp {
   from: 'action' | 'feature';
   /** Made by the creature hit, before anything else; none after a save that failed already. */
   save?: { ability: AbilityKey; dc: number; half: boolean };
-  maxSize?: CreatureRider['maxSize'];
+  maxSize?: CreatureRider['maxSize'] | 'oneLarger';
+  /** Of a feature that does it once a turn. */
+  oncePerTurn?: true;
   targetFilter?: CreatureRider['targetFilter'];
   /** Not for an object or a formless creature (the net). */
   needsForm?: true;
@@ -196,12 +199,22 @@ const readsAction = ({ action: a }: SourcedTrigger['trigger']): boolean => {
   return !('modifiers' in a) || Array.isArray(a.modifiers);
 };
 
+/** What a trigger's effect without a condition is called on the creature hit, told apart as one of a name replaces the other; null where none fits. */
+const unnamedEffect = (modifiers: readonly Modifier[]): string | null => (modifiers.some((m) => m.kind === 'noReactions') ? 'No reactions'
+  : modifiers.some((m) => m.kind === 'bonus' && m.target.startsWith('speed.') && typeof m.amount === 'number' && m.amount < 0) ? 'Slowed'
+    : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attackAgainst' && m.mode === 'adv') ? 'Open to attacks'
+      : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attack' && m.mode === 'dis') ? 'Attacks hindered' : null);
+
+/** What of the hit itself a trigger may ask for: whether it was critical, and the types it dealt. */
+export interface HitFacts { critical?: boolean; dealt?: readonly HitPart['type'][] }
+
 /** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack, a bonus attack's only for that one (`bonus`). */
-export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy): PlannedFollowUp[] {
-  return triggers.filter((t) => readsAction(t.trigger) && (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy, facts: HitFacts = {}): PlannedFollowUp[] {
+  return triggers.filter((t) => readsAction(t.trigger) && (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)
+    && (!t.trigger.critical || facts.critical === true) && (!t.trigger.dealing || facts.dealt?.includes(t.trigger.dealing) === true)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = {
       name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }), ...(t.option && { option: t.option }),
-      ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }),
+      ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }), ...(t.oncePerTurn && { oncePerTurn: true as const }),
     };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
     if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction.');
@@ -233,7 +246,7 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
         const again = dcOf(h.action.save.dc, sheet, applied === true);
         return again === null ? [] : [{ ...h, action: { ...h.action, save: { ...h.action.save, dc: again } } }];
       });
-      const unnamed = conditions.length === 0 && a.modifiers.some((m) => m.kind === 'noReactions') ? 'No reactions' : null;
+      const unnamed = conditions.length === 0 ? unnamedEffect(a.modifiers) : null;
       const effect: Effect = {
         name: unnamed ?? followUpEffectName(conditions), source: unnamed ? { kind: 'condition', name: unnamed } : followUpEffectSource(conditions), modifiers: a.modifiers,
         duration: t.duration ?? { until: 'manual' }, ...(hooks.length > 0 && { hooks }), tone: 'harmful', ...(t.escape && { escape: t.escape }),

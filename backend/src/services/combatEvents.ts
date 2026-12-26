@@ -875,7 +875,7 @@ async function rollFor(io: Server, asked: EventRoller, eventId: string, audience
     ? (await prisma.character.findFirst({ where: { id: asked.actor.characterId, campaignId: asked.member.campaignId }, select: { name: true } }))?.name
     : undefined;
   const empowered = cast?.empowered ? empoweredReroll(cast.empowered) : undefined;
-  const rerolls: CombatRoll['reroll'] = reroll && empowered ? (sides, value, at) => reroll(sides, value, at) ?? empowered(sides, value) : reroll ?? empowered;
+  const rerolls = eitherReroll(reroll, empowered);
   const rolled = await rollForMember(io, { campaignId: asked.member.campaignId, userId: asked.member.userId, role: asked.member.role }, {
     ...data,
     ...(asked.actor && { tokenId: asked.actor.id, mapId: asked.table.map.id, characterName: sheetName ?? tokenDisplayName(asked.actor) }),
@@ -1764,7 +1764,7 @@ async function rollHit(io: Server, asked: EventRoller, event: CombatEvent, hit: 
   const all = [own, ...riders].join(' + ');
   // A roll's purpose has a limit (validators/diceLimits.ts): too many riders for it go unnamed.
   const name = all.length <= MAX_ROLL_CHARACTER_NAME_LENGTH ? all : own;
-  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, await gripReroll(asked.actor, event, hit), await diceTwice(campaignId, asked.actor, event, hit));
+  const rolled = await rollDamage(io, asked, event.id, audience, damage, name, target.critical === true, event.secret, hit.traits, hit.critDice, hit, eitherReroll(await gripReroll(asked.actor, event, hit), await lowDieAgain(campaignId, asked.actor, event, hit)), await diceTwice(campaignId, asked.actor, event, hit));
   if (!rolled) return false;
   event.damage = rolled;
   if (hit.knockOut) target.knockOut = true;
@@ -1784,10 +1784,32 @@ async function diceTwice(campaignId: string, actor: Token | null, event: CombatE
   if (!actor || event.spell || !damage.weapon || weaponAttack?.thrown || !/^\d*d\d/i.test(damage.parts?.[0]?.expression ?? damage.expression)) return undefined;
   const key = `${campaignId}:${actor.id}`;
   if (turnId && rolledTwice.get(key) === turnId) return undefined;
-  const by = (await attackerModifiers(campaignId, actor)).find((m) => m.modifier.kind === 'weaponDiceTwice')?.source.name;
+  const by = (await attackerModifiers(campaignId, actor)).find((m) => m.modifier.kind === 'weaponDiceTwice' && !m.modifier.oneOf)?.source.name;
   if (by && turnId) rolledTwice.set(key, turnId);
   return by;
 }
+
+/** The turn each creature last rolled a low die again in (lowDieAgain), as `rolledTwice`. */
+const rolledLowAgain = new Map<string, string>();
+
+/** A weapon hit's one low die rolled again (model.ts `weaponDiceTwice` with `oneOf`): the first of its own at its middle or below, once a turn. shortcut: the server picks the die, as for Empowered Spell. */
+async function lowDieAgain(campaignId: string, actor: Token | null, event: CombatEvent, { damage, turnId }: CombatHit): Promise<CombatRoll['reroll'] | undefined> {
+  const own = damage.parts?.[0];
+  if (!actor || event.spell || !damage.weapon || !own?.type || !/^\d*d\d/i.test(own.expression)) return undefined;
+  const key = `${campaignId}:${actor.id}`;
+  if (turnId && rolledLowAgain.get(key) === turnId) return undefined;
+  const by = (await attackerModifiers(campaignId, actor)).find((m) => m.modifier.kind === 'weaponDiceTwice' && m.modifier.oneOf === own.type)?.source.name;
+  if (!by) return undefined;
+  const again = empoweredReroll(1, by);
+  return (sides, value, at) => {
+    const reason = at.term === 0 ? again(sides, value) : null;
+    if (reason && turnId) rolledLowAgain.set(key, turnId);
+    return reason;
+  };
+}
+
+/** The first of two rerolls that has a reason; undefined for none. */
+const eitherReroll = (a: CombatRoll['reroll'], b: CombatRoll['reroll']): CombatRoll['reroll'] => (a && b ? (sides, value, at) => a(sides, value, at) ?? b(sides, value, at) : a ?? b);
 
 /** The hit stands and its damage is asked for: the event waits for `combat.damage` or the GM's `combat.resolve`. */
 async function waitForDamage(io: Server, campaignId: string, event: CombatEvent): Promise<void> {

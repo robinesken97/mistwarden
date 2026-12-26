@@ -40,7 +40,7 @@ import { toJson } from '../utils/prisma-json';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { getState as getCombatState } from '../websocket/initiativeState';
-import { FOLLOW_UPS_MAX, actionFollowUps, costText, missingPlainDamage, triggerFollowUps, type PlannedFollowUp } from '../utils/hitFollowUps';
+import { FOLLOW_UPS_MAX, actionFollowUps, costText, missingPlainDamage, triggerFollowUps, type HitFacts, type PlannedFollowUp } from '../utils/hitFollowUps';
 import { collectModifiers, collectTriggers, type SourcedModifier, type SourcedTrigger } from '../utils/rules/effects/evaluate';
 import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import { isNet } from '../utils/rules/worldRules';
@@ -103,16 +103,24 @@ const netSwitchedOff = (sheet: unknown): boolean => {
   return Array.isArray(inventory) && inventory.some((row) => typeof row?.name === 'string' && isNet(row.name) && row.effectsOff === true);
 };
 
+/** The turn each creature last used a feature's once-a-turn follow-up in, by campaign, token and feature. shortcut: a restart of the server forgets it; store it with the fight once that matters. */
+const usedInTurn = new Map<string, string>();
+const turnKey = (campaignId: string, actor: Token, plan: PlannedFollowUp) => `${campaignId}:${actor.id}:${plan.name}`;
+
+/** What an attack event tells of its hit. */
+const factsOf = (event: CombatEvent): HitFacts => ({ critical: event.targets[0]?.critical === true, dealt: event.damage?.parts.filter((p) => p.amount > 0).map((p) => p.type) ?? [] });
+
 /** What may follow this event: a hit's from the actor's entry and its triggers, a save's from the entry that asked for it. A spell has its own effect: no entry then. */
-async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; melee?: boolean; opportunity?: boolean; bonus?: BonusAttackBy; entry?: string; spell: boolean; save?: Parameters<typeof actionFollowUps>[2] }): Promise<PlannedFollowUp[]> {
+async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; melee?: boolean; opportunity?: boolean; bonus?: BonusAttackBy; entry?: string; spell: boolean; facts?: HitFacts; save?: Parameters<typeof actionFollowUps>[2] }): Promise<PlannedFollowUp[]> {
   const sheet = (await sheetOf(campaignId, actor))?.data;
   const form = sheet ? formOf(sheet) : null;
   // As the attack's traits are read (combatEvents.ts traitAttack): a sheet acts from its form's stat block alone.
   const block = by.spell ? null : sheet ? (form && (await formCreatureOf(sheet))?.statBlock) : actor.statBlock;
   const entry = block ? actionFollowUps(block, by.entry, by.save ?? 'hit') : [];
-  const triggers = by.hit ? triggerFollowUps(collectTriggers({ sheet, applied: await heldBy(campaignId, actor), mind: form?.mind }, 'hit'), sheet, by.spell ? undefined : by.entry, by.melee, by.opportunity, by.bonus) : [];
+  const triggers = by.hit ? triggerFollowUps(collectTriggers({ sheet, applied: await heldBy(campaignId, actor), mind: form?.mind }, 'hit'), sheet, by.spell ? undefined : by.entry, by.melee, by.opportunity, by.bonus, by.facts) : [];
   if (by.hit && !by.spell && entry.length === 0 && by.entry && isNet(by.entry) && !triggers.some((t) => t.name === 'Net') && !netSwitchedOff(sheet)) triggers.push(...triggerFollowUps(NET_TRIGGERS, sheet, undefined));
-  return [...entry, ...triggers].slice(0, FOLLOW_UPS_MAX);
+  const { turnId } = getCombatState(campaignId);
+  return [...entry, ...triggers.filter((p) => !p.oncePerTurn || !turnId || usedInTurn.get(turnKey(campaignId, actor, p)) !== turnId)].slice(0, FOLLOW_UPS_MAX);
 }
 
 /** Whether a request is a melee weapon attack: its range says so (up to 10 ft), as for the extra dice of a critical hit. */
@@ -131,8 +139,16 @@ export async function withPlainDamage(campaignId: string, actor: Token | null, r
 
 const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan'];
 
+/** A creature's size as the map and its sheet, form or stat block tell it. */
+async function sizeOn(mapId: string, token: Token, beside: Token, sheet: unknown): Promise<CreatureSize | null | undefined> {
+  const map = await prisma.map.findUnique({ where: { id: mapId } });
+  const form = sheet ? await formCreatureOf(sheet) : null;
+  const line = String(form?.creatureType ?? ((form?.statBlock ?? token.statBlock) as { creatureType?: unknown } | null | undefined)?.creatureType ?? '');
+  return map && targetContext(beside, { ...token, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }).size;
+}
+
 /** Whether the text's "Large or smaller", "creature other than an elf or undead" holds for this target; the word for what is not known. */
-async function fits(plan: PlannedFollowUp, event: CombatEvent, actor: Token, target: Token, sheet: unknown): Promise<boolean | 'size' | 'type'> {
+async function fits(campaignId: string, plan: PlannedFollowUp, event: CombatEvent, actor: Token, target: Token, sheet: unknown): Promise<boolean | 'size' | 'type'> {
   const { maxSize, targetFilter: who, only } = plan;
   if (only) {
     const type = creatureTypeOf(target);
@@ -144,10 +160,11 @@ async function fits(plan: PlannedFollowUp, event: CombatEvent, actor: Token, tar
   if (plan.needsForm && (target.type === 'object' || (Array.isArray(block?.traits) && block.traits.some((t) => typeof t?.name === 'string' && /^\s*amorphous\b/i.test(t.name))))) return false;
   const line = String(form?.creatureType ?? block?.creatureType ?? '');
   if (maxSize) {
-    const map = await prisma.map.findUnique({ where: { id: event.targets[0].creature.mapId } });
-    const size = map && targetContext(actor, { ...target, ...(!form && { species: (sheet as { race?: unknown } | null | undefined)?.race }), ...(line && { statBlock: { creatureType: line } }) } as Token, { ...frameOf(map), gridType: map.gridType as GridType, tokens: [] }).size;
+    const size = await sizeOn(event.targets[0].creature.mapId, target, actor, sheet);
     if (!size) return 'size';
-    if (SIZE_ORDER.indexOf(size) > SIZE_ORDER.indexOf(maxSize)) return false;
+    const own = maxSize === 'oneLarger' ? await sizeOn(event.targets[0].creature.mapId, actor, target, (await sheetOf(campaignId, actor))?.data) : undefined;
+    if (maxSize === 'oneLarger' && !own) return 'size';
+    if (SIZE_ORDER.indexOf(size) > (own ? SIZE_ORDER.indexOf(own) + 1 : SIZE_ORDER.indexOf(maxSize as CreatureSize))) return false;
   }
   if (!who) return true;
   if (target.type === 'object') return false;
@@ -234,7 +251,7 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
   const nothing = (result: CombatFollowUp['result'], note?: string) => ({ said: { ...said, result, ...(note && { notes: [note, ...plan.notes].slice(0, 12) }) }, proposed: [], dealt: [] });
   if (mode === 'manual') return nothing('byHand');
   const sheet = (await sheetOf(campaignId, token))?.data;
-  const fit = await fits(plan, event, actor, token, sheet);
+  const fit = await fits(campaignId, plan, event, actor, token, sheet);
   if (fit === false) return nothing('notFor');
   if (fit !== true) return nothing('byHand', `Its creature ${fit} is not known: the DM decides whether it is meant`);
 
@@ -312,7 +329,7 @@ export async function offerFollowUps(io: Server, campaignId: string, event: Comb
 async function payable(campaignId: string, event: CombatEvent, actor: Token, asked: readonly string[] = [], only?: string) {
   const sheet = await sheetOf(campaignId, actor);
   if (!sheet) return null;
-  const plans = await plansOf(campaignId, actor, { hit: true, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: event.weapon?.name, spell: !!event.spell });
+  const plans = await plansOf(campaignId, actor, { hit: true, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: event.weapon?.name, spell: !!event.spell, facts: factsOf(event) });
   const features = collectSheetFeatures(sheet.data);
   const found = plans.find(({ name, cost, option }) => (cost || option) && !asked.includes(name) && (only === undefined || name === only)
     && (!cost || (namedLeft(features, costPayerNames(cost), sheet.data) ?? 0) >= costAmount(cost, sheet.data)));
@@ -361,13 +378,15 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
   // What it could decide on and was not asked about: no card is offered outside a fight.
   const unasked = hit && mode !== 'manual' && !getCombatState(campaignId).active ? await payable(campaignId, event, actor, event.offered?.map((o) => o.name)) : null;
   const plans = [...(hit ? flaskPlans(event) : []), ...(await plansOf(campaignId, actor, {
-    hit, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: hit ? event.weapon?.name : event.action?.name, spell: !!event.spell,
+    hit, melee: event.melee, opportunity: event.opportunity, bonus: event.bonusAttack, entry: hit ? event.weapon?.name : event.action?.name, spell: !!event.spell, facts: factsOf(event),
     ...(event.against.kind === 'dc' && { save: { ability: event.against.ability, dc: event.against.dc } }),
   // Its plain damage is in the attack's roll already: nothing more to say.
   })).map((p) => (unasked && p.name === unasked.name ? { ...p, notes: [`Not offered: no fight is running. Ask the attacker${unasked.price ? `, and spend ${unasked.price} by hand` : ' which one'}.`, ...p.notes] } : p)).filter((p) => p.effect || p.push || p.lasting || p.damage.length > 0 || p.notes.length > 0 || p.from === 'feature')
     // What costs something follows only once that is spent, one of several only once picked; by hand, it is said.
     .filter((p) => (!p.cost && !p.option) || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name && o.option === p.option))];
   if (plans.length === 0) return;
+  const { turnId } = getCombatState(campaignId);
+  if (turnId && mode !== 'manual') for (const p of plans) if (p.oncePerTurn) usedInTurn.set(turnKey(campaignId, actor, p), turnId);
   const rollsDamage = hit && attackDamageMode((await campaignSettings(campaignId)).automation) !== 'manual';
   for (const target of caught) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
@@ -523,7 +542,7 @@ export async function putFollowUpsOn(io: Server, campaignId: string, event: Comb
           await endRows(tx, {
             campaignId, pending: false, id: { not: row.id }, ...(!followUps[at].mark && { targetCharacterId: row.targetCharacterId, targetTokenId: row.targetTokenId }),
             sourceCharacterId: row.sourceCharacterId, sourceTokenId: row.sourceTokenId,
-            AND: [{ effect: { path: ['name'], equals: effect.name } }, { effect: { path: ['source', 'kind'], equals: effect.source.kind } }, { effect: { path: ['source', 'name'], equals: effect.source.name } }],
+            AND: [{ effect: { path: ['name'], equals: effect.name } }, { effect: { path: ['source', 'kind'], equals: effect.source.kind } }, { effect: { path: ['source', 'name'], equals: effect.source.name } },],
           }, ended);
           target.consequences = target.consequences!.map((c) => (c.followUp === at ? { ...c, status: 'applied' as const, effectId: row.id, ...(row.hidden && !event.secret && { hidden: true as const }) } : c));
         }));
@@ -550,7 +569,7 @@ export async function onNaturalOne(io: Server, campaignId: string, event: Combat
     const character = await prisma.character.findFirst({ where: { id: actor.characterId!, campaignId } });
     const sheet = (await sheetOf(campaignId, actor))?.data;
     if (!character || !sheet) return;
-    const plans = triggerFollowUps(collectTriggers({ sheet, mind: formOf(sheet)?.mind }, 'natural1'), sheet, event.weapon?.name, event.melee, event.opportunity, event.bonusAttack);
+    const plans = triggerFollowUps(collectTriggers({ sheet, mind: formOf(sheet)?.mind }, 'natural1'), sheet, event.weapon?.name, event.melee, event.opportunity, event.bonusAttack, { critical: false });
     const mode = event.secret ? 'manual' : await campaignEffectsMode(campaignId);
     for (const plan of plans) {
       const tell = (text: string) => say(io, campaignId, character, plan.name, `Natural 1: ${text}`, event.secret);

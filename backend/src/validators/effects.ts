@@ -366,7 +366,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('shieldSave') }).strict(),
   z.object({ kind: z.literal('knack'), does: z.enum(KNACKS) }).strict(),
   // A melee weapon's damage dice rolled twice, once a turn (services/combatEvents.ts diceTwice).
-  z.object({ kind: z.literal('weaponDiceTwice'), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('weaponDiceTwice'), oneOf: damageType.optional(), when: stateWhen }).strict(),
   // Medium armor worn better (fifthEditionArmorClassBreakdown, evaluate.ts armorRollModifiers).
   z.object({ kind: z.literal('mediumArmor'), dexCap: whole(3, 10).optional(), quiet: z.literal(true).optional() }).strict()
     .refine((m) => m.dexCap !== undefined || m.quiet === true, { path: ['dexCap'], message: 'It says what changes in medium armor' }),
@@ -430,11 +430,14 @@ const trigger = z.object({
   bonus: z.enum(BONUS_ATTACKS).optional(),
   option: shortText.min(1).max(60).optional(),
   cost: fromReader(readFeatureCost, 'feature cost').optional(),
-  maxSize: z.enum(['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']).optional(),
+  maxSize: z.enum(['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan', 'oneLarger']).optional(),
+  critical: z.literal(true).optional(),
+  dealing: damageType.optional(),
+  oncePerTurn: z.literal(true).optional(),
   needsForm: z.literal(true).optional(),
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
   mark: z.object({ days: formulaSchema }).strict().optional(),
-});
+}).refine((t) => !(t.critical || t.dealing || t.oncePerTurn) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing and oncePerTurn do not go with damage of the attack\'s own' });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */
 export const EFFECT_JSON_MAX = 8000;

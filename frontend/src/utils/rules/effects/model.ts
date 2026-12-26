@@ -302,8 +302,11 @@ export type Modifier =
   | { kind: 'weaponHitReduce'; amount: number; damage: DamageType[]; when?: Array<SheetTag | StateTag> }
   /** In medium armor, up to how much of the Dexterity modifier counts for its Armor Class, and that it gives no disadvantage on Stealth checks (fifthEdition.ts, evaluate.ts armorRollModifiers). */
   | { kind: 'mediumArmor'; dexCap?: number; quiet?: true }
-  /** Once a turn, the weapon's damage dice of a melee weapon hit are rolled twice and the higher total counts (services/combatEvents.ts diceTwice). */
-  | { kind: 'weaponDiceTwice'; when?: StateTag[] }
+  /**
+   * Once a turn, the weapon's damage dice of a melee weapon hit are rolled twice and the higher total counts (services/combatEvents.ts diceTwice).
+   * `oneOf`: instead, of any weapon hit that deals this type, one low die is rolled again (lowDieAgain).
+   */
+  | { kind: 'weaponDiceTwice'; oneOf?: DamageType; when?: StateTag[] }
   /** A small rule of its holder's own (KNACKS). */
   | { kind: 'knack'; does: (typeof KNACKS)[number] };
 /**
@@ -665,7 +668,9 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * trigger with its own name here (Open Hand Technique): the attacker is offered them together after the hit, and at most the one picked happens.
  * `mark`: what goes on the creature hit is a mark of the feature that it does not notice, for that many days and on one creature at a
  * time; a `saveAttack` of the same feature that is `marked` needs it and ends it (Quivering Palm).
- * `maxSize`: nothing for a larger creature; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
+ * `critical`: only a critical hit's; `dealing`: only that of a hit that dealt this damage type; `oncePerTurn`: once a turn in a fight,
+ * by the first hit it follows (services/hitFollowUps.ts). None of the three with damage of the attack's own, which is rolled before they are known.
+ * `maxSize`: nothing for a larger creature, `'oneLarger'` for one more than one size larger than the holder; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
  * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
  */
 export interface Trigger {
@@ -683,7 +688,10 @@ export interface Trigger {
   bonus?: BonusAttackBy;
   option?: string;
   cost?: FeatureCost;
-  maxSize?: CreatureSize;
+  critical?: true;
+  dealing?: DamageType;
+  oncePerTurn?: true;
+  maxSize?: CreatureSize | 'oneLarger';
   needsForm?: true;
   escape?: Effect['escape'];
   mark?: { days: Formula };
