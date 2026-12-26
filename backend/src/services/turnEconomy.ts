@@ -76,6 +76,7 @@ import { canControlToken } from './permissions';
 import { forceMove, playersSeeing, sightAudience } from './forcedMove';
 // A cycle (bindingSources.ts reads this file), used at call time only.
 import { againstCharmer } from './bindingSources';
+import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { formCreatureOf, formOf } from './transform';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } from '../utils/rules/targetContext';
@@ -627,6 +628,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   // SRD 5.1, Charmed: a grapple and a shove are attacks (services/bindingSources.ts).
   const charm = await againstCharmer(actor, attacker, data.mapId, [target.id]);
   if (charm.refusal) return refuse(charm.refusal);
+  const ward = await againstWard(io, actor, attacker, [target]);
+  if (ward.refusal) return refuse(ward.refusal);
   // A player is told no more than that: a size or a species may be the DM's secret.
   const outsized = await tooLarge(actor.campaignId, attacker, target, map!);
   if (outsized && actor.role !== 'GM') return refuse(`The target is too large to ${data.kind}`);
@@ -688,9 +691,11 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
   contests.set(held.contest.id, held);
   // A grapple and a shove are attacks: they give the position away.
   await bestEffort('stealth.attack', () => endHiding(actor.campaignId, attacker, 'attack'));
+  wardsAnswered(actor.campaignId, attacker.id);
+  await bestEffort('combat.ward', () => endWardOf(io, actor.campaignId, attacker, 'attack', null));
   await sendContest(io, held);
   // The warning goes to the DM's own request alone, never on the contest both sides are sent.
-  const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(over ? [over] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
+  const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(ward.warning ? [`${ward.warning.replace(/\.$/, '')}.`] : []), ...(over ? [over] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];
   return { ok: true, contest: held.contest, ...(warnings.length > 0 && { warning: warnings.join(' ') }) };
 }
 

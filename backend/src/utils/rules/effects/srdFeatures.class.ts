@@ -17,8 +17,11 @@ export const LANDS_STRIDE: Effect[] = [{
 /** Uncanny Dodge: the rogue's from 5th level, a Hunter's where Superior Hunter's Defense is that (srdFeatures.subclass.ts). */
 export const UNCANNY_DODGE: Effect[] = [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve', sees: true } }] }];
 
-/** Protection from Evil and Good's disadvantage on the attack rolls of otherworldly creatures: the spell's (srdSpells.ts) and Purity of Spirit's (srdFeatures.subclass.ts). */
-export const OTHERWORLDLY_WARD: Modifier = { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', when: ['byOtherworldly'] };
+/** Protection from Evil and Good: disadvantage on the attack rolls of otherworldly creatures, and neither charmed nor frightened by them: the spell's (srdSpells.ts) and Purity of Spirit's (srdFeatures.subclass.ts). */
+export const OTHERWORLDLY_WARD: Modifier[] = [
+  { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis', when: ['byOtherworldly'] },
+  { kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], by: ['aberration', 'celestial', 'elemental', 'fey', 'fiend', 'undead'] },
+];
 
 export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   // "Channel Divinity" exists for the Cleric and the Paladin, "Great Weapon Fighting" for the Fighter and the Paladin.

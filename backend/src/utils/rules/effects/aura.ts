@@ -7,6 +7,8 @@
  * instance maps one onto these grants.
  */
 
+import { fifthEditionSpellSaveDC } from '../fifthEdition';
+import { withSpellAbility } from '../spellAbility';
 import { formulaValue } from './formula';
 import { AURA_SAVE_CONDITIONS, type AuraGrants, type AuraReach, type DiceFormula, type Effect, type Formula, type Modifier, type TurnHook } from './model';
 
@@ -63,6 +65,11 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
     const amount = isDice(what) ? worked(what, holder) : Math.max(0, formulaValue(what, holder));
     if (some(amount)) hooks.push({ at: turn.at, of: 'target', action: 'damage' in turn ? { damage: amount, type: turn.type } : { tempHp: amount } });
   }
+  if (grants.save) {
+    const { dc, class: by, ...save } = grants.save;
+    const against = dc === 'spellDC' ? fifthEditionSpellSaveDC(withSpellAbility(holder, by ? { class: by } : {})) : formulaValue(dc, holder);
+    hooks.push({ at: 'turnStart', of: 'target', action: { auraSave: { ...save, dc: against } } });
+  }
   if (grants.zeroHpRegain !== undefined) {
     const amount = Math.max(0, formulaValue(grants.zeroHpRegain, holder));
     if (amount > 0) hooks.push({ at: 'turnStart', of: 'target', action: { heal: amount }, atZeroHp: true });
@@ -72,7 +79,7 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
     const how = grants.healPrompt.action === 'bonus' ? 'As a bonus action' : 'As an action';
     holderHooks.push({ at: 'turnStart', of: 'target', action: { prompt: `${how}, one creature in the aura can regain ${count}d${grants.healPrompt.dice.sides} hit points.` } });
   }
-  const harmful = !!grants.attackedAdvantage || !!grants.saveDisadvantage || initiative < 0 || grants.speed === 0 || !!grants.turns?.some((t) => 'damage' in t);
+  const harmful = !!grants.attackedAdvantage || !!grants.saveDisadvantage || initiative < 0 || grants.speed === 0 || !!grants.save || !!grants.turns?.some((t) => 'damage' in t);
   return { modifiers, hooks, holderHooks, ...(harmful && { harmful }) };
 }
 

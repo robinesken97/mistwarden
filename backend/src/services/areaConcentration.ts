@@ -122,6 +122,12 @@ const spellOfEffect = (stored: unknown): string => {
 /** Whether this sheet concentrates on the spell an effect row names. */
 const holdsEffect = (sheet: unknown, stored: unknown): boolean => holdsArea(sheet, { spellId: null, label: spellOfEffect(stored) || null }, null);
 
+/** Whether a row keeps its own holder in a state, by concentration (services/featureStates.ts). */
+const isHeldState = ({ effect }: Pick<ActiveEffect, 'effect'>): boolean => {
+  const e = effect as { inState?: unknown; concentration?: unknown; source?: { kind?: unknown } } | null;
+  return !!e?.inState && e.concentration === true && e.source?.kind === 'feature';
+};
+
 const CAST_SAVE_MS = 30_000;
 
 /**
@@ -285,10 +291,12 @@ export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveE
       if (!holds(caster.data)) continue;
       const ranOut = (row.remainingRounds ?? 1) <= 0;
       // A form's rounds are the server's own (transform.ts), the spell's whole duration.
-      const over = spellOver || isFormRow(row) || (ranOut ? await stoodFullDuration(row) : effectIsWholeSpell(spellOfEffect(row.effect)));
+      // A feature's state held by concentration (Draconic Presence) is the whole of it: over, whatever it left on others.
+      const state = isHeldState(row);
+      const over = spellOver || state || isFormRow(row) || (ranOut ? await stoodFullDuration(row) : effectIsWholeSpell(spellOfEffect(row.effect)));
       if (!over || (row.hidden && (await sheetReadByPlayers(campaignId, caster)))) continue;
       const sheet = sheetAsRead('FIFTH_EDITION', caster.data);
-      if ((await effectsOfConcentration(campaignId, characterId, sheet)).length > 0) continue;
+      if (!state && (await effectsOfConcentration(campaignId, characterId, sheet)).length > 0) continue;
       if ((await areasLetGoWhere(campaignId, characterId, sheet, true)).some((a) => !isCompanionArea(a))) continue;
       const { character, ended } = await endSheetConcentration(campaignId, characterId, holds);
       if (ended) await emitCharacterUpdated(campaignId, character, { characterId, tokensChanged: false });

@@ -114,7 +114,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, realDic
       icon={ShieldCheck}
       leadAir
       lead={<LeadWithDc dc={prompt.dc} ability={abilities ? null : prompt.ability}>{lead}</LeadWithDc>}
-      note={event?.damage && (event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : 'A fail takes the full damage, a success half.')}
+      note={event?.damage && (event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : event.onSuccess?.damage === 'full' ? 'A success takes the damage, a fail drops to 0 hit points.' : 'A fail takes the full damage, a success half.')}
       row={(
         <StaticLibraryRow
           symbol={<TokenSymbolAvatar token={token} name={prompt.name} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition} className="size-10" />}
@@ -306,7 +306,7 @@ function damageRolled(event: CombatEventSent): ReactNode {
   return (
     <>
       {event.damage.parts.map((p, i) => <span key={p.type ?? i}>{i > 0 && ' and '}{p.amount} {p.type && <><DamageTypeIcon type={p.type} size={14} className={cn('inline-block', ICON_ON_CAPS_14)} /> {p.type} </>}</span>)}
-      damage rolled{event.against?.kind === 'dc' && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : ', half on a passed save')}.{' '}
+      damage rolled{event.against?.kind === 'dc' && (event.onSuccess?.damage === 'none' ? ', none on a passed save' : event.onSuccess?.damage === 'full' ? ' for a passed save, a failed one drops to 0 hit points' : ', half on a passed save')}.{' '}
     </>
   );
 }

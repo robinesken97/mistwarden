@@ -305,18 +305,19 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' }],
   },
   // Against aberrations, celestials, elementals, fey, fiends and undead: "Creatures of those types have disadvantage on attack rolls against
-  // the target." That it can't be charmed, frightened or possessed by them is the table's to tell: no immunity names its source's type.
+  // the target. The target also can't be charmed, frightened, or possessed by them": possession is the table's to tell.
   // Up to 10 minutes, concentration.
   'protection from evil and good': {
     name: 'Protection from Evil and Good', source: { kind: 'spell', name: 'Protection from Evil and Good' }, duration: { rounds: 100 }, concentration: true, tone: 'beneficial',
-    modifiers: [OTHERWORLDLY_WARD],
+    modifiers: OTHERWORLDLY_WARD,
   },
-  // "Any creature who targets the warded creature with an attack or a harmful spell must first make a Wisdom saving throw": the attacker's
-  // save, the table's to roll; a marker on the warded creature. "If the warded creature makes an attack or casts a spell that affects an
-  // enemy creature, this spell ends": the player's to end. 1 minute.
+  // "Any creature who targets the warded creature with an attack or a harmful spell must first make a Wisdom saving throw. On a failed
+  // save, the creature must choose a new target or lose the attack or spell" (services/wards.ts), area effects aside. "If the warded creature
+  // makes an attack or casts a spell that affects an enemy creature, this spell ends." 1 minute.
   sanctuary: {
     name: 'Sanctuary', source: { kind: 'spell', name: 'Sanctuary' }, duration: { rounds: 10 }, tone: 'beneficial',
-    modifiers: [],
+    modifiers: [{ kind: 'ward', ability: 'wis', dc: 'spellDC', spells: true }],
+    inState: { key: 'sanctuary', ends: ['harming'] },
   },
   // "A climbing speed equal to its walking speed". Up to 1 hour, concentration.
   'spider climb': {

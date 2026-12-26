@@ -145,7 +145,7 @@ const CombatSaveRequestSchema = z.object({
   abilities: abilities.optional(),
   dc: whole(1, 40).optional(),
   damage: z.object({ expression, parts: damageParts.optional() }).strict().optional(),
-  onSuccess: z.enum(['half', 'none']).optional(),
+  onSuccess: z.enum(['half', 'none', 'full']).optional(),
   action: weapon.optional(),
   spell: spell.extend({ castAbility: ability.optional() }).optional(),
   casting: casting.optional(),
@@ -258,6 +258,7 @@ const followUp = z.object({
   // Read back through readEffects where it is put on.
   effect: storedEffect,
   clock: z.enum(['source', 'target']).optional(),
+  mark: z.literal(true).optional(),
   push: whole(5, 1000).optional(),
 }).strict();
 
@@ -349,7 +350,9 @@ export const CombatEventSchema = z.object({
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   weapon: weapon.optional(),
   action: weapon.optional(),
-  feature: z.object({ name, effect: storedEffect, immunity: storedEffect }).strict().optional(),
+  feature: z.object({ name, effect: storedEffect, immunity: storedEffect, toZero: z.literal(true).optional() }).strict().optional(),
+  redirect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
+  redirected: z.literal(true).optional(),
   flask: z.enum(THROWN_FLASKS).optional(),
   melee: z.literal(true).optional(),
   attackKind: z.enum(REACTION_ATTACKS).optional(),
@@ -358,7 +361,7 @@ export const CombatEventSchema = z.object({
   announced: announced.optional(),
   dmWindow: z.literal(true).optional(),
   offered: z.array(z.object({ name, spent: z.boolean(), option: name.optional() }).strict()).max(FOLLOW_UPS_MAX).optional(),
-  onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
+  onSuccess: z.object({ damage: z.enum(['half', 'none', 'full']), from: z.enum(['spell', 'area', 'gm', 'feature', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
   reactions: reactions.optional(),
   round: whole(0, 100_000).nullable(),

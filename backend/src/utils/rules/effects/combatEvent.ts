@@ -222,6 +222,8 @@ export interface CombatFollowUp {
   damage?: { rollId: string | null; parts: HitPart[] };
   effect?: unknown;
   clock?: 'source' | 'target';
+  /** Its effect is a mark the creature does not notice, on one creature at a time (model.ts Trigger `mark`). */
+  mark?: true;
   /** Feet it is pushed straight away from the attacker as the event is applied. */
   push?: number;
 }
@@ -316,7 +318,8 @@ export type CombatEventStage = (typeof COMBAT_EVENT_STAGES)[number];
 
 /** What a passed save does to the damage, and where that was read: the spell's library row, the placed area, the GM, the actor's feature, or none of them (`default`: half, as areas always did). */
 export interface CombatOnSuccess {
-  damage: 'half' | 'none';
+  /** `full`: the damage is what a success takes, as a failure does more (Quivering Palm). */
+  damage: 'half' | 'none' | 'full';
   from: 'spell' | 'area' | 'gm' | 'feature' | 'default';
 }
 
@@ -423,7 +426,11 @@ export interface CombatEvent {
    * The feature of the actor's sheet that asks for these saves, by name; sent as the spell's name is. `effect` (what a failure
    * leaves) and `immunity` (what a success leaves, for the DM to know) are GMs only: whole Effects (model.ts), read back through readEffects.
    */
-  feature?: { name: string; effect?: unknown; immunity?: unknown };
+  feature?: { name: string; effect?: unknown; immunity?: unknown; /** Server only: a failure takes the creature to 0 hit points. */ toZero?: true };
+  /** Server only: an attack that missed and may be repeated against another creature (services/combatEvents.ts openMissedWindow), as it was asked for and by whom. */
+  redirect?: { request: unknown; by: { userId: string; role: 'GM' | 'PLAYER' } };
+  /** Server only: this attack is such a repeat. */
+  redirected?: true;
   /** GMs only: the flask of the actor's inventory this attack throws (services/thrownFlasks.ts), taken from it when it was asked for. */
   flask?: ThrownFlask;
   /** Server only: the attack is a melee weapon's, by the range its request names. */
@@ -489,7 +496,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** GMs only. */
@@ -608,7 +615,7 @@ export interface CombatSaveRequest {
   dc?: number;
   damage?: { expression: string; parts?: DamageRollPart[] };
   /** GM only: what a passed save does where the spell's row does not say. */
-  onSuccess?: 'half' | 'none';
+  onSuccess?: 'half' | 'none' | 'full';
   /** The stat block entry of the actor that asks for the save, by name: what else a failed one does follows from its text. */
   action?: { name: string };
   /** `castAbility`: which of the sheet's spells of that name is cast, where they differ in it (utils/rules/spellAbility.ts); one the sheet does not have counts for nothing. */

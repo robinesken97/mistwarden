@@ -53,7 +53,8 @@ import { targetContext, type CreatureSize } from '../utils/rules/targetContext';
 import type { GridType } from '../utils/tokenCentre';
 import type { Token } from '../websocket/shared';
 import { frameOf } from './areaZones';
-import { creatureTypeOf } from './areaTriggers';
+import { creatureTypeOf, knownTypeOf } from './areaTriggers';
+import { sheetReadByAll } from './sheetHp';
 import { gmRoller, rollForMember } from './dice';
 import { applyEffect, campaignEffectsMode, endRows, seenBy } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
@@ -202,7 +203,8 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
   if (fit !== true) return nothing('byHand', `Its creature ${fit} is not known: the DM decides whether it is meant`);
 
   const conditions = conditionsOf(plan);
-  const immune = new Set(immuneConditions(conditions, { sheet, statBlock: token.statBlock, applied: await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }) }).map((i) => i.condition));
+  const by = await sheetOf(campaignId, actor);
+  const immune = new Set(immuneConditions(conditions, { sheet, statBlock: token.statBlock, applied: await heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }), from: knownTypeOf(actor, !!by && (await sheetReadByAll(campaignId, by))) }).map((i) => i.condition));
   const left = conditions.filter((c) => !immune.has(c));
   // Immune to every condition: none of the effect goes on, as none of a spell's does (proposeSpellEffect).
   // Nor any of it where it all hangs on one the creature is immune to ("until this poison ends, the target is unconscious").
@@ -229,8 +231,8 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
   if (passed) return { said: { ...said, result: 'saved' }, proposed: [], dealt };
   if (plan.push) return { said: { ...said, result: 'takes', push: plan.push }, proposed: [{ kind: 'moved', feet: plan.push, status: 'proposed' }], dealt };
   const proposed: CombatConsequence[] = !effect ? []
-    : conditions.length > 0 ? left.map((condition) => ({ kind: 'condition', condition, status: 'proposed' })) : [{ kind: 'effect', name: effect.name, status: 'proposed' }];
-  if (effect) Object.assign(said, { effect, clock: plan.clock });
+    : conditions.length > 0 ? left.map((condition) => ({ kind: 'condition', condition, status: 'proposed' })) : [{ kind: 'effect', name: effect.name, status: 'proposed', ...(plan.mark && !(await playerController(campaignId, actor.controlledBy ?? null)) && { hidden: true as const }) }];
+  if (effect) Object.assign(said, { effect, clock: plan.clock, ...(plan.mark && { mark: true }) });
   return { said: { ...said, result: effect || dealt.length > 0 || (plan.plain.length > 0 && event.damage) ? 'takes' : 'byHand' }, proposed, dealt };
 }
 
@@ -408,13 +410,14 @@ export async function putFollowUpsOn(io: Server, campaignId: string, event: Comb
         const done = await applyEffect(io, gm, {
           targets: [{ tokenId: creature.tokenId }], effect, sourceTokenId: event.actor!.tokenId,
           clockTokenId: followUps[at].clock === 'target' ? creature.tokenId : event.actor!.tokenId,
-          ...(event.secret && { hidden: true }),
+          // A mark is felt by nobody: one a creature of the DM's sets is the DM's to know.
+          ...((event.secret || (followUps[at].mark && event.targets[i].consequences?.some((c) => c.followUp === at && c.hidden))) && { hidden: true }),
         }, (tx, applied) => landed(tx, event.id, async (stored) => {
           const target = stored.targets[i];
           if (!waits(target, at)) throw new Error('that follow-up is on already');
           const row = await tx.activeEffect.findUniqueOrThrow({ where: { id: applied[0] } });
           await endRows(tx, {
-            campaignId, pending: false, id: { not: row.id }, targetCharacterId: row.targetCharacterId, targetTokenId: row.targetTokenId,
+            campaignId, pending: false, id: { not: row.id }, ...(!followUps[at].mark && { targetCharacterId: row.targetCharacterId, targetTokenId: row.targetTokenId }),
             sourceCharacterId: row.sourceCharacterId, sourceTokenId: row.sourceTokenId,
             AND: [{ effect: { path: ['name'], equals: effect.name } }, { effect: { path: ['source', 'kind'], equals: effect.source.kind } }, { effect: { path: ['source', 'name'], equals: effect.source.name } }],
           }, ended);

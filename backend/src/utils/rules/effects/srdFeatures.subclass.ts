@@ -5,12 +5,22 @@
  * it by name (a subclass is not a class the sheet always names).
  */
 
-import { DAMAGE_TYPES, type Trigger } from './model';
+import { DAMAGE_TYPES, type Effect, type Trigger } from './model';
 import type { FeatureMapping } from './srdFeatures';
 import { LANDS_STRIDE, OTHERWORLDLY_WARD, UNCANNY_DODGE } from './srdFeatures.class';
 
 /** The Bardic Inspiration die by bard level: the die Cutting Words and Peerless Skill roll. */
 const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
+
+/** Draconic Presence, by the choice: the aura of awe or of fear, each a state of its own. */
+const presence = (option: 'Awe' | 'Fear', gives: 'charmed' | 'frightened'): Effect => {
+  const key = `draconic-${option.toLowerCase()}`;
+  return {
+    name: `Draconic Presence (${option})`, source: { kind: 'feature', name: 'Draconic Presence' }, tone: 'beneficial',
+    state: { key, duration: { rounds: 10 }, ends: ['incapacitated'], cost: { from: ['Sorcery Points', 'Font of Magic'], amount: 5 }, concentration: true },
+    modifiers: [{ kind: 'aura', feet: 60, reach: 'enemies', grants: { save: { ability: 'wis', dc: 'spellDC', class: 'sorcerer', gives, immuneRounds: 14400 } }, when: [`state:${key}`] }],
+  };
+};
 
 /**
  * Subclass features the library lists under another name (Sacred Weapon stands in the text of "Channel Divinity"): the class
@@ -79,7 +89,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Purity of Spirit (Oath of Devotion, 15th level): "always under the effects of a protection from evil and good spell".
   'subclass:oath of devotion:purity of spirit': {
-    effects: [{ name: 'Purity of Spirit', source: { kind: 'feature', name: 'Purity of Spirit' }, modifiers: [OTHERWORLDLY_WARD] }],
+    effects: [{ name: 'Purity of Spirit', source: { kind: 'feature', name: 'Purity of Spirit' }, modifiers: OTHERWORLDLY_WARD }],
   },
   // Holy Nimbus (Oath of Devotion, 20th level): an action, once until a long rest. For 1 minute an enemy that starts its turn within 30 feet
   // takes 10 radiant damage, and the paladin has advantage on saves against spells cast by fiends or undead. Its light is the table's.
@@ -124,6 +134,11 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:draconic bloodline:dragon wings': {
     effects: [{ name: 'Dragon Wings', source: { kind: 'feature', name: 'Dragon Wings' }, modifiers: [{ kind: 'set', target: 'speed.fly', value: 0, asWalk: true, when: ['noBodyArmor'] }] }],
   },
+  // Draconic Presence (Draconic Bloodline, 18th level): an action and 5 sorcery points, an aura of awe or fear 60 feet about you. "For 1 minute or
+  // until you lose your concentration (as if you were casting a concentration spell), each hostile creature that starts its turn in this
+  // aura must succeed on a Wisdom saving throw or be charmed (if you chose awe) or frightened (if you chose fear) until the aura ends. A
+  // creature that succeeds on this saving throw is immune to your aura for 24 hours."
+  'subclass:draconic bloodline:draconic presence': { effects: [presence('Awe', 'charmed'), presence('Fear', 'frightened')] },
   // Elemental Affinity (Draconic Bloodline, 6th level): the Charisma modifier on one damage roll of a spell of the ancestry's damage type.
   // The type is read from a listed "Dragon Ancestor (Red)" or "Elemental Affinity (Fire)"; without one the bonus is not counted. The sorcery
   // point that buys resistance to that type for 1 hour is spent on the counter; the state is switched on as Rage is.
@@ -248,9 +263,15 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Land's Stride (Circle of the Land, 6th level): the ranger's.
   "subclass:circle of the land:land's stride": { effects: LANDS_STRIDE },
   // Nature's Ward (Circle of the Land, 10th level): "immune to poison and disease": poison damage, the poisoned condition and disease.
-  // "You can't be charmed or frightened by elementals or fey" stays the table's to tell: no condition immunity names the source's creature type.
+  // "You can't be charmed or frightened by elementals or fey" besides.
   "subclass:circle of the land:nature's ward": {
-    effects: [{ name: "Nature's Ward", source: { kind: 'feature', name: "Nature's Ward" }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }, { kind: 'conditionImmunity', conditions: ['poisoned', 'disease'] }] }],
+    effects: [{ name: "Nature's Ward", source: { kind: 'feature', name: "Nature's Ward" }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }, { kind: 'conditionImmunity', conditions: ['poisoned', 'disease'] }, { kind: 'conditionImmunity', conditions: ['charmed', 'frightened'], by: ['elemental', 'fey'] }] }],
+  },
+  // Nature's Sanctuary (Circle of the Land, 14th level): "When a beast or plant creature attacks you, that creature must make a Wisdom saving
+  // throw against your druid spell save DC. On a failed save, the creature must choose a different target, or the attack automatically
+  // misses. On a successful save, the creature is immune to this effect for 24 hours."
+  "subclass:circle of the land:nature's sanctuary": {
+    effects: [{ name: "Nature's Sanctuary", source: { kind: 'feature', name: "Nature's Sanctuary" }, modifiers: [{ kind: 'ward', ability: 'wis', dc: 'spellDC', class: 'druid', by: ['beast', 'plant'], immuneRounds: 14400 }] }],
   },
   // Survivor (Champion, 18th level): 5 + Constitution modifier at the start of each of your turns, "if you have no more than half of your hit points left", not at 0.
   'subclass:champion:survivor': {
@@ -266,8 +287,12 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Escape the Horde', source: { kind: 'feature', name: 'Escape the Horde' }, modifiers: [{ kind: 'opportunity', rule: { do: 'hindered' } }] }],
   },
   // Uncanny Dodge (Superior Hunter's Defense, Hunter, 15th level): the rogue's. Listed as Steel Will is. Evasion, another of the three, is had by its name (services/combatEvents.ts).
-  // Stand Against the Tide has no entry: no reaction window opens at a miss.
   'subclass:hunter:uncanny dodge': { effects: UNCANNY_DODGE },
+  // Stand Against the Tide (Superior Hunter's Defense, Hunter, 15th level): "When a hostile creature misses you with a melee attack, you can use
+  // your reaction to force that creature to repeat the same attack against another creature (other than itself) of your choice." Listed as Steel Will is.
+  'subclass:hunter:stand against the tide': {
+    effects: [{ name: 'Stand Against the Tide', source: { kind: 'feature', name: 'Stand Against the Tide' }, modifiers: [{ kind: 'reaction', reaction: { on: 'missed', do: 'redirect', attack: 'melee' } }] }],
+  },
   // Multiattack (Hunter, 11th level), listed as Steel Will is. Whirlwind Attack: "You can use your action to make a melee attack against any
   // number of creatures within 5 feet of you, with a separate attack roll for each target."
   'subclass:hunter:whirlwind attack': {
@@ -289,10 +314,32 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       openHand('No reactions', { action: { modifiers: [{ kind: 'noReactions' }] }, duration: { rounds: 2 }, hooks: [{ at: 'turnEnd', of: 'source', action: { end: true } }] }),
     ],
   },
+  // Tranquility (Way of the Open Hand, 11th level): "At the end of a long rest, you gain the effect of a sanctuary spell that lasts until the
+  // start of your next long rest (the spell can end early as normal)", its DC 8 + Wisdom modifier + proficiency bonus. Switched on by hand, once until a long rest.
+  'subclass:way of the open hand:tranquility': {
+    uses: { max: 1, recharge: 'long' },
+    effects: [{
+      name: 'Tranquility', source: { kind: 'feature', name: 'Tranquility' }, tone: 'beneficial',
+      state: { key: 'tranquility', duration: { until: 'long' }, ends: ['harming'] },
+      modifiers: [{ kind: 'ward', ability: 'wis', dc: KI_DC, spells: true, when: ['state:tranquility'] }],
+    }],
+  },
   // Wholeness of Body (Way of the Open Hand, 6th level): an action, one use until a long rest: three times the monk level in hit points back (heal.ts).
   'subclass:way of the open hand:wholeness of body': {
     uses: { max: 1, recharge: 'long' },
     effects: [{ name: 'Wholeness of Body', source: { kind: 'feature', name: 'Wholeness of Body' }, modifiers: [{ kind: 'heal', amount: { class: 'monk', times: 3 }, to: 'self', action: 'action' }] }],
+  },
+  // Quivering Palm (Way of the Open Hand, 17th level): "When you hit a creature with an unarmed strike, you can spend 3 ki points to start these
+  // imperceptible vibrations, which last for a number of days equal to your monk level. The vibrations are harmless unless you use your action
+  // to end them. To do so, you and the target must be on the same plane of existence. When you use this action, the creature must make a
+  // Constitution saving throw. If it fails, it is reduced to 0 hit points. If it succeeds, it takes 10d10 necrotic damage. You can have only one
+  // creature under the effect of this feature at a time." Ending them harmlessly is taking the effect off by hand.
+  'subclass:way of the open hand:quivering palm': {
+    effects: [{
+      name: 'Quivering Palm', source: { kind: 'feature', name: 'Quivering Palm' },
+      modifiers: [{ kind: 'saveAttack', area: { shape: 'one', feet: 500 }, ability: 'con', dc: KI_DC, damage: { dice: { count: 10, sides: 10 }, type: 'necrotic' }, marked: true, toZero: true, action: 'action', atWill: true }],
+      trigger: { on: 'hit', melee: true, weapon: 'Unarmed Strike', cost: { from: ['Ki', 'Ki Points'], amount: 3 }, action: { modifiers: [] }, mark: { days: { class: 'monk' } } },
+    }],
   },
   // Fast Hands (Thief, 3rd level): "You can use the bonus action granted by your Cunning Action to make a Dexterity (Sleight of Hand) check,
   // use your thieves' tools to disarm a trap or open a lock, or take the Use an Object action."

@@ -60,7 +60,7 @@ import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
-import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type ContextTag, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
+import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type ContextTag, type DamageType, type DiceFormula, type Effect, type FeatureSaveAttack, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
@@ -78,13 +78,16 @@ import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
 import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState } from './effects';
 import { auraHolderOf } from '../utils/rules/effects/aura';
+import { saveAttackImmunity } from '../utils/rules/effects/saveAttack';
+import { immuneConditions } from '../utils/sheetConditions';
+import { markSafe } from './oncePerTarget';
 import { inLineOfSight } from './stealth';
 import { mapTokens } from './turnEconomy';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { DEAD_HEALS_NOTHING } from '../utils/rules/hitPoints';
 import { clockWritesSheets, onFeatureTurn } from './featureTurn';
 import { onAreaTurn, passAreaTime } from './areaZones';
-import { creatureTypeOf, dropStaleCrossings } from './areaTriggers';
+import { creatureTypeOf, knownTypeOf, dropStaleCrossings } from './areaTriggers';
 import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
@@ -215,6 +218,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
     const amount = tempHpValue(a.tempHp, source?.data ?? character?.data, rollOneDie);
     return amount > 0 ? giveTempHp(io, campaignId, row, effect, amount) : undefined;
   }
+  if ('auraSave' in a) return auraSaveHook(io, campaignId, row, effect, a.auraSave, character?.userId ?? null);
   if ('speed' in a) return speedHook(io, campaignId, row, effect, a.speed, tellIt);
   if ('save' in a) return saveHook(io, campaignId, row, effect, a, character?.data, tellIt);
   const healing = 'heal' in a;
@@ -273,6 +277,50 @@ async function mapOfToken(campaignId: string, tokenId: string): Promise<{ mapId:
 async function auraHolderCharacter(campaignId: string, effect: Effect): Promise<string | null> {
   const holder = auraHolderOf(effect);
   return holder ? (await mapOfToken(campaignId, holder))?.token.characterId ?? null : null;
+}
+
+/**
+ * A creature starts its turn in an aura that asks a save (Draconic Presence): on a failure it has the condition until the aura
+ * ends, held by the same concentration; on a success it is safe from the feature for a day, a mark for the DM alone. Nothing for a
+ * creature that has either already, or is immune. By `automation.effects`, as any hook's save; of a holder the players are not shown the
+ * DM alone is told, and what goes on the creature is hidden.
+ */
+async function auraSaveHook(io: Server, campaignId: string, row: HookRow, effect: Effect, save: AuraSave, ownerId: string | null): Promise<void> {
+  const holderId = auraHolderOf(effect);
+  const at = holderId ? await mapOfToken(campaignId, holderId) : null;
+  if (!at) return;
+  const holder = at.token;
+  const sheet = holder.characterId ? await prisma.character.findFirst({ where: { id: holder.characterId, campaignId }, select: { id: true, userId: true, npc: true, data: true } }) : null;
+  const name = effect.name.replace(/\s*\([^)]*\)\s*$/, '').trim() || effect.name;
+  const source = sheet ? { sourceCharacterId: sheet.id } : { sourceTokenId: holder.id };
+  const target = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId };
+  const mark = saveAttackImmunity(name, { immuneRounds: save.immuneRounds } as FeatureSaveAttack);
+  const held = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...target }, select: { effect: true, hidden: true, sourceCharacterId: true, sourceTokenId: true } })).flatMap((r) => (readEffects([r.effect]) ?? []).map((e) => ({ ...r, effect: e })));
+  const ours = held.filter((h) => ('sourceCharacterId' in source ? h.sourceCharacterId === source.sourceCharacterId : h.sourceTokenId === source.sourceTokenId));
+  if (ours.some((h) => h.effect.name === mark?.name || (h.effect.name === name && h.effect.modifiers.some((m) => m.kind === 'condition' && m.condition === save.gives)))) return;
+  const token = row.targetTokenId ? (await mapOfToken(campaignId, row.targetTokenId))?.token : null;
+  const own = row.targetCharacterId ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { data: true } }) : null;
+  const from = knownTypeOf(holder, !!sheet && (await sheetReadByAll(campaignId, sheet)));
+  if (immuneConditions([save.gives], { sheet: own?.data, statBlock: token?.statBlock, applied: held, from }).length > 0) return;
+  const hidden = row.hidden || holder.visible === false || holder.obscured === true;
+  const numbers = await playersSeeNumbers(prisma, campaignId);
+  const say = (text: string) => tell(io, campaignId, { ...row, hidden }, effect, `${name}: ${text}`, hidden ? null : ownerId, undefined, `${name}: ${numbers ? text : text.replace(`, DC ${save.dc}`, '')}`);
+  const owed = `make a ${ABILITY_LABELS[save.ability]} saving throw, DC ${save.dc}, or be ${save.gives} until the aura ends`;
+  const mode = await campaignEffectsMode(campaignId);
+  if (mode === 'manual') return say(owed);
+  const saved = await rollRowSave(io, campaignId, { ...row, hidden }, save.ability, name, save.dc, undefined, { tags: saveTags({ effect: { modifiers: [{ kind: 'condition', condition: save.gives }] } }) });
+  if (!saved || saved.passed === null) return say(`${owed} (roll it by hand)`);
+  if (saved.passed) {
+    if (mark) await markSafe(io, campaignId, target, source, mark);
+    return say(`${ABILITY_LABELS[save.ability]} saving throw, DC ${save.dc}: a success`);
+  }
+  const gm = mode === 'auto' ? await gmRoller(campaignId) : null;
+  const holds = (sheet?.data as { concentration?: { spell?: unknown } | null } | null)?.concentration?.spell === name;
+  const put = gm && (await applyEffect(io, { campaignId, userId: gm.userId, role: 'GM' }, {
+    targets: [row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId! }], ...source, ...(hidden && { hidden: true }),
+    effect: { name, source: { kind: 'feature', name }, modifiers: [{ kind: 'condition', condition: save.gives }], tone: 'harmful', ...(holds ? { concentration: true } : { duration: { until: 'manual' } }) },
+  })).ok;
+  return say(`${ABILITY_LABELS[save.ability]} saving throw, DC ${save.dc}: a failure. It is ${save.gives} until the aura ends${put ? '' : ' (put it on by hand)'}`);
 }
 
 /** An aura's bonus to the speed of who starts its turn in it: an effect of its own to the end of that turn, wherever the creature goes; only said in `effects` manual. */
@@ -345,6 +393,7 @@ async function atZeroHp(campaignId: string, who: { characterId: string | null; t
 }
 
 type SaveAction = Extract<HookAction, { save: unknown }>;
+type AuraSave = Extract<HookAction, { auraSave: unknown }>['auraSave'];
 
 /** The DC of a save hook: a formula read off the target's sheet, as before, or the source's save DC for the effect's spell where its sheet gives one; null where nothing does. */
 export async function saveDc(campaignId: string, row: Pick<HookRow, 'sourceCharacterId'>, effect: Effect, dc: SaveAction['save']['dc'], targetSheet: unknown): Promise<number | null> {

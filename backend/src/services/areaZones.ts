@@ -730,7 +730,8 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
     // Black Tentacles: "or take 3d6 ... and be restrained", nothing on a success.
     const spellTakesNone = !!condition && !!spellAreaCondition(await areaSpellName(prisma, area))?.damage;
-    const onSuccess = spellTakesNone ? 'none' : saved ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : 'half';
+    const bySpell = saved && !spellTakesNone ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : null;
+    const onSuccess = spellTakesNone || bySpell === 'none' ? 'none' : 'half';
     const outcome = saved?.passed == null ? null : saved.passed ? 'success' : 'fail';
     const amounts = takenOnSave(parts, rolledAmounts(parts, rolled.roll), outcome, onSuccess, await evadesSave(campaignId, token, ability));
     const amount = amounts.reduce((sum, n) => sum + n, 0);

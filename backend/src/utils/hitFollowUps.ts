@@ -46,6 +46,8 @@ export interface PlannedFollowUp {
   option?: string;
   /** Feet the creature is pushed straight away from the attacker. */
   push?: number;
+  /** `effect` is a mark its creature does not notice, on one creature at a time. */
+  mark?: true;
   /** What it does, in words. */
   does: string;
   /** What is left to the DM. */
@@ -196,6 +198,13 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
     if ('push' in a) {
       const plan = { ...base, ...save, push: a.push };
       return { ...plan, does: wordsOf(plan), notes: [] };
+    }
+    if ('modifiers' in a && t.mark) {
+      // Named after its feature, whose use looks for it (services/featureSave.ts).
+      const days = Math.max(1, formulaValue(t.mark.days, sheet));
+      const effect: Effect = { name: source.name, source: { kind: 'feature', name: source.name }, modifiers: a.modifiers, duration: { rounds: days * 14400 }, tone: 'harmful' };
+      const plan = { ...base, ...save, effect };
+      return { ...plan, mark: true, does: `${source.name.toLowerCase()}, unnoticed, for ${days} days`, notes: [] };
     }
     if ('modifiers' in a) {
       const conditions = a.modifiers.flatMap((m): EffectCondition[] => (m.kind === 'condition' ? [m.condition] : []));

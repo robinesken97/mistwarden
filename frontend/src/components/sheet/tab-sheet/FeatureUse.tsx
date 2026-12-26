@@ -39,7 +39,7 @@ import { replacedFeatures, switchableStates } from '@/utils/rules/effects/evalua
 import { featureChanceOf } from '@/utils/rules/effects/chance';
 import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
 import type { Effect, FeatureHeal } from '@/utils/rules/effects/model';
-import { costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
+import { costAmount, costPayerNames, sheetClassLevel, type FeatureCost } from '@/utils/rules/fifthEdition';
 import { chooseTargets } from '@/stores/targetStore';
 import { SheetRowButton } from '../SheetRow';
 import { EARLIER_COUNTED, sending } from '../target/keptIds';
@@ -47,7 +47,7 @@ import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
 type Turning = 'Turn Undead' | 'Turn the Unholy';
-type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; effect: Effect };
+type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; states: Array<{ effect: Effect; cost?: FeatureCost }> };
 
 const CHANNEL = 'Channel Divinity';
 const TURNINGS: readonly Turning[] = ['Turn Undead', 'Turn the Unholy'];
@@ -62,9 +62,9 @@ function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): Ta
   const name = TURNINGS.find((t) => t.toLowerCase() === bare(feature.name));
   if (name) return { kind: 'turn', name };
   if (bare(feature.name) === 'action surge') return { kind: 'surge' };
-  // One that counts no uses stays in the Effects tab: nothing would say here that it is on already.
-  const state = feature.uses && switchableStates(sheet).find((s) => baseFeatureName(s.name) === baseFeatureName(feature.name));
-  return state ? { kind: 'state', effect: state.effect } : undefined;
+  // One that counts no uses and costs nothing stays in the Effects tab: nothing would say here that it is on already.
+  const states = switchableStates(sheet).filter((s) => (feature.uses || s.cost) && baseFeatureName(s.name) === baseFeatureName(feature.name));
+  return states.length > 0 ? { kind: 'state', states } : undefined;
 }
 
 /** The turnings a character's classes give it (backend services/turnUndead.ts TURNINGS) that no row of its own stands for: they go with Channel Divinity's. */
@@ -128,7 +128,11 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     return { node: <HealUse {...props} heal={heal} off={off} />, part: off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
   }
   if (use.kind === 'chance') return { node: <ChanceUse {...props} off={spent} /> };
-  if (use.kind === 'state') return { node: <StateUse {...props} effect={use.effect} off={spent} /> };
+  if (use.kind === 'state') {
+    // What it costs is the server's to take (services/featureStates.ts); the DM may use it with too little left, as the server lets them.
+    const short = use.states.some(({ cost }) => cost && (namedLeft(collectSheetFeatures(sheet), costPayerNames(cost), sheet) ?? 0) < costAmount(cost, sheet));
+    return { node: <>{use.states.map(({ effect }) => <StateUse key={effect.name} {...props} effect={effect} one={use.states.length === 1} off={spent || (short && !table.isGm)} />)}</>, part: short ? 'Too few points left' : undefined };
+  }
   if (use.kind === 'surge') return { node: <SurgeUse {...props} off={spent} /> };
   return { node: <TurnUse {...props} name={use.name} short /> };
 }
@@ -199,14 +203,15 @@ function SurgeUse({ table, index, feature, onSetUses, off }: UseProps & { off: b
 }
 
 /** Switches a feature's state on at the table (rules/effects/states.ts), for one of its uses once it is on. */
-function StateUse({ table, index, feature, effect, onSetUses, off }: UseProps & { effect: Effect; off: boolean }) {
+function StateUse({ table, index, feature, effect, one, onSetUses, off }: UseProps & { effect: Effect; /** The only state of its feature; else the choice is named ("Awe"). */ one: boolean; off: boolean }) {
   const { busy, once, refused } = useAsked();
   const press = () => once(async () => {
     const answer = await table.socket.emitEffectApply({ targets: [{ characterId: table.characterId }], effect, sourceCharacterId: table.characterId });
     if (!answer.ok) return refused(answer.error);
     if (feature.uses) onSetUses(index, feature.name, feature.uses.used + 1);
   });
-  return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
+  const choice = one ? undefined : /\(([^)]*)\)\s*$/.exec(effect.name)?.[1];
+  return <SheetRowButton disabled={off || busy} aria-label={`Use ${choice ? effect.name : feature.name}`} onClick={() => void press()}>{choice ?? 'Use'}</SheetRowButton>;
 }
 
 function ChanceUse({ table, index, feature, off }: UseProps & { off: boolean }) {

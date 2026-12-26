@@ -62,6 +62,13 @@ export async function markUsedOn(tx: Prisma.TransactionClient, campaignId: strin
   }
 }
 
+/** Leave a creature safe from a feature it withstood (saveAttack.ts saveAttackImmunity), for the DMs alone. */
+export async function markSafe(io: Server, campaignId: string, target: { targetCharacterId: string | null } | { targetTokenId: string | null }, source: { sourceCharacterId: string } | { sourceTokenId: string }, mark: Effect): Promise<void> {
+  const remainingRounds = mark.duration && 'rounds' in mark.duration ? mark.duration.rounds : null;
+  await prisma.activeEffect.create({ data: { campaignId, ...target, ...source, hidden: true, effect: toJson(mark) as Prisma.InputJsonValue, remainingRounds } });
+  await tellMarks(io, campaignId);
+}
+
 /** The DMs' pages are sent the marks; nobody else is sent anything. */
 export async function tellMarks(io: Server, campaignId: string): Promise<void> {
   const gms = stillInCampaign(await campaignSockets(io, campaignId), campaignId).map((s) => s as unknown as EffectsRecipient & { role?: string }).filter((s) => s.role === 'GM');

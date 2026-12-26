@@ -115,7 +115,7 @@ const modeFor = async (campaignId: string) => conditionsOnRollsMode((await campa
 const CHARMED = 'You are charmed: you cannot attack your charmer or target it with anything harmful';
 
 /** Whether a request does harm to those it names: an attack, a save, or a spell with neither whose effect or damage does. */
-async function harmful(campaignId: string, request: CombatRequest): Promise<boolean> {
+export async function harmful(campaignId: string, request: CombatRequest): Promise<boolean> {
   if (request.kind === 'attack' || request.kind === 'save') return true;
   if (request.kind === 'heal') return false;
   const mapped = await mappingRows();

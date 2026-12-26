@@ -12,7 +12,7 @@
  * reads "Ring of Protection +1". A bonus worth 0 adds no term.
  */
 
-import {
+import { type FeatureCost,
   ABILITY_KEYS,
   ANY_CLASS,
   FIFTH_EDITION_ABILITY_NAMES,
@@ -234,11 +234,11 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
 }
 
 /** The states the sheet's features can switch on, each key once, with the effect that does it: what `effect.apply` puts on the holder. */
-export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect }> {
-  const out = new Map<string, { key: string; name: string; effect: Effect }>();
+export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost }> {
+  const out = new Map<string, ReturnType<typeof switchableStates>[number]>();
   for (const definition of featureEffects(data, listedFeatures(data))) {
     const effect = definition.off ? undefined : stateEffect(definition);
-    if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, { key: effect.inState.key, name: effect.name, effect });
+    if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, { key: effect.inState.key, name: effect.name, effect, ...(definition.state?.cost && { cost: definition.state.cost }) });
   }
   return [...out.values()];
 }

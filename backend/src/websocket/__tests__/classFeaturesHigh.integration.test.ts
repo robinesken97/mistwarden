@@ -7,6 +7,10 @@
  * - Holy Nimbus: 10 radiant damage as an enemy starts its turn near. Purity of Spirit, Protection from Evil and Good: disadvantage
  *   for an attacker of the types they name, its reason for the DM alone.
  * - Hurl Through Hell: offered on a hit, the damage at the end of the warlock's next turn, none for a fiend.
+ * - Sanctuary, Tranquility, Nature's Sanctuary: a save before the attack. Neither charmed nor frightened by the types a feature names.
+ * - Quivering Palm: set on a hit for ki, ended by an action, 0 hit points or the damage.
+ * - Draconic Presence: points, concentration, a save as a turn starts. Holy Nimbus: advantage against the spells of fiends and undead.
+ *   Stand Against the Tide: a missed attack repeated against another creature.
  * - Cleansing Touch (`feature.heal`): one spell ended for a use. Use Magic Device: a scroll of no class of the reader's.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -26,7 +30,9 @@ import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { switchableStates } from '../../utils/rules/effects/evaluate';
 import { onTurnChange, runHook } from '../../services/effectClock';
 import { readEffects } from '../../utils/rules/effects/model';
+import { endSheetConcentration } from '../../services/sheetConcentration';
 import { settleIncapacitated } from '../../services/bindingConditions';
+import { clearWards } from '../../services/wards';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { clearState, getState, setState } from '../initiativeState';
@@ -338,6 +344,430 @@ describe('Purity of Spirit and Protection from Evil and Good', () => {
     expect((await attack('imp'))[0]).toBe('disadvantage');
     expect(await call(gm, 'effect.end', { id: put.applied![0] })).toMatchObject({ ok: true });
     expect((await attack('imp'))[0]).toBeUndefined();
+  });
+});
+
+describe('a save before the attack (Sanctuary, Tranquility, Nature\'s Sanctuary)', () => {
+  const strike = (from: string, to: string, extra: Extra = {}, socket = gm) => call(socket, 'combat.request', { kind: 'attack', mapId, actorTokenId: from, targetTokenId: to, roll: { expression: '1d20+5' }, ...extra });
+  const sanctuary = async (target: Extra = { characterId: heroId }, extra: Extra = {}) => {
+    const put = await call(gm, 'effect.apply', { targets: [target], effect: srdSpellEffect('sanctuary'), sourceCharacterId: friendId, ...extra });
+    expect(put).toMatchObject({ ok: true });
+  };
+  const saves = async () => (await prisma.diceRoll.findMany({ where: { campaignId }, select: { purpose: true } })).filter((r) => /Save \(/.test(r.purpose ?? '')).length;
+  const auto = (effects: string) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects, attackDamage: 'suggest' } } });
+  const [weak, firm] = [{ wis: -40 }, { wis: 60 }];
+  const beast = (savingThrows: Extra, creatureType = 'Large beast') => ({ statBlock: { ac: 10, creatureType, savingThrows } });
+  const told: string[] = [];
+  const listen = (p: { text: string }) => { told.push(p.text); };
+  beforeAll(() => { gm.on('effect.hook', listen); });
+  afterAll(() => { gm.off('effect.hook', listen); });
+  beforeEach(async () => {
+    clearWards(campaignId);
+    told.length = 0;
+    await store(sheet('Fighter', 3));
+    await store({ ...sheet('Cleric', 5), spellcasting: { ability: 'wisdom', spells: [] } }, friendId);
+    await place(hero(), tok('friend', 5, { characterId: friendId, controlledBy: playerId, type: 'player', disposition: 'friendly' }), foe('weak', 2, beast(weak)), foe('firm', 0, beast(firm)), foe('other', 3));
+  });
+
+  it('a failed save keeps the attacker off, at no cost, and once until something of its turn is spent', async () => {
+    await sanctuary();
+    fightOf('weak', 'hero', 'friend');
+    const first = await strike('weak', 'hero');
+    expect(first).toMatchObject({ ok: false, error: expect.stringMatching(/^Sanctuary: weak failed the save to attack hero\. Choose a new target/) });
+    expect(getState(campaignId).combatants[0].economy?.action ?? false).toBe(false);
+    expect(await saves()).toBe(1);
+    // A new target is free; the DM who asks again has decided.
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: true, warning: expect.stringContaining('Sanctuary: weak failed') });
+    expect(await saves()).toBe(1);
+    // That attack is made: the next one asks for a save of its own.
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: false });
+    expect(await saves()).toBe(2);
+    expect(await strike('weak', 'friend')).toMatchObject({ ok: true });
+    expect(seenByPlayer.join()).not.toMatch(/DC \d|failed the save/);
+  });
+
+  it('one that succeeds attacks, and each attack has its own save', async () => {
+    await sanctuary();
+    expect(await strike('firm', 'hero')).toMatchObject({ ok: true });
+    expect(await strike('firm', 'hero')).toMatchObject({ ok: true });
+    expect(await saves()).toBe(2);
+    expect(await rowsOn({ targetTokenId: 'firm' })).toEqual([]);
+  });
+
+  it('holds against a harmful spell at the creature, not against an area or a kind spell', async () => {
+    await sanctuary();
+    const cast = (more: Extra) => call(gm, 'combat.request', { mapId, actorTokenId: 'weak', ...more });
+    expect(await cast({ kind: 'save', targetTokenIds: ['hero'], ability: 'wis', dc: 12, spell: { name: 'Hold Person' } })).toMatchObject({ ok: false, error: expect.stringMatching(/^Sanctuary/) });
+    expect(await cast({ kind: 'heal', targetTokenIds: ['hero'], heal: { expression: '1d4' }, spell: { name: 'Healing Word' } })).toMatchObject({ ok: true });
+    expect(await cast({ kind: 'save', targetTokenIds: ['hero'], ability: 'dex', dc: 12, spell: { name: 'Fireball' }, area: { shape: 'sphere', anchorX: 75, anchorY: 75, sizeFt: 20, exact: true } })).toMatchObject({ ok: true });
+  });
+
+  it('is over as the warded creature attacks, or casts at an enemy; not as it helps a friend', async () => {
+    await sanctuary();
+    const left = async () => (await rowsOn({ targetCharacterId: heroId, effect: { path: ['name'], equals: 'Sanctuary' } })).length;
+    await call(player, 'combat.request', { kind: 'heal', mapId, actorTokenId: 'hero', targetTokenIds: ['friend'], heal: { expression: '1d4' }, spell: { name: 'Healing Word' } });
+    expect(await left()).toBe(1);
+    expect(await strike('hero', 'other', {}, player)).toMatchObject({ ok: true });
+    expect(await left()).toBe(0);
+    await sanctuary();
+    expect(await call(player, 'combat.request', { kind: 'save', mapId, actorTokenId: 'hero', targetTokenIds: ['other'], ability: 'wis', spell: { name: 'Bane' } })).toMatchObject({ ok: true });
+    expect(await left()).toBe(0);
+    await sanctuary();
+    expect(await call(player, 'contest.start', { mapId, tokenId: 'hero', targetTokenId: 'other', kind: 'shove' })).toMatchObject({ ok: true });
+    expect(await left()).toBe(0);
+  });
+
+  it('a grapple is an attack: the same save', async () => {
+    await sanctuary();
+    expect(await call(gm, 'contest.start', { mapId, tokenId: 'weak', targetTokenId: 'hero', kind: 'grapple' })).toMatchObject({ ok: false, error: expect.stringMatching(/^Sanctuary/) });
+  });
+
+  it('suggest rolls and only says it, manual rolls nothing', async () => {
+    await sanctuary();
+    await auto('suggest');
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: true, warning: expect.stringContaining('failed the save') });
+    expect(await saves()).toBe(1);
+    await auto('manual');
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: true, warning: expect.stringMatching(/first a Wisdom save, DC \d+/) });
+    expect(await saves()).toBe(1);
+  });
+
+  it('a player is refused without a number, and learns nothing of a ward the DM hides', async () => {
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0);
+    await sanctuary({ tokenId: 'other' });
+    expect(await strike('hero', 'other', {}, player)).toEqual({ ok: false, error: 'Sanctuary: you failed the save to attack that creature. Choose a new target, or the attack is lost' });
+    expect(await strike('hero', 'other', {}, player)).toMatchObject({ ok: false });
+    dice.mockRestore();
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    clearWards(campaignId);
+    const plain = Object.keys(await strike('hero', 'other', {}, player));
+    await sanctuary({ tokenId: 'other' }, { hidden: true });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    seenByPlayer.length = 0;
+    expect(Object.keys(await strike('hero', 'other', {}, player))).toEqual(plain);
+    expect(await saves()).toBe(0);
+    await eventually(() => told, (t) => t.some((x) => /^Sanctuary: hero attacks other: first a Wisdom save, DC \d+/.test(x)));
+    expect(seenByPlayer.join()).not.toMatch(/sanctuary/i);
+  });
+
+  it('Tranquility is switched on for its use, with a DC of its own', async () => {
+    const monk = sheet('Monk', 11, { classes: [{ name: 'Monk', level: 11, subclass: 'Way of the Open Hand' }], featuresAndTraits: [{ name: 'Tranquility', description: '', uses: { max: 1, used: 0, recharge: 'long' } }] });
+    await store(monk);
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: true });
+    await switchOn(monk, 'tranquility');
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: false, error: expect.stringMatching(/^Tranquility/) });
+    expect(await strike('hero', 'other', {}, player)).toMatchObject({ ok: true });
+    expect(await rowsOn({ targetCharacterId: heroId })).toEqual([]);
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: true });
+  });
+
+  it('Nature\'s Sanctuary: a beast or a plant alone, and one that succeeds is safe from it', async () => {
+    await store(sheet('Druid', 14, { classes: [{ name: 'Druid', level: 14, subclass: 'Circle of the Land' }], featuresAndTraits: [{ name: "Nature's Sanctuary", description: '' }] }));
+    expect(await strike('other', 'hero')).toMatchObject({ ok: true });
+    expect(await saves()).toBe(0);
+    expect(await strike('weak', 'hero')).toMatchObject({ ok: false, error: expect.stringMatching(/^Nature's Sanctuary/) });
+    // The druid's own attack ends nothing.
+    await strike('hero', 'other', {}, player);
+    expect(await strike('firm', 'hero')).toMatchObject({ ok: true });
+    expect(await strike('firm', 'hero')).toMatchObject({ ok: true });
+    expect(await saves()).toBe(2);
+    expect(await rowsOn({ targetTokenId: 'firm' })).toMatchObject([{ hidden: true, sourceCharacterId: heroId, remainingRounds: 14400 }]);
+    expect(seenByPlayer.join()).not.toMatch(/Safe from/);
+  });
+});
+
+describe('neither charmed nor frightened by some creatures', () => {
+  const PURE = { featuresAndTraits: [{ name: 'Purity of Spirit', description: '' }] };
+  const put = (name: string, sourceTokenId?: string) => call(gm, 'effect.apply', { targets: [{ characterId: heroId }], ...(sourceTokenId && { sourceTokenId }), effect: { name, source: { kind: 'manual', name }, modifiers: [{ kind: 'condition', condition: 'frightened' }], tone: 'harmful' } });
+  const has = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as unknown as { conditions: string[] }).conditions;
+  const told: string[] = [];
+  const listen = (p: { text: string }) => { told.push(p.text); };
+  beforeAll(() => { gm.on('effect.hook', listen); });
+  afterAll(() => { gm.off('effect.hook', listen); });
+  beforeEach(async () => {
+    told.length = 0;
+    // No paladin: its own Aura of Courage would keep the fear off.
+    await store(sheet('Fighter', 15, PURE));
+    await place(hero(), foe('orc', 2), foe('imp', 3, { statBlock: { ac: 10, creatureType: 'Tiny fiend (devil), lawful evil' } }));
+  });
+
+  it('the condition of a fiend does not hold, a humanoid\'s does', async () => {
+    await put('Test Dread', 'imp');
+    expect(await has()).toEqual([]);
+    await eventually(() => told, (t) => t.some((x) => /Immune to Frightened \(Purity of Spirit\)/.test(x)));
+    await put('Test Fear', 'orc');
+    await eventually(has, (c) => c.join() === 'frightened');
+    expect(seenByPlayer.join()).not.toMatch(/Immune to/);
+  });
+
+  it('where nothing says what it comes from it holds, and the DM alone is told', async () => {
+    await put('Test Gloom');
+    await eventually(has, (c) => c.join() === 'frightened');
+    await eventually(() => told, (t) => t.some((x) => /Purity of Spirit: frightened does not hold if it comes from aberration/.test(x)));
+    expect(seenByPlayer.join()).not.toMatch(/does not hold if/);
+  });
+
+  it('Nature\'s Ward does so for elementals and fey', async () => {
+    await store(sheet('Druid', 14, { featuresAndTraits: [{ name: "Nature's Ward", description: '' }], classes: [{ name: 'Druid', level: 14, subclass: 'Circle of the Land' }] }));
+    await place(hero(), foe('dryad', 2, { statBlock: { ac: 10, creatureType: 'Medium fey, neutral' } }), foe('imp', 3, { statBlock: { ac: 10, creatureType: 'Tiny fiend (devil), lawful evil' } }));
+    await put('Test Awe', 'dryad');
+    expect(await has()).toEqual([]);
+    await put('Test Terror', 'imp');
+    await eventually(has, (c) => c.join() === 'frightened');
+  });
+});
+
+describe('Quivering Palm (Way of the Open Hand)', () => {
+  const NAME = 'Quivering Palm';
+  const monk = (ki = 17) => sheet('Monk', 17, { classes: [{ name: 'Monk', level: 17, subclass: 'Way of the Open Hand' }], featuresAndTraits: [{ name: NAME, description: '' }, { name: 'Ki', description: '', pool: { max: 17, used: 17 - ki, recharge: 'short' } }] });
+  const kiUsed = async (id = heroId) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as { featuresAndTraits: Array<{ pool?: { used: number } }> }).featuresAndTraits[1].pool!.used;
+  const offers: ReactionOffer[] = [];
+  const hear = (o: ReactionOffer) => { offers.push(o); };
+  beforeAll(() => { for (const s of [gm, player]) s.on('reaction.offer', hear); });
+  afterAll(() => { for (const s of [gm, player]) s.off('reaction.offer', hear); });
+  const blow = (target: string, weapon: string, socket = player, actor = 'hero') => call(socket, 'combat.request', { kind: 'attack', mapId, actorTokenId: actor, targetTokenId: target, roll: { expression: '1d1+29' }, weapon: { name: weapon }, weaponAttack: { range: 5, properties: [] }, damage: { expression: '1d1', parts: [{ expression: '1d1', type: 'bludgeoning' }] } });
+  /** The card of this name for a hit; Stunning Strike's, offered before it, is skipped. */
+  const cardFor = async (eventId: string, socket: ClientSocket, name: string) => {
+    if (name === NAME) expect(await call(socket, 'reaction.resolve', { id: (await cardFor(eventId, socket, 'Stunning Strike')).id, choice: 'skip' })).toMatchObject({ ok: true });
+    return (await eventually(() => offers.find((o) => o.eventId === eventId && o.text?.includes(name)), Boolean))!;
+  };
+  /** Hit, paid for and applied by the DM. */
+  const set = async (target: string, socket = player, actor = 'hero') => {
+    const hit = await blow(target, 'Unarmed Strike', socket, actor);
+    expect(hit).toMatchObject({ ok: true });
+    const { eventId } = hit;
+    const offer = await cardFor(eventId!, socket, NAME);
+    const answers = await Promise.all([1, 2].map(() => call(socket, 'reaction.resolve', { id: offer.id, choice: 'use' })));
+    expect(answers.filter((a) => a.ok)).toHaveLength(1);
+    const { stage } = await eventually(() => events.filter((e) => e.id === eventId).at(-1)!, (e) => ['resolved', 'applied'].includes(e?.stage));
+    if (stage === 'resolved') expect(await call(gm, 'combat.apply', { eventId })).toMatchObject({ ok: true });
+    await eventAt(eventId!, 'applied');
+  };
+  const release = (target: string, socket = player) => call(socket, 'combat.request', { requestId: randomUUID(), kind: 'save', mapId, actorTokenId: 'hero', targetTokenIds: [target], feature: { index: 0, name: NAME } });
+  const marks = async () => (await rowsOn({ effect: { path: ['name'], equals: NAME } })).map((r) => [r.targetTokenId ?? r.targetCharacterId, r.remainingRounds, r.hidden]);
+  const body = (con: number) => ({ statBlock: { ac: 10, creatureType: 'Medium humanoid', savingThrows: { con } }, hp: { current: 300, max: 300, temp: 7 } });
+  beforeEach(async () => {
+    offers.length = 0;
+    await store(monk());
+    await place(hero(), foe('orc', 2, body(-40)), foe('ogre', 0, body(60)));
+    fightOf('hero', 'orc', 'ogre');
+  });
+
+  it('is set by an unarmed hit for 3 ki, for a day a level, in one creature at a time', async () => {
+    const { eventId } = await blow('orc', 'Quarterstaff');
+    await call(player, 'reaction.resolve', { id: (await cardFor(eventId!, player, 'Stunning Strike')).id, choice: 'skip' });
+    await eventAt(eventId!, 'resolved');
+    expect(offers.some((o) => o.text?.includes(NAME))).toBe(false);
+    clearState(campaignId);
+    fightOf('hero', 'orc', 'ogre');
+    await set('orc');
+    expect([await marks(), await kiUsed()]).toEqual([[['orc', 17 * 14400, false]], 3]);
+    clearState(campaignId);
+    fightOf('hero', 'orc', 'ogre');
+    await set('ogre');
+    expect([await marks(), await kiUsed()]).toEqual([[['ogre', 17 * 14400, false]], 6]);
+  });
+
+  it('a failed save takes the creature to 0 hit points, told as no number, and the mark is gone', async () => {
+    await set('orc');
+    clearState(campaignId);
+    const done = await Promise.all([release('orc'), release('orc')]);
+    expect(done.map((d) => d.ok).sort()).toEqual([false, true]);
+    expect(await marks()).toEqual([]);
+    const id = done.find((d) => d.ok)!.eventId!;
+    expect(await eventAt(id, 'resolved')).toMatchObject({ onSuccess: { damage: 'full', from: 'feature' }, targets: [{ outcome: 'fail', consequences: [{ kind: 'killed', status: 'proposed' }] }] });
+    expect((await tokenNow('orc')).hp!.current).toBe(300);
+    expect(await call(gm, 'combat.apply', { eventId: id })).toMatchObject({ ok: true });
+    expect((await eventAt(id, 'applied')).targets[0]).toMatchObject({ consequences: [{ kind: 'killed', status: 'applied' }] });
+    expect((await tokenNow('orc')).hp!.current).toBe(0);
+    expect(await kiUsed()).toBe(3);
+    expect(seenByPlayer.join()).not.toMatch(/306|"toZero"/);
+  });
+
+  it('a success takes all of 10d10 necrotic damage', async () => {
+    await set('ogre');
+    clearState(campaignId);
+    const { eventId } = await release('ogre');
+    const { damage, targets } = await eventAt(eventId!, 'resolved');
+    expect(damage).toMatchObject({ parts: [{ type: 'necrotic' }] });
+    expect(targets[0]).toMatchObject({ outcome: 'success', damage: { amount: damage!.total } });
+    expect(targets[0].consequences).toBeUndefined();
+  });
+
+  it('a creature that does not bear it is refused to the player, and the DM goes on', async () => {
+    clearState(campaignId);
+    expect(await release('orc')).toMatchObject({ ok: false, error: 'Quivering Palm is not set in that creature' });
+    expect(await release('orc', gm)).toMatchObject({ ok: true, warning: expect.stringContaining('is not set in that creature') });
+  });
+
+  it('set by a creature of the DM\'s, its player hears nothing of it', async () => {
+    const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Sesh', npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(monk()) } });
+    await place(hero(), foe('sesh', 2, { characterId: npc.id, hp: null }));
+    fightOf('sesh', 'hero');
+    await set('hero', gm, 'sesh');
+    expect(await marks()).toEqual([[heroId, 17 * 14400, true]]);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(seenByPlayer.filter((t) => !t.startsWith('["character.updated"')).join()).not.toMatch(/quivering/i);
+  });
+});
+
+describe('Draconic Presence (Draconic Bloodline)', () => {
+  const sorcerer = (points = 18) => sheet('Sorcerer', 18, { classes: [{ name: 'Sorcerer', level: 18, subclass: 'Draconic Bloodline' }], concentration: null, featuresAndTraits: [{ name: 'Draconic Presence', description: '' }, { name: 'Sorcery Points', description: '', pool: { max: 18, used: 18 - points, recharge: 'long' } }] });
+  type Held = { concentration?: { spell: string } | null; featuresAndTraits: Array<{ pool?: { used: number } }> };
+  const now = async () => (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as unknown as Held;
+  const press = (key: string, data = sorcerer(), socket = player) => call(socket, 'effect.apply', { targets: [{ characterId: heroId }], effect: switchableStates(data).find((s) => s.key === key)!.effect, sourceCharacterId: heroId });
+  const on = async (id: string, name?: string) => (await rowsOn({ targetTokenId: id })).filter((r) => (r.effect as { source: { kind: string } }).source.kind !== 'area').map((r) => (r.effect as { name: string }).name).filter((n) => !name || n === name);
+  const body = (wis: number, extra: Extra = {}) => ({ statBlock: { ac: 10, creatureType: 'Medium humanoid', savingThrows: { wis }, ...extra } });
+  beforeEach(async () => {
+    await store(sorcerer());
+    await place(hero(), tok('friend', 5, { characterId: friendId, controlledBy: playerId, type: 'player' }), foe('weak', 2, body(-40)), foe('firm', 3, body(60)), foe('calm', 4, body(-40, { conditionImmunities: 'frightened' })));
+    fightOf('hero', 'weak', 'firm', 'calm');
+  });
+
+  it('costs 5 sorcery points once, is held by concentration, and frightens who fails as its turn starts', async () => {
+    const both = await Promise.all([press('draconic-fear'), press('draconic-fear')]);
+    expect(both.map((b) => b.ok)).toEqual([true, true]);
+    expect(await now()).toMatchObject({ concentration: { spell: 'Draconic Presence' }, featuresAndTraits: [{}, { pool: { used: 5 } }] });
+    await turn('hero', 'weak');
+    await eventually(async () => (await tokenNow('weak')).conditions, (c) => c.join() === 'Frightened');
+    const rolls = await prisma.diceRoll.count({ where: { campaignId } });
+    // Frightened already: no second save.
+    await turn('hero', 'weak');
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
+    await turn('weak', 'firm');
+    expect(await on('firm')).toEqual(['Safe from Draconic Presence']);
+    expect((await rowsOn({ targetTokenId: 'firm', hidden: true }))[0].remainingRounds).toBe(14400);
+    await turn('firm', 'calm');
+    expect(await on('calm')).toEqual([]);
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls + 1);
+    expect(seenByPlayer.join()).not.toMatch(/Safe from/);
+    // Safe from the aura of awe as well: it is one aura.
+    await press('draconic-awe');
+    await turn('weak', 'firm');
+    expect(await on('firm')).toEqual(['Safe from Draconic Presence']);
+  });
+
+  it('the aura over, by a lost concentration or by hand, nobody is frightened any more', async () => {
+    const { applied } = await press('draconic-fear');
+    await turn('hero', 'weak');
+    await eventually(async () => (await tokenNow('weak')).conditions, (c) => c.join() === 'Frightened');
+    expect(await call(player, 'effect.end', { id: applied![0] })).toMatchObject({ ok: true });
+    await eventually(async () => [(await tokenNow('weak')).conditions.length, (await now()).concentration ?? null], ([c, held]) => c === 0 && held === null);
+    expect(await rowsOn({ targetCharacterId: heroId })).toEqual([]);
+    await press('draconic-awe');
+    await turn('hero', 'weak');
+    await eventually(async () => (await tokenNow('weak')).conditions, (c) => c.join() === 'Charmed');
+    await endSheetConcentration(campaignId, heroId, () => true);
+    await eventually(async () => (await tokenNow('weak')).conditions, (c) => c.length === 0);
+    expect(await rowsOn({ targetCharacterId: heroId })).toEqual([]);
+  });
+
+  it('with too few points a player is refused and nothing is on; the DM goes on', async () => {
+    await store(sorcerer(4));
+    expect(await press('draconic-fear', sorcerer(4))).toMatchObject({ ok: false });
+    expect([await rowsOn({ targetCharacterId: heroId }), (await now()).concentration]).toEqual([[], null]);
+    expect(await press('draconic-fear', sorcerer(4), gm)).toMatchObject({ ok: true });
+  });
+
+  it('manual rolls nothing and says what is due', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'manual' } } });
+    const told: string[] = [];
+    const hear = (p: { text: string }) => { told.push(p.text); };
+    gm.on('effect.hook', hear);
+    await press('draconic-fear');
+    await turn('hero', 'weak');
+    gm.off('effect.hook', hear);
+    expect(told.join()).toMatch(/Draconic Presence: make a Wisdom saving throw, DC \d+, or be frightened/);
+    expect([await prisma.diceRoll.count({ where: { campaignId } }), (await tokenNow('weak')).conditions]).toEqual([0, []]);
+  });
+});
+
+describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
+  const nimbus = sheet('Paladin', 20, { classes: [{ name: 'Paladin', level: 20, subclass: 'Oath of Devotion' }], featuresAndTraits: [{ name: 'Holy Nimbus', description: '', uses: { max: 1, used: 0, recharge: 'long' } }] });
+  const cast = async (from: string) => {
+    const { eventId } = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: from, targetTokenIds: ['hero'], ability: 'wis', dc: 15, spell: { name: 'Hold Person' } });
+    await call(gm, 'combat.save', { eventId, tokenId: 'hero', choice: 'roll' });
+    const { targets } = (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets[0].roll))!;
+    return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: targets[0].roll!.rollId! } })).expression.split(/[+-]/)[0].trim();
+  };
+  const told: string[] = [];
+  const listen = (p: { text: string }) => { told.push(p.text); };
+  beforeAll(() => { gm.on('effect.hook', listen); });
+  afterAll(() => { gm.off('effect.hook', listen); });
+  beforeEach(async () => {
+    told.length = 0;
+    await store(nimbus);
+    await place(hero(), foe('orc', 9), foe('lich', 10, { statBlock: { ac: 10, creatureType: 'Medium undead, any evil alignment' } }), foe('shade', 11, { visible: false, statBlock: { ac: 10, creatureType: 'Medium undead' } }), foe('odd', 12, { statBlock: { ac: 10 } }));
+  });
+
+  it('are made with advantage while it is on, and with none against others', async () => {
+    expect(await cast('lich')).toBe('1d20');
+    await switchOn(nimbus, 'holy-nimbus');
+    expect(await cast('lich')).toBe('2d20kh1');
+    expect(await cast('orc')).toBe('1d20');
+    expect(seenByPlayer.join()).not.toMatch(/undead|its type/i);
+  });
+
+  it('where the type is not known the DM alone is told', async () => {
+    await switchOn(nimbus, 'holy-nimbus');
+    expect(await cast('odd')).toBe('1d20');
+    await eventually(() => told, (t) => t.some((x) => /^Holy Nimbus: hero has advantage on this save if odd is a fiend or an undead/.test(x)));
+    expect(seenByPlayer.join()).not.toMatch(/if odd is/);
+  });
+});
+
+describe('Stand Against the Tide (Hunter)', () => {
+  const hunter = sheet('Ranger', 15, { classes: [{ name: 'Ranger', level: 15, subclass: 'Hunter' }], armorClass: 60, featuresAndTraits: [{ name: "Superior Hunter's Defense: Stand Against the Tide", description: '' }] });
+  const offers: ReactionOffer[] = [];
+  const hear = (o: ReactionOffer) => { offers.push(o); };
+  beforeAll(() => { player.on('reaction.offer', hear); });
+  afterAll(() => { player.off('reaction.offer', hear); });
+  const swing = async (extra: Extra = {}) => (await call(gm, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'hero', roll: { expression: '1d1+14' }, weapon: { name: 'Greataxe' }, weaponAttack: { range: 5, properties: [] }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'slashing' }] }, ...extra })).eventId!;
+  const card = (id: string) => eventually(() => offers.find((o) => o.eventId === id), Boolean);
+  const last = () => events.filter((e) => e.targets[0]?.creature.tokenId === 'ogre').at(-1);
+  beforeEach(async () => {
+    offers.length = 0;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'auto', reactions: 'auto' } } });
+    await store(hunter);
+    await place(hero(), foe('orc', 2), foe('ogre', 3), foe('far', 9), foe('lurker', 1, { position: { x: 2, y: 2 }, visible: false }));
+    fightOf('orc', 'hero', 'ogre');
+  });
+
+  it('turns the missed attack on a creature beside the attacker, once, for the reaction and nothing of the attacker\'s turn', async () => {
+    const id = await swing();
+    const offer = (await card(id))!;
+    // Neither the attacker nor the hunter, nobody out of reach, and nobody the player is not shown.
+    expect(offer).toMatchObject({ text: 'orc missed you: Stand Against the Tide?', options: [{ name: 'Stand Against the Tide: ogre' }] });
+    expect(offer.options).toHaveLength(1);
+    const before = getState(campaignId).combatants[0].economy;
+    const answers = await Promise.all([1, 2].map(() => call(player, 'reaction.resolve', { id: offer.id, choice: 'use' })));
+    expect(answers.filter((a) => a.ok)).toHaveLength(1);
+    const again = (await eventually(last, (e) => e?.stage === 'applied'))!;
+    expect(again).toMatchObject({ actor: { tokenId: 'orc' }, weapon: { name: 'Greataxe' }, targets: [{ outcome: 'hit', damage: { amount: 5 } }] });
+    expect((await tokenNow('ogre')).hp!.current).toBe(85);
+    expect(events.filter((e) => e.id === id).at(-1)).toMatchObject({ stage: 'applied', targets: [{ outcome: 'miss', reactions: [{ name: 'Stand Against the Tide' }] }] });
+    const [orc, own] = getState(campaignId).combatants;
+    expect([orc.economy, own.economy?.reaction]).toEqual([before, true]);
+    expect(JSON.stringify(events)).not.toMatch(/"redirect/);
+    expect(seenByPlayer.join()).not.toMatch(/lurker|"redirect/);
+    // The reaction is spent.
+    offers.length = 0;
+    await eventAt(await swing(), 'applied');
+    expect(offers).toEqual([]);
+  });
+
+  it('is not offered for a hit, a ranged attack, or with nobody beside the attacker; skipped, nothing follows', async () => {
+    await eventAt(await swing({ roll: { expression: '1d1+99' } }), 'applied');
+    await eventAt(await swing({ weapon: { name: 'Longbow' }, weaponAttack: { range: 150, properties: [] } }), 'applied');
+    expect(offers).toEqual([]);
+    const id = await swing();
+    expect(await call(player, 'reaction.resolve', { id: (await card(id))!.id, choice: 'skip' })).toMatchObject({ ok: true });
+    await eventAt(id, 'applied');
+    expect(last()).toBeUndefined();
+    offers.length = 0;
+    await place(hero(), foe('orc', 2), foe('far', 9), foe('lurker', 1, { position: { x: 2, y: 2 }, visible: false }));
+    await eventAt(await swing(), 'applied');
+    expect(offers).toEqual([]);
   });
 });
 

@@ -149,15 +149,16 @@ export function weaponHitTraits(name: string, properties: readonly string[] = []
 /**
  * The conditions (and disease) the creature is immune to, each with the
  * features and effects that make it so, in the order they come: "disease:
- * Divine Health". Lower case, each condition once.
+ * Divine Health". Lower case, each condition once; one that holds only against some creatures' says whose ("charmed by elemental, fey").
  */
 export function conditionImmunities(mods: readonly SourcedModifier[]): Array<{ condition: string; sources: string[] }> {
   const out: Array<{ condition: string; sources: string[] }> = [];
   for (const { source, modifier: m } of mods) {
     if (m.kind !== 'conditionImmunity') continue;
     for (const raw of m.conditions) {
-      const condition = raw.trim().toLowerCase();
-      if (!condition) continue;
+      const named = raw.trim().toLowerCase();
+      if (!named) continue;
+      const condition = m.by ? `${named} by ${m.by.join(', ')}` : named;
       const hit = out.find((c) => c.condition === condition);
       if (!hit) out.push({ condition, sources: [source.name] });
       else if (!hit.sources.includes(source.name)) hit.sources.push(source.name);
