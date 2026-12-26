@@ -342,7 +342,10 @@ describe('its kin, and who else casts', () => {
     const eventId = await given('Animal Shapes', ['bram', 'brute']);
     expect(await pick('alice', eventId, 'bram', 'wolf')).toEqual({ ok: true });
     expect(await ask('gm', 'character.hp.update', { characterId: friend, delta: -11 })).toMatchObject({ ok: true });
-    await until('the first form gone', async () => (await rows()).length === 0 && !(await formOf(friend)).form);
+    // Sent after the step that would end the concentration.
+    await until('the first form carried through', () => heard.gm.some(([e]) => e === 'character.form.ended'));
+    expect(await rows()).toHaveLength(0);
+    expect(await concentrating()).toBe(true);
     expect(await pick('alice', eventId, 'brute', 'wolf')).toEqual({ ok: true });
     expect(await ask('gm', 'effect.end', { id: (await rows())[0].id })).toMatchObject({ ok: true });
     await until('the concentration ended with the last', async () => !(await concentrating()));
