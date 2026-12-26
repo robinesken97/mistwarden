@@ -7,6 +7,8 @@ describe('paperZoom', () => {
     expect(paperZoom(326, 210)).toBeCloseTo(0.4107, 3);
     expect(paperZoom(1000, 210)).toBe(1);
     expect(paperZoom(-32, 210)).toBe(1);
+    // From 1920 px the paper may grow with the app's root size.
+    expect(paperZoom(1600, 210, 1.25)).toBe(1.25);
   });
 });
 

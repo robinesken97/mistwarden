@@ -16,6 +16,7 @@ import Button, { SOFT_LINK } from '@/components/ui/Button';
 import { MORE_BUTTON } from '@/components/ui/menu';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { Row, RowGroup } from '@/components/ui/Row';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { isAppleTouch } from '@/components/campaign/map/mapPictureLevel';
 import { TABLE_CARD } from '@/constants/layout';
@@ -52,7 +53,9 @@ const PARTS = [['sheet', 'Sheet'], ['spells', 'Spellbook'], ['both', 'Both'], ['
 const SIZES = [['a4', 'A4'], ['letter', 'Letter']] as const;
 
 /** Below this the column stands over the paper, with the settings folded away; a phone on its side is too low for that. */
-const WIDE = '(min-width: 900px), (orientation: landscape) and (max-height: 499.98px)';
+// A phone held sideways: the column too, but wider, with its head on one line.
+const LOW = '(orientation: landscape) and (max-height: 499.98px)';
+const WIDE = `(min-width: 900px), ${LOW}`;
 
 const pick = <T extends string>(value: string | null, options: readonly (readonly [T, string])[], fallback: T): T =>
   (options.find(([v]) => v === value)?.[0] ?? fallback);
@@ -125,6 +128,10 @@ function PrintView({ character }: { character: Character }) {
   const form = useFormPdf(character, derived);
   const preview = useRef<HTMLDivElement>(null);
   const wide = useMediaQuery(WIDE);
+  const low = useMediaQuery(LOW);
+  // From 1920 px the app grows by its root size (rules §7), and the paper with it; below that real size is the most.
+  const large = useMediaQuery('(min-width: 1920px)');
+  const settings = useScrollMore<HTMLDivElement>(undefined, 'y');
   const [open, setOpen] = useState(false);
   // A narrow screen shows the whole page smaller, never cut off: the preview's room, less its 16 px on each side.
   const [room, setRoom] = useState(0);
@@ -140,7 +147,11 @@ function PrintView({ character }: { character: Character }) {
   useEffect(() => {
     const box = preview.current;
     if (!box) return;
-    const measure = () => { setRoom(box.clientWidth - 32); track(); };
+    const measure = () => {
+      const { paddingLeft, paddingRight } = getComputedStyle(box);
+      setRoom(box.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0));
+      track();
+    };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(measure);
@@ -159,16 +170,17 @@ function PrintView({ character }: { character: Character }) {
   // In print the column is gone and the boxes round the paper are too (print:contents), so nothing clips a page.
   return (
     <main id="main-content" data-page-frame="" data-print-page="" className={cn('flex min-h-0 flex-1 flex-col bg-canvas text-ink md:gap-2 md:p-2 print:contents', wide && 'flex-row gap-2 p-2')}>
-      <div data-print-hide className={cn(TABLE_CARD, 'flex min-h-0 shrink-0 flex-col overflow-hidden', wide ? 'w-70' : 'max-h-[85%] max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none')}>
+      <div data-print-hide className={cn(TABLE_CARD, 'flex min-h-0 shrink-0 flex-col overflow-hidden', wide ? (low ? 'w-[min(25rem,50%)]' : 'w-72') : 'max-h-[85%] max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none')}>
         <PanelHeader
           page
           icon={Printer}
           title="Print"
+          className={low ? '[&>div:has(h1)]:flex-row [&>div:has(h1)]:items-center [&>div:has(h1)]:justify-start [&>div:has(h1)]:gap-2 [&_p]:min-w-0 [&_p]:border-l [&_p]:border-hairline [&_p]:pl-2' : undefined}
           // From four classes on the level alone: the paper beside it names them all. The page in view stands here too:
           // over the paper it would cover what it counts.
           subtitle={
             <span className="parts-line block">
-              <Parts parts={[character.name, classLevels.length > 3 ? `Level ${classLevels.reduce((sum, c) => sum + c.level, 0)}` : classes, at.of > 1 ? `Page ${at.page} of ${at.of}` : ''].filter(Boolean)} />
+              <Parts parts={[character.name, low ? '' : classLevels.length > 3 ? `Level ${classLevels.reduce((sum, c) => sum + c.level, 0)}` : classes, at.of > 1 ? `Page ${at.page} of ${at.of}` : ''].filter(Boolean)} />
             </span>
           }
           actions={formAvailable && (
@@ -196,9 +208,9 @@ function PrintView({ character }: { character: Character }) {
             className="mt-3 shrink-0 px-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
           />
         )}
-        <div id="print-settings" className={cn('min-h-0 flex-1 overflow-y-auto px-4 pb-3', !wide && 'border-t border-hairline', !wide && !open && 'hidden')}>
+        <div ref={settings.ref} id="print-settings" className={cn('min-h-0 flex-1 overflow-y-auto px-4 pb-3', scrollFade(settings.more, { axis: 'y' }), !wide && 'border-t border-hairline', !wide && !open && 'hidden')}>
           <RowGroup title="What to print">
-            <ChoiceSegments hideLabel label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} className={cn(SEG, '[&_[role=radiogroup]]:grid-flow-row [&_[role=radiogroup]]:grid-cols-2')} />
+            <ChoiceSegments hideLabel label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} className={cn(SEG, wide && !low && '[&_[role=radiogroup]]:grid-flow-row [&_[role=radiogroup]]:grid-cols-2')} />
           </RowGroup>
           <RowGroup title="Paper">
             <ChoiceSegments hideLabel label="Paper" value={size} options={SIZES} onChange={(v) => set('paper', v)} className={SEG} />
@@ -222,7 +234,7 @@ function PrintView({ character }: { character: Character }) {
           {form.error && <p role="alert" className="my-3 rounded-xl border border-hairline p-4 text-sm text-danger-ink">{form.error}</p>}
         </div>
         {/* A wide card keeps its button at the right, a narrow one fills the row (rules §4). */}
-        <div className={cn('flex shrink-0 flex-col gap-3 p-4', wide ? 'mt-auto' : 'md:flex-row md:items-center', !wide && open && 'border-t border-hairline')}>
+        <div className={cn('flex shrink-0 flex-col gap-3 p-4', wide ? 'mt-auto' : 'md:flex-row md:items-center', !wide && (open ? 'border-t border-hairline' : 'pt-1'))}>
           <Hint className={wide ? undefined : 'md:flex-1'}>{isAppleTouch() ? 'Share, then Print. In the print preview, Share again to save the PDF.' : 'Choose “Save as PDF” as the printer.'}</Hint>
           <Button type="button" variant="soft-accent" icon={Printer} onClick={() => window.print()} disabled={!ready} className={cn('w-full', !wide && 'md:w-40')}>
             {ready ? 'Print' : 'Loading'}
@@ -237,14 +249,15 @@ function PrintView({ character }: { character: Character }) {
           // Reached by Tab so that the keyboard can scroll the paper (Safari gives a scrolling box no focus of its own).
           tabIndex={0}
           onScroll={track}
-          className="min-h-0 flex-1 overflow-y-auto px-4 max-md:pt-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand print:contents"
+          // Beside the column the gaps of the frame are the paper's: none of its own.
+          className={cn('min-h-0 flex-1 overflow-y-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand print:contents', !wide && 'px-4 max-md:pt-2')}
         >
           {/* The paper's size and the white round it: a @page rule takes no class or variable. */}
           <style>{`@page { size: ${size === 'a4' ? 'A4' : 'letter'}; margin: ${measures.margin}; }`}</style>
           <div
             className="print-root"
             data-art={art || undefined}
-            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-zoom': paperZoom(room, measures.sheet) } as React.CSSProperties}
+            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm`, '--pp-zoom': paperZoom(room, measures.sheet, large ? parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1 : 1) } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
             {part === 'blank' && <BlankSheet art={art} paper={size} grappleSave={campaign?.rules?.grapple === '2024-save'} />}

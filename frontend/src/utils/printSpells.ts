@@ -87,7 +87,7 @@ export const PAPERS = {
 export type PaperSize = keyof typeof PAPERS;
 
 /** How far the screen preview is shrunk so a `sheet` mm wide paper fits `room` px: 1 where it fits, or before the room is measured. */
-export const paperZoom = (room: number, sheet: number): number => (room > 0 ? Math.min(1, room / (sheet * 96 / 25.4)) : 1);
+export const paperZoom = (room: number, sheet: number, most = 1): number => (room > 0 ? Math.min(most, room / (sheet * 96 / 25.4)) : 1);
 
 /** Which page the preview shows, counted from 1: the last one that has reached `line` (its middle), or the very last once scrolled to the end. */
 export const pageInView = (tops: readonly number[], line: number, atEnd: boolean): number =>
