@@ -39,7 +39,7 @@ import { cn } from '@/utils/cn';
 /** The round button's drawn size and the room kept under the last row for it. */
 const BACK_TO_TOP =
   'touch-target absolute right-4 bottom-4 z-10 inline-flex size-11 items-center justify-center rounded-full border border-float-edge ' +
-  'bg-surface text-ink shadow-md hover:bg-fill focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
+  'bg-fill text-ink shadow-md hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
 /** How far the list moves, in one direction, before the header follows (px); a finger's wobble stays under it. */
 export const HEADER_SLACK = 8;
@@ -126,7 +126,7 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, LibraryScrollProp
       >
         {/* -mx-4: the head's line runs the panel's full width, past the list's own inset (LIST_SCROLL). */}
         {head && (
-          <div ref={headRow} tabIndex={-1} className="-mx-4 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
+          <div ref={headRow} tabIndex={-1} role="group" aria-label="Search and filters" className="-mx-4 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
             {head}
           </div>
         )}

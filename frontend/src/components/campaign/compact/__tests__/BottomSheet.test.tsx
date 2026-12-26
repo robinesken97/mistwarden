@@ -76,7 +76,9 @@ describe('a sheet', () => {
       unmount();
       return classes;
     };
-    expect(handle('phone')).toEqual(expect.arrayContaining(['h-11', '-mb-8', 'pt-1.5']));
+    expect(handle('phone')).toEqual(expect.arrayContaining(['h-11', '-mb-8', 'pt-1.5', 'z-20']));
+    // Above a body that stands right under it, so all of its 44 can be pressed.
+    expect(handle('tablet')).not.toContain('z-20');
     expect(handle('tablet')).toEqual(expect.arrayContaining(['h-11', '-mb-4', 'pt-[15px]']));
   });
 

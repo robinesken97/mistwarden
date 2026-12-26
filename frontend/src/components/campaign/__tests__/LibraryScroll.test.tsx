@@ -59,6 +59,7 @@ describe('LibraryScroll', () => {
     expect(scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
     // The head's row, not the field: a finger raises no keyboard.
     expect(document.activeElement).toBe(head);
+    expect(screen.getByRole('group', { name: 'Search and filters' })).toBe(head);
   });
 
   it('goes to the top at once where motion is reduced', () => {

@@ -57,7 +57,7 @@ export const InPanelContext = createContext(false);
  * place of their own, with its icon and a line under it, and the sub-tabs
  * drawn under it (LibraryTabs).
  */
-export const PanelTabsContext = createContext<{ title: string; subtitle?: string; icon: LucideIcon; tabs: ReactNode } | null>(null);
+export const PanelTabsContext = createContext<{ title: string; subtitle: string; icon: LucideIcon; tabs: ReactNode } | null>(null);
 
 /**
  * A Library panel's header (title line and tab tiles) may slide up out of

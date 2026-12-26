@@ -684,7 +684,7 @@ export default function DesktopTable({
       className={cn(peek ? 'border-transparent' : 'border-ink/20', layout === 'phone' && UNDER_HANDLE)}
       icon={WIDE_TAB_LOOKS[activeTab].icon}
       title={WIDE_TAB_LOOKS[activeTab].label}
-      subtitle={wideTabSubtitle(activeTab, isGM, layout)}
+      subtitle={wideTabSubtitle(activeTab, isGM)}
       actions={<>
         <div ref={setHeaderSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />
         {foldButton}

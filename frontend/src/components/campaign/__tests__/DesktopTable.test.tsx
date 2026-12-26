@@ -602,10 +602,10 @@ describe('the panel header', () => {
     return { title: heading.textContent, subtitle: row.querySelector('p')?.textContent, icon: row.querySelector('[aria-hidden="true"] > svg') };
   };
 
-  it('keeps a phone’s head close under its handle and drops the line that only describes', () => {
+  it('keeps a phone’s head close under its handle, the line under its title with it', () => {
     renderTable({ layout: 'phone' });
     fireEvent.click(tab('Handouts'));
-    expect(header()).toMatchObject({ title: 'Handouts', subtitle: undefined });
+    expect(header()).toMatchObject({ title: 'Handouts', subtitle: 'What you show your players' });
     expect(within(panel()).getByRole('heading', { level: 2 }).closest('.shrink-0')).toHaveClass('pt-1');
     expect(screen.getByRole('button', { name: 'Panel height' })).toHaveClass('h-11', '-mb-8', 'pt-1.5');
   });

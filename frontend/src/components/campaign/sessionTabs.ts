@@ -1,5 +1,4 @@
 import { Dices, ListOrdered, PlayCircle, NotebookPen, Images, Users, Map as MapIcon, LibraryBig, UserRound, type LucideIcon } from 'lucide-react';
-import type { TableLayout } from '@/constants/layout';
 import type { LibraryPanel } from '@/stores/tableChromeStore';
 
 /**
@@ -71,9 +70,7 @@ const WIDE_TAB_SUBTITLES: Record<WideTab, string | { gm: string; player: string 
   session: 'Time of day and sessions',
 };
 
-export function wideTabSubtitle(tab: WideTab, isGM: boolean, layout?: TableLayout): string | undefined {
-  // A phone's sheet keeps its head short: these lines only describe.
-  if (layout === 'phone') return undefined;
+export function wideTabSubtitle(tab: WideTab, isGM: boolean): string {
   const line = WIDE_TAB_SUBTITLES[tab];
   return typeof line === 'string' ? line : isGM ? line.gm : line.player;
 }
