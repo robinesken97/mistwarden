@@ -979,6 +979,21 @@ describe('Stand Against the Tide (Hunter)', () => {
     expect(await eventually(() => events.filter((e) => e.targets[0]?.creature.tokenId === 'far').at(-1), (e) => e?.stage === 'applied')).toMatchObject({ weapon: { name: 'Greatclub' } });
   });
 
+  it('offers no creature under the painted fog, which the player is not sent', async () => {
+    await place(hero(), foe('orc', 2), foe('ogre', 3), foe('lurker', 1, { position: { x: 2, y: 2 } }));
+    const names = async () => { offers.length = 0; return (await card(await swing()))!.options!.map((o) => o.name).sort(); };
+    expect(await names()).toEqual(['Stand Against the Tide: lurker', 'Stand Against the Tide: ogre']);
+    clearState(campaignId);
+    fightOf('orc', 'hero', 'ogre');
+    const revealed = Array.from({ length: 300 }, (_, i) => i !== (9 - 2) * 30 + 2);
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true, fogData: toJson({ fogCols: 30, fogRows: 10, cellPx: 50, revealed }) } });
+    try {
+      expect(await names()).toEqual(['Stand Against the Tide: ogre']);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    }
+  });
+
   it('is not offered for a hit, a ranged attack, or with nobody beside the attacker; skipped, nothing follows', async () => {
     await eventAt(await swing({ roll: { expression: '1d1+99' } }), 'applied');
     await eventAt(await swing({ weapon: { name: 'Longbow' }, weaponAttack: { range: 150, properties: [] } }), 'applied');

@@ -442,7 +442,9 @@ describe('the party under the fog', () => {
   /** Who of the order each member is told, by name. */
   const order = (who: Who) => all<{ combatants: Array<{ tokenId: string; name: string }> }>(who, 'initiative.state').at(-1)!.combatants.map((c) => c.name).sort();
 
-  it('keeps its place in the order, its name and its open rolls for everyone; only its token goes, and a villain with a sheet stays covered', async () => {
+  // `null`: a sheet from before the mark, the GM's own (services/sides.ts characterSheets).
+  it.each([true, null])('keeps its place in the order, its name and its open rolls for everyone; only its token goes, and a villain with a sheet (npc: %s) stays covered', async (mark) => {
+    await prisma.character.update({ where: { id: wardenId }, data: { npc: mark } });
     // Placed as the app places every sheet, as a player's kind of token with no disposition: the villain by its sheet's mark alone.
     const villain = npc('warden', 5, 5, { name: 'Orvane', characterId: wardenId, type: 'player', disposition: null, hp: null });
     await lay([...tokens().filter((t) => t.id !== 'warden'), villain], fogOver());
@@ -466,6 +468,7 @@ describe('the party under the fog', () => {
       if (who !== 'gm') expect(JSON.stringify(heard[who])).not.toMatch(/Orvane|"warden"|lurker/);
     }
     await inStep();
+    await prisma.character.update({ where: { id: wardenId }, data: { npc: true } });
   });
 });
 
