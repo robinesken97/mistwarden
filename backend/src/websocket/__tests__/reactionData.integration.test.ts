@@ -600,6 +600,65 @@ it('one more d20 that is no reaction costs its use alone, and is offered with th
   expect(sheet.featuresAndTraits[0].uses.used).toBe(2);
 });
 
+describe('a hit whose d20 is rolled again', () => {
+  const again = () => ward([reaction({ on: 'hit', do: 'reroll', costs: NAME })], plain(), { entry: { uses: { max: 1, used: 0, recharge: 'short' } } });
+  /** An orc's attack that hit: a natural 1 is made anew. */
+  const hit = async (expression: string) => {
+    for (;;) {
+      const { eventId } = await orcAttack('pc', {}, expression);
+      await until(() => offersTo('alice').length === 1 || last('gm', eventId!)?.targets[0].outcome === 'miss', 'the card or a miss');
+      if (offersTo('alice').length === 1) return eventId!;
+    }
+  };
+
+  it.each(['1d20+13', '2d20kh1+13', '2d20kl1+13'])('of %s: asked before the damage, and the new die decides', async (expression) => {
+    await setSheet(aliceId, again());
+    const id = await hit(expression);
+    expect(await prisma.diceRoll.count({ where: { combatEventId: id } })).toBe(1);
+    const before = last('gm', id)!.roll!;
+    const dice = ((await prisma.diceRoll.findUniqueOrThrow({ where: { id: before.rollId! } })).breakdown as unknown as { rolls: Array<{ results: number[] }> }).rolls[0].results;
+    expect(await use('alice')).toEqual({ ok: true });
+    await quiet();
+    const event = last('gm', id)!;
+    const extra = (await prisma.diceRoll.findUniqueOrThrow({ where: { id: event.targets[0].reactions![0].rollId! } })).result;
+    const kept = [...dice.filter((_, i) => i !== dice.indexOf(before.face!)), extra];
+    const face = expression.includes('kl') ? Math.min(...kept) : Math.max(...kept);
+    expect(event.roll).toMatchObject({ face, total: face + 13 });
+    expect(event.targets[0]).toMatchObject({ outcome: face === 1 ? 'miss' : 'hit', reactions: [{ name: NAME }] });
+    expect(event.targets[0].critical === true).toBe(face === 20);
+    // A hit goes on to its damage, by the die that stands.
+    expect(event.awaitsDamage === true).toBe(face !== 1);
+    expect(event.damage).toBeUndefined();
+    expect(economy('pc')).toMatchObject({ reaction: true });
+    clear();
+    changeEconomy(campaignId, 'pc', (e) => ({ ...e, reaction: false }));
+    // Its one use is gone: the next hit rolls its damage at once.
+    const next = await orcAttack('pc', {}, '1d1+29');
+    await settled(next.eventId!);
+    expect(offersTo('alice')).toEqual([]);
+  });
+
+  it('is not offered of an attack whose die is not known', async () => {
+    await setSheet(aliceId, again());
+    await settled((await orcAttack('pc')).eventId!);
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
+it('an attack with advantage rolls a third d20 for the feature that says so, but not with Strength', async () => {
+  await setSheet(aliceId, ward([{ kind: 'knack', does: 'bestOfThree' }]));
+  await automation({ effects: 'auto', conditionsOnRolls: 'auto' });
+  const strike = async (ability: string, expression: string) => {
+    const { eventId } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression }, weapon: { name: 'Shortsword' }, weaponAttack: { range: 5, properties: [], ability } });
+    await until(() => !!last('gm', eventId!)?.roll, 'the roll');
+    const { roll } = last('gm', eventId!)!;
+    return [((await prisma.diceRoll.findUniqueOrThrow({ where: { id: roll!.rollId! } })).breakdown as unknown as { rolls: Array<{ count: number }> }).rolls[0].count, roll!.mode];
+  };
+  expect(await strike('dex', '2d20kh1+5')).toEqual([3, 'advantage']);
+  expect(await strike('str', '2d20kh1+5')).toEqual([2, 'advantage']);
+  expect(await strike('dex', '1d20+5')).toEqual([1, undefined]);
+});
+
 describe('several cards at once', () => {
   const answers = (on: string) => ward([reaction({ on, do: 'attack' })]);
   const cardOf = (who: Who) => offersTo(who).at(-1)!.id;

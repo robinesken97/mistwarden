@@ -211,11 +211,11 @@ export type Modifier =
   | { kind: 'sense'; sense: (typeof SENSES)[number]; feet: number; normalInDark?: true; when?: StateTag[] }
   /**
    * A spell the feature lets its holder cast without a slot (innate.ts): `spell` by name, or a `pick` the player makes
-   * (Signature Spell); `level` is the level it is cast at (its own where absent), `minLevel` the character level from
+   * (Signature Spell), from a class's `list` and of these `schools` where it names them; `level` is the level it is cast at (its own where absent), `minLevel` the character level from
    * which it counts; `uses` its own count and recharge (none: at will); `ability` the casting ability for its DC and
    * attack, `class` the class it is a spell of, whose ability it has (spellAbility.ts; the sheet's own where both are absent).
    */
-  | { kind: 'spell'; spell?: string; pick?: { id: string; level: number; list?: string }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey; class?: string }
+  | { kind: 'spell'; spell?: string; pick?: { id: string; level: number; list?: string; schools?: string[] }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey; class?: string }
   | { kind: 'rider'; rider: DamageRider; when?: StateTag[] }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */
@@ -316,9 +316,10 @@ export type Modifier =
  * - `quickStand`: standing up from prone costs 5 feet (movementCost.ts standUpCostFt);
  * - `dimSight`: dim light gives no disadvantage on its Perception checks by sight (services/stealth.ts);
  * - `missKeepsHidden`: a ranged weapon attack that misses does not end its hiding (services/stealth.ts endHiding);
+ * - `bestOfThree`: an attack roll with advantage, not one with Strength, rolls the lower d20 once more: the highest of three (services/combatEvents.ts resolveAttack);
  * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -589,6 +590,7 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  * - `hit`, an attack hits it, before the damage is applied:
  *   - `ac`: `amount` more Armor Class against the triggering attack, and with `rounds` an effect with it on the holder's own
  *     clock, so it ends as its next turn starts at 1 (Shield: 5, 1); without, against that attack alone (Parry);
+ *   - `reroll`: that attack's d20 is rolled again and the new one stands (one of the two of an attack with advantage or disadvantage);
  *   - `halve`: the triggering attack's damage halved (Uncanny Dodge);
  *   - `reduce`: the triggering attack's damage less `dice` and `amount` (Deflect Missiles: 1d10 + Dexterity + monk level);
  * - `castSpell`, another creature casts a spell, before anything of it is rolled: `counter`, the spell fails where its level
@@ -610,6 +612,7 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
 export type ReactionHook = ReactionNeeds & (
   | { on: 'hit'; do: 'ac'; amount: Formula; rounds?: number }
   | { on: 'hit'; do: 'halve' }
+  | { on: 'hit'; do: 'reroll' }
   | { on: 'hit'; do: 'reduce'; amount?: Formula; dice?: DiceFormula }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }

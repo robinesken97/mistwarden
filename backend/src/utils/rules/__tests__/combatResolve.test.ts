@@ -114,7 +114,7 @@ describe('d20Mode', () => {
     // Bless: the d20 term is read among the others.
     expect(d20Mode({ rolls: [{ type: 'dice', sides: 20, count: 2, modifier: 'kh', modifierCount: 1 }, { type: 'dice', sides: 4, count: 1 }] })).toBe('advantage');
     expect(d20Mode(d20(undefined, 1, undefined))).toBeNull();
-    expect(d20Mode(d20('kh', 3, 2))).toBeNull();
+    expect(d20Mode(d20('kh', 4, 2))).toBeNull();
     expect(d20Mode({ rolls: [{ type: 'dice', sides: 6, count: 2, modifier: 'kh', modifierCount: 1 }] })).toBeNull();
     expect(d20Mode(null)).toBeNull();
   });

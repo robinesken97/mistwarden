@@ -139,7 +139,7 @@ import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
-import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, withModes, withEffectDice, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
+import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, withModes, withRerolledD20, withEffectDice, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice, type ReactionOption } from '../utils/rules/effects/reactions';
@@ -1570,7 +1570,8 @@ async function resolveAttack(
   const warded = hindered !== ruled && !request.roll.settled && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto' && (await wardedAgainst(asked, token));
   const close = hindered !== ruled && lanceTooClose(asked, token, request);
   const dice = await effectDice(asked, event, request, token, actorSheet, audience.event);
-  const d20s = heavy || escapes || close || warded || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  const withMode = heavy || escapes || close || warded || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  const d20s = (await rollsThird(asked, request, withMode)) ? withMode.replace(/2d20/i, '3d20') : withMode;
   // The dice the server adds join the request's terms, in place of the one the asker's page put in for the same die (withEffectDice); one only the DM knows of is not named to a player.
   const own = [...(request.roll.terms ?? [])];
   for (const { dice: die } of dice) {
@@ -1625,15 +1626,33 @@ async function resolveAttack(
       ...(extra > 0 && { critDice: extra }), ...at,
     };
     if (mayHit) event.missed = hit;
-    else if (request.stopAfterHit && !atOnce) {
+    // One whose target can have the d20 rolled again stops too: its damage follows the die that stands.
+    else if (!atOnce && (request.stopAfterHit || (await canReroll(campaignId, event, token)))) {
       event.hit = hit;
-      if (!(await openReactionWindow(io, campaignId, event, at, 'ac'))) await waitForDamage(io, campaignId, event);
-      return true;
+      if (await openReactionWindow(io, campaignId, event, at, 'ac')) return true;
+      if (request.stopAfterHit) {
+        await waitForDamage(io, campaignId, event);
+        return true;
+      }
+      delete event.hit;
+      await rollHit(io, asked, event, hit, token, audience.event);
     } else await rollHit(io, asked, event, hit, token, audience.event);
   }
   if (atOnce) await settle(io, campaignId, event);
   else if (!(await openReactionWindow(io, campaignId, event, at)) && !(await openMissedWindow(io, asked, event, request, token, at))) await settleHit(io, campaignId, event);
   return true;
+}
+
+/** Whether a third d20 is rolled with this attack's advantage (model.ts KNACKS `bestOfThree`): a spell's, or a weapon's with another ability than Strength. */
+async function rollsThird({ actor, member: { campaignId }, table }: Asked, request: CombatAttackRequest, expression: string): Promise<boolean> {
+  if (!actor || !/^\s*2d20kh1(?!\w)/i.test(expression) || conditionsOnRollsMode(table.map.campaign.automation) !== 'auto') return false;
+  const ability = request.weaponAttack?.ability;
+  return (!!request.spell || (!!ability && ability !== 'str')) && hasKnack(await attackerModifiers(campaignId, actor), 'bestOfThree');
+}
+
+/** Whether the creature hit has a reaction left that rolls the attack's d20 again. */
+async function canReroll(campaignId: string, event: CombatEvent, token: Token): Promise<boolean> {
+  return typeof event.roll?.face === 'number' && (await reactionsOf(campaignId, token, 'hit', (await campaignSettings(campaignId)).rules, await mappingRows())).some((o) => o.hook.do === 'reroll');
 }
 
 /**
@@ -2603,7 +2622,7 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
     // One reaction to one hit: it may have its next one already where its turn began while the damage waited.
     // shortcut: any other reaction counts by the turn now, so one spent before that turn began is not known and one spent since bars it; keep the round's uses if a table meets it.
     if (target.reactions?.some((r) => r.by.tokenId === token.id)) continue;
-    const open = (await reactionsOf(campaignId, token, 'hit', rules, rows)).filter((o) => (!only || onDamage(o) === (only === 'damage')) && (!onDamage(o) || (event.damage && target.damage)));
+    const open = (await reactionsOf(campaignId, token, 'hit', rules, rows)).filter((o) => (!only || onDamage(o) === (only === 'damage')) && (!onDamage(o) || (event.damage && target.damage)) && (o.hook.do !== 'reroll' || typeof event.roll?.face === 'number'));
     const options = open.length > 0 ? await neededHold(campaignId, event, 'hit', token, open, tokens.find((t) => t.id === event.actor?.tokenId)) : [];
     if (options.length > 0) cards.push({ target, token, options });
   }
@@ -3186,14 +3205,46 @@ async function rollReaction(io: Server, campaignId: string, event: CombatEvent, 
 async function rollExtraD20(io: Server, asked: Asked, event: CombatEvent, token: Token): Promise<void> {
   const taken = event.targets[0].reactions?.find((r) => r.d20);
   if (!taken?.d20 || !event.roll) return;
-  const { campaignId } = asked.member;
-  const hidden = event.roll.secret === true;
+  const extra = await oneMoreD20(io, asked.member.campaignId, event, token, taken.name);
+  if (!extra) return;
+  taken.rollId = extra.id;
+  Object.assign(event.roll, withExtraD20(event.roll, extra.face, taken.d20));
+}
+
+/** One d20 for the attack, rolled for the creature attacked; secret as the attack's own roll. Null where it could not be rolled. */
+async function oneMoreD20(io: Server, campaignId: string, event: CombatEvent, token: Token, name: string): Promise<{ id: string; face: number } | null> {
+  const hidden = event.roll?.secret === true;
   const roller = (hidden ? null : await playerController(campaignId, token.controlledBy ?? null)) ?? await gmRoller(campaignId);
-  const roll = roller && await rollReaction(io, campaignId, event, { token, name: taken.name }, { ...roller }, { expression: '1d20', kind: 'custom', purpose: taken.name }, undefined, hidden);
-  const extra = roll ? keptD20(roll.breakdown) : null;
-  if (!roll || extra === null) return;
-  taken.rollId = roll.id;
-  Object.assign(event.roll, withExtraD20(event.roll, extra, taken.d20));
+  const roll = roller && await rollReaction(io, campaignId, event, { token, name }, { ...roller }, { expression: '1d20', kind: 'custom', purpose: name }, undefined, hidden);
+  const face = roll ? keptD20(roll.breakdown) : null;
+  return roll && face !== null ? { id: roll.id, face } : null;
+}
+
+/** A hit's d20 rolled again, and what the attack comes to with it; the roll's id. */
+async function rerollHit(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget, token: Token, name: string): Promise<string | undefined> {
+  const extra = await oneMoreD20(io, campaignId, event, token, name);
+  if (!extra || !event.roll) return undefined;
+  const first = event.roll.rollId ? await prisma.diceRoll.findUnique({ where: { id: event.roll.rollId }, select: { breakdown: true } }) : null;
+  Object.assign(event.roll, withRerolledD20(event.roll, extra.face, first?.breakdown as Parameters<typeof withRerolledD20>[2]));
+  const attacker = event.spell ? undefined : (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId);
+  const critMin = attacker ? critRangeOf(await attackerModifiers(campaignId, attacker))?.min : undefined;
+  // shortcut: a natural critical hit on a creature whose state makes every hit one is an ordinary hit after this; keep the state on the event once a table meets it.
+  const byState = target.critical === true && target.automatic?.some((a) => a.result === 'critical') === true;
+  const { outcome, critical } = attackResult(event.roll, typeof target.ac === 'number' ? target.ac : null, critMin, byState);
+  if (critical) target.critical = true;
+  else delete target.critical;
+  if (outcome === 'miss') hitToMiss(event, target);
+  else target.outcome = outcome;
+  return extra.id;
+}
+
+/** A hit a reaction turned into a miss. The attacker may still turn it back (missToHit): with the damage waiting here, or with what is rolled already. */
+function hitToMiss(event: CombatEvent, target: CombatTarget): void {
+  target.outcome = 'miss';
+  if (event.hit) event.missed = event.hit;
+  if (target.consequences?.some((c) => c.kind === 'down')) event.missedDown = true;
+  delete target.damage;
+  delete target.consequences;
 }
 
 /** The check of a spell that counters another: the bonus of its caster's spellcasting ability; null for a sheet without one. */
@@ -3245,19 +3296,15 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
     if (event.damage && target!.damage) await redamage(campaignId, event, target!, token, partsAfterReactions(event.damage.parts, target!.reactions));
   } else if (hook.do === 'disadvantage') {
     add(target!, { disadvantage: true });
+  } else if (hook.do === 'reroll' && target) {
+    const rollId = await rerollHit(io, campaignId, event, target, token, option.name);
+    add(target, { ...(rollId && { rollId }) });
   } else if (hook.do === 'ac' && target) {
     const ac = typeof target.ac === 'number' ? target.ac + formulaValue(hook.amount, sheet?.data) : null;
     if (ac !== null) target.ac = ac;
     add(target, { ...(ac !== null && { ac }) });
     // A critical hit (a natural 20, the attacker's crit range) hits whatever the AC; any other hit below the new AC misses.
-    if (ac !== null && !target.critical && event.roll && event.roll.total < ac) {
-      target.outcome = 'miss';
-      // The attacker may still turn it back into a hit (missToHit): with the damage waiting here, or with what is rolled already.
-      if (event.hit) event.missed = event.hit;
-      if (target.consequences?.some((c) => c.kind === 'down')) event.missedDown = true;
-      delete target.damage;
-      delete target.consequences;
-    }
+    if (ac !== null && !target.critical && event.roll && event.roll.total < ac) hitToMiss(event, target);
     // The turn may begin during the reads above: asked again, and no row once late.
     const effect = offerLate(card.id) ? undefined : reactionEffect(option, sheet?.data);
     // The bonus for the rest of the round, on the reactor's clock, as Dodge puts its effect on (services/turnEconomy.ts).

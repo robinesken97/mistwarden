@@ -34,7 +34,7 @@ export interface InnateSpell {
   /** Its own count; absent for a spell cast at will. */
   uses?: { max: number; used: number; recharge: FeatureRecharge };
   /** Set where the player chooses the spell. */
-  pick?: { id: string; level: number; list?: string };
+  pick?: { id: string; level: number; list?: string; schools?: string[] };
 }
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
