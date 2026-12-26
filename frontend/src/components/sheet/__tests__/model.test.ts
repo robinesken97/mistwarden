@@ -58,6 +58,9 @@ describe('the sheet model', () => {
     // An unknown speed has no budget: the feet moved are still said.
     const unknown = { economy: { ...combatant.economy, budgetFt: null } };
     expect(headModel(core(), input({ combatant: unknown, movementCounted: true })).turn).toMatchObject({ movement: { left: null, label: 'Moved 10 ft' } });
+    // A reader the server tells no budget (another's sheet) reads nothing of the feet.
+    const untold = { ...unknown, economy: { ...unknown.economy!, budgetFt: undefined } };
+    expect(headModel(core(), input({ combatant: untold, movementCounted: true })).turn).not.toHaveProperty('movement');
   });
 
   it('head: the token\'s copy of a condition is not a second one, Exhausted is the level', () => {
