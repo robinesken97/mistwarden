@@ -287,6 +287,16 @@ it.each([
   expect(dialog()).not.toBeInTheDocument();
 });
 
+it('does not open again after Apply for a save the DM saw on the card', () => {
+  foot({ role: CampaignRole.GM });
+  const cards = (events: object) => act(() => useCombatEvents.setState({ events: events as never }));
+  // The roll is here before its card, as the server sends them.
+  arrive(rolled({ id: 'r1' }));
+  cards({ e1: { id: 'e1', stage: 'resolved', targets: [{ roll: { rollId: 'r1' } }] } });
+  cards({});
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 it('rolls a saved roll under its name, and an ability score as 4d6 drop lowest', async () => {
   foot();
   calculator();
