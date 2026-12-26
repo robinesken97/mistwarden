@@ -28,6 +28,7 @@ import {
   ZoomIn,
   ZoomOut,
   Image as ImageIcon,
+  NotebookPen,
 } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
@@ -868,11 +869,11 @@ export default function ProfilePage() {
               </Button>
             ) : (
               <form onSubmit={handleDeleteAccount}>
-                <ul className="list-disc pb-1 pl-5 text-sm leading-6 text-ink-muted">
-                  <li>Your account and profile</li>
-                  <li>Your characters, personal notes and saved rolls</li>
-                  <li>Your avatar, and the personal files you uploaded that nothing uses</li>
-                </ul>
+                <div className="row-list pb-3">
+                  <Row lead={<UserRound className="size-5 text-ink-muted" aria-hidden="true" />} title="Your account and profile" />
+                  <Row lead={<NotebookPen className="size-5 text-ink-muted" aria-hidden="true" />} title="Your characters, personal notes and saved rolls" />
+                  <Row lead={<ImageIcon className="size-5 text-ink-muted" aria-hidden="true" />} title="Your avatar, and the personal files you uploaded that nothing uses" />
+                </div>
                 <p className="text-sm leading-6 text-ink-muted">
                   Your chat messages and dice rolls stay where they are, a whisper still read by the other person in
                   it, and the files you uploaded into a campaign

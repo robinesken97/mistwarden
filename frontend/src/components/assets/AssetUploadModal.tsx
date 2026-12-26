@@ -437,7 +437,7 @@ export default function AssetUploadModal({
               disabled={uploading}
               describedBy={`${id}-scope`}
             />
-            <Hint id={`${id}-scope`}>{scopeDescriptions[assetScope]}</Hint>
+            <Hint id={`${id}-scope`} className="text-center">{scopeDescriptions[assetScope]}</Hint>
           </div>
         )}
 
