@@ -190,7 +190,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 /** The spell's own symbol, as its row in the Spells tab shows it. */
 function SpellMark({ spell }: { spell: PrintSpell }) {
   const { icon: Icon, src } = spellSymbol(spell.library ?? { name: spell.row.name });
-  return Icon ? <Ico><Icon /></Ico> : <PrintPicture src={src} />;
+  return Icon ? <Ico><Icon className="size-full" /></Ico> : <PrintPicture src={src} />;
 }
 
 const concentrates = (spell: PrintSpell) => spell.library?.concentration ?? spell.row.concentration;

@@ -4,6 +4,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed
+
+- In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
+
+### Fixed
+
+- The symbol of a smite spell covered the Spells list of the library.
+
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0
