@@ -1435,8 +1435,12 @@ describe('what a companion still owes of its hit points', () => {
   const OWED = { mine: 1717, beast: 2929, open: 4141 };
   const got = {} as Record<Who, string>;
   let stored: Array<{ id: string; hp: unknown }> = [];
+  let before: { tokens: unknown; lightingEnabled: boolean; wallSegments: unknown };
+  let fight: ReturnType<typeof getState>;
 
   beforeAll(async () => {
+    before = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lightingEnabled: true, wallSegments: true } });
+    fight = structuredClone(getState(campaignId));
     const companion = (id: keyof typeof OWED, more: Record<string, unknown>) => ({
       ...base, id, name: `Companion ${id}`, position: { x: 1, y: 3 }, type: 'npc', controlledBy: null, showHpBar: false,
       hp: { current: 1, max: 4, temp: 0, owed: { at: 1, lost: OWED[id] } }, ...more,
@@ -1462,7 +1466,10 @@ describe('what a companion still owes of its hit points', () => {
     for (const who of WHO) got[who] = JSON.stringify([heard[who], (await agents[who].get(url).expect(200)).body]);
     stored = (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens as typeof stored;
   });
-  afterAll(() => clearState(campaignId));
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before.tokens), lightingEnabled: before.lightingEnabled, wallSegments: toJson(before.wallSegments) } });
+  });
 
   const owedIn = (text: string) => Object.entries(OWED).filter(([, lost]) => text.includes(`"lost":${lost}`)).map(([id]) => id);
 
@@ -4327,7 +4334,15 @@ describe('healing, an effect and a cast only told, a hidden creature among them'
 describe('a hidden creature\'s spell told without a target, with Counterspell in range', () => {
   const sent = {} as Record<'hidden' | 'told' | 'seen', Record<Who, Array<[string, unknown]>>>;
   const castIds = {} as Record<keyof typeof sent, string>;
+  let before: { tokens: unknown; lightingEnabled: boolean; wallSegments: unknown; data: unknown; automation: unknown };
+  let fight: ReturnType<typeof getState>;
   beforeAll(async () => {
+    before = {
+      ...(await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lightingEnabled: true, wallSegments: true } })),
+      data: (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data,
+      automation: (await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } })).automation,
+    };
+    fight = structuredClone(getState(campaignId));
     const counter = sheet('Aldra', {
       classes: [{ name: 'Wizard', level: 9 }],
       spellcasting: { ability: 'intelligence', slots: { 3: { total: 2, expended: 0 } }, spells: [{ name: 'Counterspell', level: 3, prepared: true, ritual: false, concentration: false }] },
@@ -4355,7 +4370,13 @@ describe('a hidden creature\'s spell told without a target, with Counterspell in
     await cast('told', false, { secret: false });
     await cast('seen', true, { secret: false });
   });
-  afterAll(() => { clearState(campaignId); clearOffers(); });
+  afterAll(async () => {
+    setState(campaignId, fight);
+    clearOffers();
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before.tokens), lightingEnabled: before.lightingEnabled, wallSegments: toJson(before.wallSegments) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before.data) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(before.automation) } });
+  });
 
   const offers = (list: Array<[string, unknown]>) => list.filter(([event]) => event === 'reaction.offer');
 
