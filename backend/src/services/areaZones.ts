@@ -1180,6 +1180,12 @@ export async function zonesAfterSides(io: Server, campaignId: string, mapIds: It
   for (const mapId of mapIds) await bestEffort('zones after a changed side', async () => { await syncZones(io, campaignId, mapId); });
 }
 
+/** The same on the map the table is on, where a member's role changed or a member left: whose tokens a player controls did too. */
+export async function zonesAfterMembers(io: Server, campaignId: string): Promise<void> {
+  const shown = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  await zonesAfterSides(io, campaignId, shown?.currentMapId ? [shown.currentMapId] : []);
+}
+
 /** The same for a sheet marked an NPC's or a player's character anew (routes/characters.ts). */
 export async function zonesAfterMark(io: Server, campaignId: string, characterId: string): Promise<void> {
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });

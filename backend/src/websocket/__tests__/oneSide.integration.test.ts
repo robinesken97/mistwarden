@@ -37,7 +37,7 @@ const email = (name: string) => `oneside-${name}-${runId}@test.mistwarden.local`
 let server: WsTestServer;
 let [gm, player] = [] as unknown as [ClientSocket, ClientSocket];
 let http: ReturnType<typeof request.agent>;
-let [gmId, playerId, campaignId, mapId, heroId, friendId, villainId, skeletonId] = Array<string>(8).fill('');
+let [gmId, playerId, otherId, campaignId, mapId, heroId, friendId, villainId, skeletonId] = Array<string>(9).fill('');
 const events: CombatEvent[] = [];
 const offers: ReactionOffer[] = [];
 const heard: string[] = [];
@@ -66,13 +66,13 @@ async function eventually<T>(read: () => Promise<T> | T, ok: (value: T) => boole
 
 beforeAll(async () => {
   const [g, p] = [await createTestUser({ email: email('gm') }), await createTestUser({ email: email('p') })];
-  [gmId, playerId] = [g.id, p.id];
+  [gmId, playerId, otherId] = [g.id, p.id, (await createTestUser({ email: email('o') })).id];
   http = request.agent(app);
   expect((await http.post('/api/auth/login').send({ email: g.email, password: TEST_PASSWORD })).status).toBe(200);
   campaignId = (await prisma.campaign.create({ data: { name: `One side ${runId}`, ownerId: gmId, vibeSettings: {}, gameSystem: 'FIFTH_EDITION', status: 'ACTIVE' } })).id;
   const make = async (userId: string, name: string, npc: boolean) => (await prisma.character.create({ data: { userId, campaignId, name, npc, gameSystem: 'FIFTH_EDITION', data: toJson(sheet()) } })).id;
   [heroId, friendId, villainId] = [await make(playerId, 'Vela', false), await make(playerId, 'Tam', false), await make(gmId, 'Vhar', true)];
-  await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [villainId] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [heroId, friendId] }] });
+  await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [villainId] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [heroId, friendId] }, { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] }] });
   mapId = (await prisma.map.create({ data: { campaignId, name: 'Yard', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   skeletonId = (await prisma.creatureTemplate.create({ data: { campaignId, name: 'Skeleton', createdById: gmId, challengeRating: '1/4', creatureType: 'undead', statBlock: toJson({ ac: 13, hpMax: 13 }) } as never })).id;
@@ -106,7 +106,7 @@ afterAll(async () => {
   await prisma.character.deleteMany({ where: { campaignId } });
   await prisma.creatureTemplate.deleteMany({ where: { campaignId } });
   await prisma.campaign.delete({ where: { id: campaignId } });
-  await cleanupUsers([gmId, playerId]);
+  await cleanupUsers([gmId, playerId, otherId]);
 });
 
 describe('which sheets are a player\'s character', () => {
@@ -154,6 +154,22 @@ describe('a villain with a sheet, as the app places it', () => {
     fight('hero', 'vhar', 'tam');
     expect(await opportunityAttacksAfterMove(server.io, { campaignId, mapId, tokenId: 'hero', from: { x: 2, y: 1 }, to: { x: 4, y: 1 }, byUserId: playerId, kind: 'move' } as never)).toBe(1);
     expect((await eventually(() => offers, (o) => o.length > 0)).map((o) => o.reactorTokenId)).toEqual(['vhar']);
+  });
+
+  it('an object neither offers one as it is dragged away nor takes one, whatever its disposition', async () => {
+    await automation({ opportunityAttacks: 'suggest' });
+    const leaves = (id: string) => opportunityAttacksAfterMove(server.io, { campaignId, mapId, tokenId: id, from: { x: 2, y: 1 }, to: { x: 4, y: 1 }, byUserId: gmId, kind: 'move' } as never);
+    for (const disposition of [null, 'hostile']) {
+      const crate = (x: number) => tok('crate', x, { type: 'object', disposition });
+      await place(hero(1), crate(4));
+      fight('hero', 'crate');
+      expect([disposition, await leaves('crate')]).toEqual([disposition, 0]);
+      await place(hero(4), crate(1));
+      expect([disposition, await leaves('hero')]).toEqual([disposition, 0]);
+    }
+    // A creature in the crate's place is offered on.
+    await place(hero(1), foe('crate', 4));
+    expect(await leaves('crate')).toBe(1);
   });
 
   it('is an ally to Pack Tactics, and a hero beside the target is none', async () => {
@@ -207,6 +223,22 @@ describe('a changed side', () => {
     expect(await inAura()).toEqual(['hero']);
   });
 
+  it('by the role of its player, or as that member is removed', async () => {
+    const role = async (to: string) => expect((await http.put(`/api/campaigns/${campaignId}/members/${otherId}/role`).send({ role: to })).status).toBe(200);
+    await change('orc', { controlledBy: otherId });
+    expect(await inAura()).toEqual(['hero', 'orc']);
+    await role('SPECTATOR');
+    expect(await inAura()).toEqual(['hero']);
+    await role('PLAYER');
+    expect(await inAura()).toEqual(['hero', 'orc']);
+    try {
+      expect((await http.delete(`/api/campaigns/${campaignId}/members/${otherId}`)).status).toBe(200);
+      expect(await inAura()).toEqual(['hero']);
+    } finally {
+      await prisma.campaignMembership.create({ data: { userId: otherId, campaignId, role: 'PLAYER', characterIds: [] } });
+    }
+  });
+
   it('by the mark of its sheet too', async () => {
     expect((await http.put(`/api/characters/${villainId}`).send({ npc: false })).status).toBe(200);
     expect(await inAura()).toEqual(['hero', 'vhar']);
@@ -240,5 +272,31 @@ describe('an attack turned on an obscured creature (Stand Against the Tide)', ()
     expect(await turned(held, '1d20+20')).toEqual({ mode: 'advantage', critical: true });
     // The hunter's player alone was shown who it is; the roll is the whole table's.
     expect(await turned({ ...held, obscured: true, revealedTo: [playerId] }, '1d20+20')).toEqual({ mode: undefined, critical: undefined });
+  });
+
+  it('of a player: another player\'s obscured creature beside the new target changes no roll', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest', reactions: 'auto' }, rules: { flanking: true } } });
+    await prisma.character.update({ where: { id: heroId }, data: { data: toJson(sheet()) } });
+    await prisma.character.update({ where: { id: villainId }, data: { data: toJson(hunter()) } });
+    // The hero misses the villain, a hunter, who turns the blow on the ogre; the familiar stands behind the ogre.
+    const mode = async (familiar: Extra) => {
+      clearState(campaignId);
+      for (const list of [events, offers]) list.length = 0;
+      await place(hero(2), placed('vhar', villainId, 1), foe('ogre', 3), tok('familiar', 4, { controlledBy: otherId, hp: { current: 5, max: 5, temp: 0 }, ...familiar }));
+      fight('hero', 'vhar', 'ogre');
+      dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+      const { eventId } = await call(player, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'vhar', roll: { expression: '1d20+20', own: {} }, weapon: { name: 'Longsword' }, weaponAttack: { range: 5, properties: [] } });
+      const card = (await eventually(() => offers.find((o) => o.eventId === eventId), Boolean))!;
+      const option = card.options!.find((o) => o.key.endsWith('>ogre'))!.key;
+      expect(await call(gm, 'reaction.resolve', { id: card.id, choice: 'use', option })).toMatchObject({ ok: true });
+      const again = (await eventually(() => events.filter((e) => e.targets[0]?.creature.tokenId === 'ogre').at(-1), (e) => !!e?.roll))!;
+      dice.mockRestore();
+      return again.roll!.mode;
+    };
+    expect(await mode({})).toBe('advantage');
+    expect(await mode({ obscured: true })).toBeUndefined();
+    // Shown to the attacker's player, it counts for them.
+    expect(await mode({ obscured: true, revealedTo: [playerId] })).toBe('advantage');
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rules: {} } });
   });
 });

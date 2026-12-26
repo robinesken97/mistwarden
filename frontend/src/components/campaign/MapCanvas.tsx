@@ -144,8 +144,7 @@ import { createOwnEdits } from './map/ownEdits';
 import mapService from '@/services/map.service';
 import { isHexColor, isSafeVibeFilter, parseSpiritStyle } from '@/utils/styleAllowlists';
 import { isSeenToken, carriedLightCounts, sensesOf, type Viewer, type Lit, type InsideFn } from '@/utils/visibilityRule';
-import { hiddenByInvisibility } from '@/utils/tokenMask';
-import { pageSides } from '@/utils/tokenSides';
+import { lightOfHidden, pageSides } from '@/utils/tokenSides';
 import { areaLights, darknessOutlines, fogAreas, sightTest } from '@/utils/areaGeometry';
 import { wallForPlayers } from '@/utils/doorLocks';
 import { burningSideArea, isBurningSide } from './map/spellWalls';
@@ -2421,7 +2420,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // their plane).
     const pool = isGM ? tokensShownInPreview(tokens, () => true, null, viewport, previewedPlane) : tokens;
     const bearers = pool.flatMap((t) => (t.light?.enabled === true
-      ? [{ id: t.id, invisible: hiddenByInvisibility(t, sides), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
+      ? [{ id: t.id, invisible: lightOfHidden(t, sides), light: { ...t.light, id: `carried:${t.id}`, ...tokenCentre({ size: t.size, position: held?.get(t.id) ?? t.position }, viewportFrame(viewport)) } }]
       : []));
     const carried: LightSource[] = bearers.map((b) => b.light);
     const mapLights = spellLights.length > 0 ? [...lightSources.filter((l) => l.enabled), ...spellLights] : lightSources.filter((l) => l.enabled);

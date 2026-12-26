@@ -7215,7 +7215,7 @@ describe('an invisible villain with a sheet', () => {
       for (const who of WHO) heard[who] = [];
       sockets.gm.emit('map.change', { mapId });
       await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
-      // Carried a square and put down, and its side changed and changed back.
+      // Carried a square and put down.
       sockets.gm.emit('token.move', { tokenId: GHOST, mapId, x: 4, y: 4 });
       sockets.gm.emit('token.move.end', { tokenId: GHOST, mapId, x: 4, y: 4, placeAnyway: true });
       await until(() => of('gm', 'token.moved').some((p) => JSON.stringify(p).includes(GHOST)), 'the move told');
@@ -7246,6 +7246,31 @@ describe('an invisible villain with a sheet', () => {
     expect(sent.block[who]).toMatchObject({ told: false, rest: false });
     expect(sent.marked[who]).toEqual(sent.block[who]);
     expect(sent.unmarked[who]).toEqual(sent.block[who]);
+  });
+
+  it('its side changed and changed back, by its disposition or the mark of its sheet, it is gone again', async () => {
+    const http = request.agent(app);
+    expect((await http.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    const token = (body: object) => http.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/${GHOST}`).send(body);
+    const mark = (npc: boolean) => http.put(`/api/characters/${npcId}`).send({ npc });
+    await prisma.character.update({ where: { id: npcId }, data: { npc: true } });
+    const others = tokens().filter((t) => ['pc', 'bob'].includes(t.id)).map((t) => ({ ...t, position: { x: t.id === 'pc' ? 2 : 6, y: 3 } }));
+    const ghost = { ...tokens().find((t) => t.id === 'orc')!, id: GHOST, name: GHOST, position: { x: 4, y: 3 }, conditions: ['Invisible'], showHpBar: false, controlledBy: null, type: 'player', disposition: null, characterId: npcId };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...others, ghost]) } });
+    /** Who holds the creature after the change: by the last map each was sent, and by every other event since. */
+    const after = async (change: () => PromiseLike<{ status: number }>) => {
+      for (const who of WHO) heard[who] = [];
+      expect((await change()).status).toBe(200);
+      // A changed mark sends the map to the players alone.
+      await until(() => MEMBERS.every((who) => of(who, 'map.changed').length > 0), 'the map after the change');
+      await barrier();
+      return MEMBERS.filter((who) => JSON.stringify(of(who, 'map.changed').at(-1)).includes(GHOST)
+        || heard[who].some(([e, p]) => !['map.changed', 'token:disappeared'].includes(e) && JSON.stringify(p).includes(GHOST)));
+    };
+    for (const [there, back] of [[() => token({ disposition: 'friendly' }), () => token({ disposition: null })], [() => mark(false), () => mark(true)]] as const) {
+      expect(await after(there)).toEqual(['alice', 'bob']);
+      expect(await after(back)).toEqual([]);
+    }
   });
 
   it('a character whose player is away stays with those who look at it', () => {

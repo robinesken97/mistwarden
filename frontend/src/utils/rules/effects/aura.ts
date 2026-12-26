@@ -29,19 +29,21 @@ export interface Sided { type?: string; disposition?: unknown; characterId?: str
 /**
  * A token's side, the one rule for auras, features, hiding and surprise: the party's where a player controls it (`played`), else as
  * its disposition says. With none set (a character's token carries none) a player's kind of token is the party's, unless its sheet is
- * marked an NPC's (`npc`): the app places every sheet as that kind, a villain's too. Any other creature is hostile.
+ * marked an NPC's (`npc`): the app places every sheet as that kind, a villain's too. Any other creature is hostile. An object that
+ * nobody controls and whose disposition says nothing is on no side (null): nobody's ally and nobody's enemy.
  */
-export function sideOf(token: Sided, by: { played: boolean; npc: boolean }): Side {
+export function sideOf(token: Sided, by: { played: boolean; npc: boolean }): Side | null {
   if (by.played) return 'party';
   if (token.disposition === 'friendly') return 'party';
   if (token.disposition === 'hostile' || token.disposition === 'neutral') return token.disposition;
+  if (token.type === 'object') return null;
   // An older token carries no type: one with a sheet is a player's.
   const type = token.type ?? (token.characterId ? 'player' : 'npc');
   return type === 'player' && !by.npc ? 'party' : 'hostile';
 }
 /**
  * The side of a token as far as it is known here: as told (`sides`, by token id), else as the token itself says. Null where that hangs
- * on whether its sheet is an NPC's, which a player's page is never told, and of an obscured creature, whose copy says nothing.
+ * on whether its sheet is an NPC's, which a player's page is never told, and of an obscured creature, whose copy says nothing; also of what is on no side.
  */
 export function sideKnown(token: Sided & { id?: string; controlledBy?: string | null; obscured?: boolean }, sides?: ReadonlyMap<string, Side>): Side | null {
   const told = token.id === undefined ? undefined : sides?.get(token.id);

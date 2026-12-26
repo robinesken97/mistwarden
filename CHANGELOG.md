@@ -9,7 +9,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Opportunity attacks, reactions to an ally's attack, **Sneak Attack**, **Pack Tactics** and flanking tell friend from foe as auras do: controlled by a player or friendly is the party's side, hostile and neutral count as set, and with nothing set a player's character is the party's while a sheet marked as an NPC, or a creature, is hostile.
 - A sheet from before the NPC mark goes by its owner: the DM's is an NPC's.
 - Creatures a villain with a sheet summons are hostile, with their hit points hidden, and no longer friendly.
-- Changing a token's disposition or controller changes at once whom an aura reaches.
+- Changing a token's disposition or controller changes at once whom an aura reaches. So does a member's new role, or a member who leaves.
+- An object without a disposition is on no side, and dragging one away from a creature offers no opportunity attack.
 - An attack turned on an obscured creature (Stand Against the Tide) no longer shows by its d20 or a critical hit what state the creature is in.
 - The party's preview no longer looks through a villain's token.
 

@@ -1,5 +1,6 @@
 // Added for Mistwarden on 2026-12-26.
 import type { Campaign, Token } from '@/types';
+import { hiddenByInvisibility } from '@/utils/tokenMask';
 import { sideKnown, sideOf, type Side } from '@/utils/rules/effects/aura';
 
 /**
@@ -14,6 +15,14 @@ export function pageSides(tokens: ReadonlyArray<Token>, campaign: Pick<Campaign,
     const said = sideKnown(t);
     if (said) return [[t.id, said] as const];
     const npc = t.characterId ? sheets.get(t.characterId) ?? (isGM ? true : undefined) : isGM ? false : undefined;
-    return npc === undefined ? [] : [[t.id, sideOf(t, { played: false, npc })] as const];
+    const side = npc === undefined ? null : sideOf(t, { played: false, npc });
+    return side ? [[t.id, side] as const] : [];
   }));
 }
+
+/**
+ * Whether the light this token carries counts only for the viewers that perceive its invisible bearer (visibilityRule.ts carriedLightCounts).
+ * A bearer whose side this page does not know (a character's token whose name is hidden, its player away) is here because the server sent
+ * it: as an ally, or to somebody who perceives it. Its light counts as the server counted it, for whoever has it in line of sight.
+ */
+export const lightOfHidden = (token: Token, sides: ReadonlyMap<string, Side>): boolean => hiddenByInvisibility(token, sides) && sideKnown(token, sides) !== null;

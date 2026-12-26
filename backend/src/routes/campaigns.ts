@@ -11,7 +11,7 @@ import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spiri
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { resendEffects } from '../services/effects';
-import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
+import { bestEffort, sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
 import type { LeftForm } from '../services/transform';
@@ -89,7 +89,7 @@ import { resendAreas } from '../services/mapAreas';
 import { openPracticeCampaign, resetPracticeCampaign, seedPracticeTable, PRACTICE_WEATHER } from '../services/practiceCampaign';
 import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
-import { zonesAfterAreaRule } from '../services/areaZones';
+import { zonesAfterAreaRule, zonesAfterMembers } from '../services/areaZones';
 import { combatRollsKeptFrom } from '../services/combatEvents';
 import { campaignLogPage, createdBefore, messageAsSent, rollsAsSent, MESSAGE_INCLUDE, ROLL_INCLUDE } from '../services/campaignLog';
 import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
@@ -1745,6 +1745,7 @@ router.post('/:campaignId/leave', campaignMember, async (req: AuthenticatedReque
  * what they see, a GM every hidden creature and its notes.
  */
 async function followNewRoles(campaignId: string, userIds: string[]): Promise<void> {
+  await bestEffort('zones after a new role', () => zonesAfterMembers(getSocketInstance(), campaignId));
   for (const userId of userIds) announceRosterChange(userId, [campaignId], 'member.role');
   await resendInitiative(campaignId);
   // Whom a token names an NPC sheet to goes by the roles and the seat (services/sheetHp.ts sheetIdsSentTo).

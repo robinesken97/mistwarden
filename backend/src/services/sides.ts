@@ -30,14 +30,17 @@ export async function characterSheets(campaignId: string, sheets: ReadonlyArray<
   return new Set(sheets.filter((s) => { const npc = markOf(s); return npc === null ? players.has(s.userId) : !npc; }).map((s) => s.id));
 }
 
-/** The side of each of these tokens, by id. A token bound to a sheet that is not in the campaign counts as an NPC's. */
+/** The side of each of these tokens, by id; none for an object on no side. A token bound to a sheet that is not in the campaign counts as an NPC's. */
 export async function sidesOf(campaignId: string, tokens: readonly Token[], db: Db = prisma): Promise<Map<string, Side>> {
   const ids = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
   const holders = [...new Set(tokens.flatMap((t) => (t.controlledBy ? [t.controlledBy] : [])))];
   const players = holders.length > 0 ? await db.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER', userId: { in: holders } }, select: { userId: true } }) : [];
   const sheets = ids.length > 0 ? await db.character.findMany({ where: { campaignId, id: { in: ids } }, select: { id: true, userId: true, npc: true } }) : [];
   const [playing, characters] = [new Set(players.map((p) => p.userId)), await characterSheets(campaignId, sheets, db)];
-  return new Map(tokens.map((t) => [t.id, sideOf(t, { played: !!t.controlledBy && playing.has(t.controlledBy), npc: !!t.characterId && !characters.has(t.characterId) })]));
+  return new Map(tokens.flatMap((t) => {
+    const side = sideOf(t, { played: !!t.controlledBy && playing.has(t.controlledBy), npc: !!t.characterId && !characters.has(t.characterId) });
+    return side ? [[t.id, side] as const] : [];
+  }));
 }
 
 /** The sides that who is sent a token hangs on: those of invisible creatures whose token does not say it. Mostly none, and nothing is read. */
@@ -48,8 +51,13 @@ export async function sidesForSight(campaignId: () => Promise<string | undefined
 }
 
 /**
- * Of these sides, those a player's page works with as well (frontend utils/tokenSides.ts): what the token says, and a player's character,
- * whose sheet every member reads. Whether any other sheet is an NPC's it is not told, so what a player learns of must not follow it.
+ * Of these sides, those the page of the player `userId` works with as well (frontend utils/tokenSides.ts): what the token says, and a
+ * player's character, whose sheet every member reads. Whether any other sheet is an NPC's it is not told, nor anything of an obscured
+ * creature but its own or one the GM showed that player, so what a player learns of must not follow it.
  */
-export const sidesPlayersKnow = (tokens: readonly Token[], sides: ReadonlyMap<string, Side>): Map<string, Side> =>
-  new Map(tokens.flatMap((t) => { const side = sides.get(t.id); return side && (t.obscured !== true || t.controlledBy) && (sideKnown(t) !== null || (side === 'party' && !!t.characterId)) ? [[t.id, side] as const] : []; }));
+export const sidesKnownTo = (userId: string, tokens: readonly Token[], sides: ReadonlyMap<string, Side>): Map<string, Side> =>
+  new Map(tokens.flatMap((t) => {
+    const side = sides.get(t.id);
+    if (!side || (t.obscured === true && t.controlledBy !== userId && !t.revealedTo?.includes(userId))) return [];
+    return sideKnown(t) !== null || (side === 'party' && !!t.characterId) ? [[t.id, side] as const] : [];
+  }));

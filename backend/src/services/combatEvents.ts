@@ -122,7 +122,7 @@ import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { allied, opposed } from '../utils/rules/effects/aura';
-import { characterSheets, sidesOf, sidesPlayersKnow } from './sides';
+import { characterSheets, sidesKnownTo, sidesOf } from './sides';
 import { spellTraits, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
@@ -2286,7 +2286,7 @@ async function rollAgainst(campaignId: string, request: CombatAttackRequest, use
   const tokens = table.tokens.filter((t) => t.visible !== false && (!seen || seen.sent.has(t.id) || t.id === actor.id)).map((t) => (t.id === token.id ? token : copyOf(t)));
   const effects = (await Promise.all([actor, token].map(async (t) => (masked(t === token ? target : t) ? [] : (await heldOn(campaignId, t)).map((h) => ({ effect: h.effect, targetTokenId: t.id, ...(h.hidden && { hidden: true as const }) })))))).flat();
   const sides = await sidesOf(campaignId, table.tokens);
-  const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens, sides: seen ? sidesPlayersKnow(table.tokens, sides) : sides };
+  const map = { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens, sides: userId ? sidesKnownTo(userId, table.tokens, sides) : sides };
   const attacker = { ...actor, statBlock: undefined };
   const ctx = targetContext(attacker, token, map, effects);
   // A hit on a paralyzed or unconscious creature within 5 feet, as the client of one who is sent it finds it; autoCritOf looks again.
@@ -2404,7 +2404,8 @@ async function answerersOf(campaignId: string, event: CombatEvent, on: (typeof A
   const tokens = await eventTokens(campaignId, event);
   const actor = tokens.find((t) => t.id === by.tokenId);
   const attacked = target && tokens.find((t) => t.id === target);
-  if (!actor || (on !== 'castSpell' && !attacked)) return [];
+  // An object attacked is no ally to protect.
+  if (!actor || (on !== 'castSpell' && (!attacked || attacked.type === 'object'))) return [];
   const sides = await sidesOf(campaignId, tokens);
   const apart = (a: Token, b: Token) => opposed(sides.get(a.id), sides.get(b.id));
   const together = (a: Token, b: Token) => allied(sides.get(a.id), sides.get(b.id));

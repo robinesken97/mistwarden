@@ -185,6 +185,12 @@ describe('a token\'s side', () => {
     expect(side({ disposition: 'neutral', characterId: 'c' })).toBe('neutral');
   });
 
+  it('is none for an object nobody controls, unless its disposition says one', () => {
+    expect(side({ type: 'object' })).toBeNull();
+    expect(side({ type: 'object', disposition: 'hostile' })).toBe('hostile');
+    expect(side({ type: 'object' }, true)).toBe('party');
+  });
+
   it('with none set: a player character\'s the party\'s, an NPC\'s hostile', () => {
     expect(side({ type: 'player', characterId: 'c' })).toBe('party');
     expect(side({ type: 'player', characterId: 'c' }, false, true)).toBe('hostile');

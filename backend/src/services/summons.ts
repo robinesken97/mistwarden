@@ -209,7 +209,7 @@ const isSummoned = (t: Token): t is Summoned => !!t.summon && typeof t.summon ==
 export async function summonDisposition(campaignId: string, { casterCharacterId, casterTokenId }: Pick<SummonCast, 'casterCharacterId' | 'casterTokenId'>): Promise<'friendly' | 'neutral' | 'hostile'> {
   const maps = casterTokenId ? await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } }) : [];
   const caster = maps.flatMap((m) => readTokens(m.tokens)).find((t) => t.id === casterTokenId) ?? ({ id: 'caster', type: 'player', characterId: casterCharacterId } as Token);
-  const side = (await sidesOf(campaignId, [caster])).get(caster.id)!;
+  const side = (await sidesOf(campaignId, [caster])).get(caster.id) ?? 'neutral';
   return side === 'party' ? 'friendly' : side;
 }
 

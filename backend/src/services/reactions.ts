@@ -529,11 +529,12 @@ export async function opportunityAttacksAfterMove(io: Server, event: TokenMovedE
   const map = await mapTokens(event.campaignId, event.mapId);
   const mover = map?.tokens.find((t) => t.id === event.tokenId);
   // A hidden mover is not named on any card: the DM handles it by hand.
-  if (!map || !mover || mover.visible === false) return 0;
+  // An object is dragged, it does not move; nor does one react.
+  if (!map || !mover || mover.visible === false || mover.type === 'object') return 0;
   if (!isProne(mover) && (await hasFlyby(event.campaignId, mover))) return 0;
   // A surprised creature has no reaction until its first turn ends (SRD 5.1, Surprise).
   const ids = new Set(reactorsHere.filter((c) => !surpriseRefusal(c, rules, 'react')).map((c) => c.tokenId));
-  const reactors = map.tokens.filter((t) => ids.has(t.id));
+  const reactors = map.tokens.filter((t) => ids.has(t.id) && t.type !== 'object');
   const bodies = new Map(await Promise.all(reactors.map(async (t) => [t.id, await reactorBody(event.campaignId, t)] as const)));
   const sides = await sidesOf(event.campaignId, [mover, ...reactors]);
   const from = { ...event.from, elevation: event.fromElevation };
