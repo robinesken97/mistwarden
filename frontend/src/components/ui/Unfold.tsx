@@ -56,18 +56,18 @@ export default function Unfold({ open, className, children, ...rest }: { open: b
   // still to come measures 0 on its way open.
   const move = (to: number, from = outer.current!.getBoundingClientRect().height, shut = false) => {
     const el = outer.current!;
-    // A parent's gap comes and goes with this box, so it opens and closes with it.
+    // A parent's gap comes and goes with this box, so it opens and closes with it; below, so the content stands still.
     const parent = el.parentElement!;
     const gap = parent.childElementCount > 1 ? parseFloat(getComputedStyle(parent).rowGap) || 0 : 0;
-    const margin = from === 0 ? -gap : parseFloat(getComputedStyle(el).marginTop) || 0;
+    const margin = from === 0 ? -gap : parseFloat(getComputedStyle(el).marginBottom) || 0;
     anim.current?.cancel();
-    el.style.overflow = 'hidden';
+    el.style.overflow = 'clip';
     // For what watches the size from outside (ui/ScrollCue): the height is final once this is gone.
     el.setAttribute('data-unfolding', '');
     const run = el.animate(
       [
-        { height: `${from}px`, opacity: from === 0 ? 0 : 1, marginTop: `${margin}px` },
-        { height: `${to}px`, opacity: shut ? 0 : 1, marginTop: `${shut ? -gap : 0}px` },
+        { height: `${from}px`, opacity: from === 0 ? 0 : 1, marginBottom: `${margin}px` },
+        { height: `${to}px`, opacity: shut ? 0 : 1, marginBottom: `${shut ? -gap : 0}px` },
       ],
       // Closed it stays closed until the content is gone, a frame later.
       { duration: UNFOLD_MS, easing: 'ease-out', fill: shut ? 'forwards' : 'none' },
@@ -127,7 +127,7 @@ export default function Unfold({ open, className, children, ...rest }: { open: b
 
   if (!held) return null;
   return (
-    <div ref={outer} data-unfold="" className={cn('flow-root shrink-0', className)} inert={!open} {...rest}>
+    <div ref={outer} data-unfold="" className={cn('flow-root min-h-0 shrink-0', className)} inert={!open} {...rest}>
       <div ref={inner} className="flow-root">{open ? children : last.current}</div>
     </div>
   );

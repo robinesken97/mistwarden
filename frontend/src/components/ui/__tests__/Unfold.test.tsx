@@ -68,9 +68,9 @@ describe('Unfold', () => {
     const inParent = (open: boolean) => <div style={{ rowGap: '12px' }}><span />{ui(open)}</div>;
     const view = render(inParent(false));
     view.rerender(inParent(true));
-    expect(animate.mock.calls[0][0].map((f) => f.marginTop)).toEqual(['-12px', '0px']);
+    expect(animate.mock.calls[0][0].map((f) => f.marginBottom)).toEqual(['-12px', '0px']);
     view.rerender(inParent(false));
-    expect(animate.mock.calls[1][0][1].marginTop).toBe('-12px');
+    expect(animate.mock.calls[1][0][1].marginBottom).toBe('-12px');
   });
 
   it('does not move at all for reduced motion', () => {
