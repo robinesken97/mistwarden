@@ -2271,15 +2271,24 @@ export async function holdCastEffect(member: EffectMember, data: EffectApply): P
     if (member.role !== 'GM' && !(await prisma.character.findFirst({ where: { id: characterId, userId: member.userId }, select: { id: true } }))) return false;
     if (isCountered(event)) return true;
     if (event.announced?.at !== 'castSpell') return false;
-    event.announced.castEffect = { request: data, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' } };
+    event.announced.castEffect = {
+      request: data, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' },
+      // Read now, after the sheet's cast began it: what the caster kept, or keeps by hand, holds nothing here.
+      ...((await characterConcentrates(member.campaignId, characterId, event)) && { concentrating: true as const }),
+    };
     await storeEvent(member.campaignId, event);
     return true;
   });
 }
 
+const characterConcentrates = async (campaignId: string, characterId: string, event: CombatEvent): Promise<boolean> =>
+  concentratesOn((await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { data: true } }))?.data, event.spell!);
+
 /** What holdCastEffect held, put on now that the cast stands: as `effect.apply` does it, without the mark where that was what was refused. */
-async function putCastEffect(io: Server, campaignId: string, held: NonNullable<CombatAnnounced['castEffect']>): Promise<void> {
+async function putCastEffect(io: Server, campaignId: string, held: NonNullable<CombatAnnounced['castEffect']>, event: CombatEvent): Promise<void> {
   await bestEffort('combat.castEffect', async () => {
+    // Ended while it waited: a row put on now would be held by nothing.
+    if (held.concentrating && !((await characterConcentrates(campaignId, event.actor!.characterId!, event)) && !(await castAgainSince(campaignId, event)))) return;
     const data = EffectApplySchema.parse(held.request);
     const member = { campaignId, ...held.by };
     let outcome = await applyEffect(io, member, data);
@@ -2304,7 +2313,7 @@ async function afterAnnounced(io: Server, campaignId: string, event: CombatEvent
   if (isCountered(event)) await failCast(io, campaignId, event);
   else {
     // Only a `castSpell` window holds one, and nothing countered it: the cast stands.
-    if (castEffect) await putCastEffect(io, campaignId, castEffect);
+    if (castEffect) await putCastEffect(io, campaignId, castEffect, event);
     if (atOnce || !next || !(await openAnnounced(io, campaignId, event, ask, next))) await goOn(io, campaignId, event, ask, atOnce);
   }
   // The cast's later attacks waited for this window alone.

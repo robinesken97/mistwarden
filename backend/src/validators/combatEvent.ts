@@ -317,7 +317,7 @@ const announced = z.object({
   piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }) }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
-  castEffect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict() }).strict().optional(),
+  castEffect: z.object({ request: z.unknown(), by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict(), concentrating: z.literal(true).optional() }).strict().optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
 }).strict();

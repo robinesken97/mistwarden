@@ -367,7 +367,7 @@ export interface CombatAnnounced {
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
   behind?: string;
   /** The caster's own effect of this cast (`effect.apply` naming it), put on once the cast stands; a countered cast drops it. */
-  castEffect?: { request: unknown; by: CombatAnnounced['by'] };
+  castEffect?: { request: unknown; by: CombatAnnounced['by']; concentrating?: true };
   /** As CombatHit's. */
   turnId?: string;
   turnsBegun: number;

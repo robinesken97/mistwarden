@@ -536,6 +536,36 @@ describe('Counterspell', () => {
     }
   });
 
+  it.each([
+    { meanwhile: 'ends', now: undefined, on: 0 }, { meanwhile: 'goes to another spell', now: { spell: 'Fly' }, on: 0 }, { meanwhile: 'stays', now: { spell: 'Blur' }, on: 1 },
+  ])('puts a held effect on only while its caster still concentrates on the spell (the concentration $meanwhile)', async ({ now, on }) => {
+    const sheet = casts('Wizard', 'Blur', 2, { 2: { total: 2, expended: 0 } }, 'intelligence');
+    await setSheet(aliceId, counterMage());
+    await setSheet(bobId, sheet);
+    await setTokens((t) => (t.id === 'bob' ? { ...t, disposition: 'hostile' } : t));
+    const { eventId } = await ask('bob', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'bob', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    // As the sheet's cast does: the concentration first, then the effect.
+    await setSheet(bobId, { ...sheet, concentration: { spell: 'Blur' } });
+    expect(await ask('bob', 'effect.apply', { targets: [{ characterId: bobId }], sourceCharacterId: bobId, effect: spellEffectFor('Blur', [], 2)!, castEventId: eventId })).toMatchObject({ ok: true });
+    await setSheet(bobId, { ...sheet, ...(now && { concentration: now }) });
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: true });
+    await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
+    await quiet();
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(on);
+  });
+
+  it('puts nothing on for a creature whose concentration ended while the card was open', async () => {
+    await setSheet(aliceId, counterMage());
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'effect', mapId, actorTokenId: 'orc', targetTokenIds: ['knight'], spell: { name: 'Bless', slotLevel: 1 } });
+    await until(() => offersTo('alice').length === 1, 'the card');
+    await setTokens((t) => t);
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: true });
+    await until(() => ['applied', 'resolved'].includes(last('gm', eventId!)?.stage ?? ''), 'the cast over');
+    await quiet();
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(0);
+  });
+
   it('ends the concentration on the countered spell', async () => {
     await setSheet(aliceId, counterMage());
     await setSheet(bobId, { ...plain(), classes: [{ name: 'Wizard', level: 5 }], concentration: { spell: 'Hold Person' } });
