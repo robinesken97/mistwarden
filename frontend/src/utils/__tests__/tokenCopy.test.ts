@@ -1,7 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { tokenCopyRequest, trueTokenSize, clampTokenPosition, copyController, tokenControllerStanding } from '../tokenCopy';
+import { describe, it, expect, vi } from 'vitest';
+import { tokenCopyRequest, trueTokenSize, ownLook, clampTokenPosition, copyController, tokenControllerStanding } from '../tokenCopy';
 import type { Token } from '@/types';
 import { CampaignRole, TokenLayer, TokenType, TokenDisposition } from '@/types';
+
+const getCharacter = vi.hoisted(() => vi.fn());
+vi.mock('@/services/api', () => ({ api: { getCharacter } }));
 
 /**
  * The bug this pins: moving a token to another map rebuilt it from a
@@ -152,5 +155,31 @@ describe('tokenControllerStanding', () => {
 
   it('says nobody controls a token with no controller', () => {
     expect(tokenControllerStanding(null, members)).toEqual({ kind: 'nobody' });
+  });
+});
+
+describe('ownLook', () => {
+  const formed: Token = { ...full, imageUrl: '/api/assets/tokens/snake', size: { width: 3, height: 3 }, formSight: { darkvision: 0, blindsight: 2, truesight: 0 } };
+  const sheetWith = (tokenId: string) => getCharacter.mockResolvedValue({ character: { data: { hp: { form: { looks: [{ tokenId, imageUrl: '/api/assets/tokens/asset-9', size: { width: 1, height: 1 } }] } } } } });
+
+  it('gives a character\'s token in a form the picture and size the sheet kept for it, without the form\'s senses', async () => {
+    sheetWith('tok-1');
+    const own = await ownLook(formed);
+    expect(own).toMatchObject({ imageUrl: '/api/assets/tokens/asset-9', size: { width: 1, height: 1 } });
+    expect(own).not.toHaveProperty('formSight');
+    expect(getCharacter).toHaveBeenCalledWith('char-1');
+  });
+
+  it('keeps the picture of one put on the map after the form, which has none kept', async () => {
+    sheetWith('another');
+    const own = await ownLook(formed);
+    expect(own.imageUrl).toBe('/api/assets/tokens/snake');
+    expect(own).not.toHaveProperty('formSight');
+  });
+
+  it('asks for no sheet where the token is in no form', async () => {
+    getCharacter.mockClear();
+    expect(await ownLook(full)).toBe(full);
+    expect(getCharacter).not.toHaveBeenCalled();
   });
 });

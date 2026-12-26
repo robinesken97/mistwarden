@@ -1,4 +1,6 @@
 import { CampaignRole, type CampaignMembership, type CreateTokenRequest, type Position, type Size, type Token } from '@/types';
+import { api } from '@/services/api';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { extractAssetId } from './assetUrl';
 import { isHexGrid, nearestHexOnMap } from './tokenCentre';
 import { gridFrame, type MapGrid } from '@/components/campaign/map/layers/types';
@@ -15,6 +17,18 @@ export function trueTokenSize(turned: Token): Size {
   const token = trueToken(turned);
   const form = token.creatureState?.form;
   return !token.characterId && form ? form.size : token.size;
+}
+
+/**
+ * A character's token in a spell's form or Wild Shape (it carries the form's senses) as the character's own: the sheet
+ * keeps the picture and size each token had (`hp.form.looks`). A copy leaves the sheet, and would keep the form's for good.
+ */
+export async function ownLook(token: Token): Promise<Token> {
+  if (!token.characterId || !token.formSight) return token;
+  const { formSight: _form, ...own } = token;
+  const sheet = (await api.getCharacter(token.characterId)).character.data as FifthEditionCharacterData;
+  const look = sheet.hp?.form?.looks.find((l) => l.tokenId === token.id);
+  return look ? { ...own, imageUrl: look.imageUrl, size: look.size } : own;
 }
 
 /**

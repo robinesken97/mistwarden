@@ -26,7 +26,7 @@ import api from '@/services/api';
 import { setTokenFlag } from '@/utils/tokenFlags';
 import type { CampaignMap, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
-import { tokenCopyRequest, trueToken, clampTokenPosition, copyController, tokenControllerStanding } from '@/utils/tokenCopy';
+import { tokenCopyRequest, trueToken, ownLook, clampTokenPosition, copyController, tokenControllerStanding } from '@/utils/tokenCopy';
 import { gmTokenControls } from '@/utils/gmTokenMenu';
 import { conditionState } from '@/utils/tokenStates';
 import { matchesSearch } from '@/utils/folders';
@@ -109,9 +109,9 @@ function TokenRow({ token, campaignId, mapId, onEditToken, menu, onMenu, onMenuC
 
   const handleDuplicate = useCallback(async () => {
     if (!viewedMap) return;
-    const copied = trueToken(token);
     setBusy('duplicate');
     try {
+      const copied = await ownLook(trueToken(token));
       // The roster subscribes ignoring movement, so this row's `token` prop
       // can hold a stale position — read the live one at action time.
       const livePosition = useGameStore.getState().tokens[token.id]?.position ?? token.position;
