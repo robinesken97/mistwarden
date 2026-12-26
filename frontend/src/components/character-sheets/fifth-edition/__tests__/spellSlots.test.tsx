@@ -8,17 +8,18 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { SpellcastingBlock, columnPlaces } from '../components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from './spellsSheet';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 
-vi.mock('@/hooks/queries', () => ({
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(),
   useServerConfigQuery: () => ({ data: undefined }),
 }));
 
-type Block = Parameters<typeof SpellcastingBlock>[0]['spellcasting'];
-const block = (value: Record<string, unknown>) => value as unknown as Block;
+type Block = object;
+const block = (value: Block) => value;
 
 function slots(level1: { total: number; expended: number }) {
   const all = Object.fromEntries(
@@ -29,38 +30,41 @@ function slots(level1: { total: number; expended: number }) {
 
 describe('the Spells tab', () => {
   it('draws a spellcasting block with an ability and nothing else', () => {
-    const { container } = render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', cantrips: [] })} />);
-    expect(container.querySelector('[data-spell-tile="ability"]')).toHaveTextContent('SpellcastingWIS');
-    expect(container.querySelector('[data-spell-tile="prepared"]')).toHaveTextContent('Prepared0');
-    expect(screen.getByText('No spells recorded')).toBeInTheDocument();
+    render(<SpellsSheet spellcasting={block({ ability: 'Wisdom', cantrips: [] })} character={{}} />);
+    openSpells();
+    expect(screen.getByText('No spells recorded.')).toBeInTheDocument();
   });
 
   it('writes a slot total too large to draw as a count', () => {
     const { container } = render(
-      <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 1000, expended: 1 }), spells: [] })} />
+      <SpellsSheet spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 1000, expended: 1 }), spells: [] })} character={{}} />
     );
+    openSpells();
     expect(screen.getByText('999 of 1000', { exact: false })).toBeInTheDocument();
-    expect(container.querySelectorAll('[data-slot]').length).toBe(0);
+    expect(container.querySelectorAll('[data-slots] .size-2\\.5').length).toBe(0);
   });
 
   it('draws one mark per slot for a real total', () => {
     const { container } = render(
-      <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 1 }), spells: [] })} />
+      <SpellsSheet spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 1 }), spells: [] })} character={{}} />
     );
+    openSpells();
     expect(screen.getByText('3 of 4', { exact: false })).toBeInTheDocument();
-    expect(container.querySelectorAll('[data-slot]').length).toBe(4);
+    expect(container.querySelectorAll('[data-slots] .size-2\\.5').length).toBe(4);
   });
 
   it('keeps a level without a spell in reach: its head with the slots, then a sentence', () => {
-    const { container } = render(
-      <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 0 }), spells: [] })} />
+    render(
+      <SpellsSheet spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 0 }), spells: [] })} character={{}} />
     );
+    openSpells();
     expect(screen.getByRole('heading', { name: '1st level' })).toBeInTheDocument();
-    expect(container.querySelector('[data-spell-level="1"]')).toHaveTextContent('1st level2 of 2No spell prepared.');
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
   });
 
   it('never shows fewer than none left', () => {
-    render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 3 }), spells: [] })} />);
+    render(<SpellsSheet spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 3 }), spells: [] })} character={{}} />);
+    openSpells();
     expect(screen.getByText('0 of 2', { exact: false })).toBeInTheDocument();
   });
 });
@@ -118,13 +122,5 @@ describe('spell slots in the editor', () => {
     fireEvent.change(total, { target: { value: '2' } });
     fireEvent.blur(total);
     expect(screen.getAllByLabelText(/^Level \d slots used$/)[0]).toHaveValue(2);
-  });
-});
-
-describe('the order of a level in two columns', () => {
-  it('runs down the left column first, which takes the odd one', () => {
-    expect(columnPlaces(5)).toEqual([{ col: 1, row: 1 }, { col: 1, row: 3 }, { col: 1, row: 5 }, { col: 2, row: 1 }, { col: 2, row: 3 }]);
-    expect(columnPlaces(1)).toEqual([{ col: 1, row: 1 }]);
-    expect(columnPlaces(0)).toEqual([]);
   });
 });

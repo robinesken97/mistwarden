@@ -15,7 +15,7 @@ import { addManualAttack, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { getCharacterRolls } from '@/utils/characterRolls';
 import type { ItemSummary } from '@/types/items';
-import { AttacksList } from '../components/AttacksList';
+import AttackBlock from '@/components/sheet/tab-sheet/fight/AttackBlock';
 import { dieTips } from '../components/attackParts';
 import { PrintSheet } from '../print/PrintSheet';
 import { itemSymbol } from '@/utils/libraryRowContent';
@@ -198,9 +198,10 @@ describe('a library weapon with a +1 bonus reads the same on the sheet, the prin
 
   it('+6 to hit and 1d8+4 everywhere', () => {
     expect(derived[0]).toMatchObject({ attackBonus: 6, damageRoll: '1d8+4' });
-    render(<AttacksList attacks={[]} derived={derived} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
-    expect(screen.getByText(/\+6 to hit/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Damage 1d8\+4/ })).toBeInTheDocument();
+    render(<AttackBlock attack={derived[0]} derived={derived[0]} glyph="" rowKey="a" openRow={{ key: null, toggle: () => {} }} crit={false} kill={false} hit={null} riders={[]} heldRiders={[]}
+      riderContext={{ viewOf: () => undefined, nameOf: () => undefined }} mods={[]} turnKey={null} othersTurn={false} added={[]} setAdded={() => {}} onRollAttack={vi.fn()} onRollDamage={vi.fn()} dim={false} locked={false} quiet={false} />);
+    expect(screen.getByRole('button', { name: 'Roll Dueling blade: to hit +6' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Roll Dueling blade: damage 1d8+4' })).toBeInTheDocument();
     cleanup();
     render(<PrintSheet character={character} derived={derived} />);
     const row = within(screen.getByRole('heading', { name: 'Attacks' }).nextElementSibling as HTMLElement).getByText('Dueling blade').closest('tr')!;

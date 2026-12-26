@@ -1,7 +1,6 @@
 // Added for Mistwarden on 2026-12-23.
 /**
- * The sheet tab's Reactions group (sketch bogen-final): the Opportunity Attack with the attacks that can make it (AttacksList's own
- * list) in the opened row, its button rolling the first one's to hit; in a form, the stat block's reactions.
+ * The sheet tab's Reactions group (sketch bogen-final): the Opportunity Attack with the attacks that can make it (opportunityAttacks) in the opened row, its button rolling the first one's to hit; in a form, the stat block's reactions.
  */
 
 import type { FC } from 'react';

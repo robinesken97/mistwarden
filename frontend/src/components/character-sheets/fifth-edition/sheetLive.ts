@@ -59,6 +59,8 @@ export interface CastRequest {
   overchannel?: boolean;
   /** The spell and its library row, for the material components the campaign asks for (rules/effects/castMaterials.ts): a consumed one is taken with the cast. */
   material?: { spell: MaterialSpell; row?: MaterialRow | null };
+  /** Called where the sheet takes the cast only after `cast` has answered ("Cast anyway" after a refusal). */
+  takenLater?: () => void;
 }
 
 /** The result of a healing item, before it is added to the hit points. */

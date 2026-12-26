@@ -267,7 +267,7 @@ export function alwaysPicks<P extends { name: string; id: string }>(picks: P[], 
 export const menuRiders = (sheet?: FifthEditionCharacterData, /** The table's effects on it: a state one of them carries (Rage). */ applied: readonly EffectView[] = []) => (sheet ? damageRiderOptions(sheet, { applied: applied.filter((v) => !v.pending && !v.effect.off).map((v) => v.effect) }).filter((o) => 'expression' in o.damage || o.rider.slot) : []);
 
 /**
- * The class features the roll menu adds that this weapon allows: one row each in the weapon's "Can be added" block. SRD 5.1: Sneak Attack needs a
+ * The class features the roll menu adds that this weapon allows: one switch each under the weapon. SRD 5.1: Sneak Attack needs a
  * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon (a thrown one's row is its melee attack; an unarmed strike is no weapon),
  * Rage a melee weapon attack made with Strength. By the base name, so "Sneak Attack (2d6)" is Sneak Attack.
  */

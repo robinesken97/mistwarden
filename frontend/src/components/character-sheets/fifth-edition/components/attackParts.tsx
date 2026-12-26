@@ -4,7 +4,7 @@
 // The order is the one that comes up most: the ability, proficiency (or "Not proficient" in its place), the weapon's own bonus, every
 // other bonus, then the dice an effect adds, which are rolled apart from the sum. For damage the line starts with the damage type, then the die.
 // The fixed parts add up to the number on the row (attackParts.test.tsx). The parts are the row's own: what the options and riders the player
-// has switched on add is in them, what is off stands in the weapon's "Can be added" block (AttacksList).
+// has switched on add is in them, what is off is a switch under the weapon (fight/AttackBlock.tsx).
 // ============================================
 
 import type { ReactNode } from 'react';
@@ -14,7 +14,6 @@ import { NOT_PROFICIENT } from '@/utils/breakdownText';
 import { namedTerm } from '@/utils/sheetRollTerms';
 import type { ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
-import { cn } from '@/utils/cn';
 import { srdWeaponByName, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
 import { spellKey, srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { awaitsPreparing, type BreakdownTerm } from '@/utils/rules/fifthEdition';
@@ -126,13 +125,4 @@ function DicePart({ extra }: { extra: ExtraDice }) {
  */
 export function Parts({ group, lead, center }: { group: WorkGroup; lead?: ReactNode; center?: boolean }) {
   return <TermParts terms={group.terms} before={lead} after={group.dice.map((d) => <DicePart key={d.label} extra={d} />)} center={center} tips={group.tips} />;
-}
-
-/** What the attack is as one line of parts (kind, reach or range, properties), the row's second line under its name. */
-export function FactsLine({ parts, className }: { parts: ReactNode[]; className?: string }) {
-  return (
-    <p className={cn('parts-line text-sm', className)}>
-      <span className="library-row-parts" aria-hidden="true">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
-    </p>
-  );
 }

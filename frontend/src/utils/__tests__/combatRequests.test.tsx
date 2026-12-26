@@ -2,18 +2,19 @@
 /// <reference types="node" />
 /**
  * utils/combatRequests: the requests carry what the sheet's own roll path rolls. The weapon attack is compared with the
- * arguments the real attack list hands to its roll callbacks, the spell with the cast the real Spells tab hands to the
+ * arguments the sheet's attack row hands to its roll callbacks, the spell with the cast the real Spells tab hands to the
  * sheet, a creature's action with npcRolls' actionRolls. The built requests are kept as JSON beside the backend's tests,
  * which reads them and sends them through the server's schema (backend validators/__tests__/combatRequestFixtures.test.ts).
  */
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import AttackBlock, { type AttackBlockProps } from '@/components/sheet/tab-sheet/fight/AttackBlock';
+import { SpellsSheet, openSpells } from '@/components/character-sheets/fifth-edition/__tests__/spellsSheet';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { useGameStore } from '@/stores/gameStore';
 import { sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
@@ -35,18 +36,20 @@ import fixtures from './fixtures/combatRequests.json';
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectApply: vi.fn() };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }) }));
 let linkedSpell: unknown = null;
-vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', () => ({
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({
+  ...await original<object>(),
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
-  useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => linkedSpell) }),
+  useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => ({ source: 'srd', ...(linkedSpell as object) })) }),
 }));
 
 const ctx: RequestContext = { mapId: 'map-1', actorTokenId: 'tok-pc', gm: false, secret: false };
 const gm: RequestContext = { ...ctx, actorTokenId: 'tok-boss', gm: true };
 
-// ---- A weapon attack, against the attack list's own callbacks ----
+// ---- A weapon attack, against the sheet's attack row and its own callbacks ----
 
 const stats = { strength: { score: 16 }, dexterity: { score: 18 } };
 const FIST = { name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning' };
@@ -68,16 +71,26 @@ function offersOf(attack: DerivedAttack, data: FifthEditionCharacterData, applie
   return attackOptions({ range: attack.range, properties: attack.properties, ability: attack.ability, proficient: attack.proficient }, sheetAttackModifiers(data, applied));
 }
 
-/** The arguments the real attack list rolls with: a click on To hit, then on the first Damage. */
+/** The sheet's attack row of one worked-out attack, as the Attacks tab draws it. */
+function Row({ attack, ...props }: { attack: DerivedAttack } & Pick<AttackBlockProps, 'mods' | 'onRollAttack' | 'onRollDamage'>) {
+  const [added, setAdded] = useState<AttackBlockProps['added']>([]);
+  return (
+    <AttackBlock attack={attack} derived={attack} riders={attack.riders ?? []} heldRiders={[]} riderContext={{ viewOf: () => undefined, nameOf: () => undefined }}
+      added={added} setAdded={setAdded} glyph="" rowKey="row" openRow={{ key: null, toggle: () => {} }} crit={false} kill={false} hit={null}
+      turnKey={null} othersTurn={false} dim={false} locked={false} quiet={false} {...props} />
+  );
+}
+
+/** The arguments the sheet's attack row rolls with: a click on to hit, then on the damage. */
 async function rolledByList(data: FifthEditionCharacterData, name: string, opts: { applied?: EffectView[]; target?: { tokenId: string }; switchOn?: string } = {}) {
   const onRollAttack = vi.fn();
   const onRollDamage = vi.fn();
-  const derived = sheetDerivedAttacks(data, [], { applied: opts.applied, target: opts.target }).filter((a) => a.name === name);
-  render(<AttacksList attacks={[]} derived={derived} mods={sheetAttackModifiers(data, opts.applied)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />);
+  const [attack] = sheetDerivedAttacks(data, [], { applied: opts.applied, target: opts.target }).filter((a) => a.name === name);
+  render(<Row attack={attack} mods={sheetAttackModifiers(data, opts.applied)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />);
   if (opts.switchOn) await userEvent.click(screen.getByRole('switch', { name: `${opts.switchOn} on ${name}` }));
-  await userEvent.click(screen.getByRole('button', { name: /^To hit / }));
-  await userEvent.click(screen.getByRole('button', { name: /^Damage / }));
-  return { attack: derived[0], roll: onRollAttack.mock.calls[0] as [string, string], damage: onRollDamage.mock.calls[0] as [string, string, Array<{ expression: string; type: string | null }>] };
+  await userEvent.click(screen.getByRole('button', { name: /: to hit / }));
+  await userEvent.click(screen.getByRole('button', { name: /: damage / }));
+  return { attack, roll: onRollAttack.mock.calls[0] as [string, string], damage: onRollDamage.mock.calls[0] as [string, string, Array<{ expression: string; type: string | null }>] };
 }
 
 beforeEach(() => {
@@ -96,7 +109,7 @@ describe('what a repeated attack is worked out from', () => {
   });
 });
 
-describe('weaponAttackRequest carries what the attack list rolls', () => {
+describe('weaponAttackRequest carries what the attack row rolls', () => {
   it("takes every part of a transformation's \"plus\" damage, not the first alone", () => {
     const [bite] = formAttacks({ actions: [{ name: 'Bite', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 7 (1d10 + 2) piercing damage plus 5 (1d10) poison damage.' }] });
     expect(weaponAttackRequest(ctx, 't', weaponInput(bite, undefined, []))).toMatchObject({
@@ -328,7 +341,7 @@ describe('a versatile weapon\'s damage line is the one for the sheet\'s hand use
   });
 });
 
-describe('a thrown weapon, as the sheet calls the builder: the attack list\'s row, the inventory row\'s hand use, the throw\'s range', () => {
+describe('a thrown weapon, as the sheet calls the builder: the attack row, the inventory row\'s hand use, the throw\'s range', () => {
   const holding = (name: string) => ({ ...fighter, inventory: [{ name, equipped: true, hands: 2 }] }) as unknown as FifthEditionCharacterData;
   it.each(['Spear', 'Trident'])('a %s held in both hands and thrown is a ranged weapon attack: no melee flag, no grip, the throw\'s range', async (name) => {
     const data = holding(name);
@@ -362,12 +375,12 @@ describe('a versatile weapon held in both hands: the two-handed dice in melee, t
     expect(thrown.weaponAttack).not.toHaveProperty('twoHanded');
   });
 
-  it('in melee the attack list shows the row as before: one damage line, one press rolls the two-handed die', async () => {
+  it('in melee the attack row shows it as before: one damage line, one press rolls the two-handed die', async () => {
     const { attack, damage } = await rolledByList(holding('Spear', 2), 'Spear');
     expect(attack.damageRoll).toBe('1d8+3');
     expect(attack.additionalDamage).toBeUndefined();
     expect(damage[0]).toBe('1d8+3');
-    expect(screen.getAllByRole('button', { name: /^Damage / })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /: damage / })).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /two-handed|one-handed/i })).toBeNull();
   });
 
@@ -548,9 +561,10 @@ describe('spellRequests', () => {
     const live = { cast, slotsOnCast: 'manual', concentrationMode: 'manual' } as unknown as SheetLive;
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <SpellcastingBlock spellcasting={(data as unknown as { spellcasting: never }).spellcasting} character={data as never} campaignId="c" live={live} />
+        <SpellsSheet spellcasting={(data as unknown as { spellcasting: never }).spellcasting} character={data as never} campaignId="c" live={live} />
       </QueryClientProvider>,
     );
+    openSpells();
     fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     fireEvent.click(document.querySelector('[data-cast-row="4"]') as HTMLElement);
     const sent = cast.mock.calls[0][0].damage as { expression: string; damageParts: Array<{ expression: string; type: string }> };

@@ -11,7 +11,6 @@ import ConsequenceMark, { CONSEQUENCE_MARKS, type MarkKind } from '@/components/
 import DcPart from '@/components/ui/DcPart';
 import TitleTile from '@/components/ui/TitleTile';
 import { BlockHeader } from '@/components/ui/Block';
-import { UpcastLine } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const ELEMENTS: { name: ElementIconName; word: string }[] = [
@@ -56,7 +55,6 @@ export default function ElementIconsDev() {
             ))}
           </ul>
           <p className="m-0 text-base leading-5"><DcPart dc={15} ability="dexterity" /></p>
-          <UpcastLine words="+1d6 fire per level above 3rd" />
           <div className="flex items-center gap-3 text-base leading-5 font-bold"><TitleTile icon={<ElementIcon name="reaction" size={20} />} />Reaction</div>
         </section>
       </div>

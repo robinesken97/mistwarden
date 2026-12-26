@@ -37,7 +37,7 @@ export interface EffectRowAction {
   reason?: string;
 }
 
-/** Under the row, from the text column on: 40 px symbol and 12 px gap (StandardActions.tsx has the same). */
+/** Under the row, from the text column on: 40 px symbol and 12 px gap. */
 const ROW_DETAILS = 'flex flex-wrap gap-3 pb-2.5 pl-[3.25rem]';
 
 export interface EffectRowProps {

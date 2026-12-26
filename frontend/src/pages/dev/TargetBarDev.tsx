@@ -18,6 +18,9 @@ import type { Token } from '@/types';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { spellSymbol } from '@/utils/libraryRowContent';
+import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
+import type { SpellsRow } from '@/components/sheet/tab-spells/model';
+import { RING_TONE } from '@/utils/spellKinds';
 import { EFFECTS, fromParts, paladin } from './sheet/aldric';
 import { DEV_LIVE } from './sheet/live';
 import spellCases from './sheet/spells';
@@ -132,7 +135,7 @@ export default function TargetBarDev() {
     useTargets.setState({ choice: null, marks: [], refusal: null, result: null, last: null, sending: false, picked: null });
     useCombatEvents.setState({ events: {} });
     const timers = [later(() => {
-      if (STATE === 'offer' || Q.has('offer')) later(() => useTargets.setState({ offer: { key: 'Web', name: 'Web', symbol: <SymbolGlyph src={spellSymbol({ name: 'Web' }).src!} />, sheet: SHOWN.id, place: () => {} } }), 700);
+      if (STATE === 'offer' || Q.has('offer')) later(() => useTargets.setState({ offer: { key: 'Web', name: 'Web', symbol: <SpellSymbol row={{ spell: { name: 'Web' } } as SpellsRow} />, ring: RING_TONE[ringOf({ name: 'Web' })!], sheet: SHOWN.id, place: () => {} } }), 700);
       if (STATE === 'idle' || STATE === 'offer') return;
       if (STATE === 'plain') return useTargets.setState({ refusal: { text: 'Rolled without a target.', anyway: false } });
       if (FORMS) {

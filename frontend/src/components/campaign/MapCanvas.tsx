@@ -122,7 +122,7 @@ import { useWallLightRequest } from './map/useWallLightRequest';
 import { useMapDrawings } from './map/useMapDrawings';
 import { useMapAreas } from './map/useMapAreas';
 import { castAreas, elementByName, liesUnderFog, shownInPreview } from './map/castAreas';
-import { areaLook, areasAnimate, areasInView, type AreaSpell, drawAreaMoveTarget, drawAreas, overlayTickMs, plateSides, type DotToken, onGround } from './map/layers/drawAreas';
+import { areaLook, areasAnimate, areasInView, type AreaSpell, drawAreaMoveTarget, drawAreas, forgetOutlines, outlinesLeft, overlayTickMs, plateSides, type DotToken, onGround } from './map/layers/drawAreas';
 import AreaSpellList from './map/AreaSpellList';
 import type { SpellSummary } from '@/types/spells';
 import { durationInBrief } from '@/utils/spells';
@@ -1137,6 +1137,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   // The areas' effects and their time budget (map/layers/drawAreaFx.ts), kept across repaints.
   const [areaFxCache] = useState(createAreaFxCache);
+  useEffect(() => forgetOutlines(areaFxCache), [areaFxCache, currentMap?.id]);
   // The library's spells: an area's own look and kind come from the spell it was placed from, an action's from its name (drawAreas.ts).
   const [spellList, setSpellList] = useState<SpellSummary[]>([]);
   // The areas of the casts under way, drawn with the placed ones and nothing else: every reader of `mapAreas` keeps to those.
@@ -2711,6 +2712,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * Draw the TOKENS layer (middle canvas): every token + the drag ghost.
    * The hot path — repaints each frame of a token drag. No raycasting here.
    */
+  // The tokens the aimed template rings, as the overlay last drew it: the token layer moves their bar and name clear.
+  const aimedRef = useRef<ReadonlySet<string>>(new Set());
   const drawTokensLayer = useCallback(() => {
     const canvas = tokenCanvasRef.current;
     const ctx = canvas?.getContext('2d');
@@ -2768,6 +2771,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         heldDrawnAt: heldPos,
         hoverTokenId: hoverToken?.id ?? targetDrawnRef.current?.current.cursor ?? null,
         targets: targetDrawnRef.current?.current.look,
+        aimed: aimedRef.current,
         revealedCells: previewRevealed,
         isGM: renderIsGM,
         gmShowSpiritTokens,
@@ -2846,13 +2850,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         }
         : null;
       // The aim and a Move pick lie over the placed areas, and still never on a player's fog.
+      let aimed: string[] = [];
       const drawAim = () => {
         if (!showAoE && !areaTargetOverlay) return;
         ctx.save();
         if (!renderIsGM) clipOutFog(ctx, viewerRevealed, ownTokenCells, viewport);
         if (areaTargetOverlay) drawAreaMoveTarget(ctx, { ...areaTargetOverlay, spells: areaSpells, hits: areaShowRef.current.hits, lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current) }, viewport);
         if (showAoE) {
-          drawAoEOverlay(ctx, {
+          aimed = drawAoEOverlay(ctx, {
             ground: (draw) => onGround(ctx, areaFxCache, under, viewport.zoom, draw),
             config: aoeConfig,
             anchor: aoeAnchor,
@@ -3099,7 +3104,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The spell areas, with the drawings: over the fog and the darkness. A player's hand-painted fog still lies over every
       // cast and every area of another, as over the map: it is cut out of them (clipFog).
       const shownAreas = previewing ? shownInPreview(drawnAreas, casts.casters, aoeAvoidRef.current) : drawnAreas;
-      if (reachFrame && shownAreas.length > 0) {
+      if (reachFrame && (shownAreas.length > 0 || outlinesLeft(areaFxCache))) {
         drawAreas(ctx, {
           areas: shownAreas, frame: reachFrame, showGmOnly: renderIsGM, visible, plates: aimPlates,
           now: areasMoving ? performance.now() : null, motion: areasMoveHere && !prefersReducedMotion,
@@ -3116,6 +3121,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         }, viewport);
       }
       drawAim();
+      if (aimed.join() !== [...aimedRef.current].join()) {
+        aimedRef.current = new Set(aimed);
+        markDirty('tokens', 'overlay');
+      }
       for (const draw of aimPlates) draw();
       drawMarkupLayer(ctx, { drawings: mapDrawings.drawings, showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);
       const previewNow = Date.now();
@@ -3296,7 +3305,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const aoeAvoidRef = useRef<Token[]>([]);
   aoeAvoidRef.current = drawnTokens;
   areaDotTokensRef.current = currentMap && (drawnAreas.length > 0 || showAoE)
-    ? drawnTokens.map((t) => ({ ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2, position: t.position, size: t.size, mine: viewerOwn(t) }))
+    ? drawnTokens.map((t) => ({ id: t.id, ...tokenCentre(t, gridFrame(currentMap)), r: (Math.max(t.size?.width ?? 1, t.size?.height ?? 1) * currentMap.gridSize) / 2, position: t.position, size: t.size, mine: viewerOwn(t) }))
     : [];
   const carriedDotRef = useRef<DotToken | null>(null);
   const areaShowRef = useRef(areaShow);
@@ -3359,6 +3368,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       followTokenId: tokens.some((t) => t.id === zone.followTokenId) ? zone.followTokenId : null,
     };
     mapAreas.place(placed);
+    areaChoices.placed();
     // Wall of Fire's burning side: a trigger beside the DM's wall, on the same clock (map/spellWalls.ts).
     const burning = isGM && !trigger && areaChoices.burningSide && areaFrame ? burningSideArea(placed, areaFrame, areaChoices.burningSide) : null;
     if (burning) mapAreas.place(burning);

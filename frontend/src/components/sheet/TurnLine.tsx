@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-23.
-/** The head's turn line, with its menu where the table's socket can mark it, as StandardActions' TurnCard does. */
+/** The head's turn line, with its menu where the table's socket can mark it. */
 
 import { Undo2 } from 'lucide-react';
 import HeadTurn from '@/components/sheet-head/HeadTurn';

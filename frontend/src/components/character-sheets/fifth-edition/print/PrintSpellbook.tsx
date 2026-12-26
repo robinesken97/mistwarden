@@ -20,7 +20,7 @@ import { useQueries } from '@tanstack/react-query';
 import { ArrowRightFromLine, CircleStar, Clock, Crosshair, Hand, Hourglass, Ruler, ShieldCheck } from 'lucide-react';
 import { api } from '@/services/api';
 import { useLinkedSpells } from '../components/LibraryLink';
-import { innateEntries } from '../components/SpellcastingBlock';
+import { innateEntries } from '@/utils/sheetSpells';
 import { modifiedDamage } from '../components/useSpellCast';
 import { PrintCard } from './PrintCard';
 import { PrintPages, type PrintBlock, type Section } from './PrintPages';
