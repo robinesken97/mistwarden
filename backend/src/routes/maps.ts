@@ -1078,6 +1078,28 @@ router.get(
   }
 );
 
+/** A map with the time of day that decides its Global light. */
+const mapWithTimeOfDay = (id: string) => prisma.map.findUnique({ where: { id }, include: { campaign: { select: TIME_OF_DAY_SELECT } } });
+
+/** A map as one member is sent it: what GET /:id answers, and the GM's player view. */
+async function mapAsSent(campaignId: string, map: NonNullable<Awaited<ReturnType<typeof mapWithTimeOfDay>>>, userId: string, role: string) {
+  // Get spirit layer visibility for this user
+  const spiritVisible = await getSpiritVisibility(campaignId, userId);
+
+  // Filter map data based on role, spirit visibility and dynamic lighting.
+  //
+  // `userId` is what enables the lighting filter, and this call used to omit
+  // it — so on a lit map the two WebSocket paths filtered tokens by what the
+  // player could see while this one, the fetch the client makes on opening a
+  // map, handed over every token on it.
+  // A player's sight also stops at a wall area (services/areaZones.ts withAreaWalls).
+  // A token's sheet named only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+  const reader = { userId, role };
+  const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(map.tokens)))(reader);
+  const responseMap = filterMapData(await fogCoverOf(campaignId, map), role === 'GM' ? map : await withAreaWalls(map), role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign), sheetIds);
+  return { map: responseMap, spiritVisible };
+}
+
 /**
  * GET /api/campaigns/:campaignId/maps/:id
  * Get a specific map with full data including tokens
@@ -1094,11 +1116,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
     const { campaignId, id } = req.params;
     const userId = req.session.userId!;
 
-    // Fetch the map, with the time of day that decides its Global light
-    const map = await prisma.map.findUnique({
-      where: { id },
-      include: { campaign: { select: TIME_OF_DAY_SELECT } },
-    });
+    const map = await mapWithTimeOfDay(id);
 
     if (!map) {
       return res.status(404).json({
@@ -1142,22 +1160,7 @@ router.get('/:id', campaignMember, async (req: AuthenticatedRequest, res: Respon
       }
     }
 
-    // Get spirit layer visibility for this user
-    const spiritVisible = await getSpiritVisibility(campaignId, userId);
-
-    // Filter map data based on role, spirit visibility and dynamic lighting.
-    //
-    // `userId` is what enables the lighting filter, and this call used to omit
-    // it — so on a lit map the two WebSocket paths filtered tokens by what the
-    // player could see while this one, the fetch the client makes on opening a
-    // map, handed over every token on it.
-    // A player's sight also stops at a wall area (services/areaZones.ts withAreaWalls).
-    // A token's sheet named only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
-    const reader = { userId, role: membership.role };
-    const sheetIds = (await tokenSheetIdsSentTo(campaignId, [reader], readTokens(map.tokens)))(reader);
-    const responseMap = filterMapData(await fogCoverOf(campaignId, map), membership.role === 'GM' ? map : await withAreaWalls(map), membership.role, spiritVisible, userId, effectiveGlobalIllumination(map.globalIllumination, map.campaign), sheetIds);
-
-    return res.status(200).json({ map: responseMap, spiritVisible });
+    return res.status(200).json(await mapAsSent(campaignId, map, userId, membership.role));
   } catch (error) {
     logger.error('Error fetching map', { err: error });
     return res.status(500).json({
@@ -3263,6 +3266,13 @@ router.get('/:id/drawings', campaignMember, async (req: AuthenticatedRequest, re
   }
 });
 
+/** A map's areas as one member is sent them; an area that follows a token only with that token (services/mapAreas.ts followSentTo), on the map shown unless `onMapId` names another. */
+async function areasSentTo(campaignId: string, mapId: string, role: string, userId?: string, onMapId?: string) {
+  const areas = await areasFor(mapId, role, userId);
+  const sight = role === 'GM' || !userId ? null : await followSight(campaignId, areas, { userId, role }, onMapId);
+  return areas.filter((a) => followSentTo(role, userId, a, sight));
+}
+
 /**
  * GET /api/campaigns/:campaignId/maps/:id/areas
  * The map's spell areas as the caller may be sent them, oldest first: the
@@ -3276,14 +3286,49 @@ router.get('/:id/areas', campaignMember, async (req: AuthenticatedRequest, res: 
     const role = req.campaignMembership!.role;
     const map = await findMapInCampaign(campaignId, id, res, role);
     if (!map) return;
-    // An area that follows a token only with that token (services/mapAreas.ts followSentTo).
-    const userId = req.session?.userId;
-    const areas = await areasFor(id, role, userId);
-    const sight = role === 'GM' || !userId ? null : await followSight(campaignId, areas, { userId, role });
-    return res.status(200).json({ areas: areas.filter((a) => followSentTo(role, userId, a, sight)) });
+    return res.status(200).json({ areas: await areasSentTo(campaignId, id, role, req.session?.userId) });
   } catch (error) {
     logger.error('Error fetching areas', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch areas.' });
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/maps/:id/player-view?userId=
+ * The GM's look at what one player or spectator is sent of any map of the
+ * campaign, one not shown yet too: the map as GET /:id answers them, its
+ * areas and drawings, and whether Global light applies now. Without userId,
+ * a player with no token and no character.
+ * shortcut: whether they have crossed to the spirit layer is judged by the map shown now; pass the map to getSpiritVisibility if a preview needs it.
+ */
+router.get('/:id/player-view', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { campaignId, id } = req.params;
+    const asked = req.query.userId;
+    let userId: string = randomUUID();
+    let role = 'PLAYER';
+    if (asked !== undefined) {
+      const member = typeof asked === 'string'
+        ? await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: asked, campaignId } }, select: { userId: true, role: true } })
+        : null;
+      if (!member || member.role === 'GM') {
+        return res.status(404).json({ error: 'Not Found', message: 'No player or spectator of this campaign has that id' });
+      }
+      ({ userId, role } = member);
+    }
+    const map = await mapWithTimeOfDay(id);
+    if (!map || map.campaignId !== campaignId) {
+      return res.status(404).json({ error: 'Not Found', message: 'Map not found' });
+    }
+    const [sent, areas, drawings] = await Promise.all([
+      mapAsSent(campaignId, map, userId, role),
+      areasSentTo(campaignId, id, role, userId, id),
+      drawingsFor(id, role),
+    ]);
+    return res.status(200).json({ ...sent, areas, drawings, globalLight: effectiveGlobalIllumination(map.globalIllumination, map.campaign) });
+  } catch (error) {
+    logger.error('Error building the player view', { err: error });
+    return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to build the player view.' });
   }
 });
 

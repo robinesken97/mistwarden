@@ -44,7 +44,7 @@ const LIBRARY_DATA: Record<string, object> = {
   Longsword: { subtype: 'Martial Melee Weapons' }, Javelin: { subtype: 'Simple Melee Weapons' }, 'Chain Mail': { armor: { kind: 'heavy', base: 16 } },
 };
 
-const CHARACTERS: Record<string, Character> = {
+export const CHARACTERS: Record<string, Character> = {
   small: sheet('Bryn', 'Fighter', 1, [16, 14, 14, 10, 12, 8], [0, 2], {
     background: 'Soldier', alignment: 'Neutral good', armorClass: 16, hp: { current: 12, maximum: 12, temporary: 0 },
     hitDice: hitDice('d10', 1, 'Fighter'), skills: { athletics: { proficient: true }, perception: { proficient: true } },
@@ -253,6 +253,30 @@ const hoard = classSample('hoard', 'Mother Ansa', 'Hill Dwarf', [['Cleric', 9]],
   personality: { traits: 'I hum while I work.', ideals: 'Mercy first.', bonds: 'My temple at the ford.', flaws: 'I never admit I am tired.' },
 });
 CHARACTERS.hoard = { ...hoard, campaignId: 'dev-print' };
+
+// The player's wizard of level 7 (brief 56): about 25 spells and 20 items.
+CHARACTERS['wizard-7'] = classSample('wizard-7', 'Ilse Marwen', 'High Elf', [['Wizard', 7]], [
+  ...CLASSES.Wizard!.own.map(([at, title]): [string, FeatureOrigin['kind'], string, number] => [title, 'class', 'Wizard', at]),
+  ...CLASSES.Wizard!.sub[1].filter(([at]) => at <= 7).map(([at, title]): [string, FeatureOrigin['kind'], string, number] => [title, 'subclass', CLASSES.Wizard!.sub[0], at]),
+  ['Fey Ancestry', 'species', 'Elf'], ['Trance', 'species', 'Elf'], ['Shelter of the Faithful', 'background', 'Acolyte'],
+], [8, 14, 14, 18, 12, 10], [3, 4], 6, {
+  classes: [{ name: 'Wizard', level: 7, subclass: 'School of Evocation' }], background: 'Sage',
+  spellcasting: {
+    class: 'Wizard', ability: 'intelligence', slots: { ...slots([4, 3, 3, 1]), '1': { total: 4, expended: 1 }, '3': { total: 3, expended: 1 } },
+    spells: ['Fire Bolt', 'Light', 'Mage Hand', 'Prestidigitation', 'Ray of Frost', 'Detect Magic', 'Expeditious Retreat', 'Feather Fall', 'Find Familiar', 'Magic Missile', 'Shield', 'Hold Person', 'Misty Step', 'Scorching Ray', 'Silence', 'Counterspell', 'Daylight', 'Dispel Magic', 'Fireball', 'Protection from Energy', 'Banishment', 'Greater Invisibility', 'Death Ward', 'Freedom of Movement', 'Guardian of Faith'].map((name, i) => srdRow(name, { class: 'Wizard', prepared: i % 2 === 0 })),
+  },
+  inventory: [
+    ...['Quarterstaff', 'Dagger', 'Ring of Jumping', 'Wand of Magic Missiles', 'Cloak of Protection', 'Potion of Healing', 'Spellbook', 'Component pouch', 'Backpack', 'Bedroll', 'Mess kit', 'Tinderbox', 'Torch', 'Rations', 'Waterskin', 'Ink pen', 'Ink', 'Parchment', 'Rope, hempen', 'Lantern, hooded']
+      .map((name, i) => item(name, {
+        kind: ({ Quarterstaff: 'weapon', Dagger: 'weapon', 'Ring of Jumping': 'ring', 'Wand of Magic Missiles': 'wand', 'Cloak of Protection': 'wondrous', 'Potion of Healing': 'potion' } as Record<string, string>)[name] ?? 'gear',
+        quantity: name === 'Torch' ? 10 : name === 'Rations' ? 5 : name === 'Parchment' ? 20 : name === 'Potion of Healing' ? 2 : 1,
+        ...(i < 2 && { equippable: true, equipped: true }), ...((name === 'Ring of Jumping' || name === 'Cloak of Protection') && { equippable: true, equipped: true, requiresAttunement: true, attuned: true }),
+      })),
+  ],
+  currency: { pp: 0, gp: 85, ep: 0, sp: 14, cp: 6 },
+  attacks: [attack('Quarterstaff', 2, '1d6-1', 'bludgeoning'), attack('Dagger', 5, '1d4+2', 'piercing', { properties: ['thrown 20/60'] })],
+  personality: { traits: 'I use polysyllabic words.', ideals: 'Knowledge.', bonds: 'My spellbook.', flaws: 'I speak without thinking.' },
+});
 
 // Two casting classes with their own abilities, and a feat's spell with a third.
 const twin = classSample('twin', 'Brother Teck', 'Human', [['Cleric', 5], ['Wizard', 3]], [

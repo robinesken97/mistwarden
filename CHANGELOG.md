@@ -10,9 +10,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **A stand-in for a player who is away.** The DM names another player in a character's menu in the Party tab, for the session or until they end it. The stand-in plays the character's sheet and token as its player would, and nothing of it stays when it ends.
 - A creature's stat block has a "Place area" button in a row that has an area, and so has a spell on the sheet, where it was behind "..." before.
 - The DM marks a character as a player character or an NPC from its menu in the Party tab.
+- The MCP server also sets traps and triggers, paints difficult terrain, fits a map's grid to its picture, keeps playlists and moods, gives the campaign's own and imported creatures a picture, and reports what players are sent of a map.
 
 ### Changed
 
+- A character's own page on a wide screen is one page over the full width instead of five cards that each scroll: the head as a band that leaves one line with the hit points while you scroll, the tabs under it, and each tab's groups side by side. It starts at 1000 px; narrower screens and the panel beside the map are as before.
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
 - Rows that open in place (library entries, spells, features, attacks, log entries, folders) open and close with one short movement instead of jumping. With reduced motion they open at once. Long spell lists answer a press faster.
 - The print view: what to print stands in a column beside the paper (folded away on a narrow screen), the paper is as large as the room allows, and the head names the page in view.

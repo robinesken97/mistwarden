@@ -313,3 +313,23 @@ export async function matchTokenPictures(input: unknown): Promise<ImportOutcome>
   }
   return { status: 200, body: { matched, withoutPicture: creatures.length - matched.length } };
 }
+
+const PictureSchema = z.object({ assetId: z.string().uuid() });
+
+/**
+ * Give one imported creature a picture, or replace the one it has. A shared
+ * (global) token picture, for the reason matchTokenPictures gives.
+ */
+export async function setImportedPicture(creatureId: string, input: unknown): Promise<ImportOutcome> {
+  const parsed = PictureSchema.safeParse(input ?? {});
+  if (!parsed.success) return refused(issueMessages(parsed.error));
+  const asset = await prisma.asset.findFirst({ where: { id: parsed.data.assetId, type: 'TOKEN', scope: 'GLOBAL' }, select: { id: true } });
+  if (!asset) return refused('The picture of an imported creature is a global token picture: every campaign lists the creature.');
+  const imageUrl = normalizeAssetUrl(asset.id, 'tokens');
+  const { count } = await prisma.creatureTemplate.updateMany({
+    where: { id: creatureId, campaignId: null, source: { startsWith: IMPORT_SOURCE_PREFIX } },
+    data: { imageUrl },
+  });
+  if (count === 0) return { status: 404, body: { error: 'Not Found', message: 'No imported creature has this id' } };
+  return { status: 200, body: { id: creatureId, imageUrl } };
+}

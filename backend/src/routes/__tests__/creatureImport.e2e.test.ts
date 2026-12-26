@@ -274,6 +274,30 @@ describe('POST /api/creatures/match-token-pictures', () => {
   });
 });
 
+describe('PUT /api/creatures/imported/:creatureId/picture', () => {
+  it('sets one imported creature\'s picture to a global token picture, an administrator\'s alone', async () => {
+    const picture = async (scope: 'GLOBAL' | 'USER', type: 'TOKEN' | 'MAP' = 'TOKEN') => {
+      const asset = await prisma.asset.create({
+        data: { type, scope, uploadedById: admin.id, filename: `${randomUUID()}.webp`, originalName: 'p.webp', mimeType: 'image/webp', fileSize: 10, filePath: 'tokens/p.webp', name: `own-${run}`, tags: [] },
+      });
+      assets.push(asset.id);
+      return asset.id;
+    };
+    const creature = await prisma.creatureTemplate.findFirstOrThrow({ where: { source: `custom:${tag}`, name: `Moss Toad ${run}` } });
+    const global = await picture('GLOBAL');
+    const put = (agent: typeof admin.agent, id: string, body: object) => agent.put(`/api/creatures/imported/${id}/picture`).send(body);
+
+    expect((await put(gm.agent, creature.id, { assetId: global })).status).toBe(403);
+    expect((await put(admin.agent, creature.id, { assetId: await picture('USER') })).status).toBe(400);
+    expect((await put(admin.agent, creature.id, { assetId: await picture('GLOBAL', 'MAP') })).status).toBe(400);
+    expect((await put(admin.agent, creature.id, {})).status).toBe(400);
+    expect((await put(admin.agent, randomUUID(), { assetId: global })).status).toBe(404);
+    const res = await put(admin.agent, creature.id, { assetId: global });
+    expect(res.status).toBe(200);
+    expect((await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: creature.id } })).imageUrl).toContain(global);
+  });
+});
+
 describe('DELETE /api/creatures/imported/:sourceTag', () => {
   it('deletes a tag\'s creatures, an administrator\'s alone', async () => {
     expect((await gm.agent.delete(`/api/creatures/imported/${tag}`)).status).toBe(403);
