@@ -9,6 +9,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Item effects ring green where they help and red where they harm. "Add effect" has a dashed ring.
 - A creature's "Grows with its owner": the note stands under its head, Hit points has a row of its own.
 - Small repairs: no "No new spells chosen" beside a count, the Spells step's note under its own head, air over the backstory box, the phone's builder head names species, class and background, no weapon symbol on "+ Property".
+- An effect's ring goes by what it does to its holder: disadvantage on attacks against it helps. A damage row writes its dice with the damage symbol.
+- A creature's editor says that a grown block shows its printed numbers. A replacing growth formula keeps the printed number, a lowered and raised hit point maximum heals nobody, and damage after other words of a "Hit:" grows too.
+- The builder's "Starting level", gold and sources stand centred, the gold box is as wide as its largest value, and scrolled content fades out at an editor's foot.
 
 ### Added (buttons for rules the server already has)
 - **Flurry of Blows** has its own attack row, which spends 1 ki point for two strikes. In a fight the server counts the two: the bonus action once, on the monk's turn alone. With real dice the row has **Use**. A double tap counts once, and a flurry left half ends with a rest and where a fight starts or ends.

@@ -16,7 +16,7 @@
 
 import type { Token } from '@/types';
 import type { EffectView } from '@/types/effects';
-import type { Effect, EffectTone } from '@/utils/rules/effects/model';
+import type { Effect, EffectTone, Modifier } from '@/utils/rules/effects/model';
 import { conditionKey } from '@/utils/conditions';
 import { effectRingKind, stateRingKind, type RingKind } from '@/utils/spellKinds';
 import type { StateIcon } from '@/components/campaign/map/stateIconData';
@@ -96,6 +96,9 @@ export function conditionState(name: string, dmOnly = false): TokenState {
   return { name, icon: known?.icon ?? GENERIC_ICON.harmful, kind, ring: stateRingKind({ name, kind }), dmOnly };
 }
 
+/** Whether a roll setting helps its holder: advantage or an automatic success, the other way round on attacks against it. */
+export const rollHelps = (m: Extract<Modifier, { kind: 'roll' }>): boolean => (m.mode === 'adv' || m.mode === 'success') !== (m.on.kind === 'attackAgainst');
+
 /**
  * Whether an effect helps or harms, worked out from what it does when it
  * names no tone of its own and the table does not know its name: what it does
@@ -111,12 +114,7 @@ export function effectKind(effect: Pick<Effect, 'name' | 'source' | 'modifiers' 
   for (const m of effect.modifiers) {
     switch (m.kind) {
       case 'bonus': score += amountSign(m); break;
-      case 'roll': {
-        const good = m.mode === 'adv' || m.mode === 'success';
-        const against = m.on.kind === 'attackAgainst';
-        score += (good !== against) ? 1 : -1;
-        break;
-      }
+      case 'roll': score += rollHelps(m) ? 1 : -1; break;
       case 'resist': score += m.level === 'vulnerability' ? -1 : 1; break;
       case 'tempHp': case 'absorb': case 'conditionImmunity': case 'sense': case 'proficiency': case 'minRoll': case 'reroll':
         score += 1; break;

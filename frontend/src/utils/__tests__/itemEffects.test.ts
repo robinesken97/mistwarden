@@ -42,7 +42,7 @@ describe('in words', () => {
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {
     const items = Object.entries(SRD_FEATURES).filter(([key]) => key.startsWith('item:') && key !== 'item:*:net');
     for (const [key, { effects }] of items) for (const row of effectLines(effects!)) expect([key, row.title]).toEqual([key, expect.stringMatching(/^(\+\d to |[A-Z]{3} score \d+)/)]);
-    expect(effectLines(SRD_FEATURES['item:*:net'].effects!)).toEqual([{ effect: 0, modifier: null, m: null, title: 'Net', line: 'While in use, as it was set.' }]);
+    expect(effectLines(SRD_FEATURES['item:*:net'].effects!)).toEqual([{ effect: 0, modifier: null, m: null, title: 'Net', line: 'While in use, as it was set.', ring: 'plain' }]);
   });
 });
 
@@ -138,7 +138,33 @@ describe('effectRing', () => {
     expect(effectRing({ kind: 'resist', damage: ['fire'], level: 'vulnerability' })).toBe('harms');
     expect(effectRing({ kind: 'roll', on: { kind: 'attack' }, mode: 'dis' } as never)).toBe('harms');
     expect(effectRing(null)).toBe('plain');
-    expect(effectRing(null, { ...NEW_EFFECT, what: 'natural1', does: 'damage' })).toBe('harms');
-    expect(effectRing(null, { ...NEW_EFFECT, what: 'natural1', does: 'text', text: 'Shout.' })).toBe('plain');
+    expect(effectRing(null, { trigger: { on: 'natural1', action: { damage: { count: 1, sides: 4 }, type: 'fire' } } })).toBe('harms');
+    expect(effectRing(null, { trigger: { on: 'natural1', action: { prompt: 'Shout.' } } })).toBe('plain');
+  });
+
+  const rings = (over: Partial<Effect>) => effectLines([{ ...effect(), ...over }]).map((r) => r.ring);
+
+  it('reads a roll of an attack against the holder the other way round', () => {
+    expect(rings({ modifiers: [{ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'dis' }, { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' }, { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'noAdv' }] }))
+      .toEqual(['helps', 'harms', 'helps']);
+  });
+
+  it('counts as harm what takes advantage or reactions from the holder, and a set value only helps where it is only ever higher', () => {
+    expect(rings({ modifiers: [
+      { kind: 'roll', on: { kind: 'save' }, mode: 'noAdv' }, { kind: 'noReactions' },
+      { kind: 'set', target: 'speed.walk', value: 0 }, { kind: 'set', target: 'score.str', value: 19, ifHigher: true },
+    ] })).toEqual(['harms', 'harms', 'plain', 'helps']);
+  });
+
+  it('is red for a turn hook or a natural 1 with a save that hurts the holder', () => {
+    expect(rings({ hooks: [{ at: 'turnStart', of: 'target', action: { damage: { count: 1, sides: 6 }, type: 'necrotic' } }] })).toEqual(['harms']);
+    expect(rings({ trigger: { on: 'natural1', action: { modifiers: [{ kind: 'condition', condition: 'prone' }] }, save: { ability: 'dex', dc: 10 } } })).toEqual(['harms']);
+    expect(rings({ hooks: [{ at: 'turnStart', of: 'target', action: { heal: { count: 1, sides: 6 } } }] })).toEqual(['helps']);
+  });
+
+  it('takes the effect\'s own tone first', () => {
+    expect(rings({ tone: 'harmful', modifiers: [{ kind: 'bonus', target: 'ac', amount: 1 }] })).toEqual(['harms']);
+    expect(rings({ tone: 'beneficial', trigger: { on: 'natural1', action: { damage: { count: 1, sides: 4 }, type: 'fire' } } })).toEqual(['helps']);
+    expect(rings({ tone: 'neutral', modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] })).toEqual(['plain']);
   });
 });

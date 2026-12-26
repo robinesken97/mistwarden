@@ -17,9 +17,8 @@
 // Every length is a token in index.css (--row-*); nothing here is a literal.
 // ============================================
 
-import { cloneElement, isValidElement, useId, type HTMLAttributes, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useId, type ComponentProps, type HTMLAttributes, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
-import type { LucideIcon } from 'lucide-react';
 import { BlockHeader } from './Block';
 
 export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
@@ -108,7 +107,7 @@ export function Row({ lead, title, line, lineId, tag, pill, trailing, grip, acti
  * it (--sub-gap), a note 12. `row-group-ruled`: a group without a head that a row's own hairline sets apart.
  */
 export function RowGroup({ title, icon, count, end, note, as = 'section', headAs = 'h3', className, children, ...rest }: {
-  title?: ReactNode; icon?: LucideIcon; count?: ReactNode; /** Beside the count, in the head's middle: a sort select. */ end?: ReactNode; as?: 'section' | 'div'; headAs?: 'h2' | 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
+  title?: ReactNode; /** As BlockHeader takes it. */ icon?: ComponentProps<typeof BlockHeader>['icon']; count?: ReactNode; /** Beside the count, in the head's middle: a sort select. */ end?: ReactNode; as?: 'section' | 'div'; headAs?: 'h2' | 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;
   /** A line on the whole group, under its sub-header: 14/20 muted. */
   note?: ReactNode;
 } & Omit<HTMLAttributes<HTMLElement>, 'title'>) {

@@ -66,11 +66,10 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
           <Ruled><OwnEntry label="Item of your own" submit="Add" keepOpen onOwn={(name) => set({ items: [...state.items, { name, quantity: 1 }] })} /></Ruled>
         </BlockRows>
       </RowGroup>
-      <div className="mt-4">
-        <EditorField label="Gold pieces" icon={<CoinIcon coin="gp" />} htmlFor="builder-gold">
-          <Input id="builder-gold" type="number" min={0} max={100000} value={gold} onChange={(e) => set({ gold: Math.max(0, Number(e.target.value) || 0) })} className={cn(NUMBER_BOX, 'w-22 self-center')} />
-        </EditorField>
-      </div>
+      <RowGroup title="Gold pieces" icon={<span className="grid place-items-center"><CoinIcon coin="gp" /></span>} as="div">
+        {/* As wide as the largest value, 100000. */}
+        <div className="flex justify-center"><Input aria-label="Gold pieces" type="number" min={0} max={100000} value={gold} onChange={(e) => set({ gold: Math.max(0, Number(e.target.value) || 0) })} className={cn(NUMBER_BOX, 'w-24!')} /></div>
+      </RowGroup>
     </>
   );
   return (
@@ -163,8 +162,13 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
     set({ spells: [...state.spells, s] });
     return `Added ${s.name}.`;
   };
-  const groups = spellsByLevel(state.spells).map((group) => (
-    <RowGroup key={group.level} as="div"
+  const known = [row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean);
+  // A caster's note stands on the list it explains: under its first head.
+  const why = `${known.join(', ')}. A check takes a pick back.`;
+  const empty = state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0);
+  const listed = empty || state.spells.length > 0;
+  const groups = spellsByLevel(state.spells).map((group, i) => (
+    <RowGroup key={group.level} as="div" note={caster && i === 0 ? why : undefined}
       title={group.level === 0 ? 'Cantrips' : ORDINAL[group.level - 1] ? `${ORDINAL[group.level - 1]} level` : levelInWords(group.level)}
       count={group.level === 0 && row?.cantripsKnown ? `${group.spells.length} of ${row.cantripsKnown}` : group.spells.length}>
       <BlockRows>
@@ -174,10 +178,9 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
       </BlockRows>
     </RowGroup>
   ));
-  const known = [row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean);
   const aside = (
     <>
-      <RowGroup title="Add spells" note={caster ? `${known.join(', ')}. A check takes a pick back.`
+      <RowGroup title="Add spells" note={caster ? (listed ? undefined : why)
         : className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}>
         <BlockRows>
           <Ruled><AddRow label="From the Spell Library" onClick={() => setBefore(state.spells)} /></Ruled>
@@ -199,9 +202,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   );
   return (
     <StepColumns aside={aside}>
-      {state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0) && (
-        <RowGroup title="Chosen spells" as="div"><p className={PROSE}>None chosen yet.</p></RowGroup>
-      )}
+      {empty && <RowGroup title="Chosen spells" as="div" note={caster ? why : undefined}><p className={PROSE}>None chosen yet.</p></RowGroup>}
       {lessons.flatMap((l) => lessonSpells(l, state)
         .filter((t) => state.spells.some((s) => s.name.trim().toLowerCase() === t.name.trim().toLowerCase()))
         .map((t) => <p key={`${l.key}:${t.name}`} className="text-sm leading-5 text-warning-ink">{l.feature} teaches {t.name} already. It counts there, so choose another for the class.</p>))}

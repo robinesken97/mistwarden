@@ -21,7 +21,8 @@ import { CHOICE_RING } from '@/utils/optionIcons';
 import api from '@/services/api';
 import { GameSystem, type Campaign } from '@/types';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
-import { ChoiceList, ChoiceRow, Marks, PROSE } from './lists';
+import { PartsLine } from '@/components/ui/TermParts';
+import { ChoiceList, ChoiceRow, PROSE } from './lists';
 import { cn } from '@/utils/cn';
 
 export type StartWay = 'guided' | 'blank' | 'import';
@@ -89,7 +90,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
               <OnOff label="Add to this campaign" checked={join} onChange={setJoin} />
             </SettingsRow>
           )}
-          <Marks className="flex justify-center">{[campaign ? 'Sources of this campaign' : 'Sources of the instance library', ...(sources.data ?? []).map(sourceName)]}</Marks>
+          <PartsLine center spoken parts={[campaign ? 'Sources of this campaign' : 'Sources of the instance library', ...(sources.data ?? []).map(sourceName)]} />
           {sources.data?.length === 0 && <p className={cn(PROSE, 'text-center')}>None yet: an administrator imports the SRD from the Spell Library&apos;s import menu.</p>}
         </div>
       )}

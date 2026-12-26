@@ -6,11 +6,13 @@
  * nothing else, dice come only with a roll, and "against spells" is a save's. What it cannot show stays as it is stored.
  */
 
+import type { DiceGroup } from '@/components/ui/DiceTerm';
 import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
 import { INITIATIVE_ROLL } from './rules/initiative';
 import type { SpellKind } from './spellKinds';
+import { rollHelps } from './tokenStates';
 
 type Sense = (typeof SENSES)[number];
 export type EffectKind = 'bonus' | 'set' | 'roll' | 'resist' | 'conditionImmunity' | 'sense' | 'natural1';
@@ -241,16 +243,26 @@ export function modifierLine(m: Modifier): string {
 }
 
 /** One row of the group: a modifier, or a whole effect that has none (a trigger). */
-export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; natural1?: EffectDraft; title: string; line: string }
+export interface EffectLine { effect: number; modifier: number | null; m: Modifier | null; natural1?: EffectDraft; title: string; /** Damage a row deals: the row writes it as dice with the type's symbol, the title stays the words. */ damage?: DiceGroup; line: string; ring: SpellKind }
 
-/** A row's ring: what the effect does to its holder (rules §5): helps green, harms red, a free text neither. */
-export function effectRing(m: Modifier | null, natural1?: EffectDraft): SpellKind {
-  if (!m) return natural1 && natural1.does !== 'text' ? 'harms' : 'plain';
+/**
+ * A row's ring: what the effect does to its holder (rules §5): helps green, harms red, else neither. `of` is the effect the row
+ * belongs to: its own tone counts first, and a row without a modifier goes by its turn hooks and its natural 1.
+ */
+export function effectRing(m: Modifier | null, of: Pick<Effect, 'tone' | 'trigger' | 'hooks'> = {}): SpellKind {
+  if (of.tone) return of.tone === 'beneficial' ? 'helps' : of.tone === 'harmful' ? 'harms' : 'plain';
+  if (!m) {
+    const { trigger, hooks = [] } = of;
+    const natural1 = trigger?.on === 'natural1' && (!!trigger.save || 'damage' in trigger.action || 'modifiers' in trigger.action);
+    if (natural1 || hooks.some((h) => 'damage' in h.action)) return 'harms';
+    return [...hooks.map((h) => h.action), ...(trigger ? [trigger.action] : [])].some((a) => 'heal' in a || 'tempHp' in a) ? 'helps' : 'plain';
+  }
   switch (m.kind) {
     case 'bonus': return typeof m.amount === 'number' && m.amount < 0 ? 'harms' : 'helps';
-    case 'minusDice': return 'harms';
+    case 'minusDice': case 'noReactions': return 'harms';
     case 'speedScale': return m.factor < 1 ? 'harms' : 'helps';
-    case 'roll': return m.mode === 'dis' || m.mode === 'fail' ? 'harms' : 'helps';
+    case 'roll': return rollHelps(m) ? 'helps' : 'harms';
+    case 'set': return m.ifHigher ? 'helps' : 'plain';
     case 'resist': return m.level === 'vulnerability' ? 'harms' : 'helps';
     case 'condition': return m.condition === 'invisible' ? 'plain' : 'harms';
     default: return 'helps';
@@ -263,11 +275,12 @@ export const effectLines = (effects: readonly Effect[]): EffectLine[] => effects
   if (effect.modifiers.length === 0) {
     const d = natural1Draft(effect);
     const does = d && (d.does === 'text' ? d.text : d.does === 'condition' ? capital(d.conditions.join(', ')) : `${d.dice}${d.die} ${d.type} damage`);
-    return [{ effect: i, modifier: null, m: null, ...(d ? { natural1: d, title: does!, line: 'On a natural 1' } : other) }];
+    const damage = d?.does === 'damage' ? { expression: `${d.dice}${d.die}`, type: d.type } : undefined;
+    return [{ effect: i, modifier: null, m: null, ring: effectRing(null, effect), ...(d ? { natural1: d, title: does!, damage, line: 'On a natural 1' } : other) }];
   }
   return effect.modifiers.map((m, j) => {
     const title = modifierTitle(m);
-    return { effect: i, modifier: j, m, ...(title ? { title, line: modifierLine(m) } : other) };
+    return { effect: i, modifier: j, m, ring: effectRing(m, effect), ...(title ? { title, line: modifierLine(m) } : other) };
   });
 });
 

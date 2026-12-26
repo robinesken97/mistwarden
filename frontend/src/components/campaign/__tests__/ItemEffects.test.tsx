@@ -62,6 +62,14 @@ describe('the Effects group', () => {
     expect(await save(onSave)).toEqual([effect({ kind: 'sense', sense: 'darkvision', feet: 120 })]);
   });
 
+  it('shows the damage symbol beside the dice of a damage row, named for a screen reader', () => {
+    show({ effects: [{ ...effect(AC), modifiers: [], trigger: { on: 'natural1', action: { damage: { count: 1, sides: 6 }, type: 'necrotic' } } }] });
+    const row = button(/On a natural 1/);
+    expect(within(row).getByRole('img', { name: 'Necrotic' })).toBeInTheDocument();
+    expect(row.textContent).toContain('1d6');
+    expect(row.textContent).not.toContain('necrotic damage');
+  });
+
   it('adds what a natural 1 does: damage, a condition or a text', async () => {
     const { onSave } = show();
     const add = () => fireEvent.click(within(dialog('New effect')).getByRole('button', { name: 'Add' }));
@@ -84,7 +92,7 @@ describe('the Effects group', () => {
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'The blade stays stuck.' } });
     add();
     const one = (action: object) => ({ name: 'Ring', source: { kind: 'item', name: 'Ring' }, modifiers: [], trigger: { on: 'natural1', action } });
-    expect(button(/^1d6 necrotic damage/).textContent).toContain('On a natural 1');
+    expect(button(/^1d6\s*Necrotic/).textContent).toContain('On a natural 1');
     expect(await save(onSave)).toEqual([
       one({ damage: { count: 1, sides: 6 }, type: 'necrotic' }),
       one({ modifiers: [{ kind: 'condition', condition: 'poisoned' }] }),
@@ -97,7 +105,7 @@ describe('the Effects group', () => {
     const plain: Effect = { name: 'Ring', source: { kind: 'item', name: 'Ring' }, modifiers: [], trigger };
     const saving: Effect = { ...plain, name: 'Backfire', trigger: { ...trigger, save: { ability: 'con', dc: 15 } } };
     const { onSave } = show({ effects: [plain, saving] });
-    fireEvent.click(button(/^2d8 fire damage/));
+    fireEvent.click(button(/^2d8\s*Fire/));
     expect(screen.queryByRole('combobox', { name: 'What' })).toBeNull();
     fireEvent.click(within(dialog('Edit effect')).getByRole('button', { name: 'Save' }));
     expect(button('Remove Backfire')).toBeInTheDocument();

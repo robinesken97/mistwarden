@@ -9,6 +9,7 @@
 import { useId, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Button, Modal } from '@/components/ui';
 import { Block, BlockHeader, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
@@ -36,6 +37,8 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
   const [opened] = useState(() => JSON.stringify(values));
   const [asking, setAsking] = useState(false);
   const close = () => (JSON.stringify(values) === opened ? onClose() : setAsking(true));
+  // Scrolled content fades out at the head and the footer.
+  const body = useScrollMore<HTMLFormElement>(undefined, 'y');
 
   return (
     <>
@@ -55,14 +58,14 @@ export function EditorWindow({ icon, title, subtitle, verb, values, canSubmit, e
           <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={formId} loading={busy} disabled={!canSubmit}>{verb}</Button>
         </>}
       >
-        <form id={formId} noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit(); }} className={
+        <form ref={body.ref} id={formId} noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSubmit(); }} className={
           // The 4 px at the foot keep a last note's descenders in sight: its box ends at the baseline.
           cn('fields-mid -mb-1 min-h-0 flex-1 overflow-y-auto overscroll-contain pb-1', SCROLL_TO_EDGE,
           // A first group head brings the whole 28 px under the window's line.
-          'has-[>*>.group-head:first-child]:-mt-u16')}>
+          'has-[>*>.group-head:first-child]:-mt-u16', scrollFade(body.more, { axis: 'y' }))}>
           <BlockStack>{children}</BlockStack>
-        {error && <p role="alert" className="sticky bottom-0 bg-surface pt-3 text-sm leading-5 text-danger-ink">{error}</p>}
         </form>
+        {error && <p role="alert" className="pt-3 text-sm leading-5 text-danger-ink">{error}</p>}
       </Modal>
       <ConfirmDialog
         isOpen={asking}
