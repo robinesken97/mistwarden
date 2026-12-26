@@ -44,6 +44,8 @@ import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
+import type { FormSight } from '../utils/visibilityRule';
+import type { Token } from '../websocket/shared';
 import { withMapsLocked } from '../utils/mapTokens';
 import { parseChallengeRating, sheetClassLevel, sheetProficiencyBonus } from '../utils/rules/fifthEdition';
 import { SRD_FEATURES, mappingKeyParts, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
@@ -102,10 +104,8 @@ export interface StoredForm {
    * (trimStoredFormCopies).
    */
   creature?: FormCreatureCopy;
-  looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number }; /** The sense fields the form raised: what each held before (null: none) and what the form wrote. */ senses?: Partial<Record<SenseField, [number | null, number]>> }>;
+  looks: Array<{ tokenId: string; imageUrl: string; size: { width: number; height: number } }>;
 }
-
-type SenseField = 'sightRadius' | 'blindsightRadius' | 'truesightRadius';
 
 /** The most of a stat block a form keeps on the sheet, as JSON: a stat block from the library is far smaller. */
 const STORED_CREATURE_MAX = 64 * 1024;
@@ -215,6 +215,26 @@ export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { li
   if (!limits) return null;
   const spends = found.find(({ mapping }) => mapping.uses)?.name ?? null;
   return { limits, spends: spends === 'wild shape' && wildShapeUnlimited(sheet) ? null : spends };
+}
+
+/** A form's senses as its tokens carry them (utils/visibilityRule.ts formSensed), in the map's squares. */
+function formSight(senses: unknown, feetPerSquare: number | null): FormSight {
+  const { darkvision, blindsight, truesight } = printedSenses(senses);
+  const squares = (feet: number) => Math.min(TokenSightRadiusSchema.maxValue ?? 200, feet / (feetPerSquare || 5));
+  return { darkvision: squares(darkvision), blindsight: squares(blindsight), truesight: squares(truesight) };
+}
+
+/** `tokens` as they are placed or copied onto a map: one of a character in a form carries the form's senses, any other none. */
+export async function withFormSight<T extends { characterId?: string | null; formSight?: FormSight }>(
+  db: Prisma.TransactionClient, campaignId: string, tokens: readonly T[], feetPerSquare: number | null,
+): Promise<T[]> {
+  const ids = [...new Set(tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])))];
+  const inForm = ids.length ? await db.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, data: true } }) : [];
+  const senses = new Map(inForm.flatMap((c) => {
+    const creature = formOf(c.data)?.creature;
+    return creature ? [[c.id, rec(creature.statBlock).senses] as const] : [];
+  }));
+  return tokens.map(({ formSight: _old, ...t }) => (t.characterId && senses.has(t.characterId) ? { ...t, formSight: formSight(senses.get(t.characterId), feetPerSquare) } : t) as T);
 }
 
 /** `sheet` with one use of the feature named `name` (as a mapping key holds it) spent, or why not. */
@@ -396,18 +416,9 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
       let touched = false;
       const tokens = readTokens(map.tokens).map((t) => {
         if (t.characterId !== character.id || looks.length >= 20) return t;
-        // The form's senses beside the token's own, the farther counting (visibilityRule.ts sensesOf reads the token).
-        const raised: NonNullable<StoredForm['looks'][number]['senses']> = {};
-        const sensed: Partial<Record<SenseField, number>> = {};
-        for (const [field, sense] of [['sightRadius', 'darkvision'], ['blindsightRadius', 'blindsight'], ['truesightRadius', 'truesight']] as const) {
-          const squares = Math.min(TokenSightRadiusSchema.maxValue ?? 200, printedSenses(block.senses)[sense] / (map.feetPerSquare || 5));
-          if (squares <= (t[field] ?? 0)) continue;
-          raised[field] = [t[field] ?? null, squares];
-          sensed[field] = squares;
-        }
-        looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size, ...(Object.keys(raised).length > 0 && { senses: raised }) });
+        looks.push({ tokenId: t.id, imageUrl: t.imageUrl, size: t.size });
         touched = true;
-        return { ...t, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }), ...sensed };
+        return { ...t, ...(creature.imageUrl && { imageUrl: creature.imageUrl }), ...(size.success && { size: size.data }), formSight: formSight(block.senses, map.feetPerSquare) };
       });
       if (touched) {
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
@@ -603,23 +614,19 @@ export async function formEnded(
     }
     const back = new Map(form.looks.map((l) => [l.tokenId, l]));
     const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
-    const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => back.has(t.id))).map((m) => m.id);
+    // Its senses go from every token of the character, one placed or copied since the form began too.
+    const sensed = (t: Token) => t.characterId === characterId && t.formSight !== undefined;
+    const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => back.has(t.id) || sensed(t))).map((m) => m.id);
     const changed = mapIds.length ? await withMapsLocked(mapIds, async (tx) => {
       const out: string[] = [];
       for (const mapId of mapIds) {
         const map = await tx.map.findUnique({ where: { id: mapId }, select: { tokens: true } });
         if (!map) continue;
         const tokens = readTokens(map.tokens).map((t) => {
+          const { formSight: _gone, ...own } = t;
+          const bare = sensed(t) ? own : t;
           const look = back.get(t.id);
-          if (!look) return t;
-          const out = { ...t, imageUrl: look.imageUrl, size: look.size };
-          // A sense set anew while the form ran (the GM, a sheet save) stays as it was set.
-          for (const [field, [was, wrote]] of Object.entries(look.senses ?? {}) as Array<[SenseField, [number | null, number]]>) {
-            if (out[field] !== wrote) continue;
-            if (was === null) delete out[field];
-            else out[field] = was;
-          }
-          return out;
+          return look ? { ...bare, imageUrl: look.imageUrl, size: look.size } : bare;
         });
         await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
         out.push(mapId);

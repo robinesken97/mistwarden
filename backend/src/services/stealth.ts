@@ -35,13 +35,13 @@ import { filterTokensByRole, getSpiritVisibility, playerSightOnLitMap, TIME_OF_D
 import { shortOf } from '../utils/raycasting';
 import { cellAt, cellCentre, tokenCentre } from '../utils/tokenCentre';
 import { sceneWith } from '../utils/sceneConditions';
-import { sightSquares } from '../utils/visibilityRule';
+import { formSensed, sightSquares } from '../utils/visibilityRule';
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import {
   ABILITY_LABELS, abilityModifier, FIFTH_EDITION_SKILLS, conditionsOnRollsMode, exhaustionRuleOf, fifthEditionSkillBreakdown,
   findSkill, formatModifier, skillLabel, passiveScore, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type SkillDefinition,
 } from '../utils/rules/fifthEdition';
-import { collectModifiers, formSenses, liveSenses, printedSenses, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, formSenses, liveSenses, printedSenses, sensingSheet, rollReasons, sheetRollReasons, statTerms, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { readEffects, type AbilityKey, type Effect, type StatTarget } from '../utils/rules/effects/model';
 import type { CheckRoll } from '../validators/checks';
 import { GRID_FRAME_SELECT, type SceneEffect } from '../validators/maps';
@@ -379,13 +379,16 @@ function withBlockSenses(token: Token, feetPerSquare: number | null): Token {
  */
 function sightOf(map: LitMap, token: Token, { character, applied }: Pick<Creature, 'character' | 'applied'>, tokens: Token[]): (place: { x: number; y: number }) => PlaceSeen {
   const sheet = character?.gameSystem === 'FIFTH_EDITION' ? character.data : undefined;
-  const given = collectModifiers({ sheet, applied, mind: sheet ? formOf(sheet)?.mind : undefined }).flatMap(({ modifier: m }) => (m.kind === 'sense' ? [m] : []));
+  const sensing = sensingSheet(sheet);
+  // In a form, the form's special senses stand in place of the token's and the sheet's own (utils/visibilityRule.ts formSensed).
+  const own = formSensed(token);
+  const given = collectModifiers({ sheet: sensing, applied }).flatMap(({ modifier: m }) => (m.kind === 'sense' ? [m] : []));
   const senses = given.filter((m) => m.sense === 'darkvision');
   const squares = (feet: Array<number | null>) => Math.max(0, ...feet.map((f) => f ?? 0)) / (map.feetPerSquare || 5);
   const normal = squares(senses.filter((m) => m.normalInDark).map((m) => m.feet));
-  const eyes = normal > 0 && sightSquares(token) <= normal
-    ? { ...token, effectSightRadius: 0, sightRadius: squares([num(rec(sheet).darkvisionFeet), ...senses.filter((m) => !m.normalInDark).map((m) => m.feet)]) }
-    : token;
+  const eyes = normal > 0 && sightSquares(own) <= normal
+    ? { ...own, effectSightRadius: 0, sightRadius: squares([num(rec(sensing).darkvisionFeet), ...senses.filter((m) => !m.normalInDark).map((m) => m.feet)]) }
+    : own;
   // A form's senses, True Seeing and the like (effects/evaluate.ts liveSenses): beside what the token carries, the farthest counting.
   const live = liveSenses(sheet, applied);
   const farther = (own: number | undefined, feet: number) => Math.max(own ?? 0, squares([feet]));
@@ -425,7 +428,7 @@ function isBlinded({ token, character, applied }: Creature): boolean {
 /** Whether a place is within a creature's blindsight, which is not sight: neither light nor what hinders the eyes counts there. For what the DM alone reads. */
 function feltBy(map: LitMap, creature: Creature): (place: { x: number; y: number }) => boolean {
   const viewer = readTokens(map.tokens).find((t) => t.id === creature.token.id);
-  const reach = viewer ? (withBlockSenses(viewer, map.feetPerSquare).blindsightRadius ?? 0) * map.gridSize : 0;
+  const reach = viewer ? (formSensed(withBlockSenses(viewer, map.feetPerSquare)).blindsightRadius ?? 0) * map.gridSize : 0;
   if (!viewer || reach <= 0) return () => false;
   const eye = tokenCentre(viewer, map);
   return (place) => Math.hypot(place.x - eye.x, place.y - eye.y) <= reach;

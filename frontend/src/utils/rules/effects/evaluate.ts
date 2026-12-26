@@ -798,14 +798,22 @@ export function printedSenses(text: unknown): Record<'darkvision' | 'blindsight'
 export const formSenses = (sheet: unknown) => printedSenses(rec(rec(rec(rec(rec(sheet).hp).form).creature).statBlock).senses);
 
 /**
+ * A sheet as its senses are read: in a form, without the features, items and species that give the creature's own special
+ * senses (SRD 5.1, Wild Shape); the effects on it stay.
+ */
+export function sensingSheet(sheet: unknown): unknown {
+  const { hp, conditions, activeEffects } = rec(sheet);
+  return rec(hp).form ? { hp, conditions, activeEffects } : sheet;
+}
+
+/**
  * What a creature senses beyond what its token carries, in feet, for a judgement of who sees whom: the `sense` modifiers
- * of its sheet and the effects on it (in a form that keeps its mind or not, as they are collected), and its form's own.
+ * of its sheet and the effects on it, and in a form the effects' and the form's own alone (sensingSheet).
  * `inDarkness`: how far it sees normally in darkness, magical too (Devil's Sight).
  */
 export function liveSenses(sheet: unknown, applied?: readonly Effect[]): Record<'darkvision' | 'blindsight' | 'truesight' | 'inDarkness', number> {
-  const mind = rec(rec(rec(sheet).hp).form).mind as 'own' | 'form' | undefined;
   const out = { ...formSenses(sheet), inDarkness: 0 };
-  for (const { modifier: m } of collectModifiers({ sheet, applied, mind })) {
+  for (const { modifier: m } of collectModifiers({ sheet: sensingSheet(sheet), applied })) {
     if (m.kind !== 'sense') continue;
     const sense = m.sense === 'darkvision' && m.normalInDark ? 'inDarkness' : m.sense === 'darkvision' || m.sense === 'blindsight' || m.sense === 'truesight' ? m.sense : null;
     if (sense && m.feet > out[sense]) out[sense] = m.feet;

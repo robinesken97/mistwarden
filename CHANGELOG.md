@@ -9,7 +9,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A character attacking from inside magical darkness no longer sees a target outside it: the unseen attacker's advantage and the unseen target's disadvantage cancel out. Devil's Sight, truesight and blindsight, from a feature, an item or an effect, still see. In a Perception or passive check too, a creature standing in magical darkness sees nothing outside it without such a sense. This covers characters' attacks and Perception checks: attacks by the DM's creatures, a target standing inside the darkness, and the DM's public checks for their own creatures are judged as before.
 - The slot switch of a smite says how many slots are left, and the slot window says where a higher slot has the same effect.
 - An opened damage spell on the Spells tab names what a feature adds to its damage (Agonizing Blast).
-- A character in a form (Wild Shape, Polymorph) senses with the form's blindsight, darkvision and truesight: its token carries them while the form lasts, and attacks and Perception count them.
+- A character in a form (Wild Shape, Polymorph) has the form's blindsight, darkvision and truesight in place of its own special senses, on its token, in attacks and in Perception; what a spell on it gives stays. A token placed during the form has them too, and they end with it.
+- The DM's note that a Dodge would not count against an unseen attacker reads the dodger's own senses, Devil's Sight among them.
 - A level-up shows and writes the features of a subclass the character already has, with their text, and brings an older use count of Indomitable up to the fighter's level.
 - The sheet of a character in a form lists the form's bonus actions, legendary actions and languages again.
 - On the play page, a Prone character stands up for its movement where the movement rule counts it.

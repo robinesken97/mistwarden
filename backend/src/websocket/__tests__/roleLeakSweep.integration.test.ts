@@ -1592,6 +1592,38 @@ describe('a character in a form: its page, and who may revert it', () => {
   });
 });
 
+describe('the senses of a character\'s form, on its token', () => {
+  let beast: string;
+  const sensed = (who: Who) => (of(who, 'map.changed') as Array<{ mapData: { tokens: Array<{ id: string; formSight?: unknown }> } }>)
+    .map((m) => m.mapData.tokens.find((t) => t.id === 'pc')?.formSight);
+
+  beforeAll(async () => {
+    beast = (await prisma.creatureTemplate.create({ data: {
+      name: `Cave Bat ${runId}`, gameSystem: 'FIFTH_EDITION', source: 'srd', challengeRating: '1', creatureType: 'Medium beast', size: { width: 1, height: 1 },
+      statBlock: { ac: 12, hpMax: 20, speed: '30 ft.', senses: 'blindsight 60 ft.', abilities: { str: 10, dex: 12, con: 12, int: 2, wis: 12, cha: 4 }, actions: [] },
+    } })).id;
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'character.form.start', { characterId: wizardId, creatureId: beast, source: { kind: 'spell', name: 'Polymorph' } })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map on every socket');
+    await barrier();
+  });
+
+  afterAll(async () => {
+    await ask('gm', 'character.form.revert', { characterId: wizardId });
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: wizardId } });
+    await prisma.creatureTemplate.deleteMany({ where: { id: beast } });
+  });
+
+  it.each(['gm', 'alice'] as const)('are sent to %s', (who) => {
+    expect(sensed(who).at(-1)).toEqual({ darkvision: 0, blindsight: 12, truesight: 0 });
+  });
+
+  it.each(['bob', 'carl', 'spec'] as const)('are not sent to %s', (who) => {
+    expect(sensed(who).length).toBeGreaterThan(0);
+    expect(JSON.stringify(heard[who])).not.toContain('formSight');
+  });
+});
+
 /**
  * The beasts a druid may take (services/transform.ts formOptions, `character.form.options`): the character's player and the
  * GM alone are answered, each row with exactly five fields. Nothing of the stat block, no creature the feature refuses, none

@@ -26,7 +26,7 @@
 
 import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
 import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
-import { darknessBlinds, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
+import { darknessBlinds, formSensed, isSeen, sensesOf, type SenseFields } from '../visibilityRule';
 import { liveSenses, replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
 import { auraHolderOf } from './effects/aura';
@@ -151,7 +151,7 @@ const effectConditions = (token: ContextToken, effects: readonly ContextEffect[]
   effectsOn(token, effects).flatMap((e) => (e.modifiers ?? []).flatMap((m) => (m.kind === 'condition' && !m.sleep ? [m.condition] : [])));
 
 /** What the Dodge action puts on a creature (services/turnEconomy.ts DODGING_EFFECT). */
-const isDodge = ({ source }: Effect): boolean => source.kind === 'feature' && source.name === 'Dodge';
+export const isDodge = ({ source }: Effect): boolean => source.kind === 'feature' && source.name === 'Dodge';
 /** SRD 5.1, Dodge: only "if you can see the attacker". What the conditions the table is sent say of it: a blinded dodger, an invisible attacker (one marked as seeing the invisible sees it). */
 const dodgeBlind = (dodger: ContextToken, attacker: ContextToken, effects: readonly ContextEffect[]): boolean =>
   [...visibleConditions(dodger), ...effectConditions(dodger, effects)].includes('blinded')
@@ -408,6 +408,8 @@ export interface AttackSurroundings {
   effects?: readonly ContextEffect[];
   /** The attacker's sheet, for the senses it gives; absent for a creature without one. */
   attackerSheet?: unknown;
+  /** A target's sheet, where this screen holds it: what it sees, for whether its Dodge counts against the DM's creature. */
+  sheetOf?: (characterId: string) => unknown;
   /** The conditions the attacker's sheet adds to its token's. */
   attackerConditions?: readonly string[];
 }
@@ -467,10 +469,11 @@ interface OwnEyes { id: string; sheet: unknown; effects: readonly ContextEffect[
 /** The token with the senses its features, its form and the effects on it give (Devil's Sight, a bat's blindsight, True Seeing): each as far as the farthest. */
 function withOwnSenses(token: ContextToken, { sheet, effects }: OwnEyes, feetPerSquare: number): ContextToken {
   const given = liveSenses(sheet, effectsOn(token, effects));
+  const own = formSensed(token);
   const farther = (own: unknown, feet: number) => Math.max(Number(own) || 0, feet / feetPerSquare);
   return {
-    ...token, truesightRadius: farther(token.truesightRadius, given.truesight), blindsightRadius: farther(token.blindsightRadius, given.blindsight),
-    ...(given.inDarkness > 0 && { ignoresMagicalDarkness: true, sightRadius: farther(token.sightRadius, given.inDarkness) }),
+    ...own, truesightRadius: farther(own.truesightRadius, given.truesight), blindsightRadius: farther(own.blindsightRadius, given.blindsight),
+    ...(given.inDarkness > 0 && { ignoresMagicalDarkness: true, sightRadius: farther(own.sightRadius, given.inDarkness) }),
   };
 }
 
@@ -563,7 +566,9 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
   if (water && !outOfRange) reasons.push(water);
   if (around) reasons.push(...sightReasons(attacker, target, sees, own, shownConditions(target, effects)));
   // The DM's creature in the dark: the public roll does not say so, the DM is told that the Dodge would not count.
-  if (sees && !attacker.controlledBy && !sees(target, attacker) && effectsOn(target, effects).some(isDodge)) ignored.push('Dodge would not count: the target does not see the attacker');
+  const theirs = target.characterId ? around?.sheetOf?.(target.characterId) : undefined;
+  const dodger = around && theirs !== undefined ? sightPast(frame, around.areas, map.tokens, { id: target.id, sheet: theirs, effects }) : sees;
+  if (dodger && !attacker.controlledBy && !dodger(target, attacker) && effectsOn(target, effects).some(isDodge)) ignored.push('Dodge would not count: the target does not see the attacker');
   const creatures = map.tokens.filter(creatureOnMap);
   const cover = rules.cover ? coverFrom({ token: attacker }, target, map, map.wallSegments ?? [], creatures) : null;
   let flankedWith: ContextToken | null = null;

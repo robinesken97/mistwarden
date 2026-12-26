@@ -128,9 +128,9 @@ describe('tokenSentTo', () => {
   });
 
   it('carries blindsight, truesight and the two sense flags to the controller only', () => {
-    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true };
+    const keen = { ...token, blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true, formSight: { darkvision: 0, blindsight: 6, truesight: 0 } };
     expect(tokenSentTo(keen, true)).toMatchObject({ blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true });
-    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness']) {
+    for (const field of ['blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'formSight']) {
       expect(tokenSentTo(keen, false)).not.toHaveProperty(field);
       expect(tokenSentTo({ ...keen, obscured: true }, false)).not.toHaveProperty(field);
     }
@@ -197,7 +197,7 @@ describe('tokenSentTo', () => {
       displayMode: 'pog' as const, creatureTemplateId: 'tmpl-1', showHpBar: true,
       light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, mountedOn: 'horse', icon: 'beast',
       visionEnabled: true, revealedTo: ['user-b'], elevation: 30, hiddenConditions: [],
-      blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true,
+      blindsightRadius: 6, truesightRadius: 24, seesInvisible: true, ignoresMagicalDarkness: true, formSight: { darkvision: 0, blindsight: 6, truesight: 0 },
       // A field tokens do not have today, standing in for a GM-only one added later.
       trapTrigger: 'the third flagstone',
       // What an object is made of is the GM's alone.
@@ -210,7 +210,7 @@ describe('tokenSentTo', () => {
     }
     expect(Object.keys(tokenSentTo(everything, true, true)).sort()).toEqual([...PLAYER_TOKEN_FIELDS].sort());
     expect(Object.keys(tokenSentTo(everything, false, true)).sort()).toEqual(
-      PLAYER_TOKEN_FIELDS.filter((f) => !['sightRadius', 'creatureTemplateId', 'visionEnabled', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness'].includes(f)).sort()
+      PLAYER_TOKEN_FIELDS.filter((f) => !['sightRadius', 'creatureTemplateId', 'visionEnabled', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'formSight'].includes(f)).sort()
     );
   });
 

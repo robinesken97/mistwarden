@@ -24,6 +24,7 @@ import { endConcentrationOf } from '../services/concentration';
 import { creatureHurt } from '../services/creatureConcentration';
 import { withSaveOwed } from '../utils/creatureState';
 import { droppedToZero } from '../services/featureKill';
+import { withFormSight } from '../services/transform';
 import { coupledCharacter, conditionsThroughSheet, heldEffectsOn, immuneConditions, immunityRefusal, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { normalizeAssetUrl, extractAssetId } from '../utils/asset-urls';
 import { storedFilePath } from '../utils/storedPath';
@@ -1845,7 +1846,7 @@ const copyMapRoute = (kind: CopyKind) => async (req: AuthenticatedRequest, res: 
       if (kind === 'fromTemplate' && !source.isTemplate) return { status: 409, error: 'Conflict', message: NOT_A_TEMPLATE_MESSAGE };
       // A plain copy is what its source is: a template's copy is a template.
       const isTemplate = kind === 'saveAsTemplate' || (kind === 'duplicate' && source.isTemplate);
-      const tokens = options.tokens ? copiedTokens(readTokens(source.tokens), kind === 'duplicate', source) : [];
+      const tokens = options.tokens ? await withFormSight(tx, campaignId, copiedTokens(readTokens(source.tokens), kind === 'duplicate', source), source.feetPerSquare) : [];
       const walls = Array.isArray(source.wallSegments) ? source.wallSegments : [];
       const lights = Array.isArray(source.lights) ? source.lights : [];
       // A map stored over a cap before it existed is not copied past it.
@@ -2208,7 +2209,7 @@ async function tokenToAdd(campaignId: string, userId: string, tokenData: Record<
 }
 type TokenToAdd = Exclude<Awaited<ReturnType<typeof tokenToAdd>>, Refusal>;
 type AddedToken = { token: TokenToAdd['newToken'] & Pick<Token, 'summon'>; sheet: Character | null; summoned: SummonPlan | null };
-const ADD_TOKEN_READ = { tokens: true, snapTokens: true, ...GRID_FRAME_SELECT } as const satisfies Prisma.MapSelect;
+const ADD_TOKEN_READ = { tokens: true, snapTokens: true, feetPerSquare: true, ...GRID_FRAME_SELECT } as const satisfies Prisma.MapSelect;
 
 /**
  * Appended under the map's lock, to the list as it is then: another
@@ -2253,7 +2254,9 @@ async function addTokenLocked(
   await writeSummonClock(tx, campaignId, null, marked.plan);
   // A companion's numbers are its owner's (services/companions.ts).
   const token = await grownToken(tx, campaignId, { ...newToken, conditions, position: roundTokenPosition(clampTokenPosition(requested, size, fresh)), ...(marked.plan && { summon: marked.plan.summon }) });
-  return { done: { token, sheet, summoned: marked.plan } };
+  // A character in a form stands with the form's senses (services/transform.ts).
+  const [sensed] = await withFormSight(tx, campaignId, [token], fresh.feetPerSquare);
+  return { done: { token: sensed, sheet, summoned: marked.plan } };
 }
 
 /** What the table is told once tokens were added. Of a spell's creatures the caster is one, so one plan speaks for all. */

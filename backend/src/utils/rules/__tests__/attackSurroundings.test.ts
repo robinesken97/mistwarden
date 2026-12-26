@@ -322,6 +322,13 @@ describe('Dodge (SRD 5.1: only against an attacker it sees, not while incapacita
     expect(dms.reasons).toEqual([]);
     expect(dms.ignored).toEqual(['Dodge would not count: the target does not see the attacker']);
   });
+
+  it('reads what the dodger sees from its sheet, where the DM\'s screen holds it', () => {
+    const [dm, warlock] = [hero({ controlledBy: null }), orc(3, { controlledBy: 'p1', characterId: 'c-warlock' })];
+    const told = (sheet: unknown) => situation(dm, warlock, SWORD, { areas: [darkness(2)], effects: [on('orc', dodge)], sheetOf: (id) => (id === 'c-warlock' ? sheet : undefined) }).ignored;
+    expect(told({ featuresAndTraits: [{ name: "Devil's Sight" }] })).toEqual([]);
+    expect(told({ featuresAndTraits: [] })).toEqual(['Dodge would not count: the target does not see the attacker']);
+  });
 });
 
 describe('squeezing (SRD 5.1, Squeezing into a Smaller Space)', () => {

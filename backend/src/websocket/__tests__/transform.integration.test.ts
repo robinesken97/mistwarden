@@ -21,6 +21,8 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { speedsOfTokens } from '../../services/creatureSpeeds';
 import { deleteAccount } from '../../services/accountDeletion';
 import { startForm, withStoredForm } from '../../services/transform';
+import { changeInventory } from '../../services/itemGive';
+import { sensesOf } from '../../utils/visibilityRule';
 import { getState, setState } from '../initiativeState';
 import { emitCharacterUpdated, getSocketInstance } from '../utils';
 
@@ -144,18 +146,63 @@ describe('Wild Shape', () => {
     expect(answer.view).toMatchObject({ abilities: { str: { score: 12, from: 'form' }, wis: { score: 16, from: 'own' } }, ac: 13 });
   });
 
-  it('gives the token the form\'s senses while it lasts, and the old ones back', async () => {
+  // SRD 5.1, Wild Shape: none of your own special senses unless the new form has it too.
+  const withSenses = async (senses: string, run: () => Promise<void>) => {
     const block = (await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: wolf } })).statBlock as object;
-    await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson({ ...block, senses: 'blindsight 60 ft., darkvision 30 ft.' }) } });
-    // Its own darkvision reaches farther than the form's: it stays.
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...startTokens[0], sightRadius: 12 }]) } });
-    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
-    expect(await druidToken()).toMatchObject({ blindsightRadius: 12, sightRadius: 12 });
+    await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson({ ...block, senses }) } });
+    try {
+      await run();
+    } finally {
+      await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson(block) } });
+    }
+  };
+  const takeForm = async () => expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+
+  it('the form\'s senses stand in place of the token\'s own while it lasts', () => withSenses('blindsight 60 ft.', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...startTokens[0], sightRadius: 12, ignoresMagicalDarkness: true }]) } });
+    await takeForm();
+    expect((await druidToken()).formSight).toEqual({ darkvision: 0, blindsight: 12, truesight: 0 });
+    expect(sensesOf(await druidToken(), 50)).toMatchObject({ darkvisionPx: 0, blindsightPx: 600, ignoresDark: false });
+    // What an effect on the creature gives stays.
+    expect(sensesOf({ ...(await druidToken()), effectSightRadius: 6 }, 50).darkvisionPx).toBe(300);
     expect((await call(owner, 'character.form.revert', { characterId: druid })).ok).toBe(true);
-    expect(await druidToken()).toMatchObject({ sightRadius: 12 });
-    expect((await druidToken()).blindsightRadius).toBeUndefined();
-    await prisma.creatureTemplate.update({ where: { id: wolf }, data: { statBlock: toJson(block) } });
-  });
+    expect((await druidToken()).formSight).toBeUndefined();
+    expect(sensesOf(await druidToken(), 50)).toMatchObject({ darkvisionPx: 600, blindsightPx: 0, ignoresDark: true });
+  }));
+
+  it.each(['revert', 'zero', 'duration'] as const)('an item given during the form leaves the stored form whole, and the senses end with it (%s)', (how) => withSenses('blindsight 60 ft.', async () => {
+    await takeForm();
+    const before = (await sheetOf(druid)).hp.form;
+    const given = await changeInventory(campaignId, druid, (inventory) => { inventory.push({ id: randomUUID(), name: 'Rope', quantity: 1 }); return { body: {} }; });
+    expect(given.status).toBe(200);
+    expect((await sheetOf(druid)).hp.form).toEqual(before);
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    if (how === 'revert') await call(owner, 'character.form.revert', { characterId: druid });
+    if (how === 'zero') gm.emit('character.hp.update', { characterId: druid, delta: -50 });
+    if (how === 'duration') gm.emit('time.pass', { minutes: 120 }, () => undefined);
+    expect(await ended).toMatchObject({ reason: how });
+    expect((await druidToken()).formSight).toBeUndefined();
+    expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
+  }));
+
+  it('a token placed or a map copied while the form lasts has the form\'s senses, and loses them with it', () => withSenses('blindsight 60 ft.', async () => {
+    await takeForm();
+    const signed = await createTestUser({ email: `form-placer-${runId}@test.mistwarden.local`, displayName: 'Form placer' });
+    const { passwordHash } = await prisma.user.findUniqueOrThrow({ where: { id: signed.id } });
+    await prisma.user.update({ where: { id: gmId }, data: { passwordHash } });
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: `form-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    const added = await agent.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`).send({ name: 'Fern again', characterId: druid, position: { x: 3, y: 3 }, size: { width: 1, height: 1 } });
+    expect(added.status).toBeLessThan(300);
+    const copy = await agent.post(`/api/campaigns/${campaignId}/maps/${mapId}/duplicate`).send({});
+    expect(copy.status).toBeLessThan(300);
+    const all = async () => (await prisma.map.findMany({ where: { campaignId } })).flatMap((m) => readTokens(m.tokens).filter((t) => t.characterId === druid));
+    expect((await all()).map((t) => t.formSight?.blindsight)).toEqual([12, 12, 12, 12]);
+    expect((await call(owner, 'character.form.revert', { characterId: druid })).ok).toBe(true);
+    expect((await all()).filter((t) => t.formSight !== undefined)).toEqual([]);
+    await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } });
+    await prisma.user.delete({ where: { id: signed.id } });
+  }));
 
   it('meets the form\'s defenses with each type of one hit, and changes the form\'s hit points once', async () => {
     const block = (await prisma.creatureTemplate.findUniqueOrThrow({ where: { id: wolf } })).statBlock as object;

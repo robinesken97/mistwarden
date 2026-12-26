@@ -45,6 +45,7 @@ import { mappingRows } from './featureMappings';
 import { gmItem, ITEM_NOT_FOUND } from './itemLibrary';
 import { campaignItems } from './itemLinks';
 import { srdCurse } from './srdCurses';
+import { withStoredForm } from './transform';
 
 /** The most one gift adds, and the most a row it adds to may hold. */
 export const MAX_GIVE_QUANTITY = 10_000;
@@ -234,7 +235,8 @@ export async function changeInventoryIn<B extends object>(tx: Prisma.Transaction
   if (!checked.success) throw new Refused(outcome(400, 'Validation Error', `The sheet cannot take the item: ${issueMessages(checked.errors)}`));
   const character = await tx.character.update({
     where: { id: characterId },
-    data: { data: toJson(checked.data) },
+    // The schema keeps no copy of a form's creature: the stored form stays whole.
+    data: { data: toJson(withStoredForm(fresh.data, checked.data)) },
     include: { campaign: { select: { id: true, name: true } } },
   });
   return { status: 200, body: done.body, character } as const;
