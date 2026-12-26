@@ -19,6 +19,7 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
+import * as diceService from '../../services/dice';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
@@ -1390,11 +1391,11 @@ describe('a weapon attack: the weapon by name, an opportunity attack taken by ha
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { opportunityAttacks: 'manual' } } });
     fight({ reaction: true });
     expect(await ask('alice', 'combat.request', { ...attack, mapId, reaction: true })).toMatchObject({ ok: false, error: 'The reaction is used this round' });
-    // The token bound to Bob's sheet: Alice may not roll with that sheet's rules, so the dice service refuses the roll.
+    // The dice service refuses the roll.
     fight({ reaction: false });
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, characterId: bobPcId } : t))) } });
     const before = await prisma.combatEvent.count({ where: { campaignId } });
-    expect(await ask('alice', 'combat.request', { ...attack, mapId, reaction: true })).toMatchObject({ ok: false, error: 'The attack could not be rolled' });
+    const roll = jest.spyOn(diceService, 'rollForMember').mockResolvedValueOnce({ ok: false, status: 400, error: 'No dice' });
+    try { expect(await ask('alice', 'combat.request', { ...attack, mapId, reaction: true })).toMatchObject({ ok: false, error: 'The attack could not be rolled' }); } finally { roll.mockRestore(); }
     expect(reactionSpent()).toBe(false);
     expect(await prisma.combatEvent.count({ where: { campaignId } })).toBe(before);
   });

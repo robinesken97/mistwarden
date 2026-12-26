@@ -8007,7 +8007,9 @@ describe('the states of features', () => {
     expect(own).toMatchObject({ ok: true });
     refused = await ask('bob', 'effect.end', { id: own.applied![0], undo: true });
     expect(await rage(bobPcId, { hidden: true })).toMatchObject({ ok: true });
-    expect(await ask('gm', 'combat.request', attack(HIDDEN_TOKEN, 'bob', 0, { roll: { expression: '1d20-300' } }))).toMatchObject({ ok: true });
+    // It has to miss: a natural 20 would hit Bob, whose rage is then no longer idle.
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try { expect(await ask('gm', 'combat.request', attack(HIDDEN_TOKEN, 'bob', 0, { roll: { expression: '1d20-300' } }))).toMatchObject({ ok: true }); } finally { dice.mockRestore(); }
     // The hidden creature's turn after an attack, Bob's with a rage he does not know of, and one of the hidden creature's known to be idle.
     for (const [prev, next, roundWrapped] of [[HIDDEN_TOKEN, 'orc', false], ['bob', HIDDEN_TOKEN, true], [HIDDEN_TOKEN, 'orc', false]] as const) {
       await onTurnChange(server.io, campaignId, { prev, next, roundWrapped, by: 'player' });
