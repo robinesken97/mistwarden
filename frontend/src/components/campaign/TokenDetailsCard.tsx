@@ -194,7 +194,7 @@ export default function TokenDetailsCard({ token, hp, imageSrc, mayMove, formSpe
               {hp.temp > 0 && <span className="text-info-ink"> +{hp.temp}</span>}
             </span>
           )}
-          {hp?.form && <span className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current}</b></span>}
+          {hp?.form && <span className="whitespace-nowrap">Own <b className="text-[1rem] font-semibold text-ink tabular-nums">{hp.current} / {hp.max}</b></span>}
           {down && downPill}
           {bloodied && bloodiedPill}
           {inTurnOrder && (

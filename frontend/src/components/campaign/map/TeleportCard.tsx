@@ -92,8 +92,8 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
           parts={parts}
           onClick={() => setPicking(true)}
           // The ghost field shows its 40 px ring 10 px below its top: the header's ink to the ring is the block's 12 (mock `.lab+.fsel.gsx`).
-          // With no facts under it the hint follows at once, so the ring's 10 px below come off too.
-          className={dest ? '-mt-2.5' : '-my-2.5'}
+          // The ring's 10 px below come off too: the facts or the hint follow 12 under it.
+          className="-my-2.5"
         />
         {dest && (
           <div className="parts-line text-sm"><span className="library-row-parts">
@@ -140,7 +140,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
       <Block>
         <AutomationHint ruleKey="slotsOnCast">The slot is spent when the spell is cast from the sheet.</AutomationHint>
         {words && <Hint className={teleport.problem && dest ? 'text-danger-ink' : undefined}>{words}</Hint>}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="mt-1 grid grid-cols-2 gap-3">
           <Button variant="soft" onClick={teleport.close}>Cancel</Button>
           <Button
             variant="soft-accent"

@@ -89,7 +89,7 @@ export function PaintLeaveQuestion({ leaving, mapName, overwrites, answering, on
       onConfirm={() => onAnswer('save')}
       onCancel={() => onAnswer('later')}
     >
-      <Button variant="soft" className="w-full text-danger-ink" onClick={() => onAnswer('discard')} disabled={answering}>
+      <Button variant="soft" className="w-full text-danger-ink!" onClick={() => onAnswer('discard')} disabled={answering}>
         Discard my painting
       </Button>
     </ConfirmDialog>

@@ -86,6 +86,14 @@ describe('TokenDetailsCard', () => {
   });
 });
 
+it('says the own hit points with their maximum while a form is worn, in both layouts', () => {
+  for (const docked of [false, true]) {
+    render(<TokenDetailsCard token={wolf} hp={{ current: 24, max: 31, temp: 0, form: { current: 9, max: 11 } }} mayMove docked={docked} />);
+    expect(screen.getByText('Own')).toHaveTextContent('Own 24 / 31');
+    cleanup();
+  }
+});
+
 // Without CSS capitals, so a typed condition reads as typed, as in the roster.
 it('names each condition as the token carries it, in both layouts', () => {
   const marked = { ...wolf, conditions: ['Poisoned', 'marked by the hag'] } as Token;

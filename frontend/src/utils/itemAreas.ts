@@ -53,7 +53,7 @@ export function itemAreaAoE(name: string, spells: readonly SpellSummary[], symbo
       spellId: null,
       difficult: false,
       zone: { rounds: null, damage: null, damageType: null, saveAbility: null },
-      fromItem: { name, parts: [`${area.sizeFt} ft square`, `DC ${area.dc} Dex`], symbol, hint: `The item fills shape, size and label. A creature entering it makes a DC ${area.dc} Dexterity save` },
+      fromItem: { name, parts: [`${area.sizeFt} ft square`, `DC ${area.dc} Dex`], symbol, hint: `The item fills shape, size and label. A creature entering it makes a DC ${area.dc} Dexterity save.` },
     },
     hint: `Covers a ${area.sizeFt} ft square. Opens Spell area with ${area.label} filled in.`,
   };
