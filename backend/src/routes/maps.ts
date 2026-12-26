@@ -2874,8 +2874,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // One that came under the fog or out of it goes from the pages or comes to them before anything names it.
     if (across.length > 0) await resendIfCurrent(campaignId, updatedMap);
     else resendSoonIfCurrent(campaignId, mapId);
-    // By its size alone; a move is followed as every move is (services/fogChange.ts registerFogCrossing).
-    if (across.length > 0 && moves.length === 0) await bestEffort('what follows a token across the fog', async () => afterFogEdited(getSocketInstance(), campaignId, mapId, was, updatedMap));
+    // Judged here for a move as well: a move's own follower would judge the old square with the size the token has now.
+    if (across.length > 0) await bestEffort('what follows a token across the fog', async () => afterFogEdited(getSocketInstance(), campaignId, mapId, was, updatedMap));
     if (summon !== undefined) await afterSummonMarked(campaignId, summoned);
     if (broken) await creatureFormBroken(getSocketInstance(), campaignId, mapId, tokenId, broken);
     if (atZero) await creatureAtZero(getSocketInstance(), campaignId, mapId, updatedToken, formEnded);
@@ -2929,7 +2929,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     const group = moves.map((m) => m.token.id);
     const groupFrom = new Map(moves.map((m) => [m.token.id, m.from]));
     for (const { token: t, from, fromElevation } of moves) {
-      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), byUserId: userId, kind: isGM ? 'put' : 'move', group, groupFrom });
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), byUserId: userId, kind: isGM ? 'put' : 'move', group, groupFrom, fogFollowed: true });
     }
     await tellMove(campaignId, told);
     await tellFear(frightened);

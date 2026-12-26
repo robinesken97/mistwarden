@@ -555,6 +555,18 @@ describe('a form that changes a token\'s size, and with it the side of the fog i
     await follows('warden', () => turnCharacter(server.io, gmMember(), { id: wardenId }, giant(3), plan()));
     await follows('warden', () => endForm(server.io, campaignId, wardenId, 'revert'));
   });
+
+  it('by hit points set to 0, where the size going back moves it too', async () => {
+    const was = { statBlock: WEREBEAR, hp: { current: 20, max: 20, temp: 0 }, size: { width: 3, height: 3 }, imageUrl: '' };
+    await lay(withOrc({ position: { x: 19, y: 0 }, turned: { effectId: randomUUID(), name: 'Giant Boar', source: { kind: 'spell', name: 'Polymorph' }, was } }), fogOver([18, 1]));
+    await follows('orc', async () => expect((await rest.put(`${url}/tokens/orc`).send({ hpChange: { delta: -20 } })).status).toBe(200));
+    expect((await opened('gm')).find((t) => t.id === 'orc')!.position).toEqual({ x: 17, y: 0 });
+  });
+
+  it('and a plain move across it is told once', async () => {
+    await lay(tokens(), fogOver([6, 1]));
+    await follows('orc', async () => expect((await rest.put(`${url}/tokens/orc`).send({ position: { x: 6, y: 1 } })).status).toBe(200));
+  });
 });
 
 describe('an older copy of the map', () => {

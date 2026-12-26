@@ -181,6 +181,7 @@ export function tokensAcross(was: FoggedTokens, now: FoggedTokens): string[] {
 
 /** A token moved, by whoever and however: where that took it across the edge of the fog, the same follows. The areas move with it by themselves (areaZones.ts followToken). */
 async function crossedByMove(event: TokenMovedEvent): Promise<void> {
+  if (event.fogFollowed) return;
   const map = await prisma.map.findUnique({ where: { id: event.mapId }, select: { tokens: true, ...FOG_SELECT } });
   const token = map?.fogEnabled ? readTokens(map.tokens).find((t) => t.id === event.tokenId) : undefined;
   if (!map || !token) return;
