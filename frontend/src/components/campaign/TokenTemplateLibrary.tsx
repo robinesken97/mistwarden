@@ -44,6 +44,7 @@ import { FilterSelect } from './LibraryRow';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { getUploadLimit, formatUploadLimit } from '@/utils/uploadLimits';
+import { printedStatBlock } from '@/utils/companionPrinted';
 import { assetNameFrom } from '@/utils/assetName';
 import { useAutofocusMark } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
@@ -509,7 +510,8 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
     editingTemplate?.hp?.max !== undefined ? String(editingTemplate.hp.max) : ''
   );
   const [statBlock, setStatBlock] = useState<NpcStatBlock | null>(
-    (editingTemplate?.statBlock as NpcStatBlock | null) ?? null
+    // As printed: a template made of a grown companion's token is edited as the token is.
+    printedStatBlock((editingTemplate?.statBlock as NpcStatBlock | null) ?? null)
   );
   const [showStatBlock, setShowStatBlock] = useState(false);
   const statSection = useState<StatSection>('stats');

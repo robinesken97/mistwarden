@@ -77,6 +77,7 @@ import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { sizeOnMap } from '@/utils/tokenSize';
 import { EditorField, EditorHead, EditorWindow } from './EditorWindow';
 import GrowthFields from './GrowthFields';
+import { printedStatBlock } from '@/utils/companionPrinted';
 import { GROWTH_FIELDS, growthDrafts, growthFromDrafts } from '@/utils/growthDrafts';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import FoldHead from './npcEditor/FoldHead';
@@ -765,7 +766,8 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
   const id = useId();
   const nameFocus = useAutofocusMark();
   const isEdit = !!editingCreature;
-  const sb = editingCreature?.statBlock;
+  // As printed: one made from a grown companion's token is edited as the token is.
+  const sb = printedStatBlock(editingCreature?.statBlock);
 
   // ── Basic fields ──
   const [name, setName] = useState(editingCreature?.name ?? '');
