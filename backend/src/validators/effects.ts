@@ -379,6 +379,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
       z.object({ do: z.literal('heal'), flat: whole(0, 20), amount: formulaSchema.optional(), plusSpellLevel: z.literal(true).optional(), to: z.enum(['target', 'caster']) }).strict(),
       z.object({ do: z.literal('maximize'), on: z.literal('healing'), atZeroHp: z.literal(true).optional() }).strict(),
       z.object({ do: z.literal('saveHalf'), cantrip: z.literal(true) }).strict(),
+      z.object({ do: z.literal('doubleRange') }).strict(),
     ]),
     when: stateWhen,
   }),

@@ -4,6 +4,7 @@ import { deriveAttacks } from '../effects/attacks';
 import { bonusHooks } from '../effects/bonusAttacks';
 import { collectModifiers, sheetTags } from '../effects/evaluate';
 import type { Modifier } from '../effects/model';
+import { attackSpellRange } from '../effects/spellMods';
 import { fifthEditionArmorClassBreakdown, fifthEditionShieldBonus } from '../fifthEdition';
 import { defensesAgainst, hitAfterDefenses, leastDamageDie } from '../effects/res';
 import { rollDice } from '../../dice-parser';
@@ -105,4 +106,10 @@ it('a second weapon that need not be light gets its off-hand row, no two-handed 
   expect(rows([weapon('Longsword', { hands: 2 }), weapon('Battleaxe', { hand: 'off' })], any)).toBe(0);
   expect(rows([weapon('Greataxe'), weapon('Dagger', { hand: 'off' })], any)).toBe(0);
   expect(rows([weapon('Longsword'), weapon('Hand crossbow', { hand: 'off' })], any)).toBe(0);
+});
+
+it('an attack spell reaches twice as far, a touch or a sight spell no farther', () => {
+  const mods = collectModifiers({ sheet: sheet([], { kind: 'spellMod', mod: { do: 'doubleRange' } }) });
+  expect(['120 feet', '1 mile', 'Touch', 'Sight', null].map((r) => attackSpellRange(r, mods))).toEqual(['240 feet', '2 miles', 'Touch', 'Sight', null]);
+  expect(attackSpellRange('120 feet', [])).toBe('120 feet');
 });
