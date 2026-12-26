@@ -83,4 +83,40 @@ describe('campaign overview map metadata', () => {
     expect(res.status).toBe(200);
     expect(res.body.campaign.maps[0].spiritLayerUrl).toBe('/api/assets/maps/spirit-secret');
   });
+
+  it('sends the current scene picture in the campaign list to the GM alone', async () => {
+    const spectatorUser = await createTestUser({ displayName: 'Map Meta Spectator' });
+    await prisma.campaignMembership.create({
+      data: { userId: spectatorUser.id, campaignId, role: 'SPECTATOR', characterIds: [] },
+    });
+    const spectator = request.agent(app);
+    await spectator.post('/api/auth/login').send({ email: spectatorUser.email, password: TEST_PASSWORD });
+    const listed = async (agent: ReturnType<typeof request.agent>) => {
+      const res = await agent.get('/api/campaigns');
+      expect(res.status).toBe(200);
+      return res.body.campaigns.find((c: { id: string }) => c.id === campaignId);
+    };
+
+    expect((await listed(gm)).currentMapImageUrl).toBe('/api/assets/maps/material');
+    expect(await listed(player)).not.toHaveProperty('currentMapImageUrl');
+    expect(await listed(spectator)).not.toHaveProperty('currentMapImageUrl');
+
+    // A picture with a thumbnail is sent as that, with its version.
+    const asset = await prisma.asset.create({
+      data: {
+        type: 'MAP', scope: 'CAMPAIGN', campaignId, uploadedById: gmId,
+        filename: 'scene.png', originalName: 'scene.png', name: 'Scene', tags: [], filePath: 'maps/scene.png', thumbnailPath: 'maps/thumb_scene.png', mimeType: 'image/png', fileSize: 1,
+      },
+    });
+    const { currentMapId } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    await prisma.map.update({ where: { id: currentMapId! }, data: { imageUrl: `/api/assets/maps/${asset.id}?v=2` } });
+    expect((await listed(gm)).currentMapImageUrl).toBe(`/api/assets/maps/${asset.id}/thumbnail?v=2`);
+
+    // Someone who was GM and is a player now.
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: gmId, campaignId } }, data: { role: 'PLAYER' } });
+    expect(await listed(gm)).not.toHaveProperty('currentMapImageUrl');
+
+    await prisma.asset.delete({ where: { id: asset.id } });
+    await cleanupUsers([spectatorUser.id]);
+  });
 });

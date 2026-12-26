@@ -633,6 +633,8 @@ export interface Campaign {
   gameSystem: GameSystem | null;
   status: CampaignStatus;
   currentMapId: string | null;
+  /** The current scene's picture, in the campaign list and for its GM alone. */
+  currentMapImageUrl?: string;
   vibeSettings: VibeSettings;
   currentVibe: string | null;
   spiritLayerEnabled: boolean;
