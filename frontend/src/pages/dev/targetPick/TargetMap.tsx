@@ -29,7 +29,6 @@ export interface TargetMapProps {
   /** The creature whose turn it is to answer (a player's own token, the turn ring). */
   turnId?: string | null;
   /** The caster's token ringed as selected (step 1). */
-  casterSelected?: boolean;
   /** The pick order drawn in a disc on each chosen token (a spell with a count). */
   numbered?: boolean;
   /** Creatures dimmed as not choosable. */
@@ -49,7 +48,7 @@ function tokenCentre(id: string) {
   return { x: (t.position.x + 0.5) * CELL, y: (t.position.y + 0.5) * CELL };
 }
 
-export default function TargetMap({ spell, chosen = [], showArea = false, showRange = false, marks = {}, turnId = null, casterSelected = false, numbered = false, dim = [], origin, dragging = false, edge = [], label }: TargetMapProps) {
+export default function TargetMap({ spell, chosen = [], showArea = false, showRange = false, marks = {}, turnId = null, numbered = false, dim = [], origin, dragging = false, edge = [], label }: TargetMapProps) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -138,7 +137,7 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
         hoverTokenId: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: false, spiritAccentColor: '#7c6df2',
         characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: turnId, pulsePhase: 0.5, peekTokenId: null,
         // The chosen targets carry the app's own selection ring (drawTokens, Robin 18.12. Z6: variant A).
-        selectedTokenId: casterSelected ? 'maren' : null, selectedTokenIds: new Set(casterSelected ? ['maren'] : chosen),
+        selectedTokenId: null, selectedTokenIds: new Set(chosen),
         symbolSprites: new Map(), classIcons: {}, nameMode: 'always', hpNumbers: false,
       };
       drawTokens(ctx, baseState, viewport);
@@ -189,6 +188,6 @@ export default function TargetMap({ spell, chosen = [], showArea = false, showRa
     const observer = new ResizeObserver(draw);
     observer.observe(canvas.parentElement!);
     return () => observer.disconnect();
-  }, [spell, chosen, showArea, showRange, marks, turnId, casterSelected, numbered, dim, origin, dragging, edge]);
+  }, [spell, chosen, showArea, showRange, marks, turnId, numbered, dim, origin, dragging, edge]);
   return <div className="grid size-full place-items-center overflow-hidden"><canvas ref={ref} role="img" aria-label={label} className="block rounded-[10px]" /></div>;
 }

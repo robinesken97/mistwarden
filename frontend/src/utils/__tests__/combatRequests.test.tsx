@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
+import { SpellsSheet, openSpells } from '@/components/character-sheets/fifth-edition/__tests__/spellsSheet';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { useGameStore } from '@/stores/gameStore';
 import { sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
@@ -35,12 +35,14 @@ import fixtures from './fixtures/combatRequests.json';
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectApply: vi.fn() };
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
-vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/hooks/queries', async (original) => ({
+  ...await original<object>(), useServerConfigQuery: () => ({ data: undefined }) }));
 let linkedSpell: unknown = null;
-vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', () => ({
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({
+  ...await original<object>(),
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
-  useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => linkedSpell) }),
+  useLinkedSpells: (_campaign: unknown, rows: unknown[]) => ({ linked: rows.map(() => ({ source: 'srd', ...(linkedSpell as object) })) }),
 }));
 
 const ctx: RequestContext = { mapId: 'map-1', actorTokenId: 'tok-pc', gm: false, secret: false };
@@ -544,9 +546,10 @@ describe('spellRequests', () => {
     const live = { cast, slotsOnCast: 'manual', concentrationMode: 'manual' } as unknown as SheetLive;
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <SpellcastingBlock spellcasting={(data as unknown as { spellcasting: never }).spellcasting} character={data as never} campaignId="c" live={live} />
+        <SpellsSheet spellcasting={(data as unknown as { spellcasting: never }).spellcasting} character={data as never} campaignId="c" live={live} />
       </QueryClientProvider>,
     );
+    openSpells();
     fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     fireEvent.click(document.querySelector('[data-cast-row="4"]') as HTMLElement);
     const sent = cast.mock.calls[0][0].damage as { expression: string; damageParts: Array<{ expression: string; type: string }> };

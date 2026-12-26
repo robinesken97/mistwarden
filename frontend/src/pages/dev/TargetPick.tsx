@@ -2,13 +2,12 @@
 // ============================================
 // Target pick and save request, as a picture sequence (dev only, /dev/target-pick,
 // never in a production build; nothing here is wired, the state is a fixture).
-// ?step=1..6, ?spell=fireball (default) | hold (Hold Person: a count and a range,
+// ?step=2..6 (step 1 was the cast on the old sheet), ?spell=fireball (default) | hold (Hold Person: a count and a range,
 // a humanoid check, a condition on a fail, no damage), ?card= (steps 3 and 5: a state of the card, targetPick/StateCard.tsx), ?before (step 6: the log before the DM applies the
 // result, no amounts, Z3), ?marks (numbered markers in card corners, for the
 // pictures), ?sheet=wide|narrow (step 6 alone), ?spell=meteor (step 6, a giant spell's log),
 // ?spell=delayed (Delayed Blast Fireball: the longest SRD name with a save and damage, Fireball's targets; the Lich casts it),
 // ?defenses / ?numbers (the campaign's switches "players see defenses" / "players see AC and DC", both off by default),
-//   1  Cast from the sheet: the real Spells tab, Cast at open, the slot level.
 //   2  Pick the targets on the map: the spell's area or range, the list with a switch each, the count.
 //   3  The save request as one target's owner sees it (a prompt over the map, the DC only on their own save).
 //   4  The GM while the saves come in: who has rolled, who is waiting, the map's marks.
@@ -20,20 +19,19 @@
 // ============================================
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Dices, ScrollText, UserRound } from 'lucide-react';
+import { Dices, ScrollText } from 'lucide-react';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { buildEvent, candidates, CELL, COLS, DRAG_ORIGIN, SPELLS, TOKENS, type SpellKey, type Viewer } from './targetPick/data';
 import TargetMap, { type Mark } from './targetPick/TargetMap';
 import { ArcanaRuleCard, PickCard } from './targetPick/Panels';
 import StateCard from './targetPick/StateCard';
-import SheetPanel from './targetPick/SheetPanel';
 import { LogList } from './targetPick/Log';
 import { MockNote } from './targetPick/parts';
 import { cn } from '@/utils/cn';
 import type { ReactNode } from 'react';
 
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-const STEP = Math.min(6, Math.max(1, Number(query.get('step')) || 1));
+const STEP = Math.min(6, Math.max(2, Number(query.get('step')) || 2));
 const SPELL: SpellKey = (['hold', 'meteor', 'delayed'] as const).find((k) => k === query.get('spell')) ?? 'fireball';
 const FLAGS = { playersSeeDefenses: query.has('defenses'), playersSeeTargetNumbers: query.has('numbers') };
 /** Step 3, the log once the result is applied (03b): no card. */
@@ -41,10 +39,6 @@ const AFTER = STEP === 3 && query.has('after');
 const MARKS = query.has('marks');
 const PLACE = query.get('place');
 const BEFORE = query.has('before');
-const OPENED = query.has('open');
-/** The sheet's spell list with no block open (?plain, ?scroll) and levels with all slots used (?spent=3,4). */
-const PLAIN = query.has('plain');
-const SPENT = (query.get('spent') ?? '').split(',').map(Number).filter(Boolean);
 /** The states of the cards (steps 3 to 5), targetPick/StateCard.tsx. */
 const CARD = query.get('card');
 /** The covered-targets question for the owner (?cover=a | b, wide screens): a the card as built, in the corner at the foot; b the card opens in the corner that covers the fewest tokens and, while saves are missing, its list is folded to the head. */
@@ -89,7 +83,6 @@ function Header({ title, sub, note }: { title: string; sub: string; note?: React
 function noteFor(): ReactNode {
   const hold = SPELL === 'hold';
   switch (STEP) {
-    case 1: return OPENED ? 'The spell\'s details opened (the chevron): the head facts as a calm list, the description in paragraphs. The text is written for this page.' : 'The outlined Cast button starts the target pick (step 2), after the slot level is chosen, as today.';
     case 2:
       if (hold) return 'No area: the caster taps creatures on the map or switches them here, up to the count. A locked switch says why.';
       if (PLACE === 'drag') return 'Mid-drag: the sphere follows the pointer (the Spell area tool\'s preview) and the list follows it live. Releasing pins it. Proposal, not built yet.';
@@ -162,7 +155,7 @@ export default function TargetPick() {
     <div className={cn('relative min-h-0 min-w-0 flex-1 p-4', CARDS && !AFTER && 'max-[819px]:h-[18rem] max-[819px]:flex-none')}>
       {!(CARDS && !AFTER) && <Marker n={2} className="left-1 top-1" />}
       <TargetMap spell={spell} label={`Scene map, ${s.name}`}
-        casterSelected={STEP === 1} numbered={spell === 'hold' && STEP === 2}
+        numbered={spell === 'hold' && STEP === 2}
         chosen={STEP === 2 ? chosenNow : STEP >= 3 ? event.targets.map((t) => t.creature.tokenId) : []}
         showArea={spell === 'fireball' && STEP >= 2}
         showRange={spell === 'hold' && STEP === 2}
@@ -187,7 +180,6 @@ export default function TargetPick() {
   }
 
   const rail = (() => {
-    if (STEP === 1) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={UserRound} title="Maren" subtitle="Wizard 7, Spells" /><div className="min-h-0 flex-1 overflow-y-auto" data-scroll="sheet"><SheetPanel spell={spell} opened={OPENED} plain={PLAIN} scroll={query.has('scroll')} spent={SPENT} /></div></div>;
     if (STEP === 6) return <div className="relative flex min-h-0 flex-1 flex-col"><PanelHeader icon={Dices} title="Dice" subtitle="Roll log" /><div className="min-h-0 overflow-y-auto px-4 pb-4 pt-4"><LogList event={event} spell={spell} viewer={VIEWER} flags={FLAGS} /></div></div>;
     if (STEP === 2) return <div className="relative flex min-h-0 flex-1 flex-col"><PickCard spell={spell} picked={picked} onToggle={toggle} origin={origin} dragging={PLACE === 'drag'} arcanaDc={PLACE === 'arcana' ? arcanaDc : null} /></div>;
     return (

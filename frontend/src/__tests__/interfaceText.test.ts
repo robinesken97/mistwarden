@@ -38,7 +38,6 @@ const JOIN_ALLOWED: Record<string, string> = {
   'components/campaign/npc-stat-blocks/statBlockProficiency.ts': 'a stat block line as printed',
   'components/character-sheets/fifth-edition/FifthEditionCharacterEditor.tsx': 'the text of an input field',
   'components/character-sheets/fifth-edition/components/AttacksList.tsx': 'the spoken sentence of an attack',
-  'components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx': 'the terms of a roll in words',
   'components/character-sheets/fifth-edition/components/useSpellCast.tsx': 'the terms of a roll as sent',
   'components/character/builder/CharacterBuilder.tsx': 'held by level-up-look',
   'components/character/builder/originSteps.tsx': 'held by level-up-look',

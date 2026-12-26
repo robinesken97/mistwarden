@@ -19,8 +19,6 @@ export const SHEET_BOX_HEADING =
   'mb-2.5 flex items-baseline justify-between gap-2 border-b-2 border-(--sheet-accent) pb-1 font-heading text-lg leading-tight font-semibold text-(--sheet-accent)';
 /** A heading sharing its row with a button; the row carries SHEET_BOX_HEADING's underline. */
 export const SHEET_BOX_TITLE = 'font-heading text-lg leading-tight font-semibold text-(--sheet-accent)';
-/** A bold label before its value. */
-export const SHEET_LABEL = 'font-bold text-(--sheet-accent)';
 /** The rounded bar between parts of a box. */
 export const SHEET_BAR = 'my-2.5 h-[3px] rounded-md border-0 bg-(--sheet-accent)';
 /** The one space between boxes. */
@@ -102,13 +100,8 @@ export const SHEET_CHIP = 'inline-flex min-h-8.5 items-center justify-center gap
 export const SHEET_TILE = 'flex min-h-24 min-w-0 flex-col items-center justify-start gap-0.5 rounded-xl bg-ink/5 px-1.5 pt-3 pb-2.5 text-center';
 /** One line, whatever the tile's width: tracked tighter where tiles are narrow. */
 export const TILE_LABEL = 'text-[0.75rem] leading-[1.15] tracking-[.08em] whitespace-nowrap text-ink-secondary uppercase @max-[21rem]:tracking-[.01em] @min-[45rem]:tracking-[.04em] @min-[60rem]:tracking-[.08em]';
-/** Lining figures, so every tile's number sits on one baseline (the heading face's old-style figures did not). */
-export const TILE_VALUE = 'font-heading text-[26px] leading-[1.38] font-semibold text-ink lining-nums tabular-nums';
-export const TILE_NOTE = 'text-xs text-ink-secondary';
 /** One line of prose in a section. */
 export const SHEET_LINE = 'text-[0.875rem] leading-[1.55] text-ink';
-/** A label before its value in prose: "Languages Common, Elvish". */
-export const LINE_LABEL = 'font-semibold text-(--sheet-accent)';
 /** What of the character's own sheet is out of use (a form is on): its figures, words and accents in the muted ink, which still reads (rules §1: 6.3:1). */
 export const OUT_OF_USE = '[--color-ink:var(--color-ink-muted)] [--color-ink-secondary:var(--color-ink-muted)] [--color-brand-ink:var(--color-ink-muted)] [--sheet-accent:var(--color-ink-muted)]';
 /** A pip: 12 px ring in the accent, filled when `on`. */
@@ -145,8 +138,6 @@ export const SHEET_PILL_OFF = 'border-ink/20 font-medium text-ink-secondary hove
 /** A list row's action button (Attack, Drink): fills its 62 px slot, 28 px high with a mouse and 44 px on a touch screen. */
 export const ROW_ACTION = 'inline-flex min-h-7 w-full items-center justify-center rounded-full border border-ink/25 px-1 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent-bg) pointer-coarse:min-h-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 
-/** The small button in a tile's note line (End, Recover): 26 px with a mouse, 44 px on a touch screen. */
-export const TILE_PILL = 'inline-flex h-6.5 items-center justify-center rounded-full border border-(--sheet-accent)/60 bg-(--sheet-accent-bg) px-2.5 text-xs pointer-coarse:text-base font-semibold text-ink whitespace-nowrap hover:bg-(--sheet-accent)/25 pointer-coarse:h-11 pointer-coarse:min-w-11 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 
 /** What a value carries after its figures ("/ 44", "/5"): the secondary ink at 16 px. */
 export const VITAL_UNIT = 'text-base @max-[8.5rem]/vt:text-sm font-normal text-ink-secondary';

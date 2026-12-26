@@ -13,7 +13,6 @@ import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
 import type { SpellPressInput } from '@/components/sheet/target/request';
 import { needCount, saidWithoutTarget, type AimedCast, type SpellAim } from '@/components/sheet/target/useSpellAim';
-import ElementIcon from '@/components/ui/ElementIcon';
 import TogglePill from '@/components/ui/TogglePill';
 import { AutomationHint, Block, BlockStack, Button, DamageTypeIcon, Hint, OnOff, RollEntry, damageTypeName } from '@/components/ui';
 import DiceTerm from '@/components/ui/DiceTerm';
@@ -249,7 +248,7 @@ export function modifiedDamage(parts: DamagePart[], spell: Spell, linked: SpellS
 }
 
 /**
- * What a higher slot adds, as the Upcast line words it (Robin 18.12., 01/01b): from the parsed scaling (dice per level, darts or rays per
+ * What a higher slot adds, as the cast window's level choices word it (Robin 18.12., 01/01b): from the parsed scaling (dice per level, darts or rays per
  * level, targets per level read from the higher-level text), else that text whole, else "no extra effect". Null where the text is not
  * known (still loading, or withheld from this viewer) or for a cantrip, whose growth is its own line.
  */
@@ -273,40 +272,12 @@ export function upcastWords(level: number, linked: Pick<SpellSummary, 'higherLev
   return linked.higherLevel?.trim() || 'no extra effect';
 }
 
-/** Reads a library spell's description (the Upcast line, where the parser found no scaling); undefined while not read or withheld. Draws nothing. */
+/** Reads a library spell's description (for what a higher slot adds, where the parser found no scaling); undefined while not read or withheld. Draws nothing. */
 function HigherTextRead({ campaignId, spellId, onRead }: { campaignId: string | null; spellId: string; onRead: (description: string | undefined) => void }) {
   const full = useQuery({ queryKey: ['campaign-spell', campaignId, spellId], queryFn: () => api.getCampaignSpell(campaignId, spellId) });
   const text = full.data?.description ?? undefined;
   useEffect(() => onRead(text), [text, onRead]);
   return null;
-}
-
-/** A higher slot: the picked diamond with a plus (Robin 19.12.), in the sheet's accent, 14 px on the capitals of its line. */
-function UpcastGem() {
-  return <ElementIcon name="upcast" size={14} className="inline-block text-(--sheet-accent) [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.4375rem)]" />;
-}
-
-/** The damage word of "+1d6 fire per level above 3rd" (upcastWords' own shape), to be drawn as its coloured symbol. */
-const UPCAST_DAMAGE = new RegExp(`^(\\+\\S+) (${DAMAGE_TYPES.join('|')}) (per .*)$`);
-
-/**
- * "[gem+] Upcast: +1d6 [fire symbol] per level above 3rd": one line, a long text wraps under itself (never cut); the symbol on the first
- * line's capitals. The damage type is its symbol, not its word (Robin 18.12.), the name in its tooltip; healing keeps its word (the app has
- * no heal symbol). `trim`: the line takes only its capitals' height, so what stands above and below is spaced from the ink (the cast window).
- */
-export function UpcastLine({ words, trim }: { words: string; trim?: boolean }) {
-  const m = UPCAST_DAMAGE.exec(words);
-  return (
-    <p data-upcast="" className="m-0 grid grid-cols-[0.875rem_minmax(0,1fr)] gap-x-2 text-sm leading-5 text-ink-secondary">
-      <span aria-hidden="true" className={trim ? 'flex h-[1cap] items-center' : undefined}><UpcastGem /></span>
-      <span className={trim ? 'hint' : undefined}>
-        <span className="font-semibold text-ink">Upcast:</span>{' '}
-        {m
-          ? <><DiceTerm groups={[{ expression: m[1], type: m[2] }]} /> {m[3]}</>
-          : words}
-      </span>
-    </p>
-  );
 }
 
 /**
@@ -339,12 +310,12 @@ export function ArmorNoCasting({ block }: { block: CastBlock }) {
 }
 
 /** Whether the library's own fields say what a higher slot adds, so the description need not be read for it. */
-export const upcastParsed = (linked: SpellSummary | null) => readHigherLevel(linked?.higherLevel)?.kind === 'slot' || !!linked?.projectilesPerSlot;
+const upcastParsed = (linked: SpellSummary | null) => readHigherLevel(linked?.higherLevel)?.kind === 'slot' || !!linked?.projectilesPerSlot;
 
 /**
  * One spell's cast: `button` is the row's Cast button (null without `live`), `panel` the window it opens (drawn on <body>);
- * `upcast` what a higher slot adds, `offReason` why Cast is off for want of a slot. `single`, where several rows share one window (a weapon's Cast rows): this row's is open only
- * while it is `mine`, and opening it takes it with `claim`. `open`: the row's details show too, which read the Upcast line.
+ * `offReason` why Cast is off for want of a slot. `single`, where several rows share one window (a weapon's Cast rows): this row's is open only
+ * while it is `mine`, and opening it takes it with `claim`. `open`: the row's details show too.
  */
 export function useSpellCast({ spell, linked, innate, spellcasting, sheet: stored, live, held, mods, castBlock, characterLevel, campaignId, open = false, onRollDamage, single, unprepared = false, aim }: {
   spell: Spell; linked: SpellSummary | null; innate?: InnateSpell; spellcasting: Spellcasting; sheet?: FifthEditionCharacterData; live?: SheetLive; held: FifthEditionConcentration | null;
@@ -807,5 +778,5 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
       )}
     </>
   );
-  return { button, panel, focusHeld, upcast, preview, /** The sheet with the spell's own casting ability: its save DC and attack are read from it. */ castSheet: sheet, /** Why Cast is off for want of a slot, to say in the row's opened part. */ offReason: live && noSlot ? 'No spell slot left.' : null };
+  return { button, panel, focusHeld, preview, /** The sheet with the spell's own casting ability: its save DC and attack are read from it. */ castSheet: sheet, /** Why Cast is off for want of a slot, to say in the row's opened part. */ offReason: live && noSlot ? 'No spell slot left.' : null };
 }
