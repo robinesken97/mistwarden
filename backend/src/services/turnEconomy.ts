@@ -433,8 +433,10 @@ export function isProne(token: Token): boolean {
 
 /** Stand a prone combatant up: half its speed from its movement while the movement rule is on, then prone off it (the head of this file). */
 async function standUp(io: Server, actor: EconomyActor, token: Token, settings: CampaignSettings): Promise<Outcome<{ economy: TurnEconomy }>> {
-  if (!isProne(token)) return refuse('The creature is not prone');
-  const counted = movementRule(settings.automation) === 'auto';
+  const hidden = (token.hiddenConditions ?? []).some((c) => c.trim().toLowerCase() === 'prone');
+  if (!isProne(token) || (hidden && actor.role !== 'GM')) return refuse('The creature is not prone');
+  // Every player reads the feet moved: standing up from what only the DM sees counts none.
+  const counted = !hidden && movementRule(settings.automation) === 'auto';
   const mover = counted ? (await readMovers(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
   const changed = changeEconomy(actor.campaignId, token.id, (e) => {
     if (!mover) return null;
