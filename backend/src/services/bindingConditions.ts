@@ -35,6 +35,7 @@ import { makesDeathSave, sheetIsDead, type DeathSaves } from '../utils/rules/hit
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { sheetConditions } from '../utils/sheetConditions';
 import type { Token } from '../websocket/shared';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { closeRollProposals } from './deathSaveProposals';
 import { sheetReadByAll } from './sheetHp';
@@ -308,6 +309,6 @@ let unhook: (() => void) | null = null;
 export function registerBindingHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated(({ campaignId, characterId, gameSystem }) => {
-    if (gameSystem === 'FIFTH_EDITION') void settleHitPoints(campaignId, characterId);
+    if (gameSystem === 'FIFTH_EDITION') inBackground('conditions.hitPoints', async () => { await settleHitPoints(campaignId, characterId); });
   });
 }

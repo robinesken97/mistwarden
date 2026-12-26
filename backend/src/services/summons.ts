@@ -49,6 +49,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { getState as getCombatState, removeCombatants, turnChange } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 // Cycles (each of these reaches effectConditions.ts, which imports this file), used at call time only.
 import { concentrationChange, concentrationRefusal, endConcentrationOfAreas, holdsArea } from './areaConcentration';
@@ -431,6 +432,6 @@ let unhook: (() => void) | null = null;
 export function registerSummonHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated((event) => {
-    if (event.gameSystem === 'FIFTH_EDITION') void summonsAfterCharacter(event.campaignId, event.characterId);
+    if (event.gameSystem === 'FIFTH_EDITION') inBackground('summons', async () => { await summonsAfterCharacter(event.campaignId, event.characterId); });
   });
 }

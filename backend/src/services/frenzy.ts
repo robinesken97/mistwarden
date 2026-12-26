@@ -20,6 +20,7 @@ import { heldEffectsOn } from '../utils/sheetConditions';
 import { readEffects } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
 import { exhaustionLevel, MAX_EXHAUSTION_LEVEL } from '../utils/rules/fifthEdition';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { FRENZY } from './combatCosts';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
@@ -63,6 +64,6 @@ let unhook: (() => void) | null = null;
 export function registerFrenzyHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated(({ campaignId, characterId, gameSystem }) => {
-    if (gameSystem === 'FIFTH_EDITION') void settleFrenzy(getSocketInstance(), campaignId, characterId);
+    if (gameSystem === 'FIFTH_EDITION') inBackground('frenzy', async () => { await settleFrenzy(getSocketInstance(), campaignId, characterId); });
   });
 }

@@ -36,6 +36,7 @@ import { tableRulesOf } from '../utils/rules/tableRules';
 import type { EconomyUse } from '../validators/economy';
 import { economyOf, getState, type HeldSpell, type TurnEconomy } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
+import { inBackground } from '../utils/backgroundWork';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { coveredFrame } from './areaZones';
 import { castComponents, castsWithoutComponents, spokenProblem, voiceOf } from './castComponents';
@@ -462,6 +463,6 @@ let unhook: (() => void) | null = null;
 export function registerHeldSpellHooks(): void {
   if (unhook) return;
   unhook = onCharacterUpdated(({ campaignId, characterId, gameSystem, data }) => {
-    if (gameSystem === 'FIFTH_EDITION') void bestEffort('spells.held', () => followSheet(campaignId, { characterId }, data));
+    if (gameSystem === 'FIFTH_EDITION') inBackground('spells.held', () => bestEffort('spells.held', () => followSheet(campaignId, { characterId }, data)));
   });
 }
