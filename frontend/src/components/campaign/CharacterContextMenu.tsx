@@ -153,8 +153,9 @@ export default function CharacterContextMenu({
             case 'heading':
               return <p key={item.id} className={MENU_ROW_CLASSES.heading}>{item.label}</p>;
             case 'text':
+              // Said, not pressed: quieter than the commands, and no hover.
               return item.note
-                ? <div key={item.id} className="px-3 py-3 text-base text-ink select-none"><MenuNote label={item.label} note={item.note} /></div>
+                ? <div key={item.id} className="flex items-center gap-3 px-3 py-3 text-base text-ink-secondary select-none">{item.icon && <item.icon className="w-4 h-4 shrink-0" />}<MenuNote label={item.label} note={item.note} /></div>
                 : <p key={item.id} className={MENU_ROW_CLASSES.text}>{item.label}</p>;
             case 'command': {
               const Icon = item.icon;

@@ -70,7 +70,7 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
             );
           case 'text':
             return item.note
-              ? <div key={item.id} className="px-4 py-3 text-base text-ink select-none"><MenuNote label={item.label} note={item.note} /></div>
+              ? <div key={item.id} className="flex items-center gap-3 px-4 py-3 text-base text-ink-secondary select-none">{item.icon && <item.icon className="h-5 w-5 shrink-0" />}<MenuNote label={item.label} note={item.note} /></div>
               : <p key={item.id} className="px-4 py-3 text-sm text-ink-muted italic select-none">{item.label}</p>;
           case 'command': {
             const Icon = item.icon;

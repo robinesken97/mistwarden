@@ -29,7 +29,7 @@
 
 import { formatFormula } from '@/utils/rollFormula';
 import { useEffect, useState } from 'react';
-import { Footprints, Hand, Hourglass, Sword, WandSparkles } from 'lucide-react';
+import { ArrowRightFromLine, Footprints, Hand, Hourglass, Sword, WandSparkles } from 'lucide-react';
 import { useOptionalWebSocket, useWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -69,6 +69,10 @@ import { spellSymbol } from '@/utils/libraryRowContent';
 import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
+import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import ActionIcon from '@/components/ui/ActionIcon';
+import { INLINE, REACH_INK } from '@/components/campaign/map/creature/entryParts';
+import { KIND_RING, spellKind } from '@/utils/spellKinds';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -197,14 +201,14 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       // Of several the segments above name them: not a second time.
       name={weapons.length > 1 ? 'Melee attack' : weapon?.name ?? 'Melee attack'}
       parts={[
-        ...(weapon ? [`Reach ${weapon.reach} ft`] : []),
+        ...(weapon ? [<span><ArrowRightFromLine aria-hidden="true" {...REACH_INK} className={INLINE} />Reach {weapon.reach} ft</span>] : []),
         ...(weapon && weapon.bonus !== null ? [<span className="text-brand-ink">{formatModifier(weapon.bonus)} to hit</span>] : []),
       ]}
     />
   ) : hit || opportunity ? (
     <StaticLibraryRow
       slots={[]}
-      symbol={<SymbolDisc ring={GREY_RING} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />}</SymbolDisc>}
+      symbol={<SymbolDisc ring={KIND_RING[spellKind({ name: option?.name })]} className="size-10">{slot !== undefined ? <WandSparkles className="size-5" strokeWidth={1.75} /> : <ElementIcon name="reaction" size={20} />}</SymbolDisc>}
       name={option?.name ?? (options.map((o) => o.name).join(' or ') || 'Reaction')}
       parts={[
         ...(isGm ? [offer.reactorName] : []),
@@ -227,7 +231,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       icon={<ElementIcon name="reaction" size={20} />}
       countdown={left !== null && total > 0 ? { left } : undefined}
       lead={opportunity ? <><Who>{trigger}</Who> {verb} {reach}.</> : hit ? hitText : offer.text}
-      note={opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? 'Not asked when the creature took Disengage.' : undefined}
+      note={opportunity && !attacks ? 'Use spends the reaction. Cast the spell from the sheet.' : opportunity && verb === 'leaves' ? <span>Not asked when the creature took <ActionIcon name="disengage" size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />Disengage.</span> : undefined}
       row={(
         <>
           {options.length > 1 && (

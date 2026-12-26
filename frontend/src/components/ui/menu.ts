@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react';
+import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
 /**
@@ -23,8 +24,8 @@ export interface MenuCommandBase {
   tone?: MenuTone;
   /** Drawn heavier: the item most often wanted. */
   strong?: boolean;
-  /** Drawn before the label, in a menu that shows icons. */
-  icon?: LucideIcon;
+  /** Drawn before the label, in a menu that shows icons: a Lucide icon, or one of the app's own symbols. */
+  icon?: ComponentType<{ className?: string }>;
   /** A tooltip. */
   title?: string;
   /** A second line under the label, for what a touch screen cannot hover (a command without a submenu's arrow). */
@@ -115,6 +116,8 @@ export interface MenuText {
   label: string;
   /** A second, muted line under it. */
   note?: string;
+  /** As a command's, on a row with a note. */
+  icon?: ComponentType<{ className?: string }>;
 }
 
 /** A menu's rows with no submenu, for a menu that draws none (the character menu). */

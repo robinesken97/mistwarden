@@ -25,7 +25,7 @@ import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
 import { damageGroups, damageRolls, reachParts, said, saveOf } from './model';
-import { BUTTON, entrySymbol, INLINE, REACH, saveMark, UNDO_ICON } from './entryParts';
+import { BUTTON, entrySymbol, INLINE, REACH_INK, RULER_INK, saveMark, UNDO_ICON } from './entryParts';
 import type { CreatureAim } from './useCreatureAim';
 
 interface Entry { name: string; description: string }
@@ -125,8 +125,8 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
       !counted?.spent && recharges && `Recharge ${recharges.replace('-', '\u2013')}`,
       counted?.otherForm && <span className="text-warning-ink">Not in this form</span>,
       counted?.spent && <span className="text-warning-ink">Spent</span>,
-      reach.reach && <span><ArrowRightFromLine aria-hidden="true" className={REACH} />{reach.reach}</span>,
-      reach.range && <span><Ruler aria-hidden="true" className={INLINE} />{reach.range}</span>,
+      reach.reach && <span><ArrowRightFromLine aria-hidden="true" {...REACH_INK} className={INLINE} />{reach.reach}</span>,
+      reach.range && <span><Ruler aria-hidden="true" {...RULER_INK} className={INLINE} />{reach.range}</span>,
       !onRoll && rolls.attack && <span>{rolls.attack.expression.slice(4)} to hit</span>,
       !onRoll && groups.length > 0 && <DiceTerm groups={groups} size={14} tap={false} />,
       counted?.count && <Pips {...counted.count} word="today" />,
@@ -200,7 +200,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard, aim, s
     { name: 'Resistant', symbol: <ElementIcon name="resisted" size={20} />, parts: said(statBlock.damageResistances) ? [<DamageWords key="r" text={statBlock.damageResistances!} big />] : [] },
     { name: 'Immune', symbol: <Ban aria-hidden="true" />, parts: immune.map((text) => <DamageWords key={text} text={capital(text)} big />) },
     { name: 'Senses', symbol: <Eye aria-hidden="true" />, parts: (said(statBlock.senses) ? parseSenses(statBlock.senses!) : []).map((sense) => (sense.distance
-      ? <span key={sense.label} title={sense.title}>{sense.label} <Ruler aria-hidden="true" className={cn(INLINE, 'ml-0.5')} />{sense.value?.replace(/\.$/, '')}</span>
+      ? <span key={sense.label} title={sense.title}>{sense.label} <Ruler aria-hidden="true" {...RULER_INK} className={cn(INLINE, 'ml-0.5')} />{sense.value?.replace(/\.$/, '')}</span>
       : <span key={sense.label} title={sense.title}>{capital(sense.label)} {sense.value}</span>)) },
   ].filter((row) => row.parts.length > 0);
 

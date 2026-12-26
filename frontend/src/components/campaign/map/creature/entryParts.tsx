@@ -6,7 +6,7 @@ import type { ReactNode } from 'react';
 import { Eye, ScrollText, ShieldCheck, Skull, Waves, Wind } from 'lucide-react';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { cn } from '@/utils/cn';
-import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_18, ICON_ON_CAPS_20 } from '@/components/ui/AbilityWord';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
@@ -18,8 +18,10 @@ export const BUTTON = 'relative z-10 inline-flex h-10 shrink-0 items-center just
 /** The approved statblock's arrow before "Undo": 16 px, 1.6 px of line. */
 export const UNDO_ICON = { size: 16, strokeWidth: 1.6, absoluteStrokeWidth: true, 'aria-hidden': true } as const;
 export const INLINE = cn('mr-1 inline-block size-4.5 text-ink-secondary', ICON_ON_CAPS_18);
-/** The sketch's arrow is narrower than the icon's box: it starts on the text line and its word follows closer. */
-export const REACH = cn(INLINE, '-ml-[0.09375rem] mr-[0.21875rem]');
+/** Line icons of a line of parts draw 13 to 17 px of their 18 px box: the view box cut to the drawing, the stroke kept at 1.5 px. */
+export const SHIELD_INK = { viewBox: '1.15 1.15 21.7 21.7', strokeWidth: 1.8 };
+export const RULER_INK = SHIELD_INK;
+export const REACH_INK = { viewBox: '2.2 2.2 19.6 19.6', strokeWidth: 1.65 };
 
 /** A creature's entries have no symbols of their own; an attack shows its weapon's. */
 export function entrySymbol(name: string, attack: boolean): ReactNode {
@@ -31,7 +33,7 @@ export function entrySymbol(name: string, attack: boolean): ReactNode {
 /** "DC 18 DEX" with its symbols. */
 export function saveMark(save: NonNullable<ReturnType<typeof saveOf>>): ReactNode {
   return (
-    <><ShieldCheck aria-hidden="true" className={cn(INLINE, '-ml-0.5 mr-[0.125rem]')} />DC {save.dc}
-      <AbilityIcon ability={ABILITY_OF[save.ability]} size={15} className={cn('mr-1.5 ml-1.5 inline-block text-ink-secondary', ICON_ON_CAPS_14)} />{abilityCode(ABILITY_OF[save.ability])}</>
+    <><ShieldCheck aria-hidden="true" {...SHIELD_INK} className={cn(INLINE, '-ml-0.5 mr-[0.125rem]')} />DC {save.dc}
+      <AbilityIcon ability={ABILITY_OF[save.ability]} size={20} className={cn('mr-1.5 ml-1.5 inline-block text-ink-secondary', ICON_ON_CAPS_20)} />{abilityCode(ABILITY_OF[save.ability])}</>
   );
 }

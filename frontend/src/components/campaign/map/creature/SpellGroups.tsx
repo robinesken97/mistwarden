@@ -39,11 +39,12 @@ import { spellCost } from '@/components/character-sheets/fifth-edition/component
 import SheetRow from '@/components/sheet/SheetRow';
 import { Slots } from '@/components/sheet/tab-spells';
 import { markOf, type SpellsRow } from '@/components/sheet/tab-spells/model';
+import { ICON_ON_CAPS_20 } from '@/components/ui/AbilityWord';
 import { PART, ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
 import { reachFtOf, spellReach } from '@/components/sheet/target/reach';
 import { sendPress, spellPress, withBeams, type SpellPressInput } from '@/components/sheet/target/request';
 import type { CreatureCasting, CreatureParts, CreatureSpell } from '../creatureParts';
-import { BUTTON, UNDO_ICON } from './entryParts';
+import { BUTTON, REACH_INK, RULER_INK, SHIELD_INK, UNDO_ICON } from './entryParts';
 import { useCreaturePlace } from './useCreatureAim';
 
 /** One spell of a list: at `level` 0 a cantrip or "at will"; `uses`: its own "x/day". */
@@ -111,11 +112,11 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     const beamed = linked && withBeams(linked, characterLevel);
     return beamed?.projectiles ? beamed.projectiles + (beamed.projectilesPerSlot ?? 0) * Math.max(0, (at(slot) ?? 0) - spellLevel) : 1;
   };
-  const diceLine = (slot: number | null) => {
+  const diceLine = (slot: number | null, size = 18) => {
     const parts = damage(slot);
     if (!parts.length) return null;
     const each = shots(slot);
-    return <>{each > 1 && `${each} \u00d7 `}<DiceTerm groups={parts.map(({ expression, type }) => ({ expression, type }))} size={18} tap={false} /></>;
+    return <>{each > 1 && `${each} \u00d7 `}<DiceTerm groups={parts.map(({ expression, type }) => ({ expression, type }))} size={size} tap={false} /></>;
   };
 
   /** Its dice where no target is chosen: the attack's d20, else the heal, else the damage. False: there were none. */
@@ -194,7 +195,7 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
   const area = linked && range && /^self\b/i.test(range) ? placedArea(linked) : null;
   const reach = area ? areaInBrief(area) : range ? rangeInBrief(range) : null;
   const duration = linked?.duration;
-  const dice = diceLine(slotted ? level : null);
+  const dice = diceLine(slotted ? level : null, 20);
   const healed = heal(slotted ? level : null);
   const save = linked?.saveAbility;
   const touch = reach === 'Touch' || reach === 'Self';
@@ -211,13 +212,13 @@ function SpellRow({ spell, level, uses, slotted, list, casting, linked, statBloc
     spell.note && capital(spell.note),
     spell.beforeCombat && 'Cast before combat',
     length && !length.cost && !open && `${length.label} to cast`,
-    ...ac.map((bonus) => <><Shield className={PART} aria-hidden="true" />{bonus}</>),
+    ...ac.map((bonus) => <><Shield {...SHIELD_INK} className={PART} aria-hidden="true" />{bonus}</>),
     dice,
-    healed && <DiceTerm groups={[{ expression: healed.expression }]} size={18} tap={false} />,
-    linked?.concentration && <><StateIcon name="concentrating" size={18} className={cn(PART, 'text-spirit-ink')} />Concentration</>,
-    save && <><ShieldCheck className={PART} aria-hidden="true" />{casting.saveDc !== null && `DC ${casting.saveDc}`}<AbilityIcon ability={save} size={18} className={cn(PART, 'ml-1.5')} />{abilityCode(save)}</>,
+    healed && <DiceTerm groups={[{ expression: healed.expression }]} size={20} tap={false} />,
+    linked?.concentration && <><StateIcon name="concentrating" size={21} className={cn(PART, 'text-spirit-ink', ICON_ON_CAPS_20)} />Concentration</>,
+    save && <><ShieldCheck {...SHIELD_INK} className={PART} aria-hidden="true" />{casting.saveDc !== null && `DC ${casting.saveDc}`}<AbilityIcon ability={save} size={20} className={cn(PART, 'ml-1.5', ICON_ON_CAPS_20)} />{abilityCode(save)}</>,
     lasts && touch && lasts,
-    reach && !ac.length && <><Reach className={PART} aria-hidden="true" />{reach}</>,
+    reach && !ac.length && <><Reach {...(touch ? REACH_INK : RULER_INK)} className={PART} aria-hidden="true" />{reach}</>,
     lasts && !touch && lasts,
   ].filter(Boolean) as ReactNode[];
   const facts = ([

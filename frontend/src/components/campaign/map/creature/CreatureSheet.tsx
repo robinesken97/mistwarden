@@ -3,7 +3,7 @@
 // The GM's alone (StatBlockCards).
 
 import { useEffect, useState, type HTMLAttributes, type ReactNode } from 'react';
-import { Footprints, Info, ScrollText, Shield, Sparkles, Zap } from 'lucide-react';
+import { Footprints, Info, ScrollText, Shield, Sparkles, Undo2, Zap } from 'lucide-react';
 import type { GameSystem, NpcStatBlock, Token } from '@/types';
 import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
@@ -31,10 +31,10 @@ import HeadTurn from '@/components/sheet-head/HeadTurn';
 import { TurnActions } from '@/components/sheet/tab-sheet/Actions';
 import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
 import type { Turn } from '@/components/sheet-head/turnState';
-import type { FlatMenuItem } from '@/components/ui/menu';
+import type { FlatMenuItem, MenuCommand } from '@/components/ui/menu';
 import type socketClient from '@/services/socket';
 import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
-import { useMoveMenu } from '@/components/campaign/tokenCard/moveModes';
+import { STEP_ICON, useMoveMenu } from '@/components/campaign/tokenCard/moveModes';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection';
 import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
@@ -92,11 +92,11 @@ function CreatureTurn({ token }: { token: Token }) {
     action: left(economy.action), bonus: left(economy.bonus), reaction: left(economy.reaction),
     ...(counted && typeof budget === 'number' && { movement: { left: Math.max(0, budget - economy.movementFt) } }),
   };
-  const command = (id: string, label: string, run: () => void): FlatMenuItem => ({ kind: 'command', id, label, run });
+  const command = (id: string, label: string, run: () => void, icon?: MenuCommand['icon']): FlatMenuItem => ({ kind: 'command', id, label, run, icon });
   const menu = socket && ((slot: 'action' | 'bonus' | 'reaction' | 'movement'): FlatMenuItem[] => {
     if (slot === 'movement') {
       const moved = economy.movementFt;
-      return [command('use', 'Use 5 ft', () => set({ movementFt: moved + 5 })), ...(moved > 0 ? [command('undo', 'Undo last', () => set({ movementFt: Math.max(0, moved - 5) }))] : []), ...ways];
+      return [command('use', 'Use 5 ft', () => set({ movementFt: moved + 5 }), STEP_ICON), ...(moved > 0 ? [command('undo', 'Undo last', () => set({ movementFt: Math.max(0, moved - 5) }), Undo2)] : []), ...ways];
     }
     return [economy[slot] ? command('undo', 'Undo last', () => set({ [slot]: false })) : command('use', 'Use', () => set({ [slot]: true }))];
   });
