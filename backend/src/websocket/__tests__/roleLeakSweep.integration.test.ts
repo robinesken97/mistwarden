@@ -4273,6 +4273,59 @@ describe('healing, an effect and a cast only told, a hidden creature among them'
 });
 
 /**
+ * What a creature's page sends for a spell cast without a target (c7b2c5060), by one of which only the GM knows: Counterspell is
+ * on Alice's sheet and in range, and she is asked about a creature she is sent alone.
+ */
+describe('a hidden creature\'s spell told without a target, with Counterspell in range', () => {
+  const sent = {} as Record<'hidden' | 'told' | 'seen', Record<Who, Array<[string, unknown]>>>;
+  const castIds = {} as Record<keyof typeof sent, string>;
+  beforeAll(async () => {
+    const counter = sheet('Aldra', {
+      classes: [{ name: 'Wizard', level: 9 }],
+      spellcasting: { ability: 'intelligence', slots: { 3: { total: 2, expended: 0 } }, spells: [{ name: 'Counterspell', level: 3, prepared: true, ritual: false, concentration: false }] },
+    });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(counter) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    const entry = (tokenId: string, type: 'player' | 'npc') => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative: 5, hp: null, type, disposition: type === 'npc' ? 'hostile' as const : null, characterId: null });
+    const cast = async (into: keyof typeof sent, visible: boolean, more: Record<string, unknown>) => {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, visible } : t))), lightingEnabled: false, wallSegments: toJson([]) } });
+      clearState(campaignId);
+      setState(campaignId, { active: true, round: 1, currentTokenId: HIDDEN_TOKEN, combatants: [entry(HIDDEN_TOKEN, 'npc'), entry('pc', 'player')] });
+      clearOffers();
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      const reply = await ask('gm', 'combat.request', { kind: 'cast', mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: [], spell: { name: 'Fireball', slotLevel: 3 }, ...more });
+      expect(reply).toMatchObject({ ok: true });
+      castIds[into] = reply.eventId!;
+      await barrier();
+      sockets.alice.emit('reactions.request_state');
+      await barrier();
+      sent[into] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
+    };
+    // As the page sends it for a hidden creature, then told on purpose all the same, then the control: the creature in sight.
+    await cast('hidden', false, { secret: true });
+    await cast('told', false, { secret: false });
+    await cast('seen', true, { secret: false });
+  });
+  afterAll(() => { clearState(campaignId); clearOffers(); });
+
+  const offers = (list: Array<[string, unknown]>) => list.filter(([event]) => event === 'reaction.offer');
+
+  it('asks Alice about the same creature once she is sent it, so the range and the slot are there', () => {
+    expect(offers(sent.seen.alice)).not.toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of the hidden cast, and nobody is asked about the one told', (who) => {
+    expect(offers(sent.hidden[who])).toEqual([]);
+    expect(offers(sent.told[who])).toEqual([]);
+    expect(found(JSON.stringify([sent.hidden[who], sent.told[who]]), HIDDEN_FORMS)).toEqual([]);
+    // Not the casts themselves either (the request above also resends older entries of the log).
+    expect(JSON.stringify(sent.hidden[who])).not.toContain(castIds.hidden);
+    expect(JSON.stringify(sent.told[who])).not.toContain(castIds.told);
+  });
+});
+
+/**
  * Hunter's Mark on Alice's wizard, its mark put by the GM on the creature no player is sent (services/effects.ts projectEffects):
  * Alice, who owns the caster, learns that a mark is set (`marked`), and nobody but the GM whose it is.
  */
