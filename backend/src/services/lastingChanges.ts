@@ -4,7 +4,8 @@
  * point maximum, an ability score lowered or set, a resistance, an immunity, a
  * curse. Given and ended by the DM (`character.lasting.give`,
  * `character.lasting.end`), given by a creature's hit once the DM's automation
- * or the DM applies it (services/hitFollowUps.ts), and ended by a rest.
+ * or the DM applies it (services/hitFollowUps.ts), and ended by a rest, or by
+ * Greater Restoration and Remove Curse cast at its bearer (endBySpell).
  *
  * Each is an entry of the sheet's own `activeEffects`, not an ActiveEffect
  * row (services/effects.ts): a row needs a campaign and ends when the
@@ -27,13 +28,13 @@ import { characterInCampaign } from '../utils/characterCampaign';
 import type { CharacterHpInfo } from '../utils/characterHp';
 import { rollDice } from '../utils/dice-parser';
 import { readJsonObject, toJson } from '../utils/prisma-json';
-import { endedByRest, lastingAfter, lastingChanges, lastingEntry, loweredFurther, withoutLasting, type LastingChange, type LastingEnd, type LastingEntry } from '../utils/rules/effects/lasting';
+import { endedByRest, lastingAfter, lastingChanges, lastingEntry, lastingSpellOf, loweredFurther, withoutLasting, type LastingChange, type LastingEnd, type LastingEntry } from '../utils/rules/effects/lasting';
 import type { LastingEndRequest, LastingGive } from '../validators/effects';
 import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '../validators/game-systems/sheetLimits';
 import { getState } from '../websocket/initiativeState';
 import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
-import type { EffectMember, EffectOutcome } from './effects';
-import { tellGms } from './falls';
+import { campaignEffectsMode, type EffectMember, type EffectOutcome } from './effects';
+import { toGms, tellGms } from './falls';
 import { resendInitiativeState } from './initiative';
 import { emitHitPoints, hitPointsSent, hpMaxBonuses, withinMaximum } from './sheetHp';
 
@@ -124,6 +125,31 @@ export async function endLastingChange(io: Server, member: EffectMember, data: L
   const { ended } = outcome.answer;
   const hp = ended.length > 0 ? await sendSheet(io, member.campaignId, outcome.character) : (await hitPointsSent(member.campaignId, [outcome.character]))(data.characterId, true);
   return { ok: true, ended, hp };
+}
+
+/**
+ * A cast of Greater Restoration or Remove Curse that went through (combatEvents.ts carryOut, so after Counterspell), at the characters
+ * it names. For each that bears changes the spell ends, the DM gets the choice (`character.lasting.offer`, to the DMs alone).
+ * `automation.effects` auto ends the one that fits by itself and asks where more do; manual does nothing. The caster is told
+ * nothing: their answer is the same with and without a change.
+ */
+export async function endBySpell(io: Server, campaignId: string, spell: string, characterIds: readonly string[]): Promise<void> {
+  const by = lastingSpellOf(spell);
+  if (!by || characterIds.length === 0) return;
+  const mode = await campaignEffectsMode(campaignId);
+  if (mode === 'manual') return;
+  const sheets = await prisma.character.findMany({ where: { id: { in: [...characterIds] }, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, name: true, gameSystem: true, data: true } });
+  for (const { id, name, gameSystem, data } of sheets) {
+    const fits = lastingChanges(sheetAsRead(gameSystem, data)).filter((e) => e.lasting.ends === by);
+    if (fits.length === 0) continue;
+    if (mode === 'auto' && fits.length === 1) {
+      const ended = await endLastingChange(io, { campaignId, userId: '', role: 'GM' }, { characterId: id, id: fits[0].id, by });
+      if (ended.ok) await tellGms(campaignId, spell, `${spell} ends ${fits[0].name} on ${name}.`);
+      continue;
+    }
+    const offer = { characterId: id, name, by, changes: fits.map((e) => ({ id: e.id, name: e.name, source: e.source })) };
+    await toGms(campaignId, 'character.lasting.offer', (s) => s.emit('character.lasting.offer', offer));
+  }
 }
 
 /**

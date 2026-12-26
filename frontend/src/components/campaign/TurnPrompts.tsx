@@ -50,6 +50,7 @@ import type { CampaignAutomation } from '@/types/librarySources';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
+import LastingOffers from './LastingOffers';
 import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { TableCards } from '@/components/campaign/combat/TableCards';
 import { CombatSavePrompts, GmCombatCards } from '@/components/campaign/combat/CombatPrompts';
@@ -528,6 +529,7 @@ export function TableTurnPrompts({ userId, isGm, automation }: { userId: string;
       {isGm ? <GmCombatCards socket={socket} automation={automation} /> : <CombatSavePrompts socket={socket} automation={automation} />}
       <TableCards socket={socket} isGm={isGm} campaignId={campaignId} automation={automation} />
       <TablePushPrompts userId={userId} isGm={isGm} socket={socket} />
+      {isGm && <LastingOffers socket={socket} />}
       {contests.map((c) => (
         <TableNotice key={c.id} data-contest-card>
           <ContestCard contest={c} isGm={isGm} userId={userId} onDone={() => setContests((list) => list.filter((x) => x.id !== c.id))} />

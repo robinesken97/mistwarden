@@ -1795,6 +1795,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `character.form.ended` | Members the handler picks | `transform.ts` |
 | `character.form.started` | Members the handler picks | `transform.ts` |
 | `character.hp.updated` | Members the handler picks | `sheetHp.ts` |
+| `character.lasting.offer` | Members the handler picks | `lastingChanges.ts` |
 | `character.updated` | Members the handler picks | `utils.ts` |
 | `chat.message` | Members the handler picks | `chat.ts` |
 | `chat.system` | Members the handler picks; the campaign | `utils.ts` |

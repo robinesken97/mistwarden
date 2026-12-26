@@ -188,6 +188,7 @@ import { againstCharmer, attackInFear, shownTo } from './bindingSources';
 import { dropToZero } from './suffocating';
 import { againstWard, endWardOf, wardsAnswered } from './wards';
 import { tellGms } from './falls';
+import { endBySpell } from './lastingChanges';
 import { endHelp, entryList, helpStands, objectSlot, slotClaim, spellRuns, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { isArchdruid, transformSpell } from '../utils/rules/transform';
@@ -1381,6 +1382,8 @@ async function carryOut(
     event.stage = 'applied';
     await storeEvent(campaignId, event);
     await sendCombatEvent(io, campaignId, event, told);
+    // Not awaited: the caster's answer is the same whatever the target bears.
+    void bestEffort('lasting.cast', () => endBySpell(io, campaignId, request.spell.name, event.targets.flatMap((t) => t.creature.characterId ?? [])));
     return { ok: true };
   }
   if (request.kind === 'effect') {

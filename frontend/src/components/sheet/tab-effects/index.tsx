@@ -14,7 +14,7 @@ import { facts as parted } from '@/components/common/rowParts';
 import type { TabProps } from '../types';
 import { SMALL_SELECT } from '../smallSelect';
 import SheetRow, { SheetRowButton, type SheetDetails } from '../SheetRow';
-import { AddCondition, AddEffect } from './AddRows';
+import { AddCondition, AddEffect, AddLasting } from './AddRows';
 import StatusPill from '@/components/ui/StatusPill';
 import { useStandUp } from '@/components/campaign/tokenCard/moveModes';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -386,6 +386,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
               {handHelping.map((row) => handRow(symbolOf, row))}
               {dice}
               {live && <AddEffect onAdd={live.addEffect} />}
+              {live && gm && props.character.campaignId && <AddLasting characterId={characterId} name={props.character.name} token={token} />}
             </RowGroup>
           )}
           {(againstCount > 0 || showExhaustion) && (

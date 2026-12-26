@@ -338,6 +338,68 @@ describe('what ends them', () => {
   });
 });
 
+describe('Greater Restoration and Remove Curse cast at its bearer', () => {
+  let mapId: string;
+  const tok = (id: string, characterId: string, controlledBy: string, x: number) => ({
+    id, name: id, imageUrl: '', position: { x, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+    conditions: [], metadata: {}, visible: true, controlledBy, characterId, type: 'player', hp: null,
+  });
+  const cast = (name: string) => call('player', 'combat.request', { kind: 'cast', mapId, actorTokenId: 'aria-t', targetTokenIds: ['bram-t'], spell: { name, slotLevel: 5 } });
+  const mode = (effects: string) => prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson({ effects }) } });
+  const curse = (name: string) => give({ kind: 'curse', name }, 'removeCurse', 'Mummy', bram);
+
+  beforeAll(async () => {
+    mapId = (await prisma.map.create({ data: {
+      campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 1000, height: 1000, gridSize: 50, annotations: [], fogEnabled: false,
+      tokens: toJson([tok('aria-t', aria, playerId, 1), tok('bram-t', bram, otherId, 2)]),
+    } })).id;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  });
+  afterAll(async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null, automation: toJson({}) } });
+    await prisma.combatEvent.deleteMany({ where: { campaignId } });
+    await prisma.map.deleteMany({ where: { campaignId } });
+  });
+
+  it('asks the DM alone which one ends, and tells the caster nothing', async () => {
+    await mode('suggest');
+    const { id } = await curse('Mummy rot');
+    let answer: Answer | undefined;
+    const got = await heard('player', ['character.lasting.offer', 'effect.hook'], async () => {
+      const offered = waitForEvent(sockets.gm, 'character.lasting.offer');
+      answer = await cast('Remove Curse');
+      expect(await offered).toEqual({ characterId: bram, name: 'Bram', by: 'removeCurse', changes: [{ id, name: 'Mummy rot', source: 'Mummy' }] });
+    });
+    expect(got).toEqual([]);
+    expect(answer).toEqual({ ok: true, eventId: expect.any(String), groupId: null });
+    expect(await held(bram)).toEqual([id]);
+    // A spell that ends none of them asks nothing.
+    expect(await heard('gm', ['character.lasting.offer'], () => cast('Greater Restoration'))).toEqual([]);
+  });
+
+  it('on automatic ends the one that fits, and asks where two do', async () => {
+    await mode('auto');
+    await curse('Mummy rot');
+    const told = waitForEvent<{ text: string }>(sockets.gm, 'effect.hook');
+    await cast('Remove Curse');
+    expect((await told).text).toBe('Remove Curse ends Mummy rot on Bram.');
+    expect(await held(bram)).toEqual([]);
+    await curse('Mummy rot');
+    await curse('Lycanthropy');
+    const offered = waitForEvent<{ changes: unknown[] }>(sockets.gm, 'character.lasting.offer');
+    await cast('Remove Curse');
+    expect((await offered).changes).toHaveLength(2);
+    expect(await held(bram)).toHaveLength(2);
+  });
+
+  it('by hand does nothing', async () => {
+    await mode('manual');
+    await curse('Mummy rot');
+    expect(await heard('gm', ['character.lasting.offer', 'effect.hook'], async () => { await cast('Remove Curse'); await new Promise((r) => setTimeout(r, 300)); })).toEqual([]);
+    expect(await held(bram)).toHaveLength(1);
+  });
+});
+
 describe('they go with the sheet', () => {
   it('into a copy, an exported file imported again, and out of the campaign and back', async () => {
     await drain(7, 'removeCurse');

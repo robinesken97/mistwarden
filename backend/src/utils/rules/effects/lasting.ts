@@ -23,6 +23,9 @@ export type LastingEnd = (typeof LASTING_ENDS)[number];
 /** The ends that are a spell, cast on the character at the table. */
 export const LASTING_SPELLS = ['greaterRestoration', 'removeCurse'] as const;
 export type LastingSpell = (typeof LASTING_SPELLS)[number];
+export const LASTING_SPELL_NAMES: Readonly<Record<LastingSpell, string>> = { greaterRestoration: 'Greater Restoration', removeCurse: 'Remove Curse' };
+/** The end a spell of this name is, or null. */
+export const lastingSpellOf = (name: string): LastingSpell | null => LASTING_SPELLS.find((by) => LASTING_SPELL_NAMES[by].toLowerCase() === name.trim().toLowerCase()) ?? null;
 
 /** The dice of a `daily` loss: "3d6". */
 export const LASTING_DICE = /^[1-9]\d?d(?:4|6|8|10|12|20)$/;

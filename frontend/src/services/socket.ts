@@ -4,7 +4,8 @@ import { socketTarget } from '@/utils/socketTarget';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import { diceOfToken } from '@/utils/diceWord';
-import type { AskedThrow, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { AskedThrow, CreatureRef, EffectApplyAck, EffectApplyRequest, EffectDispelAck, EffectDispelRequest, EffectGiveBackAck, EffectHookEvent, EffectMarkAck, EffectsStateEvent, EscapeAck, LastingEndAck, LastingGiveAck, LastingOffer, ReducedToZeroEvent, TimePassRequest, TokenDamageAck, TokenDamagedEvent, TokenDamageRequest } from '@/types/effects';
+import type { LastingChange, LastingEnd } from '@/utils/rules/effects/lasting';
 import type {
   CombatTurnFields, Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
@@ -1004,6 +1005,15 @@ class SocketClient {
     return this.askFor<EffectApplyAck>('effect.apply', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
+  /** A lasting change on a character, the DM's (the Lasting change window, the choice after a restoring cast). */
+  emitLastingGive(request: { characterId: string; change: LastingChange; source: string; ends: LastingEnd }): Promise<LastingGiveAck> {
+    return this.askFor<LastingGiveAck>('character.lasting.give', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  emitLastingEnd(request: { characterId: string; id?: string; by?: LastingEnd }): Promise<LastingEndAck> {
+    return this.askFor<LastingEndAck>('character.lasting.end', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
   /** Hand back a creature an effect gave this member control of (or, for the GM, any); the effect stays. */
   emitEffectGiveBack(id: string): Promise<EffectGiveBackAck> {
     return this.askFor<EffectGiveBackAck>('effect.giveBack', { id }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
@@ -1096,6 +1106,10 @@ class SocketClient {
   }
 
   /** What a turn hook of an effect says: sent to the GM and the target's owner. */
+  onLastingOffer(callback: EventCallback<LastingOffer>) {
+    this.addListener('character.lasting.offer', callback);
+  }
+
   onEffectHook(callback: EventCallback<EffectHookEvent>) {
     this.addListener('effect.hook', callback);
   }

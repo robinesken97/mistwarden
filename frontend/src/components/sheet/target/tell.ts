@@ -10,6 +10,7 @@ import { chooseTargets, sendTargets, useTargets } from '@/stores/targetStore';
 import type { CombatCasting, CombatCastRequest } from '@/utils/rules/effects/combatEvent';
 import { secretOf, spellSent, type RequestContext } from '@/utils/combatRequests';
 import { sendPress, type PressSend } from './request';
+import { lastingSpellOf } from '@/utils/rules/effects/lasting';
 
 export interface ToldCast extends Pick<PressSend, 'ask' | 'turn' | 'cast' | 'agreed' | 'after'> {
   ctx: Pick<RequestContext, 'mapId' | 'actorTokenId' | 'secret'>;
@@ -19,23 +20,32 @@ export interface ToldCast extends Pick<PressSend, 'ask' | 'turn' | 'cast' | 'agr
   said?: CombatCastRequest['said'];
 }
 
-/** True once it is taken with nothing left to say: the caller may put its own word in the bar. */
+/**
+ * True once it is taken with nothing left to say: the caller may put its own word in the bar.
+ * Greater Restoration and Remove Curse ask at whom first (the DM is then asked which change ends): false at once, and `cast.run` takes it on the pick.
+ */
 export async function tellCast({ ctx, source, spell, casting, said, ...press }: ToldCast): Promise<boolean> {
   const send = sendPress({
     ...press,
     pressed: {
       need: null, self: true, attack: false,
-      build: () => ({ ok: true, notCarried: [], spent: [], requests: [{
-        kind: 'cast', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [], spell: spellSent(spell, { id: spell.id ?? '' }, spell.level), ...(casting && { casting }), ...(said && { said }), ...secretOf(ctx as RequestContext),
+      build: (targets) => ({ ok: true, notCarried: [], spent: [], requests: [{
+        kind: 'cast', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenIds: [...targets], spell: spellSent(spell, { id: spell.id ?? '' }, spell.level), ...(casting && { casting }), ...(said && { said }), ...secretOf(ctx as RequestContext),
       }] }),
     },
   });
-  chooseTargets({
-    mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, secret: !!ctx.secret, source, self: true, reachFt: null, without: null, need: { kind: 'several', min: 0, max: 0 },
+  const choice = {
+    mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, secret: !!ctx.secret, source, self: true,
     // The log shows it: nothing to read in the bar but a warning.
-    send: async (...how) => { const sent = await send(...how); return sent.ok ? { ...sent, eventIds: [] } : sent; },
-  }, true);
-  await sendTargets();
-  const { choice, result } = useTargets.getState();
-  return !choice && !result;
+    send: async (...how: Parameters<typeof send>) => { const sent = await send(...how); return sent.ok ? { ...sent, eventIds: [] } : sent; },
+  };
+  const untargeted = async () => {
+    chooseTargets({ ...choice, reachFt: null, without: null, need: { kind: 'several', min: 0, max: 0 } }, true);
+    await sendTargets();
+    const { choice: open, result } = useTargets.getState();
+    return !open && !result;
+  };
+  if (!lastingSpellOf(spell.name)) return untargeted();
+  chooseTargets({ ...choice, reachFt: { near: 5 }, without: () => void untargeted(), need: { kind: 'one' } }, true);
+  return false;
 }
