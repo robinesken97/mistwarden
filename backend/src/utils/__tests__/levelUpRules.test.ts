@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-18 (table rules).
-import { addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../levelUpRules';
+import { addedLevelUps, addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../levelUpRules';
 import { TABLE_RULE_DEFAULTS, classMinimums, tableRulesOf } from '../rules/tableRules';
 
 const sheet = (more: Record<string, unknown> = {}) => ({
@@ -151,5 +151,21 @@ describe('a new class added with no level-up entry', () => {
     expect(addsLevelUpOrClass(stored, withClass('Wizard'))).toBe(true);
     expect(addsLevelUpOrClass(stored, afterLevelUp(stored, hp('average')))).toBe(true);
     expect(addsLevelUpOrClass(stored, { ...stored, hp: { current: 1 } })).toBe(false);
+  });
+});
+
+describe('the level-up entries a save adds', () => {
+  const entry = (n: number) => ({ at: `t${n}`, className: 'Bard', classLevel: n, level: n });
+  const full = Array.from({ length: 20 }, (_, i) => entry(i + 1));
+  const sheet = (levelUps: unknown[]) => ({ levelUps });
+
+  it('finds the new one where the full list of 20 does not grow', () => {
+    expect(addedLevelUps(sheet(full), sheet([...full.slice(1), entry(21)]))).toEqual([entry(21)]);
+  });
+
+  it('adds none for the same list or an undo', () => {
+    expect(addedLevelUps(sheet(full), sheet(full))).toEqual([]);
+    expect(addedLevelUps(sheet(full), sheet(full.slice(0, -1)))).toEqual([]);
+    expect(addedLevelUps(null, sheet([entry(1)]))).toEqual([entry(1)]);
   });
 });

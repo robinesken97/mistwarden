@@ -6,6 +6,7 @@
 import type { CampaignDocument, GalleryPicture, GmOverviewCharacter, PersonalNoteSummary } from '@/types';
 import { naturalCompare, shownLoreFolder } from './documentFolders';
 import { sheetClassLevels } from './rules/fifthEdition';
+import { dayText } from '@/utils/format';
 
 /** The GM's view, kept per device: 'all' is one list without folders. */
 export const GALLERY_VIEW_KEY = 'mistwarden.galleryView';
@@ -152,8 +153,6 @@ export function timeGroups<T extends { date?: string | null }>(rows: readonly T[
   return [...groups.values()];
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
 /**
  * "Today 20:05", else "14 Dec", with the year when it is not this one. Under the "Today" head (`underToday`) the
  * time alone.
@@ -165,13 +164,6 @@ export function handoutDate(iso: string, now = new Date(), underToday = false): 
     return underToday ? time : `Today ${time}`;
   }
   return dayText(iso, now);
-}
-
-/** "14 Dec", with the year when it is not this one. */
-export function dayText(iso: string, now = new Date()): string {
-  const d = new Date(iso);
-  const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-  return d.getFullYear() === now.getFullYear() ? day : `${day} ${d.getFullYear()}`;
 }
 
 /** The first half of a row's second line: for the GM who sees it (the chosen players by name), for a player what it is. */
@@ -190,12 +182,12 @@ export const documentAudience = (who: Audience) =>
   who === 'everyone' ? { hidden: false } : { hidden: true, shownTo: who === 'hidden' ? [] : [...who] };
 
 /** The line under a player's name in the chooser: "Wizard 9" from their first sheet with a class, else their character's name. */
-export function classLinesOf(characters: readonly GmOverviewCharacter[]): Record<string, string> {
-  const lines: Record<string, string> = {};
+export function classLinesOf(characters: readonly GmOverviewCharacter[]): Record<string, string[]> {
+  const lines: Record<string, string[]> = {};
   for (const c of characters) {
-    const classes = sheetClassLevels(c.data).map((k) => `${k.name} ${k.level}`).join(' / ');
-    if (classes) lines[c.userId] ??= classes;
+    const classes = sheetClassLevels(c.data).map((k) => `${k.name} ${k.level}`);
+    if (classes.length) lines[c.userId] ??= classes;
   }
-  for (const c of characters) lines[c.userId] ??= c.name;
+  for (const c of characters) lines[c.userId] ??= [c.name];
   return lines;
 }

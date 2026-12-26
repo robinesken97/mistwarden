@@ -24,6 +24,7 @@ import { Row } from '@/components/ui/Row';
 import { trapChecks } from '@/utils/rules/traps';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { isBurningSide } from './spellWalls';
+import { PartsLine } from '@/components/ui/TermParts';
 
 /** What a trap is called where its label is empty, as in the DM's list of areas. */
 export const trapName = (area: Pick<MapArea, 'label'> | undefined) => area?.label ?? 'Trigger';
@@ -79,7 +80,7 @@ export function TrapNoticeCard({ name, detectDc, magical, characters, unasked = 
     >
       {characters.length === 0
         ? <p className="hint text-sm text-ink-muted">No character is on this map.</p>
-        : <p className="hint text-sm text-ink-muted">{`Checks: ${trapChecks(magical).join(', ')}.`}</p>}
+        : <PartsLine spoken className="hint text-ink-muted" parts={trapChecks(magical).map((check, i) => (i ? check : `Checks: ${check}`))} />}
     </PromptCard>
   );
 }

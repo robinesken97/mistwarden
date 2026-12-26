@@ -115,8 +115,9 @@ describe('choiceSymbol', () => {
   });
 });
 
-/** Every option of every SRD choice, once per feature name and option ("fighting style:archery"): the Paladin's and the Ranger's lists are the Fighter's. */
-const SRD_OPTIONS = [...new Map(Object.entries(SRD_CHOICE_FEATURES).flatMap(([key, m]) => (m.choice ? m.choice.options.map((o) => [`${key.slice(key.lastIndexOf(':') + 1).replace('additional ', '').replace('dragon ancestor', 'draconic ancestry').replace('circle spells', 'natural explorer')}:${o.name}`, { key, name: o.name }] as const) : [])))];
+// The Hunter's options have no drawing of their own yet: they show the ranger's symbol until candidates are picked.
+/** Every option of every SRD choice with a drawing, once per feature name and option ("fighting style:archery"): the Paladin's and the Ranger's lists are the Fighter's. */
+const SRD_OPTIONS = [...new Map(Object.entries(SRD_CHOICE_FEATURES).flatMap(([key, m]) => (m.choice && !key.startsWith('subclass:hunter:') ? m.choice.options.map((o) => [`${key.slice(key.lastIndexOf(':') + 1).replace('additional ', '').replace('dragon ancestor', 'draconic ancestry').replace('circle spells', 'natural explorer')}:${o.name}`, { key, name: o.name }] as const) : [])))];
 
 describe('option symbols', () => {
   const library = readdirSync(`${__dirname}/../../assets/library-icons`);

@@ -2,7 +2,7 @@
 // The rule terms of SRD 5.1 texts (CC BY 4.0, GAME_CONTENT_NOTICES.md): `[kind:key|words]` marks what gets a symbol.
 
 import { describe, expect, it } from 'vitest';
-import { cutRuleTerms } from '../ruleTerms';
+import { cutRuleTerms, type RuleFigures } from '../ruleTerms';
 
 const marked = (text: string) => cutRuleTerms(text)
   .map(({ text: words, term }) => (term ? `[${term.kind}${term.key ? `:${term.key}` : ''}|${words}]` : words)).join('');
@@ -71,5 +71,27 @@ describe('cutRuleTerms', () => {
     for (const text of ['', ' \n\n ', 'fire damage', '8d6', 'a  b\u00a0fire\ndamage\ufffc']) {
       expect(cutRuleTerms(text).map((part) => part.text).join('')).toBe(text);
     }
+  });
+});
+
+describe('figures', () => {
+  const plus = (label: string, amount: number) => [{ label, amount }];
+  const said = (text: string, figures: RuleFigures) => cutRuleTerms(text, figures).filter((p) => p.figure).map((p) => [p.text, typeof p.figure === 'string' ? p.figure : p.figure!.map((t) => `${t.label} ${t.amount}`).join()]);
+
+  it('puts the DC behind the spell\'s own save only', () => {
+    const save = () => ({ save: { ability: 'con', text: 'DC 19' } });
+    expect(said('You have advantage on all saving throws. The fiend must succeed on a Constitution saving throw. It makes a Constitution saving throw.', save())).toEqual([['Constitution saving throw', 'DC 19']]);
+    expect(said('A Wisdom saving throw, then a Constitution saving throw.', save())).toEqual([['Constitution saving throw', 'DC 19']]);
+    expect(said('It must succeed on a saving throw of Constitution.', save())).toEqual([['saving throw', 'DC 19']]);
+  });
+
+  it('puts a damage bonus behind the dice, never behind a resistance', () => {
+    expect(said('You have resistance to fire damage. It takes 2d8 fire damage.', { damage: { fire: plus('Empowered Evocation', 4) } })).toEqual([['fire damage', 'Empowered Evocation 4']]);
+  });
+
+  it('says a modifier once, and nothing where there is none', () => {
+    const text = 'Add your spellcasting ability modifier. Your spellcasting modifier counts.';
+    expect(said(text, { modifier: plus('Wisdom', 3) })).toEqual([['your spellcasting ability modifier', 'Wisdom 3']]);
+    expect(said(text, { modifier: [] })).toEqual([]);
   });
 });

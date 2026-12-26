@@ -15,6 +15,7 @@ import { ammoKindOf, weaponAmmoKind } from './rules/itemUse';
 import type { DamageRollPart } from './rules/effects/damageParts';
 import type { BonusAttackBy } from './rules/effects/bonusAttacks';
 import type { SourcedTrigger } from './rules/effects/evaluate';
+import { DICE_SIDES } from './rules/effects/model';
 import type { AbilityKey, DiceFormula, Effect, EffectCondition, Formula, TurnHook } from './rules/effects/model';
 
 export interface PlannedFollowUp {
@@ -166,17 +167,24 @@ const withWeapon = (attack: string | undefined, weapon: string): boolean => {
 /** What a cost comes to on this sheet: "1 Ki". */
 export const costText = (cost: FeatureCost, sheet: unknown): string => `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`;
 
+/** Whether a stored trigger's action is one this reads: a hand-edited sheet's may be anything, and one bad entry must not take the others with it. */
+const readsAction = ({ action: a }: SourcedTrigger['trigger']): boolean => {
+  if (!a || typeof a !== 'object') return false;
+  if ('damage' in a) return !!a.damage && typeof a.damage === 'object' && (DICE_SIDES as readonly unknown[]).includes(a.damage.sides);
+  return !('modifiers' in a) || Array.isArray(a.modifiers);
+};
+
 /** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack, a bonus attack's only for that one (`bonus`). */
 export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy): PlannedFollowUp[] {
-  return triggers.filter((t) => (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+  return triggers.filter((t) => readsAction(t.trigger) && (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = {
       name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }), ...(t.option && { option: t.option }),
       ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }),
     };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
-    if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction');
+    if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction.');
     const dc = t.save ? dcOf(t.save.dc, sheet, applied === true) : null;
-    if (t.save && dc === null) return byHand(`${ABILITY_LABELS[t.save.ability]} saving throw`, 'Its DC is not known: roll it by hand');
+    if (t.save && dc === null) return byHand(`${ABILITY_LABELS[t.save.ability]} saving throw`, 'Its DC is not known: roll it by hand.');
     const save = t.save && dc !== null ? { save: { ability: t.save.ability, dc, half: t.save.half === true } } : {};
     const a = t.action;
     if ('damage' in a) {
@@ -205,10 +213,10 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       const lost = (t.hooks?.length ?? 0) - hooks.length;
       // What is said at its turns is said with the hit too: by hand nothing goes on, and nothing would say it.
       const said = hooks.flatMap((h) => ('prompt' in h.action ? [cut(h.action.prompt)] : []));
-      return { ...plan, does: wordsOf(plan), notes: [...said, ...(lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand'] : [])] };
+      return { ...plan, does: wordsOf(plan), notes: [...said, ...(lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand.'] : [])] };
     }
     if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
-    return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand' : 'Run it by hand'] };
+    return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand.' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand.' : 'Run it by hand.'] };
   }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
 

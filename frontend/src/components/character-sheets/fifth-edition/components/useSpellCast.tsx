@@ -113,7 +113,7 @@ interface CastOptions { metamagic: Metamagic[]; overchannel: boolean }
 /** What a cast at one level rolls, for the menu and the window to show before the cast: the heal and the damage. */
 interface CastPreview {
   heal: (SpellHeal & { purpose: string; /** The expression without the dice at their highest, for the headline and the die. */ plain: string; /** The parts of the flat number, where a feature adds to it. */ breakdown: BreakdownTerm[]; notes: string[] }) | null;
-  damage: Array<{ expression: string; type: string; purpose: string }>;
+  damage: Array<{ expression: string; type: string; purpose: string; /** What the sheet's features add to it. */ terms: BreakdownTerm[] }>;
 }
 
 /** A damage type with its symbol on the cap band of the words (DiceResult's header does the same). */
@@ -424,7 +424,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   const preview = (slotLevel: number | null): CastPreview => ({
     heal: healAt(slotLevel),
     damage: linked?.damage ? modifiedDamage(spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: spell.level, slotLevel, characterLevel }), spell, linked, slotLevel ?? spell.level, sheet, mods)
-      .map((part) => ({ expression: part.expression, type: part.type, purpose: damagePurpose(spell.name, [...(slotLevel !== null ? [levelName(slotLevel)] : []), ...part.terms.map(spellTermText)].join(', ') || undefined) })) : [],
+      .map((part) => ({ expression: part.expression, type: part.type, terms: part.terms, purpose: damagePurpose(spell.name, [...(slotLevel !== null ? [levelName(slotLevel)] : []), ...part.terms.map(spellTermText)].join(', ') || undefined) })) : [],
   });
   // The cast as the sheet is asked for it: a higher slot rolls the damage it grows to; a concentration spell carries what to concentrate on.
   const build = (slotLevel: number | null, spend: boolean, keepConcentration: boolean, options?: CastOptions, aimed?: { healsOther: boolean }): CastRequest => {

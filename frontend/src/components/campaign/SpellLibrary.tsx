@@ -154,8 +154,8 @@ function SpellLibraryContent() {
 
   // The search row's "+" and import: the GM's own spells, or an administrator's for the server; the imports an administrator's.
   const imports: MenuAction[] = isAdmin ? [
-    { kind: 'command', id: 'srd', label: (status.data?.srdCount ?? 0) > 0 ? 'Update SRD spells' : 'Import SRD spells', icon: BookOpen, run: () => void seed(), busy: { active: busy, label: 'Importing...' } },
-    { kind: 'command', id: 'srd-classes', label: (classStatus.data?.srdClasses ?? 0) > 0 ? 'Update SRD character options' : 'Import SRD character options', icon: BookOpen, run: () => void seedClasses(), busy: { active: busy, label: 'Importing...' } },
+    { kind: 'command', id: 'srd', label: (status.data?.srdCount ?? 0) > 0 ? 'Update SRD spells' : 'Import SRD spells', icon: BookOpen, run: () => void seed(), busy: { active: busy, label: 'Importing.' } },
+    { kind: 'command', id: 'srd-classes', label: (classStatus.data?.srdClasses ?? 0) > 0 ? 'Update SRD character options' : 'Import SRD character options', icon: BookOpen, run: () => void seedClasses(), busy: { active: busy, label: 'Importing.' } },
   ] : [];
 
   const mayEdit = (s: SpellSummary) => (spellScope(s) === 'campaign' ? isGM : spellScope(s) === 'instance' && isAdmin);

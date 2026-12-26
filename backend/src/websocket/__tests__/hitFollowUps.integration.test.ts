@@ -539,7 +539,7 @@ describe('a follow-up that costs a use of another feature (Stunning Strike)', ()
     clearState(campaignId);
     await automation({ effects });
     const id = await fist();
-    expect(followUps(await eventAt(id, 'resolved'))).toMatchObject([{ name: 'Stunning Strike', result: 'byHand', notes: ['Not offered: no fight is running. Ask the attacker, and spend 1 Ki by hand', 'Costs 1 Ki'] }]);
+    expect(followUps(await eventAt(id, 'resolved'))).toMatchObject([{ name: 'Stunning Strike', result: 'byHand', notes: ['Not offered: no fight is running. Ask the attacker, and spend 1 Ki by hand.', 'Costs 1 Ki'] }]);
     expect([cards('alice', id), await used(), await saveRolls()]).toEqual([[], 4, []]);
     await sheet(monk(5));
     expect((await eventAt(await fist(), 'resolved')).targets[0].followUps).toBeUndefined();
@@ -655,7 +655,7 @@ describe('a follow-up of which the attacker picks one (Open Hand Technique)', ()
     ]);
     await automation({});
     clearState(campaignId);
-    expect(followUps(await eventAt(await flurry(), 'resolved'))).toMatchObject(OPTIONS.map(() => ({ result: 'byHand', notes: ['Not offered: no fight is running. Ask the attacker which one'] })));
+    expect(followUps(await eventAt(await flurry(), 'resolved'))).toMatchObject(OPTIONS.map(() => ({ result: 'byHand', notes: ['Not offered: no fight is running. Ask the attacker which one.'] })));
     expect(await rows()).toEqual([]);
   });
 });

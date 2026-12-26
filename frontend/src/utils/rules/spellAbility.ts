@@ -15,13 +15,13 @@
  */
 
 import {
-  ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, castsNotYet, sheetClassLevels, spellcastingAbilityKey, spellcastingAbilityModifier,
+  ABILITY_KEYS, ANY_CLASS, FIFTH_EDITION_ABILITY_NAMES, castsNotYet, sheetClassLevel, sheetClassLevels, spellcastingAbilityKey, spellcastingAbilityModifier,
   type AbilityKey, type FifthEditionAbilityName,
 } from './fifthEdition';
 import { innateSpells } from './effects/innate';
 import { resolveMapping } from './effects/resync';
 import { mappingKeyParts, type FeatureOrigin } from './effects/srdFeatures';
-import { collectSheetFeatures } from '../featureEntries';
+import { collectSheetFeatures, listSpellsAt } from '../featureEntries';
 
 /** SRD 5.1, "Spellcasting Ability" of each class. */
 const CLASS_ABILITY: Record<string, AbilityKey> = {
@@ -112,7 +112,16 @@ export function joinedSpells(data: unknown): JoinedSpell[] {
     const classes = origin?.kind === 'class' ? names.filter((n) => same(n, origin.owner))
       : origin?.kind === 'subclass' ? sheetClasses.filter((c) => same(c.subclass, origin.owner)).map((c) => String(c.name).trim())
         : (casting ??= castingClasses(data).map((c) => c.name));
-    return classes.length ? spells.map((name) => ({ name, feature: f.name, classes })) : [];
+    const own = origin?.kind === 'class' || origin?.kind === 'subclass';
+    const at = new Map<string, JoinedSpell>();
+    for (const c of classes) {
+      for (const name of listSpellsAt(spells, sheetClassLevel(data, own ? c : ANY_CLASS))) {
+        const known = at.get(lower(name));
+        if (known) known.classes.push(c);
+        else at.set(lower(name), { name, feature: f.name, classes: [c] });
+      }
+    }
+    return [...at.values()];
   });
 }
 

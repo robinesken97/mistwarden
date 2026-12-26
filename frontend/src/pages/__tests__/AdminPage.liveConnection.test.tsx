@@ -134,7 +134,7 @@ describe('the WS light on the status card', () => {
     renderPage();
 
     await waitFor(() => expect(part('DB')).toBe('Working'));
-    expect(part('WS')).toBe('Checking…');
+    expect(part('WS')).toBe('Checking.');
     expect(screen.queryByText('Healthy')).toBeNull();
   });
 
@@ -170,7 +170,7 @@ describe('the WS light on the status card', () => {
     const socket = await opened();
 
     act(() => socket.connectOver('polling'));
-    expect(part('WS')).toBe('Checking…');
+    expect(part('WS')).toBe('Checking.');
     await act(() => vi.advanceTimersByTimeAsync(60_000));
 
     expect(part('WS')).toBe('Polling only');
@@ -256,12 +256,12 @@ describe('the WS light on the status card', () => {
     await userEvent.click(screen.getByRole('button', { name: /Refresh/ }));
 
     await waitFor(() => expect(live.sockets).toHaveLength(2));
-    expect(part('WS')).toBe('Checking…');
+    expect(part('WS')).toBe('Checking.');
     act(() => live.sockets[1].fire('connect_error', new Error('websocket error')));
     await waitFor(() => expect(part('WS')).toBe('Down'));
   });
 
-  // The row went from Checking… to its answer with nothing to tell a screen
+  // The row went from Checking. to its answer with nothing to tell a screen
   // reader. The answer is said politely, once: a check that ends as the last
   // one did changes nothing it reads out, and API and DB are not read out.
   it('says the answer to a screen reader once, and not each check that ends the same', async () => {
@@ -284,7 +284,7 @@ describe('the WS light on the status card', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Refresh/ }));
     await waitFor(() => expect(live.sockets).toHaveLength(2));
-    expect(part('WS')).toBe('Checking…');
+    expect(part('WS')).toBe('Checking.');
     act(() => live.sockets[1].connectOver('websocket'));
     await waitFor(() => expect(part('WS')).toBe('Working'));
     expect(changes.concat(watcher.takeRecords())).toEqual([]);

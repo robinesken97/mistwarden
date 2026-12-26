@@ -19,6 +19,13 @@ export const ChoiceChangeSchema = z.discriminatedUnion('action', [
 ]);
 export type ChoiceChange = z.infer<typeof ChoiceChangeSchema>;
 
+/** POST: a picked option put into an item of the inventory (its place and its name), or taken out of the one it is in (no `item`). On its own, never part of a draft. */
+export const ImbueSchema = z.object({
+  action: z.literal('imbue'), feature, option,
+  item: z.object({ index: z.number().int().min(0).max(10_000), name: z.string().min(1).max(500) }).strict().optional(),
+}).strict();
+export type ImbueRequest = z.infer<typeof ImbueSchema>;
+
 /** POST: one change, or a picker's whole draft (`changes`, all of one choice), made in order as one or not at all. */
 export const ChoiceRequestSchema = z.union([
   z.object({
@@ -27,6 +34,8 @@ export const ChoiceRequestSchema = z.union([
   }).strict().transform((r) => r.changes as [ChoiceChange, ...ChoiceChange[]]),
   ChoiceChangeSchema.transform((c): [ChoiceChange, ...ChoiceChange[]] => [c]),
 ]);
+
+export type ChoiceRequest = z.infer<typeof ChoiceRequestSchema>;
 
 /** GET: with a class and a level together, what taking the class to that level opens (the level-up's choice step). */
 export const ChoicesQuerySchema = z.object({

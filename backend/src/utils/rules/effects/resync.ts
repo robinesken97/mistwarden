@@ -35,13 +35,13 @@ import { fifthEditionInitiativeBreakdown } from '../initiative';
 import { collectSheetFeatures, readFeatureEntries, FEATURE_USES_MAX, type FeatureEntry } from '../../featureEntries';
 import { formulaValue } from './formula';
 import { readEffects, type Effect } from './model';
-import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, itemMappingKey, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin, type MappingUses } from './srdFeatures';
+import { FEATURE_BLOCK_KEYS, SRD_FEATURES, baseFeatureName, itemMappingKey, optionNameParts, type BlocksMode, type FeatureBlockKey, type FeatureMapping, type FeatureOrigin, type MappingUses } from './srdFeatures';
 
 /** One of the instance's mappings (the FeatureMapping table): kind, owner ("*" for any) and name, lower case. */
 export interface MappingRow { kind: string; owner: string; name: string; mapping: FeatureMapping }
 
 /** A feature's name as a mapping key holds it: "Sneak Attack (2d6)", "Fighting Style: Great Weapon Fighting", "Hunter's Prey: Colossus Slayer" and "Defensive Tactics: Steel Will" read "sneak attack", "great weapon fighting", "colossus slayer", "steel will". */
-export const mappingName = (name: string): string => baseFeatureName(name.replace(/^(?:fighting style|hunter['\u2019]s prey|defensive tactics):\s*/i, ''));
+export const mappingName = (name: string): string => optionNameParts(name).base;
 
 export interface ResolvedMapping { mapping: FeatureMapping; key: string; from: 'instance' | 'srd' }
 
@@ -266,6 +266,20 @@ export function mappedEntry(entry: FeatureEntry, origin: FeatureOrigin, rows: re
   const key = trackerKey(entry.name, resolved.mapping);
   if (readFeatureEntries(before).some((e) => trackerKey(e.name, resolved.mapping) === key)) return own;
   return applyMapping(own, resolved, sheet).entry;
+}
+
+/**
+ * A feature already on the sheet after a level gained: a count of uses the instance's mapping gives (`max` the proficiency bonus)
+ * follows the sheet as it is now, spent ones kept. One set by hand stays; the SRD table's are the level-up's own (featureUses.ts).
+ */
+export function recountedUses<T>(entry: T, rows: readonly MappingRow[], sheet: unknown): T {
+  const read = entry && typeof entry === 'object' ? readFeatureEntries([entry])[0] : undefined;
+  if (!read?.uses || !read.origin || read.blocksMode?.uses !== 'computed') return entry;
+  const resolved = resolveMapping(read.origin, read.name, rows);
+  if (resolved?.from !== 'instance' || !resolved.mapping.uses) return entry;
+  if (usesUnlimited(resolved.mapping.uses, sheet)) return (({ uses: _counted, ...rest }) => rest)(entry as T & { uses?: unknown }) as T;
+  const uses = blockFor('uses', resolved.mapping, read, sheet);
+  return uses === undefined || same(uses, read.uses) ? entry : { ...entry, uses };
 }
 
 // ── The re-sync ──

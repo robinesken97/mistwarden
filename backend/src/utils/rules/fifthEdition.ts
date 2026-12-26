@@ -2525,7 +2525,7 @@ export const LEVEL_FORMULA_MAX_LEVEL = 20;
 const FORMULA_NUMBER_MAX = 100;
 
 /**
- * A number that follows the levels a sheet has in one class. With `steps`,
+ * A number that follows the levels a sheet has in one class, or in all of them together (`class: '*'`). With `steps`,
  * the value of the last row whose level the class has reached (rows in
  * rising order of level; 0 below the first). Otherwise the level,
  * divided by `divideUp` and rounded up where given, times `times`, plus
@@ -2573,8 +2573,18 @@ export function readLevelFormula(raw: unknown): LevelFormula | undefined {
   return formula;
 }
 
-/** The levels the sheet has in a class, by name, case aside; 0 for none. */
+/** The character's total level: its class levels where the sheet keeps them, else its level. */
+export function totalLevel(data: unknown): number {
+  const { level } = recOf(data);
+  return sheetClassLevels(data).reduce((total, c) => total + c.level, 0) || (typeof level === 'number' && Number.isInteger(level) ? Math.max(0, level) : 0);
+}
+
+/** As a formula's `class`: every class together, for what a species or a feat gives. */
+export const ANY_CLASS = '*';
+
+/** The levels the sheet has in a class, by name, case aside; 0 for none. ANY_CLASS: its total level. */
 export function sheetClassLevel(data: unknown, className: string): number {
+  if (className.trim() === ANY_CLASS) return totalLevel(data);
   return levelIn(data, className.trim().toLowerCase());
 }
 
@@ -3185,7 +3195,7 @@ export interface FeatureBlocks {
  * Read from the SRD mapping table (effects/srdFeatures.ts).
  */
 export function srdFeatureBlocks(name: string): FeatureBlocks | undefined {
-  const mapping = srdMappingByName(name.replace(/^fighting style:\s*/i, ''))?.mapping;
+  const mapping = srdMappingByName(name)?.mapping;
   const blocks: FeatureBlocks = { ...(mapping?.pool && { pool: mapping.pool }), ...(mapping?.grant && { grant: mapping.grant }), ...(mapping?.reroll && { reroll: mapping.reroll }), ...(mapping?.rider && { rider: mapping.rider }), ...(mapping?.die && { die: mapping.die }), ...(mapping?.cost && { cost: mapping.cost }) };
   return Object.keys(blocks).length ? (JSON.parse(JSON.stringify(blocks)) as FeatureBlocks) : undefined;
 }

@@ -380,6 +380,6 @@ describe('adding and removing', () => {
     const hook = await loaded();
     await act(async () => { hook.result.current.loadClassLines(); hook.result.current.loadClassLines(); });
     expect(api.getCampaignCharacterOverview).toHaveBeenCalledTimes(1);
-    expect(hook.result.current.classLines).toEqual({ p1: 'Ilse' });
+    expect(hook.result.current.classLines).toEqual({ p1: ['Ilse'] });
   });
 });
