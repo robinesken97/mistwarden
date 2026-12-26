@@ -181,8 +181,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('draws the action rows\' symbols from the action map, not a second set in the file', () => {
     // The standard actions carried their own lucide icons and a grey SymbolDisc ring; the token card's movement rows had no symbol at all.
-    const actions = SOURCES['/src/components/character-sheets/fifth-edition/components/StandardActions.tsx'];
-    expect(actions).not.toMatch(/lucide-react/);
+    const actions = SOURCES['/src/components/sheet/tab-sheet/Actions.tsx'];
+    expect(actions).toMatch(/<ActionIcon name=\{key as ActionIconName\}/);
     expect(actions).not.toMatch(/SymbolDisc|GREY_RING/);
     const movement = SOURCES['/src/components/campaign/tokenCard/MovementSlot.tsx'];
     expect(movement).not.toMatch(/<SettingsRow/);
@@ -206,22 +206,13 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
   it('has one button in a sheet\'s heads: the ghost HeadButton, which has no height there; a worded one is HEAD_GHOST', () => {
     const file = (name: string) => Object.entries(SOURCES).find(([path]) => path.endsWith(`/${name}.tsx`))?.[1] ?? '';
     expect(file('HeadButton')).toMatch(/-my-4[^]*<IconButton ghost size="hit"/);
-    for (const name of ['FeatureGroups', 'AttacksList', 'SkillsList']) {
+    for (const name of ['FeatureGroups', 'SkillsList']) {
       const heads = file(name).match(/<h[2-4] className=\{(?:SHEET_TITLE|cn\(HEAD_ROW)[^]*?<\/h[2-4]>/g) ?? [];
       for (const head of heads) expect(head, name).not.toMatch(/SHEET_CHIP|SHEET_PILL|<Button|<Select|\bborder\b|rounded-full/);
     }
     expect(file('FeaturePointer')).not.toMatch(/StatusPill|CHIP_LINK/);
-    // 12 px over every head's line, 16 at the standard actions' group line, 12 between the turn's chips.
+    // 12 px over every head's line.
     expect(file('FeatureGroups')).not.toMatch(/pb-2\.5'/);
-    expect(file('AttacksList')).not.toMatch(/'mt-3 border-t border-hairline pt-3'/);
-    expect(file('StandardActions')).not.toMatch(/grid-cols-2 gap-2"|mt-2\.5 border-t/);
-  });
-
-  it('spaces the dev pages\' sheet columns by the sheet\'s own class', () => {
-    for (const name of ['ActTurn']) {
-      const source = Object.entries(SOURCES).find(([path]) => path.endsWith(`/dev/${name}.tsx`))?.[1];
-      if (source !== undefined) expect(source, name).not.toMatch(/flex flex-col gap-4/);
-    }
   });
 
   it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-4), under its group head', () => {

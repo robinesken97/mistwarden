@@ -164,7 +164,7 @@ export function typedDamage(text: string, type: string | undefined): { roll: str
 /**
  * The damage line the roll uses, by the sheet's hand use: a versatile weapon held in both hands for a melee attack rolls
  * its "Two-handed" line where the row has one (a stored row keeps the one-handed dice first; a worked-out row in both
- * hands already rolls the two-handed dice and has none). Otherwise the first line, as AttacksList picks the one the
+ * hands already rolls the two-handed dice and has none). Otherwise the first line, as the attack block picks the one the
  * Attack and damage rule rolls after a hit, never the two-handed one. The grip is `hands` alone, never a property.
  */
 function damageLine(attack: WeaponAttackInput, s: AttackSituation): { roll: string; label: string | undefined; type?: string } | undefined {

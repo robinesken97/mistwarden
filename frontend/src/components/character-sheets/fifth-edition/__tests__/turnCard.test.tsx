@@ -9,8 +9,7 @@ import { act, render, screen, waitFor, within, cleanup, fireEvent } from '@testi
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { orList } from '../components/AttacksList';
-import { StandardActionParts } from '../components/StandardActions';
-import { TurnActions } from '@/components/sheet/tab-sheet/Actions';
+import { StandardActionParts, TurnActions } from '@/components/sheet/tab-sheet/Actions';
 import { ContestCard, MoveRefusedCard, ReactionCard, TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { turnSheetKey } from '@/hooks/useSheetOf';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';

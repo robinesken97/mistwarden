@@ -2,7 +2,6 @@
 /**
  * One attack of the sheet tab (sketch bogen-final `.attack`): the row (ring, name, reach and properties; opened, the
  * facts, the sums and the notes), under it to hit and damage as die buttons with their dice, then what can be switched on.
- * The behaviour is AttacksList's AttackEntry; the roll menu, the hit offer and the slot window are the old ones.
  */
 
 import { BlockHeader } from '@/components/ui/Block';

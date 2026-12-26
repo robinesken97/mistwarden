@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-23.
-/** The sheet tab's Attacks group: what AttacksList gathers, each attack drawn by fight/AttackBlock. */
+/** The sheet tab's Attacks group: what the sheet's attacks need gathered, each drawn by fight/AttackBlock. */
 
 import { useId, useState, type FC } from 'react';
 import { RowGroup } from '@/components/ui/Row';

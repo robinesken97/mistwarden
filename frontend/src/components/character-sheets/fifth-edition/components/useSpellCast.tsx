@@ -1,6 +1,6 @@
 /**
  * The cast flow of one spell, shared by the Spells tab's rows and the Cast
- * rows of a weapon's "Can be added" block (AttacksList): the Cast button and
+ * switches under a weapon (CastRow, AttacksList.tsx): the Cast button and
  * the small window at it (CastPopover): first the menu of slot levels where
  * there is a choice (castMenu), then what still needs an answer (CastQuestions).
  */
