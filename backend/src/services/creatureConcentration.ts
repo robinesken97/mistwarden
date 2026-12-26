@@ -50,7 +50,7 @@ export async function concentrationMode(campaignId: string): Promise<Concentrati
 export interface Spell { id?: string | null; name: string }
 
 const heldBy = (token: Token | undefined) => readCreatureState(token?.creatureState).concentration;
-const sameSpell = (held: CreatureConcentration, spell: Spell) => holdsArea({ concentration: held }, { spellId: spell.id ?? null, label: spell.name }, spell.name);
+export const sameSpell = (held: CreatureConcentration, spell: Spell) => holdsArea({ concentration: held }, { spellId: spell.id ?? null, label: spell.name }, spell.name);
 
 /** A concentration on `spell` that begins now. */
 export function begun(campaignId: string, spell: Spell): CreatureConcentration {
@@ -69,6 +69,14 @@ export async function heldUp(campaignId: string, tokenId: string): Promise<NewCo
 
 const noticeRow = (tokenId: string) => ({ id: `concentration:${tokenId}`, targetTokenId: tokenId, targetCharacterId: null, sourceCharacterId: null, sourceTokenId: null, hidden: true });
 const notice = (spell: string): Effect => ({ name: 'Concentration', source: { kind: 'spell', name: spell }, modifiers: [] });
+
+/** What a new cast ends of what is `held`. `again`: of the spell held already, whose area placed just before for this cast stays. */
+export async function endedByCast(held: NewConcentration['held'], again: boolean): Promise<NewConcentration['held']> {
+  if (!again) return held;
+  // shortcut: an area of the same spell placed in the last 30 seconds is taken for this cast's own (placed first, then cast); link the area to its cast if that ever matters.
+  const own = await prisma.mapArea.findMany({ where: { id: { in: held.areas }, createdAt: { gte: new Date(Date.now() - CAST_SAVE_MS) } }, select: { id: true } });
+  return { ...held, areas: held.areas.filter((id) => !own.some((a) => a.id === id)) };
+}
 
 export type CastConcentration = { refusal: string } | { begin: () => Promise<void> } | null;
 
@@ -92,12 +100,7 @@ export async function castConcentration(
   const old = await heldUp(campaignId, actor.id);
   return {
     begin: () => bestEffort('creature.concentration', async () => {
-      if (again) {
-        // shortcut: an area of the same spell placed in the last 30 seconds is taken for this cast's own (placed first, then cast); link the area to its cast if that ever matters.
-        const own = await prisma.mapArea.findMany({ where: { id: { in: old.areas }, createdAt: { gte: new Date(Date.now() - CAST_SAVE_MS) } }, select: { id: true } });
-        old.areas = old.areas.filter((id) => !own.some((a) => a.id === id));
-      }
-      await endConcentrationOf(campaignId, { tokenId: actor.id }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, cast), held: old });
+      await endConcentrationOf(campaignId, { tokenId: actor.id }, ({ token }) => isStatBlockCreature(token ?? undefined), { next: begun(campaignId, cast), held: await endedByCast(old, again) });
       if (!gm && held && !again) await tell(io, campaignId, noticeRow(actor.id), notice(held.spell), `${name} casts ${cast.name}: its concentration on ${held.spell} ended.`, null);
     }),
   };
