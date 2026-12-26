@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The sign-in routes refuse a field that is not text, and never answer with
  * the server's own error text.
@@ -26,7 +27,7 @@ jest.mock('../../services/systemSettings', () => ({
   getSystemSettings: jest.fn().mockResolvedValue({
     id: 'test-settings',
     setupCompleted: true,
-    instanceName: 'CozyVTT Test',
+    instanceName: 'Mistwarden Test',
     timezone: 'UTC',
     allowRegistration: true,
     requireAdminApproval: false,

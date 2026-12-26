@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The restore route, with the database tools stubbed.
  *
@@ -1334,8 +1335,8 @@ describe('POST /api/admin/backups', () => {
   });
 
   // Each part of a stored file's name is one the file system holds to 255
-  // bytes, in folders of CozyVTT's own, so the longest has room to spare.
-  it('gives every file CozyVTT stores a name a restore takes', () => {
+  // bytes, in folders of Mistwarden's own, so the longest has room to spare.
+  it('gives every file Mistwarden stores a name a restore takes', () => {
     const folder = path.relative(UPLOAD_DIR, getFilePath('DOCUMENT', 'CAMPAIGN', crypto.randomUUID()));
     const longest = `uploads/${folder.split(path.sep).join('/')}/${'f'.repeat(255)}`;
     expect(Buffer.byteLength(longest)).toBeLessThanOrEqual(archive.MAX_ARCHIVE_NAME_BYTES / 3);

@@ -1,12 +1,13 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 
 import type { FormSight } from '@/utils/visibilityRule';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TokenIcon } from '@/utils/tokenIcons';
 import type { GridType } from '@/utils/tokenCentre';
 // ============================================
-// CozyVTT Frontend Type Definitions
+// Mistwarden Frontend Type Definitions
 // Mirrors backend API models (Prisma schema)
 // ============================================
 
@@ -1055,7 +1056,7 @@ export interface CampaignMap {
   diagonalRule: 'flat' | 'alternating';
   /** Tokens stand on whole squares. Off lets anyone stop one between squares; a hex map always snaps. Absent on older payloads means on. */
   snapTokens?: boolean;
-  /** The colour a map drawn in CozyVTT was made in, as #rrggbb; null for one made from a picture. */
+  /** The colour a map drawn in the app was made in, as #rrggbb; null for one made from a picture. */
   drawnBackground: string | null;
   /** How the GM has the grid drawn for everyone: its colour as #rrggbb. Absent on older payloads means #000000. */
   gridColor?: string;
@@ -1609,7 +1610,7 @@ export interface CreateMapRequest {
   feetPerSquare?: number;
   diagonalRule?: 'flat' | 'alternating';
   snapTokens?: boolean;
-  /** For a map drawn in CozyVTT: the colour it is made in, as #rrggbb. */
+  /** For a map drawn in the app: the colour it is made in, as #rrggbb. */
   drawnBackground?: string;
   spiritLayerUrl?: string;
   nightImageUrl?: string;

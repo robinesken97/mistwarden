@@ -1217,7 +1217,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   });
 
   // Paint (map/paint/usePaintSurface.ts): the GM painting the picture of a
-  // map drawn in CozyVTT, or of a map with no picture, which it gives one.
+  // map drawn in the app, or of a map with no picture, which it gives one.
   // Never offered on an uploaded picture.
   const painted: PaintedPicture = currentMap?.nightImageUrl && shownUrl === currentMap.nightImageUrl ? 'nightImageUrl' : 'imageUrl';
   const pictureKind = useMapPictureKind(currentMap && { imageUrl: currentMap[painted] }, campaign?.id, isGM);

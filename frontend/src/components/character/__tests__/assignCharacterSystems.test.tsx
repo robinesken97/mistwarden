@@ -1,8 +1,9 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Which campaigns Assign to Campaign offers a character: those the server
  * lets it join, a character with a system only a campaign with the same one,
  * a Flexible character only a campaign with none. A campaign stored with a
- * system this build does not have, such as the value of one CozyVTT no
+ * system this build does not have, such as the value of one the app no
  * longer supports, takes characters as one with none.
  */
 import { it, expect, vi, beforeEach } from 'vitest';

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The size of a map, checked the same way on every path that stores one:
  * creating and editing a map, importing a Universal VTT file, and importing
@@ -75,7 +76,7 @@ export const FeetPerSquareSchema = z
   .min(MAP_LIMITS.minFeetPerSquare, FEET_MESSAGE)
   .max(MAP_LIMITS.maxFeetPerSquare, FEET_MESSAGE);
 
-/** The colour a map drawn in CozyVTT was made in, as #rrggbb. */
+/** The colour a map drawn in the app was made in, as #rrggbb. */
 export const DrawnBackgroundSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 // ── How the grid is drawn, the same for everyone at the table ──────────────

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Damage and healing with temporary hit points (rules/hitPoints.ts), which the
  * server applies to characters and the token editor to creatures.
@@ -57,7 +58,7 @@ describe('grantTemporaryHitPoints', () => {
   });
 
   // A Horror d100 sheet keeps no temporary hit points a grant could add
-  // to, and a campaign with no game system, or one CozyVTT no longer
+  // to, and a campaign with no game system, or one the app no longer
   // supports, has no rule to follow.
   it.each(['HORROR_D100', RETIRED_GAME_SYSTEM, null, undefined])('is null in %s, whose sheet keeps none', (system) => {
     expect(grantTemporaryHitPoints(0, 5, system)).toBeNull();

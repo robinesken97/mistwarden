@@ -1,6 +1,7 @@
-"""Tracked text calls each game system by CozyVTT's own name for it.
+# Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
+"""Tracked text calls each game system by Mistwarden's own name for it.
 
-CozyVTT's own names for its game systems are 5E (SRD 5.1), Fantasy d20 (ORC)
+The app's own names for its game systems are 5E (SRD 5.1), Fantasy d20 (ORC)
 and Horror d100. This check holds every tracked file to that naming
 convention: no line names a game, its publisher, its setting or its books.
 The patterns are kept encoded so this file names nothing either. The licence
@@ -186,7 +187,7 @@ def paths_naming(patterns):
     return [name for name in tracked_files() if not name.startswith(MIGRATIONS) and path_names(name, patterns)]
 
 
-NOT_A_SYSTEM_NAME = "not one of CozyVTT's own names for its game systems"
+NOT_A_SYSTEM_NAME = "not one of the app's own names for its game systems"
 
 
 class SystemNames(unittest.TestCase):

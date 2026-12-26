@@ -1482,7 +1482,7 @@ router.post('/backups/restore', oneRestoreAtATime, takeRestoreUpload, async (req
       return res.status(500).json({ error: 'Configuration Error', message: 'DATABASE_URL is not set' });
     }
 
-    // 3. Check the dump is a complete CozyVTT backup that runs nothing but
+    // 3. Check the dump is a complete Mistwarden backup that runs nothing but
     // SQL, and write the copy psql loads: the schema is replaced first, and a
     // setting this server would reject (a dump written by a newer pg_dump) is
     // dropped from the header. See utils/pgRestore.ts for why each matters.

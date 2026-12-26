@@ -1,5 +1,6 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
- * The colour a map drawn in CozyVTT was made in, kept with the map.
+ * The colour a map drawn in the app was made in, kept with the map.
  *
  * Mapmaker's eraser paints it. It was read off the picture's top-left pixel,
  * which a room or a stamp in that corner changed. Create Map sends it; the

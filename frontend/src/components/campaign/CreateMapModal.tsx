@@ -1,7 +1,8 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 // ============================================
 // CreateMapModal Component
 // Modal for GMs to create a new campaign map: from a picture, or drawn in
-// CozyVTT (Draw a map), which starts as a blank picture of the size and
+// Mistwarden (Draw a map), which starts as a blank picture of the size and
 // colour chosen (map/paint/drawnMapSize.ts)
 // ============================================
 
@@ -69,7 +70,7 @@ export default function CreateMapModal({
   onCreated,
   start,
 }: CreateMapModalProps) {
-  // From a picture, or drawn in CozyVTT.
+  // From a picture, or drawn in the app.
   const [making, setMaking] = useState<'picture' | 'drawing'>(start ?? 'picture');
   const drawing = making === 'drawing';
   // A drawn map's pixels per square and colour.

@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The Character Editor page for a character stored with a game system this
- * build does not have, such as the value of one CozyVTT no longer supports.
+ * build does not have, such as the value of one the app no longer supports.
  *
  * It offered Save as Template, and the server refuses a template of such a
  * system, so the window ended in a refusal for something the page had

@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Per-user limits on campaign archives.
  *
@@ -29,7 +30,7 @@ const app = createTestApp();
 const LIMIT = 20;
 
 const manifest = JSON.stringify({
-  formatVersion: 1, exportedAt: '2026-10-06T00:00:00.000Z', exportedFrom: 'CozyVTT test', campaignName: 'Limits',
+  formatVersion: 1, exportedAt: '2026-10-06T00:00:00.000Z', exportedFrom: 'Mistwarden test', campaignName: 'Limits',
   gameSystem: 'FIFTH_EDITION', mapCount: 0, tokenCount: 0, creatureCount: 0, tokenTemplateCount: 0, assetCount: 0,
   includesAudio: false, totalSizeBytes: 0,
 });

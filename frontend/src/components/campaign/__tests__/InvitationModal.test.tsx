@@ -1,3 +1,4 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * Which characters the invitation offers to bring along.
  *
@@ -63,7 +64,7 @@ describe('InvitationModal', () => {
   });
 
   // A campaign stored with a system this build does not have, such as the
-  // value of one CozyVTT no longer supports, takes characters as one with none.
+  // value of one the app no longer supports, takes characters as one with none.
   it('offers a campaign of a system this build does not have what it offers a Flexible one', async () => {
     expect(await offered('SOMETHING_ELSE' as GameSystem)).toEqual(['Wanderer']);
   });

@@ -1,6 +1,7 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
  * The sheet window and the editor window, for a character stored with a game
- * system this build does not have, such as the value of one CozyVTT no longer
+ * system this build does not have, such as the value of one the app no longer
  * supports, and the template editor for a template stored so. Each shows the
  * line saying why, naming a character or a template as it is one, and the
  * data as a Flexible sheet that cannot be changed: the server refuses to save

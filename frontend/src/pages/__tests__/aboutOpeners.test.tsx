@@ -1,5 +1,6 @@
+// Modified for Mistwarden on 2026-12-26: comments and test wording name the app Mistwarden.
 /**
- * About CozyVTT opens from the dashboard, the profile page and the sign-in
+ * About Mistwarden opens from the dashboard, the profile page and the sign-in
  * page, so its credits can be reached signed in or not.
  */
 
