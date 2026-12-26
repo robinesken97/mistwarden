@@ -6588,7 +6588,8 @@ describe('the effects whose dice are in a creature\'s attack', () => {
     const { data } = await prisma.character.findUniqueOrThrow({ where: { id: npcId } });
     await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...(data as object), activeEffects: [{ id: 'a1', name: SHEET_EFFECT, modifiers: minus }] }) } });
     const on = (name: string, hidden: boolean) => ({ campaignId, targetTokenId: 'orc', hidden, effect: toJson({ name, source: { kind: 'manual', name }, modifiers: minus }) });
-    await prisma.activeEffect.createMany({ data: [on('Bane', false), on(HIDDEN_EFFECT, true)] });
+    // One after the other: effects are read by the time they were made, and two of the same moment come in any order.
+    await prisma.activeEffect.createMany({ data: [{ ...on('Bane', false), createdAt: new Date(Date.now() - 1000) }, on(HIDDEN_EFFECT, true)] });
     await barrier();
     for (const who of WHO) heard[who] = [];
     for (const [key, actor, extra] of [['orc', 'orc', {}], ['warden', 'warden', {}], ['secret', 'orc', { secret: true }]] as const) {
