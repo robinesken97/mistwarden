@@ -109,8 +109,8 @@ Every delete also needs a recent backup (below), whatever the switches.
   the GM of the campaign. The server checks it again on its side.
 - **A manifest of what it created.** Each campaign gets a file
   `manifest-<campaign id>.json` beside the session file (mode 0600) with the
-  ids of every map, token, wall, light, note, gallery picture, document and
-  uploaded picture this server created, saved right after each create. Update
+  ids of every map, token, wall, light, note, gallery picture, document,
+  uploaded picture, area, playlist and mood this server created, saved right after each create. Update
   and delete tools act only on those, unless
   `MISTWARDEN_MCP_ALLOW_ANY_EDIT=1`. Changing map settings and the fog count
   as updates: they need a map from the manifest. Adding walls, lights or
@@ -254,6 +254,8 @@ set.
 ## Tools
 
 Read: `list_campaigns`, `get_campaign`, `list_maps`, `get_map`,
+`get_player_view` (what the players are sent of a map, shown or not: tokens, names,
+hit points, areas, texts, doors, light, fog, and warnings; text, no picture),
 `get_map_summary`, `list_tokens`, `list_notes`, `get_note`, `list_gallery`,
 `get_messages`, `get_dice_rolls`, `get_initiative`, `get_music_queue`, `list_sessions`,
 `list_characters`, `get_character`.
@@ -265,7 +267,11 @@ everyone: `gridColor`, `gridOpacity`, `gridLineWidth`, and `gridLinesHidden` for
 a picture that has its own grid, which `get_map` lists as `gridLook`;
 `get_map` and `list_maps` also give `pictureWidth` and `pictureHeight`, the
 picture's own size in map pixels once a grid was calibrated on it in the
-scene dialog, else null for a picture stretched across the frame), `delete_map`.
+scene dialog, else null for a picture stretched across the frame, and takes
+both, or `null` for both; `gridSize` may have decimals), `align_grid` (two cell
+centres on a picture with a printed grid and the number of cells between them
+set the grid type, size, offset and the picture's size, as the app's own
+alignment does; refused more than 5 degrees off a line of cells), `delete_map`.
 Tokens: `add_token`, `update_token` (also hit points, conditions, initiative,
 light, rotation, layer, display mode, picture, creature, character),
 `update_tokens` (batch), `delete_token`, `set_token_framing` (how a token
@@ -274,7 +280,8 @@ the zoom; `list_tokens` gives each token's `picture` with its asset id and
 framing).
 Creatures and spells: `search_creatures`, `get_creature`, `place_creature`
 (the creature's size only while the campaign's `useCreatureSize` is on, else
-1×1),
+1×1), `set_creature_picture` (the campaign's own and imported creatures; an
+imported one's picture is global and needs a platform admin),
 `list_spells`, `get_spell`.
 Items: `search_items` (name, kind, rarity; hidden items only as the GM sees
 them), `get_item`, `give_item` (adds the item to a 5E character's inventory,
@@ -283,6 +290,22 @@ needs `MISTWARDEN_MCP_COGM=1`).
 Spell areas: `place_area`, `place_spell_area` (the spell's area as the server
 stores it, or shape and size given), `list_areas`, `remove_area`,
 `clear_areas`. Exploration: `reset_exploration`.
+Difficult terrain: `get_difficult_terrain`, `paint_difficult_terrain`,
+`clear_difficult_terrain` (rectangles and single cells, x from the left and y
+from the bottom; square maps only, as a hex map counts none). The grid tools
+refuse to move the grid under painted terrain unless `keepTerrain: true`.
+Traps and triggers: `list_triggers`, `add_trigger` (one square, hidden and once
+only unless said otherwise, with everything the app's editor offers),
+`update_trigger` (places it anew: the answer carries a new `areaId`; another
+person's only with `takeOver: true`),
+`delete_trigger` (with a recent backup). Players are sent nothing of a hidden
+one until it fires, and of a shown one only its square, label and look.
+Playlists and moods: `list_audio`, `list_playlists`, `create_playlist`,
+`update_playlist` (tracks by audio asset id or file name), `delete_playlist`,
+`list_moods`, `create_mood`, `update_mood`, `delete_mood`. Nothing here starts
+music or switches a mood; changing the playlist playing now or the mood in
+force needs `MISTWARDEN_MCP_COGM=1` or `MISTWARDEN_MCP_PLAYER_VISIBLE=1`, and
+deletes need a recent backup.
 Walls and lights: `add_walls`, `update_wall` (type only), `delete_walls`,
 `add_light`, `update_light`, `delete_light`.
 Fog: `fog_reveal_rect`, `fog_hide_rect`, `fog_reveal_all`, `fog_hide_all`.

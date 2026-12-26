@@ -193,12 +193,12 @@ export type FollowSight = ReadonlyMap<string, ReadonlySet<string>>;
 /**
  * The tokens each non-GM member is sent of the campaign's current map (effects.ts seenBy), by user id, for followSentTo; `only` for one member. Null where none of `rows` follows a token.
  */
-export async function followSight(campaignId: string, rows: ReadonlyArray<{ followTokenId: string | null }>, only?: { userId: string; role: string }): Promise<FollowSight | null> {
+export async function followSight(campaignId: string, rows: ReadonlyArray<{ followTokenId: string | null }>, only?: { userId: string; role: string }, onMapId?: string): Promise<FollowSight | null> {
   if (!rows.some((r) => r.followTokenId)) return null;
   const members = only
     ? [only]
     : (await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })).map((m) => ({ userId: m.userId, role: String(m.role) }));
-  const seen = await seenBy(campaignId, members.filter((m) => m.role !== 'GM'));
+  const seen = await seenBy(campaignId, members.filter((m) => m.role !== 'GM'), undefined, onMapId);
   return new Map([...seen].map(([userId, s]) => [userId, s.tokenIds]));
 }
 

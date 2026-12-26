@@ -11,7 +11,7 @@ import { pipeline } from 'node:stream/promises';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { type Settings, writePrivateJson } from './config.ts';
-import { assertPlaceable, cellFromTop, fogCellsInRect, gridForPicture, isHexMap, sizeOnMap, topRowOf } from './coords.ts';
+import { assertPlaceable, calibrate, cellFromTop, fogCellsInRect, gridForPicture, isHexMap, sizeOnMap, topRowOf } from './coords.ts';
 import { readTextFile, searchFiles, walkFiles } from './files.ts';
 import {
   assertBackedUp, assertEditable, assertNewName, assertNotLive, assertPlayable, assertTableAction, assertUuid, GuardError, inMap, Manifest, resolveInRoot,
@@ -22,12 +22,13 @@ import { pictureInfo } from './image.ts';
 // ---- Shapes the server answers with (only the fields used here) -----------
 
 interface Member { userId: string; role: string; user?: { displayName?: string } }
+interface Cell { x: number; y: number }
 interface MapRow {
   id: string; name: string; width: number; height: number; gridSize: number; feetPerSquare?: number;
   gridType?: string; gridOffsetX?: number; gridOffsetY?: number; snapTokens?: boolean;
   lightingEnabled?: boolean; fogEnabled?: boolean; globalIllumination?: boolean; explorationEnabled?: boolean;
   gridColor?: string; gridOpacity?: number; gridLineWidth?: number; gridLinesHidden?: boolean; pictureWidth?: number | null; pictureHeight?: number | null; isTemplate?: boolean; folder?: string | null; pinnedAt?: string | null;
-  nightImageUrl?: string | null;
+  nightImageUrl?: string | null; difficultCells?: Cell[] | null; fogData?: FogState | null;
   tokens?: TokenRow[]; wallSegments?: WallRow[]; lights?: LightRow[];
 }
 interface Campaign { id: string; name: string; userRole: string; currentMapId: string | null; useCreatureSize?: boolean; memberships: Member[]; maps: MapRow[] }
@@ -50,14 +51,36 @@ function pictureAssetId(imageUrl: string | null | undefined): string | null {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(last) ? last : null;
 }
 interface Creature {
-  id: string; name: string; source: string; challengeRating: string | null; creatureType: string | null; imageUrl: string | null;
+  id: string; name: string; source: string; campaignId?: string | null; challengeRating: string | null; creatureType: string | null; imageUrl: string | null;
   size: { width: number; height: number } | null; disposition: string | null; displayMode: string | null; statBlock: { hpMax?: number } | null;
 }
 interface SpellArea { shape: string; sizeFt: number; widthFt?: number | null }
 interface Spell { id: string; name: string; source: string; campaignId: string | null; level: number; school: string | null; area: SpellArea | null; element: string; concentration: boolean; castingTimeKind?: string | null; damage?: string | null; saveAbility?: string | null; attackType?: string | null; higherLevel?: string | null; healing?: string | null; projectiles?: number | null; projectilesPerSlot?: number | null; delayedDamage?: string | null; missEffect?: string | null; hpPool?: string | null; saveEffect?: string | null; noCastDamage?: boolean | null; damageAddsUp?: boolean | null; scaledDamage?: string | null; classes?: string[] }
-interface WallRow { id: string; x1: number; y1: number; x2: number; y2: number; type: string }
+interface WallRow { id: string; x1: number; y1: number; x2: number; y2: number; type: string; secret?: boolean }
 interface LightRow { id: string; x: number; y: number; brightRadius: number; dimRadius: number; color: string; enabled: boolean }
 interface FogState { fogCols: number; fogRows: number; revealed: boolean[] }
+
+/** What the server answers for one player (GET .../player-view): its own projection of the map, areas and drawings. */
+interface PlayerView {
+  map: { tokens: Array<TokenRow & { obscured?: boolean }>; wallSegments: WallRow[] };
+  areas: Array<{ id: string; label: string | null; shape: string; sizeFt: number; anchorX: number; anchorY: number; effect: string }>;
+  drawings: Array<{ id: string; kind: string; text: string | null }>;
+  globalLight: boolean;
+}
+
+/** The distinct entries of several players' lists; an entry not all of them are sent says who is (seenBy). */
+function sentToWhom<T extends object>(lists: Array<{ who: string; items: T[] }>): Array<T & { seenBy?: string[] }> {
+  const found = new Map<string, { item: T; who: string[] }>();
+  for (const { who, items } of lists) {
+    for (const item of items) {
+      const key = JSON.stringify(item);
+      const entry = found.get(key) ?? { item, who: [] };
+      entry.who.push(who);
+      found.set(key, entry);
+    }
+  }
+  return [...found.values()].map(({ item, who }) => (who.length === lists.length ? item : { ...item, seenBy: who }));
+}
 
 export interface Context {
   api: Api;
@@ -140,12 +163,13 @@ async function readLocal(ctx: Context, requested: string): Promise<{ file: strin
   return { file, bytes: await readFile(file) };
 }
 
-async function uploadPicture(ctx: Context, campaignId: string, type: 'MAP' | 'TOKEN', name: string, file: string, bytes: Buffer, mime: string) {
+/** Into the campaign's library; with campaignId null a global picture, which only a platform admin or asset manager may add. */
+async function uploadPicture(ctx: Context, campaignId: string | null, type: 'MAP' | 'TOKEN', name: string, file: string, bytes: Buffer, mime: string) {
   const form = new FormData();
   // Fields before the file, which multipart parsers read in order.
   form.append('type', type);
-  form.append('scope', 'CAMPAIGN');
-  form.append('campaignId', campaignId);
+  form.append('scope', campaignId ? 'CAMPAIGN' : 'GLOBAL');
+  if (campaignId) form.append('campaignId', campaignId);
   form.append('name', name);
   form.append('file', new Blob([new Uint8Array(bytes)], { type: mime }), path.basename(file));
   return (await ctx.api.json<{ asset: { id: string } }>('POST', '/api/assets/upload', { form })).asset;
@@ -244,6 +268,55 @@ export function registerTools(server: McpServer, ctx: Context): string[] {
       wallCounts: byType,
       walls: includeWalls ? walls : walls.filter((w) => w.type !== 'wall' && w.type !== 'window'),
       lights: map.lights ?? [],
+    };
+  }, true);
+
+  tool('get_player_view', `What the players are sent of a map, shown or not: the server's own answer for one player (userId) or, without userId, for every player of the campaign (seenBy names who, where they differ). Tokens with the name and hit points sent (an empty name is kept from them; no hp field: not sent), areas, drawings with their texts, doors, secret doors that show, whether the map is lit and fogged and the share revealed, and warnings to read before showing it. Text only, no picture. Tokens are in grid cells (bottom-left origin), areas in map pixels.`, {
+    campaignId: campaignIdArg, mapId: mapIdArg,
+    userId: z.string().optional().describe('One player or spectator of the campaign (user id from get_campaign).'),
+  }, async ({ campaignId, mapId, userId }) => {
+    if (userId !== undefined) assertUuid(userId, 'userId');
+    const { campaign } = await campaignAsGm(ctx, campaignId);
+    const map = await getMap(ctx, campaignId, mapId);
+    const nameOf = (id: string) => campaign.memberships.find((m) => m.userId === id)?.user?.displayName ?? id;
+    const ids = userId ? [userId] : campaign.memberships.filter((m) => m.role === 'PLAYER').map((m) => m.userId);
+    const views: Array<PlayerView & { who: string }> = [];
+    for (const id of ids.length ? ids : [undefined]) {
+      const view = await ctx.api.json<PlayerView>('GET', `/api/campaigns/${campaignId}/maps/${mapId}/player-view${id ? `?userId=${id}` : ''}`);
+      views.push({ ...view, who: id ? nameOf(id) : 'a player with no token' });
+    }
+    const each = <T extends object>(pick: (v: PlayerView) => T[]) => sentToWhom(views.map((v) => ({ who: v.who, items: pick(v) })));
+
+    const tokens = each((v) => v.map.tokens.map((t) => ({
+      tokenId: t.id, name: t.name, x: t.position.x, y: t.position.y, ...(t.hp ? { hp: t.hp } : {}), ...(t.obscured ? { obscured: true } : {}),
+    })));
+    const doors = each((v) => v.map.wallSegments.filter((w) => w.type.startsWith('door')).map((w) => ({ wallId: w.id, type: w.type })));
+    const secret = (map.wallSegments ?? []).filter((w) => w.secret).map((w) => w.id);
+    const shownSecret = secret.filter((id) => doors.some((d) => d.wallId === id));
+    const fog = map.fogEnabled ? (map.fogData?.revealed.filter(Boolean).length ?? 0) / (map.fogData?.revealed.length || 1) : null;
+    const globalLight = views[0].globalLight;
+    const lightsOn = (map.lights ?? []).filter((l) => l.enabled).length + (map.tokens ?? []).filter((t) => t.light?.enabled).length;
+
+    const warnings: string[] = [];
+    if (!ids.length) warnings.push('No player has joined this campaign: this is what a player with no token is sent.');
+    if (fog === 0) warnings.push('Nothing is revealed under the fog: players see no part of the map.');
+    if (map.lightingEnabled && !globalLight && lightsOn === 0) {
+      warnings.push('Dynamic lighting is on, Global light does not apply now and no light is switched on (map or token): players see only what their tokens\' own sight reaches.');
+    }
+    const unnamed = (map.tokens ?? []).filter((t) => (t as TokenRow & { nameHidden?: boolean }).nameHidden && tokens.some((s) => s.tokenId === t.id));
+    if (unnamed.length) warnings.push(`Sent to players with the name kept from them: ${unnamed.map((t) => `${t.name} (${t.id})`).join(', ')}.`);
+
+    return {
+      mapId, players: views.map((v) => v.who), shownNow: map.id === campaign.currentMapId,
+      lighting: { dynamicLighting: map.lightingEnabled ?? false, globalLightNow: globalLight, lightsOn },
+      fog: fog === null ? { enabled: false } : { enabled: true, revealedPercent: Math.round(fog * 1000) / 10 },
+      tokens,
+      areas: each((v) => v.areas.map((a) => ({ areaId: a.id, label: a.label, shape: a.shape, sizeFt: a.sizeFt, x: a.anchorX, y: a.anchorY, ...(a.effect !== 'none' ? { effect: a.effect } : {}) }))),
+      texts: each((v) => v.drawings.filter((d) => d.text).map((d) => ({ drawingId: d.id, text: d.text }))),
+      otherDrawings: each((v) => v.drawings.filter((d) => !d.text).map((d) => ({ drawingId: d.id, kind: d.kind }))).length,
+      doors,
+      secretDoors: { showing: shownSecret, hidden: secret.length - shownSecret.length },
+      warnings,
     };
   }, true);
 
@@ -361,7 +434,19 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return { mapId: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, walls: body.wallCount, doors: body.portalCount, lights: body.lightCount };
   });
 
-  tool('update_map_settings', `Change a map's name, size, grid or settings, or pin it to the top of the Scenes panel. Only maps this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1), and not the map the players currently see (unless MISTWARDEN_MCP_PLAYER_VISIBLE=1). Turning fog on starts with everything hidden. Changing width, height or gridSize changes the map-pixel frame that walls, lights and fog use.`, {
+  const GRID_KEYS = ['gridType', 'width', 'height', 'gridSize', 'gridOffsetX', 'gridOffsetY', 'pictureWidth', 'pictureHeight'] as const;
+  const keepTerrain = z.boolean().optional().describe('Change the grid although difficult terrain is painted; its squares are not moved along.');
+  /** The server never moves painted squares with the grid, so a change of it takes the caller's word while any are painted. */
+  const assertTerrainStays = async (campaignId: string, mapId: string, next: Partial<Pick<MapRow, (typeof GRID_KEYS)[number]>>) => {
+    if (!GRID_KEYS.some((k) => next[k] !== undefined)) return;
+    const map = await getMap(ctx, campaignId, mapId);
+    const now = { gridType: 'square', gridOffsetX: 0, gridOffsetY: 0, pictureWidth: null, pictureHeight: null, ...map };
+    const painted = map.difficultCells?.length ?? 0;
+    if (!painted || !GRID_KEYS.some((k) => next[k] !== undefined && next[k] !== now[k])) return;
+    throw new GuardError(`Refused: ${painted} squares of difficult terrain are painted, and they are not moved along with the grid, so they would lie on other ground or off the map. Clear them (clear_difficult_terrain, all: true) and paint anew afterwards, or pass keepTerrain: true.`);
+  };
+
+  tool('update_map_settings', `Change a map's name, size, grid or settings, or pin it to the top of the Scenes panel. Only maps this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1), and not the map the players currently see (unless MISTWARDEN_MCP_PLAYER_VISIBLE=1). Turning fog on starts with everything hidden. Changing width, height or gridSize changes the map-pixel frame that walls, lights and fog use. While difficult terrain is painted, a change of the grid, the size or the picture size is refused unless keepTerrain: true, as the painted squares are not moved along.`, {
     campaignId: campaignIdArg, mapId: mapIdArg,
     name: z.string().min(1).max(200).optional(),
     feetPerSquare: z.number().int().min(1).max(100).optional(),
@@ -376,18 +461,24 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     gridOffsetY: z.number().finite().optional().describe('Moves the grid (and fog squares) down, in map pixels.'),
     width: z.number().int().min(1).max(500).optional().describe('Map width in squares.'),
     height: z.number().int().min(1).max(500).optional().describe('Map height in squares.'),
-    gridSize: z.number().int().min(10).max(500).optional().describe('Map pixels per square.'),
+    gridSize: z.number().min(10).max(500).optional().describe('Map pixels per square (may have decimals).'),
+    pictureWidth: z.number().min(1).max(250_000).nullable().optional().describe('The picture\'s own width on the map, in map pixels from the top-left, with pictureHeight (both or neither); null (both) stretches it over the frame.'),
+    pictureHeight: z.number().min(1).max(250_000).nullable().optional().describe('The picture\'s own height on the map, in map pixels; see pictureWidth.'),
     gridColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional().describe('Grid colour for everyone, as #rrggbb (default #000000; #ffffff for white).'),
     gridOpacity: z.number().min(0.1).max(1).optional().describe('How opaque the grid is, 0.1 to 1 (default 0.4).'),
     gridLineWidth: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional().describe('Grid line width on screen: 1 thin, 2 medium (default), 3 thick.'),
     gridLinesHidden: z.boolean().optional().describe('Hide the drawn grid lines for everyone, for a picture that has its own grid. Snapping, measuring and fog squares keep using the grid.'),
     pinned: z.boolean().optional().describe('Pin the scene to the top of the GM\'s Scenes panel (true) or unpin it (false). At most 6 pinned per campaign; a template cannot be pinned.'),
     nightPicturePath: z.string().nullable().optional().describe('A local picture under MISTWARDEN_MCP_FILE_ROOT to show instead of the map\'s picture while the time of day is a night period, exactly as many pixels wide and high as the map\'s stored picture; null removes the night picture.'),
+    keepTerrain,
     ...folderArgs,
-  }, async ({ campaignId, mapId, nightPicturePath, ...changes }) => {
+  }, async ({ campaignId, mapId, nightPicturePath, keepTerrain: kept, ...changes }) => {
     const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
     assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
     assertNotLive(ctx.settings, campaign.currentMapId, mapId);
+    // number, null and undefined each have their own typeof.
+    if (typeof changes.pictureWidth !== typeof changes.pictureHeight) throw new GuardError('Give pictureWidth and pictureHeight together: both numbers, or both null.');
+    if (!kept) await assertTerrainStays(campaignId, mapId, changes);
     let nightImageUrl: string | null | undefined = nightPicturePath === null ? null : undefined;
     if (nightPicturePath) {
       const { file, bytes } = await readLocal(ctx, nightPicturePath);
@@ -398,10 +489,35 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     const { map } = await ctx.api.json<{ map: MapRow }>('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { ...changes, ...(nightImageUrl !== undefined ? { nightImageUrl } : {}) } });
     return {
       id: map.id, name: map.name, width: map.width, height: map.height, gridSize: map.gridSize, gridType: map.gridType ?? 'square',
-      gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0,
+      gridOffsetX: map.gridOffsetX ?? 0, gridOffsetY: map.gridOffsetY ?? 0, pictureWidth: map.pictureWidth ?? null, pictureHeight: map.pictureHeight ?? null,
       lightingEnabled: map.lightingEnabled, fogEnabled: map.fogEnabled, globalIllumination: map.globalIllumination, explorationEnabled: map.explorationEnabled, snapTokens: map.snapTokens ?? true,
       gridLook: gridLookOf(map), folder: map.folder ?? null, pinned: map.pinnedAt != null, hasNightPicture: map.nightImageUrl != null,
     };
+  });
+
+  const picturePoint = (what: string) => z.object({ x: z.number().finite(), y: z.number().finite() }).describe(`${what}, in pixels of the picture (origin top-left).`);
+
+  tool('align_grid', `Fit a map's grid to the grid printed on its picture, as the app's own alignment does: give the centres of two cells on the picture, in a straight line of cells, and how many cells lie between them. Sets gridType, width, height, gridSize, the grid offset and the picture's own size; walls, lights, areas, tokens and fog follow the picture. The farther apart the two cells, the better the fit. Refused while difficult terrain is painted unless keepTerrain: true, as the painted squares are not moved along. Same guards as update_map_settings.`, {
+    campaignId: campaignIdArg, mapId: mapIdArg,
+    gridType: z.enum(['square', 'hexPointy', 'hexFlat']),
+    imageWidth: z.number().positive().describe('Width of the picture the two points are measured on, in its pixels (any copy of the map\'s picture; only ratios matter).'),
+    imageHeight: z.number().positive().describe('Its height.'),
+    first: picturePoint('Centre of one cell'),
+    second: picturePoint('Centre of another cell along the same row (or other line of cells)'),
+    cells: z.number().int().min(1).max(500).describe('Cells from the first centre to the second: neighbours are 1 apart.'),
+    keepTerrain,
+  }, async ({ campaignId, mapId, keepTerrain: kept, ...line }) => {
+    const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
+    assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
+    assertNotLive(ctx.settings, campaign.currentMapId, mapId);
+    const fit = calibrate(line);
+    if (!fit) throw new RangeError('The two points are the same: give the centres of two different cells.');
+    const { pitch, offAxis, ...fields } = fit;
+    // The app warns from 5 degrees on (map editor, grid alignment).
+    if (offAxis > 5) throw new RangeError(`The second point is ${Math.round(offAxis * 10) / 10} degrees off a line of cells of a ${line.gridType} grid: pick a cell straight along a row, or check gridType.`);
+    if (!kept) await assertTerrainStays(campaignId, mapId, { gridType: line.gridType, ...fields });
+    await ctx.api.json('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { gridType: line.gridType, ...fields } });
+    return { mapId, gridType: line.gridType, ...fields, pixelsPerCellOnPicture: Math.round(pitch * 100) / 100, offAxisDegrees: Math.round(offAxis * 10) / 10 };
   });
 
   const copyOptions = {
@@ -904,6 +1020,37 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     return tokenDetail(token, map, manifest);
   });
 
+  tool('set_creature_picture', `Upload a picture under MISTWARDEN_MCP_FILE_ROOT (PNG, JPEG, WebP) and set it as a creature's token picture, which place_creature gives new tokens; tokens already on a map keep theirs (change those with update_token imagePath). For the campaign's own creatures and imported ones; SRD creatures take none. An imported creature is listed in every campaign, so its picture is uploaded as a global token picture the whole instance sees, which needs a platform admin account (checked before anything is uploaded). A creature that has a picture is only changed with replace: true.`, {
+    campaignId: campaignIdArg, creatureId: id('Creature id (from search_creatures).'),
+    imagePath: z.string().max(1000),
+    replace: z.boolean().optional().describe('Default false.'),
+  }, async (a) => {
+    const { manifest } = await campaignAsGm(ctx, a.campaignId);
+    const c = await ctx.api.json<Creature>('GET', `/api/campaigns/${a.campaignId}/creatures/${a.creatureId}`);
+    const own = c.campaignId === a.campaignId;
+    if (!own && !(c.campaignId === null && c.source.startsWith('custom:'))) {
+      throw new GuardError(`Refused: ${c.name} is neither this campaign's own creature nor an imported one, so its picture stays. A token of it takes one with update_token imagePath.`);
+    }
+    if (c.imageUrl && !a.replace) throw new GuardError(`Refused: ${c.name} already has a picture (${c.imageUrl}). Pass replace: true to change it.`);
+    if (!own) {
+      const { user } = await once('me', () => ctx.api.json<{ user: { id: string; platformRole: string } }>('GET', '/api/auth/me'));
+      if (user.platformRole !== 'ADMIN') throw new GuardError(`Refused: ${c.name} is an imported creature, listed in every campaign, so only a platform admin account may give it a picture.`);
+    }
+    let assetId: string;
+    if (own) assetId = await uploadTokenPicture(manifest, a.campaignId, c.name, a.imagePath);
+    else {
+      const { file, bytes } = await readLocal(ctx, a.imagePath);
+      assetId = (await uploadPicture(ctx, null, 'TOKEN', c.name, file, bytes, pictureInfo(bytes).mime)).id;
+    }
+    const saved = await (own
+      ? ctx.api.json<{ imageUrl: string | null }>('PUT', `/api/campaigns/${a.campaignId}/creatures/${a.creatureId}`, { json: { imageUrl: assetId } })
+      : ctx.api.json<{ imageUrl: string | null }>('PUT', `/api/creatures/imported/${a.creatureId}/picture`, { json: { assetId } })
+    ).catch((err: unknown) => {
+      throw new GuardError(`The picture was uploaded as ${own ? 'campaign' : 'global'} asset ${assetId}, but the creature did not take it: remove that asset in Mistwarden if it is not wanted. ${err instanceof Error ? err.message : String(err)}`);
+    });
+    return { creatureId: a.creatureId, name: c.name, imageUrl: saved.imageUrl, previousImageUrl: c.imageUrl ?? null };
+  });
+
   const listSpells = async (campaignId: string) => (await ctx.api.json<{ spells: Spell[] }>('GET', `/api/campaigns/${campaignId}/spells`)).spells;
   const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
 
@@ -1082,6 +1229,347 @@ Limits: 1-500 squares per side, 10-500 pixels per square. Refuses a name already
     await mapStateGuard(campaignId, mapId);
     await ctx.api.json('POST', `/api/campaigns/${campaignId}/maps/${mapId}/exploration/reset`);
     return { reset: mapId };
+  });
+
+  // ---- Difficult terrain (Map.difficultCells: cells as tokens count them) ----
+
+  const cellIndex = z.number().int().min(0).max(499);
+  const terrainArgs = {
+    campaignId: campaignIdArg, mapId: mapIdArg,
+    rects: z.array(z.object({ x: cellIndex, y: cellIndex, width: z.number().int().min(1).max(500), height: z.number().int().min(1).max(500) })).max(200).optional()
+      .describe('Rectangles of cells: x, y the bottom-left cell, width to the right, height upward.'),
+    cells: z.array(z.object({ x: cellIndex, y: cellIndex })).max(2000).optional().describe('Single cells.'),
+  };
+  const CELLS = 'Cells count as token positions do: x from the left, y from the BOTTOM. Square maps only: a hex map counts no difficult terrain.';
+  const WHOLE_LIST = 'The list is saved whole, so terrain painted in the app at the same moment can be lost.';
+  /** The cells as runs along each row, bottom row first: short to read. */
+  const terrainSummary = (mapId: string, cells: readonly Cell[]) => {
+    const runs: Array<{ x: number; y: number; width: number }> = [];
+    for (const c of [...cells].sort((a, b) => a.y - b.y || a.x - b.x)) {
+      const last = runs.at(-1);
+      if (last && last.y === c.y && last.x + last.width === c.x) last.width++;
+      else runs.push({ x: c.x, y: c.y, width: 1 });
+    }
+    return { mapId, difficultCells: cells.length, runs };
+  };
+
+  const editTerrain = async ({ campaignId, mapId, rects = [], cells = [] }: { campaignId: string; mapId: string; rects?: Array<Cell & { width: number; height: number }>; cells?: Cell[] }, difficult: boolean, all = false) => {
+    const { campaign, manifest } = await campaignAsGm(ctx, campaignId);
+    assertEditable(manifest, 'map', mapId, ctx.settings.allowAnyEdit);
+    assertNotLive(ctx.settings, campaign.currentMapId, mapId);
+    if (!all && rects.length + cells.length === 0) throw new GuardError('Give rects or cells.');
+    // One edit of a map after another: each reads the list the one before wrote.
+    return oneAtATime(mapId, () => writeTerrain(campaignId, mapId, rects, cells, difficult, all));
+  };
+
+  const terrainQueue = new Map<string, Promise<unknown>>();
+  const oneAtATime = <T>(key: string, work: () => Promise<T>): Promise<T> => {
+    const run = (terrainQueue.get(key) ?? Promise.resolve()).then(work, work);
+    terrainQueue.set(key, run);
+    return run;
+  };
+
+  const writeTerrain = async (campaignId: string, mapId: string, rects: Array<Cell & { width: number; height: number }>, cells: Cell[], difficult: boolean, all: boolean) => {
+    const map = await getMap(ctx, campaignId, mapId);
+    if (difficult && isHexMap(map)) {
+      throw new GuardError('Refused: a hex map counts no difficult terrain (a hex costs the feet per hex) and draws none, so painting would change nothing. Clearing still works.');
+    }
+    const boxes = [...rects, ...cells.map((c) => ({ ...c, width: 1, height: 1 }))];
+    const outside = boxes.find((b) => b.x + b.width > map.width || b.y + b.height > map.height);
+    if (outside) throw new GuardError(`Cells must be on the map: it is ${map.width} wide and ${map.height} high (x 0-${map.width - 1}, y 0-${map.height - 1}).`);
+    // Cells a smaller grid left off the map are dropped: the server refuses a list that holds any.
+    const next = new Map((all ? [] : (map.difficultCells ?? []).filter((c) => c.x < map.width && c.y < map.height)).map((c) => [`${c.x},${c.y}`, c]));
+    for (const box of boxes) {
+      for (let x = box.x; x < box.x + box.width; x++) {
+        for (let y = box.y; y < box.y + box.height; y++) {
+          if (difficult) next.set(`${x},${y}`, { x, y });
+          else next.delete(`${x},${y}`);
+        }
+      }
+    }
+    // The server keeps the whole list and says how many it takes at most.
+    await ctx.api.json('PUT', `/api/campaigns/${campaignId}/maps/${mapId}`, { json: { difficultCells: [...next.values()] } });
+    return terrainSummary(mapId, [...next.values()]);
+  };
+
+  tool('get_difficult_terrain', `The map's painted difficult terrain, as runs of cells along each row. ${CELLS}`, { campaignId: campaignIdArg, mapId: mapIdArg }, async ({ campaignId, mapId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return terrainSummary(mapId, (await getMap(ctx, campaignId, mapId)).difficultCells ?? []);
+  }, true);
+
+  tool('paint_difficult_terrain', `Paint cells of a map as difficult terrain (moving costs double). ${CELLS} ${WHOLE_LIST} Same guards as update_map_settings.`, terrainArgs,
+    async (a) => editTerrain(a, true));
+
+  tool('clear_difficult_terrain', `Clear difficult terrain from cells of a map, or from all of it (all: true). ${CELLS} ${WHOLE_LIST} Same guards as update_map_settings.`, {
+    ...terrainArgs, all: z.boolean().optional().describe('Clear the whole map; rects and cells are then not needed.'),
+  }, async ({ all, ...a }) => editTerrain(all ? { campaignId: a.campaignId, mapId: a.mapId } : a, false, all === true));
+
+  // ---- Traps and triggers (map areas of kind 'trigger') ----
+
+  const trapAbility = z.enum(['str', 'dex', 'con', 'int', 'wis', 'cha']);
+  const trapDamageType = z.enum(['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder']);
+  const trapCondition = z.enum(['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious']);
+  const trapDice = z.string().regex(/^([1-9]\d?d(4|6|8|10|12|20)([+-]\d{1,2})?|[1-9]\d?)$/);
+  const trapDc = z.number().int().min(1).max(30);
+  const rounds = z.number().int().min(1).max(14_400);
+  const feet = z.number().int().min(5).max(500);
+  const onSave = z.enum(['half', 'none', 'full']);
+  // Every field the app's trigger editor sets, with the server's limits (backend validators/areas.ts). null clears.
+  const triggerArgs = {
+    label: z.string().max(60).nullable().optional().describe('Name of the trap. Players see it only on a trigger that is shown to them.'),
+    hiddenFromPlayers: z.boolean().optional().describe('Default true: players are sent nothing of it until it fires.'),
+    onceOnly: z.boolean().optional().describe('Default true: it is gone once it fires. false: it stays, and players see it from then on.'),
+    triggerFiresOn: z.enum(['any', 'kind']).optional().describe('Default any creature; kind: only triggerCreatureType.'),
+    triggerCreatureType: z.string().nullable().optional().describe('aberration, beast, celestial, construct, dragon, elemental, fey, fiend, giant, humanoid, monstrosity, ooze, plant or undead.'),
+    triggerOn: z.enum(['enter', 'door', 'manual']).optional().describe('What sets it off: a creature moving in (default), the door triggerDoorId opened, or the DM by hand.'),
+    triggerDoorId: z.string().uuid().nullable().optional().describe('With triggerOn door only: the door\'s wall id (from get_map).'),
+    damage: trapDice.nullable().optional().describe('Dice such as 3d8, or a whole number 1-99. Needs damageType.'),
+    damageType: trapDamageType.nullable().optional(),
+    saveAbility: trapAbility.nullable().optional(),
+    saveDc: trapDc.nullable().optional().describe('Needed with saveAbility.'),
+    damageOnSave: onSave.nullable().optional().describe('What a passed save leaves of the damage (default half).'),
+    extraDamage: trapDice.nullable().optional(),
+    extraDamageType: trapDamageType.nullable().optional(),
+    extraDamageOnSave: onSave.nullable().optional(),
+    condition: trapCondition.nullable().optional().describe('Given on a failed save (needs saveAbility and saveDc) together with conditionLasts.'),
+    conditionLasts: z.enum(['inside', 'area', 'rounds', 'save', 'removed']).nullable().optional(),
+    conditionRounds: rounds.nullable().optional().describe('With conditionLasts rounds (or save, as a cap).'),
+    conditionSave: trapAbility.nullable().optional().describe('With conditionLasts save: the repeated save.'),
+    conditionAlways: trapCondition.nullable().optional().describe('Given whether the save is passed or not.'),
+    escapeDc: trapDc.nullable().optional().describe('DC to get free of the condition, with escapeAbility.'),
+    escapeAbility: trapAbility.nullable().optional(),
+    attack: z.object({
+      bonus: z.number().int().min(-5).max(20), count: z.number().int().min(1).max(10),
+      targets: z.enum(['trigger', 'random']).describe('The creature that set it off, or one at random within rangeFt for each roll.'),
+      rangeFt: feet.optional(),
+    }).nullable().optional().describe('Attack rolls against Armor Class before the damage.'),
+    fallFt: z.number().int().min(10).max(200).nullable().optional().describe('A pit: feet fallen. Not with attack.'),
+    burstFt: feet.nullable().optional().describe('Everyone in this radius is dealt it, round corners too (Glyph of Warding\'s explosive runes: 20).'),
+    storedSpellName: z.string().max(60).nullable().optional().describe('A spell glyph: the spell it holds, cast by the DM when it fires.'),
+    storedSpellId: z.string().max(64).nullable().optional(),
+    storedSpellLevel: z.number().int().min(1).max(9).nullable().optional().describe('At most 3, or glyphSlotLevel.'),
+    glyphSlotLevel: z.number().int().min(3).max(9).nullable().optional(),
+    spellId: z.string().max(64).nullable().optional().describe('The spell the trigger came from (from list_spells).'),
+    remainingRounds: rounds.nullable().optional().describe('How long it lasts; null until removed.'),
+    detectDc: trapDc.nullable().optional().describe('Passive Perception that notices it (only the DM is told).'),
+    disableDc: trapDc.nullable().optional(),
+    magical: z.boolean().nullable().optional(),
+    dispelDc: trapDc.nullable().optional().describe('With magical true only.'),
+    disabled: z.boolean().optional().describe('true: it does not fire.'),
+  };
+  const TRIGGER_NOTICE = 'Hidden (the default) players are sent nothing of it until it fires. Shown, they are sent its square, label and look, never what it does, its DCs or conditions. A character passing near a hidden one with detectDc is reported to the DM alone. When it fires only the DM gets a card, to resolve or skip; players notice what resolving does to their tokens, and one that stays is shown to them from then on.';
+  type TriggerRow = Record<string, unknown> & { id: string; kind: string };
+
+  const triggersOn = async (campaignId: string, mapId: string) =>
+    (await ctx.api.json<{ areas: TriggerRow[] }>('GET', `/api/campaigns/${campaignId}/maps/${mapId}/areas`)).areas.filter((a) => a.kind === 'trigger');
+
+  /** What the app's editor refuses and the server takes (frontend SpellAreaCard.tsx triggerFields). */
+  const checkTrigger = (t: Record<string, unknown>) => {
+    if (t.damage && !t.damageType) throw new GuardError('Give damageType with damage.');
+    if (t.extraDamage && !t.extraDamageType) throw new GuardError('Give extraDamageType with extraDamage.');
+    if (t.saveAbility && !t.saveDc && (t.damage || t.extraDamage || t.condition)) throw new GuardError('Give saveDc with saveAbility.');
+    if (t.condition && !t.conditionLasts) throw new GuardError('Give conditionLasts with condition.');
+  };
+
+  const postTrigger = async (manifest: Manifest, campaignId: string, mapId: string, area: Record<string, unknown>) => {
+    checkTrigger(area);
+    const { id: areaId } = await ctx.api.json<{ id: string }>('POST', `/api/campaigns/${campaignId}/maps/${mapId}/areas`, { json: { area } });
+    await manifest.add('area', [inMap(mapId, areaId)]);
+    return areaId;
+  };
+
+  tool('list_triggers', 'The traps and triggers on a map, as the DM has them, with their ids.', { campaignId: campaignIdArg, mapId: mapIdArg }, async ({ campaignId, mapId }) => {
+    const { manifest } = await campaignAsGm(ctx, campaignId);
+    return (await triggersOn(campaignId, mapId)).map((a) => ({ ...a, createdByThisServer: manifest.has('area', inMap(mapId, a.id)) }));
+  }, true);
+
+  tool('add_trigger', `Put a trap or trigger on a map: it covers the one square (or hex) at its anchor. ${TRIGGER_NOTICE} ${AREAS}`, {
+    campaignId: campaignIdArg, mapId: mapIdArg,
+    anchorX: pixel('x of the centre of the trap\'s square'), anchorY: pixel('y of it'),
+    ...triggerArgs,
+  }, async ({ campaignId, mapId, ...given }) => {
+    const { manifest } = await mapStateGuard(campaignId, mapId);
+    const map = await getMap(ctx, campaignId, mapId);
+    // As the app places one (frontend MapCanvas.tsx): a cube of one square, hidden, once only.
+    const area = {
+      shape: 'cube', sizeFt: Math.max(5, map.feetPerSquare ?? 5), exact: isHexMap(map), kind: 'trigger', audience: 'ALL', element: 'none',
+      hiddenFromPlayers: true, onceOnly: true, triggerFiresOn: 'any', ...given,
+    };
+    return { areaId: await postTrigger(manifest, campaignId, mapId, area), ...area };
+  });
+
+  tool('update_trigger', `Change a trap or trigger: only the fields given change, null clears one (clear what depends on it too, as saveDc with saveAbility). The server has no change in place, so the trigger is placed anew: it gets a new id, THE ANSWER'S areaId REPLACES THE OLD ONE, and this account becomes its maker. One another person made (a player's glyph) is therefore refused unless takeOver: true. ${TRIGGER_NOTICE} ${AREAS}`, {
+    campaignId: campaignIdArg, mapId: mapIdArg, areaId: id('Trigger id (from list_triggers).'),
+    anchorX: pixel('x of the centre of its square').optional(), anchorY: pixel('y of it').optional(),
+    ...triggerArgs,
+    takeOver: z.boolean().optional().describe('Change a trigger another person made, which then counts as this account\'s.'),
+  }, async ({ campaignId, mapId, areaId, takeOver, ...changes }) => {
+    const { manifest } = await mapStateGuard(campaignId, mapId);
+    assertPlayable(manifest, 'area', inMap(mapId, areaId), ctx.settings);
+    const old = (await triggersOn(campaignId, mapId)).find((a) => a.id === areaId);
+    if (!old) throw new GuardError(`No trigger ${areaId} on this map. Find it with list_triggers.`);
+    if (!takeOver && old.authorId) {
+      const { user } = await once('me', () => ctx.api.json<{ user: { id: string } }>('GET', '/api/auth/me'));
+      if (old.authorId !== user.id) throw new GuardError('Refused: another person made this trigger (a player\'s glyph, say), and changing it makes it yours, so they lose it. Pass takeOver: true if that is meant.');
+    }
+    // The server drops the keys it does not take (id, authorId, createdAt). New first: a refusal leaves the old one.
+    const next = await postTrigger(manifest, campaignId, mapId, { ...old, ...changes });
+    await ctx.api.json('DELETE', `/api/campaigns/${campaignId}/maps/${mapId}/areas/${areaId}`).catch((err: unknown) => {
+      throw new GuardError(`The changed trigger is ${next}, but the old one (${areaId}) could not be removed: remove one with delete_trigger. ${err instanceof Error ? err.message : String(err)}`);
+    });
+    await manifest.remove('area', [inMap(mapId, areaId)]);
+    return { areaId: next, replaced: areaId };
+  });
+
+  tool('delete_trigger', `Delete a trap or trigger. Cannot be undone. ${BACKUP_NEEDED} ${AREAS}`, {
+    campaignId: campaignIdArg, mapId: mapIdArg, areaId: id('Trigger id (from list_triggers).'),
+  }, async ({ campaignId, mapId, areaId }) => {
+    const { manifest } = await mapStateGuard(campaignId, mapId);
+    assertPlayable(manifest, 'area', inMap(mapId, areaId), ctx.settings);
+    assertBackedUp(manifest, ctx.settings.backupMaxAgeHours);
+    if (!(await triggersOn(campaignId, mapId)).some((a) => a.id === areaId)) throw new GuardError(`No trigger ${areaId} on this map. An area that is no trigger goes with remove_area.`);
+    await ctx.api.json('DELETE', `/api/campaigns/${campaignId}/maps/${mapId}/areas/${areaId}`);
+    await manifest.remove('area', [inMap(mapId, areaId)]);
+    return { deleted: areaId };
+  });
+
+  // ---- Playlists and moods: nothing here plays ----
+
+  interface Playlist { id: string; name: string; shuffle: boolean; tracks: Array<{ assetId: string; name: string; durationSeconds: number | null }> }
+  interface Mood { id: string; name: string; hue: string; effect: string | null; playlistId: string | null }
+  interface AudioAsset { id: string; name: string; scope: string; campaignId: string | null }
+  const playlistsOf = async (campaignId: string) => (await ctx.api.json<{ playlists: Playlist[] }>('GET', `/api/campaigns/${campaignId}/playlists`)).playlists;
+  const moodsOf = async (campaignId: string) => (await ctx.api.json<{ moods: Mood[] }>('GET', `/api/campaigns/${campaignId}/moods`)).moods;
+
+  /** The audio the GM may put in this campaign's playlists: the campaign's, their own and the instance's. */
+  const audioOf = async (campaignId: string, search?: string) => {
+    const { assets, pagination } = await ctx.api.json<{ assets: AudioAsset[]; pagination?: { total: number } }>(
+      'GET', `/api/assets?type=AUDIO&usable=true&sort=name&limit=100${search ? `&search=${encodeURIComponent(search)}` : ''}`);
+    return { assets: assets.filter((a) => a.scope !== 'CAMPAIGN' || a.campaignId === campaignId), more: (pagination?.total ?? 0) > assets.length };
+  };
+
+  /** Tracks given by asset id or by file name, as the server takes them. */
+  const tracksFor = async (campaignId: string, given: string[]) => {
+    const tracks: Array<{ assetId: string }> = [];
+    for (const track of given) {
+      if (/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(track)) { tracks.push({ assetId: track }); continue; }
+      const found = (await audioOf(campaignId, track)).assets.filter((a) => a.name.trim().toLowerCase() === track.trim().toLowerCase());
+      if (found.length !== 1) {
+        throw new GuardError(found.length
+          ? `Several audio files are named "${track}": ${found.map((a) => `${a.id} (${a.scope})`).join(', ')}. Give the id.`
+          : `No audio file named "${track}" in this campaign's or your own library (see list_audio).`);
+      }
+      tracks.push({ assetId: found[0].id });
+    }
+    return tracks;
+  };
+
+  /** A change to the playlist the table hears or the mood in force is seen by everyone. */
+  const assertNotPlaying = async (campaignId: string, kind: 'playlist' | 'mood', id: string) => {
+    const { state } = await ctx.api.json<{ state: { source: string | null; playlistId: string | null; mood: { id: string } | null; resume: { playlistId: string } | null } }>(
+      'GET', `/api/campaigns/${campaignId}/atmosphere/queue`);
+    const inUse = kind === 'mood' ? state.mood?.id === id : (state.source === 'playlist' && state.playlistId === id) || state.resume?.playlistId === id;
+    if (inUse) assertTableAction(ctx.settings, kind === 'mood' ? 'a change to the mood in force' : 'a change to the playlist playing now');
+  };
+
+  /** The one this server may change: of this campaign, created here (or any edit allowed), and not in use (or table tools on). */
+  const ownOne = async <T extends { id: string; name: string }>(campaignId: string, kind: 'playlist' | 'mood', id: string, all: T[]) => {
+    const { manifest } = await campaignAsGm(ctx, campaignId);
+    assertUuid(id, `${kind}Id`);
+    const found = all.find((x) => x.id === id);
+    if (!found) throw new GuardError(`No ${kind} ${id} in this campaign.`);
+    assertEditable(manifest, kind, id, ctx.settings.allowAnyEdit);
+    await assertNotPlaying(campaignId, kind, id);
+    return { found, manifest };
+  };
+
+  const trackArg = z.array(z.string().min(1).max(200)).max(200).describe('Audio asset ids or exact file names (list_audio), in playing order.');
+  const playlistName = z.string().trim().min(1).max(80);
+
+  tool('list_audio', 'Audio files that can go into this campaign\'s playlists: the campaign\'s, your own and the instance\'s, by name (up to 100; search narrows).', {
+    campaignId: campaignIdArg, search: z.string().min(1).max(100).optional(),
+  }, async ({ campaignId, search }) => {
+    await campaignAsGm(ctx, campaignId);
+    const { assets, more } = await audioOf(campaignId, search);
+    return { audio: assets.map((a) => ({ assetId: a.id, name: a.name, scope: a.scope })), more };
+  }, true);
+
+  tool('list_playlists', 'The campaign\'s playlists with their tracks.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return (await playlistsOf(campaignId)).map((p) => ({ playlistId: p.id, name: p.name, shuffle: p.shuffle, tracks: p.tracks.map((t) => ({ assetId: t.assetId, name: t.name })) }));
+  }, true);
+
+  tool('create_playlist', 'Create a playlist of the campaign (up to 200 tracks). Nothing starts playing: the DM does that in Mistwarden.', {
+    campaignId: campaignIdArg, name: playlistName, shuffle: z.boolean().optional(), tracks: trackArg.optional(), allowDuplicate: z.boolean().optional(),
+  }, async ({ campaignId, name, shuffle, tracks, allowDuplicate }) => {
+    const { manifest } = await campaignAsGm(ctx, campaignId);
+    assertNewName('playlist', name, (await playlistsOf(campaignId)).map((p) => p.name), allowDuplicate);
+    const { playlist } = await ctx.api.json<{ playlist: Playlist }>('POST', `/api/campaigns/${campaignId}/playlists`, { json: { name, shuffle, tracks: await tracksFor(campaignId, tracks ?? []) } });
+    await manifest.add('playlist', [playlist.id]);
+    return { playlistId: playlist.id, name: playlist.name, tracks: playlist.tracks.length };
+  });
+
+  tool('update_playlist', 'Rename a playlist, turn shuffle on or off, replace its tracks (tracks) or append to them (addTracks). Only playlists this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1); the one playing now needs MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.', {
+    campaignId: campaignIdArg, playlistId: id('Playlist id (list_playlists).'), name: playlistName.optional(), shuffle: z.boolean().optional(), tracks: trackArg.optional(), addTracks: trackArg.optional(),
+  }, async ({ campaignId, playlistId, name, shuffle, tracks, addTracks }) => {
+    if (tracks && addTracks) throw new GuardError('Give tracks (replaces) or addTracks (appends), one of them.');
+    if (name === undefined && shuffle === undefined && !tracks && !addTracks) throw new GuardError('Nothing to change.');
+    const { found } = await ownOne(campaignId, 'playlist', playlistId, await playlistsOf(campaignId));
+    const kept = found.tracks.map((t) => ({ assetId: t.assetId, durationSeconds: t.durationSeconds }));
+    const next = addTracks ? [...kept, ...await tracksFor(campaignId, addTracks)] : tracks && await tracksFor(campaignId, tracks);
+    const { playlist } = await ctx.api.json<{ playlist: Playlist }>('PATCH', `/api/campaigns/${campaignId}/playlists/${playlistId}`, { json: { name, shuffle, tracks: next } });
+    return { playlistId, name: playlist.name, shuffle: playlist.shuffle, tracks: playlist.tracks.length };
+  });
+
+  tool('delete_playlist', `Delete a playlist this server created (its audio files stay). Cannot be undone. ${BACKUP_NEEDED}`, {
+    campaignId: campaignIdArg, playlistId: id('Playlist id (list_playlists).'),
+  }, async ({ campaignId, playlistId }) => {
+    const { manifest } = await ownOne(campaignId, 'playlist', playlistId, await playlistsOf(campaignId));
+    assertBackedUp(manifest, ctx.settings.backupMaxAgeHours);
+    await ctx.api.json('DELETE', `/api/campaigns/${campaignId}/playlists/${playlistId}`);
+    await manifest.remove('playlist', [playlistId]);
+    return { deleted: playlistId };
+  });
+
+  const moodArgs = {
+    hue: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a colour as #RRGGBB').describe('The tint, #RRGGBB.'),
+    effect: z.string().max(50).nullable().describe('A weather effect (rain, mist, leaves, sparkles, snow, wind), or null for none.'),
+    playlistId: z.string().uuid().nullable().describe('A playlist the mood plays when the DM switches to it, or null.'),
+  };
+  const moodName = z.string().trim().min(1).max(40);
+
+  tool('list_moods', 'The campaign\'s moods (name, tint, weather, playlist), in their order.', { campaignId: campaignIdArg }, async ({ campaignId }) => {
+    await campaignAsGm(ctx, campaignId);
+    return (await moodsOf(campaignId)).map(({ id: moodId, ...m }) => ({ moodId, ...m }));
+  }, true);
+
+  tool('create_mood', 'Create a mood of the campaign. It does not switch to it: the DM does that in Mistwarden.', {
+    campaignId: campaignIdArg, name: moodName, hue: moodArgs.hue, effect: moodArgs.effect.optional(), playlistId: moodArgs.playlistId.optional(), allowDuplicate: z.boolean().optional(),
+  }, async ({ campaignId, allowDuplicate, ...mood }) => {
+    const { manifest } = await campaignAsGm(ctx, campaignId);
+    assertNewName('mood', mood.name, (await moodsOf(campaignId)).map((m) => m.name), allowDuplicate);
+    const { mood: made } = await ctx.api.json<{ mood: Mood }>('POST', `/api/campaigns/${campaignId}/moods`, { json: mood });
+    await manifest.add('mood', [made.id]);
+    return { moodId: made.id, name: made.name };
+  });
+
+  tool('update_mood', 'Change a mood. Only moods this server created (unless MISTWARDEN_MCP_ALLOW_ANY_EDIT=1); the mood in force needs MISTWARDEN_MCP_COGM=1 or MISTWARDEN_MCP_PLAYER_VISIBLE=1.', {
+    campaignId: campaignIdArg, moodId: id('Mood id (list_moods).'), name: moodName.optional(), hue: moodArgs.hue.optional(), effect: moodArgs.effect.optional(), playlistId: moodArgs.playlistId.optional(),
+  }, async ({ campaignId, moodId, ...changes }) => {
+    if (Object.values(changes).every((v) => v === undefined)) throw new GuardError('Nothing to change.');
+    await ownOne(campaignId, 'mood', moodId, await moodsOf(campaignId));
+    const { mood } = await ctx.api.json<{ mood: Mood }>('PATCH', `/api/campaigns/${campaignId}/moods/${moodId}`, { json: changes });
+    return { moodId, name: mood.name, hue: mood.hue, effect: mood.effect, playlistId: mood.playlistId };
+  });
+
+  tool('delete_mood', `Delete a mood this server created. Cannot be undone. ${BACKUP_NEEDED}`, {
+    campaignId: campaignIdArg, moodId: id('Mood id (list_moods).'),
+  }, async ({ campaignId, moodId }) => {
+    const { manifest } = await ownOne(campaignId, 'mood', moodId, await moodsOf(campaignId));
+    assertBackedUp(manifest, ctx.settings.backupMaxAgeHours);
+    await ctx.api.json('DELETE', `/api/campaigns/${campaignId}/moods/${moodId}`);
+    await manifest.remove('mood', [moodId]);
+    return { deleted: moodId };
   });
 
   // ---- Table: chat, dice, initiative, sessions, time of day ----

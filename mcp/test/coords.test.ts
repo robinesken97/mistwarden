@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-11-27.
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { assertPlaceable, cellAtPixel, cellFromTop, fogCellsInRect, gridForPicture, topRowOf, sizeOnMap } from '../src/coords.ts';
+import { assertPlaceable, calibrate, type CalibrationInput, cellAtPixel, cellFromTop, fogCellsInRect, gridForPicture, topRowOf, sizeOnMap } from '../src/coords.ts';
 import { pictureInfo } from '../src/image.ts';
 import { gridPng } from './png.ts';
 
@@ -113,5 +114,32 @@ describe('sizeOnMap', () => {
     expect([0.5, 1, 2, 3, 4].map((s) => at(s, 10))).toEqual([0.25, 0.5, 1, 1.5, 2]);
     expect(at(1, 15)).toBe(0.25);
     expect(at(4, 1)).toBe(10);
+  });
+});
+
+describe('grid calibration, the same numbers as the app', () => {
+  // A variable, so this package's type-check does not follow into the frontend.
+  const APP = fileURLToPath(new URL('../../frontend/src/utils/gridCalibration.ts', import.meta.url));
+  const picture = { imageWidth: 4000, imageHeight: 3000 };
+  const cases: Array<Omit<CalibrationInput, 'imageWidth' | 'imageHeight' | 'gridType'>> = [
+    // Along a row, a column and a diagonal; first cell in an odd row or column, or in the picture's corner.
+    { first: { x: 82.075, y: 70.375 }, second: { x: 1020.875, y: 70.375 }, cells: 8 },
+    { first: { x: 140.7, y: 172.0 }, second: { x: 140.7, y: 985.0 }, cells: 8 },
+    { first: { x: 300, y: 260 }, second: { x: 535.1, y: 667.3 }, cells: 4 },
+    { first: { x: 667, y: 300 }, second: { x: 260, y: 535 }, cells: 4 },
+    { first: { x: 1, y: 2 }, second: { x: 701.3, y: 9 }, cells: 11 },
+    // A pitch below and above what a map takes.
+    { first: { x: 10, y: 10 }, second: { x: 30, y: 10 }, cells: 4 },
+    { first: { x: 10, y: 10 }, second: { x: 1900, y: 10 }, cells: 2 },
+    // No line at all.
+    { first: { x: 10, y: 10 }, second: { x: 10, y: 10 }, cells: 3 },
+  ];
+
+  it.each(['square', 'hexPointy', 'hexFlat'] as const)('on a %s grid', async (gridType) => {
+    const app = (await import(APP)) as { calibrate: typeof calibrate };
+    for (const line of cases) {
+      const input = { gridType, ...picture, ...line };
+      expect(calibrate(input)).toEqual(app.calibrate(input));
+    }
   });
 });

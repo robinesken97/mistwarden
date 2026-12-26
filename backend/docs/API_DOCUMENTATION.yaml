@@ -13122,6 +13122,56 @@ paths:
         '500':
           $ref: '#/components/responses/ServerError'
 
+  /api/campaigns/{campaignId}/maps/{id}/player-view:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+      - $ref: '#/components/parameters/MapId'
+    get:
+      tags:
+        - Maps
+      summary: Look at a map as a player is sent it
+      description: |
+        GM only, for any map of the campaign, one not shown yet too. The map as
+        `GET .../maps/{id}` answers the player or spectator named by `userId`,
+        their areas and drawings, and whether Global light applies now. Without
+        `userId`, a player with no token and no character. Whether they have
+        crossed to the spirit layer is judged by the map shown now.
+      operationId: getMapPlayerView
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: userId
+          in: query
+          required: false
+          schema:
+            type: string
+          description: A player or spectator of the campaign.
+      responses:
+        '200':
+          description: What that member is sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  map:
+                    type: object
+                  spiritVisible:
+                    type: boolean
+                  areas:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MapArea'
+                  drawings:
+                    type: array
+                    items:
+                      type: object
+                  globalLight:
+                    type: boolean
+        '403':
+          description: Not the GM of this campaign.
+        '404':
+          description: No such map in the campaign, or `userId` is no player or spectator of it.
   /api/campaigns/{campaignId}/maps/{id}/areas:
     parameters:
       - $ref: '#/components/parameters/CampaignId'
@@ -14589,6 +14639,44 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+
+  /api/creatures/imported/{creatureId}/picture:
+    put:
+      tags: [Creatures]
+      summary: Set one imported creature's picture
+      description: |
+        **Platform admins only.** Gives the imported creature this global token
+        picture, replacing the one it has. Personal and campaign pictures are
+        refused: every campaign's GM places the creature. Tokens already on a
+        map keep their own picture.
+      operationId: setImportedCreaturePicture
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: creatureId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [assetId]
+              properties:
+                assetId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The creature's id and its new imageUrl
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /api/creatures/match-token-pictures:
     post:
