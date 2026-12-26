@@ -213,6 +213,7 @@ describe('deleting a backup', () => {
 
     await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(adminService.deleteBackup).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByText('cozyvtt-backup-2026-01-01.zip')).toBeInTheDocument();
   });
 
@@ -276,7 +277,7 @@ describe('the role chip beside a user', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Ada Admin');
     expect(adminService.updateUser).not.toHaveBeenCalled();
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove admin rights' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove rights' }));
 
     await waitFor(() => expect(adminService.updateUser).toHaveBeenCalledWith('u-3', { platformRole: PlatformRole.USER }));
   });

@@ -1,7 +1,7 @@
 import { memo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
-import { FileImage, Music, User, MapPin, FileText } from 'lucide-react';
+import { FileImage, Music, User, MapPin, FileText, Trash2 } from 'lucide-react';
 import { Asset, AssetType } from '../../types';
 import { api } from '../../services/api';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -133,9 +133,11 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
       <ConfirmDialog
         isOpen={confirmOpen}
         title="Delete asset"
-        message={`Are you sure you want to delete “${asset.name}”? This action cannot be undone.`}
+        subtitle={asset.name}
+        icon={Trash2}
+        message="The file is removed from the server. This cannot be undone."
         confirmLabel="Delete"
-        variant="quiet"
+        variant="danger"
         isLoading={isDeleting}
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmOpen(false)}

@@ -92,6 +92,7 @@ export default function DeleteCharacterModal({
       open={isOpen}
       onClose={handleClose}
       title="Delete character"
+      subtitle={character.name}
       icon={Trash2}
       iconInk="text-danger-ink"
       size="sm"

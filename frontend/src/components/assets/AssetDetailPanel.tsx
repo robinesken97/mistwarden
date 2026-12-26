@@ -197,9 +197,11 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
       <ConfirmDialog
         isOpen={confirmOpen}
         title="Delete asset"
-        message={`Are you sure you want to delete “${currentAsset.name}”? This action cannot be undone.`}
+        subtitle={currentAsset.name}
+        icon={Trash2}
+        message="The file is removed from the server. This cannot be undone."
         confirmLabel="Delete"
-        variant="quiet"
+        variant="danger"
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmOpen(false)}
       />

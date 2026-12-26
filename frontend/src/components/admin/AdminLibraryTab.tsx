@@ -322,7 +322,8 @@ export default function AdminLibraryTab() {
       {iconFor && <ClassIconDialog key={iconFor.row.id} kind={iconFor.kind} row={iconFor.row} onClose={() => setIconFor(null)} onSaved={() => void refresh()} />}
       <ConfirmDialog
         isOpen={deleting !== null}
-        title={deleting ? `Delete ${sourceName(deleting)}` : 'Delete book'}
+        title="Delete book"
+        subtitle={deleting ? sourceName(deleting) : undefined}
         icon={Trash2}
         message={deleting ? `Deletes the book ${tagLabel(deleting.tag)} and everything it brought. This cannot be undone.` : ''}
         confirmLabel="Delete"

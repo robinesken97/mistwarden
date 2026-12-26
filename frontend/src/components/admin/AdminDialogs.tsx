@@ -23,6 +23,7 @@ export function AssetDeleteDialog({ asset, onConfirm, onCancel }: { asset: Asset
       isOpen={asset !== null}
       title="Delete asset"
       icon={Trash2}
+      subtitle={asset?.name}
       message={asset ? 'The file is removed from the server. This cannot be undone.' : ''}
       confirmLabel="Delete"
       variant="danger"
@@ -63,8 +64,8 @@ export function RoleChangeDialog({ user, onConfirm, onCancel }: { user: User | n
           ? `${user.displayName} becomes a regular user.`
           : "An administrator can manage everyone's accounts, campaigns and files."
       }
-      confirmLabel={admin ? 'Remove admin rights' : 'Make administrator'}
-      variant="warning"
+      confirmLabel={admin ? 'Remove rights' : 'Make administrator'}
+      variant={admin ? 'quiet' : 'warning'}
       onConfirm={() => user && onConfirm(user)}
       onCancel={onCancel}
       list

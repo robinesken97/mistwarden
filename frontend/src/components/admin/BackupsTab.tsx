@@ -227,7 +227,8 @@ export default function BackupsTab({ active, headSlot }: { active: boolean; head
         isOpen={backupToDelete !== null}
         title="Delete backup"
         icon={Trash2}
-        message={`Delete the backup "${backupToDelete}"? The file is removed from the server and cannot be brought back.`}
+        subtitle={backupToDelete ?? undefined}
+        message="The file is removed from the server and cannot be brought back."
         confirmLabel="Delete backup"
         variant="danger"
         onConfirm={() => { if (backupToDelete) void handleDeleteBackup(backupToDelete); }}

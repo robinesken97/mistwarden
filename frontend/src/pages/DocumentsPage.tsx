@@ -14,7 +14,7 @@
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { BookOpen, FilePlus, FileText, Upload } from 'lucide-react';
+import { BookOpen, FilePlus, FileText, Trash2, Upload } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import PageFrame from '@/components/ui/PageFrame';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -263,10 +263,11 @@ export default function DocumentsPage() {
       <ConfirmDialog
         isOpen={toDelete !== null}
         title="Delete document"
-        message={`Delete “${toDelete?.name ?? ''}”? Any campaign it was shared with loses it. This cannot be undone.`}
+        subtitle={toDelete?.name}
+        icon={Trash2}
+        message="Any campaign it was shared with loses it. This cannot be undone."
         confirmLabel="Delete"
-        cancelLabel="Cancel"
-        variant="quiet"
+        variant="danger"
         onConfirm={handleDelete}
         onCancel={() => setToDelete(null)}
       />
