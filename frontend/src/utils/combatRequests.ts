@@ -33,6 +33,7 @@ import { coverOnAttack } from '@/utils/rules/targetContext';
 import type { CoverLevel } from '@/utils/rules/optionalRules';
 import { ABILITY_KEYS, ABILITY_LABELS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { diceExpressionProblem } from '@/utils/diceExpression';
+import { formulaValue } from '@/utils/rules/effects/formula';
 import { extractAttackBonus } from '@/utils/npcRolls';
 import { spellEffectFor, spellKey, spellVariantsFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 import { CASTER_ONLY_SPELLS } from '@/utils/castEffect';
@@ -432,6 +433,8 @@ export interface SpellCastInput {
   /** The sheet and its modifiers: Empowered Evocation and the like join the damage (spellMods.ts). */
   sheet?: FifthEditionCharacterData;
   mods: readonly SourcedModifier[];
+  /** A stat block creature's spellcasting ability modifier: what a weapon its spell puts on it deals with, there being no sheet. */
+  abilityModifier?: number;
   /** The spell attack bonus the sheet rolls with (fifthEditionSpellAttackBonus, or innateAttack). */
   attackBonus: number;
   /** One target per attack for a spell attack (a ray each), all the creatures for a save. */
@@ -473,11 +476,17 @@ export const spellSent = (spell: { name: string }, linked: Pick<SpellSummary, 'i
  */
 /**
  * The damage of the weapon a cast puts on the caster (Spiritual Weapon): its library row has no dice, so the attack made with
- * the cast rolls the weapon's, as the weapon's row does on later turns.
+ * the cast rolls the weapon's, as the weapon's row does on later turns. A creature has no such row: it gets this one attack.
  */
-function casterWeaponDamage({ spell, sheet, mods, mappings }: SpellCastInput, level: number): CombatAttackRequest['damage'] {
-  const effect = sheet && CASTER_ONLY_SPELLS.has(spellKey(spell.name)) ? spellEffectFor(spell.name, mappings, level) : undefined;
+function casterWeaponDamage({ spell, sheet, mods, mappings, abilityModifier }: SpellCastInput, level: number): CombatAttackRequest['damage'] {
+  const effect = CASTER_ONLY_SPELLS.has(spellKey(spell.name)) ? spellEffectFor(spell.name, mappings, level) : undefined;
   if (!effect) return undefined;
+  if (!sheet) {
+    const given = effect.modifiers.find((m) => m.kind === 'attack')?.attack;
+    if (abilityModifier === undefined || !given?.die) return undefined;
+    const expression = `${formulaValue(given.die.count, undefined)}d${formulaValue(given.die.sides, undefined)}${abilityModifier ? `${abilityModifier > 0 ? '+' : ''}${abilityModifier}` : ''}`;
+    return { expression, parts: [{ expression, type: given.damageType }] };
+  }
   // The new effect's modifiers first: the same weapon already in force (another slot) gives no second row. A stored row does not stand in its place here.
   const weapon = deriveAttacks({ ...sheet, attacks: [] }, [...collectModifiers({ applied: [effect] }), ...mods])
     .find((attack) => attack.derivedFrom.feature === effect.source.name);
