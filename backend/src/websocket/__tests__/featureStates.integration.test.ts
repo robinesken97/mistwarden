@@ -272,6 +272,17 @@ describe('Rage', () => {
       expect(hints()).toEqual([]);
     });
 
+    it('and after a die added to an attack was rolled alone, as Bardic Inspiration is', async () => {
+      await start();
+      expect(await call(player, 'dice.roll', { expression: '1d8', purpose: 'Bardic Inspiration', kind: 'attack', tokenId: 'hero', mapId })).toMatchObject({ ok: true });
+      await end();
+      expect(await raging()).toBe(true);
+      await round();
+      await end();
+      await eventually(raging, (on) => !on);
+      expect(hints()).toEqual([]);
+    });
+
     it.each<[string, Extra]>([['dash', {}], ['disengage', {}], ['dodge', {}], ['help', {}], ['hide', {}], ['search', {}], ['useObject', {}], ['ready', { trigger: 'the door opens' }]])('and where the DM presses Next after the action went on %s', async (action, more) => {
       await start();
       expect(await standard(action, more)).toMatchObject({ ok: true });

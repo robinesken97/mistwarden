@@ -45,7 +45,9 @@ export const byHand = (campaignId: string, who: Who): void => diceAre(campaignId
 /** An attack of this creature, with the dice the server rolls for it: a bare number was rolled at the table. */
 export function attackMade(campaignId: string, who: Who, expression: string): void {
   stirred(campaignId, who);
-  diceAre(campaignId, who, /d20/i.test(expression) ? 'screen' : 'hand');
+  // A die added to the attack and rolled alone (Bardic Inspiration's 1d8) says nothing of where its d20 is rolled.
+  if (/d20/i.test(expression)) diceAre(campaignId, who, 'screen');
+  else if (!/d\d/i.test(expression)) diceAre(campaignId, who, 'hand');
 }
 
 /** A standard action took this slot: it went on something that is no attack. */
