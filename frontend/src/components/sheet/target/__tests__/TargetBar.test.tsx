@@ -26,7 +26,7 @@ import WholeSheet from '../../Sheet';
 import { askAgain } from '../hits';
 
 const socket = vi.hoisted(() => ({
-  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
+  requestCombat: vi.fn(async () => ({ ok: true, eventId: 'e1' })), answerDamage: vi.fn(async () => ({ ok: true })), emitEffectEnd: vi.fn(), setEconomy: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
 }));
 const campaign = vi.hoisted(() => ({ campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 1000, height: 1000 } }));
 const slots = vi.hoisted(() => ({ mode: 'auto' }));
@@ -49,23 +49,24 @@ const token = (id: string, x: number, more: object = {}) => ({ id, name: id === 
 const roll = { attack: vi.fn(), damage: vi.fn() };
 const spent: RiderSpend[] = [];
 const shifted = vi.fn(async () => true);
+const cleared = vi.fn();
 
 function Sheet({ realDice }: { realDice?: boolean }) {
   const [openRow, setOpenRow] = useState<string | null>(null);
   const riderPicks = useState({});
   const props = { character: character(sheet.now, { campaignId: 'k1' }), onRoll: roll.damage, realDice };
   const core = sheetCore(props, useEffectsOfCharacter('c1'));
-  const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; }, featurePools: { shift: shifted } } as unknown as SheetLive;
+  const live = { slotsOnCast: slots.mode, recordRiders: async (uses: RiderSpend[]) => { spent.push(...uses); return true; }, featurePools: { shift: shifted }, resetRider: cleared } as unknown as SheetLive;
   const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: null, critFor: null, killFor: null } as unknown as TabProps['roll'];
   return <>
     <Attacks data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />
     <TargetBar props={{ ...props, live }} core={core} />
   </>;
 }
-const draw = () => {
+const draw = (realDice?: boolean) => {
   const client = new QueryClient();
   client.setQueryData(turnSheetKey('c1'), sheet.now);
-  return render(<Sheet />, { wrapper: ({ children }) => <QueryClientProvider client={client}><ToastProvider>{children}</ToastProvider></QueryClientProvider> });
+  return render(<Sheet realDice={realDice} />, { wrapper: ({ children }) => <QueryClientProvider client={client}><ToastProvider>{children}</ToastProvider></QueryClientProvider> });
 };
 /** The sheet's weapons in place of the Longsword. */
 const armed = (...names: string[]) => { sheet.now = { ...paladin, inventory: names.map((name) => ({ name, equipped: true })) } as unknown as FifthEditionCharacterData; };
@@ -187,17 +188,26 @@ describe('the bar at the sheet\'s foot', () => {
     expect(asked()).toMatchObject({ kind: 'attack', targetTokenId: 'orc', bonus: 'feature' });
   });
 
-  it('Flurry of Blows: the unarmed strike as the bonus action, 1 ki for its two strikes; none left says so', async () => {
-    const monk = (used: number) => ({ ...paladin, classes: [{ name: 'Monk', level: 5 }], spellcasting: undefined, inventory: [],
-      featuresAndTraits: [{ name: 'Flurry of Blows', description: '' }, { name: 'Ki', description: '', pool: { max: 5, used, recharge: 'short' } }] }) as unknown as FifthEditionCharacterData;
+  const monk = (used: number, more: object = {}) => ({ ...paladin, classes: [{ name: 'Monk', level: 5 }], spellcasting: undefined, inventory: [],
+    featuresAndTraits: [{ name: 'Flurry of Blows', description: '' }, { name: 'Ki', description: '', pool: { max: 5, used, recharge: 'short' } }], ...more }) as unknown as FifthEditionCharacterData;
+  const inFight = (economy: object = {}, currentTokenId = 'pc') => act(() => useGameStore.setState({ combat: { active: true, round: 1, currentTokenId, turnId: 'r1',
+    combatants: [{ tokenId: 'pc', mapId: 'm', name: 'Aldric', characterId: 'c1', economy: { action: true, bonus: false, reaction: false, movementFt: 0, ...economy } }] } as never }));
+  const strike = async () => { await userEvent.click(button(/^Roll Flurry of Blows: to hit/)); await act(async () => pressTarget('orc')); };
+  const row = () => screen.getByRole('button', { name: /^Roll Flurry of Blows: to hit/ }).closest('[data-attack-entry]')!;
+  const answers = (ki: boolean) => socket.requestCombat.mockResolvedValueOnce({ ok: true, eventId: 'e1', ki } as never);
+
+  it('Flurry of Blows: the unarmed strike as the bonus action, 1 ki where the server says one begins; none left says so', async () => {
     sheet.now = monk(0);
+    inFight();
     draw();
-    const strike = async () => { await userEvent.click(button(/^Roll Flurry of Blows: to hit/)); await act(async () => pressTarget('orc')); };
+    answers(true);
     await strike();
     expect(asked()).toMatchObject({ bonus: 'flurry', weapon: { name: 'Unarmed Strike' } });
+    answers(false);
     await strike();
     expect(shifted).toHaveBeenCalledTimes(1);
     expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(spent).toEqual([]);
     cleanup();
     vi.clearAllMocks();
     sheet.now = monk(5);
@@ -205,6 +215,66 @@ describe('the bar at the sheet\'s foot', () => {
     await strike();
     expect(socket.requestCombat).not.toHaveBeenCalled();
     expect(screen.getByText(/No ki left/)).toBeTruthy();
+  });
+
+  it('a Flurry in a fight reads the turn the server sends: the second strike is free, a third says Used, off the turn it is refused', async () => {
+    sheet.now = monk(5);
+    inFight({ bonus: true, flurry: ['e0'] });
+    draw();
+    expect(row()).toHaveTextContent('Second strike');
+    answers(false);
+    await strike();
+    expect(socket.requestCombat).toHaveBeenCalled();
+    expect(shifted).not.toHaveBeenCalled();
+    vi.clearAllMocks();
+    sheet.now = monk(0);
+    inFight({ bonus: true, flurry: ['e0', 'e1'] });
+    expect(row()).toHaveTextContent('Used');
+    await strike();
+    expect(screen.getByText('Used.')).toBeTruthy();
+    act(() => cancelTargets());
+    inFight({}, 'orc');
+    await strike();
+    expect(screen.getByText('Not your turn.')).toBeTruthy();
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+  });
+
+  it('outside a fight the sheet keeps which strike is next, over closing it', async () => {
+    sheet.now = monk(0);
+    const view = draw();
+    await strike();
+    expect(shifted).toHaveBeenCalledTimes(1);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Flurry of Blows' })]);
+    view.unmount();
+    sheet.now = monk(1, { riderUses: spent });
+    draw();
+    expect(row()).toHaveTextContent('Second strike');
+    await strike();
+    expect(shifted).toHaveBeenCalledTimes(1);
+    expect(cleared).toHaveBeenCalledWith('Flurry of Blows', null);
+  });
+
+  it('a Flurry with damage rolled by hand: the to-hit is the strike, ki and bonus action are spent', async () => {
+    campaign.campaign.automation.attackDamage = 'manual';
+    sheet.now = monk(0);
+    inFight();
+    draw();
+    await userEvent.click(button(/^Roll Flurry of Blows: to hit/));
+    expect(roll.attack).toHaveBeenCalledTimes(1);
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Flurry of Blows', turn: 'r1' })]);
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'pc', patch: { bonus: true } });
+    campaign.campaign.automation.attackDamage = 'auto';
+  });
+
+  it('a Flurry with real dice is taken with Use', async () => {
+    sheet.now = monk(0);
+    inFight();
+    draw(true);
+    await userEvent.click(button('Use Flurry of Blows'));
+    expect(shifted).toHaveBeenCalledWith(1, 'Ki', -1);
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'pc', patch: { bonus: true } });
+    expect(socket.requestCombat).not.toHaveBeenCalled();
   });
 
   it('an off-hand weapon goes as the bonus action, the main one as the action\'s', async () => {

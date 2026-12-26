@@ -16,6 +16,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { castTurnKey } from '@/utils/spellTurn';
 import { riderTurn } from '@/utils/sheetMechanics';
+import { randomId } from '@/utils/uuid';
 import { sheetAttackModifiers, sheetRiders } from '@/utils/sheetAttacks';
 import { RECKLESS, recklessEffect, type AttackRider } from '@/utils/rules/effects';
 import { attackTargetOf } from '@/components/character-sheets/fifth-edition/components/AttacksList';
@@ -28,6 +29,8 @@ import { hasSpellcasting, sheetClassLevel } from '@/utils/rules/fifthEdition';
 import AttackBlock, { type Pick_, type RiderContext } from './fight/AttackBlock';
 import { attackGlyph, attackOrder, isUnarmed } from './fight/model';
 import { useSheetAttacks } from './fight/useSheetAttacks';
+
+const FLURRY = 'Flurry of Blows';
 
 const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   const { list, derived, inventory, linked, target } = useSheetAttacks({ core, props });
@@ -101,22 +104,29 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
     ...list.map((attack, index) => ({ attack, worked: undefined, key: `own-${index}-${attack.name}`, index: undefined as number | undefined, ringed: riders })),
     ...derived.map((attack) => ({ attack, worked: attack, key: `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`, index: attack.derivedFrom.inventoryIndex, ringed: attack.riders })),
   ], (row) => row.attack.name, list);
-  // Flurry of Blows (SRD 5.1): the unarmed strike twice as the bonus action, 1 ki for the two. The server counts the bonus
-  // action and its second strike (services/turnCosts.ts); the ki is the sheet's to spend, once for both.
+  // Flurry of Blows (SRD 5.1): the unarmed strike twice as the bonus action, 1 ki for the two. Which strike is next: in a
+  // fight the server lists this turn's (every mode, so it holds after a reload and on a second device); where nothing is sent
+  // to it (no fight, real dice, damage by hand) the sheet's own marks say it.
   const combatant = combat.active ? combat.combatants.find((c) => c.characterId === characterId) : undefined;
-  const counted = !!combatant && (campaign?.campaign?.automation?.standardActions ?? 'suggest') !== 'manual';
-  const [second, setSecond] = useState<{ turn: string | null } | null>(null);
-  const free = (combatant?.economy?.bonusAttacks?.left ?? 0) > 0 || (!counted && second?.turn === turnKey);
+  const byHand = (campaign?.campaign?.automation?.standardActions ?? 'suggest') === 'manual';
+  const marks = (data.riderUses ?? []).filter((u) => u.name === FLURRY && (u.turn ?? null) === turnKey).length;
+  const strikes = (combatant?.economy?.flurry?.length ?? 0) + marks;
+  const free = strikes % 2 === 1;
+  const used = !free && strikes > 0 && !byHand;
   const pool = kiPool(data);
-  const fist = pool && !core.form && (sheetClassLevel(data, 'monk') >= 2 || hasFeature(data, 'Flurry of Blows')) ? rows.findIndex((row) => isUnarmed(row.attack.name)) : -1;
+  const fist = pool && !core.form && (sheetClassLevel(data, 'monk') >= 2 || hasFeature(data, FLURRY)) ? rows.findIndex((row) => isUnarmed(row.attack.name)) : -1;
   const flurry = fist < 0 ? undefined : {
-    title: 'Flurry of Blows', bonus: 'flurry' as const,
-    fact: free ? 'Second strike' : `1 ki, ${pool!.remaining} left`,
-    refuse: !free && pool!.remaining < 1 ? 'No ki left.' : undefined,
-    accepted: () => {
-      if (free) return setSecond(null);
-      setSecond({ turn: turnKey });
-      void live?.featurePools?.shift(pool!.index, pool!.name, -1);
+    title: FLURRY, bonus: 'flurry' as const,
+    fact: used ? 'Used' : free ? 'Second strike' : `1 ki, ${pool!.remaining} left`,
+    refuse: othersTurn && campaign?.userRole !== 'GM' ? 'Not your turn.' : used ? 'Used.' : !free && pool!.remaining < 1 ? 'No ki left.' : undefined,
+    accepted: !live?.featurePools ? undefined : (ki?: boolean) => {
+      // `ki` undefined: the server counts nothing of it, so it is marked here, in a fight the bonus action too.
+      if (ki === undefined) {
+        if (free && turnKey === null) live.resetRider?.(FLURRY, null);
+        else void live.recordRiders?.([{ id: randomId(), name: FLURRY, ...(turnKey !== null && { turn: turnKey }) }]);
+        if (!free && combatant && !byHand) void socket?.setEconomy({ tokenId: combatant.tokenId, patch: { bonus: true } });
+      }
+      if (ki ?? !free) void live.featurePools!.shift(pool!.index, pool!.name, -1);
     },
   };
   const shown = flurry ? [...rows.slice(0, fist + 1), { ...rows[fist], key: 'flurry', variant: flurry, attack: { ...rows[fist].attack, properties: [...(rows[fist].attack.properties ?? []), 'bonus action'] } }, ...rows.slice(fist + 1)] : rows;
