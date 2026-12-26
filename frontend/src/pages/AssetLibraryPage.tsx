@@ -15,13 +15,13 @@ import AssetDetailPanel from '../components/assets/AssetDetailPanel';
 import Toast from '../components/Toast';
 import AssetCardSkeleton from '../components/skeletons/AssetCardSkeleton';
 import Button from '@/components/ui/Button';
+import EmptyState from '@/components/common/EmptyState';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { Input } from '@/components/ui/Input';
 import { RowGroup } from '@/components/ui/Row';
 import PageFrame from '@/components/ui/PageFrame';
 import { LibraryFilterRow } from '@/components/campaign/LibraryControls';
 import { FilterSelect } from '@/components/campaign/LibraryRow';
-import { useTheme } from '@/contexts/ThemeContext';
 import { cn } from '@/utils/cn';
 
 type ViewMode = 'grid' | 'list';
@@ -43,7 +43,6 @@ const NO_ASSETS: Asset[] = [];
 export default function AssetLibraryPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { mascotUrl } = useTheme();
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [folderScope, setFolderScope] = useState<FolderScope>('all');
   const [selectedType, setSelectedType] = useState<AssetType | 'all'>('all');
@@ -157,9 +156,6 @@ export default function AssetLibraryPage() {
   const gridClass = viewMode === 'grid' ? 'grid grid-cols-2 items-start gap-x-3 gap-y-6 md:grid-cols-4 md:gap-x-4' : 'row-list';
   const filtered = !!search || selectedTags.length > 0 || selectedType !== 'all';
   const managed = folderScope === 'global' && !canUploadGlobal;
-  const uploadButton = (
-    <Button type="button" variant="soft-accent" icon={Upload} className="w-full max-w-105" onClick={() => setIsUploadModalOpen(true)}>Upload asset</Button>
-  );
 
   return (
     <PageFrame
@@ -250,15 +246,7 @@ export default function AssetLibraryPage() {
               <Button type="button" variant="soft" icon={RefreshCw} className="w-full max-w-105" onClick={() => assetsQuery.refetch()}>Try again</Button>
             </div>
           ) : filteredAssets.length === 0 ? (
-            <div className="flex flex-col items-center gap-3 py-2 text-center">
-              <img src={mascotUrl} alt="" className="size-24 object-contain" />
-              <p className="text-base font-bold text-ink [text-box:trim-both_cap_alphabetic]">{filtered || managed ? 'No assets found' : 'No assets yet.'}</p>
-              <p className="max-w-105 text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">
-                {filtered ? 'Try adjusting your search or filters.' : managed ? 'No global assets have been uploaded yet.' : 'Upload your first asset to get started.'}
-              </p>
-              {managed && !filtered && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">Managed by administrators.</p>}
-              {!searchQuery && selectedTags.length === 0 && showUploadButton && <div className="mt-2 flex w-full justify-center">{uploadButton}</div>}
-            </div>
+            <EmptyState title={filtered ? 'No assets match your filters.' : managed ? 'Administrators have not added any global assets yet.' : 'No assets yet.'} />
           ) : (
             <>
               <motion.div layout className={gridClass}>
