@@ -223,7 +223,7 @@ export async function getSpiritVisibilityAcrossCampaigns(
  * 
  * - GM always sees all tokens on both layers
  * - Players/spectators only see spirit layer tokens when spirit visibility is enabled
- * - Hidden tokens (visible: false) are only visible to the GM
+ * - Hidden tokens (visible: false) are only visible to the GM, and so are those under the map's painted fog (`cover`)
  *
  * @param tokens - Raw token array from the map
  * @param userRole - The user's stored campaign role: `'GM'`, `'PLAYER'` or `'SPECTATOR'`
@@ -315,7 +315,19 @@ export async function canActOnTokenPlane(
   return getSpiritVisibility(campaignId, userId);
 }
 
+/**
+ * What a map's painted fog keeps from a member who is no GM, by where a token stands (services/fogCover.ts fogCoverOf).
+ * `controller`: the member's id as a controller (viewerIdFor); `userId`: as the owner of characters. Asked first by every
+ * filter below, so that no caller can leave it out unseen.
+ */
+export interface FogCover {
+  covers(token: Pick<Token, 'position' | 'size' | 'controlledBy' | 'characterId'>, controller: string | undefined, userId: string | undefined): boolean;
+}
+/** A map without painted fog, or tokens it has been asked about already. */
+export const NO_COVER: FogCover = { covers: () => false };
+
 export function filterTokensByRole(
+  cover: FogCover,
   tokens: unknown,
   userRole: string,
   spiritVisible: boolean,
@@ -330,6 +342,9 @@ export function filterTokensByRole(
     return tokensArray;
   }
 
+  // Only the fields this recipient may see of each; a spectator is
+  // nobody's controller, whatever the tokens say.
+  const viewer = viewerIdFor(userRole, userId);
   const visibleTokens = tokensArray.filter((token) => {
     // Players only see tokens on their currently active layer:
     // - Spirit layer visible (player is in spirit realm): only spirit tokens
@@ -342,12 +357,10 @@ export function filterTokensByRole(
       return false;
     }
 
-    return true;
+    // And one under the map's painted fog, as if it were hidden.
+    return !cover.covers(token, viewer, userId);
   });
 
-  // Then only the fields this recipient may see of each; a spectator is
-  // nobody's controller, whatever the tokens say.
-  const viewer = viewerIdFor(userRole, userId);
   // A rider names its mount only to those sent the mount as well.
   const sent = new Set(visibleTokens.map((token) => token.id));
   return visibleTokens.map((token) => tokenForRecipient(token, viewer, !!token.mountedOn && sent.has(token.mountedOn), sheetIdSent));
@@ -1022,6 +1035,7 @@ export type MapTokenSight = Pick<
  * initiative order's characters, ask this.
  */
 export function tokensSentTo(
+  cover: FogCover,
   map: MapTokenSight,
   userRole: string,
   spiritVisible: boolean,
@@ -1029,7 +1043,7 @@ export function tokensSentTo(
   /** As filterTokensByRole's. */
   sheetIdSent: SheetIdSent = NO_SHEET_IDS
 ): Token[] {
-  const forRole = filterTokensByRole(map.tokens, userRole, spiritVisible, userId, sheetIdSent);
+  const forRole = filterTokensByRole(cover, map.tokens, userRole, spiritVisible, userId, sheetIdSent);
   if (userRole === 'GM' || !map.lightingEnabled || !userId) return forRole;
   return filterTokensByLighting(
     forRole, viewerIdFor(userRole, userId), map.wallSegments, map, true, map.lights, map.globalIllumination
@@ -1048,6 +1062,7 @@ export function tokensSentTo(
  * @returns The map safe to send to this user
  */
 export function filterMapData(
+  cover: FogCover,
   mapData: MapRow,
   userRole: string,
   spiritVisible: boolean,
@@ -1073,7 +1088,7 @@ export function filterMapData(
   sheetIdSent: SheetIdSent = NO_SHEET_IDS
 ): MapSent {
   const decided: DecidedForRecipient = {
-    tokens: tokensSentTo({ ...mapData, globalIllumination: globalLightNow }, userRole, spiritVisible, userId, sheetIdSent),
+    tokens: tokensSentTo(cover, { ...mapData, globalIllumination: globalLightNow }, userRole, spiritVisible, userId, sheetIdSent),
     // Remove spirit layer URL if user shouldn't see it
     spiritLayerUrl: (userRole === 'GM' || spiritVisible) ? mapData.spiritLayerUrl : null,
     // Wall segments are sent to all roles (players need them for visibility

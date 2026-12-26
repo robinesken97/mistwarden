@@ -318,6 +318,7 @@ const announced = z.object({
   piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }) }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
+  stood: z.object({ tokenId: id, x: z.number(), y: z.number(), elevation: z.number().optional() }).strict().optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
 }).strict();

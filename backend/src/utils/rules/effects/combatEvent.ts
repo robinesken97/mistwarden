@@ -366,6 +366,8 @@ export interface CombatAnnounced {
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
   behind?: string;
+  /** An opportunity attack on one that has just left: where it stood then, which the attack is judged by. */
+  stood?: { tokenId: string; x: number; y: number; elevation?: number };
   /** As CombatHit's. */
   turnId?: string;
   turnsBegun: number;

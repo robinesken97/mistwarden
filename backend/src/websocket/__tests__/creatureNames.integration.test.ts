@@ -458,7 +458,7 @@ it('the ability check of a Spell Scroll a player\'s companion reads names it to 
 
 it('counts the players\' sight once for a GM\'s roll from an NPC sheet', async () => {
   await place([warden()]);
-  const seen = jest.spyOn(effects, 'drawnBy');
+  const seen = jest.spyOn(effects, 'seenBy');
   await rollForMember(server.io, { campaignId, userId: ids.gm, role: 'GM' }, { expression: '1d20', characterName: NPC, tokenId: 'npc', mapId });
   expect(seen).toHaveBeenCalledTimes(1);
   seen.mockRestore();

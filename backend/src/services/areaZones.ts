@@ -129,8 +129,10 @@ import { getState as getCombatState, type CombatState } from '../websocket/initi
 import { AREA_LIMITS, type DamageOnSave } from '../validators/areaLimits';
 import { areaSpellName, conditionBond, conditionHeld, giveAreaCondition, readConditionSource, spellAreaCondition, trapEscape, type ConditionBond } from './areaConditions';
 import { movedInto, proposeCrossing } from './areaTriggers';
-import { campaignEffectsMode, clearEffectConditions, drawnBy, endRows, resendEffects, type EndedRow, type Seen } from './effects';
+import { campaignEffectsMode, clearEffectConditions, seenBy, endRows, resendEffects, type EndedRow, type Seen } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
+import { asHidden, asHiddenOn, fogCoverOf, FOG_SELECT } from './fogCover';
+import { viewerIdFor } from '../utils/spirit-layer';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
 import { playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
@@ -231,7 +233,7 @@ export function zoneTargets(
 }
 
 const MAP_FRAME = {
-  id: true, wallSegments: true, campaignId: true, tokens: true, width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, feetPerSquare: true,
+  id: true, wallSegments: true, campaignId: true, tokens: true, ...FOG_SELECT, feetPerSquare: true,
   campaign: { select: { gameSystem: true, rules: true } },
 } as const satisfies Prisma.MapSelect;
 
@@ -397,7 +399,8 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
   const result = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
     if (!map) return { entered: [] as ZoneTarget[], changed: false };
-    const tokens = readTokens(map.tokens);
+    // An aura's holder that no player is sent for the fog is unnamed, as one hidden.
+    const tokens = await asHidden(campaignId, map, readTokens(map.tokens), tx);
     const areas = await tx.mapArea.findMany({ where: { mapId, kind: 'area' } });
     const campaignAreas = new Set((await tx.mapArea.findMany({ where: { map: { campaignId } }, select: { id: true } })).map((a) => a.id));
     const here = new Set(areas.map((a) => a.id));
@@ -482,10 +485,11 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
   return result.entered;
 }
 
-/** Move the areas that follow this token onto its centre; true where one moved (they are sent again). */
-async function followToken(campaignId: string, mapId: string, tokenId: string): Promise<boolean> {
+/** Move the areas that follow this token, which stood at `from`, onto its centre; true where one moved (they are sent again). */
+async function followToken(campaignId: string, mapId: string, tokenId: string, from?: { x: number; y: number }): Promise<boolean> {
   let sight = false;
   let to: 'gm' | 'token' | 'spirit' = 'gm';
+  let fogged: { map: FramedMap; token: Token } | null = null;
   const moved = await withMapsLocked([mapId], async (tx) => {
     const following = await tx.mapArea.findMany({ where: { mapId, followTokenId: tokenId }, select: { id: true, effect: true, audience: true } });
     if (following.length === 0) return false;
@@ -495,15 +499,30 @@ async function followToken(campaignId: string, mapId: string, tokenId: string): 
     // Nothing of it reaches a player: neither the area again nor their sight, which would tell them that something moved.
     // Of the players, those on the token's plane alone may have it.
     if (token.visible !== false && following.some((a) => a.audience === 'ALL')) to = token.layer === 'spirit' ? 'spirit' : 'token';
+    if (map.fogEnabled) fogged = { map, token };
     sight = to !== 'gm' && following.some((a) => a.audience === 'ALL' && (a.effect === 'magicalDarkness' || a.effect === 'heavilyObscured'));
     const centre = tokenCentre(token, frameOf(map, map.campaign.gameSystem, map.campaign.rules));
     await tx.mapArea.updateMany({ where: { id: { in: following.map((a) => a.id) } }, data: { anchorX: centre.x, anchorY: centre.y, exact: true } });
     return true;
   });
-  if (moved) await resendAreas(campaignId, mapId, to);
+  // Under the painted fog before and after, it moved for nobody but whose own it is.
+  const members = fogged && to !== 'gm' ? await sentBeforeOrAfter(campaignId, fogged, from) : undefined;
+  if (members === null) to = 'gm';
+  if (moved) await resendAreas(campaignId, mapId, to, members ?? undefined);
   // Darkness or fog that moves changes who sees whom (a wall that follows does not resend; unchanged).
   if (moved && sight && to !== 'gm') resendSightAfterChange(getSocketInstance(), campaignId, mapId, to);
   return moved;
+}
+
+/** The GMs, and the players and spectators for whom a token stands in the open now or stood in it at `from`; null where that is none of them. */
+async function sentBeforeOrAfter(campaignId: string, { map, token }: { map: FramedMap; token: Token }, from: { x: number; y: number } | undefined): Promise<Set<string> | null> {
+  const [cover, members] = await Promise.all([
+    fogCoverOf(campaignId, map),
+    prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } }),
+  ]);
+  const places = [token, ...(from ? [{ ...token, position: from }] : [])];
+  const sent = members.filter((m) => m.role === 'GM' || places.some((t) => !cover.covers(t, viewerIdFor(m.role, m.userId), m.userId)));
+  return sent.some((m) => m.role !== 'GM') ? new Set(sent.map((m) => m.userId)) : null;
 }
 
 /** Where a token stands on the map: its centre, for an area that follows it as it is placed. */
@@ -599,7 +618,7 @@ async function tellCaster(io: Server, campaignId: string, area: MapArea, row: Zo
   const member = await prisma.campaignMembership.findUnique({ where: { userId_campaignId: { userId: casterId, campaignId } }, select: { role: true } });
   if (member?.role !== 'PLAYER') return;
   // The sight pass zoneDamage made already, where it made one.
-  const seen = (read ?? await drawnBy(campaignId, [{ userId: casterId, role: 'PLAYER' }])).get(casterId);
+  const seen = (read ?? await seenBy(campaignId, [{ userId: casterId, role: 'PLAYER' }])).get(casterId);
   const raw = seen?.raw.get(token.id);
   if (!seen || !raw || !seen.tokenIds.has(token.id) || seen.controlled.has(token.id)) return;
   const payload = { effect: name, text: `${name}: ${tokenDisplayName(tokenSentTo(raw, false, false, true))} ${saved.passed ? 'Success' : 'Fail'}`, tokenId: token.id };
@@ -660,6 +679,7 @@ async function sayCondition(io: Server, campaignId: string, row: ZoneRow, token:
  */
 export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false, judged?: (passed: boolean | null) => void): Promise<void> {
   if (objectOf(token) && (area.condition || area.conditionAlways)) return zoneDamage(io, campaignId, { ...area, condition: null, conditionAlways: null }, row, token, follow, when, given, dice, critical, judged);
+  token = await asHiddenOn(campaignId, area.mapId, token);
   // An object is unaffected by what asks another save than Strength or Dexterity.
   if (objectOf(token) && area.saveAbility && !objectFailsSave(area.saveAbility)) return;
   const parts = damagePartsOf(area, dice, critical);
@@ -886,11 +906,11 @@ async function coverFromArea(campaignId: string, area: MapArea, token: Token, fo
   if (campaign?.gameSystem !== 'FIFTH_EDITION' || !optionalRulesOf(campaign.optionalRules).cover) return null;
   const map = await prisma.map.findUnique({
     where: { id: area.mapId },
-    select: { width: true, height: true, gridSize: true, gridType: true, gridOffsetX: true, gridOffsetY: true, wallSegments: true, tokens: true },
+    select: { ...FOG_SELECT, wallSegments: true, tokens: true },
   });
   if (!map) return null;
   const walls = (Array.isArray(map.wallSegments) ? map.wallSegments : []) as unknown as WallSegment[];
-  const creatures = readTokens(map.tokens).filter((t) => t.type !== 'object' && t.visible !== false && (t.layer ?? 'token') === 'token' && t.id !== follow?.id);
+  const creatures = (await asHidden(campaignId, map, readTokens(map.tokens))).filter((t) => t.type !== 'object' && t.visible !== false && (t.layer ?? 'token') === 'token' && t.id !== follow?.id);
   const placed = creatures.find((t) => t.id === token.id) ?? token;
   const level = coverFrom({ point: { x: area.anchorX, y: area.anchorY } }, placed, map, walls, creatures);
   if (!level || level === 'none' || (level === 'total' && area.spellId && tableRulesOf(campaign.rules).wallsStopAreas)) return null;
@@ -922,7 +942,7 @@ export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promis
   // Most maps hold no area: a move there costs one count, no lock, unless a feature aura may be on it.
   if ((await prisma.mapArea.count({ where: { mapId: event.mapId } })) === 0 && !(await mayHoldFeatureAura(event.campaignId, event.mapId))) return;
   const movers = event.group ?? [event.tokenId];
-  for (const id of movers) await followToken(event.campaignId, event.mapId, id);
+  for (const id of movers) await followToken(event.campaignId, event.mapId, id, event.groupFrom?.get(id) ?? (id === event.tokenId ? event.from : undefined));
   await bestEffort('area.path', () => pathDamage(io, event));
   await syncZones(io, event.campaignId, event.mapId);
   // Each token of a group move has its own event, with its own way: each meets what it entered there.

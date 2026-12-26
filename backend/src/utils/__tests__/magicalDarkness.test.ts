@@ -6,7 +6,7 @@
  * (spirit-layer.ts playerSightOnLitMap), with the area read by
  * services/areaZones.ts withMagicalDarkness.
  */
-import { filterTokensByLighting, tokensSentTo } from '../spirit-layer';
+import { NO_COVER, filterTokensByLighting, tokensSentTo } from '../spirit-layer';
 import { areaLights, darknessOutlines, type AreaFrame } from '../areaGeometry';
 import { withMagicalDarkness } from '../../services/areaZones';
 import { prisma } from '../../config/database';
@@ -117,8 +117,8 @@ describe('what a member is sent of the map (tokensSentTo, which the map, the ini
   const tokens = [token('mine', 2, 9, { controlledBy: 'p1', sightRadius: 14 }), token('goblin', 8, 9)];
   const map = (magicalDarkness?: typeof DARK) => ({
     ...FRAME, tokens, lightingEnabled: true, wallSegments: [], lights: [], globalIllumination: false, magicalDarkness,
-  }) as unknown as Parameters<typeof tokensSentTo>[0];
-  const ids = (m: Parameters<typeof tokensSentTo>[0], role = 'PLAYER') => tokensSentTo(m, role, false, 'p1').map((t) => t.id);
+  }) as unknown as Parameters<typeof tokensSentTo>[1];
+  const ids = (m: Parameters<typeof tokensSentTo>[1], role = 'PLAYER') => tokensSentTo(NO_COVER, m, role, false, 'p1').map((t) => t.id);
 
   it('a player is not sent a creature in the darkness the map carries', () => {
     expect(ids(map())).toContain('goblin');

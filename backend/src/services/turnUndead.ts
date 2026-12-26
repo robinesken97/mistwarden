@@ -56,7 +56,7 @@ import { creatureTypeOf } from './areaTriggers';
 import { rollRowSave, saveTags } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { replacedFeatures } from '../utils/rules/effects/evaluate';
-import { APPLY_REPEAT_MS, applyEffect, campaignEffectsMode, drawnBy, endRows, inForce, sendEffectsState, type EffectMember, type EffectsRecipient } from './effects';
+import { APPLY_REPEAT_MS, applyEffect, campaignEffectsMode, seenBy, endRows, inForce, sendEffectsState, type EffectMember, type EffectsRecipient } from './effects';
 import { sendInitiativeState, type Recipient } from './initiative';
 import { canControlToken, canReadMap } from './permissions';
 import { canReact } from './reactions';
@@ -373,7 +373,7 @@ async function putTurned(io: Server, turning: Turning, turned: UndeadResult[], c
 async function tellTurned(io: Server, { campaignId }: Turning, told: { mapId: string; clericTokenId: string; dc: number; results: UndeadResult[]; feature?: Turning['feature'] }): Promise<void> {
   const sockets = stillInCampaign(await campaignSockets(io, campaignId), campaignId);
   const others = new Map(sockets.map((s) => s as unknown as AuthenticatedFields).flatMap(({ userId, role }) => (userId && role !== 'GM' ? [[userId, { userId, role: role ?? 'PLAYER' }] as const] : [])));
-  const seen = await drawnBy(campaignId, [...others.values()]);
+  const seen = await seenBy(campaignId, [...others.values()]);
   for (const s of sockets) {
     const { userId, role } = s as unknown as AuthenticatedFields;
     if (role === 'GM') { s.emit('undead.turned', told); continue; }

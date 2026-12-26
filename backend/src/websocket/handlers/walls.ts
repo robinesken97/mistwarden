@@ -3,6 +3,7 @@
 // walls:request
 // ============================================
 
+import { fogCoverOf, FOG_SELECT } from '../../services/fogCover';
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
@@ -95,15 +96,15 @@ async function doorSightFor(
   const map = await prisma.map.findUnique({
     where: { id: mapId },
     select: {
-      ...EXTENT, id: true, feetPerSquare: true, wallSegments: true, tokens: true, lightingEnabled: true, lights: true, globalIllumination: true,
+      ...EXTENT, ...FOG_SELECT, id: true, feetPerSquare: true, wallSegments: true, tokens: true, lightingEnabled: true, lights: true, globalIllumination: true,
       campaign: { select: { currentMapId: true, ...TIME_OF_DAY_SELECT } },
     },
   });
   if (!map || map.campaignId !== campaignId || !map.lightingEnabled) return null;
   if (!canReadMap(role, mapId, map.campaign.currentMapId)) return null;
-  const spiritVisible = await getSpiritVisibility(campaignId, userId);
+  const [spiritVisible, cover] = await Promise.all([getSpiritVisibility(campaignId, userId), fogCoverOf(campaignId, map)]);
   return playerSightOnLitMap(
-    filterTokensByRole(map.tokens, role ?? 'PLAYER', spiritVisible, userId), viewerIdFor(role, userId), map.wallSegments,
+    filterTokensByRole(cover, map.tokens, role ?? 'PLAYER', spiritVisible, userId), viewerIdFor(role, userId), map.wallSegments,
     await withMagicalDarkness(map), map.lights, effectiveGlobalIllumination(map.globalIllumination, map.campaign)
   );
 }

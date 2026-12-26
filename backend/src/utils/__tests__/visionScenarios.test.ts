@@ -9,7 +9,7 @@
 
 import { readFileSync } from 'fs';
 import path from 'path';
-import { filterTokensByLighting, filterTokensByRole } from '../spirit-layer';
+import { NO_COVER, filterTokensByLighting, filterTokensByRole } from '../spirit-layer';
 import type { Token } from '../../websocket/shared';
 import type { CarriedLight } from '../../types/walls';
 import type { GridFrame } from '../tokenCentre';
@@ -52,7 +52,7 @@ describe('vision scenarios (server: which tokens are sent)', () => {
   it.each(fixture.scenarios.map((s) => [s.name, s] as const))('%s', (_name, s) => {
     const map: GridFrame = { ...fixture.map, ...s.grid };
     // As the map fetch does: the role filter first (a hidden token), then sight.
-    const forRole = filterTokensByRole(s.tokens.map(toToken), 'PLAYER', false, fixture.viewer);
+    const forRole = filterTokensByRole(NO_COVER, s.tokens.map(toToken), 'PLAYER', false, fixture.viewer);
     // The areas as services/areaZones.ts withMagicalDarkness reads them off the map.
     const frame: AreaFrame = { ...map, feetPerSquare: 5, coneRule: 'width-equals-distance' };
     const sight = s.areas ? { ...map, magicalDarkness: darknessOutlines(s.areas, frame), heavilyObscured: fogAreas(s.areas, frame), areaLights: areaLights(s.areas, frame) } : map;

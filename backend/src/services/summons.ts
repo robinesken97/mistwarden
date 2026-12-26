@@ -44,6 +44,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { ANIMATE_DEAD_FORMS, animateDeadCount, conjureOptions, createUndeadOptions, goneAtZero, hostileRounds, outlastsControl, spellKey } from '../utils/rules/effects/summons';
 import { creatureTypeWord, parseChallengeRating } from '../utils/rules/fifthEdition';
 import { filterTokensByRole, getSpiritVisibilityBatch } from '../utils/spirit-layer';
+import { fogCoverOf, FOG_SELECT } from './fogCover';
 import type { SummonCast, SummonInput, TokenSummon } from '../validators/tokens';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { getState as getCombatState, removeCombatants, turnChange } from '../websocket/initiativeState';
@@ -237,11 +238,15 @@ async function checked(what: string, campaignId: string, check: () => Promise<vo
 
 /** Whether some player or spectator at the table now is sent one of these tokens, in sight or not: the order lists it out of sight too. */
 async function sentToSomePlayer(io: Server, campaignId: string, mapId: string, tokens: readonly Token[]): Promise<boolean> {
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  const [campaign, map] = await Promise.all([
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
+    prisma.map.findUnique({ where: { id: mapId }, select: FOG_SELECT }),
+  ]);
   if (campaign?.currentMapId !== mapId) return false;
+  const cover = await fogCoverOf(campaignId, map && { ...map, tokens });
   const members = (await campaignSockets(io, campaignId)).map((s) => s as unknown as AuthenticatedFields).flatMap(({ role, userId }) => (role !== 'GM' && userId ? [{ role: role ?? 'PLAYER', userId }] : []));
   const spirit = await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId));
-  return members.some((m) => filterTokensByRole(tokens, m.role, spirit.get(m.userId) ?? false, m.userId).length > 0);
+  return members.some((m) => filterTokensByRole(cover, tokens, m.role, spirit.get(m.userId) ?? false, m.userId).length > 0);
 }
 
 const mapsWith = (campaignId: string, tokens: ReadonlyArray<Record<string, unknown>>) =>

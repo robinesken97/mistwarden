@@ -4,7 +4,7 @@
  * scenarios (__fixtures__/vision-scenarios.json) hold the rule on both sides of the wire; here are the geometry behind it
  * (areaGeometry.ts lineCrossesArea), fog that follows a token, one creature's sight of a place, and what the map read adds.
  */
-import { filterTokensByLighting, filterTokensByRole, tokenSightOnLitMap, tokensSentTo, type SightFrame } from '../spirit-layer';
+import { NO_COVER, filterTokensByLighting, filterTokensByRole, tokenSightOnLitMap, tokensSentTo, type SightFrame } from '../spirit-layer';
 import { areaPath, areaSightTest, fogAreas, lineCrossesArea, pointInArea, type AreaFrame, type Pt } from '../areaGeometry';
 import { attackSituation, type ContextArea, type ContextToken } from '../rules/targetContext';
 import { withMagicalDarkness } from '../../services/areaZones';
@@ -82,7 +82,7 @@ describe('fog that follows a token', () => {
   const sent = (carrier: Record<string, unknown>, spirit = false) => {
     const map: SightFrame = { ...FRAME, heavilyObscured: fogAreas([cloud({ followTokenId: 'carrier' })] as never, FRAME) };
     const tokens = [mine(2, spirit ? { layer: 'spirit' } : {}), token('past', 15, 9, spirit ? { layer: 'spirit' } : {}), token('carrier', 10, 9, carrier)];
-    return filterTokensByLighting(filterTokensByRole(tokens, 'PLAYER', spirit, 'p1'), 'p1', [], map, true, [], true).map((t) => t.id);
+    return filterTokensByLighting(filterTokensByRole(NO_COVER, tokens, 'PLAYER', spirit, 'p1'), 'p1', [], map, true, [], true).map((t) => t.id);
   };
   it('hides its carrier and what is past it', () => {
     expect(sent({})).toEqual(['mine']);
@@ -132,9 +132,9 @@ describe('the map as it is read (withMagicalDarkness, tokensSentTo)', () => {
   const stored = { id: 'm', ...FRAME, tokens: [mine(2), token('goblin', 10)], lightingEnabled: true, wallSegments: [], lights: [], globalIllumination: true };
   it('carries the fog, and a player is not sent who stands in it; the DM is', async () => {
     find.mockResolvedValue([cloud()]);
-    const map = await withMagicalDarkness(stored as never) as unknown as Parameters<typeof tokensSentTo>[0];
+    const map = await withMagicalDarkness(stored as never) as unknown as Parameters<typeof tokensSentTo>[1];
     expect(map.magicalDarkness).toEqual([]);
-    expect(tokensSentTo(map, 'PLAYER', false, 'p1').map((t) => t.id)).toEqual(['mine']);
-    expect(tokensSentTo(map, 'GM', true, 'gm').map((t) => t.id)).toEqual(['mine', 'goblin']);
+    expect(tokensSentTo(NO_COVER, map, 'PLAYER', false, 'p1').map((t) => t.id)).toEqual(['mine']);
+    expect(tokensSentTo(NO_COVER, map, 'GM', true, 'gm').map((t) => t.id)).toEqual(['mine', 'goblin']);
   });
 });

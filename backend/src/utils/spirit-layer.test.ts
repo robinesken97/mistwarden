@@ -6,7 +6,7 @@
  * raycasting visibility polygon (or tokens controlled by the player themselves).
  */
 
-import { filterTokensByLighting, filterMapData, filterTokensByRole, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
+import { NO_COVER, filterTokensByLighting, filterMapData, filterTokensByRole, playerSightOnLitMap, tokenSightOnLitMap } from './spirit-layer';
 import { darknessOutlines } from './areaGeometry';
 import type { WallSegment } from '../types/walls';
 import type { Map as MapRow } from '@prisma/client';
@@ -240,7 +240,7 @@ describe('filterTokensByLighting', () => {
       const player = makeToken('player', 2, 5, 'user1', 0);
       const behindWall = makeToken('behind', 7, 5);
 
-      const out = filterMapData(
+      const out = filterMapData(NO_COVER, 
         litMap([player, behindWall]) as never, 'PLAYER', false, 'user1', false
       );
 
@@ -251,7 +251,7 @@ describe('filterTokensByLighting', () => {
       const player = makeToken('player', 2, 5, 'user1', 0);
       const behindWall = makeToken('behind', 7, 5);
 
-      const out = filterMapData(litMap([player, behindWall]) as never, 'GM', true, 'dm-user', false);
+      const out = filterMapData(NO_COVER, litMap([player, behindWall]) as never, 'GM', true, 'dm-user', false);
 
       expect(out.tokens.some((t: { id: string }) => t.id === 'behind')).toBe(true);
     });
@@ -260,15 +260,15 @@ describe('filterTokensByLighting', () => {
       const held = makeToken('held', 2, 5, 'user1', 12);
       const near = makeToken('near', 3, 5);
 
-      const out = filterMapData(litMap([held, near]) as never, 'SPECTATOR', false, 'user1', false);
+      const out = filterMapData(NO_COVER, litMap([held, near]) as never, 'SPECTATOR', false, 'user1', false);
 
       expect(out.tokens).toEqual([]);
     });
 
     it('passes the fog flag through to every role, so a client knows whether to draw fog', () => {
       const map = { ...litMap([]), fogEnabled: false };
-      expect(filterMapData(map as never, 'PLAYER', false, 'user1', false).fogEnabled).toBe(false);
-      expect(filterMapData(map as never, 'GM', true, 'dm-user', false).fogEnabled).toBe(false);
+      expect(filterMapData(NO_COVER, map as never, 'PLAYER', false, 'user1', false).fogEnabled).toBe(false);
+      expect(filterMapData(NO_COVER, map as never, 'GM', true, 'dm-user', false).fogEnabled).toBe(false);
     });
   });
 
@@ -363,28 +363,28 @@ describe('filterTokensByRole', () => {
   const byId = (list: { id: string }[], id: string) => list.find((t) => t.id === id) as Record<string, unknown> | undefined;
 
   it('sends a player neither notes nor a stat block, on any token', () => {
-    const sent = filterTokensByRole(tokens, 'PLAYER', false, 'user1');
+    const sent = filterTokensByRole(NO_COVER, tokens, 'PLAYER', false, 'user1');
     expect(byId(sent, 'npc')).not.toHaveProperty('notes');
     expect(byId(sent, 'npc')).not.toHaveProperty('statBlock');
     expect(byId(sent, 'mine')).not.toHaveProperty('notes');
   });
 
   it('sends a player hit points only when the bar is shown or the token is theirs', () => {
-    const sent = filterTokensByRole(tokens, 'PLAYER', false, 'user1');
+    const sent = filterTokensByRole(NO_COVER, tokens, 'PLAYER', false, 'user1');
     expect(byId(sent, 'npc')?.hp).toBeUndefined();
     expect(byId(sent, 'shown')?.hp).toEqual(hp);
     expect(byId(sent, 'mine')?.hp).toEqual(hp);
   });
 
   it('sends a player darkvision only for the tokens they control', () => {
-    const sent = filterTokensByRole(tokens, 'PLAYER', false, 'user1');
+    const sent = filterTokensByRole(NO_COVER, tokens, 'PLAYER', false, 'user1');
     expect(byId(sent, 'npc')?.sightRadius).toBeUndefined();
     expect(byId(sent, 'shown')?.sightRadius).toBeUndefined();
     expect(byId(sent, 'mine')?.sightRadius).toBe(6);
   });
 
   it('treats a recipient it was not told about as controlling nothing', () => {
-    const sent = filterTokensByRole(tokens, 'PLAYER', false);
+    const sent = filterTokensByRole(NO_COVER, tokens, 'PLAYER', false);
     expect(byId(sent, 'mine')?.hp).toBeUndefined();
     expect(byId(sent, 'mine')?.sightRadius).toBeUndefined();
     expect(byId(sent, 'shown')?.hp).toEqual(hp);
@@ -395,7 +395,7 @@ describe('filterTokensByRole', () => {
   // nothing, on the server as in the move handlers.
   it('treats a spectator as controlling nothing, whatever controlledBy says', () => {
     const veiled = { ...makeToken('veiled', 6, 6, 'user1', 12), hp, showHpBar: false, obscured: true, conditions: ['invisible'] };
-    const sent = filterTokensByRole([...tokens, veiled], 'SPECTATOR', false, 'user1');
+    const sent = filterTokensByRole(NO_COVER, [...tokens, veiled], 'SPECTATOR', false, 'user1');
     expect(byId(sent, 'mine')?.hp).toBeUndefined();
     expect(byId(sent, 'mine')?.sightRadius).toBeUndefined();
     expect(byId(sent, 'shown')?.hp).toEqual(hp);
@@ -409,7 +409,7 @@ describe('filterTokensByRole', () => {
   it("sends another player's token as any other token: no hit points, no darkvision, masked when obscured", () => {
     const theirs = { ...makeToken('theirs', 6, 6, 'user2', 9), hp, showHpBar: false };
     const theirsVeiled = { ...makeToken('theirs-veiled', 7, 7, 'user2', 9), hp, showHpBar: false, obscured: true, conditions: ['prone'] };
-    const sent = filterTokensByRole([theirs, theirsVeiled], 'PLAYER', false, 'user1');
+    const sent = filterTokensByRole(NO_COVER, [theirs, theirsVeiled], 'PLAYER', false, 'user1');
     expect(byId(sent, 'theirs')?.hp).toBeUndefined();
     expect(byId(sent, 'theirs')?.sightRadius).toBeUndefined();
     expect(byId(sent, 'theirs')?.name).toBe('Token theirs');
@@ -422,18 +422,18 @@ describe('filterTokensByRole', () => {
   // is off, or an imported or legacy token with hit points would leak them.
   it('withholds the hit points of a token that has no showHpBar flag', () => {
     const legacy = { ...makeToken('legacy', 8, 8, null, 0), hp };
-    expect(byId(filterTokensByRole([legacy], 'PLAYER', false, 'user1'), 'legacy')?.hp).toBeUndefined();
+    expect(byId(filterTokensByRole(NO_COVER, [legacy], 'PLAYER', false, 'user1'), 'legacy')?.hp).toBeUndefined();
   });
 
   it('keeps what a player is sent on the token: position, size, the bar flag', () => {
-    const sent = byId(filterTokensByRole(tokens, 'PLAYER', false, 'user1'), 'npc');
+    const sent = byId(filterTokensByRole(NO_COVER, tokens, 'PLAYER', false, 'user1'), 'npc');
     expect(sent?.position).toEqual({ x: 3, y: 3 });
     expect(sent?.size).toEqual({ width: 1, height: 1 });
     expect(sent?.showHpBar).toBe(false);
   });
 
   it('gives the DM the tokens exactly as stored', () => {
-    expect(filterTokensByRole(tokens, 'GM', false, 'dm')).toBe(tokens);
+    expect(filterTokensByRole(NO_COVER, tokens, 'GM', false, 'dm')).toBe(tokens);
   });
 
   describe('an obscured token', () => {
@@ -441,7 +441,7 @@ describe('filterTokensByRole', () => {
     const ownVeiled = { ...makeToken('own-veiled', 7, 7, 'user1', 0), obscured: true, hp, showHpBar: false, conditions: ['prone'] };
 
     it('reaches a player who does not control it as a shape with no identity', () => {
-      const sent = byId(filterTokensByRole([veiled], 'PLAYER', false, 'user1'), 'veiled');
+      const sent = byId(filterTokensByRole(NO_COVER, [veiled], 'PLAYER', false, 'user1'), 'veiled');
       expect(sent?.name).toBe('');
       expect(sent?.imageUrl).toBe('');
       expect(sent?.conditions).toEqual([]);
@@ -454,13 +454,13 @@ describe('filterTokensByRole', () => {
 
     it('never names the creature template a placed token came from to a player who does not control it', () => {
       const fromLibrary = { ...makeToken('placed', 9, 9, null, 0), creatureTemplateId: 'tmpl-1' };
-      const sent = byId(filterTokensByRole([fromLibrary], 'PLAYER', false, 'user1'), 'placed');
+      const sent = byId(filterTokensByRole(NO_COVER, [fromLibrary], 'PLAYER', false, 'user1'), 'placed');
       expect(sent).not.toHaveProperty('creatureTemplateId');
     });
 
     it('tells another player neither who controls it nor what kind of token it is', () => {
       const disguised = { ...makeToken('disguised', 8, 8, 'user2', 0), obscured: true, type: 'player' as const, rotation: 90, initiative: 17, displayMode: 'full-art' as const };
-      const sent = byId(filterTokensByRole([disguised], 'PLAYER', false, 'user1'), 'disguised');
+      const sent = byId(filterTokensByRole(NO_COVER, [disguised], 'PLAYER', false, 'user1'), 'disguised');
       expect(sent?.controlledBy).toBeNull();
       expect(sent?.type).toBe('npc');
       expect(sent?.rotation).toBe(0);
@@ -469,27 +469,27 @@ describe('filterTokensByRole', () => {
     });
 
     it('reaches its controller whole', () => {
-      const sent = byId(filterTokensByRole([ownVeiled], 'PLAYER', false, 'user1'), 'own-veiled');
+      const sent = byId(filterTokensByRole(NO_COVER, [ownVeiled], 'PLAYER', false, 'user1'), 'own-veiled');
       expect(sent?.name).toBe('Token own-veiled');
       expect(sent?.hp).toEqual(hp);
       expect(sent?.conditions).toEqual(['prone']);
     });
 
     it('reaches the DM as stored', () => {
-      expect(filterTokensByRole([veiled], 'GM', false, 'dm')[0]).toBe(veiled);
+      expect(filterTokensByRole(NO_COVER, [veiled], 'GM', false, 'dm')[0]).toBe(veiled);
     });
 
     // Mistwarden, 2026-12-05.
     it('reaches a player it is revealed to unmasked and as not obscured, and nobody else, nor a spectator', () => {
       const revealed = { ...veiled, revealedTo: ['user1'] };
-      const toRevealed = byId(filterTokensByRole([revealed], 'PLAYER', false, 'user1'), 'veiled');
+      const toRevealed = byId(filterTokensByRole(NO_COVER, [revealed], 'PLAYER', false, 'user1'), 'veiled');
       expect(toRevealed?.name).toBe('Token veiled');
       expect(toRevealed?.obscured).toBe(false);
       expect(toRevealed).not.toHaveProperty('revealedTo');
-      const toOther = byId(filterTokensByRole([revealed], 'PLAYER', false, 'user2'), 'veiled');
+      const toOther = byId(filterTokensByRole(NO_COVER, [revealed], 'PLAYER', false, 'user2'), 'veiled');
       expect(toOther?.name).toBe('');
       expect(toOther).not.toHaveProperty('revealedTo');
-      expect(byId(filterTokensByRole([revealed], 'SPECTATOR', false, 'user1'), 'veiled')?.name).toBe('');
+      expect(byId(filterTokensByRole(NO_COVER, [revealed], 'SPECTATOR', false, 'user1'), 'veiled')?.name).toBe('');
     });
   });
 });
@@ -610,11 +610,11 @@ describe('filterMapData on a whole map', () => {
   };
 
   it('sends the DM the stored map, without its annotations', () => {
-    expect(filterMapData(row, 'GM', true, 'dm-user', row.globalIllumination)).toStrictEqual({ ...row, annotations: [] });
+    expect(filterMapData(NO_COVER, row, 'GM', true, 'dm-user', row.globalIllumination)).toStrictEqual({ ...row, annotations: [] });
   });
 
   it('sends a player on the material plane what they see of it there, and no spirit layer', () => {
-    expect(filterMapData(row, 'PLAYER', false, 'player-a', row.globalIllumination)).toStrictEqual({
+    expect(filterMapData(NO_COVER, row, 'PLAYER', false, 'player-a', row.globalIllumination)).toStrictEqual({
       ...row,
       ...asPlayersHaveIt,
       tokens: [fighterSent, goblinSent],
@@ -624,7 +624,7 @@ describe('filterMapData on a whole map', () => {
   });
 
   it('sends a player on the spirit plane what they see of it there, and its picture', () => {
-    expect(filterMapData(row, 'PLAYER', true, 'player-b', row.globalIllumination)).toStrictEqual({
+    expect(filterMapData(NO_COVER, row, 'PLAYER', true, 'player-b', row.globalIllumination)).toStrictEqual({
       ...row,
       ...asPlayersHaveIt,
       tokens: [ghostSent, wisp],
@@ -633,7 +633,7 @@ describe('filterMapData on a whole map', () => {
   });
 
   it('sends a spectator no tokens on a lit map, and the rest as a player has it', () => {
-    expect(filterMapData(row, 'SPECTATOR', false, 'spectator-c', row.globalIllumination)).toStrictEqual({
+    expect(filterMapData(NO_COVER, row, 'SPECTATOR', false, 'spectator-c', row.globalIllumination)).toStrictEqual({
       ...row,
       ...asPlayersHaveIt,
       tokens: [],

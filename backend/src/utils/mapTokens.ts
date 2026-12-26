@@ -26,6 +26,12 @@ import { cellAt, cellCentre, cellOnMap, isHexGrid, nearestHexOnMap, squareOrigin
 const mapTurns = createTurnQueue();
 
 /**
+ * The sends that follow the writes of a map's tokens and fog, in line, so nobody is left with an older state sent after a newer
+ * one (writeThenSend). Whoever has the turn waits for no lock of a map and for no other turn.
+ */
+export const mapSends = createTurnQueue();
+
+/**
  * How many writers in this process are waiting their turn for a map, not
  * counting the one whose turn it is. A test reads it to know a write has
  * reached the lock before it goes on.
@@ -60,6 +66,24 @@ export async function withMapsLocked<T>(
     });
   } finally {
     for (const release of releases.reverse()) release();
+  }
+}
+
+/** Write a map under its lock, then send what came of it: the place in line is taken under the lock, so the sends keep the order of the writes. */
+export async function writeThenSend<T>(mapId: string, write: (tx: Prisma.TransactionClient) => Promise<T>, send: (written: T) => Promise<void>): Promise<T> {
+  let turn: Promise<() => void> | undefined;
+  try {
+    const written = await withMapsLocked([mapId], async (tx) => {
+      const done = await write(tx);
+      turn = mapSends.turnFor(mapId);
+      return done;
+    });
+    await turn;
+    await send(written);
+    return written;
+  } finally {
+    // Also where the write failed after its place was taken.
+    void turn?.then((release) => release());
   }
 }
 

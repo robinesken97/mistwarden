@@ -15,7 +15,7 @@ import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import type { Effect, OncePer } from '../utils/rules/effects/model';
 import { campaignSockets, stillInCampaign } from '../websocket/utils';
-import { drawnBy, inForce, nameKept, sendEffectsState, type EffectsRecipient } from './effects';
+import { seenBy, inForce, nameKept, sendEffectsState, type EffectsRecipient } from './effects';
 import { sheetIdsSentTo } from './sheetHp';
 
 /** The creature a use is on: its sheet where it has one, and the token it was named by. */
@@ -31,7 +31,7 @@ interface Asker { userId: string; role?: string }
 /** Whether each way of naming the creature is one the asker is sent the sheet of: the sheet itself, or a token that names it to them. */
 async function namesTheSheet(campaignId: string, asker: Asker, characterId: string): Promise<(ref: string) => boolean> {
   const role = asker.role ?? 'PLAYER';
-  const seen = (await drawnBy(campaignId, [{ userId: asker.userId, role }])).get(asker.userId);
+  const seen = (await seenBy(campaignId, [{ userId: asker.userId, role }])).get(asker.userId);
   const named = (await sheetIdsSentTo(campaignId, [{ userId: asker.userId, role }], [characterId]))({ userId: asker.userId, role })(characterId);
   return (ref) => ref === characterId || !!seen && (seen.controlled.has(ref) || (named && seen.tokenIds.has(ref) && !nameKept(seen, ref)));
 }

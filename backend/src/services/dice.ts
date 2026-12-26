@@ -88,7 +88,8 @@ import { canReadMap } from './permissions';
 import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { missToHit } from './combatEvents';
-import { drawnBy } from './effects';
+import { seenBy } from './effects';
+import { asHidden, fogCoverOf, FOG_SELECT } from './fogCover';
 import { fightMoment, storedFight } from './rollFight';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
@@ -231,27 +232,27 @@ export async function rolledToken(roller: DiceRoller, tokenId: string | null | u
   if (!tokenId || !mapId) return undefined;
   const map = await prisma.map.findUnique({
     where: { id: mapId },
-    select: { campaignId: true, tokens: true, campaign: { select: { currentMapId: true } } },
+    select: { campaignId: true, tokens: true, ...FOG_SELECT, campaign: { select: { currentMapId: true } } },
   });
   if (!map || map.campaignId !== roller.campaignId || !canReadMap(roller.role, mapId, map.campaign.currentMapId)) return undefined;
-  const token = readTokens(map.tokens).find((t) => t.id === tokenId);
+  const token = (await asHidden(roller.campaignId, map, readTokens(map.tokens))).find((t) => t.id === tokenId);
   if (!token) return undefined;
   const found = { token, shown: mapId === map.campaign.currentMapId };
   if (roller.role === 'GM') return found;
-  const spiritVisible = await getSpiritVisibility(roller.campaignId, roller.userId);
-  return filterTokensByRole([token], roller.role ?? 'PLAYER', spiritVisible, roller.userId).length > 0 ? found : undefined;
+  const [spiritVisible, cover] = await Promise.all([getSpiritVisibility(roller.campaignId, roller.userId), fogCoverOf(roller.campaignId, map)]);
+  return filterTokensByRole(cover, [token], roller.role ?? 'PLAYER', spiritVisible, roller.userId).length > 0 ? found : undefined;
 }
 
 /** The members (GMs aside) sent a creature by name, and whether that is every member now. */
 export interface NamedTo { list: string[]; all: boolean }
 
 /**
- * The members, GMs aside, the map sends and draws this token by name now (services/effects.ts drawnBy `tokenIds`: an obscured one
+ * The members, GMs aside, the map sends and draws this token by name now (services/effects.ts seenBy `tokenIds`: an obscured one
  * only to its controller), as a combat event judges who may read its actor's name.
  */
 async function namedToOf(campaignId: string, tokenId: string): Promise<NamedTo> {
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const seen = await drawnBy(campaignId, members);
+  const seen = await seenBy(campaignId, members);
   const list = members.filter((m) => seen.get(m.userId)?.tokenIds.has(tokenId) === true).map((m) => m.userId);
   return { list, all: list.length === members.length };
 }
@@ -293,8 +294,9 @@ async function creatureNamed({ campaignId, userId, role }: DiceRoller, name: str
   const bearing = await prisma.$queryRaw<{ id: string }[]>`
     SELECT id FROM "Map" WHERE "campaignId" = ${campaignId}
       AND EXISTS (SELECT 1 FROM jsonb_path_query(tokens, '$[*].name') AS n WHERE lower(n #>> '{}') = lower(${name}))`;
-  const maps = await prisma.map.findMany({ where: { id: { in: bearing.map((m) => m.id) } }, select: { id: true, tokens: true, campaign: { select: { currentMapId: true } } } });
-  const known = maps.some((m) => m.id === m.campaign.currentMapId && readTokens(m.tokens).some((t) => t.name.toLowerCase() === name.toLowerCase() && tokenPublicName(t) !== UNKNOWN_CREATURE));
+  const maps = await prisma.map.findMany({ where: { id: { in: bearing.map((m) => m.id) } }, select: { id: true, tokens: true, ...FOG_SELECT, campaign: { select: { currentMapId: true } } } });
+  const shown = maps.find((m) => m.id === m.campaign.currentMapId);
+  const known = !!shown && (await asHidden(campaignId, shown, readTokens(shown.tokens))).some((t) => t.name.toLowerCase() === name.toLowerCase() && tokenPublicName(t) !== UNKNOWN_CREATURE);
   if (known) return { sheet: null, kept: false };
   return rows.length ? { sheet: rows[0], kept: false } : { sheet: null, kept: maps.length > 0 };
 }

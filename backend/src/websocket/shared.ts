@@ -16,7 +16,7 @@ import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
 import type { ChangedOnly } from './changedOnly';
 import type { Map as MapRow } from '@prisma/client';
-import { getSpiritVisibilityBatch, filterMapData, TIME_OF_DAY_SELECT } from '../utils/spirit-layer';
+import { getSpiritVisibilityBatch, filterMapData, TIME_OF_DAY_SELECT, type FogCover } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { campaignSockets, stillInCampaign } from './utils';
 import { prisma } from '../config/database';
@@ -26,6 +26,9 @@ import { inBackgroundAfter, type WaitingWork } from '../utils/backgroundWork';
 import { MAP_LIMITS, MAX_FOG_CELLS } from '../validators/maps';
 import { emitNewestState } from './outgoingQueue';
 import { withAreaWalls } from '../services/areaZones';
+import { fogCoverOf, FOG_SELECT } from '../services/fogCover';
+import { mapSends } from '../utils/mapTokens';
+import { readTokens } from '../utils/prisma-json';
 // A cycle (mapAreas.ts imports this file), used at call time only.
 import { resendFollowingAreas } from '../services/mapAreas';
 import { tokenSheetIdsSentTo } from '../services/sheetHp';
@@ -799,38 +802,49 @@ export async function broadcastMapData(
   changed?: Pick<ChangedOnly, 'passes'>,
   plane?: 'token' | 'spirit'
 ): Promise<void> {
-  const members = await campaignSockets(io, campaignId);
-  const visibility = await getSpiritVisibilityBatch(
-    campaignId,
-    members.map((s) => (s as unknown as AuthenticatedSocket).userId).filter((id): id is string => !!id)
-  );
-  // map.changed puts every page onto the map it carries, so it only ever
-  // carries the table's. Asked here, after the reads above, as well as by
-  // each caller: a resend that passed its caller's check can still be under
-  // way when the GM switches maps, and would put the table back. The time
-  // of day is read with it, the last read before sending, so a period
-  // switched meanwhile counts here (its own re-send follows).
-  // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
-  // Read beside the campaign, so the send waits no longer than it did.
-  const [campaign, forPlayers] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
-    withAreaWalls(map),
-  ]);
-  if (campaign?.currentMapId !== map.id) return;
-  const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
-  // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
-  const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as unknown as Token[]) : []);
-  let sent = 0;
-  for (const s of stillInCampaign(members, campaignId)) {
-    const member = s as unknown as AuthenticatedSocket;
-    if (audience === 'players' && member.role === 'GM') continue;
-    const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
-    if (plane && member.role !== 'GM' && spiritVisible !== (plane === 'spirit')) continue;
-    const mapData = filterMapData(member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
-    if (changed && !changed.passes(member, 'map.changed', { mapId: map.id, mapData, spiritVisible })) continue;
-    s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
-    if (member.role !== 'GM') sent += 1;
-  }
+  // In line with the map's other sends (utils/mapTokens.ts mapSends).
+  const release = await mapSends.turnFor(map.id);
+  const sent = await (async (): Promise<number | null> => {
+    const members = await campaignSockets(io, campaignId);
+    const visibility = await getSpiritVisibilityBatch(
+      campaignId,
+      members.map((s) => (s as unknown as AuthenticatedSocket).userId).filter((id): id is string => !!id)
+    );
+    // map.changed puts every page onto the map it carries, so it only ever
+    // carries the table's. Asked here, after the reads above, as well as by
+    // each caller: a resend that passed its caller's check can still be under
+    // way when the GM switches maps, and would put the table back. The time
+    // of day is read with it, the last read before sending, so a period
+    // switched meanwhile counts here (its own re-send follows).
+    // A player's sight stops at a wall area too (services/areaZones.ts); the GM's copy keeps the stored walls, which the wall tools edit.
+    // Read beside the campaign, so the send waits no longer than it did.
+    const [campaign, forPlayers, now] = await Promise.all([
+      prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } }),
+      withAreaWalls(map),
+      // The fog and where the tokens stand as they are now: a row read before a stroke would give back what it covers.
+      prisma.map.findUnique({ where: { id: map.id }, select: { tokens: true, ...FOG_SELECT } }),
+    ]);
+    if (campaign?.currentMapId !== map.id || !now) return null;
+    const cover = await fogCoverOf(campaignId, now);
+    const places = new Map(readTokens(now.tokens).map((t) => [t.id, t]));
+    const fogNow: FogCover = { covers: (t, controller, userId) => cover.covers(places.get((t as Token).id) ?? t, controller, userId) };
+    const globalLightNow = effectiveGlobalIllumination(map.globalIllumination, campaign);
+    // A token's sheet named to a player only where it is theirs to know of (services/sheetHp.ts sheetIdsSentTo).
+    const sheetIdsOf = await tokenSheetIdsSentTo(campaignId, members.map((s) => s as unknown as AuthenticatedSocket), Array.isArray(map.tokens) ? (map.tokens as unknown as Token[]) : []);
+    let count = 0;
+    for (const s of stillInCampaign(members, campaignId)) {
+      const member = s as unknown as AuthenticatedSocket;
+      if (audience === 'players' && member.role === 'GM') continue;
+      const spiritVisible = member.role === 'GM' ? true : member.userId ? (visibility.get(member.userId) ?? false) : false;
+      if (plane && member.role !== 'GM' && spiritVisible !== (plane === 'spirit')) continue;
+      const mapData = filterMapData(fogNow, member.role === 'GM' ? map : forPlayers, member.role || 'PLAYER', spiritVisible, member.userId, globalLightNow, sheetIdsOf(member));
+      if (changed && !changed.passes(member, 'map.changed', { mapId: map.id, mapData, spiritVisible })) continue;
+      s.emit('map.changed', { mapId: map.id, mapData, spiritVisible });
+      if (member.role !== 'GM') count += 1;
+    }
+    return count;
+  })().finally(release);
+  if (sent === null) return;
   // No member's tokens changed, so no area that follows one did.
   if (changed && sent === 0) return;
   // The tokens a player is sent may have changed (one hidden, shown, lit): an area that follows one goes with it (services/mapAreas.ts followSentTo).

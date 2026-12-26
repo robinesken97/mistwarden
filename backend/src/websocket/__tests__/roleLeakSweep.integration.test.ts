@@ -3817,19 +3817,16 @@ describe('an area over a hidden creature, over nobody, and by a hidden caster', 
 });
 
 /**
- * The orc under the map's manual fog (services/effects.ts drawnBy), beside Alice's wizard who holds a reaction spell: it attacks her,
+ * The orc under the map's manual fog (services/effects.ts seenBy), beside Alice's wizard who holds a reaction spell: it attacks her,
  * casts over nobody, moves past her, is hurt and drops to 0. Once under the fog, once hidden by hand, once with the fog lifted.
  */
 describe('a creature under the manual fog that attacks, casts, moves past a player, is hurt and drops to 0', () => {
   type Run = 'fogged' | 'hidden' | 'drawn';
   const runs = {} as Record<Run, Record<Who, Array<[string, unknown]>>>;
-  /** What keeps a page's copy of the map, the order and the effects in step: the token is in it, and not drawn. */
-  const COPY = new Set(['map.changed', 'initiative.state', 'effects.state', 'token.move.start', 'token.moved', 'token.appeared', 'token.disappeared']);
-  /** The rest, without whose turn a roll was made in: that follows the order, which lists a creature whether they see it or not. */
-  const told = (run: Run, who: Who) => runs[run][who].filter(([e]) => !COPY.has(e)).map(([e, p]): [string, unknown] => {
-    const { fight, ...rest } = (p ?? {}) as { fight?: { turn?: unknown } };
-    return [e, fight ? { ...rest, fight: { ...fight, turn: null } } : p];
-  });
+  const told = (run: Run, who: Who) => runs[run][who];
+  /** The same whichever run it is: without ids made for it, times and the faces of dice. */
+  const plainOf = (list: Array<[string, unknown]>) => list.map(([e, p]) => [e, JSON.parse(JSON.stringify(p ?? null, (key, value) => (/^(createdAt|rolledAt|updatedAt|timestamp|at|expiresAt|result|total|natural|rolls|dice|breakdown)$/.test(key) ? null : value))
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '#').replace(/barrier [0-9a-f]+/g, 'barrier'))]);
   const START = { x: 2, y: 2 };
   const END = { x: 7, y: 7 };
   beforeAll(async () => {
@@ -3870,11 +3867,25 @@ describe('a creature under the manual fog that attacks, casts, moves past a play
       sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
       sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, ...END });
       await until(() => of('gm', 'token.moved').length > moves, 'the move');
+      // What it puts on a player, what follows it, what it grapples, and whose turn it is.
+      expect(await ask('gm', 'effect.apply', { targets: [{ tokenId: 'pc' }, { tokenId: 'orc' }], sourceTokenId: 'orc', effect: { name: 'Long Doubt', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } })).toMatchObject({ ok: true });
+      const follows = await ask('gm', 'area:add', { mapId, area: { shape: 'sphere', anchorX: 375, anchorY: 225, sizeFt: 5, exact: true, element: 'none', effect: 'slowed', followTokenId: 'orc' } }) as Reply & { id: string };
+      expect(follows).toMatchObject({ ok: true });
+      const contest = await ask('gm', 'contest.start', { tokenId: 'orc', targetTokenId: 'pc', mapId, kind: 'grapple', spend: false }) as Reply & { contest?: { id: string } };
+      expect(contest).toMatchObject({ ok: true });
+      expect(await ask('gm', 'contest.roll', { contestId: contest.contest!.id, side: 'attacker', skill: 'athletics', expression: '1d20+4' })).toMatchObject({ ok: true });
+      expect(await ask('gm', 'contest.roll', { contestId: contest.contest!.id, side: 'target', skill: 'athletics', expression: '1d20+4' })).toMatchObject({ ok: true });
+      sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });
+      sockets.gm.emit('token.move', { tokenId: 'orc', mapId, ...START });
+      sockets.gm.emit('token.move.end', { tokenId: 'orc', mapId, ...END });
+      expect(await ask('gm', 'initiative.next', { skipCards: true })).toMatchObject({ ok: true });
       for (const amount of [7, NPC_HP]) expect(await ask('gm', 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount, type: 'slashing' }], attackerCharacterId: wizardId })).toMatchObject({ ok: true });
       await until(() => of('gm', 'creature.reducedToZero').length > 0, 'the drop');
       await barrier();
       runs[run] = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
       await prisma.combatEvent.deleteMany({ where: { id: hit.eventId } });
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.mapArea.deleteMany({ where: { id: follows.id } });
     }
     clearOffers();
     clearState(campaignId);
@@ -3899,12 +3910,12 @@ describe('a creature under the manual fog that attacks, casts, moves past a play
 
   it.each(MEMBERS)('%s is told nothing that names it, and hears no more than of one that is not sent', (who) => {
     const fogged = told('fogged', who);
-    expect(fogged.filter(([, p]) => NAMED.test(JSON.stringify(p)))).toEqual([]);
+    // A contest names its sides by token to whoever may read it, as for one hidden by hand: without a name.
+    expect(fogged.filter(([e, p]) => NAMED.test(e === 'contest.state' ? JSON.stringify(p).replace('"tokenId":"orc"', '') : JSON.stringify(p)))).toEqual([]);
     expect(fogged.map(([e]) => e).filter((e) => /^(reaction\.|creature\.|token\.damaged|combat\.area|effect\.hook)/.test(e))).toEqual([]);
     expect(found(JSON.stringify(runs.fogged[who]), { ...AC_FORMS, ...TRIGGER_DC_FORMS, ...HIDDEN_FORMS })).toEqual([]);
-    // The rolls of a creature hidden by hand are the GM's alone, so the dice are left out of the comparison.
-    const names = (run: Run) => told(run, who).map(([e]) => e).filter((e) => e !== 'dice.rolled');
-    expect(names('fogged')).toEqual(names('hidden'));
+    // Every message of the fight, in its order and by its content.
+    expect(plainOf(fogged)).toEqual(plainOf(told('hidden', who)));
   });
 });
 
@@ -5610,7 +5621,8 @@ describe('a move through and into the space of a hidden creature, and a flyer th
     const place = (id: string, x: number) => ({ ...tokens().find((t) => t.id === id)!, position: { x, y: 5 } });
     await prisma.map.update({ where: { id: mapId }, data: {
       tokens: toJson([place('pc', 2), { ...place('orc', 5), size: { width: 1, height: 1 } }]), fogEnabled: true,
-      fogData: toJson({ fogCols: 12, fogRows: 12, cellPx: 50, revealed: new Array(144).fill(false) }),
+      // Over the orc's square alone: the others are sent Alice's creature, and its feet with it.
+      fogData: toJson({ fogCols: 12, fogRows: 12, cellPx: 50, revealed: Array.from({ length: 144 }, (_, cell) => cell !== 6 * 12 + 5) }),
     } });
     const spent = entry('gm', 'pc')!.economy.movementFt as number;
     for (const who of WHO) heard[who] = [];
@@ -5621,8 +5633,10 @@ describe('a move through and into the space of a hidden creature, and a flyer th
     expect(of('gm', 'effect.hook')).toEqual([expect.objectContaining({ text: expect.stringMatching(/ends in the space of Orc/) })]);
     for (const who of MEMBERS) {
       expect(heard[who].filter(([e]) => e === 'effect.hook' || e === 'error')).toEqual([]);
-      expect(entry(who, 'pc')!.economy.movementFt).toBe(spent + 15);
     }
+    expect(entry('alice', 'pc')!.economy.movementFt).toBe(spent + 15);
+    // Nobody else is sent her creature either, once it stands there.
+    for (const who of ['bob', 'carl', 'spec'] as const) expect(entry(who, 'pc')).toBeUndefined();
   });
 
   it('a refusal names no creature', () => {
