@@ -90,8 +90,10 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
         className={cn(
           TABLE_CARD,
           'mx-auto mb-2 flex min-h-0 w-[calc(100%_-_1rem)] max-w-[65rem] flex-1 flex-col md:overflow-hidden',
-          // The board ends with its content; with tabs, and while a skeleton stands, it keeps the height, so it never jumps.
-          !tabs && 'md:flex-[0_1_auto] md:has-[[data-page-loading]]:flex-1',
+          // The board ends with its content; with tabs it keeps the height, so it never jumps.
+          !tabs && 'md:flex-[0_1_auto]',
+          // While the page loads only the head shows: the board appears once, at its own height.
+          !tabs && 'md:has-[[data-page-loading]]:border-transparent md:has-[[data-page-loading]]:bg-transparent md:has-[[data-page-loading]]:shadow-none md:[&:has([data-page-loading])_div[data-page-scroll]]:invisible',
           'max-md:mb-0 max-md:w-full max-md:overflow-y-auto max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none',
           scrollFade(board.more, { axis: 'y' }),
         )}
@@ -106,6 +108,12 @@ export default function PageFrame({ icon, title, subtitle, name, logo, back, act
         </div>
         </div>
       </main>
+      {!tabs && (
+        <div aria-hidden="true" className="page-foot hidden min-h-0 flex-1 md:block">
+          <div className="scene-tower" />
+          <div className="scene-window" />
+        </div>
+      )}
     </div>
   );
 }

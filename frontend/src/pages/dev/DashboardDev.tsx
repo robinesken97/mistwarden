@@ -63,17 +63,17 @@ const LONG = [
   campaign('Supercalifragilisticexpialidocious-Unbroken-Campaign-Name', 'GM', { status: 'ARCHIVED', system: null, members: 12, played: 0 }),
   campaign('Grey Ledger', 'GM', { status: 'INACTIVE', system: 'FIFTH_EDITION', members: 3, played: 4 }),
 ];
+const SCENE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="980"><rect width="1400" height="980" fill="#c9b894"/><path d="M0 700Q350 520 700 640T1400 430" fill="none" stroke="#5d7f95" stroke-width="90"/><path fill="#8a7a63" d="M180 140h420v280H180zM820 620h300v230H820zM900 120h240v200H900z"/><g fill="#6f8a5c"><circle cx="760" cy="260" r="110"/><circle cx="360" cy="760" r="140"/><circle cx="1240" cy="720" r="90"/></g></svg>')}`;
 const own = (name: string, members: number, played?: number) => {
   const c = campaign(name, 'GM', { status: played === undefined ? 'PREPARATION' : 'ACTIVE', members, played });
   c.memberships[0].user.displayName = NAME;
-  return { ...c, currentMapId: 'scene' };
+  return { ...c, currentMapId: 'scene', currentMapImageUrl: SCENE };
 };
 // No scene: the tile then carries the night scene.
-const ROBIN = [{ ...own('Curse of Strahd - Reloaded', 1), currentMapId: null }];
+const ROBIN = [{ ...own('Harbour of the Ninth Lamp', 1), currentMapId: null, currentMapImageUrl: undefined }];
 const FULL = [
-  own('Curse of Strahd - Reloaded', 5, 2), own('Harbour of Glass', 8, 9), SKETCH[1], SKETCH[2], own('Salt and Cinder', 1), own('The Long Road North', 4, 30),
+  own('Harbour of the Ninth Lamp', 5, 2), own('Harbour of Glass', 8, 9), SKETCH[1], SKETCH[2], own('Salt and Cinder', 1), own('The Long Road North', 4, 30),
 ];
-const SCENE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="980"><rect width="1400" height="980" fill="#c9b894"/><path d="M0 700Q350 520 700 640T1400 430" fill="none" stroke="#5d7f95" stroke-width="90"/><path fill="#8a7a63" d="M180 140h420v280H180zM820 620h300v230H820zM900 120h240v200H900z"/><g fill="#6f8a5c"><circle cx="760" cy="260" r="110"/><circle cx="360" cy="760" r="140"/><circle cx="1240" cy="720" r="90"/></g></svg>')}`;
 
 const CAMPAIGNS = STATE === 'robin' ? ROBIN : STATE === 'full' ? FULL : STATE === 'new' ? [] : STATE === 'one' ? SKETCH.slice(0, 1) : STATE === 'long' ? LONG
   : STATE === 'many' ? Array.from({ length: 14 }, (_, i) => ({ ...SKETCH[i % 4], id: `c${i}`, name: `${SKETCH[i % 4].name} ${i + 1}` })) : SKETCH;
@@ -105,7 +105,6 @@ Object.assign(api as unknown as Record<string, unknown>, {
   listCampaigns: answer({ campaigns: CAMPAIGNS }, STATE === 'error'),
   listCharacters: answer({ characters: CHARACTERS }, STATE === 'error-characters'),
   getPendingInvitations: answer(INVITATIONS, STATE === 'error-invitations'),
-  listMaps: answer({ maps: [{ id: 'scene', imageUrl: SCENE }] }),
   listOwnPlaylists: answer({ playlists: PLAYLISTS }),
   listLeftCampaigns: answer({ campaigns: LEFT }),
   importCampaign: answer({

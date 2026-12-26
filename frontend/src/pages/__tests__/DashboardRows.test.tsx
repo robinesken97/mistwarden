@@ -30,7 +30,7 @@ vi.mock('@/hooks/queries', () => ({
   usePendingInvitationsQuery: () => query('invitations', []),
   queryKeys: { campaigns: ['campaigns'], characters: ['characters'], pendingInvitations: ['invitations'] },
 }));
-vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<object>()), useQuery: () => ({ data: undefined }), useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: state.setQueryData }) }));
+vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<object>()), useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: state.setQueryData }) }));
 vi.mock('react-router', () => ({ useNavigate: () => state.navigate }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me', platformRole: state.platformRole }, logout: state.logout }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));

@@ -79,7 +79,7 @@ export default function AssetLibraryPage() {
     ...(search ? { search } : {}),
     ...(sortBy !== 'date' ? { sort: sortBy } : {}),
   };
-  const assetsQuery = useAssetsQuery(assetParams);
+  const assetsQuery = useAssetsQuery(assetParams, { keepPrevious: true });
 
   const assets = assetsQuery.data?.assets ?? NO_ASSETS;
   const totalPages = assetsQuery.data?.pagination.totalPages ?? 1;
