@@ -53,6 +53,8 @@ import {
   clipOutFog, punchOutFog,
   drawTokens,
   drawCoverage,
+  compositeHolds,
+  drawAllDark,
   drawDynamicLighting,
   drawLightIcons,
   drawWalls,
@@ -87,7 +89,8 @@ import { groupLanding, tokensInBox } from './map/tokenGroup';
 import { rectFromDrag, type SelectionRect } from './map/mapSelection';
 import { cachedTokenImage, glideCentre, TOKEN_RINGS_CLEARANCE } from './map/layers/drawTokens';
 import { revealedSetFromFogState } from './map/fogSelection';
-import { createMemoryPainter, exploredPartsFromCoverage } from './map/exploration';
+import { createMemoryPainter, exploredPartsFromCoverage, type MemoryPicture } from './map/exploration';
+import { holdsMark } from './map/canvasMark';
 import { memoryFrame, newParts, partRaster, runsOf } from '@/utils/exploredParts';
 import { explorationReports, cellsInParts, CELL_LIST_BYTES } from './map/fogSends';
 import { createFogHistory, fogChanges } from './map/fogHistory';
@@ -179,7 +182,7 @@ import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailC
 import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Slider } from './map/cardParts';
 import { Hint } from '@/components/ui/Block';
 import { tokenCopyRequest, trueToken, ownLook, trueTokenSize, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
-import { apiErrorMessage } from '@/utils/errors';
+import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
 import { applyViewport, clearLayer, drawSaved, effectiveDpr, resetLayer } from './map/layerCanvas';
 import { useMovingView } from './map/useMovingView';
@@ -1089,10 +1092,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     controls: mapControls, anchoredRef, markDirty,
   });
   moveViewRef.current = beforeDraw;
-  const { checkOverlay, drawAgainSoon } = useOverlayGuard({
+  const exploredPictureRef = useRef<MemoryPicture | null>(null);
+  // How often the browser has emptied the remembered ground's picture: each time it is painted again.
+  const [memoryEmptied, setMemoryEmptied] = useState(0);
+  const { checkOverlay, overlayDrawn, drawAgainSoon } = useOverlayGuard({
     overlayRef: canvasRef, belowRefs: [terrainCanvasRef, tokenCanvasRef], guarded: !isGM, markDirty,
     onLost: useCallback(() => setCanvasesShort(true), []),
-    onLook: useCallback(() => { if (lightingCompositeRef.current) lightingCompositeRef.current.lookedAt = undefined; }, []),
+    onLook: useCallback(() => {
+      const composite = lightingCompositeRef.current;
+      const holds = !composite || compositeHolds(composite);
+      if (composite) composite.lookedAt = holds ? performance.now() : undefined;
+      if (!holds) markDirty('overlay');
+      if (exploredPictureRef.current && !holdsMark(exploredPictureRef.current.corners)) setMemoryEmptied((n) => n + 1);
+    }, [markDirty]),
   });
 
   // The spell areas on the map (map/useMapAreas.ts), drawn in the same frame
@@ -2073,8 +2085,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     () => (explored && exploredWidth && exploredHeight && exploredGrid
       ? memoryPicture(explored, sightWalls, { w: exploredWidth * exploredGrid, h: exploredHeight * exploredGrid })
       : null),
-    [explored, sightWalls, exploredWidth, exploredHeight, exploredGrid, memoryPicture]
+    [explored, sightWalls, exploredWidth, exploredHeight, exploredGrid, memoryPicture, memoryEmptied] // eslint-disable-line react-hooks/exhaustive-deps
   );
+  exploredPictureRef.current = exploredPicture;
 
   // ============================================
   // Wall & Fog WebSocket Listeners
@@ -2853,6 +2866,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const renderIsGM = isGM && !previewing;
       // What the areas and the template lie under (drawAreas.ts onGround): a player on a lit map has only their own
       // tokens and those they see cut out, so no gap in an area tells where another stands.
+      // Worked out where it is first asked for, not here: what throws before the lighting step would leave the map bare.
+      let seen: ((x: number, y: number) => boolean) | undefined;
       const under = {
         tokenLayer: tokenCanvasRef.current, carried: carriedDotRef.current,
         // A gliding token where it is drawn now: both lists are `drawnTokens`, in its order.
@@ -2860,7 +2875,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           const glide = animatingTokens.get(aoeAvoidRef.current[i].id);
           return glide ? { ...dot, drawn: glideCentre(glide, aoeAvoidRef.current[i].size, Date.now(), gridFrame(currentMap)) } : dot;
         }),
-        sees: (areasShown || showAoE) && !renderIsGM && !previewing && currentMap.lightingEnabled ? doorViewer().canSee : undefined,
+        sees: (areasShown || showAoE) && !renderIsGM && !previewing && currentMap.lightingEnabled ? (x: number, y: number) => (seen ??= doorViewer().canSee)(x, y) : undefined,
       };
 
       // Manual fog for a player is drawn whatever fails before it (below):
@@ -2960,24 +2975,29 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               || lastExploredSourceRef.current.explored !== explored)) {
             lastExploredReportRef.current = now;
             lastExploredSourceRef.current = { composite: lightingCompositeRef.current, explored };
-            const seen = exploredPartsFromCoverage(lightCoverageOffscreenRef.current, explored, exploredScratchRef);
-            // Explored ground is its person's: what they see only through a character they stand in for is not theirs to keep.
-            const own = (t: Token) => viewerOwn(t) && t.controlledBy === exploringAs;
-            if (seen && tokens.some((t) => viewerOwn(t) && !own(t))) {
-              const { vision, ...ownRule } = ruleFor(sightTokens(tokens, own), viewport);
-              const ownCoverage = drawCoverage({ ...ownCanvasesRef.current, myTokens: tokens.filter(own), ...ownRule, ...vision }, viewport, { width: explored.cols, height: explored.rows });
-              const mine = exploredPartsFromCoverage(ownCoverage, explored, exploredScratchRef);
-              seen.forEach((byte, i) => { seen[i] = byte & (mine?.[i] ?? 0); });
-            }
-            const fresh = seen && newParts(seen, explored.parts);
-            if (fresh) {
-              addExplored({ ...explored, parts: fresh });
-              // In reports the server takes: a first sight over a large map can
-              // have more edges than one may name.
-              const sock = socket?.getSocket();
-              for (const runs of explorationReports(runsOf(fresh))) {
-                sock?.emit('exploration:reveal', { mapId: currentMap.id, frame: memoryFrame(currentMap), runs, userId: exploringAs });
+            // Pixels that cannot be read back cost the report, not the darkness just drawn.
+            try {
+              const seen = exploredPartsFromCoverage(lightCoverageOffscreenRef.current, explored, exploredScratchRef);
+              // Explored ground is its person's: what they see only through a character they stand in for is not theirs to keep.
+              const own = (t: Token) => viewerOwn(t) && t.controlledBy === exploringAs;
+              if (seen && tokens.some((t) => viewerOwn(t) && !own(t))) {
+                const { vision, ...ownRule } = ruleFor(sightTokens(tokens, own), viewport);
+                const ownCoverage = drawCoverage({ ...ownCanvasesRef.current, myTokens: tokens.filter(own), ...ownRule, ...vision }, viewport, { width: explored.cols, height: explored.rows });
+                const mine = exploredPartsFromCoverage(ownCoverage, explored, exploredScratchRef);
+                seen.forEach((byte, i) => { seen[i] = byte & (mine?.[i] ?? 0); });
               }
+              const fresh = seen && newParts(seen, explored.parts);
+              if (fresh) {
+                addExplored({ ...explored, parts: fresh });
+                // In reports the server takes: a first sight over a large map can
+                // have more edges than one may name.
+                const sock = socket?.getSocket();
+                for (const runs of explorationReports(runsOf(fresh))) {
+                  sock?.emit('exploration:reveal', { mapId: currentMap.id, frame: memoryFrame(currentMap), runs, userId: exploringAs });
+                }
+              }
+            } catch (err) {
+              console.error('What this viewer sees could not be reported:', errorSummary(err));
             }
           }
         }
@@ -3112,6 +3132,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           if (failed) {
             resetLayer(ctx);
             applyViewport(ctx, viewport, dpr);
+            // The darkness went with the rest, and a lit map may have no painted fog.
+            if (currentMap.lightingEnabled) {
+              drawAllDark(ctx, viewport);
+              drawAgainSoon();
+            }
           }
           drawFog(ctx, {
             isGM: false,
@@ -3195,10 +3220,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     else {
       const started = performance.now();
       checkOverlay();
-      drawOverlay();
+      try { drawOverlay(); } finally { overlayDrawn(); }
       overlayMsRef.current = overlayMsRef.current * 0.9 + (performance.now() - started) * 0.1;
     }
-  }, [willDraw, drawTerrain, drawTokensLayer, checkOverlay, drawOverlay]);
+  }, [willDraw, drawTerrain, drawTokensLayer, checkOverlay, overlayDrawn, drawOverlay]);
   drawLayerRef.current = drawLayer;
 
   // Structural changes (map identity; the view and the canvases' size are

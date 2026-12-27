@@ -340,6 +340,18 @@ const EDGE_BLUR_SQUARES = 0.08;
 /** Shifted copies the blur is the mean of: 17, because 255 / 17 is whole. */
 const BLUR_COPIES = 17;
 
+/** The whole map dark. */
+export function drawAllDark(ctx: CanvasRenderingContext2D, viewport: Viewport): void {
+  const { w, h } = mapSizePx(viewport);
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 12, 25, 1)';
+  ctx.fillRect(0, 0, w, h);
+  ctx.restore();
+}
+
+/** Whether the darkness and the one the remembered ground is masked with still hold what was drawn on them. */
+export const compositeHolds = ({ canvases: [darkness, , mask] }: Pick<LightingComposite, 'canvases'>): boolean => holdsMark(darkness) && holdsMark(mask);
+
 /**
  * Player-view darkness pass. Assumes the caller has already decided the
  * viewer should see fog (actual player, or GM in preview mode). False where
@@ -353,16 +365,10 @@ export function drawDynamicLighting(
 ): boolean {
   const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
 
-  const allDark = () => {
-    ctx.save();
-    ctx.fillStyle = 'rgba(15, 12, 25, 1)';
-    ctx.fillRect(0, 0, mapWidthPx, mapHeightPx);
-    ctx.restore();
-  };
   // Nobody on the map to look through: full darkness, whatever the lights.
   // A light is not a viewer, and the server sends this player nothing.
   if (state.myTokens.length === 0 && !state.gmPreview) {
-    allDark();
+    drawAllDark(ctx, viewport);
     return true;
   }
 
@@ -381,7 +387,7 @@ export function drawDynamicLighting(
     // Taken by the browser and not given back yet, it takes nothing and draws as nothing: a darkness with holes, or none.
     if (canvas.getContext('2d')?.isContextLost?.()) {
       state.compositeCache.current = null;
-      allDark();
+      drawAllDark(ctx, viewport);
       return false;
     }
     if (blanked.delete(canvas)) blank = true;
@@ -398,12 +404,11 @@ export function drawDynamicLighting(
   if (blank || !sameComposite(last, composite)) build();
   const now = performance.now();
   if (lookedAt === undefined || now - lookedAt >= LOOK_EVERY_MS) {
-    const hold = () => holdsMark(offscreen) && holdsMark(lightLayer);
-    if (!hold()) {
+    if (!compositeHolds(composite)) {
       build();
-      if (!hold()) {
+      if (!compositeHolds(composite)) {
         state.compositeCache.current = null;
-        allDark();
+        drawAllDark(ctx, viewport);
         return false;
       }
     }
