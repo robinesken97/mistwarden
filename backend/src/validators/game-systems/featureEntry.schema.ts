@@ -32,7 +32,7 @@ import {
   isStateWhen,
   type RerollRollKind,
 } from '../../utils/rules/fifthEdition';
-import { featureEffectFields, formulaSchema } from '../effects';
+import { asOneValue, featureEffectFields, formulaSchema } from '../effects';
 import { DAMAGE_TYPES, SHEET_TAGS, WEAPON_MARKS, type StateTag } from '../../utils/rules/effects/model';
 
 /**
@@ -120,7 +120,7 @@ const oneDieAction = z
     do: z.enum(['add', 'reduce', 'set20', 'reroll', 'hit', 'straight']),
     on: rollKinds,
     die: z.union([oneOf(GRANT_DIE_SIDES, 'die'), levelFormulaSchema]).optional(),
-    flat: formulaSchema.optional(),
+    flat: asOneValue(formulaSchema).optional(),
     picks: whole(2, DIE_PICKS_MAX).optional(),
     whose: z.enum(['own', 'other', 'any']),
     feet: whole(5, DIE_FEET_MAX).optional(),

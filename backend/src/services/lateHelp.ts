@@ -2,9 +2,9 @@
 /**
  * What a feature adds to an attack roll once it is seen (rules/fifthEdition.ts DieAction `add`), and the disadvantage it takes
  * off it (`straight`), on the attack's own card: by its attacker, or by another who helps (`whose` other). Asked for by
- * `dice.roll` (services/dice.ts), which pays, rolls and logs in `spend`. Nothing is paid for an attack that shows a hit, one
+ * `dice.roll` (services/dice.ts), which pays, rolls and logs in `spend`. Nothing is spent on an attack that shows a hit, one
  * that is over or not settled, a natural 1, or one that has the same feature already. What a player is told rests on the
- * card they were sent: where that shows no outcome the help is paid for and added, and says nothing of it.
+ * card they were sent: where that shows no outcome the help is spent and added, and says nothing of it.
  */
 
 import type { Server } from 'socket.io';
@@ -81,7 +81,7 @@ async function outOfReach(campaignId: string, event: CombatEvent, { characterId,
   return away > other.feet ? `${name} reaches ${other.feet} feet, and the attacker is ${away} feet away` : null;
 }
 
-/** Adds `help` to the attack `eventId`, or takes its disadvantage off, once `spend` has paid for it; `spend` is given what the attack comes to without the disadvantage. */
+/** Adds `help` to the attack `eventId`, or takes its disadvantage off, once `spend` has taken its cost; `spend` is given what the attack comes to without the disadvantage. */
 export async function helpAttack<T extends Rolled>(io: Server, member: CombatMember, eventId: string, help: Help, spend: (total?: number) => Promise<T>): Promise<T | { ok: false; error: string }> {
   const { campaignId } = member;
   return oneAtATime(eventId, async () => {

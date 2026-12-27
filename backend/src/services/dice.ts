@@ -430,7 +430,7 @@ export async function rollForMember(
     const { whose, feet } = found.action;
     if (dieAction.other && whose === 'own') return { ok: false, status: 400, error: `${action.name} is for a roll of its own user` };
     const other = whose === 'other' || !!dieAction.other;
-    // On the attack's own card, where it has one: paid for only where it can count (services/lateHelp.ts).
+    // On the attack's own card, where it has one: spent only where it can count (services/lateHelp.ts).
     if (kind === 'attack' && !turned && (action.do === 'add' || action.do === 'straight')) {
       const member = { campaignId: roller.campaignId, userId: roller.userId, role: roller.role };
       const made = other ? null : await missedAttack(roller, parsed.data.attackRollId ?? undefined);

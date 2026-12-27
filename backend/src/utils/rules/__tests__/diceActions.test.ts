@@ -127,7 +127,7 @@ describe('a flat number, a take-back of disadvantage, and rolls of either', () =
     expect(readDieAction({ do: 'straight', on: ['damage'], whose: 'own' })).toBeUndefined();
   });
 
-  it('is offered as often as its points last, each pick paid for; a use of its own pays for all', () => {
+  it('is offered as often as its points last, each pick costs; a use of its own pays for all', () => {
     const s = sheet([{ name: 'Aim', die: { ...flat, flat: 2, picks: 3 } }, spark(3)]);
     const [aim] = dieChoices(s, 'attack', 'own');
     expect(aim).toMatchObject({ flat: 2, picks: 2, left: 2 });

@@ -689,6 +689,19 @@
         ],
         "onWeapon": "pactWeapon",
         "always": true
+      },
+      "die": {
+        "do": "add",
+        "on": [
+          "attack"
+        ],
+        "flat": {
+          "ability": "wis",
+          "min": 1
+        },
+        "picks": 2,
+        "whose": "other",
+        "feet": 30
       }
     },
     {

@@ -146,7 +146,7 @@ function leftOf(entry: FeatureEntry, sheet: unknown): number | undefined {
  * one of its uses; nothing for a feature that counts neither, unless another
  * feature pays (`from`), which must count something. A problem in words when
  * the action is not there, the payer is not, or it has too little left.
- * `picks`: how many times the use takes the action's number. Each is paid for, but by a use of the feature's own, which is one.
+ * `picks`: how many times the use takes the action's number. Each costs, but a use of the feature's own is one.
  */
 export function dieCostAfter(features: readonly FeatureEntry[], index: number, sheet: unknown, picks = 1): { features: FeatureEntry[] } | { problem: string } {
   const payer = payerOf(features, index);

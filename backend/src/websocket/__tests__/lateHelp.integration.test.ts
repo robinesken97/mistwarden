@@ -2,7 +2,7 @@
 /**
  * What a feature adds to an attack once it is seen, and the disadvantage it takes off it (services/lateHelp.ts), over real
  * sockets with real rolls: on the attack's own card, by its attacker or by who helps, on both settings of "Player results",
- * paid for only where it can count, and telling no player what their card does not.
+ * spent only where it can count, and telling no player what their card does not.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -136,7 +136,7 @@ describe('added to one\'s own attack', () => {
     expect(await spent()).toBe(1);
   });
 
-  it('as many picks as asked for, each paid for, and none more than there are', async () => {
+  it('as many picks as asked for, each at its price, and none more than there are', async () => {
     const missed = await attack('1d1+9');
     expect(await use('Aim', { picks: 4 })).toMatchObject({ ok: false });
     expect(await use('Aim', { picks: 2 })).toMatchObject({ ok: true });
@@ -186,7 +186,7 @@ describe('the disadvantage taken off', () => {
 });
 
 describe('another creature\'s attack', () => {
-  it('is lifted by who helps, on the card, and paid for by them', async () => {
+  it('is lifted by who helps, on the card, and costs them', async () => {
     const missed = await attack('1d1+5', { by: 'friend' });
     expect(await use('Blessing')).toMatchObject({ ok: true });
     const hit = (await eventually(() => last(missed.id), (e) => !!e?.damage))!;
