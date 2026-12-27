@@ -1121,8 +1121,8 @@ model TriggerCard {
   @@index([campaignId, mapId])
 }
 
-/// What one player has explored on one map: the cells their vision has
-/// covered, kept in the FogState shape so the fog helpers apply unchanged.
+/// What one player has explored on one map: the parts of its squares their
+/// vision has covered (utils/exploredParts.ts).
 /// Never read when deciding which tokens to send; it only greys in map
 /// artwork the client already holds.
 model MapExploration {
@@ -1132,7 +1132,7 @@ model MapExploration {
   userId String
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  explored  Json // FogState: { fogCols, fogRows, cellPx, revealed: boolean[] }
+  explored  Json // { cols, rows, bits }: a deflated bitmap in base64; rows from before it hold a FogState (utils/exploredMemory.ts)
   updatedAt DateTime @updatedAt
 
   @@unique([mapId, userId])

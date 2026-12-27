@@ -9,23 +9,10 @@
 // ============================================
 
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { holdsMark, LOOK_EVERY_MS, markCanvas } from './canvasMark';
 import type { MapLayer } from './useRenderLoop';
 
 const RETRY_MS = 500;
-
-/** Whether a pixel put on the canvas can be read back, by way of a canvas of one pixel, so the large one stays with the graphics card. */
-function holdsPixels(ctx: CanvasRenderingContext2D): boolean {
-  const probe = document.createElement('canvas');
-  probe.width = 1;
-  probe.height = 1;
-  const read = probe.getContext('2d', { willReadFrequently: true });
-  if (!read) return false;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#000';
-  ctx.fillRect(0, 0, 1, 1);
-  read.drawImage(ctx.canvas, 0, 0, 1, 1, 0, 0, 1, 1);
-  return read.getImageData(0, 0, 1, 1).data[3] > 0;
-}
 
 interface OverlayGuardArgs {
   overlayRef: RefObject<HTMLCanvasElement | null>;
@@ -36,12 +23,14 @@ interface OverlayGuardArgs {
   markDirty: (...layers: MapLayer[]) => void;
   /** The overlay does not hold: a chance to use less memory. */
   onLost: () => void;
+  /** The canvas changed size or the page came back: the darkness's canvases want a look too. */
+  onLook: () => void;
 }
 
-/** Answers the check to run before each draw of the overlay. */
-export function useOverlayGuard({ overlayRef, belowRefs, guarded, markDirty, onLost }: OverlayGuardArgs): () => void {
-  // What the canvas was when it was last found to hold; null asks for a new look.
-  const heldRef = useRef<string | null>(null);
+/** The check to run before each draw of the overlay, and a way to have the map drawn again soon where the darkness could not be. */
+export function useOverlayGuard({ overlayRef, belowRefs, guarded, markDirty, onLost, onLook }: OverlayGuardArgs): { checkOverlay: () => void; drawAgainSoon: () => void } {
+  // What the canvas was when it was last found to hold, and when; null asks for a new look.
+  const heldRef = useRef<{ size: string; at: number } | null>(null);
   const retryRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const belowRef = useRef(belowRefs);
 
@@ -54,6 +43,20 @@ export function useOverlayGuard({ overlayRef, belowRefs, guarded, markDirty, onL
     markDirty('terrain', 'tokens', 'overlay');
   }, [markDirty]);
 
+  const drawAgainSoon = useCallback(() => {
+    retryRef.current ??= setTimeout(() => {
+      retryRef.current = null;
+      // A size set anew, even to what it was, asks the browser for the pixels again.
+      const canvas = overlayRef.current;
+      if (canvas && guarded && !heldRef.current) canvas.width = canvas.width; // eslint-disable-line no-self-assign
+      again();
+    }, RETRY_MS);
+  }, [overlayRef, guarded, again]);
+  useEffect(() => () => {
+    if (retryRef.current !== null) clearTimeout(retryRef.current);
+    retryRef.current = null;
+  }, []);
+
   useEffect(() => {
     const canvas = overlayRef.current;
     if (!canvas || !guarded) return;
@@ -63,32 +66,38 @@ export function useOverlayGuard({ overlayRef, belowRefs, guarded, markDirty, onL
     canvas.addEventListener('contextlost', lost);
     canvas.addEventListener('contextrestored', again);
     document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', back);
+    window.addEventListener('focus', back);
     return () => {
       canvas.removeEventListener('contextlost', lost);
       canvas.removeEventListener('contextrestored', again);
       document.removeEventListener('visibilitychange', back);
-      if (retryRef.current !== null) clearTimeout(retryRef.current);
-      retryRef.current = null;
+      window.removeEventListener('pageshow', back);
+      window.removeEventListener('focus', back);
       show(true);
     };
   }, [overlayRef, guarded, show, again]);
 
-  return useCallback(() => {
+  const checkOverlay = useCallback(() => {
     const canvas = overlayRef.current;
     if (!guarded || !canvas || canvas.width === 0 || canvas.height === 0) return;
     const ctx = canvas.getContext('2d');
     const size = `${canvas.width}x${canvas.height}`;
-    const holds = ctx !== null && ctx.isContextLost?.() !== true && (heldRef.current === size || holdsPixels(ctx));
-    heldRef.current = holds ? size : null;
+    const now = performance.now();
+    const held = heldRef.current?.size === size ? heldRef.current : null;
+    if (!held) onLook();
+    let holds = ctx !== null && ctx.isContextLost?.() !== true;
+    if (ctx && holds && (!held || now - held.at >= LOOK_EVERY_MS)) {
+      markCanvas(ctx);
+      holds = holdsMark(canvas);
+      heldRef.current = { size, at: now };
+    }
+    if (!holds) heldRef.current = null;
     show(holds);
     if (holds) return;
     onLost();
-    retryRef.current ??= setTimeout(() => {
-      retryRef.current = null;
-      // A size set anew, even to what it was, asks the browser for the pixels again.
-      const { width } = canvas;
-      canvas.width = width;
-      again();
-    }, RETRY_MS);
-  }, [overlayRef, guarded, show, again, onLost]);
+    drawAgainSoon();
+  }, [overlayRef, guarded, show, onLost, onLook, drawAgainSoon]);
+
+  return { checkOverlay, drawAgainSoon };
 }

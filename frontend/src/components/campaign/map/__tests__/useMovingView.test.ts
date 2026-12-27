@@ -34,16 +34,16 @@ describe('the margin', () => {
 });
 
 describe('what the canvases hold together', () => {
-  // On a touch screen at most 1.3 times the seven canvases without a margin there were before.
+  // On a touch screen at most 200 MB, which leaves an iPhone its whole margin.
   it.each([
-    ['iPhone', 402, 700, 3, true, 93],
+    ['iPhone', 402, 700, 3, true, 109],
     ['iPad, 13 inch', 1024, 1366, 2, true, 200],
-    ['iPad, 11 inch', 1180, 820, 2, true, 135],
-    ['MacBook', 1512, 855, 2, false, 270],
-    ['2560 by 1440', 2560, 1440, 1, false, 200],
-    ['4K at 1.5', 2560, 1440, 1.5, false, 384],
+    ['iPad, 11 inch', 1180, 820, 2, true, 200],
+    ['MacBook', 1512, 855, 2, false, 222],
+    ['2560 by 1440', 2560, 1440, 1, false, 159],
+    ['4K at 1.5', 2560, 1440, 1.5, false, 320],
   ])('%s: %i by %i at ratio %f stays within its budget with every canvas in use', (_name, width, height, dpr, touch, most) => {
-    for (const canvases of [4, 5, 6]) {
+    for (const canvases of [4, 5]) {
       expect(canvasMemory({ width, height }, dpr, { canvases, touch })).toBeLessThanOrEqual(most * MB);
       expect(canvasMargin({ width, height }, dpr, { canvases, touch }).x).toBeGreaterThan(width / 12);
     }

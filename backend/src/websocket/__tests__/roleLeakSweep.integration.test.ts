@@ -145,7 +145,7 @@ const SHARED: Record<string, string[]> = {
   'lights:replaced': ['lights', 'mapId'],
   'fog:cells': ['cellPx', 'fogCols', 'fogRows', 'mapId', 'revealedCells', 'revealedCells[]'],
   'drawings:state': ['drawings', 'mapId'],
-  'exploration:state': ['cells', 'mapId', 'userId'],
+  'exploration:state': ['cols', 'mapId', 'rows', 'runs', 'userId', 'whole'],
   'token.move.start': ['mapId', 'movedBy', 'tokenId'],
   'token.moved': ['mapId', 'movedBy', 'tokenId', 'x', 'y'],
   // A PC's hit points: every member reads a PC sheet (services/sheetHp.ts).
@@ -4051,7 +4051,7 @@ describe('the other events of a fight, made for a hidden creature', () => {
       for (const word of [TRIGGER, HANDED, TRIGGER_NAME, 'reaction.offer', 'areas:cleared']) expect({ event, word, sent: text.includes(word) }).toEqual({ event, word, sent: false });
     }
     // Forgotten for everyone alike, whoever had explored what.
-    expect(live['exploration:reset'][who].filter(([e]) => e.startsWith('exploration'))).toEqual([['exploration:state', { mapId, userId: null, cells: [] }]]);
+    expect(live['exploration:reset'][who].filter(([e]) => e.startsWith('exploration'))).toEqual([['exploration:state', { mapId, userId: null, cols: 96, rows: 96, whole: true, runs: [] }]]);
   });
 
   it('answers a member who names the hidden creature or effect as for one that is not there', async () => {

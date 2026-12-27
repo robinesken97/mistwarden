@@ -5,7 +5,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { cellsInParts, fogOperationsForBox, explorationReports } from '../fogSends';
-import { MAX_EXPLORATION_REPORT_CELLS } from '@/constants/mapLimits';
+import { MAX_EXPLORATION_REPORT_NUMBERS } from '@/constants/mapLimits';
+import { addRuns } from '@/utils/exploredParts';
 import type { FogState } from '@/types/walls';
 
 const fog: FogState = { fogCols: 20, fogRows: 15, cellPx: 50, revealed: new Array<boolean>(300).fill(false) };
@@ -51,16 +52,24 @@ describe('fogOperationsForBox', () => {
 });
 
 describe('explorationReports', () => {
-  it('sends a report of the most squares a report may name whole, and one more in two', () => {
-    const most = Array.from({ length: MAX_EXPLORATION_REPORT_CELLS }, (_, i) => i);
+  it('sends as many numbers as a report may hold whole, and more in two that each count from the first part', () => {
+    // Every other part, so each takes two numbers.
+    const most = Array.from({ length: MAX_EXPLORATION_REPORT_NUMBERS }, () => 1);
     expect(explorationReports(most)).toEqual([most]);
 
-    const reports = explorationReports([...most, MAX_EXPLORATION_REPORT_CELLS]);
-    expect(reports.map((r) => r.length)).toEqual([MAX_EXPLORATION_REPORT_CELLS, 1]);
-    expect(reports.flat()).toEqual([...most, MAX_EXPLORATION_REPORT_CELLS]);
+    const runs = [...most, 5, 3];
+    const reports = explorationReports(runs);
+    expect(reports).toEqual([most, [MAX_EXPLORATION_REPORT_NUMBERS + 5, 3]]);
+
+    const total = MAX_EXPLORATION_REPORT_NUMBERS + 8;
+    const once = new Uint8Array(Math.ceil(total / 8));
+    const inTwo = new Uint8Array(once.length);
+    addRuns(once, runs, total);
+    for (const report of reports) addRuns(inTwo, report, total);
+    expect(inTwo).toEqual(once);
   });
 
-  it('sends nothing for no squares', () => {
+  it('sends nothing for nothing new', () => {
     expect(explorationReports([])).toEqual([]);
   });
 });

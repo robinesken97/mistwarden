@@ -23,7 +23,7 @@ export function recordingContext(canvas: HTMLCanvasElement): { ctx: CanvasRender
     const height = Number(h) || 0;
     return { width, height, data: new Uint8ClampedArray(width * height * 4) };
   };
-  const props: Record<string, unknown> = { canvas };
+  const props: Record<string, unknown> = { canvas, isContextLost: () => false };
   const ctx = new Proxy(props, {
     get(target, prop) {
       if (typeof prop !== 'string') return undefined;

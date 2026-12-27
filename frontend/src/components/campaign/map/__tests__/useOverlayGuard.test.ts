@@ -8,6 +8,7 @@ let alpha: number | null;
 let probes: number;
 const markDirty = vi.fn();
 const onLost = vi.fn();
+const onLook = vi.fn();
 const canvas = () => ({ current: document.createElement('canvas') });
 let overlayRef: { current: HTMLCanvasElement };
 let below: { current: HTMLCanvasElement }[];
@@ -18,10 +19,11 @@ beforeEach(() => {
   probes = 0;
   markDirty.mockClear();
   onLost.mockClear();
+  onLook.mockClear();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
     if (alpha === null) return null;
     return {
-      canvas: this, setTransform: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(),
+      canvas: this, save: vi.fn(), restore: vi.fn(), setTransform: vi.fn(), fillRect: vi.fn(), drawImage: vi.fn(),
       getImageData: () => { probes++; return { data: [0, 0, 0, alpha] }; },
     } as never;
   });
@@ -33,7 +35,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const guard = (guarded = true) => renderHook(() => useOverlayGuard({ overlayRef, belowRefs: below, guarded, markDirty, onLost })).result.current;
+const guard = (guarded = true) => renderHook(() => useOverlayGuard({ overlayRef, belowRefs: below, guarded, markDirty, onLost, onLook })).result.current.checkOverlay;
 const hidden = () => below.map((c) => c.current.style.visibility === 'hidden');
 
 describe('the overlay guard', () => {
@@ -53,18 +55,30 @@ describe('the overlay guard', () => {
     expect(hidden()).toEqual([false, false]);
   });
 
-  it('looks once at each size, and again when the page comes back to the front', () => {
+  it('looks once a second, at each size, and whenever the page comes back to the front', () => {
     const check = guard();
     check();
     check();
     expect(probes).toBe(1);
-    overlayRef.current.width = 900;
+    vi.advanceTimersByTime(1000);
     check();
     expect(probes).toBe(2);
-    document.dispatchEvent(new Event('visibilitychange'));
-    expect(markDirty).toHaveBeenCalledTimes(1);
-    check();
-    expect(probes).toBe(3);
+    expect(onLook).toHaveBeenCalledTimes(1);
+
+    const comesBack = [
+      () => { overlayRef.current.width = 900; },
+      () => document.dispatchEvent(new Event('visibilitychange')),
+      () => window.dispatchEvent(new Event('pageshow')),
+      () => window.dispatchEvent(new Event('focus')),
+    ];
+    comesBack.forEach((event, i) => {
+      event();
+      check();
+      expect(probes).toBe(3 + i);
+      // The darkness's own canvases are looked at with it.
+      expect(onLook).toHaveBeenCalledTimes(2 + i);
+    });
+    expect(markDirty).toHaveBeenCalledTimes(3);
   });
 
   it('leaves the GM the map', () => {

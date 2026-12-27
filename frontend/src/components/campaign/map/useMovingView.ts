@@ -29,12 +29,10 @@ const GROWTH = 1.5;
 const MAX_SCALE = 1.2;
 
 /**
- * What all the view-sized canvases of a map may hold together on a touch
- * screen, in map boxes: 90 MB on an iPhone, 200 on a large iPad. Safari there
- * blanks or refuses canvases past a total of its own, and seven of them, one
- * box each, were in use before they had a margin.
+ * The bytes all the view-sized canvases of a map may hold together on a touch
+ * screen: Safari there blanks or refuses canvases past a total of its own.
  */
-const TOUCH_BOXES = 8.9;
+const TOUCH_BYTES = 200 * 2 ** 20;
 
 /** How many canvases of the view's size a map has at once (canvasMargin's `canvases`), and whether the touch budget holds for them. */
 export interface CanvasBudget { canvases: number; touch: boolean }
@@ -43,7 +41,7 @@ export interface CanvasBudget { canvases: number; touch: boolean }
 export function canvasMargin({ width, height }: Size, dpr: number, { canvases, touch }: CanvasBudget): Point {
   const area = width * height * dpr * dpr;
   if (!(area > 0)) return { x: 0, y: 0 };
-  const boxes = Math.min(MAX_BACKING_PIXELS / area, touch ? TOUCH_BOXES / canvases : Infinity);
+  const boxes = Math.min(MAX_BACKING_PIXELS / area, touch ? TOUCH_BYTES / (4 * canvases * area) : Infinity);
   const share = Math.max(0, Math.min(GROWTH, Math.sqrt(boxes)) - 1) / 2;
   return { x: Math.floor(width * dpr * share) / dpr, y: Math.floor(height * dpr * share) / dpr };
 }
