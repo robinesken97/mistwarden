@@ -68,6 +68,17 @@ describe('PointerText', () => {
     expect(await screen.findByText('The book text.')).toBeInTheDocument();
     expect(api.listCampaignClasses).toHaveBeenCalledWith('c1', true);
   });
+  it('finds the trait in whichever of several books\' rows of one species holds it', async () => {
+    vi.mocked(api.listCampaignCharacterOptions).mockResolvedValue({
+      species: [
+        { name: 'Halfling', source: 'custom:erlw', featureTexts: { 'Medical Intuition': 'A die on Medicine.' } },
+        { name: 'Halfling', source: 'custom:phb', featureTexts: { Brave: 'Advantage against fear.' } },
+      ], backgrounds: [], feats: [],
+    } as never);
+    show({ library: 'character options', owner: 'Halfling', feature: 'Brave', sentence: 'See Halfling in the character options.' });
+    expect(await screen.findByText('Advantage against fear.')).toBeInTheDocument();
+  });
+
   it('reads the origin\'s own description without a feature', async () => {
     vi.mocked(api.getCampaignClass).mockResolvedValue({ description: 'A scholar of magic.', featureTexts: {}, subclasses: [] } as never);
     show({ owner: 'Wizard', feature: undefined });
@@ -75,6 +86,14 @@ describe('PointerText', () => {
     vi.mocked(api.listCampaignCharacterOptions).mockResolvedValue({ species: [{ name: 'Elf', description: 'Graceful and long-lived.' }], backgrounds: [], feats: [] } as never);
     show({ owner: 'Elf', library: 'character options', feature: undefined });
     expect(await screen.findByText('Graceful and long-lived.')).toBeInTheDocument();
+  });
+  it('keeps a book\'s text held back where the SRD row of the name has one', async () => {
+    vi.mocked(api.listCampaignCharacterOptions).mockResolvedValue({ species: [
+      { name: 'Elf', source: 'srd', description: 'Open.', featureTexts: { Darkvision: 'You see in the dark.' } },
+      { name: 'Elf', source: 'custom:phb', description: null, featureTexts: null },
+    ], backgrounds: [], feats: [] } as never);
+    show({ library: 'character options', owner: 'Elf', feature: 'Darkvision', sentence: 'See Elf in the character options.' });
+    expect(await screen.findByText('The DM has not shared this text.')).toBeInTheDocument();
   });
   it('says so where the library holds the text back, and keeps the sentence in no campaign', async () => {
     vi.mocked(api.getCampaignClass).mockResolvedValue({ featureTexts: null, subclasses: [{ name: 'School of Evocation', featureTexts: null }] } as never);

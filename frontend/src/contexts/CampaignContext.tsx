@@ -264,6 +264,9 @@ function vibeEffectOf(settings: VibeSettings | undefined, currentVibe: string | 
 export function CampaignProvider({ children }: CampaignProviderProps) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  // A new function on every change of address: in loadCampaign's dependencies it read the whole campaign again when the settings opened and closed.
+  const navigateRef = useRef(navigate);
+  useEffect(() => { navigateRef.current = navigate; }, [navigate]);
   const { user } = useAuth();
 
   const [campaign, setCampaign] = useState<Campaign | null>(null);
@@ -459,17 +462,17 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
       // Handle specific errors
       if (apiErrorStatus(err) === 403) {
         setError('You do not have permission to view this campaign.');
-        redirectTimer.current = setTimeout(() => navigate('/dashboard'), 2000);
+        redirectTimer.current = setTimeout(() => navigateRef.current('/dashboard'), 2000);
       } else if (apiErrorStatus(err) === 404) {
         setError('Campaign not found');
-        redirectTimer.current = setTimeout(() => navigate('/dashboard'), 2000);
+        redirectTimer.current = setTimeout(() => navigateRef.current('/dashboard'), 2000);
       } else {
         setError(apiErrorMessage(err) || 'Failed to load campaign.');
       }
     } finally {
       if (isNewest()) setLoading(false);
     }
-  }, [navigate, applyCampaignEffects, setPrepared, putTableMap]);
+  }, [applyCampaignEffects, setPrepared, putTableMap]);
 
   /** The campaign as it is now, or null when a newer re-read has started or the page has moved on. */
   const rereadCampaign = useCallback(async (campaignId: string) => {

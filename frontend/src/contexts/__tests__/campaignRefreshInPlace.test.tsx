@@ -75,7 +75,7 @@ function Page() {
 const renderAt = (path: string) => render(
   <MemoryRouter initialEntries={[path]}>
     <Routes>
-      <Route path="/campaigns/:id" element={<CampaignProvider><Page /></CampaignProvider>} />
+      <Route path="/campaigns/:id/*" element={<CampaignProvider><Page /></CampaignProvider>} />
       <Route path="/dashboard" element={<p>Dashboard</p>} />
     </Routes>
   </MemoryRouter>,
@@ -203,4 +203,15 @@ it('puts a hit point change in the store without re-rendering what reads the cam
 
   expect(useGameStore.getState().characterHp['char-1']).toEqual({ current: 4, max: 10, temp: 0 });
   expect(renders).toBe(before);
+});
+
+it('leaves the table standing while the settings open and close over it', async () => {
+  getCampaign.mockResolvedValue(campaign('c1', 'The Keep'));
+  renderAt('/campaigns/c1');
+  await waitFor(() => expect(mounts).toBe(1));
+  const reads = getCampaign.mock.calls.length;
+  await act(async () => goTo!('/campaigns/c1/settings'));
+  await act(async () => goTo!('/campaigns/c1'));
+  expect(getCampaign.mock.calls).toHaveLength(reads);
+  expect(mounts).toBe(1);
 });
