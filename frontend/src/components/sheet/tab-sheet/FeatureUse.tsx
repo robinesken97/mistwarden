@@ -67,7 +67,7 @@ function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): Ta
   const name = TURNINGS.find((t) => t.toLowerCase() === bare(feature.name));
   if (name) return { kind: 'turn', name };
   if (bare(feature.name) === 'action surge') return { kind: 'surge' };
-  const states = switchableStates(sheet).filter((s) => baseFeatureName(s.name) === bare(feature.name));
+  const states = switchableStates(sheet).filter((s) => !s.notBegun && baseFeatureName(s.name) === bare(feature.name));
   return states.length > 0 ? { kind: 'state', states } : undefined;
 }
 

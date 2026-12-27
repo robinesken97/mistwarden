@@ -12,6 +12,7 @@
  * reads "Ring of Protection +1". A bonus worth 0 adds no term.
  */
 
+import { usesNotBegun } from '../../featureEntries';
 import { type FeatureCost,
   ABILITY_KEYS,
   ANY_CLASS,
@@ -255,13 +256,15 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
 }
 
 /** The states the sheet's features can switch on, each key once, with the effect that does it: what `effect.apply` puts on the holder. */
-export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true; /** It names a creature this near. */ foeWithin?: number }> {
+export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true; /** It names a creature this near. */ foeWithin?: number; /** Its feature's uses pay it and have not begun. */ notBegun?: true }> {
   const out = new Map<string, ReturnType<typeof switchableStates>[number]>();
-  for (const definition of featureEffects(data, listedFeatures(data))) {
+  const listed = listedFeatures(data);
+  for (const definition of featureEffects(data, listed)) {
+    const notBegun = !definition.state?.cost && usesNotBegun(listed.get(optionNameParts(definition.source.name).base) ?? {});
     const effect = definition.off ? undefined : stateEffect(definition);
     if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, {
       key: effect.inState.key, name: effect.name, effect, ...(definition.state?.cost && { cost: definition.state.cost }),
-      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }), ...(definition.state?.foeWithin && { foeWithin: definition.state.foeWithin }),
+      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }), ...(definition.state?.foeWithin && { foeWithin: definition.state.foeWithin }), ...(notBegun && { notBegun }),
     });
   }
   return [...out.values()];

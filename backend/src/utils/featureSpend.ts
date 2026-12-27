@@ -16,7 +16,7 @@ import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
-import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './featureEntries';
+import { collectSheetFeatures, readFeatureUses, usesNotBegun, type FeatureEntry } from './featureEntries';
 import { addGrantedDie, costAmount, costPayerNames, dieActionFor, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, REROLL_ROLL_KINDS, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
 import { dieCostAfter, namedCostAfter, namedCostBack, spellDie } from './rules/effects/dice';
 import type { AutomationMode } from './rules/hitPoints';
@@ -256,6 +256,7 @@ export async function grantDie(giverId: string, index: number, name: string, rec
     const giverData = withFeature(giverSheet, index, name, (entry) => {
       const sides = entry.grant && grantDieSides(entry.grant, giverSheet);
       if (!entry.grant) return `${entry.name} grants no die`;
+      if (usesNotBegun(entry)) return `${entry.name} has no uses yet`;
       if (!sides) return `${entry.name} grants no die at this level`;
       die = { die: sides, from, featureName: entry.name.slice(0, 100) };
       // A feature without a count of uses grants without spending one.

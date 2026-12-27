@@ -18,6 +18,7 @@ import { prisma, createTestUser, createTestCampaign, cleanupCampaigns, cleanupUs
 import { createWsTestServer, waitForEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { GameSystem } from '../../game-systems';
 import { toJson } from '../../utils/prisma-json';
+import * as shared from '../../websocket/shared';
 import { sheetAbilityScore } from '../../utils/rules/fifthEdition';
 import type { LastingEntry } from '../../utils/rules/effects/lasting';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
@@ -76,6 +77,8 @@ async function heard(who: keyof typeof sockets, events: string[], during: () => 
 }
 
 beforeAll(async () => {
+  // `settled` pings more than ten times a second on a quick run: the ceiling refused one, and the wait for its pong timed out.
+  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   const stamp = randomUUID().slice(0, 8);
   const users = await Promise.all(['gm', 'player', 'other', 'spectator'].map((name) => createTestUser({ email: `lasting-${name}-${stamp}@test.mistwarden.local`, displayName: `Lasting ${name}` })));
   [gmId, playerId, otherId] = users.map((u) => u.id);

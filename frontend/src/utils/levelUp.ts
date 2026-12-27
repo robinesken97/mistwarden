@@ -733,7 +733,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   // The new ones (appended in order) carry where they came from and their mapping's blocks, computed (rules/effects/resync.ts).
   const origins = gained.origins.filter((o) => o.origin.kind === 'feat' || isNew(o.name)).map((o) => o.origin);
   const kept = (sheet.featuresAndTraits ?? []).length;
-  const features = counted.map((f, i) => (i < kept ? recountedUses(f, choices.mappings ?? [], out) : typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
+  const features = counted.map((f, i) => (i < kept ? recountedUses(f, choices.mappings ?? [], out, counted.slice(0, i)) : typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
   if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
 
   // What the sheet's features add to each level taken (Draconic Resilience, Dwarven Toughness), counting the features just added.

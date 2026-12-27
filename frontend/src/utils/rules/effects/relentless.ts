@@ -7,7 +7,7 @@
  * saves its sheet counts since the last rest (`zeroHpSaves`), by the feature's name. The server rolls (websocket/handlers/characters.ts).
  */
 
-import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '../../featureEntries';
+import { collectSheetFeatures, readFeatureUses, type FeatureEntry, usesNotBegun } from '../../featureEntries';
 import type { SourcedModifier } from './evaluate';
 import type { AbilityKey } from './model';
 import { baseFeatureName } from './srdFeatures';
@@ -55,7 +55,7 @@ export function enduresFall(sheet: unknown, fall: HitPointFall): FeatureEntry[] 
   if (!fallsAlive(fall)) return null;
   const features = collectSheetFeatures(sheet);
   const index = features.findIndex((f) => baseFeatureName(f.name) === baseFeatureName(RELENTLESS_ENDURANCE));
-  if (index === -1) return null;
+  if (index === -1 || usesNotBegun(features[index])) return null;
   const uses = readFeatureUses(features[index].uses) ?? ONE_USE;
   if (uses.used >= uses.max) return null;
   return features.map((f, i) => (i === index ? { ...f, uses: { ...uses, used: uses.used + 1 } } : f));

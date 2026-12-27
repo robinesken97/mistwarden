@@ -5,7 +5,13 @@
  * counters kept, hand-set blocks left byte for byte, a second run changing
  * nothing. SRD 5.1 names only.
  */
-import { inferOrigin, otherConflicts, resolveMapping, resyncFeatures, type MappingRow, type OriginLibrary } from '../effects';
+import { inferOrigin, mappedEntry, otherConflicts, recountedUses, resolveMapping, resyncFeatures, type MappingRow, type OriginLibrary } from '../effects';
+import { featureChanceOf } from '../effects/chance';
+import { featureHealOf } from '../effects/heal';
+import { saveAttackOf } from '../effects/saveAttack';
+import { dieChoices, namedCostAfter, namedLeft } from '../effects/dice';
+import { switchableStates } from '../effects/evaluate';
+import type { FeatureEntry } from '../../featureEntries';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
 const sheet = (extra: Record<string, unknown>) => ({
@@ -195,5 +201,85 @@ describe('resyncFeatures', () => {
     });
     expect(otherConflicts(s)).toEqual([{ kind: 'save', key: 'dexterity', other: 1, effects: ['Ring of Protection'] }]);
     expect(resyncFeatures(s, [], library).otherConflicts).toHaveLength(1);
+  });
+});
+
+describe('uses a mapping gives only from a later level', () => {
+  const uses = { max: { class: 'fighter', steps: [{ level: 10, value: 1 }, { level: 15, value: 2 }] }, recharge: 'long' as const };
+  const modifiers = [
+    { kind: 'heal', amount: 5, to: 'self', action: 'bonus' },
+    { kind: 'saveAttack', area: { shape: 'radius', feet: 10 }, ability: 'wis', dc: 12, action: 'action' },
+    { kind: 'chance', atMost: 50, action: 'action' },
+  ];
+  const rows = [{ kind: 'class', owner: 'fighter', name: 'stone mantle', mapping: { uses, effects: [{ name: 'Stone Mantle', source: { kind: 'feature', name: 'Stone Mantle' }, modifiers }] } }] as unknown as MappingRow[];
+  const at = (level: number) => sheet({ level, classes: [{ name: 'Fighter', level }] });
+  const added = mappedEntry({ name: 'Stone Mantle', description: '' }, { kind: 'class', owner: 'Fighter', level: 1 }, rows, at(1));
+  const offered = (entry: FeatureEntry, level: number) => [featureHealOf(at(level), entry), saveAttackOf(at(level), entry), featureChanceOf(at(level), entry)].map(Boolean);
+
+  it('offers no use below the first step', () => {
+    expect(added.uses).toBeUndefined();
+    expect(offered(added, 1)).toEqual([false, false, false]);
+    expect(recountedUses(added, rows, at(9))).toBe(added);
+  });
+
+  it('counts them in full at that level, and offers the use from then on', () => {
+    const counted = recountedUses(added, rows, at(10));
+    expect(counted).toMatchObject({ uses: { max: 1, used: 0, recharge: 'long' }, blocksMode: { uses: 'computed' } });
+    expect(offered(counted, 10)).toEqual([true, true, true]);
+    const spent = { ...counted, uses: { ...counted.uses!, used: 1 } };
+    expect(recountedUses(spent, rows, at(15)).uses).toMatchObject({ max: 2, used: 1 });
+  });
+
+  it('leaves a count removed or set by hand, and a later entry of the same tracker', () => {
+    const removed: FeatureEntry = { ...added, blocksMode: { ...added.blocksMode, uses: 'manual' } };
+    expect(recountedUses(removed, rows, at(10))).toBe(removed);
+    const typed: FeatureEntry = { ...removed, uses: { max: 4, used: 3, recharge: 'short' } };
+    expect(recountedUses(typed, rows, at(10))).toBe(typed);
+    expect(recountedUses(added, rows, at(10), [added])).toBe(added);
+  });
+
+  it('offers and accepts nothing that spends them: a once-per-creature heal, a die, a state, a cost taken from them', () => {
+    const state = { kind: 'heal', amount: 5, to: 'self', action: 'bonus', oncePerTarget: 'long' };
+    const rage = { name: 'Stone Mantle', source: { kind: 'feature', name: 'Stone Mantle' }, modifiers: [state], state: { key: 'stone-mantle', action: 'bonus' } };
+    const mapping = { uses, die: { do: 'add', on: ['save'], die: 6, whose: 'own' }, effects: [rage] };
+    const own = [{ kind: 'class', owner: 'fighter', name: 'stone mantle', mapping }] as unknown as MappingRow[];
+    const entry = mappedEntry({ name: 'Stone Mantle', description: '' }, { kind: 'class', owner: 'Fighter', level: 1 }, own, at(1));
+    expect(entry.blocksMode?.uses).toBe('later');
+    const spends = (e: FeatureEntry, level: number) => {
+      const held = { ...at(level), featuresAndTraits: [e] };
+      return {
+        heal: !!featureHealOf(held, e),
+        die: !dieChoices(held, 'save')[0]?.problem,
+        state: switchableStates(held).some((o) => o.key === 'stone-mantle' && !o.notBegun),
+        cost: 'features' in namedCostAfter([e], ['Stone Mantle'], 1, held),
+        left: namedLeft([e], ['Stone Mantle'], held),
+      };
+    };
+    expect(spends(entry, 1)).toEqual({ heal: false, die: false, state: false, cost: false, left: 0 });
+    // A sheet from before the mark gets it at its next level.
+    const { blocksMode, ...rest } = entry;
+    expect(recountedUses({ ...rest, blocksMode: { effects: blocksMode!.effects } }, own, at(2)).blocksMode).toMatchObject({ uses: 'later' });
+    expect(spends(recountedUses(entry, own, at(10)), 10)).toEqual({ heal: true, die: true, state: true, cost: true, left: 1 });
+  });
+
+  const beforeMark: FeatureEntry = { ...added, blocksMode: { effects: added.blocksMode!.effects } };
+  const endless = [{ ...rows[0], mapping: { ...rows[0].mapping, uses: { ...uses, unlimitedFrom: 20 } } }] as MappingRow[];
+  const synced = (entry: FeatureEntry, from: MappingRow[], level: number) => {
+    const out = resyncFeatures({ ...at(level), featuresAndTraits: [entry] }, from, library);
+    return { ...out, entry: (out.sheet as { featuresAndTraits: FeatureEntry[] }).featuresAndTraits[0] };
+  };
+
+  it('marks a sheet from before the mark when its features are updated, once', () => {
+    const first = synced(beforeMark, rows, 1);
+    expect(first.changes).toEqual([{ index: 0, feature: 'Stone Mantle', key: 'uses', before: undefined, after: 'later' }]);
+    expect(first.entry.blocksMode?.uses).toBe('later');
+    expect(resyncFeatures(first.sheet, rows, library).changes).toEqual([]);
+  });
+
+  it('lifts the mark where the level jumps straight to unlimited, at level-up and on update', () => {
+    expect(recountedUses(added, endless, at(20)).blocksMode?.uses).toBe('computed');
+    const updated = synced(added, endless, 20);
+    expect(updated.changes).toEqual([{ index: 0, feature: 'Stone Mantle', key: 'uses', before: 'later', after: undefined }]);
+    expect(updated.entry.blocksMode?.uses).toBe('computed');
   });
 });

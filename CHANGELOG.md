@@ -2,12 +2,16 @@
 
 All notable changes to Mistwarden are documented in this file. Mistwarden is based on [CozyVTT](https://github.com/CheekyChinchilla/CozyVTT) 1.7.0 by CheekyChinchilla (AGPL-3.0).
 
-## [Unreleased]
+## Unreleased
 
 ### Added
 
 - Rules a server's own feature mappings can say: what weapons count as (another ability for their attacks, a monk weapon, a finesse one), for named kinds, magic weapons or one weapon marked in the inventory as **Chosen weapon**. A spell a feature gives can cost points of another feature (2 Ki) or take a pact slot beside its daily use. Attacks can count as magical by name, as a monk weapon or in a beast's form. The die of a card after a hit can step up with a class level (d8, from 10th level d10). A feature you switch on can make a spell's damage of a type the most it can be, or add damage of another type to it. Casting a spell or spending a feature's points with the action can open an attack as a bonus action, and a feature can give temporary hit points on a Reckless Attack.
 - The seven warlock invocations that cast a spell once a day (Mire the Mind and its kind) list that spell on the sheet: a cast takes a warlock slot and the day's use.
+
+### Fixed
+
+- A feature whose own mapping gives its uses only from a later level gets them on levelling up to it, and offers or accepts nothing that spends them before that.
 
 ## [2.0.0] - 2026-12-27
 

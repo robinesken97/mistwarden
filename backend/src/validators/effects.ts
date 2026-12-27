@@ -558,7 +558,7 @@ export const featureEffectFields = {
   // What is left to the player's hand, `{n}` for `amount` (srdFeatures.ts FeatureNote).
   note: asOneValue(featureNoteSchema).optional(),
   replaces: shortText.trim().min(1).max(120).optional(),
-  blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual'])).optional(),
+  blocksMode: z.partialRecord(z.enum(FEATURE_BLOCK_KEYS), z.enum(['computed', 'manual', 'later'])).optional(),
 };
 
 // ── The table's effect events (websocket/handlers/effects.ts) ──
