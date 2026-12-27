@@ -482,6 +482,40 @@ describe('a passed save on a zone', () => {
   });
 });
 
+describe('a save on a zone that nothing decides', () => {
+  const under = async (area: Record<string, unknown>) => {
+    const { x, y } = centre(10, 10);
+    await setMode('auto');
+    expect(await place(gm, { effect: 'damage', damage: '4d10', damageType: 'radiant', saveAbility: 'wis', anchorX: x, anchorY: y, ...area })).toMatchObject({ ok: true });
+    const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+    await move(goblin, 10, 10);
+    const event = await told;
+    await sleep(QUIET_MS);
+    return event;
+  };
+
+  it('is the DM\'s under auto: a pass its spell does not say the damage of, and a save without a DC', async () => {
+    const spell = await prisma.spellTemplate.create({ data: { name: `Unread ${runId}`, campaignId, level: 2, saveAbility: 'wisdom' } });
+    const passed = await under({ label: spell.name, spellId: spell.id, saveDc: 1 });
+    expect(passed).toMatchObject({ mode: 'suggest', applied: false, shareId: expect.any(String), save: { passed: true }, amount: Math.floor(passed.rolled! / 2) });
+    expect(await goblinHp()).toBe(60);
+
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(goblin, 15, 15, { disposition: 'hostile', hp: { current: 60, max: 60, temp: 0 }, statBlock: { abilities: { wis: 10 } } })]) } });
+    const noDc = await under({ label: `Nameless ${runId}` });
+    expect(noDc).toMatchObject({ mode: 'suggest', applied: false, shareId: expect.any(String), save: { passed: null }, amount: noDc.rolled });
+    expect(await goblinHp()).toBe(60);
+  });
+
+  it('lands a failure at once, whatever its spell leaves unsaid', async () => {
+    const spell = await prisma.spellTemplate.create({ data: { name: `Unsaid ${runId}`, campaignId, level: 2, saveAbility: 'wisdom' } });
+    const failed = await under({ label: spell.name, spellId: spell.id, saveDc: 30 });
+    expect(failed).toMatchObject({ mode: 'auto', applied: true, amount: failed.rolled });
+    expect(await goblinHp()).toBe(60 - failed.amount!);
+  });
+});
+
 describe('a caster whose spells ignore a resistance', () => {
   it('does so with a zone it concentrates on, whose dice then count as at least so much', async () => {
     await setMode('auto');

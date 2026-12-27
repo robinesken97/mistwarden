@@ -203,7 +203,7 @@ import { sheetConditions } from '../utils/sheetConditions';
 import { clearEffectConditions, secretSources, type EndedRow } from './effectConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
-import { closedUnanswered, eventSheetIds, maskedFor, projectCombatEvent, toldAtOnce, type CombatViewer } from './combatEventView';
+import { closedUnanswered, eventSheetIds, maskedFor, projectCombatEvent, restTold, toldAtOnce, type CombatViewer } from './combatEventView';
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf, sheetHitAfterDefenses } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
@@ -671,8 +671,9 @@ const readsSaveOf = (viewer: CombatViewer, tokenId: string) => viewer.seen?.toke
 /**
  * Send `event` to each socket of the campaign as its member may see it, nothing to one it projects to nothing, and keep
  * what each member who is no GM was sent, connected or not (keepTold): the past reads that copy (pastCombatEvents).
+ * `restDecided`: it goes on from what was left to the DM (`open`), and who reads it as applied already hears nothing.
  */
-export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent, toldAlready = false): Promise<void> {
+export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent, toldAlready = false, restDecided = false): Promise<void> {
   const members = [...(await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })), PLAIN_PLAYER];
   const viewerOf = await viewersFor(campaignId, event, members);
   const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
@@ -683,11 +684,13 @@ export async function sendCombatEvent(io: Server, campaignId: string, event: Com
   await keepTold(event.id, [...copies, ...ended].filter(([userId]) => !gms.has(userId)))
     .catch((err) => logger.warn('combat event: what was told not kept', { err, campaignId, eventId: event.id }));
   await noteOutcome(io, campaignId, event, copies);
+  const again = new Set(restDecided ? members.flatMap((m) => (restTold(event, viewerOf(m)) ? [m.userId] : [])) : []);
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { userId = '', role } = s as unknown as AuthenticatedFields;
     const sent = copies.get(userId) ?? ended.get(userId);
     // A GM made a player since the memberships were read is not sent the GM's copy. Sent again to a player, an event told already
     // (`toldAtOnce`) would say that somebody could have answered it: only a reaction they are told of is news.
+    if (again.has(userId)) continue;
     if (sent && (role === 'GM' || (!gms.has(userId) && (!toldAlready || sent.reactions)))) s.emit('combat.event', sent);
   }
 }
@@ -733,7 +736,7 @@ export async function dropShape(io: Server, campaignId: string, tokenId: string,
     if (!event?.area || event.actor?.tokenId !== tokenId) return;
     delete event.area;
     await storeEvent(campaignId, event);
-    if (event.stage !== 'applied') await sendCombatEvent(io, campaignId, event);
+    if (event.stage !== 'applied') await sendCombatEvent(io, campaignId, event, false, true);
   });
 }
 
@@ -2089,10 +2092,17 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
   await proposeFollowUps(io, campaignId, event, mode).catch((err) => logger.warn('combat event follow-ups not worked out', { err, campaignId, eventId: event.id }));
   // Stored before anything lands: a failure from here on leaves an event the GM applies the rest of, never one resolved again.
   await storeEvent(campaignId, event);
-  if (!event.byPlayer && mode === 'auto') await applyEvent(io, campaignId, event);
+  if (!event.byPlayer && mode === 'auto') await applyEvent(io, campaignId, event, new Set(event.targets.filter((t) => onGuess(event, t)).map((t) => t.creature.tokenId)));
   await sendCombatEvent(io, campaignId, event);
   await offerToDamaged(io, campaignId, event);
 }
+
+/**
+ * Whether what a target takes is a guess: nothing says what a passed save leaves of the damage (spellSaveEffect `default`), and it passed,
+ * or failed with Evasion, which is there only for a half. The half stays the proposal, putting it on is the DM's.
+ */
+const onGuess = (event: CombatEvent, target: CombatTarget): boolean =>
+  !!event.damage && event.onSuccess?.from === 'default' && target.passedBy !== SCULPT_SPELLS && (target.outcome === 'success' || (target.outcome === 'fail' && target.damage?.half === true));
 
 /**
  * Put the damage on: each target's hit point change through the existing paths, which act the defenses, temporary hit
@@ -2105,14 +2115,15 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
  *
  * Each part is written into the event with the change it makes (`landed`). False where a part failed: the event stays
  * `resolved`, and applying it again puts on only what has not landed. A refusal (a token that keeps no hit points, a
- * creature at its limit of effects) is no failure: the event is applied without it.
+ * creature at its limit of effects) is no failure: the event is applied without it. `leave`: the targets (token ids) whose
+ * part is the DM's to decide. The rest lands, the event stays `resolved` for them and names them (`open`).
  * shortcut: what follows a change outside its transaction (a form that ends, a kill's hooks) is lost where the server
  * stops between the two; write it down with the change once that matters.
  */
-async function applyEvent(io: Server, campaignId: string, event: CombatEvent): Promise<boolean> {
+async function applyEvent(io: Server, campaignId: string, event: CombatEvent, leave: ReadonlySet<string> = new Set()): Promise<boolean> {
   const tokens = await eventTokens(campaignId, event);
-  // Targets whose damage failed: they take no effect either, until it lands.
-  const failed = new Set<string>();
+  // Targets left to the DM or whose damage failed: they take no effect either, until it lands.
+  const failed = new Set(leave);
   const effectFailed = async () =>
     (await step(campaignId, event, 'effect', () => putSpellEffectOn(io, campaignId, event, tokens, failed)))
     && event.targets.some((t) => !failed.has(t.creature.tokenId) && t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed'));
@@ -2120,11 +2131,13 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
     // The effect first: Aid raises the maximum it heals up to.
     if (await effectFailed()) return false;
     for (let i = 0; i < event.targets.length; i++) {
+      if (failed.has(event.targets[i].creature.tokenId)) continue;
       if ((await step(campaignId, event, 'healing', () => giveHealing(io, campaignId, event, i))) && !event.targets[i].heal?.applied) failed.add(event.targets[i].creature.tokenId);
     }
   } else {
     for (let i = 0; i < event.targets.length; i++) {
       const { damage, creature } = event.targets[i];
+      if (failed.has(creature.tokenId)) continue;
       if (event.feature?.toZero && event.targets[i].consequences?.some((c) => isZero(c) && c.status === 'proposed') && !damage) {
         if (await step(campaignId, event, 'damage', () => dropTarget(io, campaignId, event, i))) failed.add(creature.tokenId);
         continue;
@@ -2142,6 +2155,7 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
     if (await effectFailed()) return false;
     if (await putFollowUpsOn(io, campaignId, event, failed)) return false;
   }
+  if (leave.size > 0 && failed.size === leave.size) await step(campaignId, event, 'open', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => { stored.open = [...leave]; })));
   if (failed.size > 0) return false;
   await step(campaignId, event, 'close', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => {
     stored.stage = 'applied';
@@ -3639,7 +3653,7 @@ export async function acceptEvent(io: Server, member: CombatMember, eventId: str
     if (!event) return refuse('That event is over');
     if (event.stage !== 'resolved') return refuse(event.stage === 'applied' ? 'That event is applied already' : event.stage === 'awaitingReaction' ? 'That event still waits for reactions' : event.awaitsDamage ? 'That event still waits for its damage' : 'That event still waits for saves');
     const done = await applyEvent(io, member.campaignId, event);
-    await sendCombatEvent(io, member.campaignId, event);
+    await sendCombatEvent(io, member.campaignId, event, false, true);
     await offerToDamaged(io, member.campaignId, event);
     return done ? { ok: true } : refuse('Not all of it could be applied. Apply it again for the rest.');
   });
@@ -3675,7 +3689,7 @@ export async function openSavePrompts(campaignId: string, role: string | undefin
  */
 export async function openCombatEvents(campaignId: string, role: string | undefined, userId: string | undefined): Promise<CombatEventSent[]> {
   const now = Date.now();
-  const select = { id: true, createdAt: true, data: true } as const;
+  const select = { id: true, createdAt: true, updatedAt: true, data: true } as const;
   const open = prisma.combatEvent.findMany({
     where: { campaignId, unansweredAt: null, createdAt: { gte: new Date(now - 24 * 3600_000) }, OR: (['rolled', 'awaitingReaction', 'resolved'] as const).map((stage) => ({ data: { path: ['stage'], equals: stage } })) },
     orderBy: { createdAt: 'desc' }, take: 50, select,
@@ -3704,7 +3718,16 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   // new player can answer; an applied one as they were sent it (toldOf).
   const told = role === 'GM' || !userId ? null : await toldOf(campaignId, userId, new Map(events.flatMap((e) => (e.stage === 'applied' ? [[e.id, e] as const] : []))));
   const viewerOf = await viewersForEvents(campaignId, events.filter((e) => !told?.has(e.id)), [{ userId, role }]);
-  const sent = events.flatMap((event) => (told?.has(event.id) ? told.get(event.id) : projectCombatEvent(event, viewerOf(event)({ userId, role }))) ?? []);
+  // One applied to them but for what they are not told of comes back only where an applied one would.
+  const ofThisRound = (event: CombatEvent) => {
+    const row = rows.get(event.id)!;
+    return fight.active && event.round === fight.round && row.createdAt.getTime() >= now - 3600_000 && !(cleared && row.updatedAt <= cleared);
+  };
+  const sent = events.flatMap((event) => {
+    if (told?.has(event.id)) return told.get(event.id) ?? [];
+    const viewer = viewerOf(event)({ userId, role });
+    return (event.stage === 'resolved' && restTold(event, viewer) && !ofThisRound(event) ? null : projectCombatEvent(event, viewer)) ?? [];
+  });
   if (told && userId) {
     await Promise.all(sent.filter((copy) => copy.area).map((copy) => keepOutline(userId, copy)))
       .catch((err) => logger.warn('combat event: what a reload was sent not kept', { err, campaignId }));

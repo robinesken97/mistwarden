@@ -287,6 +287,14 @@ describe('the GM\'s cards', () => {
     expect(screen.queryByRole('region')).toBeNull();
   });
 
+  it('says that a half nothing told the app is a guess, and that it waits under auto too', () => {
+    store().eventArrived(resolved({ onSuccess: { damage: 'half', from: 'default' }, open: ['goblin'] }));
+    gm();
+    const card = screen.getByRole('region', { name: 'Fireball, result' });
+    expect(card).toHaveTextContent('28 fire damage rolled. Nothing says what a passed save takes, so half is a guess.');
+    expect(card).toHaveTextContent('What the app cannot decide waits for you.');
+  });
+
   it('counts only what an Apply that failed halfway left, also where the event comes with a reload', () => {
     const [orc, imp] = resolved().targets;
     const landed = { ...orc, damage: { ...orc.damage!, applied: true } };

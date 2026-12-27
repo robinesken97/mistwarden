@@ -6135,7 +6135,7 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
     }
     const storm = await ask('gm', 'combat.request', {
       kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['pc', 'warden'], ability: 'dex', dc: 12,
-      damage: { expression: '1d1', parts: [{ expression: '1d1', type: 'fire' }] }, spell: { name: 'Burning Hands', slotLevel: 1 },
+      damage: { expression: '1d1', parts: [{ expression: '1d1', type: 'fire' }] }, spell: { name: 'Burning Hands', slotLevel: 1 }, onSuccess: 'half',
     });
     expect(storm).toMatchObject({ ok: true });
     fights.push(storm.eventId!);

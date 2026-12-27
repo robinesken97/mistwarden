@@ -390,6 +390,7 @@ export const CombatEventSchema = z.object({
   actorTurnsBegun: whole(0, 1_000_000).optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean(),
+  open: z.array(id).max(EFFECT_TARGETS_MAX).optional(),
   byPlayer: z.literal(true).optional(),
   createdAt: z.iso.datetime(),
 }).strict().superRefine((event, ctx) => {
