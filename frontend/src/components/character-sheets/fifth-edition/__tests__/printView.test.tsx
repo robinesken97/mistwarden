@@ -568,6 +568,13 @@ describe('the print view', () => {
     expect(screen.queryByRole('heading', { name: 'Cantrips' })).toBeNull();
   });
 
+  it('finds the text of a cantrip kept as a bare name by its name', async () => {
+    api.listCampaignSpells.mockResolvedValue([...LIBRARY, summary({ id: 'bolt', name: 'Fire Bolt', level: 0 })]);
+    TEXT.bolt = 'You hurl a mote of fire.';
+    renderPage('?show=spells');
+    expect(await screen.findAllByText(/You hurl a mote of fire/)).not.toHaveLength(0);
+  });
+
   it('says the sheet’s numbers in a spell’s text, as the Spells tab does', async () => {
     TEXT.shield = 'It regains 1d4 plus your spellcasting ability modifier.';
     renderPage('?show=spells');
@@ -965,6 +972,13 @@ describe('the printed equipment', () => {
     expect([...container.querySelectorAll('.pp-inv-head[data-table="weapons"] > span')].map((cell) => cell.textContent!.trim()))
       .toEqual(['Equipped', 'Item', 'One-handed', 'Two-handed', 'Properties', 'AC', 'Value', 'Weight']);
     expect(container.querySelector('.pp-inv-legend')).toBeNull();
+  });
+
+  it('leaves what follows a long first scroll to the next page instead of taking it all there', () => {
+    const things = carrying([{ name: 'Rope' }, { name: 'Spell Scroll', kind: 'scroll' }, { name: 'Potion A', kind: 'potion' }]);
+    const parts = (text: string) => equipmentSection(things, undefined, [null, text, null], true).blocks.filter((block) => isValidElement(block) && /Spell Scroll|Potion A/.test(renderToStaticMarkup(<>{block as ReactNode}</>)));
+    expect(parts('Short.')).toHaveLength(1);
+    expect(parts('Long. '.repeat(120))).toHaveLength(2);
   });
 
   it('is headed Inventory, as the app\'s tab is, on a next page too', () => {

@@ -53,6 +53,8 @@ export interface CharacterSheetProps {
    * version the edit started from.
    */
   onEditStart?: () => void;
+  /** The editor closed, saved or cancelled: a page that only edits leaves here, instead of the sheet to look at. */
+  onEditEnd?: () => void;
 
   /**
    * Whether the editor offers a token picture to upload; true unless said

@@ -538,15 +538,16 @@ export function equipmentSection(
   const rows: Row[] = [];
   const kept = (nodes: ReactNode) => <div className="print-keep pp-flowroot">{nodes}</div>;
   const keyed = (nodes: ReactNode[]) => nodes.map((node, i) => <Fragment key={i}>{node}</Fragment>);
-  const group = (title: string, items: ReactNode[], room: ReactNode[], { cols = null as ReactNode, foot = null as ReactNode } = {}) => {
+  const group = (title: string, items: ReactNode[], room: ReactNode[], { cols = null as ReactNode, foot = null as ReactNode, long = false } = {}) => {
     const over = cols ? <>{after}{cols}</> : after;
     // A group's empty rows are never all that goes to a next page: its last thing goes with them.
     const units = items.length > 0 && room.length > 0 ? [...items.slice(0, -1), keyed([items[items.length - 1], ...room])] : [...items, ...room];
     // What names its symbols never stands alone either.
     if (foot && units.length > 0) units[units.length - 1] = keyed([units[units.length - 1], foot]);
-    // Its head is never left at a page's foot with less than two rows.
-    rows.push({ over: after, node: kept(<>{head(title)}{cols}{keyed(units.slice(0, 2))}</>) });
-    units.slice(2).forEach((unit) => rows.push({ over, node: kept(unit) }));
+    // Its head is never left at a page's foot with less than two rows, or one with a long text.
+    const beside = long ? 1 : 2;
+    rows.push({ over: after, node: kept(<>{head(title)}{cols}{keyed(units.slice(0, beside))}</>) });
+    units.slice(beside).forEach((unit) => rows.push({ over, node: kept(unit) }));
   };
   const threes = (own: Entry[]) => Array.from({ length: Math.ceil(own.length / 3) }, (_, i) => gearBlock(own.slice(3 * i, 3 * i + 3), weighs, attacks));
   const blanks = (count: number, node: ReactNode) => (write ? Array.from({ length: count }, () => node) : []);
@@ -571,7 +572,7 @@ export function equipmentSection(
       // Weapons and Armor has five rows at least, two of them empty.
       const empty = at === 0 ? Math.max(2, 5 - own.length) : 2;
       const uses = title === 'Potions and Scrolls';
-      group(title, own.map((entry) => itemBlock(entry, weighs, attacks, uses)), blanks(empty, blankRow(weighs, uses)), { cols: tableHead(weighs, uses), foot: uses ? null : legend });
+      group(title, own.map((entry) => itemBlock(entry, weighs, attacks, uses)), blanks(empty, blankRow(weighs, uses)), { cols: tableHead(weighs, uses), foot: uses ? null : legend, long: (own[0]?.text ?? '').length > 600 });
     }
   });
   if (write) {

@@ -164,11 +164,9 @@ export default function SpellsSection({
           </ListRow>
         );
       })}
-      {campaignId && (
-        <AddRow disabled={listIsFull(data.spellcasting?.spells)} onClick={onAddFromLibrary}>
-          <span className="inline-flex items-center gap-1.5"><BookOpen aria-hidden="true" className="size-4" />Add from library</span>
-        </AddRow>
-      )}
+      <AddRow disabled={listIsFull(data.spellcasting?.spells)} onClick={onAddFromLibrary}>
+        <span className="inline-flex items-center gap-1.5"><BookOpen aria-hidden="true" className="size-4" />Add from library</span>
+      </AddRow>
       <AddRow disabled={listIsFull(data.spellcasting?.spells)}
         onClick={() => { setOpen(spells.length); update('spellcasting.spells', [...spells, newRow({ level: 1, name: '', prepared: false, ritual: false, concentration: false })]); }}>
         Add a spell

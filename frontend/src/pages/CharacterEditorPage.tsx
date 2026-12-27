@@ -23,6 +23,7 @@ import { storeCharacterInList } from '@/hooks/queries';
 import campaignService from '@/services/campaign.service';
 import { CharacterSheetRouter } from '@/components/character-sheets/CharacterSheetRouter';
 import type { Character, Campaign } from '@/types';
+import { GameSystem } from '@/types';
 import { isSupportedOrNoSystem } from '@/constants/game-systems';
 import Button from '@/components/ui/Button';
 import { apiErrorMessage, apiValidationIssues, errorMessage, errorSummary } from '@/utils/errors';
@@ -454,6 +455,8 @@ export default function CharacterEditorPage() {
           mode="edit"
           onSave={handleSheetSave}
           onCancel={handleCancel}
+          // Only 5E has a page for the sheet itself.
+          onEditEnd={character.gameSystem === GameSystem.FIFTH_EDITION ? () => navigate(`/characters/${character.id}/play`, { replace: true }) : undefined}
         />
       </div>
     </div>

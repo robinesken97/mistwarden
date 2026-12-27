@@ -15,7 +15,7 @@
  * Styles: styles/print.css.
  */
 
-import { Fragment, useMemo, type ComponentProps, type ReactNode } from 'react';
+import { Fragment, memo, useMemo, type ComponentProps, type ReactNode } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { ArrowRightFromLine, BookOpenCheck, CircleStar, Clock, Crosshair, Hand, Hourglass, Ruler, ShieldCheck, WandSparkles } from 'lucide-react';
 import { api } from '@/services/api';
@@ -108,7 +108,8 @@ const NO_LEVEL = 10;
 export function usePrintSpells(character: Character): { spells: PrintSpell[]; ready: boolean } {
   const campaignId = character.campaignId ?? null;
   const data = character.data as FifthEditionCharacterData;
-  const own = collectPrintSpells(data);
+  // A cantrip kept as a bare name has no link: the library knows it by its name.
+  const own = collectPrintSpells(data).map((row) => (row.level === 0 && !row.librarySpellId && !row.description ? { ...row, byName: row.name } : row));
   // The spells a feature gives without a slot, at the level they are cast at; the library knows them by name.
   const innate = innateEntries(data);
   const named: Array<Omit<PrintSpellRow, 'level'> & { level?: number; byName?: string; from?: string; uses?: number; per?: string }> = [...own, ...innate.map((i) => ({
@@ -229,8 +230,14 @@ function CastLine({ cast }: { cast: NonNullable<PrintSpell['cast']> }) {
   );
 }
 
-/** `span`: the card's width in sixths of the page. */
-function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
+/** All a card shows of its spell; the symbol of its source (`from`) goes by the name beside it. */
+const cardKey = ({ cast, ...rest }: PrintSpell) => JSON.stringify([rest, cast && { ...cast, from: undefined }]);
+
+/**
+ * `span`: the card's width in sixths of the page. Drawn anew only when its spell says something else: a wizard's cards at
+ * three widths took seconds at every press of a switch beside the paper.
+ */
+const SpellCard = memo(function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
   const facts = stats(spell);
   // The same object while its numbers stay: a page is drawn many times while it is measured.
   const figuresKey = JSON.stringify(spell.figures);
@@ -258,7 +265,7 @@ function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
       </div>
     </PrintCard>
   );
-}
+}, (old, now) => old.span === now.span && (old.spell === now.spell || cardKey(old.spell) === cardKey(now.spell)));
 
 /**
  * Per casting class its ability, save DC, attack and how many spells it may prepare:
