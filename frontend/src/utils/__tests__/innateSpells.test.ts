@@ -5,7 +5,7 @@ import { restInnate, setInnatePick, setInnateUsed, spendInnate } from '../innate
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '../rules/fifthEdition';
 import { withSpellAbility } from '../rules/spellAbility';
 import { takeRest } from '../featureUses';
-import { castText } from '../sheetMechanics';
+import { castText, sheetAfterSpend } from '../sheetMechanics';
 
 const stats = (cha: number, int = 10) => ({ charisma: { score: cha }, intelligence: { score: int } });
 const tiefling = (level: number, over: Record<string, unknown> = {}): FifthEditionCharacterData => ({
@@ -113,5 +113,46 @@ describe('a feature\'s spell and the option that says its ability', () => {
     const picked = with_(effect('Test Gift', {}), effect('Test Gift Charisma', { ability: 'cha', inPlaceOf: 'Test Gift' }));
     expect(picked).toHaveLength(1);
     expect(picked[0]).toMatchObject({ key: 'test gift|misty step', source: 'Test Gift', ability: 'cha', uses: { used: 1 } });
+  });
+});
+
+describe('a spell a feature gives at a cost', () => {
+  const NAME = 'Ember Drill';
+  const monk = (modifier: Record<string, unknown>, over: Record<string, unknown> = {}) => ({
+    level: 6, class: 'Monk', classes: [{ name: 'Monk', level: 6 }], stats: stats(10), featuresAndTraits: [
+      { name: 'Ki', pool: { max: 6, used: 1, recharge: 'short' } },
+      { name: NAME, effects: [{ name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [{ kind: 'spell', noSlot: true, ...modifier }] }] },
+    ], ...over,
+  } as unknown as FifthEditionCharacterData);
+  const cast = (sheet: FifthEditionCharacterData, spellLevel = 1) => {
+    const spell = innateSpells(sheet).find((s) => s.source === NAME)!;
+    return sheetAfterSpend(sheet, { spend: true, innate: { key: spell.key, source: spell.source, level: spell.level }, slotLevel: null, spellLevel });
+  };
+  const ki = (sheet: FifthEditionCharacterData) => (sheet.featuresAndTraits![0] as unknown as { pool: { used: number } }).pool.used;
+
+  it('counts the casts what is left pays for, and is paid from the other feature', () => {
+    const sheet = monk({ spell: 'Burning Hands', cost: { from: 'Ki', amount: 2 } });
+    expect(innateSpells(sheet)[0]).toMatchObject({ cost: { names: ['Ki'], amount: 2, left: 5 }, uses: { max: 2, used: 0 } });
+    const twice = cast(cast(sheet));
+    expect(ki(twice)).toBe(5);
+    expect(innateSpells(twice)[0].uses).toMatchObject({ max: 0, used: 0 });
+    expect(() => cast(twice)).toThrow(/Ki/);
+    expect(twice.spellcasting?.innate).toBeUndefined();
+    expect(takeRest(twice, 'short').changes.join()).not.toMatch(/Burning Hands/);
+    expect(() => setInnateUsed(sheet, innateSpells(sheet)[0].key, 1)).toThrow(/no uses/);
+  });
+
+  it('stays listed with nothing to pay from, and says so', () => {
+    const sheet = monk({ spell: 'Burning Hands', cost: { from: 'Focus' } });
+    expect(innateSpells(sheet)[0].uses?.max).toBe(0);
+    expect(() => cast(sheet)).toThrow(/Focus is not on the sheet/);
+  });
+
+  it('takes a pact slot beside its use, and is cast at the slot\'s level', () => {
+    const sheet = monk({ spell: 'Slow', pactSlot: true, uses: { max: 1, recharge: 'long' } }, { spellcasting: { pactSlots: { total: 2, expended: 1, level: 4 } } });
+    expect(innateSpells(sheet)[0].level).toBe(4);
+    const once = cast(sheet, 3);
+    expect(once.spellcasting).toMatchObject({ pactSlots: { expended: 2 }, innate: [{ used: 1 }] });
+    expect(() => cast({ ...once, spellcasting: { ...once.spellcasting, innate: [] } } as typeof once, 3)).toThrow(/slot/);
   });
 });

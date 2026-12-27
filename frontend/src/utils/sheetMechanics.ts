@@ -23,8 +23,8 @@ import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX, SHEET_LIST_MAX } from '@/constants/sh
 import { listChangeAllowed, listFullMessage } from '@/components/character-sheets/ListLimitNote';
 import { applyHitPointChange, DEAD_NOT_HEALED, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
-import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, sheetModifiers, sorceryPayer, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
-import { spendInnate } from '@/utils/innateSpells';
+import { collectModifiers, defendedDamage, hpMaxBonus, innateSpells, metamagicTotal, sheetModifiers, sorceryPayer, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
+import { sheetAfterCost, spendInnate } from '@/utils/innateSpells';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { attunementFullReason, curseBroken, curseBrokenReason, overAttuned, secondCopyAttuned, secondCopyReason } from '@/utils/rules/itemUse';
@@ -425,11 +425,8 @@ export function castText(name: string, how: { level: number } | { source: string
 /** The sheet after a cast's Metamagic is spent from its sorcery points (Font of Magic's pool); throws where too few are left. */
 export function sheetAfterMetamagic(sheet: Sheet, options: readonly Metamagic[], spellLevel: number): Sheet {
   if (options.length === 0) return sheet;
-  const spent = namedCostAfter(collectSheetFeatures(sheet), sorceryPayer(sheet, metamagicTotal(options, spellLevel)), metamagicTotal(options, spellLevel), sheet);
-  if ('problem' in spent) throw new Error(`${spent.problem}.`);
-  const out = { ...sheet, featuresAndTraits: spent.features };
-  delete (out as Record<string, unknown>).features;
-  return out;
+  const amount = metamagicTotal(options, spellLevel);
+  return sheetAfterCost(sheet, sorceryPayer(sheet, amount), amount);
 }
 
 /**
@@ -441,10 +438,11 @@ export function sheetAfterCast(sheet: Sheet, level: number, spend: boolean, pool
   return spendSlot(sheet, spendsPact(sheet, { level, pool }) ? 'pact' : level);
 }
 
-/** The sheet after all a cast spends of it: an innate spell's use or the slot, and Metamagic's sorcery points. Throws where it cannot pay. */
+/** The sheet after all a cast spends of it: an innate spell's use or cost (and the pact slot it takes) or the slot, and Metamagic's sorcery points. Throws where it cannot pay. */
 export function sheetAfterSpend(sheet: Sheet, { spend, innate, slotLevel, spellLevel, slotPool, metamagic = [] }: Pick<CastRequest, 'spend' | 'innate' | 'slotLevel' | 'spellLevel' | 'slotPool' | 'metamagic'>): Sheet {
   if (!spend) return sheet;
-  const spent = innate ? spendInnate(sheet, innate.key) : slotLevel !== null ? sheetAfterCast(sheet, slotLevel, true, slotPool) : sheet;
+  const given = innate && innateSpells(sheet).find((s) => s.key === innate.key);
+  const spent = innate ? spendInnate(given?.pactSlot ? spendSlot(sheet, 'pact') : sheet, innate.key) : slotLevel !== null ? sheetAfterCast(sheet, slotLevel, true, slotPool) : sheet;
   return sheetAfterMetamagic(spent, metamagic, slotLevel ?? spellLevel);
 }
 

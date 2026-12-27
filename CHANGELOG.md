@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
-- Rules a server's own feature mappings can say: what weapons count as (another ability for their attacks, a monk weapon, a finesse one), for named kinds, magic weapons or one weapon marked in the inventory as **Chosen weapon**.
+- Rules a server's own feature mappings can say: what weapons count as (another ability for their attacks, a monk weapon, a finesse one), for named kinds, magic weapons or one weapon marked in the inventory as **Chosen weapon**. A spell a feature gives can cost points of another feature (2 Ki) or take a pact slot beside its daily use.
 
 ## [2.0.0] - 2026-12-27
 

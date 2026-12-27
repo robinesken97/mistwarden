@@ -216,9 +216,10 @@ export type Modifier =
    * which it counts; `uses` its own count and recharge (none: at will); `ability` the casting ability for its DC and
    * attack, `class` the class it is a spell of, whose ability it has (spellAbility.ts; the sheet's own where both are absent);
    * `slotsToo`: its holder may also cast it with a spell slot they have, prepared or not; `ritualOnly`: only as a ritual;
+   * `cost`: each cast is paid from another feature in place of uses (2 Ki); `pactSlot`: each takes a pact slot besides, and is cast at its level;
    * `inPlaceOf`: it is the same spell of the feature so named, with its uses: an option of that feature's choice says the ability.
    */
-  | { kind: 'spell'; spell?: string; slotsToo?: true; ritualOnly?: true; inPlaceOf?: string; pick?: { id: string; level: number; list?: string; lists?: string[]; schools?: string[]; names?: string[] }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; ability?: AbilityKey; class?: string }
+  | { kind: 'spell'; spell?: string; slotsToo?: true; ritualOnly?: true; inPlaceOf?: string; pick?: { id: string; level: number; list?: string; lists?: string[]; schools?: string[]; names?: string[] }; noSlot: true; level?: number; minLevel?: number; concentration?: true; uses?: { max: Formula; recharge: FeatureRecharge }; cost?: FeatureCost; pactSlot?: true; ability?: AbilityKey; class?: string }
   | { kind: 'rider'; rider: DamageRider; when?: StateTag[] }
   | { kind: 'reroll'; rule: RerollRule }
   /** An attack the feature gives, worked out with the weapons (attacks.ts deriveAttacks). */

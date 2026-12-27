@@ -244,8 +244,9 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('spell'), spell: shortText.min(1).optional(), pick: z.object({ id: shortText.min(1).max(40), level: whole(0, 9), list: shortText.min(1).max(60).optional(), lists: z.array(shortText.min(1).max(60)).min(2).max(6).optional(), schools: z.array(z.enum(SPELL_SCHOOLS)).min(1).max(SPELL_SCHOOLS.length).optional(), names: z.array(shortText.min(1).max(120)).min(2).max(20).optional() }).strict().optional(),
     noSlot: z.literal(true), slotsToo: z.literal(true).optional(), ritualOnly: z.literal(true).optional(), inPlaceOf: shortText.min(1).max(80).optional(), level: whole(0, 9).optional(), minLevel: whole(1, 20).optional(), concentration: z.literal(true).optional(),
-    uses: z.object({ max: formulaSchema, recharge }).optional(), ability: abilityKey.optional(), class: shortText.min(1).max(60).optional(),
-  }).refine((m) => (m.spell === undefined) !== (m.pick === undefined), { message: 'An innate spell is named or picked, not both' }),
+    uses: z.object({ max: formulaSchema, recharge }).optional(), cost: fromReader(readFeatureCost, 'cost').optional(), pactSlot: z.literal(true).optional(), ability: abilityKey.optional(), class: shortText.min(1).max(60).optional(),
+  }).refine((m) => (m.spell === undefined) !== (m.pick === undefined), { message: 'An innate spell is named or picked, not both' })
+    .refine((m) => !m.cost || !m.uses, { message: 'A cast is paid by a cost or by uses, not both' }),
   z.object({ kind: z.literal('rider'), rider: fromReader(readDamageRider, 'damage rider'), when: stateWhen }),
   z.object({ kind: z.literal('reroll'), rule: fromReader(readRerollRule, 'reroll rule') }),
   // `on`: a feature's own, given on a rest, a rage's start or a turn's start (effects/featureTempHp.ts).

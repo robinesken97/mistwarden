@@ -124,6 +124,10 @@ describe('effect schemas', () => {
     expect(modifierSchema.safeParse({ ...named, pick: picked.pick }).success).toBe(false);
     expect(modifierSchema.safeParse({ kind: 'spell', noSlot: true }).success).toBe(false);
     expect(modifierSchema.safeParse({ ...named, minLevel: 21 }).success).toBe(false);
+    const paid = { kind: 'spell', spell: 'Burning Hands', noSlot: true, level: 1, cost: { from: 'Ki', amount: 2 } };
+    expect(modifierSchema.parse(paid)).toEqual(paid);
+    expect(modifierSchema.parse({ ...named, pactSlot: true })).toEqual({ ...named, pactSlot: true });
+    expect(modifierSchema.safeParse({ ...paid, uses: { max: 1, recharge: 'long' } }).success).toBe(false);
   });
 
   it('keeps the uses and picks of innate spells on a sheet, and refuses a bad count', () => {
