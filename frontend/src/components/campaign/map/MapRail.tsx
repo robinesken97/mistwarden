@@ -34,7 +34,6 @@ export interface RailCellProps {
   expanded?: boolean;
   disabled?: boolean;
   tour?: string;
-  spirit?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   /** Told when a finger has held the cell up to its name. */
   onNameHeld?: () => void;
@@ -42,7 +41,7 @@ export interface RailCellProps {
   children?: ReactNode;
 }
 
-export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, disabled, tour, spirit, buttonRef, onNameHeld, children }: RailCellProps) {
+export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, disabled, tour, buttonRef, onNameHeld, children }: RailCellProps) {
   const [named, setNamed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -95,7 +94,7 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
           'flex size-10 pointer-coarse:size-11 items-center justify-center rounded-[10px] transition-colors select-none [-webkit-touch-callout:none]',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-40 disabled:cursor-not-allowed',
           on ? 'bg-brand/20 text-brand-ink shadow-[inset_0_0_0_1px_var(--color-brand)]' : 'hover:bg-ink/5',
-          spirit ? 'text-spirit-ink' : !on && 'text-ink',
+          !on && 'text-ink',
         )}
       >
         {Icon && <Icon className="w-4 h-4" aria-hidden="true" />}

@@ -682,8 +682,8 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   useEffect(() => {
     const handleSettings = (data: CampaignSettingsUpdatedBroadcast) => {
       if (shownCampaignId.current !== data?.campaignId) return;
-      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules, playersSeeTargetNumbers } = data;
-      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation, rules: rules as Partial<RuleParams>, ...(optionalRules !== undefined && { optionalRules: optionalRules as Partial<OptionalRules> }), playersSeeTargetNumbers } : null));
+      const { name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement, automation, rules, optionalRules, playersSeeTargetNumbers, spiritLayerTool } = data;
+      setCampaign((prev) => (prev ? { ...prev, name, description, gameSystem, chatCooldownEnabled, chatCooldownSeconds, playersMayDraw, requireLevelUpApproval, trackEncumbrance, inspirationAsPoints, inspirationEffect, advancement: advancement as Advancement, automation: automation as CampaignAutomation, rules: rules as Partial<RuleParams>, ...(optionalRules !== undefined && { optionalRules: optionalRules as Partial<OptionalRules> }), playersSeeTargetNumbers, spiritLayerTool } : null));
     };
     socketClient.on('campaign.settings.updated', handleSettings);
     return () => {

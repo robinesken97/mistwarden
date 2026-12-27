@@ -128,6 +128,8 @@ export interface TokenMenuView {
   mayRaise?: boolean;
   /** The token grapples a creature and the viewer may move it: whether its moves take that one along (map/grapples.ts). Left out, it holds none. */
   takesAlong?: boolean;
+  /** The Spirit Layer's tools are offered (spiritToolsOffered): without them a token is not sent there; one already there can come back. */
+  spiritOffered?: boolean;
 }
 
 /** What the token menu is built from: the view, and what its items do. */
@@ -295,8 +297,8 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
       });
     }
     // Creatures cross planes; scenery does not.
-    if (controls.crossPlanes) {
-      const inSpirit = token.layer !== TokenLayer.TOKEN;
+    const inSpirit = token.layer !== TokenLayer.TOKEN;
+    if (controls.crossPlanes && (ctx.spiritOffered || inSpirit)) {
       rare.place.push({
         id: 'plane', label: 'Spirit Realm', icon: Ghost, checked: inSpirit, busy: { active: ctx.busy.crossing, label: 'Moving' },
         run: () => act.setLayer(token, inSpirit ? TokenLayer.TOKEN : TokenLayer.SPIRIT),

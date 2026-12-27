@@ -1,6 +1,6 @@
 // ============================================
 // SpiritLayerControls
-// The Spirit Layer card beside the map's rail (GM): this screen's view,
+// The DM tools card's Spirit tab (GM): this screen's view,
 // the campaign's veil and atmosphere, the scene's spirit tokens
 // Spirit Layer Implementation
 // ============================================
@@ -108,7 +108,7 @@ interface SpiritLayerControlsProps {
   onSpiritTokensShownChange: (shown: boolean) => void;
 }
 
-/** The Spirit Layer card's body (the rail's ghost cell). */
+/** The Spirit tab's body. */
 export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensShownChange }: SpiritLayerControlsProps) {
   const { campaign, viewedMap, updateCampaignSpiritLayer, gmViewBothPlanes, setGmViewBothPlanes } = useCampaign();
   // Lists spirit tokens by name — no need to re-render on token movement.

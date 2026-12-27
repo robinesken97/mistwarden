@@ -6,6 +6,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- **Laser pointer** has its own button on the map's rail, under **Draw**: one press and it is on, without the card.
+- **Spirit Layer** switch in the campaign's **Rules** settings, off by default. The Spirit Layer has no button on the rail any more: its controls are a **Spirit** tab of the DM tools, there while the switch is on, while players see the layer or while the map has a token on it.
 - **Color theme** at the table: choose your account's theme under **⋯**, **Display on this device**, without leaving the game. Own colors are still made in the profile. The list now stays open while you change its choices. The map takes the new colors at once.
 - A feature's own mapping can give creatures an effect when it is used (advantage, a die, armor for a while): chosen on the map, taken with its use and action in one step, and put on by the campaign's setting for effects. Using it again takes the place of the earlier one. A feature that can also turn creatures has a **Turn** button beside **Use**.
 - A feature's own mapping can add a number to an attack once it is seen to miss, as often as its points allow, or take the disadvantage off a roll. It counts on the attack's card, where a miss that reaches the Armor Class becomes a hit with its damage. One that helps others has a **Use** button on the sheet, for the last attack of an ally in reach. Nothing is spent on an attack that hit already.
@@ -26,6 +28,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- On a phone, the Draw card can no longer be pushed sideways.
 - On a phone or tablet, a Library list no longer jumps by the height of the panel's header whenever scrolling changes direction: the rows stand still while the header comes and goes. On Scenes the search row scrolls with the list, as in the Library.
 - A sheet whose form names no creature of the library no longer takes the numbers or the picture of an unrelated one.
 - A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.

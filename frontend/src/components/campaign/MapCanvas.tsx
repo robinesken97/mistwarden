@@ -122,6 +122,7 @@ import {
   encodePreviewSelection, decodePreviewSelection, resolvePreviewSelection, followStepTokens, type PreviewSelection,
   type PreviewPlane, type PreviewSheets, previewTokens, tokensShownInPreview,
   previewHp,
+  spiritToolsOffered,
 } from './map/previewSelection';
 import { useExploredMemory } from './map/useExploredMemory';
 import { useFogStateRequest } from './map/useFogStateRequest';
@@ -215,7 +216,7 @@ import { gmFogTint, gmHiddenTokensShown, gmLightingPreview, gmMarkersShown, GM_V
 import GmWallControls, { type WallToolMode } from '@/components/campaign/GmWallControls';
 import GmLightControls, { type LightToolMode } from '@/components/campaign/GmLightControls';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
-import DrawControls, { type DrawControlsProps, type MemberDrawings } from '@/components/campaign/DrawControls';
+import DrawControls, { TOOLS, type DrawControlsProps, type MemberDrawings } from '@/components/campaign/DrawControls';
 import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
 import EditMapModal from '@/components/campaign/EditMapModal';
 import PaintControls from '@/components/campaign/PaintControls';
@@ -572,14 +573,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /** On the compact layout: Tools is on, and the GM's tool stack shows. */
   const [toolsShown, setToolsShown] = useState(false);
   // GM tools' tab while no tool of theirs is armed (an armed tool shows its own).
-  const [gmTab, setGmTab] = useState<'fog' | 'walls' | 'lights' | 'terrain'>('fog');
+  const [gmTab, setGmTab] = useState<'fog' | 'walls' | 'lights' | 'terrain' | 'spirit'>('fog');
   // Edit scene, opened at the grid from the grid popover's Grid settings.
   const [gridSettingsOpen, setGridSettingsOpen] = useState(false);
   const drawButtonRef = useRef<HTMLButtonElement>(null);
   // The wide layout's rail: which cell's popover is open, its GM tools cell,
   // the one-time hint on a touch screen, and where the top bar takes the
   // map's As player ▾ and Mapmaker (stores/tableChromeStore.ts).
-  const [railPopover, setRailPopover] = useState<'grid' | 'spirit' | 'effects' | null>(null);
+  const [railPopover, setRailPopover] = useState<'grid' | 'effects' | null>(null);
   const gmToolsButtonRef = useRef<HTMLButtonElement>(null);
   const railHint = useRailHint(coarsePointer);
   const asPlayerSlot = useTableChrome((st) => st.asPlayerSlot);
@@ -830,6 +831,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }, []);
   // The draw tool, null while Draw is put away, and how the next drawing looks.
   const [drawKind, setDrawKind] = useState<DrawToolKind | null>(null);
+  // The laser switched on from its own rail cell stands without Draw's card.
+  const [laserFromRail, setLaserFromRail] = useState(false);
+  const laserAlone = laserFromRail && drawKind === 'laser';
+  // Draw opened from the laser goes back to this tool.
+  const lastDrawKind = useRef<DrawToolKind>('pen');
+  useEffect(() => {
+    if (drawKind && drawKind !== 'laser') lastDrawKind.current = drawKind;
+  }, [drawKind]);
   // The colour '' until one is picked: new drawings and the laser start in
   // the user's player colour, the one their pings have (utils/playerColor.ts).
   const [drawSettings, setDrawSettings] = useState<DrawSettings>({ ...DEFAULT_DRAW_SETTINGS, color: '' });
@@ -1257,8 +1266,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const drawOffered = (mayDraw || eraseOnly) && !!currentMap?.imageUrl && imageState !== 'error';
   useEffect(() => {
     if (!drawOffered) setDrawKind(null);
-    else if (eraseOnly) setDrawKind((kind) => (kind && kind !== 'eraser' ? 'eraser' : kind));
-  }, [drawOffered, eraseOnly]);
+    // The laser from the rail just goes off: no card was open for the eraser to take its place in.
+    else if (eraseOnly) setDrawKind((kind) => (kind && kind !== 'eraser' ? (laserFromRail && kind === 'laser' ? null : 'eraser') : kind));
+  }, [drawOffered, eraseOnly, laserFromRail]);
   // The drawings the screen draws, and the eraser may find: in Player
   // Preview, those a player is sent.
   const drawingsShown = useCallback(
@@ -4769,6 +4779,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     mayPush: token.type !== 'object' && (isGM || (tableRulesOf(campaign?.rules).playersPushFreely && campaign?.status !== 'PAUSED' && campaign?.status !== 'INACTIVE'
       && tokens.some((t) => t.id !== token.id && t.type !== 'object' && isOwnToken(t)))),
     creature: creatureActions.view(token),
+    spiritOffered: spiritToolsOffered(campaign, tokens),
     mayRaise: isOwnToken(token) && canMoveToken(token),
     takesAlong: canMoveToken(token) && grapplesOf(token, tokens, tableEffects, currentMap).length > 0 ? takenAlong(token).length > 0 : undefined,
   });
@@ -5651,14 +5662,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const placeFreelyOffered = placeFreelyShown({ isGM, hasMap: !!currentMap, snapTokens: currentMap?.snapTokens, hex: !!currentMap && isHexGrid(gridFrame(currentMap)), paintOn: paint.on });
 
   /**
-   * Open Draw with the pen, putting away what would take its presses (a GM
-   * tool, the ruler, the area template, a held token); or put it away.
+   * Take up a drawing tool, putting away what would take its presses (a GM
+   * tool, the ruler, the area template, a held token).
    */
-  const toggleDraw = () => {
-    if (drawKind) {
-      setDrawKind(null);
-      return;
-    }
+  const takeUpDraw = (kind: DrawToolKind) => {
     setGmTool(null);
     setSelectedLightId(null);
     putRulerAway();
@@ -5668,7 +5675,25 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     setRailPopover(null);
     setPingArmed(false);
     setSelecting(false);
-    setDrawKind(eraseOnly ? 'eraser' : 'pen');
+    setDrawKind(kind);
+  };
+  /** Open Draw with the pen (from the laser: the tool before it), or put it away. */
+  const toggleDraw = () => {
+    if (drawKind && !laserAlone) {
+      setDrawKind(null);
+      return;
+    }
+    setLaserFromRail(false);
+    takeUpDraw(eraseOnly ? 'eraser' : laserAlone ? lastDrawKind.current : 'pen');
+  };
+  /** The laser pointer at once, without a card; or off. */
+  const toggleLaser = () => {
+    if (drawKind === 'laser') {
+      setDrawKind(null);
+      return;
+    }
+    setLaserFromRail(true);
+    takeUpDraw('laser');
   };
   /**
    * Turn Paint on, putting away what would take its presses or keys (Draw,
@@ -5798,7 +5823,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const previewOffered = userRole === 'GM' && !paint.on;
   // The drawing tools, while Draw is open: the stack's panel, or on the
   // compact layout the strip at the map's foot.
-  const drawPanel: DrawControlsProps | null = drawKind && {
+  const drawPanel: DrawControlsProps | null = drawKind === null || laserAlone ? null : {
     kind: drawKind,
     onKindChange: setDrawKind,
     settings: drawLook,
@@ -5890,7 +5915,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railCell = compact && !coarsePointer ? 40 : 44;
   const railCellPx = railCell * rootScale;
   const mapToolsShown = !!currentMap && !paint.on;
-  const railToolCount = (mapToolsShown ? 4 + (drawOffered ? 1 : 0) : 0) + (isGM ? 1 : 0);
+  // Drawing off leaves a player the eraser alone, no laser.
+  const laserOffered = drawOffered && !eraseOnly;
+  const railToolCount = mapToolsShown ? 4 + (drawOffered ? 1 : 0) + (laserOffered ? 1 : 0) : 0;
   const railGmCount = isGM && currentMap ? 2 : 0;
   // A phone's rail: the zoom as a chip (pinch zooms; a tap fits) and Grid,
   // then the tools; its group lines sit inside the gaps, so it is as tall as
@@ -5917,8 +5944,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
   const zoomCenter = { x: openArea.x + openArea.width / 2, y: openArea.y + openArea.height / 2 };
   // GM tools' tabs, the card's body (the GM tools cell; on a phone a strip).
-  const gmToolsBody = (tab: 'fog' | 'walls' | 'lights' | 'terrain') => {
+  const gmToolsBody = (tab: 'fog' | 'walls' | 'lights' | 'terrain' | 'spirit') => {
     if (!currentMap) return null;
+    if (tab === 'spirit') return <SpiritLayerControls spiritTokensShown={gmShowSpiritTokens} onSpiritTokensShownChange={setGmShowSpiritTokens} />;
     if (tab === 'terrain') return (
       <GmTerrainControls painting={difficultTool.painting} onPaintingChange={difficultTool.setPainting} count={difficultTool.count} onClearAll={difficultTool.clearAll} />
     );
@@ -6119,12 +6147,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     draw: drawPanel !== null,
     measure: showRuler,
     aoe: showAoE && choosing !== 'area',
-    spirit: isGM && railPopover === 'spirit',
     effects: isGM && railPopover === 'effects',
     gm: isGM && stackShown && !(compact && paint.on),
   }) : null;
   // Terrain only where it is offered (a square grid): a hex map shows Fog in its place.
-  const gmTabShown = gmTool ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind] : gmTab === 'terrain' && !difficultTool.offered ? 'fog' : gmTab;
+  // The Spirit tab: where the campaign asks for it, or so nothing is lost while the layer is shown or holds a token.
+  const spiritOffered = spiritToolsOffered(campaign, tokens);
+  const gmTabShown = gmTool ? ({ fog: 'fog', wall: 'walls', light: 'lights' } as const)[gmTool.kind]
+    : (gmTab === 'terrain' && !difficultTool.offered) || (gmTab === 'spirit' && !spiritOffered) ? 'fog' : gmTab;
   const measureBody = (
     <>
       <ColourGrid
@@ -6175,12 +6205,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             />
           </RailCard>
         );
-      case 'spirit':
-        return (
-          <RailCard title="Spirit Layer" icon={Ghost} onClose={closeRailPopover} strip={strip}>
-            <SpiritLayerControls spiritTokensShown={gmShowSpiritTokens} onSpiritTokensShownChange={setGmShowSpiritTokens} />
-          </RailCard>
-        );
       case 'effects':
         return (
           <RailCard title="Active effects" icon={Sparkles} onClose={closeRailPopover} strip={strip}>
@@ -6208,6 +6232,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                   { value: 'lights', label: 'Lights', icon: Lightbulb, count: lightSources.length, tour: 'lights' },
                   // Difficult terrain is counted on square grids only (terrain mock 4).
                   ...(difficultTool.offered ? [{ value: 'terrain' as const, label: 'Terrain', icon: Mountain, count: difficultTool.count }] : []),
+                  ...(spiritOffered ? [{ value: 'spirit' as const, label: 'Spirit', icon: Ghost }] : []),
                 ]}
               />
             )}
@@ -6244,12 +6269,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
     </RailCell>,
   ];
-  const railSpirit = isGM && (
-      <RailCell key="spirit" label="Spirit Layer" icon={Ghost} spirit expanded={railCard === 'spirit'} onNameHeld={railHint.dismiss}
-        onClick={() => { if (railPopover === 'spirit') { closeRailPopover(); return; } putRailCardsAway('spirit'); setRailPopover('spirit'); }}>
-        {besideCell('spirit')}
-      </RailCell>
-  );
   const railTools = [
     ...(mapToolsShown ? [
       <RailCell key="ruler" label="Measure" icon={Ruler} pressed={showRuler} onNameHeld={railHint.dismiss} onClick={mapControlActions.toggleRuler}>
@@ -6261,13 +6280,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       </RailCell>,
       <RailCell key="ping" label="Ping" icon={MapPin} pressed={pingArmed} onNameHeld={railHint.dismiss} onClick={() => { if (!pingArmed) putRailCardsAway('ping'); setPingArmed((armed) => !armed); }} />,
       drawOffered && (
-        <RailCell key="draw" label="Draw" icon={Pencil} pressed={drawKind !== null} buttonRef={drawButtonRef} onNameHeld={railHint.dismiss} onClick={toggleDraw}>
+        <RailCell key="draw" label="Draw" icon={Pencil} pressed={drawKind !== null && !laserAlone} buttonRef={drawButtonRef} onNameHeld={railHint.dismiss} onClick={toggleDraw}>
           {besideCell('draw')}
         </RailCell>
       ),
+      laserOffered && (
+        <RailCell key="laser" label={TOOLS.laser.label} icon={TOOLS.laser.icon} pressed={drawKind === 'laser'} onNameHeld={railHint.dismiss} onClick={toggleLaser} />
+      ),
       <RailCell key="select" label="Select tokens" icon={SquareDashedMousePointer} pressed={selecting} onNameHeld={railHint.dismiss} onClick={toggleSelect} />,
     ] : []),
-    railSpirit,
   ];
   const railGm = [
     railGmCount > 0 && (
@@ -6577,14 +6598,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       </div>
 
       {/* The rail on the map's right edge, and the map's own rows in the top
-          bar: As player ▾ and ⋯'s Mapmaker. On a phone in two columns the
-          Spirit Layer goes out with the DM's layers. */}
+          bar: As player ▾ and ⋯'s Mapmaker. */}
       {/* Not while the panel leaves no map to work on; a phone's, whose sheet at rest leaves a strip, not
           while even its two columns (the tools | the view and the DM's layers) find no room. */}
       {railHow !== 'none' && <MapRail scrolls={railHow === 'scroll'}
           view={railView}
-          tools={compact && railTwoCol ? railTools.filter((cell) => cell !== railSpirit) : railTools}
-          gm={compact && railTwoCol ? [railSpirit, ...railGm] : railGm}
+          tools={railTools}
+          gm={railGm}
           twoColumns={railTwoCol}
           slim={compact}
           // A phone's is centred on the shown map, above an open dock; elsewhere it stands at the top right.

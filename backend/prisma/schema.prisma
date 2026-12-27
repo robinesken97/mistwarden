@@ -235,6 +235,9 @@ model Campaign {
   // Spirit Layer Settings
   spiritLayerEnabled Boolean @default(false)
   spiritLayerStyle   String  @default("wispy") // "wispy", "ethereal", "shadow", "custom"
+  // Mistwarden, 2026-12-27: the DM tools have a Spirit tab. Off, it shows only
+  // while players see the layer or the map has a token on it.
+  spiritLayerTool    Boolean @default(false)
 
   // Chat Settings
   chatCooldownEnabled Boolean @default(false)

@@ -22,6 +22,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { spiritToolsOffered } from '@/components/campaign/map/previewSelection';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
 import api from '@/services/api';
 import type { Asset, CreateTokenRequest, Token, TokenDisplayMode } from '@/types';
@@ -690,7 +691,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                           {/* Spirit layer toggle. An object keeps to the material
                              plane, as on the map's right-click menu; one already
                              on the spirit layer is offered only the way back. */}
-                          {(gmTokenControls(token.type).crossPlanes || isSpirit) && (
+                          {((gmTokenControls(token.type).crossPlanes && spiritToolsOffered(campaign, tokens)) || isSpirit) && (
                             <IconButton
                               icon={isTogglingLyr ? Loader2 : Ghost}
                               active={isSpirit}

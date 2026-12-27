@@ -524,6 +524,7 @@ erDiagram
         json vibeSettings
         string spiritLayerStyle
         bool spiritLayerEnabled
+        bool spiritLayerTool
         bool chatCooldownEnabled
         bool playersMayDraw
     }

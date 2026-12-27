@@ -88,7 +88,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 - **Top bar**, two cards over the map: **Dashboard**, the campaign's title, **Live**, **Paused** or **Inactive** and, when a time of day is set, a sun icon with its name (the icon alone where the space is narrow). The scene's conditions your players know of stand beside it. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a button with a music note that names the track playing, with a small moving level beside it (it reads **Atmosphere** while nothing plays), then icon buttons: **Campaign settings** (a gear), **Keyboard shortcuts** (a keyboard, on a wide screen), **AI writing help** (a wand, when the server has an AI set up), **View** (an eye: look through a player, or change what your own view shows) and **⋯** (**Mapmaker** where the map offers it, **Tour**, **Display on this device**, **Campaign info**, and what is not in the bar: **Keyboard shortcuts** on a tablet or phone, **Atmosphere** and **Campaign settings** on a phone).
 - **AI writing help** (the wand): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
 - **Left tabs:** **Sheet** (in a 5E campaign), **Party** │ **Initiative**, **Log** │ **Notes**, **Handouts** │ **Scenes**, **Library** │ **Session**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items** and **Options**. **Sheet** shows a character of the campaign. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
-- **Map rail**, on the map's right edge: **Zoom out**, the zoom level (press it to type one), **Zoom in**, **Fit map**, **Grid** │ **Measure**, **Spell area**, **Ping**, **Draw**, **Select tokens**, **Spirit Layer** │ **Active effects** and **DM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer**, **Active effects** and **DM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards lie across the foot of the map. On a short screen the rail becomes two columns.
+- **Map rail**, on the map's right edge: **Zoom out**, the zoom level (press it to type one), **Zoom in**, **Fit map**, **Grid** │ **Measure**, **Spell area**, **Ping**, **Draw**, **Laser pointer**, **Select tokens** │ **Active effects** and **DM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Active effects** and **DM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. **Laser pointer** switches the laser on at once, without a card, and pressed again off; players have it wherever they may draw. On a phone the cards lie across the foot of the map. On a short screen the rail becomes two columns.
 - **Token card**, at the map's bottom left: the picture, name and, where it has them, **HP**, initiative, conditions and effects of the token you point at, or of a selected one with neither a stat block nor a character sheet. A click on a token with one opens that instead (see [Stat blocks during play](#stat-blocks-during-play)). While you carry a token, **Carried** and the distance show there.
 
 ### Inviting Players
@@ -2094,9 +2094,11 @@ It is a **separate plane, not a see-through overlay.** Someone viewing the spiri
 
 ### Sending players to the spirit realm
 
+Its controls are on the **Spirit** tab of the **DM tools** card. The tab is there once **Spirit Layer** is switched on in the campaign's settings, under **Rules** (off by default), and also while players see the layer or the map has a token on it.
+
 There are two ways a player ends up there:
 
-- **The whole table at once.** Open the **Spirit Layer** card from the ghost on the map's rail, and switch **Spirit realm** on. The card also holds, for your screen alone, **Planes: Active | Both** and a **Spirit tokens** switch, the realm's **Atmosphere**, and a switch for each token in the spirit realm on this scene. Every player is in the spirit realm until you close it again.
+- **The whole table at once.** Open the **Spirit** tab of the **DM tools** card, and switch **Spirit realm** on. The card also holds, for your screen alone, **Planes: Active | Both** and a **Spirit tokens** switch, the realm's **Atmosphere**, and a switch for each token in the spirit realm on this scene. Every player is in the spirit realm until you close it again.
 - **One player at a time.** Give a player control of a token that lives on the spirit layer. Any player controlling a *visible* spirit-layer token on the current map sees the spirit realm; everyone else stays on the material plane. **Hiding that token takes the player back to the material plane:** a hidden token does not count, so hide it only when you mean them to leave. A spectator is never moved by a token, only by the whole-table switch above.
 
 *Screenshot pending — Spirit Layer control panel.*
@@ -2109,11 +2111,11 @@ Players in the spirit realm see a pulsing **Spirit Realm** badge in the corner o
 
 On a map with **dynamic lighting** switched on, a player sees by their own token's line of sight. A player who is in the spirit realm but has no spirit-layer token has nothing to see with, so the map is **completely black** for them. A line at the foot of their map says they have no token in the spirit realm to see through, and to ask you for one.
 
-If a player reports a black map, check whether **Spirit realm** is on in the **Spirit Layer** card. Either switch it off, or give that player a spirit-layer token to look through.
+If a player reports a black map, check whether **Spirit realm** is on in the **Spirit** tab. Either switch it off, or give that player a spirit-layer token to look through.
 
 ### Spirit Layer Styles
 
-**Atmosphere** on the **Spirit Layer** card offers five looks for the spirit realm:
+**Atmosphere** on the **Spirit** tab offers five looks for the spirit realm:
 
 - **Wispy** — drifting mist, the default
 - **Ethereal** — a shimmering silver-teal glow
@@ -2129,9 +2131,9 @@ If a player reports a black map, check whether **Spirit realm** is on in the **S
 
 Every token sits on exactly one plane: the material one, or the spirit layer. Moving a token to the spirit layer is what makes it visible to players in the spirit realm — and hides it from everyone still on the material plane. This is how you show astral or spiritual entities only to the characters with the perception to see them.
 
-Choose the plane when you place a player or creature token (**Place on layer** in the **Add token** window; objects always go on the material plane), or move one afterwards with **Send to Spirit Realm** and **Return to Material Plane** in the Token Manager's list, or with **More → Spirit Realm** on the token's right-click menu, checked while the token is there.
+Choose the plane when you place a player or creature token (**Place on layer** in the **Add token** window; objects always go on the material plane), or move one afterwards with **Send to Spirit Realm** and **Return to Material Plane** in the Token Manager's list, or with **More → Spirit Realm** on the token's right-click menu, checked while the token is there. Without the **Spirit** tab, only the way back is offered.
 
-To clear spirit-layer tokens off your own screen, switch **Spirit tokens** off on the **Spirit Layer** card. Switching it on brings them back, and neither changes anything for players.
+To clear spirit-layer tokens off your own screen, switch **Spirit tokens** off on the **Spirit** tab. Switching it on brings them back, and neither changes anything for players.
 
 *GIF pending — Sending a token to the spirit realm.*
 

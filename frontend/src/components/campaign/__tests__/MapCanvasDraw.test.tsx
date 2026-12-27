@@ -1155,6 +1155,59 @@ describe('the laser pointer', () => {
   });
 });
 
+describe('the laser cell on the rail', () => {
+  const laser = () => screen.getByRole('button', { name: 'Laser pointer' });
+  const card = () => screen.queryByRole('region', { name: 'Drawing tools' });
+
+  it('stands right under Draw, switches the laser on without a card, and off again', () => {
+    render(<MapCanvas />);
+    expect(laser().parentElement!.previousElementSibling).toBe(drawButton()!.parentElement);
+
+    fireEvent.click(laser());
+    expect(laser()).toHaveAttribute('aria-pressed', 'true');
+    expect(drawButton()).toHaveAttribute('aria-pressed', 'false');
+    expect(card()).not.toBeInTheDocument();
+    stroke(px(100, 100), px(200, 150));
+    expect(frames().every((f) => f.preview.laser)).toBe(true);
+    expect(added()).toEqual([]);
+
+    fireEvent.click(laser());
+    expect(laser()).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('opens Draw from the laser with the tool before it, and shows the laser on both when chosen there', () => {
+    render(<MapCanvas />);
+    draw('Line');
+    fireEvent.click(drawButton()!);
+    fireEvent.click(laser());
+    fireEvent.click(drawButton()!);
+    expect(within(card()!).getByRole('radio', { name: 'Line' })).toBeChecked();
+
+    draw('Laser pointer');
+    expect(laser()).toHaveAttribute('aria-pressed', 'true');
+    expect(drawButton()).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  // A card body pushed sideways under a finger (a swatch's touch area stuck out) is clipped.
+  it('has a Draw card that cannot be scrolled sideways', () => {
+    render(<MapCanvas />);
+    draw('Pen');
+    expect(card()!.querySelector('[data-card-body]')).toHaveClass('overflow-x-hidden');
+  });
+
+  it('goes off with Escape, and is not offered to a player with drawing off', () => {
+    const { unmount } = render(<MapCanvas />);
+    fireEvent.click(laser());
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(laser()).toHaveAttribute('aria-pressed', 'false');
+    unmount();
+
+    h.set({ userRole: 'PLAYER', playersMayDraw: false });
+    render(<MapCanvas />);
+    expect(screen.queryByRole('button', { name: 'Laser pointer' })).not.toBeInTheDocument();
+  });
+});
+
 describe('the eraser', () => {
   it('erases a player’s own drawing for everyone that is tapped', () => {
     h.set({ userRole: 'PLAYER' });

@@ -79,9 +79,9 @@ async function roundTrip(campaignId: string) {
 describe('Players may draw', () => {
   it('comes back off when it was off', async () => {
     const { campaignId } = await campaign('Players kept from drawing');
-    await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: false } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: false, spiritLayerTool: true } });
     const { result } = await roundTrip(campaignId);
-    expect((await prisma.campaign.findUniqueOrThrow({ where: { id: result.campaignId } })).playersMayDraw).toBe(false);
+    expect(await prisma.campaign.findUniqueOrThrow({ where: { id: result.campaignId } })).toMatchObject({ playersMayDraw: false, spiritLayerTool: true });
   });
 
   it('is on for an archive from before the setting', async () => {

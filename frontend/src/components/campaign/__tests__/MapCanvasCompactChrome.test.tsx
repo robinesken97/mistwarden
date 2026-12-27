@@ -196,16 +196,16 @@ beforeEach(() => {
 describe('the phone rail', () => {
   it('holds the zoom chip, Grid, the tools, Active effects and the DM tools for the GM: ten cells, no zoom buttons', () => {
     render(<MapCanvas />);
-    expect(cells()).toEqual(['Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
+    expect(cells()).toEqual(['Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools']);
     // The chip shows the zoom; pinching zooms.
     expect(within(rail()).getByRole('button', { name: 'Fit map' })).toHaveTextContent('%');
     expect(screen.queryByRole('button', { name: 'Zoom in' })).toBeNull();
   });
 
-  it('holds seven cells for a player who may draw', () => {
+  it('holds eight cells for a player who may draw', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
-    expect(cells()).toEqual(['Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens']);
+    expect(cells()).toEqual(['Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens']);
   });
 
   it('is centred on the map shown above the dock, and gives way when the dock covers the map', () => {

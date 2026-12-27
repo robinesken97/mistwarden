@@ -77,7 +77,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const setCurrentMap = (next: unknown) => {
     h.set({ currentMap: typeof next === 'function' ? (next as (p: unknown) => unknown)(h.state.currentMap) : next });
   };
-  const campaign = { id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, memberships: [], characters: [] };
+  const campaign = { id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, spiritLayerTool: true, memberships: [], characters: [] };
   return {
     // The token card's senses (tokenCard/SensesSlot) read the map's scale where a campaign is there; 5 ft here.
     useOptionalCampaign: () => undefined,
@@ -258,6 +258,12 @@ beforeEach(() => {
   useGameStore.getState().setTokens([]);
   h.set({ userRole: 'GM', currentMap: mapWith(), playerSpiritVisible: false });
 });
+
+const openSpirit = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'DM tools' }));
+  fireEvent.click(within(screen.getByRole('region', { name: 'DM tools' })).getByRole('tab', { name: 'Spirit' }));
+  return screen.getByRole('region', { name: 'DM tools' });
+};
 
 describe('the wall draw tool', () => {
   it('sends a wall for each click after the first, snapped to the grid', () => {
@@ -1143,13 +1149,13 @@ describe('switching tools', () => {
 describe("the DM's spirit token button", () => {
   it('says what a click will do', () => {
     render(<MapCanvas />);
-    fireEvent.click(screen.getByRole('button', { name: 'Spirit Layer' }));
+    openSpirit();
     expect(switchOf('Spirit tokens')).toBeChecked();
 
     turn('Spirit tokens', false);
 
     // The card stays open, so the new state shows at once.
-    expect(within(screen.getByRole('region', { name: 'Spirit Layer' })).getByRole('switch', { name: 'Spirit tokens' })).not.toBeChecked();
+    expect(within(screen.getByRole('region', { name: 'DM tools' })).getByRole('switch', { name: 'Spirit tokens' })).not.toBeChecked();
   });
 });
 

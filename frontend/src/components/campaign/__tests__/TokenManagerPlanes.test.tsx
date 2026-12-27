@@ -30,7 +30,7 @@ vi.mock('framer-motion', () => {
 });
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'campaign-1', memberships: [], maps: [{ id: 'map-1', name: 'Cave' }] },
+    campaign: { id: 'campaign-1', spiritLayerTool: true, memberships: [], maps: [{ id: 'map-1', name: 'Cave' }] },
     currentMap: { id: 'map-1', width: 20, height: 20 },
     viewedMap: { id: 'map-1', width: 20, height: 20 },
   }),

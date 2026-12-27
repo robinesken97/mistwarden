@@ -78,7 +78,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const mapActions = (await import('@/test/viewedMapContext')).mapActionsFor(() => h.state.currentMap, () => undefined);
   const noop = () => undefined;
   const campaign = {
-    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false,
+    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, spiritLayerTool: true,
     get characters() { return h.state.characters; },
     get status() { return h.state.status; },
     get memberships() { return h.state.memberships; },

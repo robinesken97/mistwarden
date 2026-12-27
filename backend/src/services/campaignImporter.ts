@@ -882,6 +882,7 @@ export async function importCampaign(
               vibeSettings: (vibeSettings as Prisma.InputJsonValue) || defaultVibeSettings,
               currentVibe: campaignSettings.currentVibe || null,
               spiritLayerEnabled: campaignSettings.spiritLayerEnabled ?? false,
+              spiritLayerTool: campaignSettings.spiritLayerTool ?? false,
               spiritLayerStyle: campaignSettings.spiritLayerStyle ?? 'wispy',
               playersMayDraw: campaignSettings.playersMayDraw ?? true,
               endSessionAfterHours: campaignSettings.endSessionAfterHours ?? 24,

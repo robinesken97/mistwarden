@@ -65,7 +65,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const mapActions = (await import('@/test/viewedMapContext')).mapActionsFor(() => h.state.currentMap, () => undefined);
   const noop = () => undefined;
   const campaign = {
-    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, status: 'ACTIVE', memberships: [], characters: [],
+    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, spiritLayerTool: true, status: 'ACTIVE', memberships: [], characters: [],
     maps: [{ id: 'map-a', name: 'Map A' }, { id: 'map-b', name: 'Map B' }],
   };
   return {
@@ -206,6 +206,12 @@ function openPopover(cell: string) {
   return screen.getByRole('group', { name: cell });
 }
 
+const openSpirit = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'DM tools' }));
+  fireEvent.click(within(screen.getByRole('region', { name: 'DM tools' })).getByRole('tab', { name: 'Spirit' }));
+  return screen.getByRole('region', { name: 'DM tools' });
+};
+
 describe('the zoom readout', () => {
   it('takes a typed zoom on Enter, and leaves the zoom on Escape', () => {
     render(<MapCanvas />);
@@ -238,7 +244,7 @@ describe("the rail's names", () => {
       // The Measure card beside its cell is not the rail's: its Close has a title of its own.
       const cells = within(rail()).getAllByRole('button').filter((b) => !b.closest('section') && b.closest('[data-rail-cell]'));
       expect(cells.map((b) => b.getAttribute('aria-label'))).toEqual([
-        'Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools',
+        'Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools',
       ]);
       for (const button of cells) {
         expect(button).not.toHaveAttribute('title');
@@ -256,7 +262,7 @@ describe("the rail's names", () => {
       expect(within(gridCard).getAllByRole('switch').map((g) => g.getAttribute('aria-label'))).toEqual(['Grid', 'Markers', 'Place freely', 'Grid lines']);
       expect(within(gridCard).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Line colour', 'Line width', 'Snap tokens']);
       fireEvent.keyDown(document, { key: 'Escape' });
-      fireEvent.click(within(rail()).getByRole('button', { name: 'Spirit Layer' }));
+      openSpirit();
       expect(switchOf('Spirit tokens')).toBeChecked();
     } finally {
       vi.useRealTimers();
@@ -295,8 +301,8 @@ describe("the rail's names", () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('group', { name: 'Grid' })).toBeNull();
 
-    fireEvent.click(within(rail()).getByRole('button', { name: 'Spirit Layer' }));
-    const spirit = screen.getByRole('region', { name: 'Spirit Layer' });
+    openSpirit();
+    const spirit = screen.getByRole('region', { name: 'DM tools' });
     turn('Spirit tokens', false, spirit);
     expect(switchOf('Spirit tokens', spirit)).not.toBeChecked();
   });
@@ -514,11 +520,11 @@ describe('the rail', () => {
     mapIsTall(800);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
+    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools']);
     const column = rail().lastElementChild!;
     // The zoom between its buttons, and a line before Measure and before GM tools.
     const cells = Array.from(column.children).map((c) => c.getAttribute('aria-hidden') === 'true' ? '---' : c.getAttribute('aria-label') ?? c.querySelector('button')?.getAttribute('aria-label') ?? c.textContent);
-    expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', '---', 'Active effects', 'DM tools']);
+    expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', '---', 'Active effects', 'DM tools']);
   });
 
   // The floating card's cells are 44 px for a mouse too: one column of 13 is 638 pixels, and
@@ -530,7 +536,7 @@ describe('the rail', () => {
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
     const [left, right] = Array.from(rail().children) as HTMLElement[];
     expect(railNames(left)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area']);
-    expect(railNames(right)).toEqual(['Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
+    expect(railNames(right)).toEqual(['Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools']);
 
     mapIsTall(656);
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
@@ -546,7 +552,7 @@ describe('the rail', () => {
   it('offers only the view with no map open', () => {
     h.set({ currentMap: null });
     render(<MapCanvas />);
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Spirit Layer']);
+    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid']);
   });
 
   // Its readout is one cell, "300%" in 13 px type.

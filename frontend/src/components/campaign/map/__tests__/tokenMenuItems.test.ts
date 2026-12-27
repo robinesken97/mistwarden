@@ -40,6 +40,7 @@ function context(extra: Partial<TokenMenuContext> = {}): TokenMenuContext {
     mapId: 'map-a',
     maps: [{ id: 'map-a', name: 'Map A' }, { id: 'map-b', name: 'Map B' }, { id: 'map-c', name: 'Map C' }],
     busy: { crossing: false, moving: false },
+    spiritOffered: true,
     actions: actions(),
     ...extra,
   };
@@ -285,6 +286,12 @@ describe('how the items look', () => {
 
 describe('the waits', () => {
   const plane = (items: MenuItem[]) => rowsOf(items, 'more').find((i) => i.id === 'plane');
+
+  it('offers no way to the spirit realm while its tools are off, but the way back', () => {
+    const ids = (t: Parameters<typeof tokenMenuItems>[0]) => JSON.stringify(tokenMenuItems(t, context({ spiritOffered: false })));
+    expect(ids(token())).not.toContain('Spirit Realm');
+    expect(ids(token({ layer: TokenLayer.SPIRIT }))).toContain('Spirit Realm');
+  });
 
   it('says Moving on the crossing while one is on its way, and only then', () => {
     expect(plane(tokenMenuItems(token(), context()))).toMatchObject({ busy: { active: false, label: 'Moving' } });

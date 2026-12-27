@@ -28,7 +28,7 @@ vi.mock('framer-motion', () => {
 const maps = vi.hoisted(() => [{ id: 'map-1', name: 'Cave' }, { id: 'map-2', name: 'Keep' }, { id: 'tpl', name: 'Ambush', isTemplate: true }]);
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'campaign-1', memberships: [], maps },
+    campaign: { id: 'campaign-1', spiritLayerTool: true, memberships: [], maps },
     currentMap: { id: 'map-1', width: 20, height: 20 },
     viewedMap: { id: 'map-1', width: 20, height: 20 },
   }),
