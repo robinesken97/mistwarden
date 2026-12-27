@@ -175,6 +175,17 @@ describe('the bar at the sheet\'s foot', () => {
     expect((asked().damage as { expression: string }).expression).toBe(adds ? '1d8+3+1d8' : '1d8+3');
   });
 
+  // Once a combat (Surprise Attack): once a turn, and only in the holder's first.
+  it.each([['the first hit', [], 't1', 1, true], ['the second hit of that turn', [{ id: 'u1', name: 'Test Ambush', turn: 't1' }], 't1', 1, false], ['a later round', [], 't9', 2, false]] as const)(
+    'adds a rider for a surprised target on the first turn once a combat: %s', async (_what, riderUses, turnId, round, adds) => {
+      sheet.now = { ...paladin, spellcasting: undefined, riderUses, featuresAndTraits: [{ name: 'Test Ambush', description: '', rider: { dice: { count: 2, sides: 6 }, oncePer: 'turn', needs: ['surprised', 'firstTurn'] } }] } as unknown as FifthEditionCharacterData;
+      const at = (tokenId: string, more: object) => ({ tokenId, mapId: 'm', name: tokenId, economy: { action: false, bonus: false, reaction: false, movementFt: 0 }, ...more });
+      useGameStore.setState({ combat: { active: true, round, currentTokenId: 'pc', turnId, combatants: [at('pc', { characterId: 'c1' }), at('orc', { characterId: null, surprised: true })] } as never });
+      draw();
+      await attackOrc();
+      expect((asked().damage as { expression: string }).expression).toBe(adds ? '1d8+3+2d6' : '1d8+3');
+    });
+
   it('says a refusal in the server\'s words and casts anyway only when pressed again', async () => {
     socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'No action left', anyway: true } as never);
     draw();

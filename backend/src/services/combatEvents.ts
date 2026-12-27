@@ -3815,19 +3815,33 @@ async function useReaction(io: Server, campaignId: string, event: CombatEvent, c
 
 const amountOf = (parts: readonly HitPart[] = []): number => parts.reduce((sum, p) => sum + p.amount, 0);
 
-/** What its attacker takes for each reduction of the damage a target took (CombatReaction `back`): what that one took off, before the defenses of who was hit. */
+/**
+ * What its attacker takes for each reduction of the damage a target took (CombatReaction `back`): what that one took off, before the defenses of who was hit.
+ * Never throws: the hit has landed, so what cannot be read, or whose reactor has left the map, is the DM's to give by hand.
+ */
 async function backForReduced(campaignId: string, event: CombatEvent, target: CombatTarget, { holder, attacker, tokens }: { holder: Token; attacker: Token; tokens: readonly Token[] }): Promise<Struck[]> {
   const struck: Struck[] = [];
   const list = target.reactions ?? [];
   const leftAfter = async (count: number) => amountOf((await damageLeft(campaignId, event, { ...target, reactions: list.slice(0, count) }, holder))?.parts);
   for (const [i, { by, back }] of list.entries()) {
-    const reactor = back && tokens.find((t) => t.id === by.tokenId);
-    if (!back || !reactor) continue;
-    struck.push({
-      back: { holder: reactor, attacker, mapId: by.mapId, sheet: await sheetOf(campaignId, reactor), backs: [{ name: back.with, back: { kind: 'reflect', on: 'damage', amount: 'same', type: back.type }, hidden: false }] },
-      blow: { parts: [], taken: (await leftAfter(i)) - (await leftAfter(i + 1)) },
-      quiet: !(await sentToItsPlayers(campaignId, reactor, attacker.id)),
-    });
+    if (!back) continue;
+    let taken: number | null = null;
+    try {
+      const reactor = tokens.find((t) => t.id === by.tokenId);
+      const off = (await leftAfter(i)) - (await leftAfter(i + 1));
+      if (reactor) {
+        struck.push({
+          back: { holder: reactor, attacker, mapId: by.mapId, sheet: await sheetOf(campaignId, reactor), backs: [{ name: back.with, back: { kind: 'reflect', on: 'damage', amount: 'same', type: back.type }, hidden: false }] },
+          blow: { parts: [], taken: off },
+          quiet: !(await sentToItsPlayers(campaignId, reactor, attacker.id)),
+        });
+        continue;
+      }
+      taken = off;
+    } catch (err) {
+      logger.warn('damage back for a reduction not read', { err, campaignId, eventId: event.id });
+    }
+    if (taken !== 0) await tellGms(campaignId, back.with, `${back.with}: ${tokenDisplayName(attacker)} takes ${taken === null ? '' : `${taken} `}${back.type} damage back. Apply it by hand.`, attacker.id);
   }
   return struck;
 }

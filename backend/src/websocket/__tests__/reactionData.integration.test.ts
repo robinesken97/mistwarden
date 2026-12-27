@@ -20,6 +20,7 @@ import { createTestUser } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 import { changeEconomy } from '../../services/turnEconomy';
+import * as effects from '../../services/effects';
 import { combatRollsKeptFrom } from '../../services/combatEvents';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
@@ -1277,6 +1278,30 @@ describe('a reaction to a hit on another creature', () => {
     expect(await ask('gm', 'combat.apply', { eventId: waiting })).toMatchObject({ ok: true });
     await quiet();
     expect(told()).toEqual([['effect.hook', expect.objectContaining({ text: 'Test Echo: the attacker takes 8 force damage (apply it by hand)' })]]);
+  });
+
+  it.each([['whose token is gone by then', '8 force damage'], ['that cannot be read', 'force damage']])('leaves what a protector gives back %s to the DM, and applies the rest', async (which, amount) => {
+    const s = shield({ do: 'reduce', amount: 8, back: { type: 'force', with: 'Test Echo' } }) as { featuresAndTraits: object[] };
+    await setSheet(aliceId, { ...s, featuresAndTraits: [...s.featuresAndTraits, { name: 'Test Echo' }] });
+    await automation({ effects: 'suggest' });
+    const eventId = (await orcAttack('dog')).eventId!;
+    await react('alice', eventId);
+    const gone = which.startsWith('whose');
+    if (gone) {
+      const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<{ id: string }>).filter((t) => t.id !== 'pc')) } });
+    }
+    const read = gone ? null : jest.spyOn(effects, 'sentToItsPlayers').mockRejectedValue(new Error('no connection'));
+    try {
+      expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+      await quiet();
+    } finally {
+      read?.mockRestore();
+    }
+    expect(last('gm', eventId)!.stage).toBe('applied');
+    expect(await tokenHp('dog')).toBe(188);
+    const told = (who: 'gm' | 'alice') => heard[who].flatMap(([e, p]) => (e === 'effect.hook' ? [(p as { text: string }).text] : []));
+    expect([told('gm'), told('alice')]).toEqual([[`Test Echo: Orc takes ${amount} back. Apply it by hand.`], []]);
   });
 
   it('leaves the damage in its place to the DM where the sheet took none, and says no number of it', async () => {
