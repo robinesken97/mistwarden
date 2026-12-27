@@ -21,6 +21,7 @@ import { useOpenSheet } from '@/stores/openSheetStore';
 import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
 import { cancelTargets, chooseTargets, clearTargetResult, useTargets, type TargetChoice } from '@/stores/targetStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { DOCK_PANEL_KEY, WIDE_PANEL_KEY } from '@/hooks/useWidePanel';
 
 const state = vi.hoisted(() => ({
   role: 'GM' as string | null,
@@ -69,7 +70,8 @@ function SheetPart() {
   return <div data-testid="sheet-part">Sheet part{slot ? createPortal(bar, slot) : bar}</div>;
 }
 
-function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?: boolean; layout?: 'phone' | 'tablet'; status?: string; gameSystem?: string } = {}) {
+type Layout = 'wide' | 'phone' | 'tablet';
+function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?: boolean; layout?: Layout; status?: string; gameSystem?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
     onOpenShortcuts: vi.fn(),
@@ -81,7 +83,7 @@ function renderTable({ isOwner = false, layout, status, gameSystem }: { isOwner?
     </TableHosts>
   );
   const { rerender } = render(table());
-  return { ...props, turn: (as: 'phone' | 'tablet') => rerender(table(as)) };
+  return { ...props, turn: (as: Layout) => rerender(table(as)) };
 }
 
 const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(`^${name}`) });
@@ -476,6 +478,23 @@ describe('a phone’s open panel while prompts wait', () => {
     expect(screen.getByText('Session part')).toBe(body);
   });
 
+  it('keeps the room for its head until a closing one has gone, so no card drops under it', () => {
+    let gone = () => {};
+    Object.assign(HTMLElement.prototype, { animate: () => ({ playState: 'running', pause() {}, play() {}, cancel() {}, set onfinish(end: () => void) { gone = end; } }) });
+    try {
+      renderTable({ layout: 'phone' });
+      fireEvent.click(tab('Log'));
+      act(() => useTableChrome.setState({ waiting: 1 }));
+      expect(useTableChrome.getState().sheetHead).not.toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Fold panel' }));
+      expect(useTableChrome.getState().sheetHead).not.toBeNull();
+      act(() => gone());
+      expect(useTableChrome.getState().sheetHead).toBeNull();
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    }
+  });
+
   it('opens whole from its tab, and is marked so that typing in it keeps it open', () => {
     renderTable({ layout: 'phone' });
     act(() => useTableChrome.setState({ waiting: 1 }));
@@ -717,10 +736,11 @@ describe('the top bar buttons', () => {
     expect(screen.queryByRole('button', { name: 'Library' })).toBeNull();
   });
 
-  it('names the table\'s track in the pill, with its level while it plays, and reads Atmosphere while nothing plays', () => {
+  it('names the table\'s track in the pill, with its level while it plays, and is the note alone while nothing plays', () => {
     renderTable();
     const pill = screen.getByRole('button', { name: 'Atmosphere' });
-    expect(pill.textContent).toBe('Atmosphere');
+    expect(pill.textContent).toBe('');
+    expect(pill).toHaveAttribute('title', 'Atmosphere');
     expect(screen.queryByTestId('atmosphere-level')).toBeNull();
 
     const track: NowPlaying = {
@@ -736,6 +756,23 @@ describe('the top bar buttons', () => {
     act(() => useAtmosphereStore.getState().setNowPlaying({ ...track, version: 2, pausedAt: Date.now() }, Date.now()));
     expect(pill.textContent).toBe('Rain at night');
     expect(screen.queryByTestId('atmosphere-level')).toBeNull();
+  });
+
+  // What stands in the bar's card, in order: a line as `|`.
+  const card = () => [...document.querySelector('header')!.lastElementChild!.querySelectorAll('[data-bar-line], button')]
+    .map((el) => el.getAttribute('aria-label') ?? '|').join(' ');
+
+  it.each([
+    ['GM', 'wide', 'Atmosphere | Campaign settings Keyboard shortcuts | More'],
+    ['GM', 'tablet', 'Atmosphere | Campaign settings | More'],
+    ['PLAYER', 'wide', 'Music | Keyboard shortcuts | More'],
+    ['PLAYER', 'tablet', 'Music | More'],
+    ['GM', 'phone', 'More'],
+    ['PLAYER', 'phone', 'More'],
+  ] as const)('parts the bar\'s groups with lines, none beside an empty one (%s, %s)', (role, layout, expected) => {
+    state.role = role;
+    renderTable({ layout });
+    expect(card()).toBe(expected);
   });
 
   it('gives a player Shortcuts alone', () => {
@@ -1026,5 +1063,61 @@ describe('the panels come and go with a movement', () => {
     finish(sheet);
     expect(sheet).not.toBeInTheDocument();
     expect(useTableChrome.getState().libraryLeaving).toBeNull();
+  });
+
+  const saved = (wideOpen: boolean, dockOpen: boolean, part = 'session') => {
+    window.localStorage.setItem(WIDE_PANEL_KEY, JSON.stringify({ open: wideOpen, part }));
+    window.localStorage.setItem(DOCK_PANEL_KEY, JSON.stringify({ open: dockOpen, part, size: 'tall' }));
+  };
+  const inSight = () => (panel().hasAttribute('data-dock-size') ? !panel().classList.contains('invisible') : panel().classList.contains('w-96'));
+
+  it.each([
+    ['tablet', 'wide', false, true],
+    ['tablet', 'wide', true, false],
+    ['tablet', 'wide', true, true],
+    ['wide', 'tablet', true, false],
+    ['wide', 'tablet', false, true],
+    ['wide', 'tablet', true, true],
+  ] as const)('turned from %s to %s (beside the map open: %s, dock open: %s) the panel stands as it is there, at once', (from, to, wideOpen, dockOpen) => {
+    saved(wideOpen, dockOpen);
+    const { turn } = renderTable({ layout: from });
+    turn(to);
+    expect(runs).toHaveLength(0);
+    const open = to === 'wide' ? wideOpen : dockOpen;
+    expect(inSight()).toBe(open);
+    expect(panel().hasAttribute('inert')).toBe(!open);
+  });
+
+  it.each([['wide', 'tablet'], ['tablet', 'wide']] as const)('turned from %s to %s in the middle of a movement it ends it', (from, to) => {
+    saved(false, false);
+    const { turn } = renderTable({ layout: from });
+    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Log'));
+    const closing = last(panel());
+    runs.length = 0;
+    turn(to);
+    expect(closing.cancelled).toBe(true);
+    expect(runs).toHaveLength(0);
+    expect(inSight()).toBe(false);
+  });
+
+  it('keeps a sheet that shows without a movement as the tablet turns to a folded panel', () => {
+    saved(false, true, 'sheet');
+    const { turn } = renderTable({ layout: 'tablet', gameSystem: 'FIFTH_EDITION' });
+    turn('wide');
+    expect(inSight()).toBe(true);
+    expect(runs).toHaveLength(0);
+  });
+
+  it('drops the Library sheet at once as the tablet turns, and brings it back at once', () => {
+    saved(true, true);
+    const { turn } = renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Library'));
+    runs.length = 0;
+    turn('wide');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    turn('tablet');
+    expect(screen.getByRole('dialog', { name: 'Library' })).toBeInTheDocument();
+    expect(runs).toHaveLength(0);
   });
 });

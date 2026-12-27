@@ -18,18 +18,23 @@ function afterPaint(run: Animation) {
   requestAnimationFrame(() => requestAnimationFrame(() => { if (run.playState === 'paused') run.play(); }));
 }
 
-/** True while `ref`'s box shows or is on its way out; `away` is the transform it comes from and goes back to. */
-export function useSlideAway(ref: RefObject<HTMLElement | null>, shown: boolean, away: string): boolean {
+/**
+ * True while `ref`'s box shows or is on its way out; `away` is the transform it comes from and goes back to. As `place`
+ * changes (the table turns), the box is another one: it stands as `shown` says at once, without a movement.
+ */
+export function useSlideAway(ref: RefObject<HTMLElement | null>, shown: boolean, away: string, place: string): boolean {
   const [held, setHeld] = useState(shown);
-  if (shown && !held) setHeld(true);
-  const was = useRef(shown);
+  const [at, setAt] = useState(place);
+  if (at !== place) { setAt(place); setHeld(shown); } else if (shown && !held) setHeld(true);
+  const was = useRef({ shown, place });
   const run = useRef<Animation | null>(null);
 
   useLayoutEffect(() => {
-    if (was.current === shown) return;
-    was.current = shown;
+    const before = was.current;
+    was.current = { shown, place };
+    if (before.shown === shown && before.place === place) return;
     const el = ref.current;
-    if (!el?.animate || still()) {
+    if (before.place !== place || !el?.animate || still()) {
       run.current?.cancel();
       if (!shown) setHeld(false);
       return;
@@ -43,7 +48,7 @@ export function useSlideAway(ref: RefObject<HTMLElement | null>, shown: boolean,
     run.current = el.animate([from, shown ? THERE : gone], { ...TIMING, fill: shown ? 'none' : 'forwards' });
     if (shown) afterPaint(run.current);
     else run.current.onfinish = () => setHeld(false);
-  }, [shown, ref, away]);
+  }, [shown, place, ref, away]);
 
   useLayoutEffect(() => { if (!held) run.current?.cancel(); }, [held]);
   return held;
@@ -57,14 +62,14 @@ export function useKept<T>(keep: boolean, value: T): T {
 }
 
 /** A light fade of the box's content as `key` changes while the box stays: no slide, and never empty. */
-export function useContentFade(ref: RefObject<HTMLElement | null>, key: string, shown: boolean) {
-  const last = useRef({ key, shown });
+export function useContentFade(ref: RefObject<HTMLElement | null>, key: string, shown: boolean, place: string) {
+  const last = useRef({ key, shown, place });
   useLayoutEffect(() => {
     const was = last.current;
-    last.current = { key, shown };
+    last.current = { key, shown, place };
     const el = ref.current;
-    if (!shown || !was.shown || was.key === key || !el?.animate || still()) return;
+    if (!shown || !was.shown || was.key === key || was.place !== place || !el?.animate || still()) return;
     // A `contents` box has nothing to fade: what stands in it does.
     for (const part of el.querySelectorAll(':scope > :not(.contents), :scope > .contents > *')) afterPaint(part.animate([{ opacity: 0.4 }, { opacity: 1 }], TIMING));
-  }, [ref, key, shown]);
+  }, [ref, key, shown, place]);
 }

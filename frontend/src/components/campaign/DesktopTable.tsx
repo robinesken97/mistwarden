@@ -108,6 +108,8 @@ interface DesktopTableProps {
   onLeft: (revoked: AccessRevoked) => void;
 }
 
+/** The thin line between two groups of a top card. */
+const BAR_LINE = <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true" data-bar-line="" />;
 // Where the map draws its controls into the bar; stable, so they are registered once.
 const asPlayerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ asPlayerSlot: el }); };
 const mapmakerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ mapmakerSlot: el }); };
@@ -170,16 +172,16 @@ const LEVEL_BARS = [6, 11, 8, 12];
 
 /**
  * The Atmosphere button from tablet width (Mistwarden, 2026-12-05; a player's
- * reads "Music" and opens what plays and the queue): a ghost button
- * with a music note, then the track that plays and a level
- * moving gently, or "Atmosphere" while nothing plays. It reads the server's
- * now-playing state (stores/atmosphereStore); while the table is paused the
- * name stays and the level goes.
+ * is named "Music" and opens what plays and the queue): a music note alone
+ * while nothing plays, then the track that plays and a level moving gently.
+ * It reads the server's now-playing state (stores/atmosphereStore); while the
+ * table is paused the name stays and the level goes.
  */
 function AtmospherePill({ onOpen, label = 'Atmosphere' }: { onOpen: () => void; label?: string }) {
   const nowPlaying = useAtmosphereStore((s) => s.nowPlaying);
   const name = nowPlaying?.assetId ? nowPlaying.title || null : null;
   const playing = !!nowPlaying?.assetId && nowPlaying.pausedAt === null;
+  const idle = !nowPlaying?.assetId;
   return (
     <button
       type="button"
@@ -187,10 +189,11 @@ function AtmospherePill({ onOpen, label = 'Atmosphere' }: { onOpen: () => void; 
       onClick={onOpen}
       aria-label={label}
       title={name ? `${label}: ${name}` : label}
-      className="inline-flex h-11 min-w-0 shrink items-center gap-2 rounded-xl px-3 text-sm font-semibold text-ink-secondary transition-colors hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+      // 14 px to its ink on both sides, so the bar's line stands as far from it as from an icon button.
+      className={idle ? BAR_ICON : 'inline-flex h-11 min-w-0 shrink items-center gap-2 rounded-xl px-3.5 text-sm font-semibold text-ink-secondary transition-colors hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand'}
     >
-      <Music className="size-3.5 shrink-0" aria-hidden="true" />
-      <span className="max-w-[180px] min-w-0 truncate py-1.5 [text-box:trim-both_cap_alphabetic]">{name ?? label}</span>
+      <Music className="size-[18px] shrink-0" aria-hidden="true" />
+      {!idle && <span className="max-w-[180px] min-w-0 truncate py-1.5 [text-box:trim-both_cap_alphabetic]">{name ?? label}</span>}
       {playing && (
         <span aria-hidden="true" data-testid="atmosphere-level" className="inline-flex h-3 shrink-0 items-end gap-0.5">
           {LEVEL_BARS.map((h, i) => (
@@ -257,6 +260,10 @@ export default function DesktopTable({
   const widePanel = useWidePanel();
   const dock = useDockPanel();
   const panel = docked ? dock : widePanel;
+  // As the table turns between the side and the dock, its panels stand as the new layout has them, without a movement:
+  // `settled` follows `docked` in the same render as what the turn itself opens (below).
+  const [settled, setSettled] = useState(docked);
+  const place = `${docked} ${settled}`;
   // A 5E campaign's players and DM have a Sheet entry. Anyone else sees the panel's sheet when they open one from a menu.
   const hasSheet = campaign.gameSystem === 'FIFTH_EDITION' && (isGM || userRole === 'PLAYER');
   const sheetOf = useOpenSheet((s) => s.shown);
@@ -309,6 +316,7 @@ export default function DesktopTable({
     const focused = partHoldingFocus();
     if (useTableChrome.getState().sheetShown && library === null) panel.choose({ open: true, part: 'sheet' });
     else if ((focused === 'session' || focused === 'party' || focused === 'sheet') && !panel.open) panel.choose({ open: true, part: focused });
+    setSettled(docked);
     // As the layout mounts, and as the panel moves between the side and the dock.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docked]);
@@ -387,8 +395,8 @@ export default function DesktopTable({
   const dockPanel = useRef<HTMLElement>(null);
   // The panel beside the tabs comes from the rail, the docked one from the tab card, and each goes back the same way.
   // The map's cover reads offsets, so it changes once a press whatever the transform does.
-  const sideHeld = useSlideAway(sideCard, sideShown, 'translateX(-0.75rem)');
-  const dockHeld = useSlideAway(dockPanel, panel.open, 'translateY(0.75rem)');
+  const sideHeld = useSlideAway(sideCard, sideShown, 'translateX(-0.75rem)', place);
+  const dockHeld = useSlideAway(dockPanel, panel.open, 'translateY(0.75rem)', place);
   const sideClosing = !docked && sideHeld && !sideShown;
   const dockClosing = docked && dockHeld && !panel.open;
   // The open panel's header takes its count and actions (such as the Log), and keeps them until it is gone.
@@ -398,8 +406,8 @@ export default function DesktopTable({
     useTableChrome.setState({ panelHeader: headerSlot && headed && library === null ? { tab: activeTab, el: headerSlot } : null });
     return () => useTableChrome.setState({ panelHeader: null });
   }, [headerSlot, headed, activeTab, library]);
-  useContentFade(sideCard, libraryTab ?? activeTab, sideShown);
-  useContentFade(dockPanel, activeTab, panel.open);
+  useContentFade(sideCard, libraryTab ?? activeTab, sideShown, place);
+  useContentFade(dockPanel, activeTab, panel.open, place);
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const drag = useRef<{ y: number; height: number; moved: boolean } | null>(null);
   /** A phone's: how much of the screen's foot its on-screen keyboard covers (Safari; Chrome resizes the page). */
@@ -474,9 +482,9 @@ export default function DesktopTable({
   const libraryShown = docked && library !== null;
   const librarySheetRef = useSheet(libraryShown, true, closeLibrary);
   const backdrop = useRef<HTMLDivElement>(null);
-  const sheetHeld = useSlideAway(librarySheetRef, libraryShown, 'translateY(0.75rem)');
-  useSlideAway(backdrop, libraryShown, 'none');
-  useContentFade(librarySheetRef, libraryTab ?? '', libraryShown);
+  const sheetHeld = useSlideAway(librarySheetRef, libraryShown, 'translateY(0.75rem)', place);
+  useSlideAway(backdrop, libraryShown, 'none', place);
+  useContentFade(librarySheetRef, libraryTab ?? '', libraryShown, place);
   // A Library panel that was closed stays drawn only while its card or sheet is on its way out.
   const libraryGoes = sideClosing || (sheetHeld && !libraryShown);
   useLayoutEffect(() => {
@@ -558,7 +566,8 @@ export default function DesktopTable({
       if (COVER_SIDES.some((side) => was[side] !== next[side])) useTableChrome.setState({ mapCover: next });
       setLies(!!sheet && sheet.getBoundingClientRect().right + 8 > window.innerWidth - (mapRail ? mapRail + 16 : 8) - CARD_COLUMN.rem * rem);
       // A phone's head stands on the cards (sketch no. 94): they keep their foot above the tabs and leave it room at the top.
-      const head = peek && layout === 'phone' && sheet && tabList.current
+      // `drawnPeek`: one that closes keeps the cards off it until it has gone.
+      const head = drawnPeek && layout === 'phone' && sheet && tabList.current
         ? { foot: room.clientHeight - tabList.current.offsetTop, height: sheet.offsetHeight + 8 } : null;
       const head0 = useTableChrome.getState().sheetHead;
       if (head0?.foot !== head?.foot || head0?.height !== head?.height) useTableChrome.setState({ sheetHead: head });
@@ -572,7 +581,7 @@ export default function DesktopTable({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
-  }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, banner, peek, notices, mapRail, targetsOnMap]);
+  }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, banner, drawnPeek, notices, mapRail, targetsOnMap]);
   useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
@@ -836,15 +845,18 @@ export default function DesktopTable({
   // What has room leaves ⋯ for the bar: from tablet width the DM's Atmosphere and Settings, and Shortcuts on the wide layout.
   const barButtons = (
     <>
-      {isGM && !phone && (
+      {/* Three groups with a line between: the note | settings, shortcuts, AI | the view and ⋯. */}
+      {!phone && (
         <>
-          <AtmospherePill onOpen={() => onOpenTool('atmosphere')} />
-          <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign settings" title="Campaign settings" className={BAR_ICON}>
-            <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
-          </button>
+          <AtmospherePill label={isGM ? undefined : 'Music'} onOpen={() => onOpenTool('atmosphere')} />
+          {BAR_LINE}
         </>
       )}
-      {!isGM && !phone && <AtmospherePill label="Music" onOpen={() => onOpenTool('atmosphere')} />}
+      {isGM && !phone && (
+        <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign settings" title="Campaign settings" className={BAR_ICON}>
+          <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
+        </button>
+      )}
       {layout === 'wide' && (
         <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_ICON}>
           <Keyboard className="w-[18px] h-[18px]" aria-hidden="true" />
@@ -867,6 +879,9 @@ export default function DesktopTable({
           <AiWriteCard open={aiOpen} onClose={() => setAiOpen(false)} campaignId={campaign.id} phone={phone} root={aiRoot} button={aiButton} />
         </div>
       )}
+
+      {/* A player's tablet has nothing between the note and ⋯: one line, not two. */}
+      {!phone && (isGM || layout === 'wide') && BAR_LINE}
 
       {/* As player ▾ runs on the map's preview, so the map draws it here (MapCanvas). */}
       <span ref={asPlayerSlot} className="contents" />
@@ -977,7 +992,7 @@ export default function DesktopTable({
           <ChevronLeft className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
         </button>
-        {layout === 'wide' && <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true" />}
+        {layout === 'wide' && BAR_LINE}
         {title('ml-1', 'py-1.5 font-body text-base text-ink [text-box:trim-both_cap_alphabetic]')}
         {connection}
         {/* At the card's right end where the card is wider than its content. */}
