@@ -136,7 +136,7 @@ import { asHidden, asHiddenOn, fogCoverOf, FOG_SELECT } from './fogCover';
 import { viewerIdFor } from '../utils/spirit-layer';
 import { clockWritesSheets } from './featureTurn';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
-import { auraHolderTag, playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
+import { auraHolderTag, auraSaveOnEntry, entrySave, playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
 import { castingSheet } from './spellAbility';
 import { mapOfToken } from './creatureCombat';
@@ -404,6 +404,19 @@ const sourceArea = (row: Pick<ActiveEffect, 'effect'>): string | undefined => ((
  * effects when anything changed.
  */
 export async function syncZones(io: Server, campaignId: string, mapId: string): Promise<ZoneTarget[]> {
+  return (await workOutZones(io, campaignId, mapId)).entered;
+}
+
+/** What syncZones worked out of a map: its auras that ask a save of who enters, and the row a token would have in one (null: it does not act on it). */
+interface AurasSeen {
+  auras: AuraArea[];
+  tokens: Token[];
+  frame: AreaFrame;
+  sides: ReadonlyMap<string, Side>;
+  rowOf: (area: AuraArea, token: Token) => { effect: Effect; hidden: boolean; targetCharacterId: string | null; targetTokenId: string | null } | null;
+}
+
+async function workOutZones(io: Server, campaignId: string, mapId: string): Promise<{ entered: ZoneTarget[]; seen?: AurasSeen }> {
   const ended: EndedRow[] = [];
   const result = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
@@ -445,7 +458,8 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
     // An aura that waits for a condition acts on who has it; where only the DM knows of it, so of the row.
     const heldOf = (w: ZoneTarget) => { const { onlyIf } = areaById.get(w.areaId)!; return onlyIf ? waitedCondition(byId.get(w.via)!, w.characterId ? sheets.get(w.characterId) : undefined, onlyIf) : 'shown'; };
     const hiddenOf = (w: ZoneTarget) => areaById.get(w.areaId)!.audience === 'GM' || heldOf(w) === 'secret';
-    const wanted = zoneTargets(zones.filter((a) => effects.has(a.id)), tokens, frame, characters, await sidesOf(campaignId, tokens, tx)).filter((w) => heldOf(w) !== 'no');
+    const sides = await sidesOf(campaignId, tokens, tx);
+    const wanted = zoneTargets(zones.filter((a) => effects.has(a.id)), tokens, frame, characters, sides).filter((w) => heldOf(w) !== 'no');
     const wantedKeys = new Map(wanted.map((w) => [`${w.areaId}|${targetKey(w)}`, w]));
     // An aura's holder was hidden or shown since: its rows are named anew.
     for (const r of rows) {
@@ -498,13 +512,21 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
         }),
       });
     }
-    return { entered, changed: count > 0 || entered.length > 0 || renamed };
+    const seen: AurasSeen = {
+      auras: zones.filter((a) => a.grant && entrySave(a.grant)), tokens, frame, sides,
+      rowOf: (area, token) => {
+        const characterId = token.characterId && characters.has(token.characterId) ? token.characterId : undefined;
+        const w: ZoneTarget = { areaId: area.id, via: token.id, ...(characterId ? { characterId } : { tokenId: token.id }) };
+        return heldOf(w) === 'no' ? null : { effect: effects.get(area.id)!, hidden: hiddenOf(w), targetCharacterId: characterId ?? null, targetTokenId: characterId ? null : token.id };
+      },
+    };
+    return { entered, changed: count > 0 || entered.length > 0 || renamed, seen };
   });
   if (result.changed) {
     await resendEffects(campaignId, io);
     await clearEffectConditions(ended);
   }
-  return result.entered;
+  return result;
 }
 
 /** Move the areas that follow this token, which stood at `from`, onto its centre; true where one moved (they are sent again). */
@@ -1021,9 +1043,10 @@ export async function areasAfterMove(io: Server, event: TokenMovedEvent): Promis
   const movers = event.group ?? [event.tokenId];
   for (const id of movers) await followToken(event.campaignId, event.mapId, id, event.groupFrom?.get(id) ?? (id === event.tokenId ? event.from : undefined));
   await bestEffort('area.path', () => pathDamage(io, event));
-  await syncZones(io, event.campaignId, event.mapId);
+  const { seen } = await workOutZones(io, event.campaignId, event.mapId);
   // Each token of a group move has its own event, with its own way: each meets what it entered there.
   await bestEffort('area.enter', () => enterDamage(io, event));
+  if (seen?.auras.length) await bestEffort('aura.enter', () => enterAuras(io, event, seen));
 }
 
 /**
@@ -1118,6 +1141,30 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
     const row = rows.find((r) => r.area.id === area.id)?.row
       ?? { ...(await rowFor(event.campaignId, area, token)), effect: { name: zoneEffect({ ...area, damageWhen: 'enter' }, 0)?.name ?? area.label ?? 'Area' } as unknown as Prisma.JsonValue };
     await bestEffort('area.damage', () => zoneDamage(io, event.campaignId, area, row, token, tokens.find((t) => t.id === area.followTokenId), 'enter'));
+  }
+}
+
+/**
+ * After a move: each aura that asks a save of who enters it (AuraGrants `save.on`) asks the moved token, by the same rules as
+ * enterDamage: the path taken, once a turn. A holder that moves up to a creature asks it nothing, nor one that moves along with it.
+ * Its effect needs no row: a creature that went on through has none. A crossing judged on a straight line is said to the DM alone.
+ */
+async function enterAuras(io: Server, event: TokenMovedEvent, { auras, tokens, frame, sides, rowOf }: AurasSeen): Promise<void> {
+  const token = tokens.find((t) => t.id === event.tokenId);
+  if (!token || (await isDead(event.campaignId, token))) return;
+  const turn = turnKey(getCombatState(event.campaignId));
+  const landing = turn === null || event.kind === 'teleport' || event.kind === 'put';
+  for (const area of auras) {
+    const { outline } = areaPath(area, frame);
+    const hit = areaHitFor(area, frame);
+    if (event.group?.includes(area.followTokenId!) || !zoneTouches(area, token, tokens.find((t) => t.id === area.followTokenId), sides)) continue;
+    const row = rowOf(area, token);
+    if (!row || !movedInto(outline, frame, token, event.from, event.to, landing, event.path, hit)) continue;
+    const guessed = !landing && !event.path?.length && !areaHitsToken(outline, frame, { ...token, position: event.to }, hit);
+    if (!firstEntry(event.campaignId, turn, area.id, token.id, !guessed)) continue;
+    const save = entrySave(row.effect)!;
+    if (guessed) await sayCondition(io, event.campaignId, { ...row, effect: toJson(row.effect) as Prisma.JsonValue }, token, row.effect.name, `may have gone through the aura: if it did, ask it for a DC ${save.dc} ${ABILITY_LABELS[save.ability]} save`);
+    else await bestEffort('aura.save', () => auraSaveOnEntry(io, event.campaignId, { ...row, id: randomUUID(), sourceCharacterId: null, sourceTokenId: area.followTokenId }, row.effect, save));
   }
 }
 

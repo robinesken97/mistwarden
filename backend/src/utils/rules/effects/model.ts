@@ -421,7 +421,8 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `speed`: 0, or `turnStart`: a creature that starts its turn in the aura has this much more walking speed until that turn ends;
  * - `turns`: as its turn starts or ends in the aura, it gains temporary hit points or takes `damage` of `type`;
  * - `save`: a creature that starts its turn in the aura makes this save, or has the condition `gives` until the aura ends; one that
- *   succeeds is safe from the feature for `immuneRounds` (Draconic Presence). `dc`: a formula on the holder's sheet, or `spellDC` of its class `class`;
+ *   succeeds is safe from the feature for `immuneRounds` (Draconic Presence). `dc`: a formula on the holder's sheet, or `spellDC` of its class `class`.
+ *   `on`: `enter` asks it as a creature moves into the aura, once a turn, in place of as its turn starts; `both` asks at either;
  * - `heard`: the save advantage is for a creature that can hear its holder: none while it is deafened (Countercharm);
  * - `onlyIf`: the whole aura acts only on a creature that has this condition, whoever gave it. What acts on every creature is an aura of an effect of its own.
  */
@@ -440,7 +441,7 @@ export interface AuraGrants {
   initiative?: Formula;
   speed?: 0 | { turnStart: Formula };
   turns?: AuraTurnGrant[];
-  save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string; gives: EffectCondition; immuneRounds?: number };
+  save?: { ability: AbilityKey; dc: Formula | 'spellDC'; class?: string; gives: EffectCondition; immuneRounds?: number; on?: 'enter' | 'both' };
   heard?: true;
   onlyIf?: EffectCondition;
 }
@@ -769,8 +770,8 @@ export type HookAction =
   | { endApart: Apart }
   /** That much more walking speed until the turn ends: a generic aura's alone (`speed.turnStart`), never written by hand. */
   | { speed: number }
-  /** A generic aura's save as a turn starts (AuraGrants `save`), its DC worked out: likewise never written by hand. */
-  | { auraSave: { ability: AbilityKey; dc: number; gives: EffectCondition; immuneRounds?: number } };
+  /** A generic aura's save as a turn starts, or by `on` as a creature enters (AuraGrants `save`), its DC worked out: likewise never written by hand. */
+  | { auraSave: { ability: AbilityKey; dc: number; gives: EffectCondition; immuneRounds?: number; on?: 'enter' | 'both' } };
 /** `last`: runs only in the effect's last round, as `end` does. `notOn`: not where the creature that has the effect is of one of these types. `atZeroHp`: runs only while the creature it is `of` has 0 hit points (a generic aura's `zeroHpRegain`, services/effectClock.ts). */
 export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'; action: HookAction; atZeroHp?: true; last?: true; notOn?: string[] }
 

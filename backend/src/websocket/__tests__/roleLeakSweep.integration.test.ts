@@ -60,7 +60,8 @@ import { zoneDamage } from '../../services/areaZones';
 import { emitTokensChanged } from '../../services/sheetHp';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { switchableStates } from '../../utils/rules/effects/evaluate';
-import { onTurnChange, rollRowSave } from '../../services/effectClock';
+import { onTurnChange, rollRowSave, runHook } from '../../services/effectClock';
+import { afterTokenMoved } from '../../services/tokenMoved';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
 import * as shared from '../shared';
@@ -5424,6 +5425,57 @@ describe('Countercharm by a hidden bard, and by a creature in sight', () => {
  * resistance against spells it shares with all. A player whose character stands in it sees the hit points go, and is sent
  * no name, no reason and no line of it, live, after a reload or in the sheet.
  */
+describe('a hidden enemy whose aura asks a save of who enters it, and weakens saves against itself alone', () => {
+  const DREAD = /Karmin|karmin|vsAuraHolder|vsDamage/;
+  const told = {} as Record<Who, string>;
+  let sheets: Array<{ id: string; data: Prisma.JsonValue }>;
+  let fight: ReturnType<typeof getState>;
+  let secret: Array<{ visibleTo: string; expression: string }>;
+
+  beforeAll(async () => {
+    fight = structuredClone(getState(campaignId));
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    sheets = await prisma.character.findMany({ where: { id: { in: [hiddenSheetId, wizardId] } }, select: { id: true, data: true } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...(sheets.find((s) => s.id === hiddenSheetId)!.data as object), hp: { current: 20, maximum: 20, temporary: 0 }, conditions: [] }) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), hp: { current: 60, maximum: 60, temporary: 0 } }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    const all = tokens() as unknown as Array<{ id: string; characterId?: string; position: { x: number; y: number } }>;
+    const holder = all.find((t) => t.characterId === hiddenSheetId)!;
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: hiddenSheetId }], effect: { name: 'Karmin Dread', source: { kind: 'feature', name: 'Karmin Dread' }, modifiers: [{ kind: 'aura', feet: 60, reach: 'all', grants: { saveDisadvantage: { ofHolder: true }, save: { ability: 'wis', dc: 30, gives: 'frightened', on: 'enter' } } }] } })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const from = new Date();
+    clearState(campaignId);
+    const at = all.find((t) => t.id === 'pc')!.position;
+    await afterTokenMoved({ campaignId, mapId, tokenId: 'pc', from: { x: at.x + 40, y: at.y }, to: at, kind: 'drop' });
+    // A running effect of the hidden holder's asks its save: its own roll mode is not changed by what nobody may know.
+    const effect = { name: 'Test Snare', source: { kind: 'spell', name: 'Test Snare' }, modifiers: [], hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 12 } } }] };
+    const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: wizardId, sourceTokenId: holder.id, effect: toJson(effect) } });
+    await runHook(getSocketInstance(), campaignId, { row, effect: effect as never, hook: effect.hooks[0] as never });
+    await barrier();
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+    secret = await prisma.diceRoll.findMany({ where: { campaignId, kind: 'save', rolledAt: { gte: from } }, orderBy: { rolledAt: 'asc' } }) as never;
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const s of sheets) await prisma.character.update({ where: { id: s.id }, data: { data: toJson(s.data) } });
+  });
+
+  it('the DM reads the save and what came of it', () => {
+    expect(secret).toHaveLength(2);
+    expect(secret[1].expression).not.toMatch(/2d20/);
+    expect(told.gm).toMatch(/Karmin Dread/);
+  });
+
+  it.each(WHO.filter((who) => who !== 'gm'))('the %s reads no trace of it', (who) => {
+    expect(DREAD.exec(told[who])).toBeNull();
+    expect(told[who]).not.toMatch(/frightened/i);
+  });
+});
+
 describe('a hidden enemy with a damaging aura', () => {
   const DREAD = /Zinnober|zinnober|fromAuraSide|notVsMarker/;
   const told = {} as Record<Who, string>;
@@ -10591,7 +10643,7 @@ describe('what the bonus of a roll is made of', () => {
       expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
       const get = async (path: string) => (await agent.get(`/api/campaigns/${campaignId}/${path}?limit=100`).expect(200)).body as { rolls: Roll[] };
       const { rolls } = await get('dice-rolls');
-      const own = await prisma.diceRoll.findMany({ where: { campaignId, rolledAt: { gte: from } }, select: { id: true } });
+      const own = await prisma.diceRoll.findMany({ where: { campaignId, kind: 'save', rolledAt: { gte: from } }, select: { id: true } });
       history[who] = { rolls: rolls.filter((r) => own.some((o) => o.id === r.id) && r.purpose !== null), text: JSON.stringify([rolls, await get('log')]) };
     }
 

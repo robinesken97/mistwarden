@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- An aura of a feature of your own books can ask its save of a creature that moves into it, once a turn, in place of or besides as its turn starts there.
 - An aura of a feature of your own books can give disadvantage on some saves alone: those against its holder's own spells and features, or against damage of the types it names.
 - An aura of a feature of your own books can be limited: advantage for melee attacks alone or for others than its holder, disadvantage for foes that attack anybody but its holder, and effects only on creatures with a condition, for as long as they have it.
 - A feature of your own books can answer an attack once it is over: after an attack on its holder, hit or miss (on request only by a creature of a given size or larger), and after a hit by somebody else on a foe near its holder. The card goes to its holder's player and the DM, and using it spends the reaction.

@@ -248,7 +248,8 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
     const amount = tempHpValue(a.tempHp, source?.data ?? character?.data, rollOneDie);
     return amount > 0 ? giveTempHp(io, campaignId, row, effect, amount) : undefined;
   }
-  if ('auraSave' in a) return auraSaveHook(io, campaignId, row, effect, a.auraSave, character?.userId ?? null);
+  // One asked only of who enters is not asked as a turn starts (auraSaveOnEntry).
+  if ('auraSave' in a) return a.auraSave.on === 'enter' ? undefined : auraSaveHook(io, campaignId, row, effect, a.auraSave, character?.userId ?? null);
   if ('speed' in a) return speedHook(io, campaignId, row, effect, a.speed, tellIt);
   if ('save' in a) return saveHook(io, campaignId, row, effect, a, character?.data, tellIt);
   const healing = 'heal' in a;
@@ -407,6 +408,16 @@ async function auraSaveHook(io: Server, campaignId: string, row: HookRow, effect
     effect: { name, source: { kind: 'feature', name }, modifiers: [{ kind: 'condition', condition: save.gives }], tone: 'harmful', ...(holds ? { concentration: true } : { duration: { until: 'manual' } }) },
   })).ok;
   return say(`${ABILITY_LABELS[save.ability]} saving throw, DC ${save.dc}: a failure. It is ${save.gives} until the aura ends${put ? '' : ' (put it on by hand)'}`);
+}
+
+/** The save an aura asks of who enters it (AuraGrants `save.on`), if it asks one; `on`: undefined for one asked only as a turn starts. */
+export const entrySave = (effect: Pick<Effect, 'hooks'>): AuraSave | undefined =>
+  effect.hooks?.flatMap((h) => ('auraSave' in h.action && h.action.auraSave.on ? [h.action.auraSave] : []))[0];
+
+/** A creature entered such an aura (services/areaZones.ts enterAuras): the same save as one asked at a turn's start. */
+export async function auraSaveOnEntry(io: Server, campaignId: string, row: HookRow, effect: Effect, save: AuraSave): Promise<void> {
+  const owner = row.targetCharacterId ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true } }) : null;
+  await auraSaveHook(io, campaignId, row, effect, save, owner?.userId ?? null);
 }
 
 /** An aura's bonus to the speed of who starts its turn in it: an effect of its own to the end of that turn, wherever the creature goes; only said in `effects` manual. */

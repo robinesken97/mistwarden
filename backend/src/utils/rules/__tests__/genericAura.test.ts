@@ -146,6 +146,14 @@ describe('the stored shape (validators/effects.ts)', () => {
     expect(auraGrantEffect({ saveDisadvantage }, null)).toMatchObject({ harmful: true, modifiers: ['fire', 'cold'].map((t) => ({ kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'dis', when: ['vsAuraHolder', `vsDamage:${t}`] })) });
     expect(auraGrantEffect({ saveDisadvantage: 'all' }, null).modifiers).toEqual([{ kind: 'roll', on: { kind: 'save' }, mode: 'dis' }]);
   });
+  it('takes a save that is asked on entering, and carries it with its DC worked out', () => {
+    const save = { ability: 'wis' as const, dc: 13, gives: 'frightened' as const, immuneRounds: 14400 };
+    for (const on of ['enter', 'both'] as const) {
+      expect(ok({ kind: 'aura', feet: 10, grants: { save: { ...save, on } } })).toBe(true);
+      expect(auraGrantEffect({ save: { ...save, on } }, null).hooks).toEqual([{ at: 'turnStart', of: 'target', action: { auraSave: { ...save, on } } }]);
+    }
+    expect(ok({ kind: 'aura', feet: 10, grants: { save: { ...save, on: 'leave' } } })).toBe(false);
+  });
   it('refuses a limit that limits nothing, and a condition alone', () => {
     expect(ok({ kind: 'aura', feet: 10, grants: { attackedAdvantage: {} } })).toBe(false);
     expect(ok({ kind: 'aura', feet: 10, grants: { onlyIf: 'frightened' } })).toBe(false);
