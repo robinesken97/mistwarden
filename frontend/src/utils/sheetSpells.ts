@@ -26,7 +26,7 @@ export const addTypedSpell = (sheet: Sheet, name: string, level: number, forClas
 
 /**
  * The spell at `index`, checked to be the one the player tapped (name and library spell: two rows can share a name);
- * -1 is a cantrip typed by name alone. The editor's
+ * -1 is a cantrip typed by name alone, whatever the library knows under it. The editor's
  * removal: a prepared or always-prepared row goes the same way, and a concentration that is running stays (its End
  * then stands under Concentration).
  */
@@ -34,7 +34,7 @@ export function removeSpell(sheet: Sheet, index: number, name: string, librarySp
   const typed = sheet.spellcasting?.cantrips ?? [];
   const at = index < 0 ? typed.indexOf(name) : index;
   const row = index < 0 ? undefined : spellsOf(sheet)[at];
-  if ((index < 0 ? typed[at] : row?.name) !== name || row?.librarySpellId !== librarySpellId) throw new Error(MOVED);
+  if ((index < 0 ? typed[at] !== name : row?.name !== name || row.librarySpellId !== librarySpellId)) throw new Error(MOVED);
   const keep = <T,>(list: readonly T[]) => list.filter((_, i) => i !== at);
   return {
     ...sheet,

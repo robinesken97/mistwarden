@@ -11,7 +11,7 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CARD_WIDTHS, columnLists, deckRows, packPages, shareRoom, type CardWidth, type PaperSize } from '@/utils/printSpells';
-import { PrintArt } from './PrintArt';
+import { PageNumber, PrintArt } from './PrintArt';
 import { layFlows } from './PrintFlow';
 import { atFullSize, evenSymbols, levelSymbols, quietLineStarts } from './PrintSymbol';
 
@@ -221,7 +221,8 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
       {pages.map((page, i) => (
         <section key={i} className="print-page print-paper" data-print-part={part}>
           <div className={page.framed ? 'pp-framed' : 'pp-unframed'}>
-            {art && page.framed && <PrintArt first={i === 0} paper={paper} free={free(page.blocks)} />}
+            {art && page.framed && <PrintArt page={i + 1} paper={paper} free={free(page.blocks)} />}
+            {page.framed && <PageNumber page={i + 1} art={art} />}
             {!pieces[page.blocks[0]!]!.starts && pieces[page.blocks[0]!]!.again}
             {page.blocks.map((n) => {
               const piece = pieces[n]!;

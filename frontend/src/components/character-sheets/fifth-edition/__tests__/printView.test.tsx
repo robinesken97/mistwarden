@@ -167,6 +167,14 @@ describe('a cut into two columns', () => {
   });
 });
 
+describe('the number of a page', () => {
+  it('is the d20 of the log among the artwork\'s symbols, else the figure alone', () => {
+    const numbers = (art: boolean) => [...render(<PrintPages groups={[[<p key="a">One</p>], [<p key="b">Two</p>]]} art={art} paper="a4" />).container.querySelectorAll('.pp-folio')];
+    expect(numbers(true).map((n) => n.querySelector('[data-die-drawing]')?.getAttribute('data-die-drawing'))).toEqual(['d20-1', 'd20-2']);
+    expect(numbers(false).map((n) => n.textContent)).toEqual(['1', '2']);
+  });
+});
+
 describe('a level that would leave a page half empty', () => {
   it('moves a card up into the room, every card once; else the order stays', () => {
     const high = (h: number) => ({ 2: h, 3: h, 4: h, 6: h });
@@ -995,9 +1003,18 @@ describe('the printed equipment', () => {
     expect(container.querySelector('.pp-inv-legend')).toBeNull();
   });
 
+  const scroll = { id: 'scroll', name: 'Spell Scroll', kind: 'scroll', rarity: 'common', requiresAttunement: false };
+  it('never prints a mundane thing\'s long text, not its later paragraphs either', () => {
+    const flask = { id: 'flask', name: 'Flask', kind: 'gear', rarity: null, requiresAttunement: false };
+    const text = `First. ${'Long. '.repeat(100)}\n\nSecond paragraph.`;
+    const container = pagesOf(carrying([{ name: 'Flask', consumable: true, libraryItemId: 'flask' }]), false, [flask], [text]);
+    expect(things(container)).toHaveLength(1);
+    expect(container.textContent).not.toContain('Second paragraph.');
+  });
+
   it('goes on with a long text in rows of its own, the name and the values once', () => {
     const text = `${'Long. '.repeat(90)}\n\n${'More. '.repeat(90)}`;
-    const container = pagesOf(carrying([{ name: 'Spell Scroll', kind: 'scroll', value: 75 }]), false, undefined, [text]);
+    const container = pagesOf(carrying([{ name: 'Spell Scroll', kind: 'scroll', value: 75 }]), false, [scroll], [text]);
     expect(container.querySelectorAll('[data-went-on]')).toHaveLength(1);
     expect(container.querySelectorAll('.pp-inv-tick .pp-circles')).toHaveLength(1);
     expect(container.textContent!.match(/75 gp/g)).toHaveLength(1);
@@ -1006,7 +1023,7 @@ describe('the printed equipment', () => {
 
   it('leaves what follows a long first scroll to the next page instead of taking it all there', () => {
     const things = carrying([{ name: 'Rope' }, { name: 'Spell Scroll', kind: 'scroll' }, { name: 'Potion A', kind: 'potion' }]);
-    const parts = (text: string) => equipmentSection(things, undefined, [null, text, null], true).blocks.filter((block) => isValidElement(block) && /Spell Scroll|Potion A/.test(renderToStaticMarkup(<>{block as ReactNode}</>)));
+    const parts = (text: string) => equipmentSection(things, [null, scroll as never, null], [null, text, null], true).blocks.filter((block) => isValidElement(block) && /Spell Scroll|Potion A/.test(renderToStaticMarkup(<>{block as ReactNode}</>)));
     expect(parts('Short.')).toHaveLength(1);
     expect(parts('Long. '.repeat(120))).toHaveLength(2);
   });
@@ -1209,7 +1226,7 @@ describe('the printed equipment', () => {
   it('prints a magic item\'s text only as the server gives it to this reader, and a mundane one\'s never', async () => {
     const summaryOf = (id: string, name: string, rarity: string | null, kind = 'wondrous') => ({ id, name, source: 'srd', campaignId: null, baseItemId: null, kind, rarity, requiresAttunement: false, updatedAt: '2026-12-26T00:00:00.000Z' });
     const library = [summaryOf('cloak', 'Cloak of Protection', 'uncommon'), summaryOf('lamp', 'Glimmer Lamp', 'rare'), summaryOf('rope', 'Rope', null, 'gear')];
-    const texts: Record<string, string | null> = { cloak: 'You gain a bonus to saving throws.', lamp: null, rope: 'A rope has two hit points.' };
+    const texts: Record<string, string | null> = { cloak: 'You gain a bonus to saving throws.', lamp: null, rope: `A rope has two hit points. ${'Long. '.repeat(100)}\n\nIt holds two hit points more.` };
     api.listCampaignItems.mockResolvedValue(library);
     api.getCampaignItem.mockImplementation(async (_c: string, id: string) => ({ ...library.find((item) => item.id === id)!, description: texts[id] }));
     renderPage('', { ...carrying([
