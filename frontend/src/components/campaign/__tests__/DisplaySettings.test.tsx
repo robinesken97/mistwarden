@@ -3,10 +3,16 @@
  * The desk header's "Display on this device" button opens this device's fog
  * and dice choices in a small panel, which Escape or a press outside closes.
  */
-import { it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DisplaySettingsButton } from '../DisplaySettings';
 import { areaDrawn, areaShow } from '../map/areaDisplay';
+import ThemeChoice from '../ThemeChoice';
+import { AuthContext } from '@/contexts/AuthContext';
+import { api } from '@/services/api';
+
+const applyUserPreferences = vi.hoisted(() => vi.fn());
+vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ appearance: null, applyUserPreferences }) }));
 
 const follow = () => screen.getByRole('switch', { name: 'Lights follow while dragging' });
 
@@ -92,4 +98,37 @@ it('keeps which spell areas, names and zone dots this device draws (Show on map)
   expect(within(group).getByRole('switch', { name: 'Squares that are hit' })).toBeChecked();
   expect(areaDrawn({ followTokenId: 'tok' }, { ...areaShow(), auras: false })).toBe(false);
   expect(areaDrawn({ followTokenId: null }, { ...areaShow(), auras: false })).toBe(true);
+});
+
+describe('Color theme', () => {
+  const colors = { accent: '#fff' };
+  const refreshUser = vi.fn(async () => {});
+  const shown = (preferences: object | null) => render(
+    <AuthContext.Provider value={{ user: { id: 'me', preferences }, refreshUser } as never}><ThemeChoice /></AuthContext.Provider>,
+  );
+  const pick = (name: string) => {
+    fireEvent.click(screen.getByRole('combobox', { name: 'Color theme' }));
+    fireEvent.click(screen.getByRole('option', { name }));
+  };
+
+  it('puts a theme on at once and saves it to the account, own colors kept', async () => {
+    const save = vi.spyOn(api, 'updateUserPreferences').mockResolvedValue({});
+    shown({ themeId: 'custom', customThemeColors: colors, fontId: 'default' });
+    expect(screen.getByRole('combobox', { name: 'Color theme' })).toHaveTextContent('Own colors');
+    pick('Midnight Court');
+    expect(applyUserPreferences).toHaveBeenLastCalledWith({ themeId: 'midnight-court', customThemeColors: colors, fontId: 'default' });
+    expect(save).toHaveBeenCalledWith('me', { themeId: 'midnight-court' });
+    await waitFor(() => expect(refreshUser).toHaveBeenCalled());
+  });
+
+  it('goes back to the stored theme where the save fails, and offers no own colors where there are none', async () => {
+    vi.spyOn(api, 'updateUserPreferences').mockRejectedValue(new Error('offline'));
+    shown({ themeId: 'slate-modern' });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Color theme' }));
+    expect(screen.queryByRole('option', { name: 'Own colors' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: 'Warm Earth' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(applyUserPreferences).toHaveBeenLastCalledWith({ themeId: 'slate-modern' });
+    expect(screen.getByRole('combobox', { name: 'Color theme' })).toHaveTextContent('Slate Modern');
+  });
 });
