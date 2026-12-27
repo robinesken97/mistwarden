@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Upgrading from 1.2.0
 
-Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
+Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). Then update as under "Updating Mistwarden" in `docs/DEPLOYMENT.md`. The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
 
 After the update, once, in this order. A build of `main` newer than 1.2.0 takes the same steps: each can be run twice.
 
@@ -54,7 +54,7 @@ To clean up by hand:
 - Delete areas on maps that instant spells left (Fireball, Thunderwave, Cone of Cold). Old ones keep their dice and go on hitting.
 - Place lasting Web, Entangle, Grease, Sleet Storm and Black Tentacles areas again: one placed before gives no condition.
 
-Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet, and overwrites the ground players have explored. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
+Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet, and overwrites the ground players have explored. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`; from 1.2.0 the version to check out is `v1.2.0`.
 
 ### What Mistwarden can do now
 
@@ -66,7 +66,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - On a wide screen a character's own page uses the full width: tabs with their groups side by side, and a head that stays as one line with the hit points while you scroll.
 - Armor Class, speed, initiative, attacks, spell slots and how many spells can be prepared are worked out from the character. Armor Class, speed, initiative, attacks and spell DCs show where they come from.
 - Features keep count of their uses and have Use buttons; items, charges and active effects work from the sheet.
-- Class features and feats can be given rules that then act by themselves: extra dice, rerolls, reactions, auras, bonus attacks, maneuvers, metamagic, spells from another list, healing, a push on a hit, a state against one named creature. What stays by hand is said on the row of the feature.
+- SRD class features act by themselves where the app has a rule for them. For the features and feats of your own books an administrator imports rules (**Administration**, **Library**, **Feature rules**): extra dice, rerolls, reactions, auras, bonus attacks, maneuvers, metamagic, spells from another list, healing, a push on a hit, a state against one named creature. What stays by hand is said on the row of the feature.
 - A character in another form (Wild Shape, Polymorph) has that form's sheet.
 
 #### Building and levelling

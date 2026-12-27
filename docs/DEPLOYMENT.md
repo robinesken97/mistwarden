@@ -1867,13 +1867,13 @@ From the Mistwarden folder, with your own backup's name in the second line and t
 ```bash
 docker compose stop backend
 ./backend/scripts/restore.sh ./backups/mistwarden_20260101_030000.sql.gz
-git checkout v1.6.0
+git checkout v1.2.0
 docker compose up -d --build
 ```
 
 1. The first line stops the backend, so the newer version cannot bring the restored database up to date again. The database keeps running, which the restore needs.
 2. The restore asks you to type `yes` and prints `Restore complete`. Leave out the restart it suggests: the last line starts the backend. The restore ends every sign-in, so everyone signs in again afterwards.
-3. `git checkout v1.6.0` puts the older version's files in place, and the last line builds and starts it. `docker compose ps` should show the backend as `healthy` within a minute or two.
+3. `git checkout v1.2.0` puts the older version's files in place, and the last line builds and starts it. `docker compose ps` should show the backend as `healthy` within a minute or two.
 
 A backup from the Admin Panel is a `.zip` holding the database and the uploaded files. Take the database out of it for the restore script, put the uploaded files back, and delete the working copy, which holds every credential. These lines go in place of the second line above:
 
@@ -1884,7 +1884,7 @@ sudo unzip -o backend/backups/backup-2026-01-01T03-00-00.zip 'uploads/*' -d back
 rm restore-me.sql.gz
 ```
 
-Without Docker, the order is the same: stop the backend the way you run it (`pm2 stop cozyvtt-backend`), restore the backup with `DATABASE_URL` set, as [Via the included scripts](#via-the-included-scripts) shows, run `git checkout v1.6.0`, then run the commands under [Without Docker](#without-docker) from `cd backend` on, which install, build and start the older version.
+Without Docker, the order is the same: stop the backend the way you run it (`pm2 stop cozyvtt-backend`), restore the backup with `DATABASE_URL` set, as [Via the included scripts](#via-the-included-scripts) shows, run `git checkout v1.2.0`, then run the commands under [Without Docker](#without-docker) from `cd backend` on, which install, build and start the older version.
 
 Afterwards, have everyone reload their Mistwarden tabs: a page still open from the newer version sends requests the older one refuses. To upgrade again later, run `git checkout main` before `git pull origin main`.
 
