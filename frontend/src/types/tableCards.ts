@@ -95,7 +95,7 @@ export interface UndeadTurnCard {
   dc: number;
   targets: Array<{ tokenId: string; name: string; challengeRating: string | null; destroyedOnFail: boolean; advantage?: string }>;
   /** Absent for Turn Undead. */
-  feature?: 'Turn the Unholy';
+  feature?: string;
 }
 /** `undead.turned`: the DMs are told every creature with its save, anyone else only the ones they see turned or destroyed. */
 export interface UndeadTurned {
@@ -103,7 +103,7 @@ export interface UndeadTurned {
   clericTokenId: string;
   dc?: number;
   results: Array<{ tokenId: string; outcome: 'turned' | 'destroyed' | 'stands' | 'byHand'; name?: string; total?: number | null; note?: string }>;
-  feature?: 'Turn the Unholy';
+  feature?: string;
 }
 
 /** `character.died`, to the DMs: a character attuned to `attuned` items has just died. */

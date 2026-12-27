@@ -140,7 +140,7 @@ import { AREA_SHOW_EVENT, areaDrawn, areaShow as areaShowHere } from './map/area
 import { isLightPicture } from './map/mapLuma';
 import { useAreasOnScreen } from './map/areasOnScreen';
 import SpellAreaCard, { useAreaChoices } from './map/SpellAreaCard';
-import { PLACE_SPELL_AREA_EVENT, type SpellAoE } from '@/utils/spells';
+import { PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT, type PlacedTeleport, type SpellAoE } from '@/utils/spells';
 import { AREA_LIMITS } from '@/constants/areaLimits';
 import type { AoEAnchor } from './map/layers';
 import { labelFontSize } from './map/drawingGeometry';
@@ -2601,7 +2601,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // p08: the DM's paint for difficult squares, and the Teleport card (opened from a token's menu).
   // Its paint is up while GM tools shows the Terrain tab (terrain mock 3), no other GM tool armed.
   const difficultTool = useDifficultTool({ isGM, shown: toolsShown && gmTool === null && gmTab === 'terrain', campaignId: campaign?.id, map: currentMap, updateMap, onRefused: (message) => showToast(message, 'error'), socket });
-  const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket });
+  const teleport = useTeleport({ mapId: currentMap?.id ?? null, isGM, socket, onWarning: (message) => showToast(message, 'warning') });
   // P8: Move on the tapped area's card, for an area its caster moves (Flaming Sphere, Moonbeam: area.move).
   const areaMove = useAreaMove({ mapId: currentMap?.id ?? null, areaId: selectedArea?.id ?? null, anchor: selectedArea ? { x: selectedArea.anchorX, y: selectedArea.anchorY } : null, socket });
   // The tapped area's picked landing square, drawn with its own outline while Move is armed.
@@ -5619,6 +5619,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const place = (e: Event) => spellAreaRef.current((e as CustomEvent<SpellAoE>).detail);
     window.addEventListener(PLACE_SPELL_AREA_EVENT, place);
     return () => window.removeEventListener(PLACE_SPELL_AREA_EVENT, place);
+  }, []);
+  // A sheet's teleport by a feature (utils/spells.ts): the Teleport card for its token.
+  const jumpRef = useRef<(placed: PlacedTeleport) => void>(() => {});
+  jumpRef.current = ({ tokenId, ...feature }) => { putRailCardsAway('teleport'); teleport.open(tokenId, feature); };
+  useEffect(() => {
+    const place = (e: Event) => jumpRef.current((e as CustomEvent<PlacedTeleport>).detail);
+    window.addEventListener(PLACE_TELEPORT_EVENT, place);
+    return () => window.removeEventListener(PLACE_TELEPORT_EVENT, place);
   }, []);
   // The log's Place creatures (utils/summoning.ts): the window for that cast.
   const summonRef = useRef(summon.open);

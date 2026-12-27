@@ -114,6 +114,8 @@ export interface TurnEconomy {
   hasteUsed?: true;
   /** Action Surge used this turn: `action` was free again. */
   surged?: true;
+  /** The teleport that goes with this turn's Action Surge was made (services/featureTeleport.ts). */
+  surgeStep?: true;
   /** Each attack and cast counted this turn, in order: what the rules of a later one ask for, and what taking one back gives back (economy.set `undo`). */
   counted?: CountedAct[];
   /** What happened this turn that can open a bonus action attack, shove or grapple (rules/effects/bonusAttacks.ts), only for a creature with such a feature. Never sent: `open` says what is open. Gone as the turn passes. */
@@ -190,7 +192,7 @@ export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
     readied: _readied, casting: _casting, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
+    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, surgeStep: _surgeStep, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
   } = economy;
   return rest;
 }

@@ -21,7 +21,7 @@ import { FlexibleCharacterSheetView } from '../character-sheets/flexible/Flexibl
 import { UnsupportedSystemSheet } from '../character-sheets/UnsupportedSystemSheet';
 import { CharacterSheetErrorBoundary } from '../character-sheets/ErrorBoundary';
 import { RollModeControl } from '../character-sheets/RollModeControl';
-import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
+import { PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT } from '@/utils/spells';
 
 import { useSheetHost } from '../sheet/useSheetHost';
 import { SHEET_SHELL_DIALOG, SHEET_SHELL_OVERLAY } from './sheetShell';
@@ -79,10 +79,11 @@ export default function CharacterSheetViewerModal({
   const { character, ownerName, isGMEditingOtherCharacter, showOriginalValues, actions, onEdit, rollHandler, offersRollMode } = host;
   const { rollMode, setRollMode, sheetProblem } = actions;
 
-  // A spell's Place area opens the map's AoE tool, which the sheet would cover.
+  // A spell's Place area and a feature's teleport open a tool on the map, which the sheet would cover.
   useEffect(() => {
-    window.addEventListener(PLACE_SPELL_AREA_EVENT, onClose);
-    return () => window.removeEventListener(PLACE_SPELL_AREA_EVENT, onClose);
+    const events = [PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT];
+    events.forEach((name) => window.addEventListener(name, onClose));
+    return () => events.forEach((name) => window.removeEventListener(name, onClose));
   }, [onClose]);
 
   // Every open dialog hears Escape, so with the editor open over the sheet

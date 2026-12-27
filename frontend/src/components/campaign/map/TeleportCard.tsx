@@ -10,6 +10,10 @@
 // Opened from a token's menu (Teleport) for a token this viewer may move.
 // The destination is a press on the map (useTeleport's tool); the map draws
 // the ring, the sight line and the ghost (layers/drawTeleport.ts).
+//
+// From a sheet's feature (teleport.feature) the feature stands where the spell
+// did; take-along and Vanishes are a spell's, and one that moves another
+// creature has its switches where take-along stands.
 // ============================================
 
 import { useId, useMemo, useState } from 'react';
@@ -37,6 +41,8 @@ const FACT = { 'aria-hidden': true, className: `mr-1.5 inline-block size-4 ${ICO
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 /** The spells the picker offers first: the SRD's teleports. Any spell can still be picked ("Any spell"). */
 const TELEPORTS = /^(misty step|dimension door)$|teleport/i;
+
+const ACTION_WORDS = { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' } as const;
 
 /** "1 bonus action" as "Bonus action". */
 const castingInBrief = (casting: string | null | undefined): string | null => {
@@ -74,15 +80,24 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
   // Willing creatures within 5 feet: for a player only shown ones on the same plane that are not hostile (the server's rule).
   const near = tokens.filter((t) => t.id !== token.id && t.type !== 'object' && t.layer === token.layer && nextTo(token, t)
     && (isGM || (t.visible !== false && t.disposition !== 'hostile')));
-  const range = check?.rangeFt ?? reach?.rangeFt ?? spell.rangeFt;
-  const parts = [spell.level !== undefined ? levelInWords(spell.level) : null, range !== undefined ? `${range} ft` : null, castingInBrief(spell.castingTime)]
+  const by = teleport.feature;
+  const other = by?.teleport.who === 'other';
+  const range = check?.rangeFt ?? reach?.rangeFt ?? by?.teleport.feet ?? spell.rangeFt;
+  const parts = (by
+    ? [range !== undefined ? `${range} ft` : null, by.teleport.action ? ACTION_WORDS[by.teleport.action] : null]
+    : [spell.level !== undefined ? levelInWords(spell.level) : null, range !== undefined ? `${range} ft` : null, castingInBrief(spell.castingTime)])
     .filter((p): p is string => !!p);
+  const name = by?.name ?? spell.name;
   const words = teleport.problem && dest ? teleport.problem : teleport.blocked;
   return (
     <BlockStack>
       <Block>
-        <BlockHeader as="div" icon={WandSparkles}>Spell</BlockHeader>
-        <LibraryField
+        <BlockHeader as="div" icon={WandSparkles}>{by ? 'Feature' : 'Spell'}</BlockHeader>
+        {by ? (
+          <ul aria-label="Feature">
+            <StaticLibraryRow symbol={<SymbolDisc {...spellSymbol({ name, school: 'Conjuration' })} className="size-10" />} name={name} parts={parts} />
+          </ul>
+        ) : <LibraryField
           ghost
           aria-label={`Spell: ${spell.name}`}
           aria-describedby={hintId}
@@ -94,7 +109,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
           // The ghost field shows its 40 px ring 10 px below its top: the header's ink to the ring is the block's 12 (mock `.lab+.fsel.gsx`).
           // Below, 8 px stay between the field's fill on hover and the facts or the hint.
           className="-mt-2.5 -mb-0.5"
-        />
+        />}
         {dest && (
           <div className="parts-line text-sm"><span className="library-row-parts">
             <span className={check && !check.inRange ? 'text-danger-ink' : undefined}>
@@ -108,12 +123,14 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
           </span></div>
         )}
         {/* A paragraph of its own: 12 px of ink under the facts' symbols. */}
-        <Hint id={hintId} className={dest ? 'mt-1' : undefined}>Opens the spell picker. The destination is the green ghost on the map. Without line of sight the DM can still confirm.</Hint>
+        <Hint id={hintId} className={dest ? 'mt-1' : undefined}>
+          {by ? (by.teleport.who === 'swap' ? "Tap a creature's square to change places with it. " : '') : 'Opens the spell picker. '}The destination is the green ghost on the map. Without line of sight the DM can still confirm.
+        </Hint>
       </Block>
-      <Block>
-        <BlockHeader tone="sub" as="div">Take along</BlockHeader>
+      {(!by || other) && <Block>
+        <BlockHeader tone="sub" as="div">{other ? 'Moves' : 'Take along'}</BlockHeader>
         {near.length > 0 && (
-          <ul aria-label="Take along">
+          <ul aria-label={other ? 'Moves' : 'Take along'}>
             {near.map((t) => {
               const on = teleport.takeAlong.includes(t.id);
               return (
@@ -122,7 +139,7 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
                   symbol={<TokenSymbolAvatar token={t} type={t.type} disposition={t.disposition} className="size-10" />}
                   name={tokenDisplayName(t)}
                   parts={['Next to you']}
-                  slots={[{ width: 44, node: <OnOff label={`Take ${tokenDisplayName(t)} along`} checked={on} disabled={!on && teleport.takeAlong.length >= max} onChange={(next) => teleport.toggleTakeAlong(t.id, next)} /> }]}
+                  slots={[{ width: 44, node: <OnOff label={other ? `Move ${tokenDisplayName(t)}` : `Take ${tokenDisplayName(t)} along`} checked={on} disabled={!other && !on && teleport.takeAlong.length >= max} onChange={(next) => teleport.toggleTakeAlong(t.id, next)} /> }]}
                 />
               );
             })}
@@ -130,16 +147,16 @@ export default function TeleportCard({ campaignId, isGM, token, tokens, inFight,
         )}
         <Hint>
           {near.length === 0 ? 'Nobody stands within 5 ft. ' : ''}
-          {max === 0 ? `${spell.name} carries only you.` : `${spell.name} takes along ${max} willing ${max === 1 ? 'creature' : 'creatures'} within 5 ft.`}
+          {other ? `${name} moves one willing creature within 5 ft, not you.` : max === 0 ? `${spell.name} carries only you.` : `${spell.name} takes along ${max} willing ${max === 1 ? 'creature' : 'creatures'} within 5 ft.`}
         </Hint>
-      </Block>
-      {inFight && (
+      </Block>}
+      {inFight && !by && (
         <SettingsRow label="Vanishes for 1 round" hint="Off: arrives at once. On: the token is hidden until its next turn starts." bare>
           <OnOff label="Vanishes for 1 round" checked={teleport.vanish} onChange={teleport.setVanish} />
         </SettingsRow>
       )}
       <Block>
-        <AutomationHint ruleKey="slotsOnCast">The slot is spent when the spell is cast from the sheet.</AutomationHint>
+        {!by && <AutomationHint ruleKey="slotsOnCast">The slot is spent when the spell is cast from the sheet.</AutomationHint>}
         {words && <Hint className={teleport.problem && dest ? 'text-danger-ink' : undefined}>{words}</Hint>}
         <div className="mt-1 grid grid-cols-2 gap-3">
           <Button variant="soft" onClick={teleport.close}>Cancel</Button>

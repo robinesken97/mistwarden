@@ -31,6 +31,9 @@ export const TeleportSchema = z.object({
   tokenId: id,
   mapId: id,
   to: z.object({ x: z.number(), y: z.number() }).strict(),
+  /** With `spell` naming a feature of the token's sheet: which of its teleports (services/featureTeleport.ts). `takeAlong` names the creature one that moves another takes. */
+  feature: z.number().int().min(0).max(9).optional(),
+  requestId: z.string().min(1).max(100).optional(),
   spell: z.string().trim().min(1).max(100),
   rangeFt: z.number().int().min(0).max(100000).optional(),
   takeAlong: z.array(id).max(TAKE_ALONG_MAX).optional(),

@@ -49,7 +49,7 @@ export type TurnCost =
   /** A later attack of a cast counted this turn. */
   | { kind: 'ray'; group: string }
   /** A stat block's action or bonus action that is no attack, or a running spell gone on with: one attack, `group` its group. */
-  | { kind: 'slot'; slot: 'action' | 'bonus'; group?: string };
+  | { kind: 'slot'; slot: 'action' | 'bonus' | 'reaction'; group?: string };
 
 /** An attack, shove or grapple said to be opened this turn: by `feature` where it is named; `all`: the DM's, who knows of every event; `at`: where the token stands. */
 export interface UnlockedWish { do: OpenBonus['do']; feature?: string; attack?: AttackFacts; all: boolean; at?: { x: number; y: number } }
