@@ -4,7 +4,7 @@
  * what a use of it takes from the sheet. Pure; the server checks, rolls and heals (services/featureHeal.ts).
  */
 
-import { readFeatureUses, type FeatureEntry } from '../../featureEntries';
+import { readFeatureUses, usesNotBegun, type FeatureEntry } from '../../featureEntries';
 import { costAmount, costPayerNames, poolRemaining, readFeaturePool, spendFromPool } from '../fifthEdition';
 import { namedCostAfter } from './dice';
 import { sheetModifiers } from './evaluate';
@@ -12,10 +12,20 @@ import { formulaValue } from './formula';
 import { readEffects, type FeatureHeal } from './model';
 import { baseFeatureName } from './srdFeatures';
 
+/**
+ * A use that costs one of the entry's own has nothing to pay with: its uses have not begun, or effects copied from an instance
+ * mapping meet no count (removed by hand, or a sheet from before the mark). The SRD's are not copied and keep their own way.
+ */
+export const noCountToPay = (entry: Pick<FeatureEntry, 'uses' | 'blocksMode'>): boolean => usesNotBegun(entry) || (!entry.uses && entry.blocksMode?.effects === 'computed');
+
 /** The healing of a feature the sheet lists: its own effects', else its mapping's; undefined for a feature that heals nobody. */
-export function featureHealOf(sheet: unknown, entry: Pick<FeatureEntry, 'name' | 'effects'>): FeatureHeal | undefined {
+export function featureHealOf(sheet: unknown, entry: Pick<FeatureEntry, 'name' | 'effects' | 'uses' | 'blocksMode'>): FeatureHeal | undefined {
   const own = readEffects(entry.effects)?.flatMap((e) => (e.off ? [] : e.modifiers)).find((m) => m.kind === 'heal');
-  if (own?.kind === 'heal') return own;
+  if (own?.kind === 'heal') {
+    const paidByUse = !own.cost && own.points !== 'pool' && (!healsNothing(own) || own.cure === 'spell');
+    // Once per creature is the price of a feature without a count, not of one whose count has yet to begin.
+    return paidByUse && (usesNotBegun(entry) || (!own.oncePerTarget && noCountToPay(entry))) ? undefined : own;
+  }
   const name = baseFeatureName(entry.name);
   for (const { source, modifier } of sheetModifiers(sheet)) if (modifier.kind === 'heal' && baseFeatureName(source.name) === name) return modifier;
   return undefined;

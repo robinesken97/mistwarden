@@ -23,7 +23,7 @@ import GiveDie from '@/components/character-sheets/fifth-edition/components/Give
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { useCharacterChoices, type SheetChoices } from '@/hooks/useCharacterChoices';
 import { useFeatureOriginsQuery } from '@/hooks/useFeatureMappings';
-import { collectSheetFeatures, type FeatureEntry } from '@/utils/featureEntries';
+import { collectSheetFeatures, usesNotBegun, type FeatureEntry } from '@/utils/featureEntries';
 import { groupFeatures, originNames, type FeatureGroup } from '@/utils/featureGroups';
 import { grantOptions, sheetPools, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { foretoldRolls } from '@/utils/foretold';
@@ -118,7 +118,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
 
   // The one control of the row: what only this feature does comes first, else "Use".
   const glyph = glyphOf(group, feature.name, symbol ?? (drawn ? { src: drawn.src, ring: CHOICE_RING } : undefined));
-  const give = feature.grant ? poolActions?.give : undefined;
+  const give = feature.grant && !usesNotBegun(feature) ? poolActions?.give : undefined;
   const spentOut = !!feature.uses && feature.uses.used >= feature.uses.max;
   const shape = mappingName(feature.name) === 'wild shape' ? poolActions?.shape : undefined;
   // What the server refuses a form for (services/transform.ts cannotAct): no button that cannot start one.
