@@ -97,10 +97,10 @@ function cardAttacks(): Array<Omit<(typeof lastAttacks)[number], 'cards'>> {
 
 /**
  * The creature's last attack, for damage of the same weapon or spell: "Longsword", "Longsword (Two-handed)", "Longsword 2". A die
- * rolled alone for an attack (Bardic Inspiration) counts on that attack's card, so it takes the cards' attacks too.
+ * rolled alone for an attack (Bardic Inspiration), or added by a feature of one's own, counts on that attack's card, so it takes the cards' attacks too.
  */
 function attackFor(roll: DiceRollEvent): Pick<DiceRollEvent, 'attackRollId'> {
-  const die = roll.kind === 'attack' && !!roll.grantedDie?.alone;
+  const die = roll.kind === 'attack' && (!!roll.grantedDie?.alone || (!!roll.dieAction && !roll.dieAction.other));
   if (roll.kind !== 'damage' && !die) return {};
   const here = lastAttacks.find((a) => sameCreature(a.roll, roll));
   const card = die ? cardAttacks().sort((a, b) => b.at - a.at).find((a) => sameCreature(a.roll, roll)) : undefined;

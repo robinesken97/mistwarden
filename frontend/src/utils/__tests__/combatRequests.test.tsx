@@ -243,6 +243,14 @@ describe('`damage.weapon` marks a melee weapon (a critical hit\'s extra dice), `
     return { weapon: built.request.damage?.weapon, twoHanded: built.request.weaponAttack?.twoHanded, range: built.request.weaponAttack?.range, notCarried: built.notCarried };
   };
   const vest = (expression: string, label = 'Divine Smite') => ({ name: label, damage: { expression, dice: 2, sides: 8, bonus: 0, label }, effectName: label, on: true, type: 'radiant' as const, effectId: 'fx-1' });
+
+  it('an advantage given up goes by its feature with the attack', () => {
+    const offer = { name: 'Test Extra', toHit: 0, damage: 0, reckless: false, forgo: true } as AttackOptionOffer;
+    const [plain, forgone] = [{}, { options: [offer] }].map((o) => weaponAttackRequest(ctx, 'tok-orc', { name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 }, o));
+    if (!plain.ok || !forgone.ok) throw new Error('not built');
+    expect(forgone.request).toEqual({ ...plain.request, forgo: 'Test Extra' });
+  });
+
   it('a sweep switched on goes by its name with the attack; the option changes no number', () => {
     const sweep = { name: 'Whirlwind Attack', toHit: 0, damage: 0, reckless: false, sweep: { ofSelf: 5 } } as AttackOptionOffer;
     const [plain, swept] = [{}, { options: [sweep] }].map((o) => weaponAttackRequest(ctx, 'tok-orc', { name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 }, o));
@@ -618,6 +626,14 @@ describe('spellRequests', () => {
     expect(spellRequests(ctx, { ...input, area: undefined })).toEqual({ ok: false, reason: 'Pick a target first' });
   });
 
+  it('sends damage a feature adds as a typed part of its own, and dice it counts at their highest as that number', () => {
+    const own = (mod: object) => ({ source: { kind: 'feature', name: 'Test Surge' }, modifier: { kind: 'spellMod', mod } }) as never;
+    const mods = [own({ do: 'damage', amount: 3, as: 'force' }), own({ do: 'maximize', on: 'damage', types: ['fire'] })];
+    expect(spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods, attackBonus: 0, targets: ['a'] })).toMatchObject({ ok: true, requests: [{ damage: {
+      expression: '48+3', parts: [{ expression: '48', type: 'fire' }, { expression: '3', type: 'force' }], terms: [{ label: 'Test Surge', amount: 48 }, { label: 'Test Surge', amount: 3 }],
+    } }] });
+  });
+
   it('a player\'s save carries no DC; the GM\'s may', () => {
     const input: SpellCastInput = { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [], attackBonus: 0, targets: ['a'], dc: 15 };
     expect(spellRequests(ctx, input)).toMatchObject({ requests: [expect.not.objectContaining({ dc: 15 })] });
@@ -643,6 +659,14 @@ describe('spellRequests', () => {
     const dice = (once?: true) => { const built = spellRequests(ctx, ray({ mods: [own(once)] })); return built.ok && built.requests.map((r) => r.kind === 'attack' && r.damage?.expression); };
     expect(dice(true)).toEqual(['2d6+1d8', '2d6', '2d6']);
     expect(dice()).toEqual(['2d6+1d8', '2d6+1d8', '2d6+1d8']);
+  });
+
+  it('a feature that counts dice at their highest leaves an attack its dice, which a critical hit doubles on the server', () => {
+    const most = { source: { kind: 'feature' as const, name: 'Test Fury' }, effectName: 'Test Fury', modifier: { kind: 'spellMod' as const, mod: { do: 'maximize' as const, on: 'damage' as const, types: ['fire' as const] } } };
+    const attack = spellRequests(ctx, ray({ mods: [most] }));
+    expect(attack.ok && attack.requests[0]).toMatchObject({ damage: { expression: '2d6' } });
+    const save = spellRequests(ctx, { spell: { name: 'Fireball', level: 3 }, linked: FIREBALL, slotLevel: 3, characterLevel: 10, mods: [most], attackBonus: 0, targets: ['a'] });
+    expect(save.ok && save.requests[0]).toMatchObject({ damage: { expression: '48' } });
   });
 
   it('a cantrip sends no slot level, and its dice grow with the character', () => {

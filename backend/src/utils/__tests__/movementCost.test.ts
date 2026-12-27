@@ -59,7 +59,7 @@ describe('the movement rule', () => {
 
   it('is off for a campaign from before it only where every rule it stored is by hand', () => {
     expect([movementRule(undefined), movementRule(null), movementRule({}), movementRule({ dice: 'table' })]).toEqual(['auto', 'auto', 'auto', 'auto']);
-    expect(movementRule({ deathSaves: 'manual', effects: 'manual', dice: 'table', reactionTimeout: '30s' })).toBe('manual');
+    expect(movementRule({ deathSaves: 'manual', effects: 'manual', dice: 'table', reactionTimeout: '30s', playerResults: 'wait' })).toBe('manual');
     expect(movementRule({ deathSaves: 'manual', effects: 'suggest', dice: 'table' })).toBe('auto');
   });
 });

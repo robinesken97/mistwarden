@@ -197,7 +197,7 @@ export function takeOffCost(inventory: readonly InventoryItem[], conflict: Equip
   return cost && `Taking off the ${conflict.takeOff.map((t) => t.name).join(' and ')} costs ${cost}.`;
 }
 
-export const MARK_NAMES: Record<WeaponMark, string> = { pactWeapon: 'Pact weapon', sacredWeapon: 'Sacred Weapon' };
+export const MARK_NAMES: Record<WeaponMark, string> = { pactWeapon: 'Pact weapon', sacredWeapon: 'Sacred Weapon', chosenWeapon: 'Chosen weapon' };
 /** Whether a row can be the weapon a feature names: a weapon, and for the pact weapon a melee one (SRD 5.1, Pact of the Blade). */
 export function canCarryMark(item: InventoryItem, linked: Linked, mark: WeaponMark): boolean {
   const stats = (linked ? libraryWeaponStats(linked) : undefined) ?? rowWeaponStats(item) ?? srdWeaponByName(item.name);

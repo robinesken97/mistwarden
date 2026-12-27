@@ -4,7 +4,7 @@ import { AUTOMATION_DEFAULTS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, deriveAutom
 describe('the automation presets', () => {
   it('set every setting, and each derives back to itself', () => {
     for (const [name, values] of Object.entries(AUTOMATION_PRESETS)) {
-      expect(Object.keys(values).sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).filter((k) => k !== 'reactionTimeout').sort());
+      expect(Object.keys(values).sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).filter((k) => !['reactionTimeout', 'playerResults'].includes(k)).sort());
       expect(deriveAutomationPreset(values)).toBe(name);
     }
   });
@@ -18,17 +18,17 @@ describe('the automation presets', () => {
     });
   });
 
-  it('set Standard actions and Opportunity attacks to Auto, Suggest and By hand, and leave the time to react alone', () => {
+  it('set Standard actions and Opportunity attacks to Auto, Suggest and By hand, and leave the time to react and the player results alone', () => {
     expect([AUTOMATION_PRESETS.digital, AUTOMATION_PRESETS.hybrid, AUTOMATION_PRESETS.table].map((p) => [p.standardActions, p.opportunityAttacks]))
       .toEqual([['auto', 'auto'], ['suggest', 'suggest'], ['manual', 'manual']]);
-    const values = withAutomationDefaults({ reactionTimeout: '30s' });
+    const values = withAutomationDefaults({ reactionTimeout: '30s', playerResults: 'apply' });
     for (const preset of Object.values(AUTOMATION_PRESETS)) {
-      // What picking a preset saves (AutomationPresetControl): the time to react is kept, and the preset still reads as itself.
+      // What picking a preset saves (AutomationPresetControl): both are kept, and the preset still reads as itself.
       const picked = { ...values, ...preset };
-      expect(picked.reactionTimeout).toBe('30s');
+      expect([picked.reactionTimeout, picked.playerResults]).toEqual(['30s', 'apply']);
       expect(deriveAutomationPreset(picked)).not.toBe('custom');
     }
-    expect(AUTOMATION_DEFAULTS.reactionTimeout).toBe('none');
+    expect([AUTOMATION_DEFAULTS.reactionTimeout, AUTOMATION_DEFAULTS.playerResults]).toEqual(['none', 'wait']);
   });
 
   it('are kept by a campaign stored before the Movement rule, and by one that stored it as Suggest', () => {
@@ -65,8 +65,8 @@ describe('the automation defaults', () => {
 
   it('list every rule on a tile once', () => {
     const keys = AUTOMATION_GROUPS.flatMap((g) => g.rules.map((r) => r.key));
-    // The time to react is a row of its own, not a rule with modes.
-    expect([...keys].sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).filter((k) => k !== 'reactionTimeout').sort());
+    // The time to react and the player results are rows of their own, not rules with modes.
+    expect([...keys].sort()).toEqual(Object.keys(AUTOMATION_DEFAULTS).filter((k) => !['reactionTimeout', 'playerResults'].includes(k)).sort());
     expect([AUTOMATION_PRESETS.digital.effects, AUTOMATION_PRESETS.hybrid.effects, AUTOMATION_PRESETS.table.effects]).toEqual(['auto', 'suggest', 'manual']);
   });
 });

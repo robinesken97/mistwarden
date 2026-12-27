@@ -401,6 +401,7 @@
         ]
       },
       "sacredWeapon": true,
+      "chosenWeapon": true,
       "curse": {
         "text": "text 5e curse",
         "bindsAttunement": true,
@@ -694,6 +695,32 @@
         ],
         "onWeapon": "pactWeapon",
         "always": true
+      },
+      "die": {
+        "do": "add",
+        "on": [
+          "attack"
+        ],
+        "flat": {
+          "ability": "wis",
+          "min": 1
+        },
+        "picks": 2,
+        "whose": "other",
+        "feet": 30
+      }
+    },
+    {
+      "name": "name 9912",
+      "description": "description 9913",
+      "rider": {
+        "dice": {
+          "count": 1,
+          "sides": 8
+        },
+        "needs": [
+          "hurt"
+        ]
       }
     }
   ],

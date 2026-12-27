@@ -114,6 +114,7 @@ const CombatAttackRequestSchema = z.object({
   reaction: z.literal(true).optional(),
   stopAfterHit: z.literal(true).optional(),
   sweep: name.optional(),
+  forgo: name.optional(),
   spell: spell.optional(),
   casting: casting.optional(),
   groupId: id.optional(),
@@ -203,7 +204,7 @@ export const CombatEventIdSchema = z.object({ eventId: id }).strict();
 const creature = z.object({ tokenId: id, mapId: id, characterId: id.optional(), name, realName: name.optional() }).strict();
 /** How many effects' dice one attack roll takes; more are left out. */
 export const EFFECT_DICE_MAX = 20;
-const rollDice = z.object({ name: name.optional(), dice: z.string().regex(/^-?\d{1,3}d\d{1,4}$/), total: whole(-100_000, 100_000), from: z.enum(['table', 'sheet', 'dm']).optional() }).strict();
+const rollDice = z.object({ name: name.optional(), dice: z.string().regex(/^-?\d{1,3}(d\d{1,4})?$/), total: whole(-100_000, 100_000), from: z.enum(['table', 'sheet', 'dm']).optional() }).strict();
 const roll = z.object({ rollId: id.nullable(), total: whole(-1000, 100_000), face: whole(1, 100).nullable(), mode: z.enum(['advantage', 'disadvantage']).optional(), secret: z.literal(true).optional(), dice: z.array(rollDice).min(1).max(EFFECT_DICE_MAX).optional() }).strict();
 const amount = whole(0, DAMAGE_AMOUNT_MAX);
 const defenseLevel = z.enum(['immunity', 'resistance', 'vulnerability']);
@@ -244,6 +245,9 @@ const reactions = z.array(z.object({
   ac: whole(0, 100).optional(),
   damage: z.enum(['half', 'less', 'none']).optional(),
   reduced: amount.optional(),
+  types: z.array(z.enum(DAMAGE_TYPES)).max(DAMAGE_TYPES.length).optional(),
+  instead: z.object({ parts: z.array(z.object({ amount, type: z.enum(DAMAGE_TYPES).nullable() })).max(20), whole: z.literal(true).optional() }).optional(),
+  back: z.object({ type: z.enum(DAMAGE_TYPES), with: name }).optional(),
   d20: z.enum(D20_PICKS).optional(),
   disadvantage: z.literal(true).optional(),
   cancels: z.literal(true).optional(),
@@ -272,8 +276,11 @@ const followUp = z.object({
   effect: storedEffect,
   clock: z.enum(['source', 'target']).optional(),
   mark: z.literal(true).optional(),
+  hidden: z.literal(true).optional(),
   push: whole(5, 1000).optional(),
   lasting: lasting.optional(),
+  gains: z.object({ amount, temp: z.literal(true).optional() }).strict().optional(),
+  gained: z.literal(true).optional(),
 }).strict();
 
 const target = z.object({
@@ -323,6 +330,7 @@ const combatHit = z.object({
   goesOn: z.literal(true).optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
+  begun: z.record(z.string(), whole(0, 1_000_000)).optional(),
 }).strict();
 
 /** An attack or a cast that waits before its roll (CombatAnnounced); its request is checked again where it goes on. */
@@ -340,6 +348,7 @@ const announced = z.object({
   castEffect: z.object({ rows: z.array(id), replaced: z.array(z.looseObject({ id })), temporary: whole(0, 1_000_000), grant: z.object({ effectId: id, amount: whole(0, 1_000_000) }).strict().optional() }).strict().optional(),
   turnId: id.optional(),
   turnsBegun: whole(0, 1_000_000),
+  begun: z.record(z.string(), whole(0, 1_000_000)).optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({
@@ -365,6 +374,7 @@ export const CombatEventSchema = z.object({
   hit: combatHit.optional(),
   missed: combatHit.optional(),
   missedDown: z.literal(true).optional(),
+  denied: z.literal(true).optional(),
   additions: z.array(z.object({ name, versus: versus.optional(), known: z.string().min(1).max(100).optional(), differs: z.literal(true).optional() }).strict()).max(7).optional(),
   heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable(), from: name.optional(), ritual: z.literal(true).optional() }).strict().optional(),
@@ -388,8 +398,10 @@ export const CombatEventSchema = z.object({
   round: whole(0, 100_000).nullable(),
   turn: creature.nullable(),
   actorTurnsBegun: whole(0, 1_000_000).optional(),
+  damageFor: z.array(id).optional(),
   breakdown: breakdown.optional(),
   secret: z.boolean(),
+  open: z.array(id).max(EFFECT_TARGETS_MAX).optional(),
   byPlayer: z.literal(true).optional(),
   createdAt: z.iso.datetime(),
 }).strict().superRefine((event, ctx) => {

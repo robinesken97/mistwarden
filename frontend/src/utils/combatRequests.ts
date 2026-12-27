@@ -264,6 +264,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const range = situation.thrownRange ?? attack.range;
   const name = attack.name.trim();
   const sweep = onOptions.find((offer) => offer.sweep);
+  const forgo = onOptions.find((offer) => offer.forgo);
   const request: CombatAttackRequest = {
     kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll,
     ...(damage && { damage }),
@@ -276,6 +277,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
     }),
     ...(!o.spell && name && name.length <= NAME_MAX && { weapon: { name } }),
     ...(sweep && { sweep: sweep.name }),
+    ...(forgo && { forgo: forgo.name }),
     ...(o.reaction && { reaction: true as const }),
     ...(damage && o.stopAfterHit && { stopAfterHit: true as const }),
     ...secretOf(ctx),
@@ -555,12 +557,13 @@ export function spellRequests(ctx: RequestContext, i: SpellCastInput): BuiltMany
   const partsOf = (later: boolean) => withSpellDamageMods(
     // What the cast itself rolls: none of the row's dice where they are no part of casting it, at a target as without one.
     noDamageOnCast(linked.name, linked.noCastDamage) ? [] : spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: i.spell.level, slotLevel: i.slotLevel, characterLevel: i.characterLevel }),
-    i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name }, later,
+    i.sheet, i.mods, { level, school: linked.school ?? i.spell.school, classes: linked.classes, name: i.spell.name, attack: !!linked.attackType }, later,
   );
   const parts = partsOf(false);
+  const rows = parts.filter((p) => !p.added);
   // Several entries may be alternatives or one hit (Flame Strike): read only where the row or its SRD name says they add up.
-  if (parts.length > 1 && !damageAddsUp(i.spell.name, linked.damageAddsUp)) return refused('A spell with several damage entries is not guessed: they may be alternatives');
-  const upcast = parts.length > 1 && i.slotLevel !== null && i.slotLevel > i.spell.level;
+  if (rows.length > 1 && !damageAddsUp(i.spell.name, linked.damageAddsUp)) return refused('A spell with several damage entries is not guessed: they may be alternatives');
+  const upcast = rows.length > 1 && i.slotLevel !== null && i.slotLevel > i.spell.level;
   // A row that says which entries grow has grown them; else the SRD name says whether the first is one of them.
   const misplaced = upcast && parts[0].scaled && !linked.scaledDamage && !ADDITIVE_SPELLS.get(i.spell.name.trim().toLowerCase())?.includes(readDamageType(parts[0].type) ?? '');
   if (misplaced) return refused('The dice a higher slot adds would go on the wrong damage entry');

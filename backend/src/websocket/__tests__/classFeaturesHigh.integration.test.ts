@@ -154,16 +154,16 @@ describe('Relentless Rage (SRD 5.1)', () => {
   });
   const now = async () => (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as unknown as Stored;
   /** A hit of `amount` with every d20 showing `face`; what is stored after it, the saves rolled and what the player is told. */
-  const hurt = async (amount: number, face: number, over: object | null = {}, mode?: string) => {
-    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: mode ? { deathSaves: mode } : {}, rules: {} } });
+  const hurt = async (amount: number, face: number, over: object | null = {}, mode?: string, hit: object = {}, rules: object = {}) => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: mode ? { deathSaves: mode } : {}, rules: toJson(rules) } });
     if (over) await prisma.character.update({ where: { id: heroId }, data: { data: toJson(barbarian(over)) } });
     await prisma.diceRoll.deleteMany({ where: { campaignId } });
     seenByPlayer.length = 0;
     const random = jest.spyOn(Math, 'random').mockReturnValue((face - 0.5) / 20);
-    expect(await call(gm, 'character.hp.update', { characterId: heroId, delta: -amount })).toMatchObject({ ok: true });
+    expect(await call(gm, 'character.hp.update', { characterId: heroId, delta: -amount, ...hit })).toMatchObject({ ok: true });
     await new Promise((r) => setTimeout(r, 150));
     random.mockRestore();
-    const told = seenByPlayer.map((t) => JSON.parse(t) as [string, { text: string }]).filter(([e]) => e === 'effect.hook').map(([, p]) => p.text).filter((t) => t.startsWith('Relentless'));
+    const told = seenByPlayer.map((t) => JSON.parse(t) as [string, { text: string }]).filter(([e]) => e === 'effect.hook').map(([, p]) => p.text).filter((t) => /^(Relentless|Oath-Kept|Grave Ward|Barrow Will)/.test(t));
     const { hp, zeroHpSaves, featuresAndTraits } = await now();
     return { hp: hp.current, saves: zeroHpSaves, used: featuresAndTraits?.[0]?.uses?.used, rolls: (await prisma.diceRoll.findMany({ where: { campaignId } })).map((r) => r.purpose), told };
   };
@@ -204,6 +204,117 @@ describe('Relentless Rage (SRD 5.1)', () => {
   it('comes before Relentless Endurance, which is spent only where the save fails', async () => {
     expect(await hurt(10, 10, ENDURANCE)).toMatchObject({ hp: 1, used: 0 });
     expect(await hurt(10, 9, ENDURANCE)).toMatchObject({ hp: 1, used: 1, saves: { 'Relentless Rage': 1 }, told: ['Relentless Endurance: 1 hit point instead of 0, used until a long rest'] });
+  });
+
+  describe('by what a feature\'s own effects say', () => {
+    const NO_RAGE = { activeEffects: [] };
+    const own = (name: string, modifier: object, rest: object) => ({ name, ...rest, effects: [{ name, source: { kind: 'feature', name }, modifiers: [modifier] }] });
+    const OATH = (used = 0) => own('Oath-Kept', { kind: 'zeroHpStay' }, { uses: { max: 1, used, recharge: 'long' } });
+    const WARD = () => own('Grave Ward', { kind: 'zeroHpStay', cost: { from: 'Breath' }, outright: true }, {});
+    const BREATH = (used = 0) => ({ name: 'Breath', uses: { max: 3, used, recharge: 'short' } });
+    const WILL = (used = 0) => own('Barrow Will', { kind: 'zeroHpSave', ability: 'cha', dc: 5, dcDamage: true, notFrom: ['radiant'], notCritical: true, spends: true, outright: true }, { uses: { max: 1, used, recharge: 'long' } });
+    const WILL_SAVE = 'Charisma Save (Barrow Will)';
+    const uses = async (name: string) => ((await now()).featuresAndTraits as Array<{ name: string; uses?: { used: number } }>).find((f) => f.name === name)?.uses?.used;
+
+    it('stands at 1 by a use of its own, once, and not where the blow kills outright', async () => {
+      expect(await hurt(10, 10, { ...NO_RAGE, featuresAndTraits: [OATH()] })).toEqual({ hp: 1, saves: undefined, used: 1, rolls: [], told: ['Oath-Kept: 1 hit point instead of 0, used until a long rest'] });
+      expect(await hurt(1, 10, null)).toMatchObject({ hp: 0, used: 1, told: [] });
+      expect(await hurt(40, 10, { ...NO_RAGE, featuresAndTraits: [OATH()] })).toMatchObject({ hp: 0, used: 0, told: [] });
+    });
+
+    it('stands at 1 for what another feature pays, as often as it can, after the uses that cost nothing', async () => {
+      expect(await hurt(10, 10, { ...NO_RAGE, featuresAndTraits: [WARD(), OATH(), BREATH(1)] })).toMatchObject({ hp: 1, told: ['Oath-Kept: 1 hit point instead of 0, used until a long rest'] });
+      expect(await uses('Breath')).toBe(1);
+      for (const spent of [2, 3]) {
+        expect(await hurt(5, 10, null)).toMatchObject({ hp: 1, told: ['Grave Ward: 1 hit point instead of 0, for 1 Breath'] });
+        expect(await uses('Breath')).toBe(spent);
+      }
+      expect(await hurt(5, 10, null)).toMatchObject({ hp: 0, told: [] });
+    });
+
+    it('stops an instant death where its text does not leave it out, and nothing else does', async () => {
+      const blow = async (featuresAndTraits: object[], face = 10, mode?: string) => [(await hurt(40, face, { ...NO_RAGE, featuresAndTraits }, mode, {}, { instantDeath: true })).hp, (await now()).deathSaves?.failures];
+      expect(await blow([WARD(), BREATH()])).toEqual([1, 0]);
+      expect(await blow([WILL()], 20)).toEqual([0, 3]);
+      expect(await blow([OATH()])).toEqual([0, 3]);
+      // Where the table keeps death saves by hand the DM is told of both.
+      expect(await blow([WARD(), BREATH()], 10, 'suggest')).toEqual([0, 0]);
+    });
+
+    it('asks a save against 5 and the damage taken, and spends the use only where it is made', async () => {
+      const at = (used = 0) => ({ ...NO_RAGE, featuresAndTraits: [WILL(used)] });
+      expect(await hurt(12, 17, at())).toEqual({ hp: 1, saves: undefined, used: 1, rolls: [WILL_SAVE], told: ['Barrow Will: 1 hit point instead of 0, used until a long rest'] });
+      expect(await hurt(12, 16, at())).toEqual({ hp: 0, saves: undefined, used: 0, rolls: [WILL_SAVE], told: [] });
+      // The damage that temporary hit points took counts too.
+      expect(await hurt(14, 18, { ...at(), hp: { current: 10, maximum: 30, temporary: 4 } })).toMatchObject({ hp: 0, used: 0 });
+      expect(await hurt(12, 20, at(1))).toMatchObject({ hp: 0, used: 1, rolls: [] });
+    });
+
+    it.each<[string, object, string[]]>([
+      ['fire damage', { damageType: 'fire' }, [WILL_SAVE]],
+      ['radiant damage', { damageType: 'radiant' }, []],
+      ['a critical hit', { critical: true }, []],
+      ['some radiant damage', { delta: undefined, parts: [{ amount: 9, type: 'slashing' }, { amount: 1, type: 'radiant' }] }, []],
+      ['no radiant damage among two kinds', { delta: undefined, parts: [{ amount: 9, type: 'slashing' }, { amount: 1, type: 'cold' }] }, [WILL_SAVE]],
+    ])('asks that save by the kind of damage: %s', async (_what, hit, rolls) => {
+      expect(await hurt(10, 20, { ...NO_RAGE, featuresAndTraits: [WILL()] }, undefined, hit)).toMatchObject({ hp: rolls.length, rolls });
+    });
+
+    it.each(['suggest', 'manual'])('is only said under %s', async (mode) => {
+      expect(await hurt(10, 20, { ...NO_RAGE, featuresAndTraits: [WILL(), OATH(), WARD(), BREATH()] }, mode)).toEqual({
+        hp: 0, saves: undefined, used: 0, rolls: [],
+        told: ['Barrow Will: a Charisma saving throw, DC 15, may keep it at 1 hit point instead of 0', 'Oath-Kept: may stand at 1 hit point instead of 0, once per long rest'],
+      });
+      expect(await uses('Breath')).toBe(0);
+    });
+  });
+
+  it('says for how long the use is spent as the feature recharges', async () => {
+    const endurance = (max: number, recharge: string) => ({ activeEffects: [], featuresAndTraits: [{ name: 'Relentless Endurance', uses: { max, used: 0, recharge } }] });
+    for (const [max, recharge, spent, may] of [
+      [1, 'short', 'used until a short rest', 'once per short rest'], [1, 'dawn', 'used until dawn', 'once per day'], [1, 'none', 'for one use', 'for one use'], [2, 'long', 'for one use', 'for one use'],
+    ] as const) {
+      expect((await hurt(10, 10, endurance(max, recharge))).told).toEqual([`Relentless Endurance: 1 hit point instead of 0, ${spent}`]);
+      expect((await hurt(10, 10, endurance(max, recharge), 'suggest')).told).toEqual([`Relentless Endurance: may stand at 1 hit point instead of 0, ${may}`]);
+    }
+  });
+
+  describe('by an effect the DM hides', () => {
+    const SECRET = 'Unseen Grip';
+    const hide = async (modifier: object, hidden = true) => {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, hidden, effect: toJson({ name: SECRET, source: { kind: 'feature', name: SECRET }, modifiers: [modifier] }) } });
+    };
+    const heardByGm = async (run: () => Promise<unknown>) => {
+      const lines: string[] = [];
+      const hear = (p: { text: string }) => { lines.push(p.text); };
+      gm.on('effect.hook', hear);
+      await run();
+      gm.off('effect.hook', hear);
+      return lines.filter((t) => t.startsWith(SECRET));
+    };
+    const SAVES = { kind: 'zeroHpSave', ability: 'con', dc: 10, dcStep: 5 };
+    afterAll(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+
+    it.each<[string, object, string | undefined, string]>([
+      ['a save', SAVES, undefined, 'instead of 0'],
+      ['a save left to the table', SAVES, 'suggest', 'saving throw'],
+      ['points of a feature', { kind: 'zeroHpStay', cost: { from: 'Breath' } }, undefined, 'instead of 0'],
+      ['points of a feature, left to the table', { kind: 'zeroHpStay', cost: { from: 'Breath' } }, 'manual', 'may stand'],
+    ])('tells the DM alone: %s', async (_what, modifier, mode, says) => {
+      const sheetNow = { activeEffects: [], featuresAndTraits: [{ name: 'Breath', uses: { max: 3, used: 0, recharge: 'short' } }] };
+      await hide(modifier);
+      let done: Awaited<ReturnType<typeof hurt>>;
+      const lines = await heardByGm(async () => { done = await hurt(10, 20, sheetNow, mode); });
+      expect(done!.hp).toBe(mode ? 0 : 1);
+      expect(lines).toEqual([expect.stringContaining(says)]);
+      expect(seenByPlayer.join()).not.toContain(SECRET);
+      expect(JSON.stringify(await now())).not.toContain(SECRET);
+      // Shown, its owner is told as before.
+      await hide(modifier, false);
+      await hurt(10, 20, sheetNow, mode);
+      expect(seenByPlayer.join()).toContain(SECRET);
+    });
   });
 
   it.each(['suggest', 'manual'])('is only said under %s: nothing is rolled or counted', async (mode) => {

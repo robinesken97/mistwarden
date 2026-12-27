@@ -59,6 +59,7 @@ import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 import { registerFrenzyHooks } from '../services/frenzy';
 import { registerBindingHooks } from '../services/bindingConditions';
 import { registerHeldSpellHooks } from '../services/heldSpells';
+import { registerPlayerResultHooks } from '../services/combatEvents';
 import { registerFormHooks } from '../services/transform';
 
 /**
@@ -99,6 +100,8 @@ export function registerEventHandlers(io: Server): void {
   registerBindingHooks();
   // A readied spell and a long casting go with their caster's concentration (services/heldSpells.ts).
   registerHeldSpellHooks();
+  // A player's concentration spell goes on as its concentration begins (services/combatEvents.ts).
+  registerPlayerResultHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });

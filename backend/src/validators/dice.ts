@@ -13,7 +13,7 @@ export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'h
 export type RollKind = (typeof ROLL_KINDS)[number];
 
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from './diceLimits';
-import { GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX } from '../utils/rules/fifthEdition';
+import { DIE_PICKS_MAX, GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX } from '../utils/rules/fifthEdition';
 
 export const DiceRollSchema = z.object(
   {
@@ -88,6 +88,9 @@ export const DiceRollSchema = z.object(
           characterId: z.string({ error: 'dieAction.characterId must be text' }).min(1).max(100),
           featureIndex: z.number({ error: 'dieAction.featureIndex must be a number' }).int().min(0).max(1000),
           featureName: z.string({ error: 'dieAction.featureName must be text' }).min(1).max(1000),
+          // How many times it takes its number (DieAction picks), and that the roll is another creature's.
+          picks: z.number({ error: 'dieAction.picks must be a number' }).int().min(1).max(DIE_PICKS_MAX).optional(),
+          other: z.literal(true).optional(),
         },
         { error: 'dieAction must be { characterId, featureIndex, featureName }' }
       )

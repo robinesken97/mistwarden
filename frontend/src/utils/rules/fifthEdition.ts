@@ -21,8 +21,9 @@
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
+import { formulaValue, readFormula } from './effects/formula';
 import { baseFeatureName, srdMappingByName } from './effects/srdFeatures';
-import { DAMAGE_TYPES, SHEET_TAGS, STATE_KEY, WEAPON_MARKS, type ContextTag, type DamageType, type SheetTag, type StateTag, type StatTarget, type WeaponMark } from './effects/model';
+import { DAMAGE_TYPES, SHEET_TAGS, STATE_KEY, WEAPON_MARKS, type ContextTag, type DamageType, type Formula, type SheetTag, type StateTag, type StatTarget, type WeaponMark } from './effects/model';
 import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
 import { carriedWeight, loadSpeedPenalty, type TableRules } from './tableRules';
 
@@ -2898,30 +2899,43 @@ export function extraD20Expression(expression: string): string | null {
  * - `set20`: the d20 of a check or a save counts as 20 (Stroke of Luck).
  * - `hit`: an attack of its own that missed hits, and is no critical hit (Stroke of Luck).
  * - `reroll`: the d20 test is rolled again and the new roll is the one that counts (Indomitable: a failed saving throw).
+ * - `straight`: the disadvantage of a d20 test already rolled is cancelled: its first d20 counts.
+ *
+ * `flat` stands in place of `die`: a number the sheet gives (10, the Intelligence modifier). `picks`: up to how many times one
+ * use may take it (2, 4 or 6 to an attack that missed): a pool, or another feature that pays, pays for each of them, a use of
+ * its own is one whatever the number.
  *
  * `whose` says whose roll it is: your own, in the roll menu, or another
- * creature's, rolled on its own (the log names what it is taken from). It
+ * creature's, rolled on its own (the log names what it is taken from), `feet`
+ * away at most, or either (`any`). It
  * costs what the feature counts: its pool (`amount` points, 1 where not
  * given), else one of its uses; where `from` names another feature, one use
  * of that feature (Peerless Skill spends Bardic Inspiration). A feature that
  * counts neither costs nothing.
  */
-export type DieDo = 'add' | 'reduce' | 'set20' | 'reroll' | 'hit';
-/** `set20`, `reroll` and `hit` roll no die of their own: they act on the d20 test. */
-export const dieRollsNone = (action: DieDo): boolean => action === 'set20' || action === 'reroll' || action === 'hit';
+export type DieDo = 'add' | 'reduce' | 'set20' | 'reroll' | 'hit' | 'straight';
+/** `set20`, `reroll`, `hit` and `straight` roll no die of their own: they act on the d20 test. */
+export const dieRollsNone = (action: DieDo): boolean => action === 'set20' || action === 'reroll' || action === 'hit' || action === 'straight';
+/** The most times one use of a dice action may take its number. */
+export const DIE_PICKS_MAX = 10;
+/** The most a dice action's `feet` may be. */
+export const DIE_FEET_MAX = 1000;
 
 export interface DieAction {
   do: DieDo;
   on: RerollRollKind[];
   die?: number | LevelFormula;
-  whose: 'own' | 'other';
+  flat?: Formula;
+  picks?: number;
+  whose: 'own' | 'other' | 'any';
+  feet?: number;
   from?: string;
   amount?: number;
   /** Another thing the same use can buy, for rolls the first is not for (Stroke of Luck: a miss made a hit, or a check's d20 a 20). */
   or?: { do: 'set20' | 'reroll' | 'hit'; on: RerollRollKind[]; whose: 'own' };
 }
 
-/** A dice action as stored, or undefined: a die for add and reduce (one of GRANT_DIE_SIDES), your own check or save for set20, your own d20 test (not damage) for reroll, your own attack for hit. */
+/** A dice action as stored, or undefined: a die (one of GRANT_DIE_SIDES) or a flat number for add and reduce, any d20 test for straight, your own check or save for set20, your own d20 test (not damage) for reroll, your own attack for hit. */
 export function readDieAction(raw: unknown): DieAction | undefined {
   const action = readOneDieAction(raw);
   const or = action && recOf(raw).or !== undefined ? readOneDieAction(recOf(raw).or) : undefined;
@@ -2944,21 +2958,27 @@ function readOneDieAction(raw: unknown): DieAction | undefined {
   const r = recOf(raw);
   if (r.do !== 'add' && r.do !== 'reduce' && !dieRollsNone(r.do as DieDo)) return undefined;
   const on = readRollKinds(r.on);
-  const whose = r.whose === 'other' ? 'other' : 'own';
+  const whose = r.whose === 'other' || r.whose === 'any' ? r.whose : 'own';
   if (!on) return undefined;
   let die: number | LevelFormula | undefined;
+  const flat = r.flat === undefined ? undefined : readFormula(r.flat);
   if (dieRollsNone(r.do as DieDo)) {
-    if (whose !== 'own' || on.some((k) => (r.do === 'hit' ? k !== 'attack' : r.do === 'set20' ? k !== 'check' && k !== 'save' : k === 'damage')) || r.die !== undefined) return undefined;
+    if ((whose !== 'own' && r.do !== 'straight') || r.flat !== undefined || on.some((k) => (r.do === 'hit' ? k !== 'attack' : r.do === 'set20' ? k !== 'check' && k !== 'save' : k === 'damage')) || r.die !== undefined) return undefined;
   } else {
     die = typeof r.die === 'number' ? (GRANT_DIE_SIDES.includes(r.die) ? r.die : undefined) : readLevelFormula(r.die);
-    if (die === undefined) return undefined;
+    if ((die === undefined) === (flat === undefined) || (r.die !== undefined && r.flat !== undefined)) return undefined;
   }
+  const picks = flat !== undefined && wholeIn(r.picks, 2, DIE_PICKS_MAX) ? r.picks : undefined;
+  const feet = whose !== 'own' && wholeIn(r.feet, 5, DIE_FEET_MAX) ? r.feet : undefined;
   const from = typeof r.from === 'string' && r.from.trim() && r.from.length <= GRANTED_DIE_TEXT_MAX ? r.from.trim() : undefined;
   const amount = wholeIn(r.amount, 1, FEATURE_POOL_MAX) ? r.amount : undefined;
-  return { do: r.do as DieDo, on, ...(die !== undefined && { die }), whose, ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }) };
+  return { do: r.do as DieDo, on, ...(die !== undefined && { die }), ...(flat !== undefined && { flat }), ...(picks !== undefined && { picks }), whose, ...(feet !== undefined && { feet }), ...(from && { from }), ...(amount !== undefined && amount !== 1 && { amount }) };
 }
 
-/** The die an action rolls on this sheet, or undefined for none (`set20`, `reroll`, or a formula below the level it starts at). */
+/** The number an action adds or takes off in place of a die, once, on this sheet; undefined for one that has none. */
+export const dieActionFlat = (action: DieAction, sheet: unknown): number | undefined => (action.flat === undefined ? undefined : Math.max(0, formulaValue(action.flat, sheet)));
+
+/** The die an action rolls on this sheet, or undefined for none (`set20`, `reroll`, a flat number, or a formula below the level it starts at). */
 export function dieActionSides(action: DieAction, sheet: unknown): number | undefined {
   if (action.die === undefined) return undefined;
   const sides = numberOrFormula(action.die, sheet);
@@ -3059,7 +3079,13 @@ export interface DamageRider {
   /** Only on the weapon marked so, or on any while none is (effects/attacks.ts countsForWeapon): Lifedrinker, the pact weapon. */
   onWeapon?: WeaponMark;
   always?: true | StateTag;
+  /** What must hold at the hit (RIDER_NEEDS): added by itself where the sheet's page knows that all of it does, else its player's switch (utils/featureBlocks.ts needPicks). */
+  needs?: RiderNeed[];
 }
+
+/** What a rider may ask of a hit: `hurt`, the target is below its hit point maximum; `surprised`, the target is; `firstTurn`, it is its holder's turn in the first round; `ownTurn`, in any; `marked`, the target is the creature that the state in the rider's `when` names. */
+export const RIDER_NEEDS = ['hurt', 'surprised', 'firstTurn', 'ownTurn', 'marked'] as const;
+export type RiderNeed = (typeof RIDER_NEEDS)[number];
 
 /** `state:<key>`: a state a rider or a modifier waits for (effects/states.ts). */
 export const isStateWhen = (tag: unknown): tag is StateTag => typeof tag === 'string' && tag.startsWith('state:') && STATE_KEY.test(tag.slice('state:'.length));
@@ -3127,22 +3153,26 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     if (rider.slot || rider.oncePer) return undefined;
     rider.always = r.always;
   }
+  if (r.needs !== undefined) {
+    if (rider.slot || rider.always || !Array.isArray(r.needs) || r.needs.length === 0 || !r.needs.every((n) => (RIDER_NEEDS as readonly unknown[]).includes(n))) return undefined;
+    rider.needs = [...new Set(r.needs as RiderNeed[])];
+  }
   return rider;
 }
 
 /**
  * The rider of the feature `name` as the rules read it: a sheet's stored copy of an SRD block from before that block said its
- * damage type (Divine Smite: radiant), when it holds (Rage), the weapon it is for (Lifedrinker), that it is always on (Improved Divine Smite) or an ability
+ * damage type (Divine Smite: radiant), when it holds (Rage), what it needs of the hit (Colossus Slayer), the weapon it is for (Lifedrinker), that it is always on (Improved Divine Smite) or an ability
  * bonus's least amount (Lifedrinker) reads those from the SRD table. What the copy says itself stands.
  */
 export function srdRider(name: string, rider: DamageRider): DamageRider {
   const srd = srdFeatureBlocks(name)?.rider;
   if (!srd) return rider;
-  const { type, when, always, onWeapon } = srd;
+  const { type, when, always, onWeapon, needs } = srd;
   const [own, theirs] = [rider.bonus, srd.bonus];
   const min = typeof own === 'object' && 'ability' in own && own.min === undefined && typeof theirs === 'object' && 'ability' in theirs && theirs.ability === own.ability ? theirs.min : undefined;
   return {
-    ...(type && { type }), ...(when && { when }), ...(onWeapon && { onWeapon }), ...(always && !rider.slot && !rider.oncePer && { always }), ...rider,
+    ...(type && { type }), ...(when && { when }), ...(onWeapon && { onWeapon }), ...(always && !rider.slot && !rider.oncePer && { always }), ...(needs && !rider.slot && !rider.always && { needs }), ...rider,
     ...(min !== undefined && { bonus: { ...(own as { ability: AbilityKey }), min } }),
   };
 }

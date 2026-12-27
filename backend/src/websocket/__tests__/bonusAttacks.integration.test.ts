@@ -160,6 +160,58 @@ describe('what opens a bonus action attack', () => {
     expect(await unlocked(glaive)).toMatchObject({ ok: false });
   });
 
+  describe('a spell cast with the action', () => {
+    const cast = (name: string, extra: Extra = {}) => call(player, 'combat.request', { kind: 'cast', mapId, actorTokenId: 'brann', targetTokenIds: [], spell: { name: `${name} ${runId}`, ...(name !== 'Spark' && { slotLevel: 1 }) }, ...extra });
+    beforeAll(async () => {
+      const spell = (name: string, level: number, castingTime = '1 action') => ({ campaignId, name: `${name} ${runId}`, level, castingTime, classes: ['Wizard'] });
+      await prisma.spellTemplate.createMany({ data: [spell('Spark', 0), spell('Blast', 1), spell('Quickstep', 1, '1 bonus action')] });
+    });
+    afterAll(() => prisma.spellTemplate.deleteMany({ where: { campaignId } }));
+
+    it('opens an attack after a cantrip where the hook names cantrips, and after any spell where it names spells', async () => {
+      const opened = async (on: string, name: string, more: Extra = {}, extra: Extra = {}) => {
+        fight();
+        await feat({ on, unlock: { do: 'attack' }, ...more });
+        expect(await cast(name, extra)).toMatchObject({ ok: true });
+        return (await unlocked()).ok;
+      };
+      expect(await opened('cantrip', 'Spark')).toBe(true);
+      expect(await opened('cantrip', 'Blast')).toBe(false);
+      expect(await opened('cast', 'Spark')).toBe(true);
+      expect(await opened('cast', 'Blast')).toBe(true);
+      expect(await opened('cast', 'Blast', { list: 'wizard' })).toBe(true);
+      expect(await opened('cast', 'Blast', { list: 'Bard' })).toBe(false);
+      // With the bonus action, or from an item: not the action's own spell.
+      expect(await opened('cast', 'Quickstep')).toBe(false);
+      expect(await opened('cast', 'Blast', {}, { castFrom: 'item' })).toBe(false);
+    });
+
+    it('any weapon takes what a spell opened where the hook names none, a bow too, and what an attack opened stays a melee one', async () => {
+      const bow = { weapon: { name: 'Longbow' }, weaponAttack: { range: 150, properties: ['Ammunition', 'Heavy', 'Two-handed'] } };
+      for (const attack of [bow, {}, { weapon: { name: 'Unarmed Strike' }, weaponAttack: { range: 5, properties: [] } }]) {
+        fight();
+        await feat({ on: 'cantrip', unlock: { do: 'attack' } });
+        expect(await cast('Spark')).toMatchObject({ ok: true });
+        expect(await unlocked(attack)).toMatchObject({ ok: true });
+      }
+      fight();
+      await feat({ on: 'hit', unlock: { do: 'attack' } });
+      expect(await swing(HIT)).toMatchObject({ ok: true });
+      expect(await unlocked(bow)).toEqual({ ok: false, error: NOT_OPEN });
+    });
+
+    it('stays open once a spell attack has hit or missed, and is no Attack action', async () => {
+      for (const roll of [HIT, MISS]) {
+        fight();
+        await feat({ on: 'cantrip', unlock: { do: 'attack' } }, { on: 'attackAction', unlock: { do: 'shove' } });
+        expect(await swing({ ...roll, weapon: undefined, weaponAttack: undefined, spell: { name: `Spark ${runId}` } })).toMatchObject({ ok: true });
+        await new Promise((r) => setTimeout(r, 100));
+        expect(await shove()).toMatchObject({ ok: false });
+        expect(await unlocked()).toMatchObject({ ok: true });
+      }
+    });
+  });
+
   it('counts one sent twice with one id once, and gives one of two clients at once the attack', async () => {
     await feat(POLE);
     await swing({ ...HIT, ...glaive });
@@ -407,5 +459,131 @@ describe('after the Dash action', () => {
     expect(await shove()).toEqual({ ok: false, error: `${NOT_OPEN}.` });
     expect(await shove({ slot: undefined })).toMatchObject({ ok: true });
     expect(economy()).toMatchObject({ action: true, bonus: false, attacks: { left: 1, of: 2 } });
+  });
+});
+
+describe('a hit on a surprised creature', () => {
+  const knack = () => setSheet({ featuresAndTraits: [{ name: 'Test Ambush', description: '', effects: [{ name: 'Test Ambush', source: { kind: 'feature', name: 'Test Ambush' }, modifiers: [{ kind: 'knack', does: 'critSurprised' }] }] }] });
+  const surprise = () => { const entry = getState(campaignId).combatants.find((c) => c.tokenId === 'troll')!; entry.surprised = true; };
+  const targetOf = async (extra: Extra = HIT) => {
+    const { eventId } = await swing(extra);
+    return ((await prisma.combatEvent.findUniqueOrThrow({ where: { id: eventId! } })).data as { targets: Array<{ outcome: string; critical?: true; automatic?: unknown }> }).targets[0];
+  };
+
+  it('is a critical one with the knack, on a hit alone, and only while the target is surprised', async () => {
+    await knack();
+    expect(await targetOf()).not.toHaveProperty('critical');
+    fight();
+    surprise();
+    expect(await targetOf()).toMatchObject({ outcome: 'hit', critical: true, automatic: [{ result: 'critical', reason: 'Surprised' }] });
+    fight();
+    surprise();
+    expect(await targetOf({ roll: { expression: '1d1+1' } })).toMatchObject({ outcome: 'miss' });
+    fight();
+    surprise();
+    await setSheet({});
+    expect(await targetOf()).not.toHaveProperty('critical');
+  });
+});
+
+describe('one more attack by a feature', () => {
+  const USED = 'The attacks of this turn are used';
+  const give = (extra: Extra, more: Extra = {}) => setSheet({ ...classes('Fighter', 1), featuresAndTraits: [{ name: 'Test Extra', description: '', effects: [{ name: 'Test Extra', source: { kind: 'feature', name: 'Test Extra' }, modifiers: [extra] }] }], ...more });
+  const roundTwo = () => setState(campaignId, { ...getState(campaignId), round: 2 });
+  const flurry = (targetTokenId: string) => swing({ ...HIT, bonus: 'flurry', weapon: { name: 'Unarmed Strike' }, targetTokenId });
+
+  it('on the first turn of a fight, its dice on the hit, and never in a later round', async () => {
+    await give({ kind: 'extraAttack', after: 'firstTurn', dice: { count: 1, sides: 8 } });
+    expect(await swing(HIT)).toMatchObject({ ok: true });
+    const more = await swing(HIT);
+    expect(more).toMatchObject({ ok: true });
+    expect(await expressionOf(more.eventId!)).toBe('1d1+4+1d8');
+    expect(await swing(HIT)).toEqual({ ok: false, error: USED });
+    fight();
+    roundTwo();
+    expect(await swing(HIT)).toMatchObject({ ok: true });
+    expect(await swing(HIT)).toEqual({ ok: false, error: USED });
+  });
+
+  it('with real dice the die is told to roll', async () => {
+    await give({ kind: 'extraAttack', after: 'firstTurn', dice: { count: 1, sides: 8 } });
+    await swing(HIT);
+    expect((await swing()).warning).toContain('Test Extra: on a hit, roll 1d8 more damage');
+  });
+
+  it('with the same weapon on another creature within 5 feet of the first', async () => {
+    await give({ kind: 'extraAttack', after: 'nearTarget' });
+    await swing(HIT);
+    expect(await swing(HIT)).toEqual({ ok: false, error: USED });
+    expect(await swing({ ...HIT, targetTokenId: 'mira', weapon: { name: 'Mace' } })).toEqual({ ok: false, error: USED });
+    expect(await swing({ ...HIT, targetTokenId: 'mira', weaponAttack: { range: 10, properties: ['Reach'] } })).toMatchObject({ ok: true });
+    fight();
+    await place({ mira: { position: { x: 0, y: 1 } } });
+    await swing(HIT);
+    expect(await swing({ ...HIT, targetTokenId: 'mira' })).toEqual({ ok: false, error: USED });
+  });
+
+  it('never by a first target the player is no longer sent: the refusal says nothing of where it is', async () => {
+    await give({ kind: 'extraAttack', after: 'nearTarget' });
+    await swing(HIT);
+    await place({ troll: { visible: false } });
+    expect(await swing({ ...HIT, targetTokenId: 'mira', weaponAttack: { range: 10, properties: ['Reach'] } })).toEqual({ ok: false, error: USED });
+  });
+
+  it('after a miss, not after a hit', async () => {
+    await give({ kind: 'extraAttack', after: 'miss' });
+    await swing(HIT);
+    expect(await swing(HIT)).toEqual({ ok: false, error: USED });
+    fight();
+    await swing(MISS);
+    expect(await swing(HIT)).toMatchObject({ ok: true });
+    expect(await swing(HIT)).toEqual({ ok: false, error: USED });
+  });
+
+  it('for the advantage given up, against that creature alone, and for nothing where there was none', async () => {
+    await give({ kind: 'attackOption', on: 'any', forgo: true });
+    const dice = async (id: string) => (await prisma.diceRoll.findUniqueOrThrow({ where: { id: ((await prisma.combatEvent.findUniqueOrThrow({ where: { id } })).data as { roll: { rollId: string } }).roll.rollId } })).expression;
+    const first = await swing({ ...MISS, roll: { expression: '2d20kh1+5' }, forgo: 'Test Extra' });
+    expect(await dice(first.eventId!)).toBe('1d20+5');
+    expect(await swing({ ...HIT, targetTokenId: 'mira', weaponAttack: { range: 10, properties: ['Reach'] } })).toEqual({ ok: false, error: USED });
+    expect(await swing({ ...HIT, roll: { expression: '2d20kh1+5' }, forgo: 'Test Extra' })).toMatchObject({ ok: true });
+    expect(await swing(HIT)).toEqual({ ok: false, error: USED });
+    fight();
+    await swing({ roll: { expression: '1d20+5' }, forgo: 'Test Extra' });
+    expect(await swing(HIT)).toEqual({ ok: false, error: USED });
+    fight();
+    expect(await swing({ ...HIT, forgo: 'Heavy Swing' })).toMatchObject({ ok: false });
+  });
+
+  it('for the advantage given up only once that attack is rolled, not while it waits for a reaction', async () => {
+    await give({ kind: 'attackOption', on: 'any', forgo: true });
+    const first = await swing({ ...MISS, roll: { expression: '2d20kh1+5' }, forgo: 'Test Extra' });
+    const where = { id: first.eventId! };
+    const { roll, ...data } = (await prisma.combatEvent.findUniqueOrThrow({ where })).data as Extra;
+    await prisma.combatEvent.update({ where, data: { data: toJson({ ...data, stage: 'awaitingReaction' }) } });
+    expect(await swing(HIT)).toEqual({ ok: false, error: USED });
+    await prisma.combatEvent.update({ where, data: { data: toJson({ ...data, roll }) } });
+    expect(await swing(HIT)).toMatchObject({ ok: true });
+  });
+
+  it('more strikes with Flurry of Blows for the one ki, each against another creature', async () => {
+    await give({ kind: 'extraAttack', after: 'flurry', attacks: 3 }, { ...classes('Monk', 5), featuresAndTraits: [
+      { name: 'Ki', description: '', pool: { max: 5, used: 0, recharge: 'short' } },
+      { name: 'Test Extra', description: '', effects: [{ name: 'Test Extra', source: { kind: 'feature', name: 'Test Extra' }, modifiers: [{ kind: 'extraAttack', after: 'flurry', attacks: 3 }] }] }] });
+    await place({ mira: { position: { x: 0, y: 1 } } });
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...(map.tokens as unknown[]), { ...tok('rat', 1), position: { x: 1, y: 2 } }]) } });
+    await swing(HIT);
+    for (const [target, ki] of [['troll', true], ['mira', false], ['rat', false]] as const) expect(await flurry(target)).toMatchObject({ ok: true, ki });
+    for (const again of ['mira', 'rat']) expect(await flurry(again)).toMatchObject({ ok: false });
+    expect(economy()!.flurry).toHaveLength(2);
+  });
+
+  it('tells no player whom an attack was against, by the order of the fight', async () => {
+    await give({ kind: 'extraAttack', after: 'nearTarget' });
+    await swing(HIT);
+    expect((await until(() => sent('player'), (e) => !!e?.counted))?.counted?.[0]).not.toHaveProperty('aim');
+    expect(JSON.stringify(orders.player)).not.toContain('"aim"');
+    expect(JSON.stringify(orders.other)).not.toContain('"aim"');
   });
 });

@@ -14,7 +14,7 @@
 import api from '@/services/api';
 import type { DiceRollEvent } from '@/types';
 import { dieRollKind, grantedDieFields, type DieUse } from '@/utils/featureBlocks';
-import { MISS_HITS } from '@/utils/rules/effects/dice';
+import { MISS_HITS, NO_DISADVANTAGE, dieAmount } from '@/utils/rules/effects/dice';
 import { withForetoldD20 } from '@/utils/foretold';
 import { dieRollsNone, extraD20Expression } from '@/utils/rules/fifthEdition';
 
@@ -26,7 +26,7 @@ export function tableDieRoll(characterId: string, use: DieUse, expression: strin
   if (use.type === 'granted') return { ...base, expression: `1d${use.die.die}`, ...grantedDieFields(characterId, use.die, true) };
   if (use.type === 'extraD20') return { ...base, extraD20: { characterId, featureIndex: use.index, featureName: use.name } };
   // A die rolled alone: the server reads its size off the feature, so the one sent is only a placeholder it replaces.
-  return { ...base, expression: dieRollsNone(use.do) ? expression : `1d${use.sides ?? 4}`, dieAction: { characterId, featureIndex: use.index, featureName: use.name } };
+  return { ...base, expression: dieRollsNone(use.do) ? expression : `1d${use.sides ?? 4}`, dieAction: { characterId, featureIndex: use.index, featureName: use.name, ...(use.picks && { picks: use.picks }) } };
 }
 
 /**
@@ -52,17 +52,19 @@ export async function offTableDieRoll(characterId: string, use: DieUse, expressi
     await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind);
     return { expression: given, purpose: `${purpose} (The d20 counts as 20: ${use.name})` };
   }
-  if (use.do === 'hit') {
+  if (use.do === 'hit' || use.do === 'straight') {
     await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind);
     // No die is thrown: the attack was, and a d20 here could read as a critical hit.
-    return { expression: '0', purpose: `${purpose} (${MISS_HITS}: ${use.name})` };
+    return { expression: '0', purpose: `${purpose} (${use.do === 'hit' ? MISS_HITS : NO_DISADVANTAGE}: ${use.name})` };
   }
   if (use.do === 'reroll') {
     if (!extraD20Expression(expression)) throw new Error('A reroll is for a d20 test, with the d20 first');
     await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind);
     return { expression, purpose: `${purpose} (Rerolled: ${use.name}, the new roll counts)` };
   }
-  const { die } = await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind);
-  if (!die?.sides) throw new Error(`${use.name} gives no die`);
-  return { expression: `1d${die.sides}`, purpose: `${purpose} (${use.do === 'add' ? '+' : '-'}d${die.sides} ${use.name})` };
+  const { die } = await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind, ...(use.picks ? [use.picks] : []));
+  if (!die?.sides && !die?.flat) throw new Error(`${use.name} gives no die`);
+  // The server's number is for all the picks already.
+  const amount = dieAmount(die);
+  return { expression: amount.replace(/^d/, '1d'), purpose: `${purpose} (${use.do === 'add' ? '+' : '-'}${amount} ${use.name})` };
 }

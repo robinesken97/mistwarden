@@ -12,6 +12,7 @@
  * reads "Ring of Protection +1". A bonus worth 0 adds no term.
  */
 
+import { usesNotBegun } from '../../featureEntries';
 import { type FeatureCost,
   ABILITY_KEYS,
   ANY_CLASS,
@@ -23,6 +24,7 @@ import { type FeatureCost,
   exhaustionHitPointMaximum,
   exhaustionLevel,
   fifthEditionWornArmor,
+  levelFormulaValue,
   readLevelFormula,
   sheetClassLevel,
   sheetClassLevels,
@@ -40,7 +42,7 @@ import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
 import { imbuedEffects } from './imbue';
-import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
+import { DICE_SIDES, SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Knack, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName, type FeatureNote } from './srdFeatures';
@@ -48,8 +50,8 @@ import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { draconicAncestryType } from './spellMods';
 import { endsUnconscious, isRageName, RAGE_STATE, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
 
-/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts); `lasting`: a lasting change the DM gave (lasting.ts). */
-export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string; lasting?: true }
+/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts); `lasting`: a lasting change the DM gave (lasting.ts); `nth`: a feature's second reaction and later, by its place among all of them. */
+export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string; lasting?: true; nth?: number }
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -212,6 +214,18 @@ function listedMapping(name: string, entry: Record<string, unknown>) {
   return key && SRD_FEATURES[key] ? { key, mapping: SRD_FEATURES[key] } : srdMappingByName(name);
 }
 
+/** A class or subclass feature's effects without the spells of a later level of that class; those of any other feature wait for the character level (innate.ts). */
+function atClassLevel(effects: Effect[], entry: Record<string, unknown>, data: unknown): Effect[] {
+  if (!effects.some((e) => e.modifiers.some((m) => m.kind === 'spell' && m.minLevel !== undefined))) return effects;
+  const origin = readFeatureOrigin(entry.origin);
+  const same = (name: unknown) => named(name, '').toLowerCase() === origin?.owner.trim().toLowerCase();
+  const classes = origin?.kind === 'class' ? sheetClassLevels(data).filter((c) => same(c.name))
+    : origin?.kind === 'subclass' ? list(rec(data).classes).map(rec).filter((c) => same(c.subclass)) : [];
+  if (classes.length === 0) return effects;
+  const level = Math.max(...classes.map((c) => (typeof c.level === 'number' ? c.level : 0)));
+  return effects.map((e) => ({ ...e, modifiers: e.modifiers.filter((m) => m.kind !== 'spell' || (m.minLevel ?? 1) <= level) }));
+}
+
 /** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
@@ -236,19 +250,21 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
   for (const [name, entry] of entries) {
     // A name a class and a subclass share (Land's Stride, Uncanny Dodge): the subclass's, or the pick's, where no class gave it.
     const mapped = given.has(name) ? null : listedMapping(name, entry) ?? srdMappingByName(name, ['subclass']);
-    out.push(...(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
+    out.push(...atClassLevel(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? [], entry, data));
   }
   return out;
 }
 
 /** The states the sheet's features can switch on, each key once, with the effect that does it: what `effect.apply` puts on the holder. */
-export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true; /** It names a creature this near. */ foeWithin?: number }> {
+export function switchableStates(data: unknown): Array<{ key: string; name: string; effect: Effect; /** What another feature pays for it. */ cost?: FeatureCost; /** What of the turn it takes. */ action?: 'action' | 'bonus'; /** No spells and no concentration meanwhile. */ noSpells?: true; /** It names a creature this near. */ foeWithin?: number; /** Its feature's uses pay it and have not begun. */ notBegun?: true }> {
   const out = new Map<string, ReturnType<typeof switchableStates>[number]>();
-  for (const definition of featureEffects(data, listedFeatures(data))) {
+  const listed = listedFeatures(data);
+  for (const definition of featureEffects(data, listed)) {
+    const notBegun = !definition.state?.cost && usesNotBegun(listed.get(optionNameParts(definition.source.name).base) ?? {});
     const effect = definition.off ? undefined : stateEffect(definition);
     if (effect?.inState && !out.has(effect.inState.key)) out.set(effect.inState.key, {
       key: effect.inState.key, name: effect.name, effect, ...(definition.state?.cost && { cost: definition.state.cost }),
-      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }), ...(definition.state?.foeWithin && { foeWithin: definition.state.foeWithin }),
+      ...(definition.state?.action && { action: definition.state.action }), ...(definition.state?.noSpells && { noSpells: true as const }), ...(definition.state?.foeWithin && { foeWithin: definition.state.foeWithin }), ...(notBegun && { notBegun }),
     });
   }
   return [...out.values()];
@@ -285,6 +301,20 @@ function settledWhens(mods: readonly SourcedModifier[], data: unknown): SourcedM
     const { when, ...modifier } = m;
     tags ??= sheetTags(data);
     return holds(when, tags) ? [{ ...sourced, modifier }] : [];
+  });
+}
+
+/** Each reaction of a feature with its place among all that feature has (`nth`), those not to be had now included: an open card's key means the same one when it is answered. */
+function countReactions(mods: readonly SourcedModifier[]): SourcedModifier[] {
+  const seen = new Map<string, string[]>();
+  return mods.map((sourced) => {
+    const { source, modifier } = sourced;
+    if (modifier.kind !== 'reaction' || source.kind === 'spell') return sourced;
+    const [key, hook] = [source.name.toLowerCase(), JSON.stringify(modifier.reaction)];
+    const hooks = seen.get(key) ?? [];
+    if (!hooks.includes(hook)) seen.set(key, [...hooks, hook]);
+    const at = hooks.includes(hook) ? hooks.indexOf(hook) : hooks.length;
+    return at > 0 ? { ...sourced, nth: at + 1 } : sourced;
   });
 }
 
@@ -328,12 +358,20 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
-  const settled = whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
+  const settled = whileInState(countReactions([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)]), input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }), applied);
   return settledHearing(settledPicks(settledAncestry(settledWhens(settled, input.mind ? undefined : data), data), data), data);
 }
 
 /** A trigger with the effect and source it comes from. `weapon`: the weapon it asks for, its own or the one in use that carries it, by name. `applied`: from an effect of the table. */
 export interface SourcedTrigger { source: EffectSource; effectName: string; trigger: Trigger; weapon?: string; applied?: true }
+
+/** The trigger with its damage's dice at the sides its `die` has reached on this sheet. */
+function withSteppedDie(trigger: Trigger, sheet: unknown): Trigger {
+  const { die, action } = trigger;
+  if (!die || !('damage' in action) || typeof action.damage !== 'object' || !('sides' in action.damage)) return trigger;
+  const sides = DICE_SIDES.find((n) => n === levelFormulaValue(die, sheet));
+  return sides ? { ...trigger, action: { ...action, damage: { ...action.damage, sides } } } : trigger;
+}
 
 /**
  * What the creature's features, items in use and the table's effects on it do when `on` happens (model.ts Trigger): the
@@ -346,7 +384,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
   const applied = stillOn(sheet, counting(input.applied));
   const states = statesOn({ sheet, applied, defined: features });
   const of = (effects: readonly Effect[] | undefined, more?: Pick<SourcedTrigger, 'weapon' | 'applied'>): SourcedTrigger[] =>
-    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
+    (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: withSteppedDie(e.trigger, sheet), ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
     return of([...(itemEffects(row, name) ?? []), ...imbuedEffects(row)], (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
@@ -580,6 +618,10 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsMarked: 'against the creature you named',
   vsGrappled: 'against a creature you grapple',
   vsTrap: 'against traps',
+  vsNotActed: 'against a creature that has not taken a turn yet',
+  aloneWithTarget: 'when only the target is within 5 feet',
+  notVsMarker: 'against another creature than the one this came from',
+  markerWithin5ft: 'when that creature is within 5 feet',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

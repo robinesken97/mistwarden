@@ -10,10 +10,12 @@
  * which level, and how many uses, is read from the mapping every time.
  */
 
+import { collectSheetFeatures } from '../../featureEntries';
+import { namedLeft } from './dice';
 import { sheetModifiers, type SourcedModifier } from './evaluate';
 import { formulaValue } from './formula';
 import type { AbilityKey } from './model';
-import type { FeatureRecharge } from '../fifthEdition';
+import { costAmount, costPayerNames, pactMagicSlots, sheetClassLevels, slotChips, type FeatureRecharge } from '../fifthEdition';
 
 export interface InnateState { used?: number; spell?: string }
 
@@ -35,8 +37,12 @@ export interface InnateSpell {
   ability?: AbilityKey;
   /** The class it is a spell of, whose ability it is cast with (spellAbility.ts). */
   class?: string;
-  /** Its own count; absent for a spell cast at will. */
+  /** Its own count; absent for a spell cast at will. With a `cost`: the casts what is left pays for. */
   uses?: { max: number; used: number; recharge: FeatureRecharge };
+  /** What each cast takes, from the first of `names` on the sheet (dice.ts namedCostAfter), and what that has left. */
+  cost?: { names: string[]; amount: number; left: number };
+  /** Each cast takes a warlock slot too: a pact slot, or a slot of this level on a sheet from before those were kept apart. */
+  pactSlot?: 'pact' | number;
   /** Set where the player chooses the spell. */
   pick?: { id: string; level: number; list?: string; lists?: string[]; schools?: string[]; names?: string[] };
 }
@@ -54,6 +60,15 @@ export function innateState(sheet: unknown): Record<string, InnateState> {
 
 export const innateKey = (source: string, id: string): string => `${source}|${id}`.toLowerCase();
 
+/** The warlock slots a sheet has: the pact slots kept apart, else those of the warlock's slot level among the others, else the highest there are. */
+function warlockSlot(sheet: unknown): { pool: 'pact' | number; level?: number } {
+  const chips = slotChips(sheet);
+  const pact = chips.find((c) => c.label === 'Pact');
+  const level = pactMagicSlots(sheetClassLevels(sheet).find((c) => c.name.trim().toLowerCase() === 'warlock')?.level ?? 0)?.level;
+  const chip = pact ?? chips.find((c) => c.level === level) ?? chips[chips.length - 1];
+  return chip ? { pool: pact ? 'pact' : chip.level, level: chip.level } : { pool: 'pact' };
+}
+
 /** The sheet's innate spells, in the order its features give them, those whose minimum level the character has reached. */
 export function innateSpells(sheet: unknown, mods: readonly SourcedModifier[] = sheetModifiers(sheet)): InnateSpell[] {
   const stored = innateState(sheet);
@@ -65,15 +80,19 @@ export function innateSpells(sheet: unknown, mods: readonly SourcedModifier[] = 
     const from = m.inPlaceOf ?? source.name;
     const key = innateKey(from, id);
     if (!m.inPlaceOf && replaced.has(key)) return [];
+    const cost = m.cost && { names: costPayerNames(m.cost), amount: costAmount(m.cost, sheet), left: namedLeft(collectSheetFeatures(sheet), costPayerNames(m.cost), sheet) ?? 0 };
+    const slot = m.pactSlot && warlockSlot(sheet);
     const max = m.uses ? Math.max(0, formulaValue(m.uses.max, sheet)) : 0;
     if (m.uses && max < 1) return []; // a count of none casts nothing
     return [{
-      key, source: from, spell: m.spell ?? stored[key]?.spell ?? null, level: m.level ?? m.pick?.level, concentration: m.concentration === true,
+      key, source: from, spell: m.spell ?? stored[key]?.spell ?? null, level: (slot && slot.level) ?? m.level ?? m.pick?.level, concentration: m.concentration === true,
       ...(m.ability && { ability: m.ability }),
       ...(m.class && { class: m.class }),
       ...(m.slotsToo && { slotsToo: true as const }),
       ...(m.ritualOnly && { ritualOnly: true as const }),
       ...(m.uses && { uses: { max, used: Math.min(max, stored[key]?.used ?? 0), recharge: m.uses.recharge } }),
+      ...(cost && { cost, uses: { max: Math.floor(cost.left / cost.amount), used: 0, recharge: 'none' as const } }),
+      ...(slot && { pactSlot: slot.pool }),
       ...(m.pick && { pick: m.pick }),
     }];
   });

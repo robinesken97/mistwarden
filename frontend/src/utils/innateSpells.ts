@@ -8,7 +8,8 @@
  */
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { innateSpells, type InnateSpell } from '@/utils/rules/effects';
+import { collectSheetFeatures } from '@/utils/featureEntries';
+import { innateSpells, namedCostAfter, type InnateSpell } from '@/utils/rules/effects';
 
 type Sheet = FifthEditionCharacterData;
 
@@ -33,13 +34,23 @@ function withInnate(sheet: Sheet, key: string, change: { used?: number; spell?: 
 /** Uses of an innate spell set to `used` spent, within its count. Throws for a spell that has no count. */
 export function setInnateUsed(sheet: Sheet, key: string, used: number): Sheet {
   const spell = innateAt(sheet, key);
-  if (!spell.uses) throw new Error(`${spell.spell ?? spell.source} has no uses to count.`);
+  if (!spell.uses || spell.cost) throw new Error(`${spell.spell ?? spell.source} has no uses to count.`);
   return withInnate(sheet, key, { used: Math.min(spell.uses.max, Math.max(0, Math.floor(used))) });
 }
 
-/** One use of an innate spell spent (a cast). Throws when it has none left; a spell cast at will spends nothing. */
+/** `amount` spent from the first feature on the sheet that goes by one of `names`; throws where too little is left. */
+export function sheetAfterCost(sheet: Sheet, names: readonly string[], amount: number): Sheet {
+  const spent = namedCostAfter(collectSheetFeatures(sheet), names, amount, sheet);
+  if ('problem' in spent) throw new Error(`${spent.problem}.`);
+  const out = { ...sheet, featuresAndTraits: spent.features };
+  delete (out as Record<string, unknown>).features;
+  return out;
+}
+
+/** One use of an innate spell, or its cost, spent (a cast). Throws when it has none left; a spell cast at will spends nothing. */
 export function spendInnate(sheet: Sheet, key: string): Sheet {
   const spell = innateAt(sheet, key);
+  if (spell.cost) return sheetAfterCost(sheet, spell.cost.names, spell.cost.amount);
   if (!spell.uses) return sheet;
   if (spell.uses.used >= spell.uses.max) throw new Error(`${spell.spell ?? spell.source} has no use left until ${spell.uses.recharge === 'short' ? 'a short rest' : 'a long rest'}.`);
   return setInnateUsed(sheet, key, spell.uses.used + 1);

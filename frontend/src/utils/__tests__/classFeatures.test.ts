@@ -7,7 +7,8 @@ import { describe, expect, it } from 'vitest';
 import { addableRiders } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { riderState } from '@/components/sheet/tab-sheet/fight/model';
 import { bonusActions, bonusMoves } from '@/utils/bonusMoves';
-import { alwaysPicks, damageRiderOptions } from '@/utils/featureBlocks';
+import type { CombatState } from '@/types';
+import { alwaysPicks, damageRiderOptions, riderNeedHolds } from '@/utils/featureBlocks';
 import { getCharacterRolls } from '@/utils/characterRolls';
 import type { EffectView } from '@/types/effects';
 import { addFeaturesWithUses, knownFeatureUses, takeRest } from '@/utils/featureUses';
@@ -163,6 +164,15 @@ describe('what waits for a state', () => {
     expect(offered(having({ activeEffects: [{ id: 'a', name: 'Test Stance' }] }))).toEqual(['Test Stance']);
   });
 
+  it('a rider against the creature its state names knows that one, and only that one', () => {
+    const prey: Effect = { name: 'Test Prey', source: { kind: 'feature', name: 'Test Prey' }, state: { key: 'test-prey', duration: { until: 'short' }, foeWithin: 60, noAdvantage: true }, modifiers: [] };
+    const hunter = sheet('Ranger', 5, features({ name: 'Test Prey', effects: [prey], rider: { dice: { count: 1, sides: 6 }, oncePer: 'turn', needs: ['marked'], when: ['state:test-prey'] } }));
+    const other = { ...stateEffect(stance)!, markTargetId: 'wolf' };
+    const [option] = damageRiderOptions(hunter, { applied: [other, { ...stateEffect(prey)!, markTargetId: 'orc' }] });
+    expect(option).toMatchObject({ mark: 'orc', rider: { needs: ['marked'] } });
+    expect(damageRiderOptions(hunter)).toEqual([]);
+  });
+
   it('temporary hit points as a rage starts may wait for that rage: its state is on by then', () => {
     const fury = { name: 'Test Fury', effects: [{ name: 'Test Fury', source: { kind: 'feature', name: 'Test Fury' }, modifiers: [{ kind: 'tempHp', amount: 5, on: 'rageStart', when: ['state:rage'] }] }] };
     const calm = (current = 20) => sheet('Barbarian', 5, { ...features(fury), hp: { current, maximum: 40, temporary: 0 }, activeEffects: [] });
@@ -202,4 +212,14 @@ describe('a rest and half a flurry', () => {
     const monk = sheet('Monk', 5, { hp: { current: 10, maximum: 40, temporary: 0 }, riderUses: marks });
     expect(takeRest(monk, kind).sheet.riderUses).toEqual([marks[1]]);
   });
+});
+
+it('what a rider needs of the hit: yes, no, or not known to this viewer', () => {
+  const combat = { active: true, round: 1, currentTokenId: 'pc', combatants: [{ tokenId: 'pc', characterId: 'c1' }, { tokenId: 'orc', characterId: null, surprised: true }, { tokenId: 'elf', characterId: null }] } as never as CombatState;
+  const holds = (need: 'hurt' | 'surprised' | 'firstTurn' | 'ownTurn' | 'marked', target: object | null = { id: 'orc' }, more: object = {}, who = 'c1', mark?: string) => riderNeedHolds(need, target as never, { ...combat, ...more }, who, mark);
+  expect([holds('hurt', { id: 'orc', hp: { current: 3, max: 7 } }), holds('hurt', { id: 'orc', hp: { current: 7, max: 7 } }), holds('hurt', { id: 'orc', hp: null }), holds('hurt', { id: 'orc', hp: null, down: true }), holds('hurt', null)]).toEqual([true, false, null, true, null]);
+  expect([holds('surprised'), holds('surprised', { id: 'elf' }), holds('surprised', { id: 'orc' }, { active: false })]).toEqual([true, false, null]);
+  expect([holds('firstTurn'), holds('firstTurn', null, { round: 2 }), holds('firstTurn', null, {}, 'c2'), holds('firstTurn', null, { active: false })]).toEqual([true, false, false, null]);
+  expect([holds('ownTurn', null, { round: 4 }), holds('ownTurn', null, {}, 'c2'), holds('ownTurn', null, { active: false })]).toEqual([true, false, null]);
+  expect([holds('marked', undefined, {}, 'c1', 'orc'), holds('marked', { id: 'x', characterId: 'c9' }, {}, 'c1', 'c9'), holds('marked', undefined, {}, 'c1', 'elf'), holds('marked'), holds('marked', null, {}, 'c1', 'orc')]).toEqual([true, true, false, false, null]);
 });

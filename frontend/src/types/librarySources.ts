@@ -91,10 +91,12 @@ export type AutomationMode = 'auto' | 'suggest' | 'manual';
 export type AutomationDice = 'app' | 'table';
 /** How long a reaction card waits (automation.reactionTimeout); at the end it counts as Skip. Left out: no limit. */
 export type ReactionTimeout = 'none' | '30s' | '60s';
+/** When a player's attack or spell takes effect (automation.playerResults): with the DM's Apply, or at once where the server decided every outcome. Left out: `wait`. */
+export type PlayerResults = 'wait' | 'apply';
 /** How a campaign's characters level (Campaign.advancement). */
 export type Advancement = 'milestone' | 'xp';
 /** Campaign.automation: a rule left out has no setting. Spell slots on cast is read by the sheet. */
-export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice; reactionTimeout?: ReactionTimeout };
+export type CampaignAutomation = Partial<Record<AutomationRule, AutomationMode>> & { dice?: AutomationDice; reactionTimeout?: ReactionTimeout; playerResults?: PlayerResults };
 
 /** Which books' content a campaign lists (Campaign.contentPolicy); newest print wins where two sources define one name. */
 export type ContentPolicy = '2014-only' | '2024-strict' | '2024-legacy-fallback';

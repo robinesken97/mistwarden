@@ -77,6 +77,7 @@ export type CombatOutcome = (typeof COMBAT_OUTCOMES)[number];
 export interface CombatRollDice {
   /** The effect's name. Absent for a viewer who may not know of it: the die itself stands in the roll they are sent. */
   name?: string;
+  /** Its dice (`1d4`, `-1d4`), or a number that is none (`10`). */
   dice: string;
   total: number;
   /** GMs only: whose the name is to know. `table`: who is sent the attacker; `sheet`: who reads its sheet whole; `dm`: the GMs. */
@@ -179,7 +180,8 @@ export const COMBAT_CONSEQUENCE_KINDS = ['condition', 'effect', 'moved', 'transf
  * window (services/reactions.ts). `ac`: the target's Armor Class after it
  * (a +5 to AC spell turns a hit into a miss; withheld as `CombatTarget.ac` is).
  * `damage`: what it does to this target's damage (a feature that halves an
- * attack's damage, or takes a number of points off it: `less`, `reduced` of them).
+ * attack's damage, or takes a number of points off it: `less`, `reduced` of them;
+ * `types`: only what it has of these).
  * `disadvantage`: the attack against this target was rolled with it. `cancels`:
  * on the event, the reaction stops the whole event (a spell that counters a
  * cast); `failed`, it was tried and did not. The event is re-sent with the same id.
@@ -191,6 +193,11 @@ export interface CombatReaction {
   damage?: 'half' | 'less' | 'none';
   /** GMs only: the points `less` took off, before the target's defenses. */
   reduced?: number;
+  types?: DamageType[];
+  /** GMs only: `by` takes this in the target's place once the target's own damage lands; `whole`, as it is, else by its own defenses. */
+  instead?: { parts: Array<{ amount: number; type: DamageType | null }>; whole?: true };
+  /** GMs only: once the hit lands, its attacker takes what this `less` took off, by the feature `with`. */
+  back?: { type: DamageType; with: string };
   disadvantage?: true;
   /** One more d20 was rolled for the attack: which of the two counts. */
   d20?: 'higher' | 'lower';
@@ -235,10 +242,16 @@ export interface CombatFollowUp {
   clock?: 'source' | 'target';
   /** Its effect is a mark the creature does not notice, on one creature at a time (model.ts Trigger `mark`). */
   mark?: true;
+  /** It comes from an effect only the GMs may know of: a player reads the event's damage as one number (combatEventView.ts). */
+  hidden?: true;
   /** Feet it is pushed straight away from the attacker as the event is applied. */
   push?: number;
   /** What applying the event keeps on the character's sheet until a rest or a spell ends it. */
   lasting?: FollowUpLasting;
+  /** Hit points the attacker gets as the event is applied, `temp`orary ones or healing. */
+  gains?: { amount: number; temp?: true };
+  /** They are given. */
+  gained?: true;
 }
 
 /** One target of the event and what happened to it. */
@@ -360,6 +373,8 @@ export interface CombatHit {
   turnId?: string;
   /** How many turns the target had begun then, so that a reaction of a later turn is not spent on this hit (services/reactions.ts CardMoment). */
   turnsBegun: number;
+  /** The same of every creature in the fight, by token id. */
+  begun?: Record<string, number>;
 }
 
 /** The windows an attack or a cast waits in before anything of it is rolled (model.ts ReactionMoment), in their order. */
@@ -396,6 +411,7 @@ export interface CombatAnnounced {
   /** As CombatHit's. */
   turnId?: string;
   turnsBegun: number;
+  begun?: Record<string, number>;
 }
 
 /** What the player said of the target for an addition that asks (Divine Smite: undead or fiend). A note for the GM: it changes no dice. */
@@ -440,6 +456,8 @@ export interface CombatEvent {
   missed?: CombatHit;
   /** Server only: a reaction made a hit with rolled damage a miss, and that damage would have knocked the target out rather than killed it. */
   missedDown?: true;
+  /** Server only: a reaction made the hit a miss whatever the Armor Class, so no number added later lifts it. */
+  denied?: true;
   /** Server only, there exactly while the damage is not rolled yet: during `awaitsDamage`, and in the reaction window before it. */
   hit?: CombatHit;
   /** GM only: what was added to the damage after the hit. */
@@ -491,10 +509,14 @@ export interface CombatEvent {
    * event was made (initiativeState.ts turnsBegun), for casterTurnBegan. Absent outside a fight and on older events.
    */
   actorTurnsBegun?: number;
+  /** The members, besides the GMs, who may read `damage`: it is as much as a creature took, whose numbers not everyone reads. Absent: all who are sent the event. */
+  damageFor?: string[];
   /** Display only, never read to decide anything: the to-hit and damage parts as the sheet built them (#328 AttackPart[]); typed once that lands. */
   breakdown?: readonly unknown[];
   /** As a secret roll: the actor's player and the GMs only. */
   secret: boolean;
+  /** GMs only, while `resolved`: the targets (token ids) whose part the server left to the DM as it put the rest on (services/combatEvents.ts applyEvent). A player sent none of them reads the event as applied. */
+  open?: string[];
   /** GM only: a player sent the request, so the event never applies itself; it waits for the GM's `combat.apply`. */
   byPlayer?: true;
   createdAt: string;
@@ -527,7 +549,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'damageFor' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'bonusAttack' | 'announced' | 'redirect' | 'redirected' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** What a creature's save is asked with: the GMs, and a player who is told who acts. */
@@ -613,6 +635,8 @@ export interface CombatAttackRequest {
    * Attack, Volley), each a request of its own. The server reads from the sheet whether it has the feature, and counts them.
    */
   sweep?: string;
+  /** The feature that gives up this attack's advantage for one more against the target (model.ts attackOption `forgo`). Without advantage, or once it was used this turn, it does nothing. */
+  forgo?: string;
   /**
    * Stop after a hit (or one the server cannot decide): the event waits with `awaitsDamage`, `damage` is rolled once
    * `combat.damage` says what is added to it. Ignored without `damage` or where the campaign's damage is rolled by hand.

@@ -4,7 +4,7 @@
  * lists it, and what of it the server's checks accept. What happens at the table: websocket/__tests__/classFeaturesHigh.integration.test.ts.
  */
 import { collectModifiers, SRD_FEATURES, type Effect } from '../effects';
-import { collectTriggers, switchableStates } from '../effects/evaluate';
+import { collectTriggers, switchableStates, type SourcedModifier } from '../effects/evaluate';
 import { auraGrantEffect } from '../effects/aura';
 import { saveAttackFacts, saveAttackOf } from '../effects/saveAttack';
 import { triggerFollowUps } from '../../hitFollowUps';
@@ -14,7 +14,7 @@ import { pickChoice, unpickChoice } from '../effects/choices';
 import { featureHealOf, healSpent } from '../effects/heal';
 import { defensesAgainst, hitAfterDefenses, type HitTraits } from '../effects/res';
 import { reactionOptions } from '../effects/reactions';
-import { zeroHpSaveCounted, zeroHpSaveOf } from '../effects/relentless';
+import { enduresFall, zeroHpSaveCounted, zeroHpSaveOf } from '../effects/relentless';
 import { effectSchema } from '../../../validators/effects';
 import { fifthEditionCharacterDataSchema } from '../../../validators/game-systems/fifthEdition.schema';
 
@@ -64,7 +64,7 @@ describe('Relentless Rage', () => {
   const raging = { activeEffects: [{ id: 'r', name: 'Rage', until: 'manual' }] };
   const save = (data: unknown, by = fall) => zeroHpSaveOf(mods(data), data, by);
   it('is DC 10, and 5 more for each save the sheet counts', () => {
-    expect(save(sheet('Barbarian', 11, raging))).toEqual({ name: 'Relentless Rage', ability: 'con', dc: 10 });
+    expect(save(sheet('Barbarian', 11, raging))).toEqual({ name: 'Relentless Rage', ability: 'con', dc: 10, counted: true });
     expect(save(sheet('Barbarian', 11, { ...raging, zeroHpSaves: { 'Relentless Rage': 3 } }))?.dc).toBe(25);
     expect(save(sheet('Barbarian', 11, { ...raging, zeroHpSaves: 'x' }))?.dc).toBe(10);
   });
@@ -78,6 +78,30 @@ describe('Relentless Rage', () => {
     const zeroHpSaves = zeroHpSaveCounted({ zeroHpSaves: { 'Relentless Rage': 1 } }, 'Relentless Rage');
     expect(zeroHpSaves).toEqual({ 'Relentless Rage': 2 });
     expect(fifthEditionCharacterDataSchema.shape.zeroHpSaves.safeParse(zeroHpSaves).success).toBe(true);
+  });
+});
+
+describe('what keeps a creature at 1 hit point by its own effects', () => {
+  const fall = { before: 5, after: 0, damage: 5, max: 30 };
+  const own = (name: string, modifier: object) => [{ source: { kind: 'feature' as const, name }, modifier }] as unknown as SourcedModifier[];
+  const has = (...featuresAndTraits: object[]) => ({ featuresAndTraits });
+  const listed1 = { name: 'Barrow Will', uses: { max: 1, used: 0, recharge: 'long' } };
+  const will = own('Barrow Will', { kind: 'zeroHpSave', ability: 'cha', dc: 5, dcDamage: true, notFrom: ['radiant'], notCritical: true, spends: true });
+  it('sets the DC by the damage taken, temporary hit points included, and counts no saves', () => {
+    expect(zeroHpSaveOf(will, has(listed1), { ...fall, taken: 9 })).toMatchObject({ dc: 14, counted: false, features: [{ uses: { used: 1 } }] });
+    expect(zeroHpSaveOf(will, has(listed1), fall)?.dc).toBe(10);
+  });
+  it.each<[string, object, object]>([
+    ['radiant damage in it', { types: ['cold', 'radiant'] }, listed1], ['a critical hit', { critical: true }, listed1], ['instant death', { damage: 40 }, listed1],
+    ['no use left', {}, { ...listed1, uses: { ...listed1.uses, used: 1 } }], ['the feature off the sheet', {}, { name: 'Other' }],
+  ])('asks no save with %s', (_what, over, feature) => expect(zeroHpSaveOf(will, has(feature), { ...fall, ...over })).toBeNull());
+  it('goes past instant death only where it says so, and pays what it costs', () => {
+    const ward = (outright?: true) => own('Grave Ward', { kind: 'zeroHpStay', cost: { from: 'Breath', amount: 2 }, ...(outright && { outright }) });
+    const breath = has({ name: 'Breath', uses: { max: 3, used: 0, recharge: 'short' } });
+    expect(enduresFall(breath, { ...fall, damage: 40 }, ward(true))).toEqual({ name: 'Grave Ward', cost: { from: 'Breath', amount: 2 }, features: [expect.objectContaining({ uses: { max: 3, used: 2, recharge: 'short' } })] });
+    expect(enduresFall(breath, { ...fall, damage: 40 }, ward())).toBeNull();
+    expect(enduresFall(has({ name: 'Breath', uses: { max: 3, used: 2, recharge: 'short' } }), fall, ward())).toBeNull();
+    expect(enduresFall(has(), fall, ward())).toBeNull();
   });
 });
 

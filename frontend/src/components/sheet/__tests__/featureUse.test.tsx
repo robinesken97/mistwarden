@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { turnSheetKey } from '@/hooks/useSheetOf';
+import { PLACE_TELEPORT_EVENT } from '@/utils/spells';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { useGameStore } from '@/stores/gameStore';
 import type { TurnEconomy } from '@/types/economy';
@@ -15,7 +16,7 @@ import { aldric, character } from './fixtures';
 
 const table = vi.hoisted(() => ({ on: true, role: 'PLAYER', automation: {} as object, map: { id: 'm1' } as object | null }));
 const socket = vi.hoisted(() => ({
-  healByFeature: vi.fn(), chanceByFeature: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(), rollStealth: vi.fn(), clearStealth: vi.fn(),
+  rollDice: vi.fn(), healByFeature: vi.fn(), chanceByFeature: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(), rollStealth: vi.fn(), clearStealth: vi.fn(),
   setEconomy: vi.fn(), isConnected: () => true, on: vi.fn(), off: vi.fn(), emitEffectEnd: vi.fn(), emitEffectApply: vi.fn(),
 }));
 vi.mock('@/contexts/WebSocketContext', async (real) => ({ ...(await real<object>()), useOptionalWebSocket: () => (table.on ? { socket } : null) }));
@@ -503,6 +504,14 @@ describe('Update features', () => {
     expect(await screen.findByText('Uses removed')).toBeTruthy();
   });
 
+  it('says uses that begin later, and ones without a limit', async () => {
+    api.syncFeatures.mockResolvedValueOnce({ ...found, changes: [{ index: 0, feature: 'Stone Mantle', key: 'uses', after: 'later' }, { index: 1, feature: 'Mist Veil', key: 'uses', before: 'later' }] });
+    show(fighter);
+    openIt();
+    expect(await screen.findByText('Uses begin at a later level')).toBeTruthy();
+    expect(screen.getByText('Uses unlimited')).toBeTruthy();
+  });
+
   it('names an item of its own beside the feature at the same place in the other list', async () => {
     api.syncFeatures.mockResolvedValueOnce({ ...found, changes: [found.changes[0], { item: true, index: 0, feature: 'Mist belt', key: 'effects', after: [] }] });
     show(fighter);
@@ -674,5 +683,123 @@ describe('the states of features', () => {
     expect(screen.getByRole('switch', { name: /Rage .*Greataxe|Greataxe.*Rage|Add Rage/ })).not.toBeChecked();
     withEffects(on('rage', 'Rage'));
     expect(screen.getByRole('switch', { name: /Rage .*Greataxe|Greataxe.*Rage|Add Rage/ })).toBeChecked();
+  });
+});
+
+describe('help for another creature\'s roll', () => {
+  const helper = (used = 0, die: object = {}) => of('Bard', 5, [{ name: 'Steady Word', ...uses(1, used), die: { do: 'add', on: ['check', 'attack'], flat: 10, whose: 'other', feet: 30, ...die } }]);
+
+  it('is asked of the server, which takes the use; a refusal is said', async () => {
+    socket.rollDice.mockReset().mockResolvedValueOnce({ ok: true, id: 'r' }).mockResolvedValue({ ok: false, error: 'That attack did not miss' });
+    show(helper());
+    await userEvent.click(button('Use Steady Word'));
+    expect(socket.rollDice).toHaveBeenCalledWith({ expression: '1d20', kind: 'attack', purpose: 'Another creature\'s attack', characterId: 'c1', dieAction: { characterId: 'c1', featureIndex: 0, featureName: 'Steady Word', other: true } });
+    await userEvent.click(button('Use Steady Word'));
+    expect(showToast).toHaveBeenCalledWith('That attack did not miss', 'error');
+    expect(setUses).not.toHaveBeenCalled();
+  });
+
+  it('is off with nothing left; one for its user\'s own rolls stands in the roll menu, not here', async () => {
+    show(helper(1));
+    expect(button('Use Steady Word')).toBeDisabled();
+    cleanup();
+    socket.rollDice.mockReset();
+    show(helper(0, { whose: 'own', feet: undefined }));
+    await userEvent.click(button('Use Steady Word'));
+    expect(socket.rollDice).not.toHaveBeenCalled();
+  });
+});
+
+describe('an effect a feature gives', () => {
+  const giving = (heal: object = {}, more: object = {}) => ({ name: 'Test Blessing', ...uses(1), ...more, effects: [{ name: 'Test Blessing', source: { kind: 'feature', name: 'Test Blessing' }, modifiers: [
+    { kind: 'heal', to: 'one', feet: 5, action: 'action', gives: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], duration: { rounds: 10 } }, ...heal }, ...((more as { also?: object[] }).also ?? []),
+  ] }] });
+
+  it('asks whom, never its user where it is for others, and says Use', async () => {
+    show(of('Cleric', 5, [giving({ others: true, free: true }, uses(1, 1))]));
+    await openWindow('Use Test Blessing');
+    const dialog = within(screen.getByRole('dialog', { name: 'Test Blessing' }));
+    await userEvent.click(await dialog.findByRole('combobox', { name: 'Target' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Maren']);
+    await userEvent.click(screen.getByRole('option', { name: 'Maren' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Use' }));
+    expect(socket.healByFeature).toHaveBeenCalledWith(expect.objectContaining({ featureName: 'Test Blessing', targets: [{ characterId: 'maren' }] }));
+    expect(setUses).not.toHaveBeenCalled();
+  });
+
+  it('counts the creatures its formula says', async () => {
+    show(of('Cleric', 5, [giving({ to: 'several', atMost: { proficiency: true } })]));
+    await openWindow('Use Test Blessing');
+    expect(screen.getByText('0 of 3')).toBeTruthy();
+  });
+
+  it('where the campaign keeps effects by hand, Use only ticks the use off', async () => {
+    table.automation = { effects: 'manual' };
+    show(of('Cleric', 5, [giving()]));
+    await userEvent.click(button('Use Test Blessing'));
+    expect(socket.healByFeature).not.toHaveBeenCalled();
+    expect(setUses).toHaveBeenCalled();
+  });
+
+  it('stands beside the turning of the same row', async () => {
+    const turning = { kind: 'turning', types: ['fiend'], class: 'Paladin', cost: { from: 'Channel Divinity' } };
+    show(of('Paladin', 5, [{ ...giving({ cost: { from: 'Channel Divinity' } }, { also: [turning] }), name: 'Channel Divinity' }]));
+    await userEvent.click(button('Turn Channel Divinity'));
+    expect(socket.turnUndead).toHaveBeenCalledWith(expect.objectContaining({ feature: 'Channel Divinity' }));
+    await openWindow('Use Channel Divinity');
+    expect(screen.getByRole('dialog', { name: 'Channel Divinity' })).toBeTruthy();
+  });
+});
+
+describe('a teleport by a feature', () => {
+  const hop = (name: string, ...modifiers: object[]) => ({ name, ...uses(1), effects: [{ name, source: { kind: 'feature', name }, modifiers }] });
+  const asked = vi.fn();
+  const listen = (e: Event) => asked((e as CustomEvent).detail);
+  beforeEach(() => { asked.mockReset(); window.addEventListener(PLACE_TELEPORT_EVENT, listen); });
+  afterEach(() => window.removeEventListener(PLACE_TELEPORT_EVENT, listen));
+
+  it('asks the map for the card of its own token; two ways have a button each', async () => {
+    const own = { kind: 'teleport', feet: 60, action: 'bonus' };
+    const other = { kind: 'teleport', feet: 30, action: 'action', who: 'other' };
+    show(of('Druid', 3, [hop('Lantern Road', own, other)]));
+    await userEvent.click(button('Use Lantern Road'));
+    await userEvent.click(button('Move Lantern Road'));
+    expect(asked.mock.calls.map(([d]) => d)).toEqual([
+      { tokenId: 't', name: 'Lantern Road', index: 0, teleport: own },
+      { tokenId: 't', name: 'Lantern Road', index: 0, teleport: other },
+    ]);
+  });
+
+  it('is off with its uses spent; without a token the sheet only counts, as before', async () => {
+    const spent = { ...hop('Shadow Hop', { kind: 'teleport', feet: 30 }), ...uses(1, 1) };
+    show(of('Sorcerer', 3, [spent]));
+    expect(button('Use Shadow Hop')).toBeDisabled();
+    cleanup();
+    useGameStore.setState({ tokens: {}, combat: { active: false, combatants: [] } } as never);
+    show(of('Sorcerer', 3, [hop('Shadow Hop', { kind: 'teleport', feet: 30 })]));
+    await userEvent.click(button('Use Shadow Hop'));
+    expect(setUses).toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
+  });
+});
+
+describe('a turning a feature names', () => {
+  const turning = (more: object = {}) => ({ name: 'Grove Rebuke', effects: [{ name: 'Grove Rebuke', source: { kind: 'feature', name: 'Grove Rebuke' }, modifiers: [{ kind: 'turning', types: ['fey'], class: 'Cleric', cost: { from: 'Channel Divinity' }, ...more }] }] });
+  const onSheet = (more: object = {}, used = 0) => of('Cleric', 6, [{ name: 'Channel Divinity', ...uses(2, used) }, turning(more)]);
+
+  it('asks the server by its name and leaves the use to it', async () => {
+    show(onSheet());
+    await userEvent.click(button('Use Grove Rebuke'));
+    await waitFor(() => expect(socket.turnUndead).toHaveBeenCalledWith({ tokenId: 't', mapId: 'm1', feature: 'Grove Rebuke' }));
+    expect(setUses).not.toHaveBeenCalled();
+  });
+
+  it('is off with no use left, and one of one creature asks which first', async () => {
+    show(onSheet({}, 2));
+    expect(button('Use Grove Rebuke')).toBeDisabled();
+    cleanup();
+    show(onSheet({ one: true }));
+    await userEvent.click(button('Use Grove Rebuke'));
+    expect(socket.turnUndead).not.toHaveBeenCalled();
   });
 });

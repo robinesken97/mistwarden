@@ -1411,6 +1411,51 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(halved.targets[0]).toMatchObject({ outcome: 'success', damage: { amount: 10, half: true } });
   });
 
+  it('under `auto` a pass nothing says the damage of waits for the DM, and what is decided lands at once', async () => {
+    const orcHp = async () => (await tokenOnMap('orc')).hp?.current;
+    const golemHp = async () => (await tokenOnMap('golem')).hp?.current;
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    // DC 15: the golem (Strength 1) always fails, the orc (Strength 30) always passes.
+    const strength = (score: number) => ({ abilities: { str: score }, savingThrows: { str: score === 30 ? 20 : -20, dex: 1 } });
+    const put = (extra: object = {}) => place({ orc: { statBlock: { ...block, damageResistances: '', ...strength(30), ...extra } }, golem: { statBlock: { ac: 87, ...strength(1) } } });
+    const save = async (targetTokenIds: string[], over: Record<string, unknown> = {}) => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds, ability: 'str', dc: 15, spell: { name: `Unread ${runId}` }, damage: { expression: '1d1+19' }, ...over });
+      await until(() => ['resolved', 'applied'].includes(last('gm', eventId!)?.stage ?? ''), 'the closed event');
+      return eventId!;
+    };
+    await put();
+    const id = await save(['orc', 'golem']);
+    expect(last('gm', id)).toMatchObject({ stage: 'resolved', open: ['orc'], onSuccess: { from: 'default' }, targets: [{ outcome: 'success', damage: { applied: false } }, { outcome: 'fail', damage: { applied: true } }] });
+    expect(await orcHp()).toBe(9887);
+    expect(await golemHp()).toBe(480);
+    // Why it waits is the DM's: a player reads that it does.
+    await until(() => last('alice', id)?.stage === 'resolved', 'her copy');
+    expect(last('alice', id)).not.toHaveProperty('open');
+    expect(await ask('gm', 'combat.apply', { eventId: id })).toEqual({ ok: true });
+    expect(await orcHp()).toBe(9877);
+    expect(await golemHp()).toBe(480);
+    expect(last('gm', id)?.stage).toBe('applied');
+
+    // Evasion asks the same of a failure, and a player is not told of it by one event that waits and another that does not.
+    await put({ traits: [{ name: 'Evasion', description: '' }] });
+    const evaded = await save(['orc'], { ability: 'dex', dc: 40 });
+    expect(last('gm', evaded)).toMatchObject({ stage: 'resolved', open: ['orc'] });
+    expect(await orcHp()).toBe(9887);
+    await until(() => !!last('alice', evaded), 'her copy');
+    expect(last('alice', evaded)?.stage).toBe('applied');
+    const count = eventsOf('alice', evaded).length;
+    expect(await ask('gm', 'combat.apply', { eventId: evaded })).toEqual({ ok: true });
+    await quiet();
+    expect(eventsOf('alice', evaded)).toHaveLength(count);
+    const passed = await save(['orc'], { ability: 'dex', dc: 1 });
+    await until(() => last('alice', passed)?.stage === 'resolved', 'her copy of the pass');
+
+    // The DM's own word, and the spell's row, are no guess.
+    await put();
+    expect(last('gm', await save(['orc'], { onSuccess: 'half' }))?.stage).toBe('applied');
+    expect(await orcHp()).toBe(9877);
+  });
+
   it('Evasion: a Dexterity save for half takes nothing on a success and half on a failure, and only that save', async () => {
     const put = tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ...block, traits: [{ name: 'Evasion', description: '' }] } } : t));
     const taken = async (tokenId: string, dc: number, over: Record<string, unknown> = {}) => {
@@ -1530,6 +1575,21 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     const fell = await hit(1);
     expect(fell.byTraits).toBeUndefined();
     expect(fell.consequences).toEqual([{ kind: 'down', status: 'applied' }]);
+    expect(await sheetHp(bobPcId)).toBe(0);
+  });
+
+  it('a hit is asked by its damage types what keeps its target at 1 hit point', async () => {
+    const WILL = { name: 'Barrow Will', uses: { max: 1, used: 0, recharge: 'long' }, effects: [{ name: 'Barrow Will', source: { kind: 'feature', name: 'Barrow Will' }, modifiers: [{ kind: 'zeroHpSave', ability: 'cha', dc: 1, notFrom: ['radiant'], notCritical: true, spends: true }] }] };
+    const hit = async (type: string) => {
+      await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...sheet('Brannoc'), hp: { maximum: 40, current: 10, temporary: 0 }, savingThrows: { charisma: { proficient: true, bonus: 20 } }, featuresAndTraits: [WILL] }) } });
+      const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'bob', damage: { expression: '1d1+15+1d1+3', parts: [{ expression: '1d1+15', type: 'slashing' }, { expression: '1d1+3', type }] } });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the applied event');
+      return last('gm', eventId!)!.targets[0].byTraits;
+    };
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    expect(await hit('cold')).toEqual(['Barrow Will']);
+    expect(await sheetHp(bobPcId)).toBe(1);
+    expect(await hit('radiant')).toBeUndefined();
     expect(await sheetHp(bobPcId)).toBe(0);
   });
 

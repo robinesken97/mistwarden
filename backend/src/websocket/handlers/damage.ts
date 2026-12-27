@@ -15,7 +15,7 @@ import { prisma } from '../../config/database';
 import logger from '../../utils/logger';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { withMapsLocked } from '../../utils/mapTokens';
-import { heldEffectsOn } from '../../utils/sheetConditions';
+import { heldEffectsOn, type HeldEffect } from '../../utils/sheetConditions';
 import { applyHitPointChange } from '../../utils/rules/hitPoints';
 import { formOfToken, storedCreatureState, withDamageTaken, withSaveOwed } from '../../utils/creatureState';
 import { formDefenses } from '../../utils/creatureForms';
@@ -147,7 +147,7 @@ export async function damageToken(
   io: Server,
   campaignId: string,
   /** `attackerCharacterId`: the character whose hit it is, checked by the caller; a kill is theirs (services/featureKill.ts). */
-  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean; /** The attacker's modifiers, where it is no character: one may ignore a resistance. */ attacker?: readonly SourcedModifier[]; /** At 0 hit points it is knocked out, not dead: what it does as it dies does not come. */ knockOut?: boolean; /** Damage it takes from sunlight, which mist is not immune to (utils/creatureForms.ts). */ sunlight?: true },
+  hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null; /** A critical hit, where the caller knows (a combat event's): Undead Fortitude has no save against it. */ critical?: boolean; /** It drops to 0 hit points without taking damage (services/suffocating.ts): no save either. */ noDamage?: boolean; /** The attacker's modifiers, where it is no character: one may ignore a resistance. */ attacker?: readonly SourcedModifier[]; /** At 0 hit points it is knocked out, not dead: what it does as it dies does not come. */ knockOut?: boolean; /** What it has against this hit alone (services/markedFoes.ts). */ ofHit?: readonly HeldEffect[]; /** Damage it takes from sunlight, which mist is not immune to (utils/creatureForms.ts). */ sunlight?: true },
   /** Called with the outcome once it is stored, before the table is told: a sender's answer comes first. */
   answer?: (outcome: TokenDamageOutcome) => void,
   /** Run last in the transaction that writes the hit: a throw takes it back (services/combatEvents.ts landed). `keptBy`: the trait that left it at 1 hit point. */
@@ -171,7 +171,7 @@ export async function damageToken(
     if (token.characterId) return { error: 'A character\'s hit points are its sheet\'s: use character.hp.update' } as const;
     let hp = token.hp;
     if (!hp) return { error: 'That token keeps no hit points' } as const;
-    const held = await heldEffectsOn(tx, campaignId, { tokenId });
+    const held = [...await heldEffectsOn(tx, campaignId, { tokenId }), ...(hit.ofHit ?? [])];
     const form = formOfToken(token);
     const own = hit.sunlight && form?.nonmagicalImmune?.exceptSunlight ? [] : formDefenses(form);
     const water = await immersedAgainst(tx, campaignId, { tokenId }, parts.map((p) => p.type));
@@ -194,7 +194,7 @@ export async function damageToken(
     const after = applyHitPointChange(hp, -met);
     // An object at 0 hit points is broken: no Undead Fortitude, and nobody's kill.
     const dc = !object && droppedToZero(hp.current, after.current)
-      ? fortitudeDc(token.statBlock, hitBy.parts.map((p) => ({ amount: acts ? p.amount : p.from, type: p.type ?? null })), hit.critical === true) : null;
+      ? fortitudeDc(token.statBlock, hitBy.parts.map((p) => ({ amount: acts ? p.amount : p.from, type: p.type ?? null })), hit.critical === true || hit.noDamage === true) : null;
     // Rolled outside the lock, whose transaction must not wait for another connection; then all is read again.
     if (dc !== null && mode === 'auto' && !saved) return { owes: dc } as const;
     const kept = dc !== null && !!saved && (saved.total !== null ? saved.total >= dc : saved.passed === true);

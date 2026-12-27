@@ -7,7 +7,7 @@
  */
 
 import type { DiceGroup } from '@/components/ui/DiceTerm';
-import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
+import { DAMAGE_TYPES, DICE_SIDES, EFFECT_CONDITIONS, type DamageType, type Effect, type EffectCondition, type Knack, type Modifier, type RollSelector, type SENSES, type StatTarget, type Trigger, type When } from './rules/effects/model';
 import { CONTEXT_WORDS } from './rules/effects/evaluate';
 import { ABILITY_KEYS, FIFTH_EDITION_SKILLS } from './rules/fifthEdition';
 import { INITIATIVE_ROLL } from './rules/initiative';
@@ -97,7 +97,7 @@ export const NEW_EFFECT: EffectDraft = {
   what: 'bonus', stat: 'ac', setStat: 'score.str', amount: 1, dice: '', die: '', value: 19, ifHigher: true, roll: rollKey({ kind: 'save' }), mode: 'adv', level: 'resistance', type: 'fire',
   conditions: [], sense: 'darkvision', feet: 60, when: IN_USE, does: 'damage', text: '',
 };
-export const DICE: readonly string[] = DICE_SIDES.filter((s) => s !== 20).map((s) => `d${s}`);
+export const DICE: readonly string[] = DICE_SIDES.filter((s) => s > 3 && s !== 20).map((s) => `d${s}`);
 
 /** Whether dice given to the stat are rolled: with a d20, never on a number (evaluate.ts rollDiceTerms). */
 export const takesDice = (stat: string): boolean => /^(save|check|attack|skill)\./.test(stat);
@@ -210,6 +210,14 @@ const signed = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
 const low = (label: string) => (/^(Armor Class|[A-Z]{2})/.test(label) ? label : label.charAt(0).toLowerCase() + label.slice(1));
 const LEVEL = { resistance: 'Resistance', immunity: 'Immunity', vulnerability: 'Vulnerability' } as const;
 const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disadvantage on', noAdv: 'No advantage on', fail: 'Automatic failure on', success: 'Automatic success on' };
+/** What a knack does, for the ones the effect rows name. */
+const KNACK_WORDS: Partial<Record<Knack, string>> = {
+  critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
+};
+const EXTRA_AFTER = {
+  firstTurn: 'With the Attack action on the first turn of a fight', miss: 'Once per turn, after a weapon attack that missed',
+  nearTarget: 'Once per turn, with the same weapon on another creature within 5 ft of the first', flurry: 'Each strike against another creature',
+} as const;
 const count = (n: unknown): string | null => (whole(n) ? String(n) : null);
 
 /** What a modifier does, as a row's title ("+1 to Armor Class"); null for one the app has no words for. */
@@ -226,12 +234,68 @@ export function modifierTitle(m: Modifier): string | null {
     case 'resist': return m.ofAncestry ? null : `${LEVEL[m.level]} to ${m.damage.length === DAMAGE_TYPES.length ? 'all damage' : m.damage.join(', ')}`;
     case 'conditionImmunity': return `Cannot be ${m.conditions.join(', ')}`;
     case 'sense': return `${capital(m.sense)} ${m.feet} ft`;
+    case 'zeroHpSave': return `${SHORT(m.ability)} save, DC ${m.dc}${m.dcDamage ? ' plus the damage' : ''}, to stay at 1 hit point`;
+    case 'reflect': return m.amount === 'half' ? `Half the damage taken goes back as ${m.type}` : m.amount === 'same' ? `The damage taken goes back as ${m.type}` : whole(m.amount) ? `${m.amount} ${m.type} damage back` : null;
+    case 'zeroHpStay': return 'Stay at 1 hit point instead of 0';
+    case 'reaction': { const does = reactionTitle(m.reaction); return does && `Reaction: ${does}`; }
+    case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
+    case 'extraAttack': return m.after === 'flurry' ? `Up to ${m.attacks} more strikes with Flurry of Blows` : `One more weapon attack${m.dice ? `, +${m.dice.count}d${m.dice.sides} damage` : ''}`;
+    case 'knack': return KNACK_WORDS[m.does] ?? null;
+    case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
 }
 
+type Reaction = Extract<Modifier, { kind: 'reaction' }>['reaction'];
+/** What a reaction to a hit or to damage does; null for one the app has no words for. */
+function reactionTitle(r: Reaction): string | null {
+  const dice = 'dice' in r && r.dice && count(r.dice.count) ? `${r.dice.count}d${r.dice.sides}` : null;
+  const fixed = 'amount' in r && whole(r.amount) ? r.amount : null;
+  const much = [dice, fixed].filter(Boolean).join(' + ');
+  const typed = 'type' in r && ('amount' in r && r.amount === 'same' ? `the damage taken as ${r.type}` : `${much && `${much} `}${r.type} damage`);
+  switch (r.do) {
+    case 'ac': return dice || fixed !== null ? `+${dice ?? fixed} to Armor Class` : 'more Armor Class';
+    case 'halve': return 'half the damage';
+    case 'reduce': return much && !r.die ? `${much} less damage` : 'less damage';
+    case 'miss': return r.die ? `the attack misses on ${r.die.min} or more on a d${r.die.sides}` : 'the attack misses';
+    case 'instead': return r.half ? 'take half of the damage in its place' : 'take the damage in its place';
+    case 'damage': return `${typed} back`;
+    case 'save': return `${SHORT(r.ability)} save against ${typed}`;
+    default: return null;
+  }
+}
+
+/** What a reaction answers, and what it asks for: the parts of its second line. */
+const reactionLine = (r: Reaction): Array<string | false | undefined> => [
+  { hit: 'when hit', allyHit: `when ${r.self ? 'you or another creature' : 'another creature'} is hit`, damaged: 'when damaged', allyDamaged: 'when another creature is damaged' }[r.on as string],
+  r.saves && 'or a save lets damage through',
+  'types' in r && !!r.types && `${r.types.join(', ')} damage only`,
+  r.attack && `${r.attack} attacks only`,
+  r.feet !== undefined && `within ${r.feet} ft`,
+  r.marked && 'from the creature the state names',
+  'orHalve' in r && r.orHalve && 'half the damage if it still hits',
+  'perSlotLevel' in r && !!r.perSlotLevel && `${r.perSlotLevel} for each level of a spell slot`,
+  'back' in r && !!r.back && `as much back as ${r.back.type} with ${r.back.with}`,
+  !!r.costs && `for ${r.costs}`,
+];
+
 /** When it counts: the row's second line. */
 export function modifierLine(m: Modifier): string {
+  if (m.kind === 'turning') {
+    return [
+      m.one ? 'One chosen creature within 30 ft' : 'Each within 30 ft', m.hear && 'that hears you', `Wisdom save against your ${m.class} DC`,
+      `uses ${m.cost.from}`, m.keepsReactions && 'keeps its reactions',
+    ].filter(Boolean).join(', ');
+  }
+  if (m.kind === 'teleport') {
+    const after = m.after?.modifiers.map(modifierTitle).filter(Boolean).join(', ');
+    return [
+      m.surge ? 'With Action Surge' : m.action ? { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' }[m.action] : 'No action',
+      m.cost && `uses ${m.cost.from}`,
+      after && `then ${low(after)} until your next turn${m.after?.level ? `, from level ${m.after.level}` : ''}`,
+    ].filter(Boolean).join(', ');
+  }
+  if (m.kind === 'extraAttack') return EXTRA_AFTER[m.after];
   const tags = JSON.parse(whenOf(m as { when?: When })) as string[];
   return [
     'While in use', ...tags.map((t) => low(tagWords(t))),
@@ -240,6 +304,14 @@ export function modifierLine(m: Modifier): string {
     m.kind === 'resist' && m.nonmagical && (m.damage.length === 1 ? `nonmagical ${m.damage[0]} only` : 'nonmagical only'),
     m.kind === 'resist' && m.attacks && 'from attacks',
     m.kind === 'resist' && m.except && `not ${m.except}`,
+    m.kind === 'reflect' && (m.on === 'damage' ? `when ${m.types ? `${m.types.join(', ')} ` : ''}damage is taken` : `when ${m.melee ? 'a melee attack' : 'an attack'} hits`),
+    m.kind === 'reflect' && m.feet !== undefined && `from within ${m.feet} ft`,
+    m.kind === 'reflect' && m.able && 'not while incapacitated',
+    m.kind === 'zeroHpSave' && m.dcStep && `DC ${m.dcStep} more each time`,
+    m.kind === 'zeroHpSave' && m.notFrom && `not from ${m.notFrom.join(', ')} damage`,
+    m.kind === 'zeroHpSave' && m.notCritical && 'not from a critical hit',
+    m.kind === 'zeroHpStay' && m.cost && `for ${typeof m.cost.amount === 'object' ? '' : `${m.cost.amount ?? 1} `}${[m.cost.from].flat()[0]}`,
+    ...(m.kind === 'reaction' ? reactionLine(m.reaction) : []),
   ].filter(Boolean).join(', ');
 }
 

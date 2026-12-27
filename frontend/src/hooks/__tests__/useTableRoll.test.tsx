@@ -137,10 +137,11 @@ describe('the attack a damage roll belongs to', () => {
   ])('is the newest, whichever way it names the character: %s', async (what, how) => {
     const id = `e-${what}`;
     const plain = { characterId: id, characterName: `Aldra ${what}` };
-    const other = { characterName: plain.characterName, ...how(id) };
-    expect(await make(attack('Rapier', plain), attack('Rapier', other, ' (Advantage: Prone)'), damage('Rapier', plain))).toEqual([undefined, undefined, 'r-2']);
+    const other: Partial<DiceRollEvent> = { characterName: plain.characterName, ...how(id) };
+    // A feature's own use names the attack it is for, whatever it does to it.
+    expect(await make(attack('Rapier', plain), attack('Rapier', other, ' (Advantage: Prone)'), damage('Rapier', plain))).toEqual([undefined, other.dieAction ? 'r-1' : undefined, 'r-2']);
     rollDice.mockClear();
-    expect(await make(attack('Rapier', other), attack('Rapier', plain), damage('Rapier', plain))).toEqual([undefined, undefined, 'r-2']);
+    expect(await make(attack('Rapier', other), attack('Rapier', plain), damage('Rapier', plain))).toEqual([other.dieAction ? 'r-2' : undefined, undefined, 'r-2']);
   });
 
   it('is not that of another creature of the same name', async () => {
@@ -152,6 +153,9 @@ describe('the attack a damage roll belongs to', () => {
     const plain = { characterName: 'Pell' };
     const alone: DiceRollEvent = { expression: '1d6', kind: 'attack', purpose: 'Sling Attack', characterName: 'Pell', grantedDie: { characterId: 'f', index: 0, die: 6, from: 'Lia', featureName: 'Bardic Inspiration', alone: true } };
     expect(await make(attack('Sling', plain), alone, damage('Sling', plain))).toEqual([undefined, 'r-1', 'r-1']);
+    rollDice.mockClear();
+    const { grantedDie: _granted, ...bare } = alone;
+    expect(await make(attack('Sling', plain), { ...bare, dieAction: { characterId: 'f', featureIndex: 1, featureName: 'Aim' } })).toEqual([undefined, 'r-1']);
   });
 
   // A card's attack is rolled on the server: the die learns its roll from the card as it was sent.

@@ -109,7 +109,7 @@ describe('Magic Resistance', () => {
   const { x: anchorX, y: anchorY } = tokenCentre({ position: { x: 8, y: 8 }, size: base.size }, { width: 10, height: 10, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 });
   const area = { shape: 'sphere', anchorX, anchorY, sizeFt: 5 };
   const saveOf = async (extra: object) => {
-    const { eventId } = await ask('combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: [], area, ability: 'dex', dc: 15, damage: { expression: '1d1' }, ...extra });
+    const { eventId } = await ask('combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: [], area, ability: 'dex', dc: 15, damage: { expression: '1d1' }, onSuccess: 'half', ...extra });
     return eventAt(eventId!, 'applied');
   };
 

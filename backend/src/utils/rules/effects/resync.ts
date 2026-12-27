@@ -233,14 +233,23 @@ export function applyMapping(
     if ((modes[key] ?? (entry[key] === undefined ? 'computed' : 'manual')) === 'manual') continue;
     if ((key === 'effects' || key === 'listSpells' || key === 'note') && resolved.from === 'srd') continue;
     if (key === 'uses' && usesUnlimited(resolved.mapping.uses, sheet)) {
-      if (entry.uses) changed.push({ key, before: entry.uses, after: undefined });
+      const before = entry.uses ?? (modes.uses === 'later' ? 'later' : undefined);
+      if (before) changed.push({ key, before, after: undefined });
       delete out.uses;
       modes.uses = 'computed';
       continue;
     }
     const after = blockFor(key, resolved.mapping, entry, sheet, opts.usesCount);
     // A block the mapping lacks may come from elsewhere in the library (a feat row's uses): left as it is.
-    if (after === undefined) continue;
+    if (after === undefined) {
+      // shortcut: a mapping that drops its uses again leaves the mark until a count is set by hand; clear it here and in resyncFeatures if that happens.
+      // The mark is a change of its own: a re-sync writes only entries that have one.
+      if (key === 'uses' && resolved.from === 'instance' && resolved.mapping.uses && !entry.uses && modes.uses !== 'later') {
+        modes.uses = 'later';
+        changed.push({ key, before: undefined, after: 'later' });
+      }
+      continue;
+    }
     if (!same(entry[key], after)) changed.push({ key, before: entry[key], after });
     (out as unknown as Record<string, unknown>)[key] = after;
     modes[key] = 'computed';
@@ -270,16 +279,23 @@ export function mappedEntry(entry: FeatureEntry, origin: FeatureOrigin, rows: re
 
 /**
  * A feature already on the sheet after a level gained: a count of uses the instance's mapping gives (`max` the proficiency bonus)
- * follows the sheet as it is now, spent ones kept. One set by hand stays; the SRD table's are the level-up's own (featureUses.ts).
+ * follows the sheet as it is now, spent ones kept, and one it gives only from this level appears. One set or removed by hand
+ * stays; a later entry of a tracker `before` it gets none; the SRD table's are the level-up's own (featureUses.ts).
  */
-export function recountedUses<T>(entry: T, rows: readonly MappingRow[], sheet: unknown): T {
+export function recountedUses<T>(entry: T, rows: readonly MappingRow[], sheet: unknown, before: readonly unknown[] = []): T {
   const read = entry && typeof entry === 'object' ? readFeatureEntries([entry])[0] : undefined;
-  if (!read?.uses || !read.origin || read.blocksMode?.uses !== 'computed') return entry;
+  if (!read?.origin || (read.blocksMode?.uses ?? (read.uses ? 'manual' : 'computed')) === 'manual') return entry;
   const resolved = resolveMapping(read.origin, read.name, rows);
   if (resolved?.from !== 'instance' || !resolved.mapping.uses) return entry;
-  if (usesUnlimited(resolved.mapping.uses, sheet)) return (({ uses: _counted, ...rest }) => rest)(entry as T & { uses?: unknown }) as T;
+  const key = trackerKey(read.name, resolved.mapping);
+  if (!read.uses && readFeatureEntries(before).some((e) => trackerKey(e.name, resolved.mapping) === key)) return entry;
+  if (usesUnlimited(resolved.mapping.uses, sheet)) {
+    const { uses: _counted, ...rest } = entry as T & { uses?: unknown };
+    return { ...rest, blocksMode: { ...read.blocksMode, uses: 'computed' } } as T;
+  }
   const uses = blockFor('uses', resolved.mapping, read, sheet);
-  return uses === undefined || same(uses, read.uses) ? entry : { ...entry, uses };
+  if (uses === undefined) return read.uses || read.blocksMode?.uses === 'later' ? entry : { ...entry, blocksMode: { ...read.blocksMode, uses: 'later' } };
+  return same(uses, read.uses) ? entry : { ...entry, uses, blocksMode: { ...read.blocksMode, uses: 'computed' } };
 }
 
 // ── The re-sync ──

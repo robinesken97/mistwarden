@@ -12,7 +12,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearState } from '../initiativeState';
+import { clearState, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
 
@@ -74,6 +74,52 @@ afterAll(async () => {
   await prisma.user.deleteMany({ where: { id: { in: [gmId, p1Id] } } });
 });
 
+describe('a feature that gives them on Reckless Attack', () => {
+  const RAGE = { name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [], inState: { key: 'rage' } };
+  const reckless = { name: 'Reckless', source: { kind: 'feature', name: 'Reckless Attack' }, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv' }], duration: { rounds: 1 } };
+  const press = async (more: object = { sourceCharacterId: charA }) => {
+    const answer = await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: reckless, ...more });
+    expect(answer).toMatchObject({ ok: true });
+    return answer.applied![0];
+  };
+  beforeEach(() => prisma.character.update({ where: { id: charA }, data: { data: toJson({ ...(sheet(0) as object), stats: { constitution: { score: 16 } }, featuresAndTraits: [{ name: 'Test Frenzy', effects: [{
+    name: 'Test Frenzy', source: { kind: 'feature', name: 'Test Frenzy' }, modifiers: [{ kind: 'tempHp', amount: { ability: 'con', min: 1 }, on: 'reckless', when: ['state:rage'] }] }] }] }) } }));
+
+  it('gives them while raging, keeps them past the reckless turn, and takes them with the rage', async () => {
+    const rage = await give(RAGE);
+    const row = await press();
+    expect(await hpOf(charA)).toMatchObject({ temporary: 3, temporaryFrom: { effectId: rage, amount: 3 } });
+    await end(row);
+    expect((await hpOf(charA)).temporary).toBe(3);
+    await end(rage);
+    expect((await hpOf(charA)).temporary).toBe(0);
+  });
+
+  it('gives them once a turn in a fight, on its own turn', async () => {
+    const fight = (currentTokenId: string, turnId: string) => setState(campaignId, { active: true, round: 1, currentTokenId, turnId, combatants: [
+      { tokenId: 'tokA', name: 'Aria', characterId: charA }, { tokenId: 'gob', name: 'Goblin', characterId: null }].map((c) => ({ ...c, imageUrl: '', initiative: 1, hp: null, type: 'player', disposition: null }) as CombatantEntry) });
+    const lose = () => prisma.character.update({ where: { id: charA }, data: { data: { ...before, hp: { current: 10, maximum: 20, temporary: 0 } } as never } });
+    const before = (await prisma.character.findUniqueOrThrow({ where: { id: charA } })).data as object;
+    const again = async () => { await lose(); await end(await press()); return (await hpOf(charA)).temporary; };
+    await give(RAGE);
+    fight('gob', 'turn-1');
+    expect(await again()).toBe(0);
+    fight('tokA', 'turn-2');
+    expect(await again()).toBe(3);
+    expect(await again()).toBe(0);
+    fight('tokA', 'turn-3');
+    expect(await again()).toBe(3);
+  });
+
+  it('gives none without the rage, nor for an effect of that name another creature put on', async () => {
+    await press();
+    expect((await hpOf(charA)).temporary).toBe(0);
+    await give(RAGE);
+    await press({});
+    expect((await hpOf(charA)).temporary).toBe(0);
+  });
+});
+
 describe('an ended effect\'s temporary hit points', () => {
   it('go when it ends, and the sheet is told', async () => {
     const row = await give(gift(7));
@@ -84,6 +130,13 @@ describe('an ended effect\'s temporary hit points', () => {
     const hp = await hpOf(charA);
     expect(hp.temporary).toBe(0);
     expect(hp.temporaryFrom).toBeUndefined();
+  });
+
+  it('stay where the effect says they do', async () => {
+    const row = await give({ ...gift(5), modifiers: [{ kind: 'tempHp', amount: 5, stays: true }] });
+    expect(await hpOf(charA)).toMatchObject({ temporary: 5 });
+    await end(row);
+    expect((await hpOf(charA)).temporary).toBe(5);
   });
 
   it('go when damage has taken some of them', async () => {

@@ -17,6 +17,8 @@ import { FEATURE_RECHARGES, FEATURE_USES_MAX, FORETOLD_MAX, type FeatureRecharge
 import {
   ABILITY_KEYS,
   CREATURE_TYPES,
+  DIE_FEET_MAX,
+  DIE_PICKS_MAX,
   FEATURE_POOL_MAX,
   GRANT_DIE_SIDES,
   GRANTED_DIE_TEXT_MAX,
@@ -25,11 +27,12 @@ import {
   RIDER_BONUS_MIN_MAX,
   RIDER_DICE_MAX,
   RIDER_DIE_SIDES,
+  RIDER_NEEDS,
   dieRollsNone,
   isStateWhen,
   type RerollRollKind,
 } from '../../utils/rules/fifthEdition';
-import { featureEffectFields } from '../effects';
+import { asOneValue, featureEffectFields, formulaSchema } from '../effects';
 import { DAMAGE_TYPES, SHEET_TAGS, WEAPON_MARKS, type StateTag } from '../../utils/rules/effects/model';
 
 /**
@@ -114,21 +117,24 @@ export const rerollRuleSchema = z
  */
 const oneDieAction = z
   .object({
-    do: z.enum(['add', 'reduce', 'set20', 'reroll', 'hit']),
+    do: z.enum(['add', 'reduce', 'set20', 'reroll', 'hit', 'straight']),
     on: rollKinds,
     die: z.union([oneOf(GRANT_DIE_SIDES, 'die'), levelFormulaSchema]).optional(),
-    whose: z.enum(['own', 'other']),
+    flat: asOneValue(formulaSchema).optional(),
+    picks: whole(2, DIE_PICKS_MAX).optional(),
+    whose: z.enum(['own', 'other', 'any']),
+    feet: whole(5, DIE_FEET_MAX).optional(),
     from: z.string().trim().min(1).max(GRANTED_DIE_TEXT_MAX).optional(),
     amount: whole(1, FEATURE_POOL_MAX).optional(),
   })
   .strict();
 const orDieAction = z.object({ do: z.enum(['set20', 'reroll', 'hit']), on: rollKinds, whose: z.literal('own') }).strict();
 const soundDieAction = (a: z.infer<typeof oneDieAction>): boolean => (dieRollsNone(a.do)
-  ? a.die === undefined && a.whose === 'own' && a.on.every((k) => (a.do === 'hit' ? k === 'attack' : a.do === 'set20' ? k === 'check' || k === 'save' : k !== 'damage'))
-  : a.die !== undefined);
+  ? a.die === undefined && a.flat === undefined && a.picks === undefined && (a.whose === 'own' || a.do === 'straight') && a.on.every((k) => (a.do === 'hit' ? k === 'attack' : a.do === 'set20' ? k === 'check' || k === 'save' : k !== 'damage'))
+  : (a.die !== undefined) !== (a.flat !== undefined) && (a.picks === undefined || a.flat !== undefined)) && (a.feet === undefined || a.whose !== 'own');
 export const dieActionSchema = oneDieAction.extend({ or: orDieAction.optional() })
   .refine((a) => soundDieAction(a) && (!a.or || soundDieAction(a.or)), {
-    message: 'An add or reduce rolls a die; set20 is for your own checks and saves, reroll for your own d20 tests, hit for your own attacks, and none of these rolls a die',
+    message: 'An add or reduce rolls a die or has a flat number (which alone has picks), feet are for another\'s roll; straight is for d20 tests, set20 is for your own checks and saves, reroll for your own d20 tests, hit for your own attacks, and none of these rolls a die',
   });
 
 const riderSidesFormula = levelFormulaSchema.refine((f) => !!f.steps && f.steps.every((s) => RIDER_DIE_SIDES.includes(s.value)), {
@@ -162,7 +168,10 @@ export const damageRiderSchema = z
     // Only on the weapon marked so (Lifedrinker).
     onWeapon: z.enum(WEAPON_MARKS).optional(),
     always: z.union([z.literal(true), stateWhen]).optional(),
+    // What must hold at the hit (Colossus Slayer: a hurt target).
+    needs: z.array(z.enum(RIDER_NEEDS)).min(1).max(RIDER_NEEDS.length).optional(),
   })
+  .refine((r) => !r.needs || (r.slot === undefined && r.always === undefined), { message: 'A rider that needs something of the hit spends no slot and is not always on' })
   .refine((r) => !r.always || (r.slot === undefined && r.oncePer === undefined), { message: 'A rider that is always on spends no slot and is not once a turn' })
   .refine((r) => r.dice !== undefined || r.bonus !== undefined, { message: 'A rider adds dice, a bonus, or both' })
   .refine((r) => r.dice !== undefined || (r.slot === undefined && r.versus === undefined), { message: 'A rider with a slot or a creature type adds dice' });

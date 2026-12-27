@@ -179,6 +179,19 @@ describe('the contest and reaction cards', () => {
     expect(ok).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', purpose: 'Longsword Attack', tokenId: 'brann', mapId: 'm1', characterId: 'char-brann' }));
   });
 
+  it('lists what a reactor can do for several creatures in a menu, none taken by a slip', async () => {
+    const offer: ReactionOffer = {
+      id: 'r1', kind: 'event', eventId: 'ev', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: "Cult Fanatic's attack hits creatures near you.", mode: 'auto', expiresAt: null,
+      options: [{ key: 'a', name: 'Warding Guard: Brann' }, { key: 'a>mira', name: 'Warding Guard: Mira' }],
+    };
+    wrap(<ReactionCard offer={offer} isGm={false} />);
+    expect(screen.getByRole('button', { name: 'Use' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Reaction' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Warding Guard: Mira' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use' }));
+    expect(socket.resolveReaction).toHaveBeenCalledWith('r1', 'use', { option: 'a>mira' });
+  });
+
   it('holds Attack back until the reactor\'s sheet is here, and says where to roll it after a failed read', async () => {
     const offer: ReactionOffer = { id: 'r1', kind: 'opportunityAttack', reactorTokenId: 'brann', mapId: 'm1', reactorName: 'Brann', triggerTokenId: 'fanatic', triggerName: 'Cult Fanatic', text: '', mode: 'auto', expiresAt: null };
     let fail!: (error: Error) => void;

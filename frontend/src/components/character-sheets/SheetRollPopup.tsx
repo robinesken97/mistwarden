@@ -298,6 +298,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
   };
   const attackTarget: AttackTarget | undefined = ctx
     ? {
+      ids: [target?.id, target?.characterId],
       conditions: targetProne && (auto || proneTouched) ? ctx.conditions.filter((c) => c !== 'prone') : ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against,
       ...(placed?.reasons.length && { situation: placed.reasons }),
     }

@@ -65,7 +65,7 @@ import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
-import { tempHpValue } from '../utils/rules/effects/tempHp';
+import { tempHpStays, tempHpValue } from '../utils/rules/effects/tempHp';
 import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type AuraGrants, type ContextTag, type DamageType, type DiceFormula, type Effect, type FeatureSaveAttack, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits } from '../utils/rules/effects/res';
@@ -86,7 +86,8 @@ import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffects
 import { heldSpellTurn } from './heldSpells';
 import { immersedNow } from './immersion';
 import { auraHolderOf } from '../utils/rules/effects/aura';
-import { asHiddenOn } from './fogCover';
+import { asHiddenOn, placedTokens } from './fogCover';
+import { reflectsOf, strikeBackAtSource, type BlowTaken, type Reflecting } from './combatEvents';
 import { saveAttackImmunity } from '../utils/rules/effects/saveAttack';
 import { immuneConditions, sheetWithoutHiddenConditions } from '../utils/sheetConditions';
 import { markSafe } from './oncePerTarget';
@@ -202,14 +203,14 @@ async function sayTimeOver(io: Server, campaignId: string, rows: ReadonlyArray<H
  * character's sheet (the higher of what it has and these, as the rules let it
  * choose), unless the campaign's `effects` setting is `manual` or the target
  * is a token with no sheet, which is only said, for the GM to apply by hand.
- * Said to the GM and the owner either way.
+ * Said to the GM and the owner either way. `from`: the row whose end takes them, the effect's own unless it says they stay.
  */
-export async function giveTempHp(io: Server, campaignId: string, row: HookRow, effect: Effect, amount: number): Promise<void> {
+export async function giveTempHp(io: Server, campaignId: string, row: HookRow, effect: Effect, amount: number, from: string | null = tempHpStays(effect) ? null : row.id): Promise<void> {
   const character = row.targetCharacterId
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true } })
     : null;
   const got = row.targetCharacterId && (await campaignEffectsMode(campaignId)) !== 'manual'
-    ? await grantCharacterTemporaryHp(io, campaignId, row.targetCharacterId, amount, row.id)
+    ? await grantCharacterTemporaryHp(io, campaignId, row.targetCharacterId, amount, from ?? undefined)
     : null;
   const text = got
     ? `gains ${amount} temporary hit points${got.kept ? `, and keeps the ${got.temp} it has, which is more` : ''}`
@@ -259,9 +260,14 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const by = row.sourceCharacterId ?? await auraHolderCharacter(campaignId, effect);
   // With the campaign's `effectClock` on manual (the Table preset) the change is only said.
   const byHand = !healing && (await auraOnlySaid(campaignId, row, effect));
+  // Read before it lands, dealt after it is told.
+  const back = !healing && !byHand ? await sourceReflects(campaignId, row, effect) : null;
+  let blow: BlowTaken | null = null;
+  const strike = async () => { if (back && blow) await strikeBackAtSource(io, campaignId, back, blow, row.hidden); };
   const changed = !byHand && character?.gameSystem === 'FIFTH_EDITION' && row.targetCharacterId && (await clockWritesSheets(campaignId))
     // A damage hook's kill is its source's, where a character put the effect on (services/featureKill.ts).
-    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, ...traits }, by)
+    ? await changeCharacterHitPoints(io, campaignId, row.targetCharacterId, healing ? amount : -amount, healing ? undefined : { type: a.type, ...traits }, by, false,
+      async (_tx, { taken, told, warded }) => { if (!healing) blow = { parts: [{ amount: taken, type: a.type }], taken: taken - warded, toldLess: told !== taken }; })
     : false;
   // A token without a sheet keeps its hit points on the token: healed there, by the same setting (handlers/damage.ts healToken).
   const tokenHealed = healing && !changed && !row.targetCharacterId && row.targetTokenId && (await clockWritesSheets(campaignId))
@@ -272,7 +278,11 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   if (!byHand && !changed && !row.targetCharacterId && row.targetTokenId && auraHolderOf(effect) && (await clockWritesSheets(campaignId))) {
     const at = await mapOfToken(campaignId, row.targetTokenId);
     const hit = at && await damageToken(io, campaignId, { mapId: at.mapId, tokenId: row.targetTokenId, parts: [{ amount, type: a.type }], traits, attackerCharacterId: by });
-    if (hit && !('error' in hit)) return tellIt(`takes ${hit.amount} ${a.type} damage${hit.applied && hit.defense.lines.length ? ` (${hit.defense.lines.join(', ')})` : ''}`);
+    if (hit && !('error' in hit)) {
+      blow = { parts: hit.defense.parts, taken: hit.amount };
+      await tellIt(`takes ${hit.amount} ${a.type} damage${hit.applied && hit.defense.lines.length ? ` (${hit.defense.lines.join(', ')})` : ''}`);
+      return strike();
+    }
   }
   if (!changed && row.targetTokenId) return tellIt(`${await npcDamageText(campaignId, row.targetTokenId, amount, a.type, traits)} (apply it by hand)`);
   // A creature's defenses against the type change what it takes (utils/rules/effects/res.ts); the notice says so: "Resisted: fire ×½ (10 → 5)".
@@ -281,6 +291,19 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const verb = `takes ${taken} ${a.type} damage${defense.length ? ` (${defense.join(', ')})` : ''}`;
   // A creature without a sheet to change is the GM's to change by hand.
   await tellIt(changed ? verb : `${verb} (apply it by hand)`);
+  await strike();
+}
+
+/** What the row's creature deals back to who put the effect on it, or holds its aura, both on one map, the one shown first; null for nothing. */
+async function sourceReflects(campaignId: string, row: HookRow, effect: Effect): Promise<Reflecting | null> {
+  const source = row.sourceTokenId ?? auraHolderOf(effect);
+  if (!source && !row.sourceCharacterId) return null;
+  const placed = await placedTokens(campaignId);
+  for (const { token: holder, mapId } of placed.filter(({ token: t }) => (row.targetCharacterId ? t.characterId === row.targetCharacterId : t.id === row.targetTokenId))) {
+    const attacker = placed.find((p) => p.mapId === mapId && (source ? p.token.id === source : p.token.characterId === row.sourceCharacterId))?.token;
+    if (attacker) return reflectsOf(campaignId, { holder, attacker, mapId });
+  }
+  return null;
 }
 
 /** Whether the creature an effect is on is of one of these types; null where that is not known, as an NPC sheet names no type (services/areaTriggers.ts knownTypeOf). */

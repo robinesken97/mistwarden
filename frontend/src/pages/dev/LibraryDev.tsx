@@ -10,17 +10,20 @@
 //   /dev/library?sketch       the items of the approved sketch (nacht/skizzen/bibliothek), weights on, for vergleich
 //   /dev/library?open=<name>  the row of that name opened and scrolled to
 //   /dev/library?many=300     that many more spells, and each description answered after 150 ms, for measuring how a row opens
+//   /dev/library?tab=spells&phone   on a phone's sheet: the panel's tall header, which slides away over the list
 //   /dev/library?menus        no tab: a plain Select with groups, as Chat's "To" (the shared menu without the filter's look), and a menu of
 //                             actions with values and an action row, as the dice panel's saved rolls (&rolls=3: too few for the search field)
 // Book names are invented, every other name is SRD 5.1's or invented.
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { Dices, Plus } from 'lucide-react';
+import { Dices, LibraryBig, Plus } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import api from '@/services/api';
 import { CampaignContext } from '@/contexts/CampaignContext';
-import { InPanelContext } from '@/components/ui/SlideOver';
+import { InPanelContext, PanelTabsContext } from '@/components/ui/SlideOver';
+import { LayoutProvider } from '@/contexts/LayoutContext';
+import LibraryTabs from '@/components/campaign/LibraryTabs';
 import { Select } from '@/components/ui/Select';
 import Button from '@/components/ui/Button';
 import { MenuPanel } from '@/components/ui/MenuPanel';
@@ -232,6 +235,8 @@ function ActionsMenu() {
   );
 }
 
+const PHONE_HEAD = { title: 'Library', subtitle: "Your campaign's collection", icon: LibraryBig, tabs: <LibraryTabs isGM /> };
+
 export default function LibraryDev() {
   const client = useQueryClient();
   // Answered as /api/config would be, before a tab reads it.
@@ -269,7 +274,11 @@ export default function LibraryDev() {
             {TABS.filter((t) => !ONE || t === ONE).map(([tab, Tab]) => (
               // The Library panel's width and surface; a list longer than the box scrolls inside it, as in the panel.
               <div key={tab} data-tab={tab} className={`w-full max-w-md overflow-hidden bg-paper-white md:rounded-xl ${ONE ? 'h-[calc(100dvh-3rem)]' : 'h-[36rem]'}`}>
-                <Tab isOpen onClose={noop} />
+                {STATE.has('phone') ? (
+                  <LayoutProvider compact>
+                    <PanelTabsContext.Provider value={PHONE_HEAD}><Tab isOpen onClose={noop} /></PanelTabsContext.Provider>
+                  </LayoutProvider>
+                ) : <Tab isOpen onClose={noop} />}
               </div>
             ))}
           </div>

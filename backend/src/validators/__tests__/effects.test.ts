@@ -51,6 +51,26 @@ describe('effect schemas', () => {
   });
 
   it.each([
+    ['a save on the damage taken', { kind: 'zeroHpSave', ability: 'cha', dc: 5, dcDamage: true, notFrom: ['radiant'], notCritical: true, spends: true, outright: true }],
+    ['a use of its own', { kind: 'zeroHpStay', when: ['state:vigil'] }],
+    ['a cost', { kind: 'zeroHpStay', cost: { from: 'Ki', amount: 1 }, outright: true }],
+  ])('takes what keeps a creature at 1 hit point: %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it.each([
+    ['of a number', { kind: 'reflect', on: 'hit', melee: true, feet: 5, able: true, amount: 3, type: 'piercing', when: ['state:rage'] }],
+    ['of an ability modifier', { kind: 'reflect', on: 'hit', amount: { ability: 'cha' }, min: 1, type: 'psychic' }],
+    ['of what was taken', { kind: 'reflect', on: 'damage', types: ['psychic'], amount: 'same', type: 'psychic' }],
+  ])('takes damage back %s', (_name, modifier) => {
+    expect(modifierSchema.parse(modifier)).toEqual(modifier);
+  });
+
+  it.each([
+    ['damage back without a type', { kind: 'reflect', on: 'hit', amount: 3 }],
+    ['damage back of a share it does not know', { kind: 'reflect', on: 'hit', amount: 'double', type: 'fire' }],
+    ['a cost of nothing', { kind: 'zeroHpStay', cost: {} }],
+    ['a save not from no type', { kind: 'zeroHpSave', ability: 'cha', dc: 5, notFrom: [] }],
     ['a stat no effect can change', { kind: 'bonus', target: 'luck', amount: 1 }],
     ['a bonus of nothing', { kind: 'bonus', target: 'ac' }],
     ['an unknown condition tag', { kind: 'set', target: 'ac', value: 13, when: ['indoors'] }],
@@ -59,6 +79,7 @@ describe('effect schemas', () => {
     ['an unknown damage type', { kind: 'resist', damage: ['sonic'], level: 'resistance' }],
     ['an attack without a die', { kind: 'attack', attack: { name: 'Bite', abilities: ['str'], damageType: 'piercing' } }],
     ['temporary hit points of nothing', { kind: 'tempHp' }],
+    ['temporary hit points of a trigger that outlast an effect', { kind: 'tempHp', amount: 3, on: 'reckless', stays: true }],
     ['temporary hit points with a fraction', { kind: 'tempHp', amount: 2.5 }],
     ['an absorb that names something', { kind: 'absorb', damage: ['fire'] }],
     ['a floor with both a die value and a score', { kind: 'minRoll', on: { kind: 'check' }, value: 10, ofScore: 'str' }],
@@ -109,6 +130,8 @@ describe('effect schemas', () => {
   });
 
   it.each([
+    ['temporary hit points that outlast their effect', { kind: 'tempHp', amount: 5, stays: true }],
+    ['temporary hit points on a Reckless Attack', { kind: 'tempHp', amount: { ability: 'con', min: 1 }, on: 'reckless', when: ['state:rage'] }],
     ['temporary hit points as dice and an amount', { kind: 'tempHp', amount: 4, dice: { count: 1, sides: 4 } }],
     ['temporary hit points from a formula', { kind: 'tempHp', amount: { sum: [{ totalLevel: true }, { ability: 'cha' }] } }],
     ['a buffer pool marker', { kind: 'absorb' }],
@@ -124,6 +147,10 @@ describe('effect schemas', () => {
     expect(modifierSchema.safeParse({ ...named, pick: picked.pick }).success).toBe(false);
     expect(modifierSchema.safeParse({ kind: 'spell', noSlot: true }).success).toBe(false);
     expect(modifierSchema.safeParse({ ...named, minLevel: 21 }).success).toBe(false);
+    const costly = { kind: 'spell', spell: 'Burning Hands', noSlot: true, level: 1, cost: { from: 'Ki', amount: 2 } };
+    expect(modifierSchema.parse(costly)).toEqual(costly);
+    expect(modifierSchema.parse({ ...named, pactSlot: true })).toEqual({ ...named, pactSlot: true });
+    expect(modifierSchema.safeParse({ ...costly, uses: { max: 1, recharge: 'long' } }).success).toBe(false);
   });
 
   it('keeps the uses and picks of innate spells on a sheet, and refuses a bad count', () => {
@@ -161,6 +188,19 @@ describe('effect schemas', () => {
     expect(fifthEditionCharacterDataSchema.safeParse(active(21)).success).toBe(false);
   });
 
+  it('keeps what a mark does to others, and refuses what it does not read', () => {
+    const next = { kind: 'nextHitTaken', damage: { count: 2, sides: 8 }, type: 'psychic' };
+    expect(modifierSchema.parse(next)).toEqual(next);
+    expect(modifierSchema.parse({ kind: 'halfToOthers' })).toEqual({ kind: 'halfToOthers' });
+    for (const bad of [{ kind: 'nextHitTaken' }, { ...next, when: ['state:rage'] }, { ...next, damage: { count: 2, sides: 7 } }, { kind: 'halfToOthers', when: ['state:rage'] }]) expect(modifierSchema.safeParse(bad).success).toBe(false);
+  });
+
+  it('keeps a trigger of the own turn or the first round, but not for damage of the attack itself', () => {
+    const on = (trigger: object) => effectSchema.safeParse({ name: 'Test', source: { kind: 'feature', name: 'Test' }, modifiers: [], trigger: { on: 'hit', ownTurn: true, firstRound: true, ...trigger } });
+    expect(on({ action: { push: 5 } }).data?.trigger).toMatchObject({ ownTurn: true, firstRound: true });
+    expect(on({ action: { damage: { count: 1, sides: 6 }, type: 'fire' } }).success).toBe(false);
+  });
+
   describe('a bonus action attack, shove or grapple as data', () => {
     const ok = (modifier: unknown) => modifierSchema.safeParse(modifier).success;
     const hook = (value: unknown) => ok({ kind: 'bonusAttack', hook: value });
@@ -171,6 +211,9 @@ describe('effect schemas', () => {
       expect(hook({ on: 'hit', with: [{ kind: 'improvised' }], unlock: { do: 'grapple' } })).toBe(true);
       expect(hook({ on: 'dash', unlock: { do: 'attack', straight: { damage: 5 } } })).toBe(true);
       expect(hook({ on: 'dash', unlock: { do: 'shove', straight: { push: 10 } } })).toBe(true);
+      expect(hook({ on: 'cantrip', unlock: { do: 'attack' } })).toBe(true);
+      expect(hook({ on: 'cast', list: 'Bard', unlock: { do: 'attack' } })).toBe(true);
+      expect(hook({ on: 'spend', from: 'Ki', unlock: { do: 'attack', with: [{ kind: 'unarmed' }] } })).toBe(true);
       expect(ok({ kind: 'bonusAction', does: ['dash', 'disengage', 'hide'] })).toBe(true);
     });
     it.each<[string, unknown]>([
@@ -184,6 +227,10 @@ describe('effect schemas', () => {
       ['21 damage for the straight walk', { on: 'dash', unlock: { do: 'attack', straight: { damage: 21 } } }],
       ['another push', { on: 'dash', unlock: { do: 'shove', straight: { push: 30 } } }],
       ['a straight walk without Dash', { on: 'hit', unlock: { do: 'attack', straight: { damage: 5 } } }],
+      ['a weapon for a cast', { on: 'cast', with: [{ melee: true }], unlock: { do: 'attack' } }],
+      ['a list for an attack', { on: 'hit', list: 'Bard', unlock: { do: 'attack' } }],
+      ['points of nothing', { on: 'spend', unlock: { do: 'attack' } }],
+      ['points for a cast', { on: 'cast', from: 'Ki', unlock: { do: 'attack' } }],
       ['a weapon for Dash', { on: 'dash', with: [{ melee: true }], unlock: { do: 'attack' } }],
       ['a field it does not know', { on: 'hit', unlock: { do: 'attack' }, twice: true }],
     ])('refuses %s', (_name, value) => { expect(hook(value)).toBe(false); });

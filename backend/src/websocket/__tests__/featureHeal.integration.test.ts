@@ -13,6 +13,8 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { afflictionById, afflictionEffect, startState } from '../../utils/afflictions';
 import { clearState, getState, setState } from '../initiativeState';
 import * as damage from '../handlers/damage';
+import { changeEconomy } from '../../services/turnEconomy';
+import { takeTurn } from '../../services/turnCosts';
 
 jest.setTimeout(30000);
 
@@ -390,6 +392,16 @@ describe('what goes out, and what goes wrong', () => {
     expect(economy()).toMatchObject({ action: false });
   });
 
+  it('where nothing was written, gives back nothing of an earlier act with the same request id', async () => {
+    fight();
+    changeEconomy(campaignId, 'oda', (e) => takeTurn(e, 'seen-before', { kind: 'slot', slot: 'bonus' }, undefined).economy);
+    const before = economy();
+    const spy = jest.spyOn(damage, 'healToken').mockRejectedValueOnce(new Error('boom'));
+    expect((await use([{ tokenId: 'wolf', points: 5 }], { requestId: 'seen-before' })).ok).toBe(false);
+    spy.mockRestore();
+    expect(economy()).toEqual(before);
+  });
+
   it('a dead character gains nothing, and the DM and its owner are told why', async () => {
     await setSheet(friendId, { characterName: 'Finn', level: 6, classes: [{ name: 'Fighter', level: 6 }], hp: hp(0), deathSaves: { successes: 0, failures: 3 }, featuresAndTraits: [] });
     expect((await use([{ tokenId: 'finn', points: 5 }])).ok).toBe(true);
@@ -458,5 +470,112 @@ describe('a feature of the book of feats: a kit, Hit Dice, and several creatures
     expect(await using('Test Rally', [{ tokenId: 'oda' }, { tokenId: 'finn' }])).toMatchObject({ ok: true });
     expect([(await read(healerId)).hp.temporary, (await read(friendId)).hp.temporary]).toEqual([8, 8]);
     expect(await using('Test Rally', [{ tokenId: 'finn' }])).toMatchObject({ ok: false });
+  });
+});
+
+describe('a feature that gives an effect', () => {
+  const NAME = 'Test Blessing';
+  const giving = (heal: Extra = {}, gives: Extra = {}, more: Extra = {}) => paladin({ featuresAndTraits: [{ name: NAME, description: '', uses: uses(3), ...more, effects: [{ name: NAME, source: { kind: 'feature', name: NAME }, modifiers: [
+    { kind: 'heal', to: 'one', feet: 5, action: 'action', gives: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], duration: { rounds: 10 }, ...gives }, ...heal },
+  ] }] }] });
+  const bless = (targets: Extra[] | undefined, extra: Extra = {}, socket = player) => use(targets, { featureName: NAME, ...extra }, socket);
+  const used = async () => (await read(healerId)).featuresAndTraits[0].uses!.used;
+  const rows = async () => (await prisma.activeEffect.findMany({ where: { campaignId, effect: { path: ['source', 'name'], equals: NAME } }, orderBy: { createdAt: 'asc' } }))
+    .map((r) => ({ on: r.targetCharacterId === friendId ? 'finn' : r.targetCharacterId === healerId ? 'oda' : r.targetTokenId, pending: r.pending, name: (r.effect as { name: string }).name, rounds: r.remainingRounds, state: (r.effect as { inState?: { key: string } }).inState?.key }));
+
+  it('goes on with its time for one use and its action, once for one request id, with no roll', async () => {
+    await automation({ standardActions: 'auto', effects: 'auto' });
+    await setSheet(healerId, giving({}, { name: 'Test Light', state: 'test-light' }));
+    fight();
+    const requestId = randomUUID();
+    const twice = await Promise.all([bless([{ characterId: friendId }], { requestId }), bless([{ characterId: friendId }], { requestId })]);
+    for (const answer of twice) expect(answer).toMatchObject({ ok: true, total: 0 });
+    expect(await rows()).toEqual([{ on: 'finn', pending: false, name: 'Test Light', rounds: 10, state: 'test-light' }]);
+    expect(await used()).toBe(1);
+    expect(economy()).toMatchObject({ action: true });
+    expect(rolls).toEqual([]);
+    expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: false });
+    expect(await used()).toBe(1);
+  });
+
+  it('used again at once takes the place of its earlier one there; one that holds only once ends everywhere else', async () => {
+    await automation({ standardActions: 'auto', effects: 'auto' });
+    await setSheet(healerId, giving());
+    for (const on of [{ characterId: friendId }, { characterId: friendId }, { characterId: healerId }]) expect(await bless([on])).toMatchObject({ ok: true });
+    expect((await rows()).map((r) => r.on)).toEqual(['finn', 'oda']);
+    expect(await used()).toBe(3);
+    await setSheet(healerId, giving({ free: true }, { single: true }, { uses: uses(1, 1) }));
+    expect(await bless([{ tokenId: 'wolf' }])).toMatchObject({ ok: true });
+    expect((await rows()).map((r) => r.on)).toEqual(['wolf']);
+    expect(await used()).toBe(1);
+  });
+
+  it('waits for the DM where the campaign suggests, and is refused where effects are kept by hand, with nothing spent', async () => {
+    await automation({ standardActions: 'auto', effects: 'suggest' });
+    await setSheet(healerId, giving({ to: 'several', atMost: 2 }));
+    expect(await bless([{ characterId: friendId }, { characterId: healerId }])).toMatchObject({ ok: true, warning: `${NAME} waits for the DM` });
+    expect((await rows()).map((r) => [r.on, r.pending]).sort()).toEqual([['finn', true], ['oda', false]]);
+    expect(await used()).toBe(1);
+    await automation({ standardActions: 'auto', effects: 'manual' });
+    fight();
+    expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: false, error: expect.stringMatching(/by hand/) });
+    expect(await used()).toBe(1);
+    expect(economy()?.action ?? false).toBe(false);
+  });
+
+  it('an earlier effect runs on while the new one waits, stays when that is declined, and ends when it is accepted', async () => {
+    const all = async () => (await rows()).map((r) => [r.on, r.pending]);
+    const waiting = async () => (await prisma.activeEffect.findFirstOrThrow({ where: { campaignId, pending: true } })).id;
+    for (const single of [false, true]) {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await automation({ standardActions: 'auto', effects: 'suggest' });
+      await setSheet(healerId, giving({}, single ? { single: true } : {}));
+      const first = single ? 'oda' : 'finn';
+      expect(await bless([{ characterId: single ? healerId : friendId }])).toMatchObject({ ok: true });
+      if (!single) expect(await call(gm, 'effect.accept', { id: await waiting() })).toMatchObject({ ok: true });
+      expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: true });
+      expect(await all()).toEqual([[first, false], ['finn', true]]);
+      expect(await call(gm, 'effect.end', { id: await waiting() })).toMatchObject({ ok: true });
+      expect(await all()).toEqual([[first, false]]);
+      expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: true });
+      expect(await call(gm, 'effect.accept', { id: await waiting() })).toMatchObject({ ok: true });
+      expect(await all()).toEqual([['finn', false]]);
+    }
+  });
+
+  it('gives its temporary hit points as it takes force, once: at once, or when the DM accepts it', async () => {
+    const temporary = async () => (await read(friendId)).hp.temporary;
+    const gives = { modifiers: [{ kind: 'tempHp', amount: 7 }], single: true };
+    await setSheet(friendId, paladin({ hp: hp(10) }));
+    await setSheet(healerId, giving({}, gives));
+    await automation({ standardActions: 'auto', effects: 'suggest' });
+    expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: true });
+    expect(await temporary()).toBe(0);
+    expect(await call(gm, 'effect.accept', { id: (await prisma.activeEffect.findFirstOrThrow({ where: { campaignId, pending: true } })).id })).toMatchObject({ ok: true });
+    expect(await temporary()).toBe(7);
+    await automation({ standardActions: 'auto', effects: 'auto' });
+    // The earlier one ends with its points, on whoever it was.
+    expect(await bless([{ characterId: healerId }])).toMatchObject({ ok: true });
+    expect([await temporary(), (await read(healerId)).hp.temporary]).toEqual([0, 7]);
+  });
+
+  it('reaches as many as it says, only others where it says so, asks past its range, and knows nothing of a creature not in sight', async () => {
+    await automation({ standardActions: 'auto', effects: 'auto' });
+    await setSheet(healerId, giving({ to: 'several', atMost: { ability: 'cha', min: 1 }, others: true }));
+    expect(await bless([{ characterId: friendId }, { tokenId: 'wolf' }])).toMatchObject({ ok: false, error: 'That reaches at most 1 creature' });
+    for (const self of [undefined, [{ characterId: healerId }], [{ tokenId: 'oda' }]]) expect(await bless(self)).toMatchObject({ ok: false, error: 'That is for another creature, not its user' });
+    expect(await bless([{ tokenId: 'far' }])).toMatchObject({ ok: false, ask: 'range' });
+    expect(await bless([{ tokenId: 'lurker' }])).toEqual(await bless([{ tokenId: 'nobody' }]));
+    expect(await rows()).toEqual([]);
+    expect(await used()).toBe(0);
+  });
+
+  it('is refused with no use left, and two at once never take the last one twice', async () => {
+    await automation({ standardActions: 'manual', effects: 'auto' });
+    await setSheet(healerId, giving({}, {}, { uses: uses(1) }));
+    const both = await Promise.all([bless([{ characterId: friendId }]), bless([{ characterId: healerId }])]);
+    expect(both.map((a) => a.ok).sort()).toEqual([false, true]);
+    expect(await used()).toBe(1);
+    expect(await rows()).toHaveLength(1);
   });
 });

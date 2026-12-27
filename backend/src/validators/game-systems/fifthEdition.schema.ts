@@ -389,9 +389,10 @@ const inventoryItemSchema = z.object({
   // they use; a Spell Scroll's spell and level where its name does not give them. Set by the server's item.* events or
   // by the owner, never by a migration.
   ammoSpent: z.number().int().min(0).max(ITEM_USE_COUNT_MAX).optional(),
-  // Mistwarden (2026-12-25): the weapon a feature names: the warlock's pact weapon, the paladin's Sacred Weapon; one row each (rules/effects/attacks.ts markedWeapons).
+  // Mistwarden (2026-12-25): the weapon a feature names: the warlock's pact weapon, the paladin's Sacred Weapon, the one its wielder chose for a feature; one row each (rules/effects/attacks.ts markedWeapons).
   pactWeapon: z.literal(true).optional(),
   sacredWeapon: z.literal(true).optional(),
+  chosenWeapon: z.literal(true).optional(),
   // Mistwarden (2026-12-25): the option of a feature that is in the item (rules/effects/imbue.ts); set by POST /api/characters/:id/choices.
   imbued: z.object({
     feature: shortText.min(1).max(220), option: shortText.min(1).max(CHOICE_TEXT_MAX), name: shortText.min(1).max(CHOICE_TEXT_MAX), order: z.number().int().min(0).max(1_000_000),

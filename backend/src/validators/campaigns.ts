@@ -196,6 +196,11 @@ export const defaultInspirationEffect = (edition: string | undefined): Inspirati
 export const AUTOMATION_RULES = ['attackDamage', 'conditionsOnRolls', 'concentration', 'deathSaves', 'slotsOnCast', 'ammoCharges', 'effectClock', 'damageDefenses', 'standardActions', 'opportunityAttacks', 'reactions', 'effects', 'equipSlots', 'movement'] as const;
 /** How long a reaction card waits for its holder (automation.reactionTimeout); at the end it counts as Skip. Left out: no limit. */
 export const REACTION_TIMEOUTS = ['none', '30s', '60s'] as const;
+/**
+ * When a player's attack or spell takes effect (automation.playerResults): with the DM's `combat.apply`, or at once where the server
+ * decided every outcome itself (services/combatEvents.ts heldOfPlayer). Left out: `wait`.
+ */
+export const PLAYER_RESULTS = ['wait', 'apply'] as const;
 /** Where dice are rolled (automation.dice): in the app, or at the table (a save's d20 face is typed in only then, services/combatEvents.ts answerSave). */
 export const AUTOMATION_DICE = ['app', 'table'] as const;
 export const AUTOMATION_MODES = ['auto', 'suggest', 'manual'] as const;
@@ -205,6 +210,7 @@ export const AutomationSchema = z.object(
     ...(Object.fromEntries(AUTOMATION_RULES.map((rule) => [rule, automationMode.optional()])) as Record<(typeof AUTOMATION_RULES)[number], z.ZodOptional<typeof automationMode>>),
     dice: z.enum(AUTOMATION_DICE, { error: 'automation.dice must be app or table' }).optional(),
     reactionTimeout: z.enum(REACTION_TIMEOUTS, { error: 'automation.reactionTimeout must be none, 30s or 60s' }).optional(),
+    playerResults: z.enum(PLAYER_RESULTS, { error: 'automation.playerResults must be wait or apply' }).optional(),
   },
   { error: 'automation must be an object' },
 ).strict();

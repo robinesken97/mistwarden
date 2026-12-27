@@ -150,11 +150,14 @@ export function defensesAgainst(attacker: readonly SourcedModifier[], target: re
   });
 }
 
-/** The least a die of this damage type counts as in the damage of a spell of the creature with these modifiers, and the feature that says so. */
+/** The least a die of this damage type counts as in the damage of a spell of the creature with these modifiers (any die at its highest: Infinity), and the feature that says so. */
 export function leastDamageDie(caster: readonly SourcedModifier[], type: DamageType | null | undefined): { value: number; reason: string } | null {
   if (!type) return null;
-  return caster.reduce<{ value: number; reason: string } | null>((best, { modifier: m, source }) =>
-    (m.kind === 'defensePierce' && m.leastDie && m.damage.includes(type) && m.leastDie > (best?.value ?? 1) ? { value: m.leastDie, reason: source.name } : best), null);
+  return caster.reduce<{ value: number; reason: string } | null>((best, { modifier: m, source }) => {
+    const least = m.kind === 'defensePierce' && m.damage.includes(type) ? m.leastDie ?? 0
+      : m.kind === 'spellMod' && m.mod.do === 'maximize' && m.mod.on === 'damage' && m.mod.types.includes(type) ? Infinity : 0;
+    return least > (best?.value ?? 1) ? { value: least, reason: source.name } : best;
+  }, null);
 }
 
 const MARK: Record<DefenseLevel | 'both', string> = { resistance: 'Resisted', immunity: 'Immune', vulnerability: 'Vulnerable', both: 'Resisted and vulnerable' };

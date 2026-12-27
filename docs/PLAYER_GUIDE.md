@@ -716,6 +716,7 @@ Some features need no press:
 - **Escape the Horde**: opportunity attacks against you are rolled with disadvantage.
 - **Relentless Rage**: raging, a hit that would bring you to 0 hit points rolls your Constitution save. On a success you stand at 1. The DC starts at 10 and goes up by 5 with each save until you rest. Where your table keeps death saves by hand, the app only tells you the DC.
 - **Retaliation**: a creature within 5 feet damages you, and a card offers your reaction. After **Use**, roll the melee attack from your sheet.
+- **Horde Breaker**: once your attacks are used, attack another creature within 5 feet of one you attacked, with the same weapon. The turn counts it as the extra attack.
 - **Whirlwind Attack** and **Volley**: a switch on the attack. While it is on, each creature you attack counts as one attack of the same action, each creature once.
 - **Purity of Spirit**: aberrations, celestials, elementals, fey, fiends and undead attack you with disadvantage, and you cannot be charmed or frightened by them, as with the spell Protection from Evil and Good. **Nature's Ward** keeps the charm and fear of elementals and fey off.
 - **Nature's Sanctuary**: a beast or plant that attacks you makes a Wisdom save first. If it fails, it must choose a new target or lose the attack.

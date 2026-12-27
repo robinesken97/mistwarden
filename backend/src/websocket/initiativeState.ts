@@ -114,6 +114,8 @@ export interface TurnEconomy {
   hasteUsed?: true;
   /** Action Surge used this turn: `action` was free again. */
   surged?: true;
+  /** The teleport that goes with this turn's Action Surge was made (services/featureTeleport.ts). */
+  surgeStep?: true;
   /** Each attack and cast counted this turn, in order: what the rules of a later one ask for, and what taking one back gives back (economy.set `undo`). */
   counted?: CountedAct[];
   /** What happened this turn that can open a bonus action attack, shove or grapple (rules/effects/bonusAttacks.ts), only for a creature with such a feature. Never sent: `open` says what is open. Gone as the turn passes. */
@@ -129,9 +131,9 @@ export interface TurnEconomy {
 /** A spell its caster holds: the library's id where it has one, and the slot it goes with (null for a cantrip or a ritual). */
 export interface HeldSpell { id?: string; name: string; slotLevel: number | null; /** A long casting begun as the ritual. */ ritual?: true }
 
-/** An attack or a Dash of this turn. */
+/** An attack, a cast, a Dash or points spent this turn. */
 export interface TurnEvent {
-  /** The attack's combat event, or 'dash'. */
+  /** The attack's or the cast's combat event, 'dash' or 'spend'. */
   id: string;
   on: BonusEvent[];
   /** Those of `on` its player is not to know of: they came of a creature they are not sent. */
@@ -175,6 +177,12 @@ export interface CountedAct {
   frenzy?: string;
   /** The feature that opened this bonus action attack, shove or grapple: once a turn. Sent to the DM alone (toldEconomy). */
   unlocked?: string;
+  /** The feature that gave this attack beyond those of the action or of the Flurry of Blows (model.ts `extraAttack`): once a turn, and it took nothing. */
+  extra?: string;
+  /** The feature this attack gives up its advantage for (model.ts attackOption `forgo`); gone again where it had none. */
+  forgo?: string;
+  /** The creature attacked, by token id, and the weapon, for the extra attacks that ask. Never sent to a player. */
+  aim?: { target: string; weapon: string };
 }
 
 /** One Dash, Disengage or Dodge: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
@@ -190,7 +198,7 @@ export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const {
     readied: _readied, casting: _casting, weaponChanges: _weaponChanges, taken: _taken,
-    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
+    attacks: _attacks, bonusAttacks: _bonusAttacks, flurry: _flurry, hasteUsed: _hasteUsed, surged: _surged, surgeStep: _surgeStep, counted: _counted, events: _events, straight: _straight, struck: _struck, open: _open, ...rest
   } = economy;
   return rest;
 }
@@ -198,8 +206,8 @@ function withoutTrigger(economy: TurnEconomy): TurnEconomy {
 /** The economy as the DM (`all`) or the token's controller is sent it: what is open in place of what happened, on its own turn (`acting`) alone. `at`: where its token stands. */
 export function toldEconomy(economy: TurnEconomy, { all, acting, at }: { all: boolean; acting: boolean; at?: { x: number; y: number } }): TurnEconomy {
   const { events: _events, straight: _straight, struck: _struck, ...rest } = economy;
-  // Which feature a bonus action was opened by is the DM's alone, always: it may have come of a creature the player is not sent.
-  if (!all && rest.counted) rest.counted = rest.counted.map(({ unlocked: _unlocked, ...act }) => act);
+  // Which feature a bonus action was opened by is the DM's alone, always: it may have come of a creature the player is not sent. So is who was attacked.
+  if (!all && rest.counted) rest.counted = rest.counted.map(({ unlocked: _unlocked, aim: _aim, ...act }) => act);
   const open = acting ? openBonuses(economy, all, at) : [];
   return { ...rest, ...(open.length > 0 && { open }) };
 }

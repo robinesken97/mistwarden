@@ -34,6 +34,8 @@ export interface PlannedFollowUp {
   maxSize?: CreatureRider['maxSize'] | 'oneLarger';
   /** Of a feature that does it once a turn. */
   oncePerTurn?: true;
+  /** Of a feature that does it to the first creature hit in a fight's first round. */
+  firstRound?: true;
   targetFilter?: CreatureRider['targetFilter'];
   /** Not for an object or a formless creature (the net). */
   needsForm?: true;
@@ -57,8 +59,12 @@ export interface PlannedFollowUp {
   push?: number;
   /** `effect` is a mark its creature does not notice, on one creature at a time. */
   mark?: true;
+  /** It comes from an effect only the DMs may know of. */
+  hidden?: true;
   /** What it leaves on a character until a rest or a spell ends it. */
   lasting?: PlannedLasting;
+  /** Hit points it gives the attacker, `temp`orary ones or healing: a number or dice. */
+  gains?: { expression: string; temp?: true };
   /** What it does, in words. */
   does: string;
   /** What is left to the DM. */
@@ -100,14 +106,18 @@ function lastingText(change: PlannedLasting): string {
   return `its ${what}${ENDS_WORDS[change.ends]}${change.diesAtZero ? ', at 0 it dies' : ''}`;
 }
 
+/** "regains 7 hit points", "gains 4 temporary hit points". */
+export const gainsText = (amount: number | string, temp?: boolean): string => (temp ? `gains ${amount} temporary hit points` : `regains ${amount} hit points`);
+
 /** "Constitution saving throw, DC 11: 2d8 poison damage, half on a success". */
-function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain' | 'push' | 'lasting'>): string {
+function wordsOf(plan: Pick<PlannedFollowUp, 'save' | 'effect' | 'clock' | 'damage' | 'plain' | 'push' | 'lasting' | 'gains'>): string {
   const gives = [
     ...(plan.plain.length ? [`${partsText(plan.plain)} with the hit`] : []),
     ...(plan.damage.length ? [`${partsText(plan.damage)}${plan.save?.half ? ', half on a success' : ''}`] : []),
     ...(plan.effect ? [effectText(plan.effect, plan.clock)] : []),
     ...(plan.push ? [`pushed ${plan.push} feet away`] : []),
     ...(plan.lasting ? [lastingText(plan.lasting)] : []),
+    ...(plan.gains ? [`the attacker ${gainsText(plan.gains.expression, plan.gains.temp)}`] : []),
   ].join('; ');
   const save = plan.save ? `${ABILITY_LABELS[plan.save.ability]} saving throw, DC ${plan.save.dc}` : '';
   return cut([save, gives].filter(Boolean).join(': '));
@@ -203,18 +213,27 @@ const readsAction = ({ action: a }: SourcedTrigger['trigger']): boolean => {
 const unnamedEffect = (modifiers: readonly Modifier[]): string | null => (modifiers.some((m) => m.kind === 'noReactions') ? 'No reactions'
   : modifiers.some((m) => m.kind === 'bonus' && m.target.startsWith('speed.') && typeof m.amount === 'number' && m.amount < 0) ? 'Slowed'
     : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attackAgainst' && m.mode === 'adv') ? 'Open to attacks'
-      : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attack' && m.mode === 'dis') ? 'Attacks hindered' : null);
+      : modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'attack' && m.mode === 'dis') ? 'Attacks hindered'
+        : modifiers.some((m) => m.kind === 'nextHitTaken') ? 'Next hit deals more' : null);
 
-/** What of the hit itself a trigger may ask for: whether it was critical, and the types it dealt. */
-export interface HitFacts { critical?: boolean; dealt?: readonly HitPart['type'][] }
+/** What of the hit itself a trigger may ask for: whether it was critical, the types it dealt, and whether it came on its attacker's turn and in a fight's first round. */
+export interface HitFacts { critical?: boolean; dealt?: readonly HitPart['type'][]; ownTurn?: boolean; firstRound?: boolean }
+
+/** What an effect on the creature hit adds to this hit (model.ts `nextHitTaken`), named after the effect; null for any other effect. */
+export function nextHitPlan({ name, modifiers }: Effect): PlannedFollowUp | null {
+  const damage = modifiers.flatMap((m) => (m.kind === 'nextHitTaken' ? [{ expression: diceText(m.damage, null), type: m.type }] : []));
+  const plan = { name: name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage, plain: [] };
+  return damage.length > 0 ? { ...plan, does: wordsOf(plan), notes: [] } : null;
+}
 
 /** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack, a `weaponAttack` one's never for a spell's (no `attack`), a bonus attack's only for that one (`bonus`). */
 export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy, facts: HitFacts = {}): PlannedFollowUp[] {
   return triggers.filter((t) => readsAction(t.trigger) && (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.weaponAttack || attack !== undefined) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)
-    && (!t.trigger.critical || facts.critical === true) && (!t.trigger.dealing || facts.dealt?.includes(t.trigger.dealing) === true)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+    && (!t.trigger.critical || facts.critical === true) && (!t.trigger.dealing || facts.dealt?.includes(t.trigger.dealing) === true)
+    && (!t.trigger.ownTurn || facts.ownTurn === true) && (!t.trigger.firstRound || facts.firstRound === true)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = {
       name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }), ...(t.option && { option: t.option }),
-      ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }), ...(t.oncePerTurn && { oncePerTurn: true as const }),
+      ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }), ...(t.oncePerTurn && { oncePerTurn: true as const }), ...(t.firstRound && { firstRound: true as const }),
     };
     const byHand = (does: string, ...notes: string[]): PlannedFollowUp => ({ ...base, does: cut(does), notes: notes.map(cut) });
     if (t.reaction) return byHand('takes a reaction', 'Not run by itself: it costs the reaction.');
@@ -258,7 +277,11 @@ export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unk
       return { ...plan, does: wordsOf(plan), notes: [...said, ...(lost > 0 ? ['A saving throw it makes again has no known DC: roll it by hand.'] : [])] };
     }
     if ('prompt' in a) return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: [cut(a.prompt)] };
-    return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['heal' in a ? 'It heals: apply it by hand.' : 'tempHp' in a ? 'It gives temporary hit points: apply it by hand.' : 'Run it by hand.'] };
+    if ('heal' in a || 'tempHp' in a) {
+      const plan = { ...base, ...save, gains: 'heal' in a ? { expression: diceText(a.heal, sheet) } : { expression: diceText(a.tempHp, sheet), temp: true as const } };
+      return { ...plan, does: wordsOf(plan), notes: [] };
+    }
+    return { ...base, ...save, does: wordsOf({ ...base, ...save }), notes: ['Run it by hand.'] };
   }).map((plan) => (plan.cost ? { ...plan, notes: [cut(`Costs ${costText(plan.cost, sheet, plan.name)}`), ...plan.notes] } : plan)).slice(0, FOLLOW_UPS_MAX);
 }
 

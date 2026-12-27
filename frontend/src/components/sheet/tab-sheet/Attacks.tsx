@@ -25,7 +25,8 @@ import SheetRow from '../SheetRow';
 import type { TabProps } from '../types';
 import { castableExtras } from '@/components/character-sheets/fifth-edition/components/attackParts';
 import { ArmorNoCasting, castBlockOf } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
-import { hasSpellcasting, sheetClassLevel } from '@/utils/rules/fifthEdition';
+import { hasSpellcasting, sheetClassLevel, type RiderNeed } from '@/utils/rules/fifthEdition';
+import { riderNeedHolds } from '@/utils/featureBlocks';
 import AttackBlock, { type Pick_, type RiderContext } from './fight/AttackBlock';
 import { attackGlyph, attackOrder, isUnarmed } from './fight/model';
 import { useSheetAttacks } from './fight/useSheetAttacks';
@@ -71,6 +72,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
     const fresh = sheetRiders(data, { applied, target: there });
     return {
       targetType: there?.masked ? undefined : there?.creatureType,
+      holds: (need: RiderNeed, mark?: string) => riderNeedHolds(need, targetId ? useGameStore.getState().tokens[targetId] : null, useGameStore.getState().combat, characterId, mark),
       riders: ringed.map((r) => ({ ...r, on: fresh.find((f) => f.effectId === r.effectId && f.name === r.name)?.on ?? r.on })),
     };
   };
@@ -108,8 +110,12 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   const combatant = combat.active ? combat.combatants.find((c) => c.characterId === characterId) : undefined;
   const byHand = (campaign?.campaign?.automation?.standardActions ?? 'suggest') === 'manual';
   const marks = (data.riderUses ?? []).filter((u) => u.name === FLURRY && (u.turn ?? null) === turnKey).length;
-  const strikes = (combatant?.economy?.flurry?.length ?? 0) + marks;
-  const free = strikes % 2 === 1;
+  // A feature's strikes beyond the two cost no ki; that each is at another creature the server holds (backend turnCosts.ts flurryGoesOn).
+  const extras = (combatant?.economy?.counted ?? []).filter((p) => p.took === 'bonus' && p.extra).length;
+  const strikes = (combatant?.economy?.flurry?.length ?? 0) + extras + marks;
+  const more = mods.reduce((n, { modifier: m }) => (m.kind === 'extraAttack' && m.after === 'flurry' ? Math.max(n, m.attacks ?? 1) : n), 0);
+  const goesOn = !byHand && strikes >= 2 && strikes < 2 + more;
+  const free = goesOn || (strikes % 2 === 1 && (byHand || strikes < 2 || more === 0));
   // Where nothing is sent (`aim` null) no server refuses a bonus action spent elsewhere, so the row does.
   const used = !free && !byHand && (strikes > 0 || (!aim && !othersTurn && !!combatant?.economy?.bonus));
   const pool = kiPool(data);
@@ -117,7 +123,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   const fist = pool && (live || !props.onRoll) && !core.form && (sheetClassLevel(data, 'monk') >= 2 || hasFeature(data, FLURRY)) ? rows.findIndex((row) => isUnarmed(row.attack.name)) : -1;
   const flurry = fist < 0 ? undefined : {
     title: FLURRY, bonus: 'flurry' as const,
-    fact: used ? 'Used' : free ? 'Second strike' : `1 ki, ${pool!.remaining} left`,
+    fact: used ? 'Used' : goesOn ? 'Extra strike' : free ? 'Second strike' : `1 ki, ${pool!.remaining} left`,
     refuse: othersTurn && campaign?.userRole !== 'GM' ? 'Not your turn.' : used ? 'Used.' : !free && pool!.remaining < 1 ? 'No ki left.' : undefined,
     accepted: !live?.featurePools ? undefined : (ki?: boolean) => {
       // `ki` undefined: the server counts nothing of it, so it is marked here, in a fight the bonus action too.

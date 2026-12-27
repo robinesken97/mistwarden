@@ -10,6 +10,7 @@ import { costAmount, costPayerNames, fifthEditionSpellSaveDC, sheetHasClass } fr
 import { withSpellAbility } from '../spellAbility';
 import { namedCostAfter } from './dice';
 import { formulaValue } from './formula';
+import { noCountToPay } from './heal';
 import { readEffects, type AbilityKey, type DamageType, type Effect, type FeatureSaveAttack, type SaveAttackArea } from './model';
 import { dragonbornAncestry } from './res';
 import { baseFeatureName, mappingKeyParts, srdMappingByName } from './srdFeatures';
@@ -36,12 +37,12 @@ function isTheSrds(sheet: unknown, entry: Pick<FeatureEntry, 'origin'>, key: str
 }
 
 /** The save a listed feature asks for: its own effects', else its SRD mapping's; undefined for a feature that asks for none. */
-export function saveAttackOf(sheet: unknown, entry: Pick<FeatureEntry, 'name' | 'effects' | 'origin' | 'blocksMode'>): FeatureSaveAttack | undefined {
+export function saveAttackOf(sheet: unknown, entry: Pick<FeatureEntry, 'name' | 'effects' | 'uses' | 'origin' | 'blocksMode'>): FeatureSaveAttack | undefined {
   const mapped = srdMappingByName(entry.name);
   const effects = readEffects(entry.effects)
     ?? (entry.blocksMode?.effects !== 'manual' && mapped && isTheSrds(sheet, entry, mapped.key) ? mapped.mapping.effects : undefined);
   const found = effects?.flatMap((e) => (e.off ? [] : e.modifiers)).find((m) => m.kind === 'saveAttack');
-  return found?.kind === 'saveAttack' ? found : undefined;
+  return found?.kind === 'saveAttack' && (found.atWill || found.cost || !noCountToPay(entry)) ? found : undefined;
 }
 
 /** A feature's save on this sheet: `dice` as one roll, null where it deals no damage. */
