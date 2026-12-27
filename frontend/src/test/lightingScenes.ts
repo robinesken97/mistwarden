@@ -80,13 +80,15 @@ function stage(name: SceneName) {
     edgeCanvas: { current: null },
     blurCanvas: { current: null },
     wideCanvas: { current: null },
-    memoryCanvas: { current: null },
+    greyCanvas: { current: null },
   };
   const compositeCache: LightingDrawState['compositeCache'] = { current: null };
   const ground = canvas(W, H);
   const g = ground.getContext('2d')!;
   g.fillStyle = '#fff';
   g.fillRect(0, 0, W, H);
+
+  const paintGround: LightingDrawState['ground'] = (ctx) => ctx.drawImage(ground, 0, 0);
 
   /** The scene from `at`: what is shown, and what the shared visibility rule says of a point. */
   const look = (at: { x: number; y: number }, explored: MemoryPicture | null, gmPreview = false) => {
@@ -109,7 +111,7 @@ function stage(name: SceneName) {
       ctx.drawImage(ground, 0, 0);
       drawDynamicLighting(ctx, {
         ...holders, ...vision, myTokens: tokens, enabledLights: lights, globalIllumination: scene.globalIllumination ?? false,
-        darkness: scene.darkness, fog: scene.fog, explored, terrainCanvas: ground, dpr: 1, compositeCache, gmPreview,
+        darkness: scene.darkness, fog: scene.fog, explored, ground: paintGround, compositeCache, gmPreview,
       }, { ...viewport, panOffset: { x, y: 0 } });
       return shown;
     };
@@ -336,9 +338,9 @@ export function bigMap(): { size: number; lit: number } {
   ctx.fillRect(0, 0, cols, rows);
   ctx.scale(1 / GRID, 1 / GRID);
   drawDynamicLighting(ctx, {
-    lightingCanvas, coverageCanvas: holder(), lightCanvas: holder(), edgeCanvas: holder(), blurCanvas: holder(), wideCanvas: holder(), memoryCanvas: holder(),
+    lightingCanvas, coverageCanvas: holder(), lightCanvas: holder(), edgeCanvas: holder(), blurCanvas: holder(), wideCanvas: holder(), greyCanvas: holder(),
     ...computeVisionState([token], lights, [], viewport, {}), myTokens: [token], enabledLights: lights, globalIllumination: false,
-    explored: null, terrainCanvas: null, dpr: 1, compositeCache: { current: null },
+    explored: null, ground: null, compositeCache: { current: null },
   }, viewport);
   const data = pixelsOf(shown);
   let lit = 0;

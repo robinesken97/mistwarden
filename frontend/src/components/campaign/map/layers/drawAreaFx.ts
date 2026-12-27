@@ -80,10 +80,7 @@ export interface AreaFxCache {
   frame: number;
   /** The zoom's power of two the budget was last reset for (drawAreas). */
   zoomStep: number;
-  /**
-   * A scratch canvas of the view's size, for the ground under the tokens (drawAreas.ts groundBuffer). MapCanvas lends it
-   * to the lighting's memory pass as well: each lays its own down before the next draws.
-   */
+  /** A scratch canvas of the view's size, for the ground under the tokens (drawAreas.ts groundBuffer). */
   scratch: { current: HTMLCanvasElement | null };
 }
 

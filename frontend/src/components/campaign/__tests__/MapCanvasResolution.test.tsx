@@ -23,7 +23,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } 
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
 import { mouse } from '@/test/pointer';
-import { recordDrawing, nextFrame, pictures, FakeImage } from '@/test/recordingCanvas';
+import { recordDrawing, nextFrame, pictures, FakeImage, type Call } from '@/test/recordingCanvas';
 import { PICTURE_DECODE_WAIT_MS } from '../map/mapImageState';
 import { CLIMB_SETTLED_MS } from '../map/mapPictureLevel';
 
@@ -431,9 +431,8 @@ describe('each layer at ratio 2', () => {
     }
   });
 
-  // The memory pass works on canvases the size of the screen's pixels, so the
-  // ratio the map draws at has to reach it.
-  it('draws the remembered ground of a lit map through the same transform', async () => {
+  // The grey copy of the ground lies in map pixels, a quarter of the map on each canvas, whatever the screen's ratio.
+  it('copies the terrain for the remembered ground of a lit map once, in map pixels', async () => {
     setRatio(2);
     h.set({
       userRole: 'PLAYER',
@@ -442,19 +441,24 @@ describe('each layer at ratio 2', () => {
     render(<MapCanvas />);
     act(() => { useGameStore.getState().setTokens([{ ...token('tok-me', 'Me', 5, 13), controlledBy: 'me' } as Token]); });
     fire('exploration:state', { mapId: 'map-a', userId: 'me', cols: 160, rows: 160, whole: true, runs: [0, 24] });
-    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
+    const picture = pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!;
+    picture.load();
     await nextFrame();
 
-    // The screen-sized grey copy of the ground, kept only where the darkness is.
-    const memory = [...drawing.recorded].find(([canvas, calls]) =>
-      !canvas.isConnected && canvas.width === 2400 && canvas.height === 1800
-      && calls.some((c) => c.method === 'drawImage' && c.args[3] === 1000))?.[0];
-    expect(memory).toBeDefined();
-    const zoom = (600 * 0.9) / 1000;
-    // 200 by 150 of margin beside the container.
-    const pan = { x: 200 + (800 - 1000 * zoom) / 2, y: 150 + (600 - 1000 * zoom) / 2 };
-    const transforms = drawing.take(memory!).filter((c) => c.method === 'setTransform').map((c) => c.args);
-    expect(transforms).toContainEqual([2 * zoom, 0, 0, 2 * zoom, 2 * pan.x, 2 * pan.y]);
+    const drawnAt = (calls: Call[]) => calls.findIndex((c) => c.method === 'drawImage' && c.args[0] === picture);
+    const copies = () => [...drawing.recorded].filter(([canvas, calls]) => !canvas.isConnected && drawnAt(calls) >= 0);
+    const lefts = copies().map(([, calls]) => calls.slice(0, drawnAt(calls)).filter((c) => c.method === 'setTransform').pop()!.args.map((n) => Number(n) + 0));
+    expect(lefts).toHaveLength(4);
+    for (const corner of [[0, 0], [-500, 0], [0, -500], [-500, -500]]) expect(lefts).toContainEqual([1, 0, 0, 1, ...corner]);
+
+    for (const [canvas] of copies()) drawing.take(canvas);
+    act(() => { useGameStore.getState().setTokens([{ ...token('tok-me', 'Me', 5, 13), controlledBy: 'me' } as Token]); });
+    await nextFrame();
+    expect(copies()).toHaveLength(0);
+    // The copy has the grid on it.
+    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByLabelText('Zoom in'));
+    await nextFrame();
+    expect(copies()).toHaveLength(4);
   });
 });
 

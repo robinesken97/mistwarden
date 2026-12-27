@@ -946,10 +946,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // What the three map-space lighting canvases were last drawn from; while
   // it holds, a repaint of the overlay reuses them.
   const lightingCompositeRef = useRef<LightingComposite | null>(null);
-  // The soft edge's three, half the size of those above; the explored memory pass draws on areaFxCache's scratch canvas.
+  // The soft edge's three, half the size of those above, and the remembered ground's fourth quarter (drawLights.ts drawRemembered).
   const edgeOffscreenRef = useRef<HTMLCanvasElement | null>(null);
   const blurOffscreenRef = useRef<HTMLCanvasElement | null>(null);
   const wideOffscreenRef = useRef<HTMLCanvasElement | null>(null);
+  const greyOffscreenRef = useRef<HTMLCanvasElement | null>(null);
 
   // Raw map-pixel position from last mousemove — ghost line uses this when snap is off.
   // screenToGrid() quantises to integer grid coords, so hoverCoords can't be used for free-draw.
@@ -2018,6 +2019,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     lightingOffscreenRef.current = null;
     lightCoverageOffscreenRef.current = null;
     lightOnlyOffscreenRef.current = null;
+    greyOffscreenRef.current = null;
     lightingCompositeRef.current = null;
     // A change to the same map's walls or lights arrives through the socket;
     // loading them here again would wipe the GM's undo history.
@@ -2612,6 +2614,62 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const wholeMapSights = useMemo(() => [wholeMapSight(mapWidthPx, mapHeightPx)], [mapWidthPx, mapHeightPx]);
 
   /**
+   * The terrain as this viewer has it, in map pixels: map image, grid and spirit imagery, with what
+   * `underSpirit` draws. A player's remembered ground is a grey copy of it (drawLights.ts
+   * drawRemembered), made again when this function changes: nothing in it may move by itself.
+   */
+  const paintGround = useCallback((ctx: CanvasRenderingContext2D, viewport: Viewport, visible: { minX: number; minY: number; maxX: number; maxY: number } | null, underSpirit?: () => void) => {
+    if (!currentMap || !terrainSource) return;
+    const renderIsGM = isGM && !previewing;
+    // isInSpiritRealm is true if the campaign-wide toggle is on OR this
+    // specific non-GM player has personally crossed into the spirit realm. A
+    // preview is in it when the previewed viewer is.
+    const spiritActive = campaign?.spiritLayerEnabled ?? false;
+    const isInSpiritRealm = previewing
+      ? previewedPlane === 'spirit'
+      : spiritActive || (userRole !== 'GM' && playerSpiritVisible);
+
+    // 1. Map image (Material Plane), or the picture being painted. Paint
+    //    shows the material plane, without the GM's fog and the spirit
+    //    layer, so what is painted is what is seen.
+    drawMapImage(ctx, {
+      mapImage: terrainSource,
+      spiritActive: spiritActive && !paint.on,
+      isGM: renderIsGM,
+      gmViewBothPlanes,
+    }, viewport);
+
+    // 1b. The ground layer's drawings, under the grid. Only the GM may draw
+    //     there, and nothing does: a drawn map is painted into its picture.
+    drawDrawings(ctx, { drawings: mapDrawings.drawings, layer: 'GROUND', showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);
+
+    // 2. Grid overlay
+    if (showGrid && !currentMap.gridLinesHidden) {
+      drawGrid(ctx, { ...gridLookOf(currentMap), visible }, viewport);
+    }
+    // 2b. The squares of difficult terrain (p08), for everyone.
+    drawDifficult(ctx, currentMap.difficultCells, viewport);
+
+    underSpirit?.();
+
+    // 4. Spirit layer image (the Ethereal Plane)
+    if (spiritLayerImage && !paint.on) {
+      drawSpiritLayer(ctx, {
+        spiritLayerImage,
+        spiritLayerOpacity,
+        spiritActive,
+        isInSpiritRealm,
+        isGM: renderIsGM,
+        gmViewBothPlanes,
+      }, viewport);
+    }
+  }, [campaign?.spiritLayerEnabled, currentMap, drawingCache, gmViewBothPlanes, isGM, mapDrawings.drawings, paint.on, playerSpiritVisible, previewedPlane, previewing, showGrid, spiritLayerImage, spiritLayerOpacity, terrainSource, userRole]);
+  // The overlay holds that copy.
+  useEffect(() => {
+    if (exploredPicture) markDirty('overlay');
+  }, [markDirty, exploredPicture, paintGround]);
+
+  /**
    * Draw the TERRAIN layer (bottom canvas): map image, grid, manual fog,
    * spirit imagery. Static during a token drag. The three layers stack
    * terrain → tokens → overlay, which reproduces the old single-canvas draw
@@ -2641,62 +2699,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     drawSaved(ctx, () => {
       applyViewport(ctx, viewport, dpr);
 
-      const renderIsGM = isGM && !previewing;
-      // isInSpiritRealm is true if the campaign-wide toggle is on OR this
-      // specific non-GM player has personally crossed into the spirit realm. A
-      // preview is in it when the previewed viewer is.
-      const spiritActive = campaign?.spiritLayerEnabled ?? false;
-      const isInSpiritRealm = previewing
-        ? previewedPlane === 'spirit'
-        : spiritActive || (userRole !== 'GM' && playerSpiritVisible);
-
-      // 1. Map image (Material Plane), or the picture being painted. Paint
-      //    shows the material plane, without the GM's fog and the spirit
-      //    layer, so what is painted is what is seen.
-      drawMapImage(ctx, {
-        mapImage: terrainSource,
-        spiritActive: spiritActive && !paint.on,
-        isGM: renderIsGM,
-        gmViewBothPlanes,
-      }, viewport);
-
-      // 1b. The ground layer's drawings, under the grid. Only the GM may draw
-      //     there, and nothing does: a drawn map is painted into its picture.
-      drawDrawings(ctx, { drawings: mapDrawings.drawings, layer: 'GROUND', showGmOnly: renderIsGM, visible, cache: drawingCache }, viewport);
-
-      // 2. Grid overlay
-      if (showGrid && !currentMap.gridLinesHidden) {
-        drawGrid(ctx, { ...gridLookOf(currentMap), visible }, viewport);
-      }
-      // 2b. The squares of difficult terrain (p08), for everyone.
-      drawDifficult(ctx, currentMap.difficultCells, viewport);
-
-      // 3. The GM's translucent fog, under the spirit layer and tokens so they
-      //    stay visible through it. A player's fog is opaque and has to cover
-      //    walls, doors and light glows too, so it is drawn on the overlay.
-      //    Mistwarden: shown by the View menu's Fog tint, over the lighting
-      //    preview too, and always while the fog tool is up.
-      if (renderIsGM && !paint.on && (gmFogTintOn || fogMode !== null)) {
-        drawFog(ctx, {
-          isGM: true,
-          fogState: effectiveFogState,
-          revealedCells: null,
-          revealOpacity: revealOpacityRef.current,
-          mistTime: mist === 'flat' ? undefined : null,
-        }, viewport);
-      }
-
-      // 4. Spirit layer image (the Ethereal Plane)
-      if (spiritLayerImage && !paint.on) {
-        drawSpiritLayer(ctx, {
-          spiritLayerImage,
-          spiritLayerOpacity,
-          spiritActive,
-          isInSpiritRealm,
-          isGM: renderIsGM,
-          gmViewBothPlanes,
-        }, viewport);
-      }
+      paintGround(ctx, viewport, visible, () => {
+        // 3. The GM's translucent fog, under the spirit layer and tokens so they
+        //    stay visible through it. A player's fog is opaque and has to cover
+        //    walls, doors and light glows too, so it is drawn on the overlay.
+        //    Mistwarden: shown by the View menu's Fog tint, over the lighting
+        //    preview too, and always while the fog tool is up.
+        if (isGM && !previewing && !paint.on && (gmFogTintOn || fogMode !== null)) {
+          drawFog(ctx, {
+            isGM: true,
+            fogState: effectiveFogState,
+            revealedCells: null,
+            revealOpacity: revealOpacityRef.current,
+            mistTime: mist === 'flat' ? undefined : null,
+          }, viewport);
+        }
+      });
 
       // 4b. The GM's lighting preview: the map as its lights fall, looking
       //     through no token, so nothing is explored. On this layer, under the
@@ -2717,19 +2735,18 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           coverageCanvas: lightCoverageOffscreenRef,
           lightCanvas: lightOnlyOffscreenRef,
           explored: null,
-          terrainCanvas: null,
+          ground: null,
           edgeCanvas: edgeOffscreenRef,
           blurCanvas: blurOffscreenRef,
           wideCanvas: wideOffscreenRef,
-          memoryCanvas: areaFxCache.scratch,
-          dpr,
+          greyCanvas: greyOffscreenRef,
           compositeCache: lightingCompositeRef,
           gmPreview: true,
         }, viewport);
         if (!lit) drawAgainSoon();
       }
     });
-  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, paintView, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, mapDrawings.drawings, drawingCache, areaFxCache.scratch, drawAgainSoon]);
+  }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, paintView, dpr, paintGround, effectiveFogState, previewing, isGM, revealOpacityRef, drawAgainSoon]);
 
   // What the token layer draws of a choice of targets, set below once its tool is.
   const targetDrawnRef = useRef<React.RefObject<TargetDrawn> | null>(null);
@@ -2934,12 +2951,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             coverageCanvas: lightCoverageOffscreenRef,
             lightCanvas: lightOnlyOffscreenRef,
             explored: explorationEnabled ? exploredPicture : null,
-            terrainCanvas: terrainCanvasRef.current,
+            ground: paintGround,
+            moving: mapControls.movingRef.current,
             edgeCanvas: edgeOffscreenRef,
             blurCanvas: blurOffscreenRef,
             wideCanvas: wideOffscreenRef,
-            memoryCanvas: areaFxCache.scratch,
-            dpr,
+            greyCanvas: greyOffscreenRef,
             compositeCache: lightingCompositeRef,
           }, viewport);
           if (!lit) drawAgainSoon();
@@ -3092,7 +3109,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         if (tokenBox) drawWallSelection(ctx, viewport, { marquee: tokenBox, selectedWallIds: NO_WALL_IDS, wallSegments: [] });
       } catch (err) {
         failed = true;
-        // An area's drawing may have stopped with its clip on the scratch canvas the lighting shares.
+        // An area's drawing may have stopped with its clip on the scratch canvas.
         areaFxCache.scratch.current = null;
         throw err;
       } finally {
@@ -3179,7 +3196,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, paintView, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, explored, exploredPicture, drawAgainSoon, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, drawTool, paintStrokes, coneRule, drawnAreas, viewerId, ownsToken, casts, areasShown, animatingTokens, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty, areaChoices.spellId, areaChoices.label, castAimed, reachFrame]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, paintView, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, explored, exploredPicture, drawAgainSoon, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, drawTool, paintStrokes, coneRule, drawnAreas, viewerId, ownsToken, casts, areasShown, animatingTokens, areasMoving, areasMoveHere, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay, aimRgb, areaSpells, doorViewer, draggedToken, markDirty, areaChoices.spellId, areaChoices.label, castAimed, reachFrame, paintGround, mapControls.movingRef]);
 
   // The lines of text being written and the area's card; the token bar and the corner handle add themselves below, while they show.
   anchoredRef.current = drawTool.textBox !== null || paint.textBox !== null || selectedArea !== null;
@@ -5641,7 +5658,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // The lighting's map-sized canvases are drawn for a preview alone, and
     // made again when one is next on: their memory goes to the picture.
     const own = ownCanvasesRef.current;
-    for (const ref of [lightingOffscreenRef, lightCoverageOffscreenRef, lightOnlyOffscreenRef, areaFxCache.scratch, edgeOffscreenRef, blurOffscreenRef, wideOffscreenRef, own.lightingCanvas, own.coverageCanvas, own.lightCanvas]) {
+    for (const ref of [lightingOffscreenRef, lightCoverageOffscreenRef, lightOnlyOffscreenRef, areaFxCache.scratch, edgeOffscreenRef, blurOffscreenRef, wideOffscreenRef, greyOffscreenRef, own.lightingCanvas, own.coverageCanvas, own.lightCanvas]) {
       if (ref.current) releaseCanvas(ref.current);
       ref.current = null;
     }

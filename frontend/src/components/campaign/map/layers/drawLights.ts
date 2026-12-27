@@ -16,7 +16,7 @@ import { mapSizePx, viewportFrame, type Viewport } from './types';
 import { GRID_TYPES, tokenCentre, type GridType } from '@/utils/tokenCentre';
 import { sightTokens, type VisionSource } from '../vision';
 import type { MemoryPicture } from '../exploration';
-import { applyViewport, withinBackingLimit } from '../layerCanvas';
+import { clearLayer, drawSaved, withinBackingLimit } from '../layerCanvas';
 import { holdsMark, LOOK_EVERY_MS, markCanvas } from '../canvasMark';
 import { BRIGHT, DIM, sensesOf } from '@/utils/visibilityRule';
 import { pointInArea, sightTest, traceArea, type AreaOutline, type Pt } from '@/utils/areaGeometry';
@@ -26,6 +26,9 @@ import { isPointVisible } from '@/utils/raycasting';
 export interface CanvasHolder {
   current: HTMLCanvasElement | null;
 }
+
+/** Draws the terrain through a context set to map pixels. `visible` is the part wanted, `viewport.zoom` the one its lines keep their width at. */
+export type PaintGround = (ctx: CanvasRenderingContext2D, viewport: Viewport, visible: { minX: number; minY: number; maxX: number; maxY: number }) => void;
 
 export interface LightingDrawState {
   /** Tokens whose vision contributes coverage (the viewer's tokens). */
@@ -67,19 +70,22 @@ export interface LightingDrawState {
    * terrain until it is in sight again.
    */
   explored: MemoryPicture | null;
-  /** The terrain canvas, the same size as the screen, copied for the memory pass. */
-  terrainCanvas: HTMLCanvasElement | null;
-  /** Scratch canvases for the soft edge, half the composite's size, allocated on first use. */
+  /**
+   * Draws the terrain layer as this viewer has it, in map pixels: what the remembered
+   * ground is a copy of. The same function while the picture is the same; null where nothing is remembered.
+   */
+  ground: PaintGround | null;
+  /** The view is on its way: the remembered ground keeps the zoom it was drawn at until it rests. */
+  moving?: boolean;
+  /**
+   * Scratch canvases for the soft edge, half the composite's size, allocated on first use.
+   * In between, they and greyCanvas hold the remembered ground, a quarter of the map each.
+   */
   edgeCanvas: CanvasHolder;
   blurCanvas: CanvasHolder;
   wideCanvas: CanvasHolder;
-  /** Screen-sized scratch canvas for the memory pass, allocated on first use. */
-  memoryCanvas: CanvasHolder;
-  /**
-   * The ratio the visible canvases are drawn at (map/layerCanvas.ts). The
-   * memory pass works in their pixels.
-   */
-  dpr: number;
+  /** The remembered ground's fourth quarter, allocated on first use. */
+  greyCanvas: CanvasHolder;
   /**
    * What the lighting canvases were last drawn from (a React ref works).
    * While it matches, they are reused, so a pan, a ping or a ruler step
@@ -128,6 +134,8 @@ export interface LightingComposite {
   map: readonly number[];
   /** Worked out with it, not compared: the lights whose glow is drawn over it. */
   glowing?: readonly LightSource[];
+  /** What each quarter of the remembered ground was last drawn from, not compared: empty until it comes on screen. */
+  quarters?: Array<{ canvas: HTMLCanvasElement; ground: PaintGround; zoom: number } | undefined>;
   /** When its canvases were last found to hold it (performance.now), not compared either; undefined asks for a look. */
   lookedAt?: number;
 }
@@ -340,6 +348,67 @@ const EDGE_BLUR_SQUARES = 0.08;
 /** Shifted copies the blur is the mean of: 17, because 255 / 17 is whole. */
 const BLUR_COPIES = 17;
 
+/** How far the zoom may be from the one a quarter was drawn at, its grid lines that much thinner or thicker. */
+const GREY_ZOOM_STEP = 1.1;
+
+/**
+ * Remembered ground as a grey, darker copy of the terrain, kept only where the
+ * viewer cannot see now; the darkness laid over it leaves out what is
+ * remembered. The copy is kept, already masked, in map space at the lighting
+ * canvases' size, so moving the view draws it and no more. It is in quarters,
+ * because three canvases of that size are free between two composites.
+ * False where a quarter just drawn does not hold: the darkness has a hole there.
+ */
+function drawRemembered(ctx: CanvasRenderingContext2D, state: LightingDrawState, ground: PaintGround, viewport: Viewport, size: { width: number; height: number }): boolean {
+  const { w: mapWidthPx, h: mapHeightPx } = mapSizePx(viewport);
+  const [halfW, halfH] = [Math.ceil(size.width / 2), Math.ceil(size.height / 2)];
+  const quarters = (state.compositeCache.current!.quarters ??= []);
+  const { a: scale, e: panX, f: panY } = ctx.getTransform();
+  // The quarters meet on a whole pixel of the screen: half-covered on both sides, the seam would let the map through.
+  const xs = [panX, Math.round(panX + (scale * mapWidthPx * halfW) / size.width), panX + scale * mapWidthPx];
+  const ys = [panY, Math.round(panY + (scale * mapHeightPx * halfH) / size.height), panY + scale * mapHeightPx];
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  for (const [i, holder] of [state.edgeCanvas, state.blurCanvas, state.wideCanvas, state.greyCanvas].entries()) {
+    const [col, row] = [i % 2, i >> 1];
+    const [x, y, w, h] = [xs[col], ys[row], xs[col + 1] - xs[col], ys[row + 1] - ys[row]];
+    if (x >= ctx.canvas.width || y >= ctx.canvas.height || x + w <= 0 || y + h <= 0) continue;
+    const [left, top] = [col * halfW, row * halfH];
+    const grey = ensureCanvas(holder, halfW, halfH);
+    const greyCtx = grey.getContext('2d')!;
+    if (greyCtx.isContextLost?.()) return false;
+    const drawn = blanked.delete(grey) ? undefined : quarters[i];
+    const off = drawn ? Math.max(viewport.zoom / drawn.zoom, drawn.zoom / viewport.zoom) : 0;
+    if (drawn?.canvas !== grey || drawn.ground !== ground || (off > GREY_ZOOM_STEP && !state.moving)) {
+      quarters[i] = undefined;
+      const [scaleX, scaleY] = [size.width / mapWidthPx, size.height / mapHeightPx];
+      drawSaved(greyCtx, () => {
+        clearLayer(greyCtx);
+        greyCtx.setTransform(scaleX, 0, 0, scaleY, -left, -top);
+        // A square more on each side, for the width of a line next to the seam.
+        const more = viewport.gridSize;
+        ground(greyCtx, viewport, { minX: left / scaleX - more, minY: top / scaleY - more, maxX: (left + halfW) / scaleX + more, maxY: (top + halfH) / scaleY + more });
+      });
+      greyCtx.setTransform(1, 0, 0, 1, 0, 0);
+      greyCtx.globalCompositeOperation = 'saturation';
+      greyCtx.fillStyle = '#808080';
+      greyCtx.fillRect(0, 0, halfW, halfH);
+      greyCtx.globalCompositeOperation = 'source-over';
+      greyCtx.fillStyle = 'rgba(15, 12, 25, 0.65)';
+      greyCtx.fillRect(0, 0, halfW, halfH);
+      greyCtx.globalCompositeOperation = 'destination-in';
+      greyCtx.drawImage(state.lightCanvas.current!, -left, -top);
+      greyCtx.globalCompositeOperation = 'source-over';
+      markCanvas(greyCtx);
+      // Emptied, the mask would have left the quarter empty under its mark.
+      if (!holdsMark(grey) || !holdsMark(state.lightCanvas.current!)) return false;
+      quarters[i] = { canvas: grey, ground, zoom: viewport.zoom };
+    }
+    // The last column and row may be a pixel short of a quarter.
+    ctx.drawImage(grey, 0, 0, Math.min(halfW, size.width - left), Math.min(halfH, size.height - top), x, y, w, h);
+  }
+  return true;
+}
+
 /**
  * Player-view darkness pass. Assumes the caller has already decided the
  * viewer should see fog (actual player, or GM in preview mode). False where
@@ -390,6 +459,8 @@ export function drawDynamicLighting(
   // New canvases, and those just given back, are looked at before they are trusted.
   let lookedAt = !blank && last && sameItems(last.canvases, composite.canvases) ? last.lookedAt : undefined;
   const build = () => {
+    // Its first strokes go over the quarters of the last one.
+    state.compositeCache.current = null;
     drawComposite(state, viewport, size);
     markCanvas(offscreen.getContext('2d')!);
     markCanvas(lightLayer.getContext('2d')!);
@@ -398,7 +469,8 @@ export function drawDynamicLighting(
   if (blank || !sameComposite(last, composite)) build();
   const now = performance.now();
   if (lookedAt === undefined || now - lookedAt >= LOOK_EVERY_MS) {
-    const hold = () => holdsMark(offscreen) && holdsMark(lightLayer);
+    // The quarters of the remembered ground too: blank, one leaves the hole in the darkness open.
+    const hold = () => [offscreen, lightLayer, ...(state.compositeCache.current?.quarters ?? []).flatMap((quarter) => quarter?.canvas ?? [])].every(holdsMark);
     if (!hold()) {
       build();
       if (!hold()) {
@@ -480,37 +552,13 @@ export function drawDynamicLighting(
   ctx.globalCompositeOperation = 'source-over';
   ctx.restore(); // the sight clip around the light glows
 
-  // ── Explored memory: remembered ground as a grey, darker copy ───
-  // Canvas blend modes act within one canvas, and this overlay is transparent
-  // where the map is, so the remembered tier is a desaturated, darkened copy
-  // of the terrain canvas, kept only where the viewer cannot see now; the
-  // darkness laid over it leaves out what is remembered. Screen-sized, in the
-  // screen's pixels, so the mask is drawn through the same transform as the
-  // layers, on every frame; skipped when nothing is remembered, which is
-  // every GM view and every unlit map.
-  if (state.explored && state.terrainCanvas) {
-    const sw = state.terrainCanvas.width;
-    const sh = state.terrainCanvas.height;
-    const memory = ensureCanvas(state.memoryCanvas, sw, sh);
-    const memCtx = memory.getContext('2d')!;
-    memCtx.setTransform(1, 0, 0, 1, 0, 0);
-    memCtx.clearRect(0, 0, sw, sh);
-    memCtx.drawImage(state.terrainCanvas, 0, 0);
-    memCtx.globalCompositeOperation = 'saturation';
-    memCtx.fillStyle = '#808080';
-    memCtx.fillRect(0, 0, sw, sh);
-    memCtx.globalCompositeOperation = 'source-over';
-    memCtx.fillStyle = 'rgba(15, 12, 25, 0.65)';
-    memCtx.fillRect(0, 0, sw, sh);
-    applyViewport(memCtx, viewport, state.dpr);
-    memCtx.globalCompositeOperation = 'destination-in';
-    memCtx.drawImage(lightLayer, 0, 0, mapWidthPx, mapHeightPx);
-    memCtx.globalCompositeOperation = 'source-over';
-
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(memory, 0, 0);
-    ctx.restore();
+  ctx.save();
+  const shown = !state.explored || !state.ground || drawRemembered(ctx, state, state.ground, viewport, size);
+  ctx.restore();
+  if (!shown) {
+    state.compositeCache.current = null;
+    allDark();
+    return false;
   }
 
   ctx.save();
@@ -939,8 +987,7 @@ function drawComposite(given: LightingDrawState, viewport: Viewport, size: { wid
   offCtx.drawImage(lightLayer, 0, 0);
   offCtx.globalCompositeOperation = 'source-over';
   if (!state.explored) return;
-  // The memory pass masks with those same four on every frame, and each is a draw of the whole map: taken here,
-  // once by itself and what that gives once more, they cost it one.
+  // The remembered ground is masked with those same four (drawRemembered): once by itself, and what that gives once more.
   lightCtx.globalCompositeOperation = 'destination-in';
   for (let i = 1; i < OUT_OF_SIGHT_PASSES; i *= 2) lightCtx.drawImage(lightLayer, 0, 0);
   lightCtx.globalCompositeOperation = 'source-over';
