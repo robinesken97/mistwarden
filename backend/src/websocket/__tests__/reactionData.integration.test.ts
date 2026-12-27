@@ -1106,6 +1106,24 @@ describe('damage back as a reaction', () => {
     expect(save).toMatchObject({ against: { kind: 'dc', dc: 12, ability: 'dex' }, damage: { parts: [{ type: 'thunder' }] } });
   });
 
+  it('written once for melee and once for ranged answers either with one card of one choice, and no damage of a save', async () => {
+    const bolt = (attack: string) => reaction({ on: 'damaged', do: 'save', ability: 'dex', dc: 'wis', amount: 7, type: 'fire', attack, feet: 30 });
+    await setSheet(aliceId, ward([bolt('melee'), bolt('ranged')]));
+    for (const [range, key] of [[5, 'feature:test ward'], [60, 'feature:test ward:2']] as const) {
+      clear();
+      await orcAttack('pc', { weaponAttack: { range } });
+      await until(() => offersTo('alice').length > 0, 'the card');
+      await quiet();
+      expect(offersTo('alice').map((o) => o.options)).toEqual([[{ key, name: NAME }]]);
+      expect(await use('alice', key, 'skip')).toEqual({ ok: true });
+    }
+    clear();
+    await save((await fireball({ targetTokenIds: ['pc'] })).eventId!);
+    await quiet();
+    expect(await hpOf(aliceId)).toBeLessThan(240);
+    expect(offersTo('alice')).toEqual([]);
+  });
+
   it('waits for the state it asks for', async () => {
     const lit = { ...reaction({ on: 'damaged', do: 'damage', amount: 5, type: 'radiant' }), when: ['state:test-light'] };
     await setSheet(aliceId, ward([lit]));

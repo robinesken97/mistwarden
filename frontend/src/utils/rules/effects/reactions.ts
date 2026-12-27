@@ -96,13 +96,14 @@ const apart = (hook: ReactionHook): string => ('type' in hook ? hook.type : DOES
 export function reactionOptions(sheet: unknown, on: ReactionMoment, rows: readonly SpellMappingRow[] = [], mods: readonly SourcedModifier[] = collectModifiers({ sheet })): ReactionOption[] {
   const out: ReactionOption[] = [];
   const add = (option: ReactionOption) => { if (!out.some((o) => o.key === option.key)) out.push(option); };
-  /** A feature with more than one reaction to this moment has each of them on the card, told apart by its words. */
+  /** A feature with more than one reaction to this moment has each of them on the card, told apart by its words; two that differ only in the attack they answer share the feature's name. */
   const addFeature = (option: ReactionOption) => {
     const own = out.filter((o) => o.source === 'feature' && !o.pick && (o.feature ?? o.name) === option.name);
     if (own.some((o) => JSON.stringify(o.hook) === JSON.stringify(option.hook))) return;
-    if (own.length === 0) return add(option);
-    if (own.length === 1) Object.assign(own[0], { feature: option.name, name: `${option.name}: ${apart(own[0].hook)}` });
-    add({ ...option, feature: option.name, name: `${option.name}: ${apart(option.hook)}` });
+    const base = option.name;
+    const all = [...own, option];
+    if (new Set(all.map((o) => apart(o.hook))).size > 1) for (const o of all) Object.assign(o, { feature: base, name: `${base}: ${apart(o.hook)}` });
+    add(option);
   };
   // A spell's effect kept on the sheet (put on by hand) is no feature: its reaction is the spell's, below.
   for (const { source, modifier, nth } of mods) {

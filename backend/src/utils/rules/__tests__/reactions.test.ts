@@ -239,6 +239,12 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
     ]);
   });
 
+  it('names two that differ only in the attack they answer alike, and by their type where there is another', () => {
+    const bolt = (type: string, attack: string) => ({ on: 'damaged', do: 'save', ability: 'dex', dice: { count: 2, sides: 8 }, type, attack });
+    expect(names(held([bolt('fire', 'melee'), bolt('fire', 'ranged')]), 'damaged')).toEqual([['feature:test ward', 'Test Ward', undefined], ['feature:test ward:2', 'Test Ward', undefined]]);
+    expect(names(held([bolt('fire', 'melee'), bolt('fire', 'ranged'), bolt('cold', 'melee')]), 'damaged').map(([, name]) => name)).toEqual(['Test Ward: fire', 'Test Ward: fire', 'Test Ward: cold']);
+  });
+
   it('keeps the key of each whatever of the feature is to be had now: another moment, no use left, a state that is off', () => {
     const cut = { on: 'hit', do: 'reduce', amount: 3 };
     expect(names(held([{ on: 'damaged', do: 'damage', amount: 1, type: 'fire' }, cut]), 'hit')).toEqual([['feature:test ward:2', 'Test Ward', undefined]]);
