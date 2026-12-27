@@ -44,7 +44,7 @@ export const TOOL_GROUPS: ToolDef[][] = [
     { key: 'templates', label: 'Token Templates', icon: Stamp },
   ],
   [
-    { key: 'spirit', label: 'Spirit Layer', icon: Ghost },
+    { key: 'spirit', label: 'Spirit layer', icon: Ghost },
     { key: 'atmosphere', label: 'Atmosphere', icon: Cloud },
   ],
   [{ key: 'settings', label: 'Campaign Settings', icon: Settings }],

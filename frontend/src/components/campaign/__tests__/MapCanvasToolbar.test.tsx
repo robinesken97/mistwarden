@@ -22,6 +22,7 @@ const h = vi.hoisted(() => {
   let version = 0;
   const state = {
     userRole: 'GM' as string,
+    spiritTool: true,
     currentMap: null as unknown,
     playerSpiritVisible: false as boolean,
   };
@@ -65,7 +66,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const mapActions = (await import('@/test/viewedMapContext')).mapActionsFor(() => h.state.currentMap, () => undefined);
   const noop = () => undefined;
   const campaign = {
-    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, status: 'ACTIVE', memberships: [], characters: [],
+    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, get spiritLayerTool() { return h.state.spiritTool; }, status: 'ACTIVE', memberships: [], characters: [],
     maps: [{ id: 'map-a', name: 'Map A' }, { id: 'map-b', name: 'Map B' }],
   };
   return {
@@ -192,7 +193,7 @@ beforeEach(() => {
   h.sent.length = 0;
   h.handlers.clear();
   useGameStore.getState().setTokens([]);
-  h.set({ userRole: 'GM', currentMap: mapWith(), playerSpiritVisible: false });
+  h.set({ userRole: 'GM', spiritTool: true, currentMap: mapWith(), playerSpiritVisible: false });
 });
 
 /** The wide layout's rail on the map's right edge (map/MapRail.tsx). */
@@ -205,6 +206,22 @@ function openPopover(cell: string) {
   fireEvent.click(within(rail()).getByRole('button', { name: cell }));
   return screen.getByRole('group', { name: cell });
 }
+
+const openSpirit = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'DM tools' }));
+  fireEvent.click(within(screen.getByRole('region', { name: 'DM tools' })).getByRole('tab', { name: 'Spirit' }));
+  return screen.getByRole('region', { name: 'DM tools' });
+};
+
+describe('the spirit layer switch', () => {
+  it.each([true, false])('on: %s, the DM tools have the Spirit tab', (tool) => {
+    h.set({ spiritTool: tool });
+    render(<MapCanvas />);
+    fireEvent.click(screen.getByRole('button', { name: 'DM tools' }));
+    const tab = within(screen.getByRole('region', { name: 'DM tools' })).queryByRole('tab', { name: 'Spirit' });
+    expect(tab !== null).toBe(tool);
+  });
+});
 
 describe('the zoom readout', () => {
   it('takes a typed zoom on Enter, and leaves the zoom on Escape', () => {
@@ -238,7 +255,7 @@ describe("the rail's names", () => {
       // The Measure card beside its cell is not the rail's: its Close has a title of its own.
       const cells = within(rail()).getAllByRole('button').filter((b) => !b.closest('section') && b.closest('[data-rail-cell]'));
       expect(cells.map((b) => b.getAttribute('aria-label'))).toEqual([
-        'Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools',
+        'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map',
       ]);
       for (const button of cells) {
         expect(button).not.toHaveAttribute('title');
@@ -256,7 +273,7 @@ describe("the rail's names", () => {
       expect(within(gridCard).getAllByRole('switch').map((g) => g.getAttribute('aria-label'))).toEqual(['Grid', 'Markers', 'Place freely', 'Grid lines']);
       expect(within(gridCard).getAllByRole('radiogroup').map((g) => g.getAttribute('aria-label'))).toEqual(['Line colour', 'Line width', 'Snap tokens']);
       fireEvent.keyDown(document, { key: 'Escape' });
-      fireEvent.click(within(rail()).getByRole('button', { name: 'Spirit Layer' }));
+      openSpirit();
       expect(switchOf('Spirit tokens')).toBeChecked();
     } finally {
       vi.useRealTimers();
@@ -295,8 +312,8 @@ describe("the rail's names", () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('group', { name: 'Grid' })).toBeNull();
 
-    fireEvent.click(within(rail()).getByRole('button', { name: 'Spirit Layer' }));
-    const spirit = screen.getByRole('region', { name: 'Spirit Layer' });
+    openSpirit();
+    const spirit = screen.getByRole('region', { name: 'DM tools' });
     turn('Spirit tokens', false, spirit);
     expect(switchOf('Spirit tokens', spirit)).not.toBeChecked();
   });
@@ -508,29 +525,29 @@ describe('the rail', () => {
     localStorage.clear();
   });
 
-  // The view, the tools and the GM's layers, one column with a line between groups.
+  // The tools, the GM's layers and the view, one column with a line between groups.
   it('stands its cells in one column on a tall map, in groups', () => {
     render(<MapCanvas />);
     mapIsTall(800);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
+    expect(railNames()).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
     const column = rail().lastElementChild!;
-    // The zoom between its buttons, and a line before Measure and before GM tools.
+    // A line before the GM's layers and before the view, the zoom between its buttons.
     const cells = Array.from(column.children).map((c) => c.getAttribute('aria-hidden') === 'true' ? '---' : c.getAttribute('aria-label') ?? c.querySelector('button')?.getAttribute('aria-label') ?? c.textContent);
-    expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', '---', 'Active effects', 'DM tools']);
+    expect(cells).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', '---', 'Active effects', 'DM tools', '---', 'Grid', 'Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map']);
   });
 
   // The floating card's cells are 44 px for a mouse too: one column of 13 is 638 pixels, and
   // with 16 to spare it no longer fits a map 646 tall.
-  it('goes to two columns on a short map, read down the left one and on down the right', () => {
+  it('goes to two columns on a short map, the tools inside', () => {
     render(<MapCanvas />);
     mapIsTall(646);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
     const [left, right] = Array.from(rail().children) as HTMLElement[];
-    expect(railNames(left)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area']);
-    expect(railNames(right)).toEqual(['Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
+    expect(railNames(left)).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens']);
+    expect(railNames(right)).toEqual(['Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
 
     mapIsTall(656);
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
@@ -540,13 +557,13 @@ describe('the rail', () => {
   it('gives a player the view and the tools, and no layers of the DM', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area', 'Ping', 'Select tokens']);
+    expect(railNames()).toEqual(['Measure', 'Spell area', 'Ping', 'Select tokens', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
   });
 
   it('offers only the view with no map open', () => {
     h.set({ currentMap: null });
     render(<MapCanvas />);
-    expect(railNames()).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Spirit Layer']);
+    expect(railNames()).toEqual(['Grid', 'Zoom out', 'Zoom in', 'Fit map']);
   });
 
   // Its readout is one cell, "300%" in 13 px type.
@@ -578,7 +595,7 @@ describe('the rail', () => {
   });
 });
 
-describe('the spirit realm label', () => {
+describe('the spirit layer label', () => {
   // The band spans the map's width at its top; the strip of it beside the
   // label is the map's: a click, a tap, a long-press or the wheel there
   // reaches the map.
@@ -586,7 +603,7 @@ describe('the spirit realm label', () => {
     h.set({ userRole: 'PLAYER', playerSpiritVisible: true });
     render(<MapCanvas />);
 
-    const label = screen.getByText('Spirit Realm').closest('.animate-pulse-soft')!;
+    const label = screen.getByText('Spirit layer').closest('.animate-pulse-soft')!;
     expect(classesOf(label.parentElement!)).toContain('pointer-events-none');
     expect(classesOf(label)).toContain('pointer-events-auto');
   });
@@ -597,7 +614,7 @@ describe('the spirit realm label', () => {
     h.set({ userRole: 'PLAYER', playerSpiritVisible: true });
     render(<MapCanvas />);
 
-    const label = screen.getByText('Spirit Realm').closest('.animate-pulse-soft')!;
+    const label = screen.getByText('Spirit layer').closest('.animate-pulse-soft')!;
     expect(classesOf(label.parentElement!)).toEqual(expect.arrayContaining(['top-2', 'left-2']));
     expect(classesOf(label)).not.toContain('ml-auto');
     expect(label.parentElement).not.toContainElement(rail());

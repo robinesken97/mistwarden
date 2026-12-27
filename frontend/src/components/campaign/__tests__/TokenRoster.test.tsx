@@ -20,9 +20,10 @@ import { TokenDisposition, TokenLayer, TokenType } from '@/types';
 const showToast = vi.fn();
 const emitMapChange = vi.fn();
 
+const flags = vi.hoisted(() => ({ spiritTool: true }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
-    campaign: { id: 'campaign-1', memberships: [] },
+    campaign: { id: 'campaign-1', memberships: [], spiritLayerTool: flags.spiritTool },
     // The table is on another map than the one on screen (the GM prepares
     // map-1), so a request naming the table's map is caught.
     currentMap: { id: 'map-table', width: 20, height: 20 },
@@ -45,6 +46,7 @@ const goblin: Token = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  flags.spiritTool = true;
   api.deleteToken.mockResolvedValue({ message: 'ok' });
   api.updateToken.mockResolvedValue({ token: goblin });
   useGameStore.getState().setTokens([goblin], 'map-1');
@@ -55,6 +57,16 @@ async function choose(label: string) {
   await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
   await userEvent.click(await screen.findByRole('menuitem', { name: label }));
 }
+
+describe('the spirit layer switch', () => {
+  it.each([[true, 1], [false, 0]])('on: %s, the row menu offers to send a token there %i time(s)', async (tool, entries) => {
+    flags.spiritTool = tool;
+    render(<TokenRoster />);
+    await userEvent.click(screen.getByRole('button', { name: 'More for Goblin' }));
+    await screen.findByRole('menuitem', { name: 'Duplicate' });
+    expect(screen.queryAllByRole('menuitem', { name: 'Send to the spirit layer' })).toHaveLength(entries);
+  });
+});
 
 describe("the roster's groups", () => {
   it('follow the ring colours: Party, Friendly, Neutral, Hostile, Objects, leaving out empty ones', () => {
@@ -155,7 +167,7 @@ describe('the roster row actions', () => {
     await userEvent.click(more);
     const menu = await screen.findByRole('menu', { name: 'More for Goblin' });
     expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(
-      ['Edit token', 'Hide from players', 'Obscure identity', 'Send to Spirit Realm', 'Duplicate', 'Remove from map']);
+      ['Edit token', 'Hide from players', 'Obscure identity', 'Send to the spirit layer', 'Duplicate', 'Remove from map']);
   });
 
   // Five 44-pixel actions do not fit beside the name in a 260-pixel panel,
@@ -173,7 +185,7 @@ describe('the roster row actions', () => {
       expect(more.className.split(/\s+/)).toContain('size-11');
       await userEvent.click(more);
       const sheet = await screen.findByRole('dialog', { name: 'Goblin' });
-      for (const name of ['Edit token', 'Hide from players', 'Obscure identity', 'Send to Spirit Realm', 'Duplicate', 'Remove from map']) {
+      for (const name of ['Edit token', 'Hide from players', 'Obscure identity', 'Send to the spirit layer', 'Duplicate', 'Remove from map']) {
         expect(within(sheet).getByRole('button', { name })).toBeInTheDocument();
       }
       await userEvent.click(within(sheet).getByRole('button', { name: 'Hide from players' }));
@@ -220,10 +232,10 @@ describe('the Scenes panel\'s Tokens tab', () => {
     expect(screen.getByText('No token is named like that.')).toBeInTheDocument();
   });
 
-  it('sends a token to the Spirit Realm from its menu', async () => {
+  it('sends a token to the Spirit layer from its menu', async () => {
     api.updateToken.mockResolvedValue({});
     render(<TokenRoster bare />);
-    await choose('Send to Spirit Realm');
+    await choose('Send to the spirit layer');
     await waitFor(() => expect(api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-1', 'goblin', { layer: 'spirit' }));
   });
 });

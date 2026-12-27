@@ -34,7 +34,6 @@ export interface RailCellProps {
   expanded?: boolean;
   disabled?: boolean;
   tour?: string;
-  spirit?: boolean;
   buttonRef?: Ref<HTMLButtonElement>;
   /** Told when a finger has held the cell up to its name. */
   onNameHeld?: () => void;
@@ -42,7 +41,7 @@ export interface RailCellProps {
   children?: ReactNode;
 }
 
-export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, disabled, tour, spirit, buttonRef, onNameHeld, children }: RailCellProps) {
+export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, disabled, tour, buttonRef, onNameHeld, children }: RailCellProps) {
   const [named, setNamed] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
@@ -95,7 +94,7 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
           'flex size-10 pointer-coarse:size-11 items-center justify-center rounded-[10px] transition-colors select-none [-webkit-touch-callout:none]',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-40 disabled:cursor-not-allowed',
           on ? 'bg-brand/20 text-brand-ink shadow-[inset_0_0_0_1px_var(--color-brand)]' : 'hover:bg-ink/5',
-          spirit ? 'text-spirit-ink' : !on && 'text-ink',
+          !on && 'text-ink',
         )}
       >
         {Icon && <Icon className="w-4 h-4" aria-hidden="true" />}
@@ -230,27 +229,23 @@ export interface MapRailProps {
 }
 
 /**
- * The rail: the view's cells, the tools' and the GM's layers, in one column
- * with a line between groups, or in two (`twoColumns`). The floating card's
- * two read as its one column does: down the left one, then down the right. A
- * phone's have the tools inside, the view and the GM's layers outside.
+ * The rail: the tools' cells, the GM's layers and the view's, top to bottom in
+ * one column with a line between groups, or in two (`twoColumns`): the tools
+ * inside, the GM's layers and the view outside.
  */
 export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centred = false, scrolls = false, top = 0, right = 0, bottom = 0 }: MapRailProps) {
-  const groups = [view, tools, gm].map((g) => g.filter(Boolean));
+  const groups = [tools, gm, view].map((g) => g.filter(Boolean));
   const line = (key: string) => <div key={key} className={cn('mx-1.5 h-px shrink-0', slim ? '-my-[2.5px] bg-hairline' : 'bg-ink/20')} aria-hidden="true" />;
   const column = (parts: ReactNode[][], key: string) => (
     <div key={key} className="flex flex-col gap-1">
       {parts.filter((p) => p.length > 0).flatMap((p, i) => (i > 0 ? [line(`${key}-${i}`), ...p] : p))}
     </div>
   );
-  const [v, t, g] = groups;
-  const columns = () => {
-    if (!twoColumns) return column(groups, 'one');
-    if (slim) return [column([t], 'inner'), column([v, g], 'outer')];
-    let room = Math.ceil(groups.flat().length / 2);
-    const left = groups.map((group) => { const cells = group.slice(0, room); room -= cells.length; return cells; });
-    return [column(left, 'left'), column(groups.map((group, i) => group.slice(left[i].length)), 'right')];
-  };
+  const [t, g, v] = groups;
+  // In two, the tools stand inside (towards the map), the DM's and the view outside.
+  const columns = () => (twoColumns
+    ? [t.length > 0 && column([t], 'inner'), column([g, v], 'outer')]
+    : column(groups, 'one'));
   const rail = (
     <nav
       aria-label="Map tools"

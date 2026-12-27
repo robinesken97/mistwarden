@@ -29,6 +29,7 @@ const h = vi.hoisted(() => {
   let version = 0;
   const state = {
     userRole: 'GM' as string,
+    spiritTool: true,
     currentMap: null as unknown,
     status: 'ACTIVE' as string,
     memberships: [] as Array<{ userId: string; role: string; user: { displayName: string } }>,
@@ -78,7 +79,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   const mapActions = (await import('@/test/viewedMapContext')).mapActionsFor(() => h.state.currentMap, () => undefined);
   const noop = () => undefined;
   const campaign = {
-    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false,
+    id: 'campaign-1', name: 'Test', spiritLayerEnabled: false, get spiritLayerTool() { return h.state.spiritTool; },
     get characters() { return h.state.characters; },
     get status() { return h.state.status; },
     get memberships() { return h.state.memberships; },
@@ -356,7 +357,7 @@ const gm = (play: string[] = ['Roll'], mount = false) => [
 ];
 const SHEET = ['View Character Sheet', 'Roll'];
 /** "More" on a creature the DM may push and send across the planes. */
-const MORE = ['› Affliction', '› Sense traps', '› ---', '› Teleport', '› Push or pull', '› Spirit Realm', '› ---', '› Duplicate', '› Save as Template'];
+const MORE = ['› Affliction', '› Sense traps', '› ---', '› Teleport', '› Push or pull', '› Spirit layer', '› ---', '› Duplicate', '› Save as Template'];
 
 /** A promise the test settles. */
 function deferred() {
@@ -433,7 +434,7 @@ describe("the DM's token menu", () => {
     expect(rows()).toEqual(gm([], true));
   });
 
-  it('on an object: no Roll, no push and no crossing to the spirit realm', () => {
+  it('on an object: no Roll, no push and no crossing to the spirit layer', () => {
     render(<MapCanvas />);
     show(goblin({ type: TokenType.OBJECT }));
     rightClick(0, 19);
@@ -455,14 +456,14 @@ describe("the DM's token menu", () => {
     expect(rows()).toEqual(gm(SHEET, true));
   });
 
-  it('on a hidden, obscured token in the spirit realm: each switch is checked', () => {
+  it('on a hidden, obscured token in the spirit layer: each switch is checked', () => {
     render(<MapCanvas />);
     show(goblin({ visible: false, obscured: true, layer: TokenLayer.SPIRIT }));
     rightClick(0, 19);
 
     expect(rows()).toEqual(gm());
     expect(submenuOf('Players see')).toEqual(['› Hide from Players ✓', '› Obscure Identity ✓', '› Hide Name']);
-    expect(submenuOf('More')).toEqual(MORE.map((r) => (r === '› Spirit Realm' ? '› Spirit Realm ✓' : r)));
+    expect(submenuOf('More')).toEqual(MORE.map((r) => (r === '› Spirit layer' ? '› Spirit layer ✓' : r)));
   });
 
   it('on one of several selected creatures: keeps them selected, and rolls initiative for them as a group', () => {
@@ -710,14 +711,14 @@ describe('Move to Map', () => {
   });
 });
 
-describe('crossing to the spirit realm', () => {
+describe('crossing to the spirit layer', () => {
   it('shows Moving, disabled, on any token’s menu while the crossing is on its way', async () => {
     const crossing = deferred();
     h.api.updateToken.mockReturnValue(crossing.promise);
     render(<MapCanvas />);
     show(goblin(), token('tok-wolf', 'Wolf', 4, 19, { layer: TokenLayer.SPIRIT }));
     rightClick(0, 19);
-    await click(menuRow('Spirit Realm'));
+    await click(menuRow('Spirit layer'));
 
     expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', { layer: 'spirit' });
     expect(openMenu()).toBeNull();
@@ -731,7 +732,20 @@ describe('crossing to the spirit realm', () => {
 
     await act(async () => { crossing.resolve({}); });
     rightClick(0, 19);
-    expect(submenuOf('More')).toContain('› Spirit Realm ✓');
+    expect(submenuOf('More')).toContain('› Spirit layer ✓');
+  });
+});
+
+describe('the spirit layer switch off', () => {
+  it('leaves the token menu without the way to the spirit layer', () => {
+    h.set({ spiritTool: false });
+    render(<MapCanvas />);
+    const target = goblin();
+    show(target);
+    fireEvent.contextMenu(surface(), at(target.position.x, target.position.y));
+    expect(submenuOf('More')).toContain('› Duplicate');
+    expect(submenuOf('More')).not.toContain('› Spirit layer');
+    h.set({ spiritTool: true });
   });
 });
 
@@ -919,8 +933,8 @@ describe('what each item does', () => {
     ['Obscure Identity', { obscured: true }, { obscured: false }],
     ['Hide Name', {}, { nameHidden: true }],
     ['Hide Name', { nameHidden: true }, { nameHidden: false }],
-    ['Spirit Realm', {}, { layer: 'spirit' }],
-    ['Spirit Realm', { layer: TokenLayer.SPIRIT }, { layer: 'token' }],
+    ['Spirit layer', {}, { layer: 'spirit' }],
+    ['Spirit layer', { layer: TokenLayer.SPIRIT }, { layer: 'token' }],
   ])('%s on %o changes the token and closes the menu', async (label, extra, patch) => {
     const { closed } = await chooseOn(goblin(extra), label);
     expect(h.api.updateToken).toHaveBeenCalledWith('campaign-1', 'map-a', 'tok-goblin', patch);
