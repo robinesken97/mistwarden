@@ -75,7 +75,8 @@ beforeAll(async () => {
   mapId = (await prisma.map.create({ data: {
     campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: [],
   } })).id;
-  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId, status: 'ACTIVE', automation: { effects: 'suggest' } } });
+  // Without the movement rule no way is known, and only then is a crossing asked about.
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId, status: 'ACTIVE', automation: { effects: 'suggest', movement: 'manual' } } });
   rest = request.agent(app);
   expect((await rest.post('/api/auth/login').send({ email: user.email, password: TEST_PASSWORD })).status).toBe(200);
   server = await createWsTestServer();
@@ -145,7 +146,7 @@ describe('a crossing card and the routes that take a creature away', () => {
 
 describe('Resolve on a crossing card of a turn gone by', () => {
   it('is refused as no longer waiting, not answered ok with nothing dealt', async () => {
-    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' } } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', movement: 'manual' } } });
     const card = await crossing(goblin);
     // The turn changed and the sweep has not run yet (a Resolve a few milliseconds after the change).
     fightOn(goblin);
@@ -155,6 +156,6 @@ describe('Resolve on a crossing card of a turn gone by', () => {
     // The other DM pages are told to close it; this one closes itself from the refusal.
     await eventually(() => heard.closed, (c) => c.length >= 1);
     expect(heard.closed).toEqual([expect.objectContaining({ id: card.id, choice: 'skip' })]);
-    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest', movement: 'manual' } } });
   });
 });

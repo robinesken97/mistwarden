@@ -194,6 +194,23 @@ describe('an opportunity attack against a creature that disengaged', () => {
   });
 });
 
+describe('an opportunity attack on a creature that moves inside the reach', () => {
+  it('is offered once a move, from the first square it came to, and only by the one whose feature says so', async () => {
+    await setSheet(aliceId, ward([opportunity({ do: 'onMove' })]));
+    await setTokens((t) => at('orc', 2, 1)(at('dog', 9, 9)(at('bob', 9, 1)(t))));
+    move('orc', 2, 6);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    await quiet();
+    expect(cardsOf('gm')).toEqual([['pc', 'Orc moves within your reach.']]);
+    clear();
+    fight();
+    await setTokens((t) => at('orc', 1, 4)(at('dog', 9, 9)(t)));
+    move('orc', 1, 6);
+    await quiet();
+    expect(offersTo('gm')).toEqual([]);
+  });
+});
+
 describe('an opportunity attack on a creature that comes into reach', () => {
   const guardian = (weapon = 'Glaive', more: object = {}) => ward([opportunity({ do: 'onEnter', wields: 'reach' })], { ...plain(), inventory: [armed(weapon, more)] });
 

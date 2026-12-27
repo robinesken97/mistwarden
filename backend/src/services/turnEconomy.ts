@@ -662,7 +662,10 @@ export const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', '
  * footprint (utils/rules/targetContext.ts, which sizes its second token). Null where nothing tells it.
  */
 export async function sizeOf(campaignId: string, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
-  const sheet = await tokenSheet(campaignId, token);
+  return sizeBySheet(await tokenSheet(campaignId, token), token, other, map);
+}
+/** The same where the token's sheet (null without one) is read already. */
+export async function sizeBySheet(sheet: unknown, token: Token, other: Token, map: TableMap): Promise<CreatureSize | null> {
   if (sheet && formOf(sheet)) {
     const form = await formCreatureOf(sheet);
     const line = form?.creatureType ?? (form?.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;

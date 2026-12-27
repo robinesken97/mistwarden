@@ -350,7 +350,7 @@ describe('a move out of a reach and into one', () => {
 
   it('leaves nobody a card where the DM alone knows of both: as for one hidden by hand', async () => {
     await setTokens({ orc: { position: { x: 5, y: 4 }, disposition: 'friendly' } });
-    await fogOver([5, 4]);
+    await fogOver([5, 4], [6, 4]); // all of its way inside the warden's reach
     await move(12, 4);
     expect(offers('gm')).toEqual([]);
     expect(offers('alice')).toEqual([]);
@@ -376,7 +376,7 @@ describe('the attack of an opportunity on one that has left into the fog', () =>
   const PACK = { name: 'Pack Tactics', description: 'The wolf has advantage on an attack roll against a creature if at least one of its allies is within 5 feet of the creature and the ally isn\'t incapacitated.' };
   // Bob's hound stands beside the orc, and so does Aldra, its ally; the warden, the orc's, may shield it where `guarded`.
   it.each([['at once', false], ['after another reaction was asked about first', true]] as const)('%s: judged where it stood when it left', async (_, guarded) => {
-    await setTokens({ orc: { position: { x: 2, y: 1 } }, hound: { position: { x: 3, y: 1 }, statBlock: { ac: 12, traits: [PACK] } }, warden: { position: { x: 2, y: 2 } } });
+    await setTokens({ orc: { position: { x: 2, y: 1 } }, hound: { position: { x: 1, y: 0 }, statBlock: { ac: 12, traits: [PACK] } }, warden: { position: { x: 2, y: 2 } } });
     if (guarded) await setSheet(wardenId, { ...plain(), featuresAndTraits: [{ name: 'Fighting Style: Protection' }], inventory: [{ id: 'shield', name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', base: 2 } }] });
     await fogOver([12, 1]);
     sockets.gm.emit('token.move.start', { tokenId: 'orc', mapId });

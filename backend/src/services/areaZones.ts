@@ -1096,10 +1096,10 @@ export function crossingEntry(campaignId: string, turn: string, areaId: string, 
 /**
  * After a move: each zone with dice on entering that the token moved into meets it, once a turn (firstEntry). In a fight,
  * along its way; outside one, for a teleport and for the GM's REST placing, where it lands.
- * shortcut: a drag (token.move.end) and a REST move send no path, so the straight line between their ends stands in, as
- * the movement budget counts it (services/movement.ts). A crossing judged on that line alone (the move ends outside) is
+ * shortcut: only a push and an acting creature's counted move say their way (event `path`); for any other the straight line
+ * between its ends stands in. A crossing judged on that line alone (the move ends outside) is
  * a card to the GMs (areaTriggers.ts proposeCrossing): nothing is rolled until one resolves it, and only then is it the
- * turn's entry. Read the path once a drag sends one.
+ * turn's entry.
  */
 async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   const areas = await prisma.mapArea.findMany({ where: { mapId: event.mapId, kind: 'area', ...DEALS, damageWhen: { in: ['enter', 'appearEnterTurnEnd'] } } });

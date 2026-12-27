@@ -368,9 +368,10 @@ export type Modifier =
  * - `bestOfThree`: an attack roll with advantage, not one with Strength, rolls the lower d20 once more: the highest of three (services/combatEvents.ts resolveAttack);
  * - `doorSense`: advantage on its Perception to find secret doors (services/trapDetection.ts);
  * - `critSurprised`: its hit on a surprised creature is a critical hit (services/combatEvents.ts resolveAttack);
- * - `sneakAlone`: Sneak Attack needs no advantage where no creature but the target is within 5 feet of it (targetContext.ts appliesOnTarget).
+ * - `sneakAlone`: Sneak Attack needs no advantage where no creature but the target is within 5 feet of it (targetContext.ts appliesOnTarget);
+ * - `nimble`: it moves through the space of any creature larger than itself, a foe's too (moveSpaces.ts creatureSpaces).
  */
-export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone'] as const;
+export const KNACKS = ['neverSurprised', 'noUnseenAdvantage', 'quickStand', 'dimSight', 'missKeepsHidden', 'doorSense', 'kitHeals', 'bestOfThree', 'critSurprised', 'sneakAlone', 'nimble'] as const;
 export type Knack = (typeof KNACKS)[number];
 /**
  * The weapon a feature names, marked on its inventory row by the field of the same name: a warlock's pact weapon, a paladin's
@@ -753,11 +754,12 @@ export type ReactionHook = ReactionNeeds & (
 /**
  * What a feature changes of opportunity attacks (services/reactions.ts opportunityAttacksAfterMove).
  * Of the holder's own: `ignoreDisengage`, Disengage does not protect from them; `onEnter`, one also where a creature comes into
- * the reach of a melee weapon in use with this property, or of one of these kinds by name; `spell`, in place of the attack a spell with a casting time of 1 action
+ * the reach of a melee weapon in use with this property, or of one of these kinds by name; `onMove`, one also where a creature moves at
+ * least 5 feet inside its reach; `spell`, in place of the attack a spell with a casting time of 1 action
  * that targets that creature alone. Of others' against the holder: `notFromAttacked`, none from a creature it made a melee attack
  * against this turn; `hindered`, they are made with disadvantage (Escape the Horde). What a hit of one does is a `trigger` with `opportunity`.
  */
-export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wields: WeaponProperty | string[] } | { do: 'spell' } | { do: 'notFromAttacked' } | { do: 'hindered' };
+export type OpportunityRule = { do: 'ignoreDisengage' } | { do: 'onEnter'; wields: WeaponProperty | string[] } | { do: 'onMove' } | { do: 'spell' } | { do: 'notFromAttacked' } | { do: 'hindered' };
 
 export type HookAction =
   | { heal: Formula | DiceFormula }

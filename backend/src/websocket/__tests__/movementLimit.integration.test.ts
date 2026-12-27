@@ -52,6 +52,8 @@ const tok = (id: string, x: number, y: number, extra: Record<string, unknown> = 
   id, name: id, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0, conditions: [], metadata: {},
   visible: true, controlledBy: null, characterId: null, type: 'npc', disposition: 'hostile', ...extra,
 });
+/** Column `x` painted too far up for a way round it to be cheaper. */
+const band = (x: number) => [0, 1, 2, 3, 4, 5].map((y) => ({ x, y }));
 const tokens = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens);
 const at = async (id: string) => (await tokens()).find((t) => t.id === id)!.position;
 const patchToken = async (id: string, patch: Record<string, unknown>) =>
@@ -178,16 +180,22 @@ describe('a move on the creature\'s own turn', () => {
     expect(await drop(player, 'brann', { x: 19, y: 1 })).toBeNull();
   });
 
-  it('counts difficult terrain double, and says so only where it made the cost', async () => {
+  it('goes round difficult terrain where that is cheaper, with no word of it', async () => {
     await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([{ x: 3, y: 1 }, { x: 4, y: 1 }]) } });
-    expect(await drop(player, 'brann', { x: 6, y: 1 })).toBe('That is 35 ft, 30 ft left this turn. Difficult terrain on the straight line costs double, shorter steps can go around it');
+    expect(await drop(player, 'brann', { x: 7, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(30);
+  });
+
+  it('counts difficult terrain double, and says so only where it made the cost', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([3, 4].flatMap((x) => band(x))) } });
+    expect(await drop(player, 'brann', { x: 6, y: 1 })).toBe('That is 35 ft, 30 ft left this turn. Difficult terrain is in the way: this is the cheapest way through it or round it');
     expect(await drop(player, 'brann', { x: 5, y: 1 })).toBeNull();
     expect(moved('brann')).toBe(30);
   });
 
   it("costs who has Land's Stride nothing more on nonmagical ground, and double where a spell made it", async () => {
     const strider = (level: number, more: object = {}) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', classes: [{ name: 'Ranger', level }], level, hp: { current: 10, maximum: 10, temporary: 0 }, baseSpeed: 30, speedMode: 'computed', conditions: [], ...more }) } });
-    const cells = [2, 3, 4, 5, 6, 7].map((x) => ({ x, y: 1 }));
+    const cells = [2, 3, 4, 5, 6, 7].flatMap(band);
     await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson(cells) } });
     const brush = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 925, sizeFt: 5, label: 'Undergrowth', movementCost: 4 } });
     try {
@@ -220,8 +228,8 @@ describe('a move on the creature\'s own turn', () => {
       await prisma.mapArea.update({ where: { id: brush.id }, data: { label: 'Plant Growth' } });
       fight('brann');
       await patchToken('brann', { position: { x: 1, y: 1 } });
-      expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
-      expect(moved('brann')).toBe(30); // 5, 20 into the growth, 5
+      expect(await drop(player, 'brann', { x: 3, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(25); // 5, 20 into the growth
     } finally {
       await prisma.mapArea.delete({ where: { id: brush.id } });
     }
@@ -231,10 +239,10 @@ describe('a move on the creature\'s own turn', () => {
     const feature = { name: 'Test Runner', effects: [{ name: 'Test Runner', source: { kind: 'feature', name: 'Test Runner' }, modifiers: [{ kind: 'terrain', ignores: 'dashing' }] }] };
     const had = (await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as object;
     await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...had, featuresAndTraits: [feature] }) } });
-    await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([2, 3, 4, 5, 6, 7].map((x) => ({ x, y: 1 }))) } });
+    await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson([2, 3, 4, 5, 6, 7].flatMap(band)) } });
     const web = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 925, sizeFt: 5, label: 'Web', difficultTerrain: true, movementCost: 4 } });
     try {
-      expect(await drop(player, 'brann', { x: 7, y: 1 })).toContain('70 ft');
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toContain('60 ft');
       expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash', slot: 'action' })).ok).toBe(true);
       const told: TurnEconomy[] = [];
       const listen = (s: { combatants: Array<{ tokenId: string; economy: TurnEconomy }> }) => told.push(s.combatants.find((c) => c.tokenId === 'brann')!.economy);

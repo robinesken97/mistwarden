@@ -860,8 +860,26 @@ describe('a zone with dice on entering, once per creature, area and turn', () =>
   const moonbeam = () => { const { x, y } = centre(10, 10); return { effect: 'damage', label: 'Moonbeam', damage: '2d10', damageType: 'radiant', saveAbility: 'wis', saveDc: 30, sizeFt: 5, anchorX: x, anchorY: y }; };
   afterEach(() => clearState(campaignId));
 
-  /** The goblin dragged from one side of Moonbeam to the other in its turn: no path, so only the straight line shows the crossing. */
+  it('in a fight, a counted move meets it on its way: across it at once, round it not at all', async () => {
+    await setMode('auto');
+    await place(gm, moonbeam());
+    await setGoblin(6, 10);
+    fightOn(goblin);
+    const crossed = await during(() => move(goblin, 14, 10), (h) => h.told.length >= 1);
+    expect(onGoblin(crossed.told, 'enter')).toEqual([expect.objectContaining({ mode: 'auto', applied: true })]);
+    expect(crossed.cards).toEqual([]);
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await place(gm, { ...moonbeam(), difficultTerrain: true });
+    await setGoblin(6, 10);
+    fightOn(goblin, 2, 2);
+    const round = await during(() => move(goblin, 14, 10));
+    expect([round.told, round.cards]).toEqual([[], []]);
+  });
+
+  /** The goblin dragged from one side of Moonbeam to the other in its turn, the movement rule off: no way is known, so only the straight line shows the crossing. */
   const dragAcross = async () => {
+    const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId }, select: { automation: true } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { ...(automation as object), movement: 'manual' } } });
     await place(gm, moonbeam());
     await setGoblin(6, 10);
     fightOn(goblin);
