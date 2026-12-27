@@ -66,7 +66,7 @@ import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpStays, tempHpValue } from '../utils/rules/effects/tempHp';
-import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type AuraGrants, type ContextTag, type DamageType, type DiceFormula, type Effect, type FeatureSaveAttack, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
+import { DAMAGE_TYPES, AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type Apart, type AuraGrants, type ContextTag, type DamageType, type DiceFormula, type Effect, type FeatureSaveAttack, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines, type HitTraits } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
@@ -82,7 +82,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import type { RollAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { fearInSight } from './bindingSources';
-import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState, termsReadBy } from './effects';
+import { applyEffect, campaignEffectsMode, endRows, inForce, seenBy, sendEffectsState, sentToItsPlayers, termsReadBy } from './effects';
 import { heldSpellTurn } from './heldSpells';
 import { immersedNow } from './immersion';
 import { auraHolderOf } from '../utils/rules/effects/aura';
@@ -527,9 +527,27 @@ export function saveTags(from: { spell?: boolean; /** The spell's name, or that 
   return {
     ...((from.spell || from.magic) && { vsMagic: true }), ...(from.spell && { vsSpell: true }), ...(from.trap && { vsTrap: true }),
     ...(PLANT_SPELLS.has((from.named ?? '').trim().toLowerCase()) && { vsPlants: true }),
+    ...Object.fromEntries(DAMAGE_TYPES.flatMap((t) => (from.damage?.includes(t) ? [[`vsDamage:${t}`, true]] : []))),
     ...((from.damage?.includes('poison') || given.includes('poisoned')) && { vsPoison: true }),
     ...Object.fromEntries(Object.entries(AURA_SAVE_CONDITIONS).flatMap(([condition, tag]) => (given.includes(condition) ? [[tag, true]] : []))),
   };
+}
+
+/** The auras on the row's creature that wait for a save against their holder's own spells and features (aura.ts `saveDisadvantage`): each holder's token id. */
+export const holdersSavedAgainst = (effects: readonly Effect[]): string[] =>
+  effects.flatMap((e) => (e.modifiers.some((m) => m.kind === 'roll' && m.on.kind === 'save' && m.when?.includes('vsAuraHolder')) ? auraHolderOf(e) ?? [] : []));
+
+/**
+ * The tag of a save that one of `by` (token or character ids) asks through a spell or a feature of its own, of a creature in its aura
+ * (a cast's: services/combatEvents.ts casterTags). None where a player of that creature is not sent the holder: the roll would tell of it.
+ */
+export async function auraHolderTag(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, by: ReadonlyArray<string | null | undefined>): Promise<SaveTags> {
+  const holders = holdersSavedAgainst(await effectsOn(campaignId, row, true));
+  if (holders.length === 0) return {};
+  const tokens = (await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } })).flatMap((m) => readTokens(m.tokens));
+  const holder = tokens.find((t) => holders.includes(t.id) && (by.includes(t.id) || (!!t.characterId && by.includes(t.characterId))));
+  const target = tokens.find((t) => (row.targetCharacterId ? t.characterId === row.targetCharacterId : t.id === row.targetTokenId));
+  return holder && target && (await sentToItsPlayers(campaignId, target, holder.id)) ? { vsAuraHolder: true } : {};
 }
 
 /**
@@ -805,7 +823,7 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return tellIt(owed);
   const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc, undefined, {
-    tags: saveTags({ spell: effect.source.kind === 'spell', named: effect.source.name, magic: await sourceIsMagical(campaignId, effect.source), effect }),
+    tags: { ...saveTags({ spell: effect.source.kind === 'spell', named: effect.source.name, magic: await sourceIsMagical(campaignId, effect.source), effect }), ...(await auraHolderTag(campaignId, row, [row.sourceTokenId, row.sourceCharacterId])) },
   });
   if (!saved) return tellIt(`${owed} (roll it by hand)`);
   const { total, passed, named } = saved;

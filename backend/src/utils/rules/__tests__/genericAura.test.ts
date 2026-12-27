@@ -139,6 +139,13 @@ describe('the stored shape (validators/effects.ts)', () => {
     expect(ok({ kind: 'hpMaxKept' })).toBe(true);
     expect(ok({ kind: 'aura', feet: 10, reach: 'enemies', grants: { attackedAdvantage: { melee: true, notOwn: true }, attackOthersDisadvantage: true, onlyIf: 'frightened' } })).toBe(true);
   });
+  it('takes a limited save disadvantage, one modifier for each ability and type, and refuses one without a limit', () => {
+    const saveDisadvantage = { abilities: ['wis' as const], ofHolder: true as const, damage: ['fire' as const, 'cold' as const] };
+    expect(ok({ kind: 'aura', feet: 10, grants: { saveDisadvantage } })).toBe(true);
+    expect([{ abilities: ['wis'] }, {}].map((d) => ok({ kind: 'aura', feet: 10, grants: { saveDisadvantage: d } }))).toEqual([false, false]);
+    expect(auraGrantEffect({ saveDisadvantage }, null)).toMatchObject({ harmful: true, modifiers: ['fire', 'cold'].map((t) => ({ kind: 'roll', on: { kind: 'save', ability: 'wis' }, mode: 'dis', when: ['vsAuraHolder', `vsDamage:${t}`] })) });
+    expect(auraGrantEffect({ saveDisadvantage: 'all' }, null).modifiers).toEqual([{ kind: 'roll', on: { kind: 'save' }, mode: 'dis' }]);
+  });
   it('refuses a limit that limits nothing, and a condition alone', () => {
     expect(ok({ kind: 'aura', feet: 10, grants: { attackedAdvantage: {} } })).toBe(false);
     expect(ok({ kind: 'aura', feet: 10, grants: { onlyIf: 'frightened' } })).toBe(false);

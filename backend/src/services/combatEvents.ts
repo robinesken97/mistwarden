@@ -181,7 +181,7 @@ import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaxi
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
 import { memberSent } from './forcedMove';
-import { bestSaveAbility, d20Ruling, effectsOn, playerController, rollRowSave, saveRoller, saveTags, skillCheck, type SaveTags } from './effectClock';
+import { bestSaveAbility, d20Ruling, effectsOn, holdersSavedAgainst, playerController, rollRowSave, saveRoller, saveTags, skillCheck, type SaveTags } from './effectClock';
 import { promptBluntedCritical } from './eventPrompts';
 import { tellMarks } from './oncePerTarget';
 import { attackerModifiers, isDead, isMeleeAttack, offerFollowUps, onNaturalOne, proposeFollowUps, putFollowUpsOn, withPlainDamage } from './hitFollowUps';
@@ -2001,7 +2001,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
 const saveTagsFor = async (campaignId: string, event: CombatEvent, token: Token, tell: boolean): Promise<SaveTags> => ({
   ...(await eventSaveTags(event)),
   ...(event.targets.length === 1 && !event.area && !(event.spell && (await spellRowOf(campaignId, { name: event.spell.name, ...(event.spell.id && { id: event.spell.id }) }))?.area) && { onlyTarget: true }),
-  ...(event.spell && (await casterTags(campaignId, event, token, tell))),
+  ...((event.spell || event.feature) && (await casterTags(campaignId, event, token, tell))),
 });
 const eventSaveTags = async (event: CombatEvent) => saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
 
@@ -2036,16 +2036,18 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
 }
 
 /** What a save's features can wait on about who cast the spell. */
-const CASTER_TAGS = ['vsFiendUndeadSpell', 'vsSpellWithin5ft'] as const;
+const CASTER_TAGS = ['vsFiendUndeadSpell', 'vsSpellWithin5ft', 'vsAuraHolder'] as const;
 /**
- * What about the caster gives this save advantage: a fiend or an undead (Holy Nimbus), or within 5 feet. Asked only where something
+ * What about the caster gives this save advantage: a fiend or an undead (Holy Nimbus), or within 5 feet; or disadvantage: the
+ * creature stands in an aura of the caster's own that says so, for a feature's save too. Asked only where something
  * on the creature waits for it. A type is the DM's to know: where it is not known, or the creature's player is not sent the
  * caster, the DM alone is told.
  */
 async function casterTags(campaignId: string, event: CombatEvent, token: Token, tell: boolean): Promise<SaveTags> {
   const sheet = (await sheetOf(campaignId, token))?.data;
-  const mods = collectModifiers({ sheet, applied: (await heldOn(campaignId, token)).map((h) => h.effect), mind: formOf(sheet)?.mind });
-  const waiting = CASTER_TAGS.flatMap((tag) => {
+  const held = (await heldOn(campaignId, token)).map((h) => h.effect);
+  const mods = collectModifiers({ sheet, applied: held, mind: formOf(sheet)?.mind });
+  const waiting = CASTER_TAGS.filter((tag) => !!event.spell || tag === 'vsAuraHolder').flatMap((tag) => {
     const by = mods.find(({ modifier: m }) => m.kind === 'roll' && m.on.kind === 'save' && m.when?.includes(tag) === true);
     return by ? [{ tag, name: by.source.name }] : [];
   });
@@ -2058,10 +2060,11 @@ async function casterTags(campaignId: string, event: CombatEvent, token: Token, 
   const tags: SaveTags = {};
   for (const { tag, name } of waiting) {
     const unsure = tag === 'vsFiendUndeadSpell' && type === null;
-    if (tag === 'vsFiendUndeadSpell' ? type !== null && type !== 'fiend' && type !== 'undead'
+    if (tag === 'vsAuraHolder' ? !holdersSavedAgainst(held).some((id) => id === caster.id || (!!caster.characterId && table.tokens.some((t) => t.id === id && t.characterId === caster.characterId)))
+      : tag === 'vsFiendUndeadSpell' ? type !== null && type !== 'fiend' && type !== 'undead'
       : tokenDistanceFt(caster, token, { ...frameOf(table.map), gridType: table.map.gridType as GridType, tokens: [] }) > 5) continue;
     if (!unsure && (known || (tell && event.secret))) tags[tag] = true;
-    else if (tell) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} has advantage on this save${unsure ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
+    else if (tell) await tellGms(campaignId, name, `${name}: ${tokenDisplayName(token)} has ${tag === 'vsAuraHolder' ? 'disadvantage' : 'advantage'} on this save${unsure ? ` if ${tokenDisplayName(caster)} is a fiend or an undead, which is not known` : ', which its player is not told: the caster is hidden from them'}.`, token.id);
   }
   return tags;
 }

@@ -67,7 +67,7 @@ import { gmRoller, rollForMember } from './dice';
 import { NAMED, applyEffect, campaignEffectsMode, endRows, resendEffects, sentToItsPlayers } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
-import { playerController, rollRowSave, saveTags } from './effectClock';
+import { auraHolderTag, playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
 import { claimNextHits } from './markedFoes';
 import { flaskPlans } from './thrownFlasks';
@@ -200,7 +200,7 @@ async function rollSaveOf(io: Server, campaignId: string, event: CombatEvent, to
   const sight = event.secret ? null : await playersSeeing(campaignId, token.id);
   const kept = !!sight && !sight.every;
   return rollRowSave(io, campaignId, row, ability, 'Save', dc, undefined, {
-    tags: saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }),
+    tags: { ...saveTags({ damage: plan.damage.map((d) => d.type), effect: plan.effect ?? undefined }), ...(event.actor && (await auraHolderTag(campaignId, row, [event.actor.tokenId]))) },
     ...(!kept ? { namedTo: sightNamed(sight) } : {
       keptTo: token.visible === false ? null : await playerController(campaignId, token.controlledBy ?? null),
       ...(token.visible !== false && { audience: sightAudience(sight) }),

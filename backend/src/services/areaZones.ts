@@ -136,7 +136,7 @@ import { asHidden, asHiddenOn, fogCoverOf, FOG_SELECT } from './fogCover';
 import { viewerIdFor } from '../utils/spirit-layer';
 import { clockWritesSheets } from './featureTurn';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
-import { playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
+import { auraHolderTag, playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
 import { castingSheet } from './spellAbility';
 import { mapOfToken } from './creatureCombat';
@@ -789,7 +789,7 @@ async function landZone(back: Array<() => Promise<void>>, io: Server, campaignId
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, {
     // Never `vsSpellWithin5ft`: that is asked of the cast alone (services/combatEvents.ts), and what a zone does later is no spell being cast.
-    tags: saveTags({ spell: !!area.spellId, trap: when === 'trigger', named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
+    tags: { ...(area.spellId && (await auraHolderTag(campaignId, row, [follow?.id, caster]))), ...saveTags({ spell: !!area.spellId, trap: when === 'trigger', named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }) },
     ...(kept ? { keptTo: keeper, ...(audience && { audience }) } : { namedTo: sightNamed(sight) }),
   }) : null;
   if (saved) judged?.(saved.passed);

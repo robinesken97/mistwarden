@@ -202,7 +202,9 @@ const auraGrants = z.object({
   hpMaxKept: z.literal(true).optional(),
   attackedAdvantage: z.union([z.literal(true), z.object({ melee: z.literal(true).optional(), notOwn: z.literal(true).optional() }).strict().refine((a) => !!a.melee || !!a.notOwn, { message: 'Name a limit, or write true' })]).optional(),
   attackOthersDisadvantage: z.literal(true).optional(),
-  saveDisadvantage: z.union([z.literal('all'), z.array(abilityKey).min(1).max(ABILITY_KEYS.length)]).optional(),
+  saveDisadvantage: z.union([z.literal('all'), z.array(abilityKey).min(1).max(ABILITY_KEYS.length), z.object({
+    abilities: z.array(abilityKey).min(1).max(ABILITY_KEYS.length).optional(), ofHolder: z.literal(true).optional(), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional(),
+  }).strict().refine((d) => !!d.ofHolder || !!d.damage, { message: 'Name a limit, or write the abilities alone' })]).optional(),
   initiative: formulaSchema.optional(),
   speed: z.union([z.literal(0), z.object({ turnStart: formulaSchema }).strict()]).optional(),
   turns: z.array(z.union([

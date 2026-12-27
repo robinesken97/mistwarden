@@ -110,6 +110,8 @@ export const CONTEXT_TAGS = [
   'vsGrappled',
   // A save against a trap (services/areaZones.ts zoneDamage).
   'vsTrap',
+  // A save against a spell or a feature of the creature whose aura it is in (a generic aura's `saveDisadvantage`), the server's to say, and one against damage of a type (services/effectClock.ts saveTags).
+  'vsAuraHolder', ...DAMAGE_TYPES.map((t) => `vsDamage:${t}` as const),
   // A creature that has not taken a turn in this fight yet: the first round, and its turn is still to come (targetContext.ts).
   'vsNotActed',
   // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
@@ -413,7 +415,8 @@ export const AURA_WEAPON_DIE_SIDES = [4, 6, 8, 10, 12] as const;
  * - `hpMaxKept`: its hit point maximum cannot be reduced;
  * - `attackedAdvantage`: attack rolls of the holder's side against it have advantage: with `melee` melee attacks alone, with `notOwn` not the holder's own;
  * - `attackOthersDisadvantage`: its attacks on others than the holder have disadvantage (with `reach` enemies);
- * - `saveDisadvantage`: disadvantage on every saving throw, or on those with the listed abilities;
+ * - `saveDisadvantage`: disadvantage on every saving throw, or on those with the listed abilities; as an object also only
+ *   against the holder's own spells and features (`ofHolder`) or against damage of these types (`damage`), all that is named holding;
  * - `initiative`: this much more (or less) on its initiative rolls;
  * - `speed`: 0, or `turnStart`: a creature that starts its turn in the aura has this much more walking speed until that turn ends;
  * - `turns`: as its turn starts or ends in the aura, it gains temporary hit points or takes `damage` of `type`;
@@ -433,7 +436,7 @@ export interface AuraGrants {
   hpMaxKept?: true;
   attackedAdvantage?: true | { melee?: true; notOwn?: true };
   attackOthersDisadvantage?: true;
-  saveDisadvantage?: 'all' | AbilityKey[];
+  saveDisadvantage?: 'all' | AbilityKey[] | { abilities?: AbilityKey[]; ofHolder?: true; damage?: DamageType[] };
   initiative?: Formula;
   speed?: 0 | { turnStart: Formula };
   turns?: AuraTurnGrant[];

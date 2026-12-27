@@ -29,6 +29,7 @@ import { toJson } from '../../utils/prisma-json';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { switchableStates } from '../../utils/rules/effects/evaluate';
 import { onTurnChange, runHook } from '../../services/effectClock';
+import type { Effect } from '../../utils/rules/effects/model';
 import { readEffects } from '../../utils/rules/effects/model';
 import { endConcentrationOf } from '../../services/concentration';
 import { settleIncapacitated } from '../../services/bindingConditions';
@@ -970,6 +971,48 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
     // A hidden caster's event is the DM's alone, so is its roll.
     expect(await cast('shade')).toBe('2d20kh1');
     expect(seenByPlayer.join()).not.toMatch(/shade/);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
+  it('are made with disadvantage in the caster\'s own aura where it says so, for damage of the types it names alone', async () => {
+    await store(sheet('Fighter', 5));
+    const aura = (name: string, tokenId: string, saveDisadvantage: unknown) => call(gm, 'effect.apply', { targets: [{ tokenId }], effect: { name, source: { kind: 'feature', name }, modifiers: [{ kind: 'aura', feet: 60, reach: 'enemies', grants: { saveDisadvantage } }] } });
+    const near = async (n: number) => eventually(() => rowsOn({ targetCharacterId: heroId }), (r) => r.length === n);
+    const save = async (from: string, more: Record<string, unknown>) => {
+      const { eventId } = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: from, targetTokenIds: ['hero'], ability: 'wis', dc: 15, ...more });
+      await call(gm, 'combat.save', { eventId, tokenId: 'hero', choice: 'roll' });
+      const { targets } = (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets[0].roll))!;
+      return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: targets[0].roll!.rollId! } })).expression.split(/[+-]/)[0].trim();
+    };
+    await place(hero(), foe('orc', 2), foe('lich', 3), foe('shade', 4, { visible: false }));
+    expect(await aura('Test Hex Ring', 'orc', { ofHolder: true })).toMatchObject({ ok: true });
+    await near(1);
+    expect([await cast('orc'), await cast('lich')]).toEqual(['2d20kl1', '1d20']);
+    // A save with neither a spell nor a feature behind it is not the holder's to weaken.
+    expect(await save('orc', {})).toBe('1d20');
+    // A running effect of the holder's asks its own save later.
+    const again = async (sourceTokenId: string) => {
+      const effect = { name: 'Test Snare', source: { kind: 'spell', name: 'Test Snare' }, modifiers: [], hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 12 } } }] } as unknown as Effect;
+      const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, sourceTokenId, effect: toJson(effect) } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await runHook(server.io, campaignId, { row, effect, hook: effect.hooks![0] });
+      await prisma.activeEffect.delete({ where: { id: row.id } });
+      return (await prisma.diceRoll.findFirstOrThrow({ where: { campaignId } })).expression.split(/[+-]/)[0].trim();
+    };
+    expect([await again('orc'), await again('lich')]).toEqual(['2d20kl1', '1d20']);
+
+    // A holder the player is not sent: the player's roll stands, a cast of the DM's alone counts it, and the DM is told.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await aura('Test Veil', 'shade', { ofHolder: true });
+    await near(1);
+    expect([await cast('shade'), await again('shade')]).toEqual(['2d20kl1', '1d20']);
+
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await aura('Test Embers', 'orc', { damage: ['fire', 'acid'] });
+    await near(1);
+    const hurts = (type: string) => save('lich', { damage: { expression: '1d4', parts: [{ expression: '1d4', type }] } });
+    expect([await hurts('fire'), await hurts('cold')]).toEqual(['2d20kl1', '1d20']);
+    expect(seenByPlayer.join()).not.toMatch(/shade|Test Veil/);
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });
 
