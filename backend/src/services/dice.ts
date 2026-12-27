@@ -90,7 +90,7 @@ import { CombatEventSchema } from '../validators/combatEvent';
 import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { NOT_MISSED, dieOnAttack, missToHit } from './combatEvents';
-import { HELP_LASTS_MS, NO_SUCH_ROLL, attackToHelp, firstOfTwo, helpAttack } from './lateHelp';
+import { HELP_LASTS_MS, BY_HAND, NO_ATTACK, NO_SUCH_ROLL, attackToHelp, firstOfTwo, helpAttack } from './lateHelp';
 import { seenBy } from './effects';
 import { asHidden, fogCoverOf, FOG_SELECT } from './fogCover';
 import { fightMoment, storedFight } from './rollFight';
@@ -440,6 +440,8 @@ export async function rollForMember(
         return asOutcome(await helpAttack(io, member, eventId, { characterId: dieAction.characterId, name: action.name, do: action.do, dice: dieAmount(action).replace(/^d/, '1d'), ...(other && { other: { feet } }) },
           (total) => rollForMember(io, roller, data, rollerSocket, random, combat, audience, floor, undefined, { total })));
       }
+      // Without one there is nothing to add to: a feature for attacks alone is not spent. An attack with no card is the table's to judge.
+      if (action.do === 'add' && !made?.ok && found.action.on.every((on) => on === 'attack')) return { ok: false, status: 400, error: made?.error ?? NO_ATTACK };
     }
     if (action.do === 'hit') {
       const missed = await missedAttack(roller, parsed.data.attackRollId ?? undefined);
@@ -452,6 +454,7 @@ export async function rollForMember(
       }
       expression = String(Math.max(0, total));
     } else if (action.do === 'straight') {
+      if (other && kind !== 'attack') return { ok: false, status: 400, error: BY_HAND };
       const total = turned?.total ?? (other ? null : await withoutDisadvantage(roller, kind, kind === 'attack' ? parsed.data.attackRollId ?? undefined : undefined));
       if (total === null) return { ok: false, status: 400, error: NO_SUCH_ROLL };
       expression = String(Math.max(0, total));

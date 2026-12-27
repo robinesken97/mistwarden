@@ -705,9 +705,18 @@ export async function campaignEffectsMode(campaignId: string): Promise<'auto' | 
 
 const onTargetOf = (t: Target) => ('characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId });
 
+/** The start of a `source.id` that says how a creature was named (services/featureSave.ts immunityNamed). */
+export const NAMED = 'named:';
+/** The same of an effect a feature's use gives (services/featureHeal.ts giveEffect), new with every use; `ONLY`: one that only the last use of holds. */
+export const GIVEN = `${NAMED}given:`;
+export const GIVEN_ONLY = `${NAMED}only:`;
+const givenOnly = ({ source }: Effect): boolean => source.kind === 'feature' && !!source.id?.startsWith(GIVEN_ONLY);
+const isGiven = (effect: Effect): boolean => givenOnly(effect) || (effect.source.kind === 'feature' && !!effect.source.id?.startsWith(GIVEN));
+
 /**
  * The rows in force that a spell from this source takes the place of on these targets: the same effect name, from a spell
- * that runs too. None for an effect with no source named: nobody can say it is the same caster.
+ * that runs too. None for an effect with no source named: nobody can say it is the same caster. An effect a feature gives takes
+ * the place of that feature's from an earlier use, on every creature where only the last use holds.
  */
 async function sameSpellRows(
   tx: Prisma.TransactionClient,
@@ -716,16 +725,15 @@ async function sameSpellRows(
   effect: Effect,
   targets: Prisma.ActiveEffectWhereInput[],
 ): Promise<ActiveEffect[]> {
-  if (targets.length === 0 || !isRunningSpell(effect) || !(sourceCharacterId || sourceTokenId)) return [];
+  const given = isGiven(effect);
+  if (targets.length === 0 || !(given || isRunningSpell(effect)) || !(sourceCharacterId || sourceTokenId)) return [];
   const rows = await tx.activeEffect.findMany({
-    where: { ...inForce(campaignId), sourceCharacterId, sourceTokenId, effect: { path: ['name'], equals: effect.name }, OR: targets },
+    where: { ...inForce(campaignId), sourceCharacterId, sourceTokenId, effect: { path: ['name'], equals: effect.name }, ...(!givenOnly(effect) && { OR: targets }) },
     orderBy: { createdAt: 'asc' },
   });
-  return rows.filter((row) => readEffects([row.effect])?.some(isRunningSpell));
+  return rows.filter((row) => readEffects([row.effect])?.some(given ? ({ source }) => source.kind === 'feature' && source.id !== effect.source.id : isRunningSpell));
 }
 
-/** The start of a `source.id` that says how a creature was named (services/featureSave.ts immunityNamed). */
-export const NAMED = 'named:';
 /** Whether an immunity knows of another name of the creature than the one there: that is news, never the same request again. */
 const namedOtherwise = (stored: unknown, { source }: Effect): boolean => !!source.id?.startsWith(NAMED) && (stored as Effect).source.id !== source.id;
 
@@ -909,10 +917,14 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
         }),
       };
     });
-    kept = await keepTempHp(tx, replaced, (old) => rows.find((r) => r.targetCharacterId === old.targetCharacterId)!.id as string);
+    const newRow = (old: ActiveEffect) => rows.find((r) => r.targetCharacterId === old.targetCharacterId);
+    kept = await keepTempHp(tx, replaced.filter(newRow), (old) => newRow(old)!.id as string);
     await tx.activeEffect.createMany({ data: rows });
-    if (replaced.length > 0) await endRows(tx, { id: { in: replaced.map((r) => r.id) } }, ended);
+    const endReplaced = () => endRows(tx, { id: { in: replaced.map((r) => r.id) } }, ended);
+    // What a feature's use writes on its user's sheet comes before the older rows, as everywhere (keepTempHp).
+    if (replaced.length > 0 && !isGiven(effect)) await endReplaced();
     await within?.(tx, applied, created, replaced);
+    if (replaced.length > 0 && isGiven(effect)) await endReplaced();
     return { ok: true } as const;
   });
   // A refusal commits the drop too: tell the campaign.
@@ -1078,7 +1090,7 @@ export async function acceptEffect(io: Server, member: EffectMember, id: string)
     const replaced = effect ? await sameSpellRows(tx, member.campaignId, row, effect, [target]) : [];
     if (replaced.some((r) => r.control)) return refuse(CONTROLLED);
     if (effect && replaced.length > 0) {
-      kept = await keepTempHp(tx, replaced, () => id);
+      kept = await keepTempHp(tx, replaced.filter((r) => r.targetCharacterId === row.targetCharacterId), () => id);
       // Both rows in one statement, as endConcentration takes them (it holds no campaign lock): neither waits for the other with one in hand.
       const held = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "ActiveEffect" WHERE id IN (${Prisma.join([...replaced.map((r) => r.id), id])}) FOR UPDATE`;
       // Declined meanwhile: thrown, so the mark moved above goes back.

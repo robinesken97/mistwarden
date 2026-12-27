@@ -2,7 +2,7 @@
 /**
  * What a feature adds to an attack roll once it is seen (rules/fifthEdition.ts DieAction `add`), and the disadvantage it takes
  * off it (`straight`), on the attack's own card: by its attacker, or by another who helps (`whose` other). Asked for by
- * `dice.roll` (services/dice.ts), which pays, rolls and logs in `spend`. Nothing is spent on an attack that shows a hit, one
+ * `dice.roll` (services/dice.ts), which pays, rolls and logs in `spend`. Nothing is spent on an attack that shows a hit (but where the first d20 makes it a critical one), one
  * that is over or not settled, a natural 1, or one that has the same feature already. What a player is told rests on the
  * card they were sent: where that shows no outcome the help is spent and added, and says nothing of it.
  */
@@ -16,6 +16,7 @@ import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { prisma } from '../config/database';
 import { projectCombatEvent } from './combatEventView';
 import { NOT_MISSED, countOnAttack, eventTokens, ofThisTurn, oneAtATime, readEvent, sendCombatEvent, setCritDice, sheetOf, storeEvent, turnToHit, viewersFor, type CombatMember } from './combatEvents';
+import { say } from './featureTurn';
 import { attackerModifiers } from './hitFollowUps';
 import { sidesOf } from './sides';
 import { mapTokens } from './turnEconomy';
@@ -36,6 +37,8 @@ export interface Help {
 
 /** Said of a roll whose disadvantage cannot be taken off. */
 export const NO_SUCH_ROLL = 'That roll had no disadvantage';
+export const NO_ATTACK = 'There is no attack to help';
+export const BY_HAND = "Another creature's check or save is counted by hand";
 
 const refuse = (error: string) => ({ ok: false as const, error });
 type Rolled = { ok: true; roll: { result: number; secret?: boolean | null } } | { ok: false };
@@ -90,10 +93,13 @@ export async function helpAttack<T extends Rolled>(io: Server, member: CombatMem
     if (!event?.roll || !actor || event.kind !== 'attack' || (actor.characterId === help.characterId) === !!help.other) return refuse('That attack is not this character\'s');
     const sent = projectCombatEvent(event, (await viewersFor(campaignId, event, [member]))(member));
     if (!sent) return refuse('That attack is over');
-    if (sent.targets[0]?.outcome === 'hit') return refuse(NOT_MISSED);
+    const settled = event.stage === 'resolved' || event.stage === 'applied';
+    // Only a first d20 that makes a hit a critical one still changes it.
+    const hit = sent.targets[0]?.outcome === 'hit';
+    if (hit && (help.do === 'add' || !settled)) return refuse(NOT_MISSED);
     if (!ofThisTurn(campaignId, event)) return refuse('That attack is over');
     // Also said of one that waits on a reaction: its card does not tell that it does.
-    if (event.stage !== 'resolved' && event.stage !== 'applied') return refuse('That attack is not settled yet');
+    if (!settled) return refuse('That attack is not settled yet');
     if (event.roll.dice?.some((d) => d.name === help.name)) return refuse(`${help.name} counts on that attack already`);
     const far = await outOfReach(campaignId, event, help);
     if (far) return refuse(far);
@@ -110,22 +116,26 @@ export async function helpAttack<T extends Rolled>(io: Server, member: CombatMem
     const dice = firstOfTwo(row?.breakdown);
     // Another d20 counts since (a reroll): the two first dice say nothing any more.
     if (!dice || event.roll.mode !== 'disadvantage' || event.roll.face !== dice.kept) return refuse(NO_SUCH_ROLL);
+    const [target] = event.targets;
+    const mods = await attackerModifiers(campaignId, actor);
+    const now = attackResult({ total: event.roll.total - dice.kept + dice.first, face: dice.first }, typeof target?.ac === 'number' ? target.ac : null, event.spell ? undefined : critRangeOf(mods)?.min, false);
+    if (hit && (!now.critical || target.critical)) return refuse(NOT_MISSED);
     const total = event.roll.total - dice.kept + dice.first;
     const spent = await spend(total);
     if (!spent.ok || (spent.roll.secret && !event.secret)) return spent;
     const { mode: _mode, ...roll } = event.roll;
     event.roll = { ...roll, total, face: dice.first };
-    const [target] = event.targets;
-    if (target?.outcome === 'miss') {
-      const mods = await attackerModifiers(campaignId, actor);
-      const now = attackResult(event.roll, typeof target.ac === 'number' ? target.ac : null, event.spell ? undefined : critRangeOf(mods)?.min, false);
-      if (now.outcome === 'hit') {
-        const sheet = now.critical && event.missed ? await sheetOf(campaignId, actor) : null;
-        if (now.critical) target.critical = true;
-        if (event.missed && sheet) setCritDice(event.missed, mods, sheet.data);
-        await turnToHit(io, attacker, event);
-        return spent;
-      }
+    const lifted = target?.outcome === 'miss' && !event.denied && now.outcome === 'hit';
+    if (now.critical && (lifted || (target?.outcome === 'hit' && !target.critical))) {
+      target.critical = true;
+      const sheet = event.missed ? await sheetOf(campaignId, actor) : null;
+      if (event.missed && sheet) setCritDice(event.missed, mods, sheet.data);
+      // shortcut: damage that is rolled already is not doubled; roll the critical dice here once a table asks for it.
+      if (!event.missed) await say(io, campaignId, { id: help.characterId, userId: member.userId }, help.name, 'The attack is a critical hit now. Its damage was not rolled as one: add the critical dice by hand.', true);
+    }
+    if (lifted) {
+      await turnToHit(io, attacker, event);
+      return spent;
     }
     await storeEvent(campaignId, event);
     await sendCombatEvent(io, campaignId, event);

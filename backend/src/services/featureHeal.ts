@@ -60,7 +60,8 @@ import { harmsItsTarget, hitPointsOf } from './combatEvents';
 import { rollForMember } from './dice';
 import { clearEffectConditions, effectConditions, secretConditions, takeOffCondition, type EndedRow } from './effectConditions';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { NAMED, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState } from './effects';
+import { GIVEN, GIVEN_ONLY, applyEffect, seenBy, endRows, inForce, resolveTargets, sendEffectsState, type WithinApply } from './effects';
+import { grantEffectTempHp } from './effectTempHp';
 import { say } from './featureTurn';
 import { resendInitiativeState } from './initiative';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
@@ -227,7 +228,7 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   };
   try {
     if (feature.gives) {
-      const put = await giveEffect(io, member, healerId, entry.name, feature.gives, patients, async (tx) => { pending = await spend(tx); return ended; }).catch(async (error: unknown) => {
+      const put = await giveEffect(io, member, healerId, entry.name, feature.gives, patients, async (tx) => { pending = await spend(tx); }).catch(async (error: unknown) => {
         if (!(await stands())) throw error;
         logger.error('feature.heal: what the effect set off failed', { err: error, campaignId });
         return null;
@@ -273,7 +274,6 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
       ...(own ? { tokenId: own.token.id, mapId: own.mapId } : { sheetId: healerId }), ...(own?.token.visible === false && { secret: true }),
     }, undefined, () => replay.shift() ?? Math.random());
   }
-  if (feature.gives) await clearEffectConditions(ended, { endHooks: false, concentration: false });
   if (feature.oncePerTarget) await tellMarks(io, campaignId);
   for (const note of onceNote) await say(io, campaignId, healer, entry.name, note, true);
   if (cured.length > 0) {
@@ -418,27 +418,17 @@ async function giveTo(io: Server, campaignId: string, feature: FeatureHeal, pati
 }
 
 /**
- * The effect a use gives, on every creature it names. `spend` writes the use in the same transaction, and answers where the ended
- * rows go: the feature's earlier effect ends there too, on these creatures, or everywhere where only the last use holds.
+ * The effect a use gives, on every creature it names. `spend` writes the use in the same transaction. The feature's effect from an
+ * earlier use ends as the new one takes force, at once or once the DM accepts it (effects.ts sameSpellRows).
  */
-async function giveEffect(io: Server, member: HealMember, healerId: string, feature: string, { name = feature, modifiers, duration, state, single }: FeatureGives, patients: readonly Patient[], spend: (tx: Prisma.TransactionClient) => Promise<EndedRow[]>) {
-  // Every use is a new one, also a moment after the last: the request's own repeat is caught before (`once`).
-  const id = `${NAMED}${randomUUID()}`;
-  return applyEffect(io, member, {
+async function giveEffect(io: Server, member: HealMember, healerId: string, feature: string, { name = feature, modifiers, duration, state, single }: FeatureGives, patients: readonly Patient[], spend: WithinApply) {
+  const put = await applyEffect(io, member, {
     targets: patients.map(({ named: [first] }) => (first.tokenId ? { tokenId: first.tokenId } : { characterId: first.characterId! })), sourceCharacterId: healerId,
-    effect: { name, source: { kind: 'feature', name: feature, id }, modifiers, duration, tone: 'beneficial', ...(state && { inState: { key: state } }) },
-  }, async (tx) => {
-    const ended = await spend(tx);
-    const earlier = await tx.activeEffect.findMany({
-      where: {
-        campaignId: member.campaignId, sourceCharacterId: healerId, effect: { path: ['name'], equals: name },
-        ...(!single && { OR: patients.map((p) => (p.characterId ? { targetCharacterId: p.characterId } : { targetTokenId: p.token!.id })) }),
-      },
-      select: { id: true, effect: true },
-    });
-    const over = earlier.filter(({ effect }) => { const { source } = effect as unknown as Effect; return source.kind === 'feature' && source.id !== id; });
-    if (over.length > 0) await endRows(tx, { id: { in: over.map((r) => r.id) } }, ended);
-  });
+    // Every use is a new one, also a moment after the last: the request's own repeat is caught before (`once`).
+    effect: { name, source: { kind: 'feature', name: feature, id: `${single ? GIVEN_ONLY : GIVEN}${randomUUID()}` }, modifiers, duration, tone: 'beneficial', ...(state && { inState: { key: state } }) },
+  }, spend);
+  if (put.ok) await grantEffectTempHp(io, member.campaignId, put.created);
+  return put;
 }
 
 /** Temporary hit points instead: onto a sheet; a token keeps none of its own here, so the GM is told to. */

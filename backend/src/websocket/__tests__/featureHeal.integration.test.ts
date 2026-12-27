@@ -523,6 +523,42 @@ describe('a feature that gives an effect', () => {
     expect(economy()?.action ?? false).toBe(false);
   });
 
+  it('an earlier effect runs on while the new one waits, stays when that is declined, and ends when it is accepted', async () => {
+    const all = async () => (await rows()).map((r) => [r.on, r.pending]);
+    const waiting = async () => (await prisma.activeEffect.findFirstOrThrow({ where: { campaignId, pending: true } })).id;
+    for (const single of [false, true]) {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await automation({ standardActions: 'auto', effects: 'suggest' });
+      await setSheet(healerId, giving({}, single ? { single: true } : {}));
+      const first = single ? 'oda' : 'finn';
+      expect(await bless([{ characterId: single ? healerId : friendId }])).toMatchObject({ ok: true });
+      if (!single) expect(await call(gm, 'effect.accept', { id: await waiting() })).toMatchObject({ ok: true });
+      expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: true });
+      expect(await all()).toEqual([[first, false], ['finn', true]]);
+      expect(await call(gm, 'effect.end', { id: await waiting() })).toMatchObject({ ok: true });
+      expect(await all()).toEqual([[first, false]]);
+      expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: true });
+      expect(await call(gm, 'effect.accept', { id: await waiting() })).toMatchObject({ ok: true });
+      expect(await all()).toEqual([['finn', false]]);
+    }
+  });
+
+  it('gives its temporary hit points as it takes force, once: at once, or when the DM accepts it', async () => {
+    const temporary = async () => (await read(friendId)).hp.temporary;
+    const gives = { modifiers: [{ kind: 'tempHp', amount: 7 }], single: true };
+    await setSheet(friendId, paladin({ hp: hp(10) }));
+    await setSheet(healerId, giving({}, gives));
+    await automation({ standardActions: 'auto', effects: 'suggest' });
+    expect(await bless([{ characterId: friendId }])).toMatchObject({ ok: true });
+    expect(await temporary()).toBe(0);
+    expect(await call(gm, 'effect.accept', { id: (await prisma.activeEffect.findFirstOrThrow({ where: { campaignId, pending: true } })).id })).toMatchObject({ ok: true });
+    expect(await temporary()).toBe(7);
+    await automation({ standardActions: 'auto', effects: 'auto' });
+    // The earlier one ends with its points, on whoever it was.
+    expect(await bless([{ characterId: healerId }])).toMatchObject({ ok: true });
+    expect([await temporary(), (await read(healerId)).hp.temporary]).toEqual([0, 7]);
+  });
+
   it('reaches as many as it says, only others where it says so, asks past its range, and knows nothing of a creature not in sight', async () => {
     await automation({ standardActions: 'auto', effects: 'auto' });
     await setSheet(healerId, giving({ to: 'several', atMost: { ability: 'cha', min: 1 }, others: true }));

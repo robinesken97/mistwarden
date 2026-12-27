@@ -35,6 +35,8 @@ const FEATURES = [
   { name: 'Calm', description: '', die: { do: 'straight', on: ['attack', 'check'], whose: 'own', from: 'Reserve' } },
   { name: 'Blessing', description: '', die: { do: 'add', on: ['attack'], flat: 10, whose: 'other', feet: 30, from: 'Reserve' } },
   { name: 'Balance', description: '', die: { do: 'straight', on: ['attack'], whose: 'any', feet: 60, from: 'Reserve' } },
+  { name: 'Hint', description: '', die: { do: 'add', on: ['attack', 'check'], flat: 1, whose: 'other', from: 'Reserve' } },
+  { name: 'Steady', description: '', die: { do: 'straight', on: ['check', 'save'], whose: 'any', from: 'Reserve' } },
 ];
 const sheet = (name: string, features: unknown[] = []) => ({ ...blank, characterName: name, class: 'Fighter', level: 5, classes: [{ name: 'Fighter', level: 5 }], hp: { current: 40, maximum: 40, temporary: 0 }, conditions: [], activeEffects: [], featuresAndTraits: features });
 const store = (id: string, data: unknown) => prisma.character.update({ where: { id }, data: { data: toJson(data) } });
@@ -172,6 +174,21 @@ describe('the disadvantage taken off', () => {
     expect(await spent()).toBe(1);
   });
 
+  it('a first 20 makes a hit a critical one, whose dice the DM is told to add; a hit it changes nothing of costs nothing', async () => {
+    const told: string[] = [];
+    gm.on('effect.hook', (p: { text: string }) => { told.push(p.text); });
+    await attack('2d20kl1+20', { faces: [15, 12] });
+    expect(await use('Calm')).toMatchObject({ ok: false, error: 'That attack did not miss' });
+    expect(await spent()).toBe(0);
+    const hit = await attack('2d20kl1+20', { faces: [20, 12] });
+    expect(hit.targets[0]).toMatchObject({ outcome: 'hit' });
+    expect(await use('Calm')).toMatchObject({ ok: true });
+    await eventually(() => last(hit.id), (e) => e?.targets[0].critical === true && e.roll?.total === 40);
+    await eventually(() => told, (list) => list.some((text) => /^Calm: The attack is a critical hit now/.test(text)));
+    expect(await use('Calm')).toMatchObject({ ok: false });
+    expect(await spent()).toBe(1);
+  });
+
   it('is refused, and free, for a roll that had none; a check\'s is a line of its own', async () => {
     await attack('1d1+5');
     expect(await use('Calm')).toMatchObject({ ok: false, error: 'That roll had no disadvantage' });
@@ -211,9 +228,18 @@ describe('another creature\'s attack', () => {
     await place(3, { visible: false, controlledBy: null });
     const unseen = await attack('1d1+5', { by: 'friend', who: gm });
     expect(await use('Balance', { other: true })).toMatchObject({ ok: false, error: 'That roll had no disadvantage' });
-    // Nothing on the table to add it to: it is rolled for the DM, as before, and changes neither card.
-    expect(await use('Blessing')).toMatchObject({ ok: true });
+    // Nothing on the table to add it to: a feature for attacks alone is not spent. One that is for checks too is rolled for the DM.
+    expect(await use('Blessing')).toMatchObject({ ok: false, error: 'There is no attack to help' });
+    expect(await use('Sure Strike')).toMatchObject({ ok: false, error: expect.stringMatching(/no attack of yours/) });
+    expect(await spent()).toBe(0);
+    expect(await use('Hint')).toMatchObject({ ok: true });
+    expect(await spent()).toBe(1);
     await new Promise((r) => setTimeout(r, 200));
     expect([last(enemy.id)!.roll!.total, last(unseen.id)!.roll!.total]).toEqual([6, 6]);
+  });
+
+  it('takes no disadvantage off another\'s check here, and says so for free', async () => {
+    expect(await use('Steady', { other: true }, 'check')).toMatchObject({ ok: false, error: 'Another creature\'s check or save is counted by hand' });
+    expect(await spent()).toBe(0);
   });
 });
