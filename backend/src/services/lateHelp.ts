@@ -118,7 +118,7 @@ export async function helpAttack<T extends Rolled>(io: Server, member: CombatMem
     if (!dice || event.roll.mode !== 'disadvantage' || event.roll.face !== dice.kept) return refuse(NO_SUCH_ROLL);
     const [target] = event.targets;
     const mods = await attackerModifiers(campaignId, actor);
-    const now = attackResult({ total: event.roll.total - dice.kept + dice.first, face: dice.first }, typeof target?.ac === 'number' ? target.ac : null, event.spell ? undefined : critRangeOf(mods)?.min, false);
+    const now = attackResult({ total: event.roll.total - dice.kept + dice.first, face: dice.first }, typeof target?.ac === 'number' ? target.ac : null, critRangeOf(mods, { against: [target?.creature.tokenId, target?.creature.characterId], spell: !!event.spell })?.min, false);
     if (hit && (!now.critical || target.critical)) return refuse(NOT_MISSED);
     const total = event.roll.total - dice.kept + dice.first;
     const spent = await spend(total);

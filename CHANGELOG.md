@@ -20,6 +20,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Attack features can wait on the target and the fight: extra damage on a hurt or surprised target or on your first turn (Colossus Slayer adds its die by itself where the target's hit points are known to you, and stays your switch where not), advantage against a creature that has not taken a turn yet, a critical hit on a surprised one, and Sneak Attack while only the target stands within 5 feet of you.
 - Attack features can give one more attack a turn, which the turn then counts by itself: on the first turn of a fight, on a second creature next to the first (Horde Breaker), after a miss, for an advantage given up (a switch at the attack), or more Flurry of Blows strikes, each against another creature.
 - A feature that heals its user or gives temporary hit points on a hit does so by itself, also where the hit kills. A feature's own attack can be a bonus action whose use goes with the hit.
+- A feature of your own books can name a creature without gaining advantage against it: its extra damage, a wider critical range or its reaction then hold against that creature alone, and two such features never share their bonus.
+- A hit can leave a mark: the creature has disadvantage on attacks against others than who marked it (at any distance, or only near that one), what it hits besides that one takes half damage, or the next hit by an ally adds damage and ends the mark. A feature can also ask for a hit on its own turn, or for the first hit in the first round of a fight.
 
 ### Fixed
 

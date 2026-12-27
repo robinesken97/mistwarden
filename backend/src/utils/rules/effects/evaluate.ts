@@ -358,7 +358,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
-  const settled = whileInState(countReactions([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)]), input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }));
+  const settled = whileInState(countReactions([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)]), input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features }), applied);
   return settledHearing(settledPicks(settledAncestry(settledWhens(settled, input.mind ? undefined : data), data), data), data);
 }
 
@@ -620,6 +620,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsTrap: 'against traps',
   vsNotActed: 'against a creature that has not taken a turn yet',
   aloneWithTarget: 'when only the target is within 5 feet',
+  notVsMarker: 'against another creature than the one this came from',
+  markerWithin5ft: 'when that creature is within 5 feet',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

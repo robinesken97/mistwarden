@@ -12,8 +12,9 @@ import {
 import { effectGivesAura, effectTouchesAura } from '../effects/aura';
 import { featureAuras, sheetSenses, sheetStates } from '../effects/evaluate';
 import { featureTempHpGrants } from '../effects/featureTempHp';
-import { namesFoe, settleStates, whileInState } from '../effects/states';
-import { ridersOf } from '../effects/attacks';
+import { againstFoe, namesFoe, settleStates, whileInState } from '../effects/states';
+import { critRangeOf, ridersOf } from '../effects/attacks';
+import { reactionOptions } from '../effects/reactions';
 import { withSpellDamageMods } from '../effects/spellMods';
 import { isRaging, rageEndHint } from '../effects/turn';
 import { fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown } from '../fifthEdition';
@@ -59,6 +60,52 @@ describe('a state that names one creature', () => {
     const tagged = (target: ContextToken, markTargetId?: string) =>
       targetContext(pc, target, { feetPerSquare: 5, tokens: [pc, orc, rival] }, [{ effect: { ...on, ...(markTargetId && { markTargetId }) }, targetCharacterId: 'c1' }]).tags.includes('vsMarked');
     expect([tagged(orc, 'orc'), tagged(rival, 'orc'), tagged(rival, 'c9'), tagged(orc)]).toEqual([true, false, true, false]);
+  });
+
+  /** Two features that name a creature each: one without an advantage of its own, but with a lower critical range and a die against it. */
+  const PREY: Effect = {
+    name: 'Test Prey', source: { kind: 'feature', name: 'Test Prey' }, state: { key: 'test-prey', duration: { rounds: 10 }, foeWithin: 60, noAdvantage: true },
+    modifiers: [
+      { kind: 'critRange', min: 19, when: ['state:test-prey', 'vsMarked'] },
+      { kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['state:test-prey', 'vsMarked'] },
+      { kind: 'rider', rider: { dice: { count: 1, sides: 6 }, onlyMarked: true, when: ['state:test-prey'] } },
+    ],
+  };
+  const both = sheet({ featuresAndTraits: [{ name: 'Test Oath', description: '', effects: [FOE] }, { name: 'Test Prey', description: '', effects: [PREY] }] });
+  const prey: Effect = { ...stateEffect(PREY)!, markTargetId: 'orc' };
+  const applied = [{ ...on, markTargetId: 'wolf' }, prey];
+  const mods = collectModifiers({ sheet: both, applied });
+
+  it('may name one without an advantage: it is still a mark, and is over as its creature falls', () => {
+    expect(prey).toMatchObject({ modifiers: [], inState: { key: 'test-prey', foe: true } });
+    expect(namesFoe(prey)).toBe(true);
+    expect([effectSchema.safeParse(PREY).success, effectSchema.parse(prey)]).toEqual([true, prey]);
+    expect(effectSchema.safeParse({ ...PREY, state: { key: 'test-prey', duration: { rounds: 10 }, noAdvantage: true } }).success).toBe(false);
+    expect(readEffects([prey])).toEqual([prey]);
+  });
+
+  it('two that name a creature each do not share what they give', () => {
+    const labels = (id: string) => sheetRollReasons(both, { kind: 'attack' }, againstFoe(mods, [id]), { vsMarked: true }).map((r) => r.label);
+    expect([labels('orc'), labels('wolf'), labels('rat')]).toEqual([['Test Prey'], ['Test Oath'], []]);
+  });
+
+  it('a critical range against it counts for a spell too, and never without the target', () => {
+    const min = (options?: Parameters<typeof critRangeOf>[1]) => critRangeOf(mods, options)?.min;
+    expect([min({ against: ['orc'] }), min({ against: ['orc'], spell: true }), min({ against: ['wolf'] }), min()]).toEqual([19, 19, undefined, undefined]);
+    const always: SourcedModifier[] = [{ source: { kind: 'feature', name: 'Test Edge' }, effectName: 'Test Edge', modifier: { kind: 'critRange', min: 18 } }];
+    expect([critRangeOf(always)?.min, critRangeOf(always, { spell: true })?.min]).toEqual([18, undefined]);
+  });
+
+  it('a feature\'s rider against it is on for that one alone', () => {
+    const rider = (tokenId?: string) => ridersOf(mods, both, tokenId ? { tokenId } : undefined).map(({ on: isOn, reasonOff, markTargetId }) => [isOn, reasonOff, markTargetId]);
+    expect([rider('orc'), rider('wolf'), rider()]).toEqual([[[true, undefined, 'orc']], [[false, 'Off: not the marked target', 'orc']], [[false, 'No target selected', 'orc']]]);
+  });
+
+  it('a reaction that waits for the state is for its creature', () => {
+    const hook: Effect = { name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'miss', marked: true, die: { sides: 6, min: 4 } }, when: ['state:test-prey'] }] };
+    const warded = { ...both, featuresAndTraits: [{ name: 'Test Oath', description: '', effects: [FOE] }, { name: 'Test Prey', description: '', effects: [PREY] }, { name: 'Test Ward', description: '', effects: [hook] }] };
+    expect(reactionOptions(warded, 'hit', [], collectModifiers({ sheet: warded, applied }))).toMatchObject([{ name: 'Test Ward', foe: 'orc' }]);
+    expect(reactionOptions(warded, 'hit', [], collectModifiers({ sheet: warded }))).toEqual([]);
   });
 });
 

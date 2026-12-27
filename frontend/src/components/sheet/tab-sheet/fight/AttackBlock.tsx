@@ -108,7 +108,7 @@ export interface AttackBlockProps {
   /** "First the attack, then the target": the name and the first die start it. Null where the row rolls at once. */
   aim?: Aim | null;
   /** What the target is, and the running spells' riders against it, for the target pressed rather than the one selected. */
-  against?: (targetId: string | null) => { targetType?: string; riders: readonly AttackRider[]; /** What a rider needs of the hit (riderNeedHolds). */ holds?: (need: RiderNeed) => boolean | null };
+  against?: (targetId: string | null) => { targetType?: string; riders: readonly AttackRider[]; /** What a rider needs of the hit (riderNeedHolds). */ holds?: (need: RiderNeed, mark?: string) => boolean | null };
   /** The library's row of the weapon (material, magic). */
   item?: Partial<HitItem>;
 }
@@ -214,9 +214,9 @@ export default function AttackBlock(p: AttackBlockProps) {
   const [allowed, setAllowed] = useState<Record<string, string | null>>({});
   const notNow = (name: string) => othersTurn && ownTurnRider(name) && allowed[name] !== turnKey;
   /** One whose needs all hold on the target comes by itself, unless its switch was touched. With real dice the switch spends its use, so it stays a press. */
-  const byItself = ({ name, rider }: (typeof menu)[number], holds?: (need: RiderNeed) => boolean | null): Pick_ | undefined =>
-    (!byHand && holds && rider.needs?.every((n) => holds(n)) && !added.some((a) => a.name === name) ? { name, id: randomId() } : undefined);
-  const addedFor = (type: string | undefined, kind?: boolean, holds?: (need: RiderNeed) => boolean | null) => menu.flatMap((option) => {
+  const byItself = ({ name, rider, mark }: (typeof menu)[number], holds?: (need: RiderNeed, mark?: string) => boolean | null): Pick_ | undefined =>
+    (!byHand && holds && rider.needs?.every((n) => holds(n, mark)) && !added.some((a) => a.name === name) ? { name, id: randomId() } : undefined);
+  const addedFor = (type: string | undefined, kind?: boolean, holds?: (need: RiderNeed, mark?: string) => boolean | null) => menu.flatMap((option) => {
     const pick = pickOf(option.name) ?? byItself(option, holds);
     if (!pick || usedUp(option.name, option.rider.oncePer) || notNow(option.name)) return [];
     const damage = riderAdds(option, sheet, pick.level, type, pick.versus ?? kind);

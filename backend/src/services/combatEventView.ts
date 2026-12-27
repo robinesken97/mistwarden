@@ -9,6 +9,7 @@
  *   reads `rolled`, without a roll. Nobody else is sent one that waits so, the actor's controller included: nothing says that
  *   somebody may answer it. A player's cast that is only told goes to them at once as one that stands (`toldAtOnce`). An area that holds nobody is told to no GM either: it is gone once nobody counters it.
  * - Damage that is as much as a creature took (`damageFor`) goes to who may read that creature's numbers alone.
+ * - Damage that a GM-only effect added to (CombatFollowUp `hidden`) goes to players as its total alone, without types.
  * - A reaction (`reactions`): how many points it took off, or takes in another's place or deals back, is the GMs', its roll goes where the reactor's rolls are the viewer's
  *   to read, and a stat block's own (`hidden`) to GMs only; one by a creature the viewer is told no name of only where it stopped the
  *   event, without its name; while its card is open no player is told so (`dmWindow`).
@@ -73,7 +74,7 @@
 import { nameKept, type Seen } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { SCULPT_SPELLS } from '../utils/rules/effects/castingOptions';
-import type { HitTraits } from '../utils/rules/effects/res';
+import type { HitPart, HitTraits } from '../utils/rules/effects/res';
 import { damageForOutcome } from '../utils/rules/combatResolve';
 import { shapeStands } from '../utils/rules/effects/combatEvent';
 import type {
@@ -280,6 +281,10 @@ const waitsFor = (event: CombatEvent, viewer: CombatViewer): boolean => event.ta
 /** Whether a member (no GM) reads this event as applied since the server put on all but what is `open`. */
 export const restTold = (event: CombatEvent, viewer: CombatViewer): boolean => !viewer.isGm && !!event.open && !waitsFor(event, viewer);
 
+/** The damage by type as players read it: one number without a type where an effect only the GMs may know of added to it. */
+const damageParts = (event: CombatEvent, { parts, total }: NonNullable<CombatEvent['damage']>): HitPart[] =>
+  (event.targets.some((t) => t.followUps?.some((f) => f.hidden && f.damage)) ? [{ amount: total, type: null }] : parts);
+
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
   if (stored.stage === 'resolved' && restTold(stored, viewer)) return projectCombatEvent({ ...stored, stage: 'applied' }, viewer);
@@ -340,7 +345,7 @@ export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): C
       ...(options && { options }),
       ...(shape && { area: shape }),
     }),
-    ...(damage && (!event.damageFor || event.damageFor.includes(viewer.userId ?? '')) && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSource(damage.traits) }) } }),
+    ...(damage && (!event.damageFor || event.damageFor.includes(viewer.userId ?? '')) && { damage: { rollId: damage.rollId, parts: damageParts(event, damage), total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSource(damage.traits) }) } }),
     ...(heal && { heal: { rollId: heal.rollId, total: heal.total } }),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reacted && { reactions: reacted }),

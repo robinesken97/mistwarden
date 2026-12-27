@@ -122,8 +122,8 @@ export interface TargetContext {
   /** Every reason counted: the attacker's conditions ("Poisoned") and the target's ("Target prone"). */
   reasons: RollModeReason[];
   /**
-   * What the table's effects on the target give an attack on it ("Target dodging", "Target reckless"), then what the
-   * attacker's traits do. A trait's reason says what holds (TRAIT_REASON), never its name: a public roll names its reasons.
+   * What the table's effects on the target give an attack on it ("Target dodging", "Target reckless"), then what a mark
+   * on the attacker takes from it (markReasons), then what the attacker's traits do. A trait's reason says what holds (TRAIT_REASON), never its name: a public roll names its reasons.
    */
   against: RollModeReason[];
   /** The names of the attacker's traits counted in `against` ("Pack Tactics"), for whoever has its stat block: never for a roll's text. */
@@ -193,6 +193,23 @@ function effectsAgainst(token: ContextToken, effects: readonly ContextEffect[], 
     }
     return rollReasons(m.on, whileInState([{ source, effectName: name, modifier: m }], states), holds).map((r) => ({ ...r, label }));
   }));
+}
+
+/**
+ * What a mark on the attacker takes from its attacks on others than who marked it (`notVsMarker`, with `markerWithin5ft` only
+ * while that creature can act within 5 feet of it). None where who marked it is not on the map openly for whoever reads this, or is
+ * down: a public roll's reason would tell of it. Read here alone, as only an effect of the table says where it comes from.
+ */
+function markReasons(attacker: ContextToken, target: ContextToken, effects: readonly ContextEffect[], map: ContextMap): RollModeReason[] {
+  return effects.filter((v) => effectsOn(attacker, [v]).length > 0).flatMap((v) => {
+    const mods = (v.effect.modifiers ?? []).flatMap((m) => (m.kind === 'roll' && m.on.kind === 'attack' && (m.when as readonly string[] | undefined)?.includes('notVsMarker')
+      ? [{ source: v.effect.source, effectName: v.effect.name, modifier: m }] : []));
+    if (mods.length === 0) return [];
+    const marker = map.tokens.find((t) => t.id === v.sourceTokenId) ?? map.tokens.find((t) => !!t.characterId && t.characterId === v.sourceCharacterId);
+    if (!marker || !creatureOnMap(marker) || marker.obscured || isDown(marker) || visibleConditions(marker).includes('unconscious')) return [];
+    const itself = marker.id === target.id || (!!marker.characterId && marker.characterId === target.characterId);
+    return rollReasons({ kind: 'attack' }, mods, { notVsMarker: !itself, markerWithin5ft: canAct(marker) && tokenDistanceFt(marker, attacker, map) <= 5 });
+  });
 }
 
 /** The first and last whole cell a token's side covers. */
@@ -313,7 +330,7 @@ export function targetContext(
   const own = [...new Set([...visibleConditions(attacker), ...effectConditions(attacker, effects)])];
   const holds = { targetWithin5ft: tags.includes('targetWithin5ft'), allyNearTarget: tags.includes('allyNearTarget') };
   const byTrait = traitReasons(attacker.formStatBlock ?? (attacker.characterId ? null : attacker.statBlock), { kind: 'attack' }, { allyNearTarget: holds.allyNearTarget });
-  const against = [...effectsAgainst(target, effects, holds, attacker, map), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
+  const against = [...effectsAgainst(target, effects, holds, attacker, map), ...markReasons(attacker, target, effects, map), ...byTrait.map((r) => ({ ...r, label: TRAIT_REASON }))];
   const ruled = rollModeFor({ kind: 'attack', conditions: own, extra: targetReasons({ conditions, distanceFt, against }) });
   const stat = statBlockType(target);
   return {
@@ -341,6 +358,8 @@ export const withSituation = (reasons: readonly RollModeReason[], situation: rea
 
 /** The target as an attack roll reads it: its conditions as the client is sent them, and how far it is. */
 export interface AttackTarget {
+  /** Its token's id and its character's: what is given against one named creature counts for that one alone (effects/states.ts againstFoe). */
+  ids?: ReadonlyArray<string | null | undefined>;
   conditions: readonly string[];
   /** Null where unknown: a prone target's reason is then only conditional. */
   distanceFt: number | null;

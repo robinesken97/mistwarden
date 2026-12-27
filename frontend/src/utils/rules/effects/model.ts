@@ -112,6 +112,8 @@ export const CONTEXT_TAGS = [
   'vsNotActed',
   // The target is within 5 feet and no creature but the target is within 5 feet of the attacker (targetContext.ts).
   'aloneWithTarget',
+  // Of a mark on the attacker that hinders it against others: the target is not the creature the mark comes from, and that one can act within 5 feet of it (targetContext.ts markReasons, the only reader that knows).
+  'notVsMarker', 'markerWithin5ft',
 ] as const;
 export type ContextTag = (typeof CONTEXT_TAGS)[number];
 /**
@@ -251,8 +253,8 @@ export type Modifier =
   | ({ kind: 'heal' } & FeatureHeal)
   /** What the feature asks others to save against (saveAttack.ts; the server resolves it as a spell's save, services/featureSave.ts). */
   | ({ kind: 'saveAttack' } & FeatureSaveAttack)
-  /** A weapon attack's d20 scores a critical hit from `min` up (Improved Critical: 19; Superior Critical: 18). The lowest counts (attacks.ts). */
-  | { kind: 'critRange'; min: number; when?: StateTag[] }
+  /** A weapon attack's d20 scores a critical hit from `min` up (Improved Critical: 19; Superior Critical: 18). The lowest counts (attacks.ts). With `vsMarked` only against the creature its state names, and then a spell attack's d20 too. */
+  | { kind: 'critRange'; min: number; when?: Array<StateTag | 'vsMarked'> }
   /**
    * Extra weapon damage dice on a critical hit with a weapon attack `on` fits (Brutal Critical: 1 at 9th level, 2 at 13th, 3 at 17th;
    * Savage Attacks: 1). Every source adds its own; the dice are the weapon's first die (attacks.ts critDiceOf, critExpression).
@@ -343,6 +345,10 @@ export type Modifier =
    * Once a turn, the weapon's damage dice of a melee weapon hit are rolled twice and the higher total counts (services/combatEvents.ts diceTwice).
    * `oneOf`: instead, of any attack's hit that deals this type, a spell's too, one low die is rolled again (lowDieAgain).
    */
+  /** On a creature another marked: what it hits with an attack, but for who marked it, has resistance to that attack's damage (services/markedFoes.ts). */
+  | { kind: 'halfToOthers' }
+  /** On a creature another marked: the next hit on it by an ally of who marked it, not by that one, deals this besides, and the effect is over (services/markedFoes.ts). */
+  | { kind: 'nextHitTaken'; damage: DiceFormula; type: DamageType }
   | { kind: 'weaponDiceTwice'; oneOf?: DamageType; when?: StateTag[] }
   /** A small rule of its holder's own (KNACKS). */
   | { kind: 'knack'; does: (typeof KNACKS)[number] };
@@ -431,7 +437,7 @@ export interface AuraGrants {
 }
 /** What a generic aura does to a creature in it at the start or the end of that creature's turn. */
 export type AuraTurnGrant = { at: TurnHook['at'] } & ({ tempHp: Formula | DiceFormula } | { damage: Formula | DiceFormula; type: DamageType });
-export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
+export const MODIFIER_KINDS: ReadonlyArray<Modifier['kind']> = ['bonus', 'minusDice', 'acFloor', 'speedScale', 'aura', 'hpMaxKept', 'set', 'roll', 'minRoll', 'resist', 'conditionImmunity', 'condition', 'proficiency', 'sense', 'spell', 'rider', 'reroll', 'attack', 'offhandAbility', 'rest', 'turn', 'spellMod', 'heal', 'saveAttack', 'critRange', 'critDice', 'attackCount', 'magicStrikes', 'weaponAs', 'attackOption', 'extraAttack', 'attackNote', 'attackIgnore', 'bonusAttack', 'bonusAction', 'terrain', 'chance', 'kill', 'reaction', 'opportunity', 'noReactions', 'defensePierce', 'concentrationHinder', 'shieldSave', 'zeroHpSave', 'zeroHpStay', 'reflect', 'ward', 'weaponHitReduce', 'mediumArmor', 'weaponDiceTwice', 'halfToOthers', 'nextHitTaken', 'offhandAnyMelee', 'knack', 'teleport', 'turning'];
 
 /**
  * A spell modifier, by what it does:
@@ -771,6 +777,7 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * time; a `saveAttack` of the same feature that is `marked` needs it and ends it (Quivering Palm).
  * `critical`: only a critical hit's; `dealing`: only that of a hit that dealt this damage type; `oncePerTurn`: once a turn in a fight,
  * by the first hit it follows (services/hitFollowUps.ts). None of the three with damage of the attack's own, which is rolled before they are known.
+ * `ownTurn`: in a fight only a hit on the holder's own turn; `firstRound`: only the first creature it hits in a fight's first round. Neither with damage of the attack's own.
  * `die`: the sides of the damage's dice, by the holder's level in a class (1d8, from 10th level 1d10), in place of the damage's own from the first step on.
  * Damage behind a save or a cost may leave out its `type`: it is of the hit's own, the first it dealt.
  * `maxSize`: nothing for a larger creature, `'oneLarger'` for one more than one size larger than the holder; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
@@ -796,6 +803,8 @@ export interface Trigger {
   critical?: true;
   dealing?: DamageType;
   oncePerTurn?: true;
+  ownTurn?: true;
+  firstRound?: true;
   maxSize?: CreatureSize | 'oneLarger';
   needsForm?: true;
   escape?: Effect['escape'];
@@ -829,9 +838,10 @@ export type StateEnd = (typeof STATE_ENDS)[number];
  * a concentration spell is; `action`: what of the turn switching it on takes; the server takes all three, and a use of the feature where it counts them (services/featureStates.ts).
  * `noSpells`: its holder can neither cast nor concentrate meanwhile (Rage). `note`: said as its holder's turn starts, for what the table has to watch (what ends it).
  * `foeWithin`: switching it on names one creature within that many feet; its holder's attacks against that one have advantage, and
- * it is over as that one falls to 0 hit points or unconscious.
+ * it is over as that one falls to 0 hit points or unconscious. What the feature gives against that one alone asks for `vsMarked`
+ * beside the state. `noAdvantage`: naming it gives no advantage by itself.
  */
-export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number }
+export interface FeatureState { key: string; duration: { rounds: number } | { until: 'short' | 'long' }; ends?: StateEnd[]; turnEnd?: true; condition?: EffectCondition; cost?: FeatureCost; action?: 'action' | 'bonus'; concentration?: true; noSpells?: true; note?: string; foeWithin?: number; noAdvantage?: true }
 /** A state's key: lower case letters, digits and dashes, a letter first. */
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -875,8 +885,8 @@ export interface Effect {
   switched?: { name?: string; amount?: number; temp?: { got: number; had: number } };
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
-  /** Instances: the creature is in this state while the effect is on it. */
-  inState?: Pick<FeatureState, 'key' | 'ends'>;
+  /** Instances: the creature is in this state while the effect is on it. `foe`: it names a creature (`markTargetId`) and gives no advantage against it. */
+  inState?: Pick<FeatureState, 'key' | 'ends'> & { foe?: true };
   /**
    * Instances: the check that frees the creature from it (SRD 5.1: "escape DC 14"). Without an `ability`, a grapple's: Strength
    * (Athletics) or Dexterity (Acrobatics) against the DC. A player is sent it for their own creature, else as a DC is.

@@ -102,7 +102,7 @@ export interface Pick_ { name: string; id: string; level?: number; spend?: boole
 
 type Live = Pick<SheetLive, 'recordRiders' | 'slotsOnCast'>;
 
-const NEED_WORDS: Record<RiderNeed, string> = { hurt: 'on a hurt target', surprised: 'on a surprised target', firstTurn: 'on your first turn' };
+const NEED_WORDS: Record<RiderNeed, string> = { hurt: 'on a hurt target', surprised: 'on a surprised target', firstTurn: 'on your first turn', ownTurn: 'on your turn', marked: 'on the creature you named' };
 
 /** What the rider adds to this roll: a smite's dice by its slot's level and the target's type. */
 export const riderAdds = (option: RiderOption, sheet: FifthEditionCharacterData | undefined, level: number | undefined, targetType: string | undefined, versus?: boolean) =>
