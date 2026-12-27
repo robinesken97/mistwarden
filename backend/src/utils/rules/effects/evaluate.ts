@@ -620,6 +620,8 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsTrap: 'against traps',
   vsNotActed: 'against a creature that has not taken a turn yet',
   aloneWithTarget: 'when only the target is within 5 feet',
+  notVsMarker: 'against another creature than the one this came from',
+  markerWithin5ft: 'when that creature is within 5 feet',
 };
 
 /** Whether a modifier's selector names this roll: the same kind, and its ability and skill where it names them. */

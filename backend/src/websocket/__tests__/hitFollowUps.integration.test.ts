@@ -1212,3 +1212,44 @@ describe('a rage whose bearer drops to 0 hit points', () => {
   });
 });
 
+
+describe('a creature marked by another', () => {
+  const mark = (over: object = {}, modifiers: object[] = [{ kind: 'halfToOthers' }]) => prisma.activeEffect.create({ data: {
+    campaignId, targetTokenId: 'ghoul', sourceTokenId: 'bobs', sourceCharacterId: bobId, appliedById: ids.gm, ...over,
+    effect: toJson({ name: 'Test Ward', source: { kind: 'feature', name: 'Test Ward' }, modifiers }),
+  } });
+  const ten = { damage: { expression: '10', parts: [{ expression: '10', type: 'slashing' }] } };
+  const taken = async (over: object = {}, actor = 'ghoul') => (await eventAt(await strike(actor, 'Bite', { ...ten, ...over }), 'applied')).targets[0].damage!;
+
+  it('deals half to others than who marked it, not to them, and only by an attack\'s hit', async () => {
+    await mark();
+    expect((await taken()).amount).toBe(5);
+    expect((await taken({ targetTokenId: 'bobs' })).amount).toBe(10);
+    // Another creature's hits are whole.
+    expect((await taken({}, 'wolf')).amount).toBe(10);
+    // A mark put on by hand names nobody: nothing is halved.
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { sourceTokenId: null, sourceCharacterId: null } });
+    expect((await taken()).amount).toBe(10);
+  });
+
+  it('halves once beside another resistance', async () => {
+    await mark();
+    await place({ guard: { statBlock: { ...WEAK, damageResistances: 'slashing' } } });
+    expect((await taken()).amount).toBe(5);
+  });
+
+  it('names a mark the DM hides, one on an unseen attacker and one from an unseen creature to the DM alone', async () => {
+    const reads = (who: Who) => JSON.stringify(heard[who]).includes('Test Ward');
+    for (const [over, places] of [[{ hidden: true }, {}], [{}, { ghoul: { visible: false } }], [{ sourceTokenId: 'wolf', sourceCharacterId: null }, { wolf: { visible: false } }]] as Array<[object, Record<string, object>]>) {
+      for (const targetTokenId of ['hero', 'guard']) {
+        await prisma.activeEffect.deleteMany({ where: { campaignId } });
+        await place(places);
+        await mark(over);
+        for (const who of WHO) heard[who] = [];
+        expect((await taken({ targetTokenId })).amount).toBe(5);
+        await quiet();
+        expect([reads('gm'), reads('alice'), reads('bob')]).toEqual([true, false, false]);
+      }
+    }
+  });
+});

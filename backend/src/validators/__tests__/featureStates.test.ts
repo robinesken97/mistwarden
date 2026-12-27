@@ -91,8 +91,10 @@ describe('a state in the schemas', () => {
     expect(modifierSchema.parse(waits)).toEqual(waits);
     // A resistance may wait for the sheet too (Rage: no heavy armor), never for what only a roll knows.
     const sheetToo = name === 'a resistance';
-    expect(messages(modifierSchema.safeParse({ ...waits, when: ['noShield'] }))).toEqual(sheetToo ? [] : ['This modifier can only wait for a state (state:<key>)']);
-    expect(messages(modifierSchema.safeParse({ ...waits, when: ['vsMagic'] }))).toEqual([sheetToo ? 'This modifier can only wait for the sheet or a state (state:<key>)' : 'This modifier can only wait for a state (state:<key>)']);
+    // A critical range may ask for the creature its state names besides.
+    const only = name === 'a critical hit range' ? 'A critical range can only wait for a state (state:<key>) and the creature it names (vsMarked)' : 'This modifier can only wait for a state (state:<key>)';
+    expect(messages(modifierSchema.safeParse({ ...waits, when: ['noShield'] }))).toEqual(sheetToo ? [] : [only]);
+    expect(messages(modifierSchema.safeParse({ ...waits, when: ['vsMagic'] }))).toEqual([sheetToo ? 'This modifier can only wait for the sheet or a state (state:<key>)' : only]);
   });
 
   it('a stat or a roll may wait for a state beside its other conditions', () => {

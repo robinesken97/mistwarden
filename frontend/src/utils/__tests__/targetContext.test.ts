@@ -268,3 +268,41 @@ describe('the size of a creature whose species the caller has', () => {
     expect([read(true, []), read(true, ['Unconscious']), read(undefined, [])]).toEqual([[], ['unconscious'], ['unconscious']]);
   });
 });
+
+describe('a mark on the attacker that hinders it against others', () => {
+  const orc = tok('orc', 0, 0);
+  const knight = tok('knight', 1, 0, { characterId: 'k' });
+  const squire = tok('squire', 0, 1);
+  const mark = (when: string[], over: Partial<EffectView> = {}) => ({
+    id: 'm', targetTokenId: 'orc', targetCharacterId: null, sourceTokenId: 'knight', sourceCharacterId: 'k', pending: false,
+    effect: { name: 'Test Mark', source: { kind: 'feature', name: 'Test Mark' }, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'dis', when }] }, ...over,
+  }) as unknown as EffectView;
+  const against = (target: ContextToken, who: ContextToken, effect: EffectView) => targetContext(orc, target, map([orc, who, squire]), [effect]).reasons;
+  const hindered = [{ label: 'Test Mark', effect: 'dis' }];
+
+  it('counts against everyone but who marked it', () => {
+    expect(against(squire, knight, mark(['notVsMarker']))).toEqual(hindered);
+    expect(against(knight, knight, mark(['notVsMarker']))).toEqual([]);
+  });
+
+  it('holds only within 5 feet of one that can act, where the text says so', () => {
+    const near = mark(['notVsMarker', 'markerWithin5ft']);
+    expect(against(squire, knight, near)).toEqual(hindered);
+    expect(against(squire, { ...knight, position: { x: 4, y: 0 } }, near)).toEqual([]);
+    expect(against(squire, { ...knight, conditions: ['Stunned'] }, near)).toEqual([]);
+  });
+
+  it('says nothing where who marked it is unseen, gone, down or not known, or the mark is hidden or waits', () => {
+    const m = mark(['notVsMarker']);
+    for (const who of [{ ...knight, visible: false }, { ...knight, obscured: true }, { ...knight, conditions: ['Unconscious'] }, { ...knight, id: 'other', characterId: 'x' }]) expect(against(squire, who as ContextToken, m)).toEqual([]);
+    for (const over of [{ hidden: true as const }, { pending: true }, { sourceTokenId: null, sourceCharacterId: null }]) expect(against(squire, knight, mark(['notVsMarker'], over))).toEqual([]);
+  });
+
+  it('is counted once in a roll from the sheet the mark is on', () => {
+    const m = mark(['notVsMarker']);
+    const ctx = targetContext(orc, squire, map([orc, knight, squire]), [m]);
+    const own = collectModifiers({ sheet: {}, applied: [m.effect] });
+    const { reasons } = applyRollMode('1d20', 'Attack', 'normal', 'FIFTH_EDITION', { kind: 'attack', sheet: {}, effects: own, target: { conditions: ctx.conditions, distanceFt: ctx.distanceFt, against: ctx.against } });
+    expect(reasons?.filter((r) => r.label.startsWith('Test Mark'))).toEqual(hindered);
+  });
+});

@@ -129,7 +129,8 @@ export function applyRollMode(
   // What features give this roll; a context tag the sheet cannot know makes a reason conditional, told only by the table.
   const key = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.findIndex((name) => name === conditions.ability)] as AbilityKey | undefined;
   const selector: RollSelector = { kind: conditions.kind, ...(key && { ability: key }), ...(conditions.skill && { skill: conditions.skill }) };
-  const told = Object.fromEntries((conditions.situation?.context ?? []).map((tag) => [tag, true]));
+  // A mark that hinders the attacker against others is among the target's reasons (targetContext.ts markReasons).
+  const told = { ...(conditions.target && { notVsMarker: false }), ...Object.fromEntries((conditions.situation?.context ?? []).map((tag) => [tag, true])) };
   const effects = conditions.target?.ids && conditions.effects ? againstFoe(conditions.effects, conditions.target.ids) : conditions.effects;
   const fromEffects = effects?.length ? sheetRollReasons(conditions.sheet, selector, effects, told) : [];
   const fromTarget = conditions.target && conditions.kind === 'attack' ? targetReasons(conditions.target) : [];
