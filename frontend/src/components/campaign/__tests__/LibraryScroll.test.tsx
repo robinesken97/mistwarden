@@ -195,6 +195,35 @@ describe('the panel header on a scrolling list', () => {
     }
   });
 
+  it('stays with its rows below it while a message stands between, and reaches a list one box further in', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-panel-header') ? 120 : this.role === 'status' ? 20 : 0; });
+    const drawn = (between: ReactNode) => (
+      <LayoutProvider compact>
+        <InPanelContext.Provider value>
+          <SlideOver open onClose={() => {}}>
+            <PanelTabsContext.Provider value={{ title: 'Library', subtitle: 'Yours', icon: Library, tabs: null }}><SlideOverHeader title="Library" /></PanelTabsContext.Provider>
+            <div>{between}<LibraryScroll><p>Rows</p></LibraryScroll></div>
+          </SlideOver>
+        </InPanelContext.Provider>
+      </LayoutProvider>
+    );
+    try {
+      const { container, rerender } = render(drawn(null));
+      const area = screen.getByText('Rows').parentElement!;
+      const header = container.querySelector('[data-panel-header]') as HTMLElement;
+      expect(area.parentElement!.style.marginTop).toBe('-120px');
+      scrollTo(area, 300);
+      expect(header).toHaveAttribute('data-collapsed');
+      rerender(drawn(<p role="status">Imported 3 spells.</p>));
+      expect(area.parentElement!.style.marginTop).toBe('');
+      expect(header).not.toHaveAttribute('data-collapsed');
+      scrollTo(area, 600);
+      expect(header).not.toHaveAttribute('data-collapsed');
+    } finally {
+      height.mockRestore();
+    }
+  });
+
   it('returns at the top of the list', () => {
     const { area, header } = panel(true);
     scrollTo(area, 300);

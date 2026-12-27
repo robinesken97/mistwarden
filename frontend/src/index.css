@@ -9,7 +9,7 @@
 @custom-variant short (@media (max-height: 499.98px));
 @custom-variant light (&:where([data-scheme='light'], [data-scheme='light'] *));
 
-/* How much of a list's top the panel's header covers (LibraryScroll): a length, so the fade under it moves with the header. */
+/* How much of the panel's header shows over a list (LibraryScroll): a length, so the list's cut and fade move with the header. */
 @property --under-head { syntax: '<length>'; inherits: false; initial-value: 0px; }
 @theme {
   /* ── Semantic theme colors, from the --rgb-* channels below ── */

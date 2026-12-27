@@ -257,9 +257,9 @@ export function SlideOverClose({ className, title }: SlideOverCloseProps) {
 /**
  * The Library header's title line and tab tiles, which slide up and fade while
  * the list is scrolled down on a compact layout (PanelCollapseContext). Its
- * box keeps its height over the list, which runs under it: a header that gave
- * its height back moved every row under the finger. Away, it is inert (a touch
- * goes through to the rows), and focus reaching it (a screen reader, a hardware
+ * box keeps its height, and the list reaches up over it as far as it shows no
+ * header (LibraryScroll): a header that gave its height back moved every row
+ * under the finger. Away, it is inert, and focus reaching it (a screen reader, a hardware
  * keyboard) brings it back. Reduced motion: shown or hidden at once.
  */
 function CollapsibleHeader({ children }: { children: ReactNode }) {
@@ -285,7 +285,7 @@ function CollapsibleHeader({ children }: { children: ReactNode }) {
       data-collapsed={away || undefined}
       inert={away}
       onFocusCapture={() => { if (away) panel.setCollapsed(false); }}
-      className="relative z-10 shrink-0 overflow-hidden"
+      className="shrink-0 overflow-hidden"
     >
       <div className={cn(!reduced && 'transition-[translate,opacity] duration-200 ease-out', away && '-translate-y-full opacity-0')}>{children}</div>
     </div>
