@@ -81,7 +81,7 @@ export function saveAttackSpent(features: readonly FeatureEntry[], index: number
 const sourceOf = (name: string): Effect['source'] => ({ kind: 'feature', name });
 
 /** What a failed save leaves on the creature, counted on the user's turns; undefined where the feature gives no condition. The save made again is against `dc`. */
-export function saveAttackEffect(name: string, { attack: { condition }, ability, dc }: Pick<SaveAttackFacts, 'attack' | 'ability' | 'dc'>): Effect | undefined {
+export function saveAttackEffect(name: string, { attack: { condition }, ability, dc }: Pick<SaveAttackFacts, 'ability' | 'dc'> & { attack: Pick<FeatureSaveAttack, 'condition'> }): Effect | undefined {
   if (!condition) return undefined;
   const hooks: NonNullable<Effect['hooks']> = [
     // Its clock counts as the user's turn starts: one round more, over at the end of the turn that leaves the last one (model.ts HookAction `end`).

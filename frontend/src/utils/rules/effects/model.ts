@@ -644,7 +644,7 @@ export type FeatureTurnHook =
 export type KillHook = { do: 'tempHp'; amount: Formula; min?: number; hostile?: true };
 
 /** The moments a reaction window opens at, in the order the server asks them (services/combatEvents.ts, one window at a time per event). */
-export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'damaged', 'allyDamaged'] as const;
+export const REACTION_MOMENTS = ['castSpell', 'allyAttacked', 'attacked', 'hit', 'allyHit', 'missed', 'saved', 'damaged', 'allyDamaged', 'attackOver', 'foeHit', 'savePassed'] as const;
 export type ReactionMoment = (typeof REACTION_MOMENTS)[number];
 
 /**
@@ -708,6 +708,12 @@ export const REACTION_ATTACKS = ['melee', 'ranged'] as const;
  *   as was just taken), against 8 + proficiency + the ability `dc` where it names one, else the spell save DC; or `damage`, that
  *   creature takes it without a save; or `attack`, as above (Retaliation);
  * - `allyDamaged`, a creature damaged another: `save`, as above.
+ * - `attackOver`, an attack on the holder is over, hit or miss: `attack`, as above, on who made it, with `minSize` only one of that size or larger;
+ * - `foeHit`, somebody else hit a foe of the holder's: `attack`, on that foe;
+ * - `savePassed`, the holder or a creature within `feet` made a save against being charmed or frightened: `save`, another creature
+ *   within `feet` that the holder picks makes one, against the DC as above, or has the condition for a minute (one of `gives`, as the
+ *   holder picks), and saves again as each of its turns ends;
+ * - `castSpell` too: `save`, its caster makes one against the DC as above or the spell fails, with `alone` only a spell that targets the holder alone.
  * An amount is a formula on the holder's sheet. A spell's reaction costs a slot of the spell's level (the spell's row on the sheet).
  */
 export type ReactionHook = ReactionNeeds & (
@@ -719,7 +725,10 @@ export type ReactionHook = ReactionNeeds & (
   | { on: 'allyHit'; do: 'instead'; whole?: true; half?: true }
   | { on: 'castSpell'; do: 'counter'; level: number }
   | { on: 'allyAttacked' | 'attacked'; do: 'disadvantage' }
-  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'damaged'; do: 'attack' }
+  | { on: 'castSpell' | 'allyAttacked' | 'attacked' | 'damaged' | 'foeHit'; do: 'attack' }
+  | { on: 'attackOver'; do: 'attack'; minSize?: CreatureSize }
+  | { on: 'savePassed'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; gives: Array<'charmed' | 'frightened'> }
+  | { on: 'castSpell'; do: 'save'; ability: AbilityKey; dc?: AbilityKey; alone?: true }
   | { on: 'attacked'; do: 'd20'; free?: true }
   | { on: 'missed'; do: 'redirect' }
   | { on: 'saved'; do: 'evade' }
