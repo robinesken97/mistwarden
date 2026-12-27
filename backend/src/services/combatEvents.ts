@@ -264,13 +264,32 @@ export async function spellRowOf(campaignId: string, spell: NonNullable<CombatSa
     select: {
       id: true, name: true, campaignId: true, source: true, saveEffect: true, saveAbility: true,
       level: true, school: true, classes: true, concentration: true, area: true, range: true, duration: true, castingTime: true, components: true,
-      ritual: true, projectiles: true, projectilesPerSlot: true, description: true,
+      ritual: true, projectiles: true, projectilesPerSlot: true, description: true, attackType: true, healing: true, damage: true, noCastDamage: true,
     },
     orderBy: [{ source: 'asc' }, { id: 'asc' }],
   });
   const rank = (r: { campaignId: string | null; source: string }) => (r.campaignId ? 0 : r.source === 'srd' ? 2 : 1);
   const byName = preferBookRows(rows.filter((r) => r.name.toLowerCase() === spell.name.toLowerCase()), library.prefers);
   return rows.find((r) => r.id === spell.id) ?? byName.sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}
+
+/**
+ * Whether the library says a player's event is all there is to decide: the row of its spell makes the attack, asks for the save or
+ * gives the healing the request named, and nothing besides. False for a spell with no row, and for a save or healing that names
+ * neither a spell nor a feature. What a feature does is read off the stored sheet (featureSaveOf), what a weapon's hit asks for by the server.
+ */
+async function wholeByLibrary(campaignId: string, event: CombatEvent): Promise<boolean> {
+  if (event.feature) return true;
+  if (!event.spell) return event.kind === 'attack';
+  const { id, name } = event.spell;
+  const row = await spellRowOf(campaignId, { name, ...(id && { id }) });
+  // Its effect goes by the name, so an id of another spell decides nothing.
+  if (!row || row.name.toLowerCase() !== name.toLowerCase()) return false;
+  const { against } = event;
+  if (event.kind === 'attack') return !!row.attackType && !row.saveAbility;
+  if (against?.kind === 'dc') return !row.attackType && !against.abilities && row.saveAbility?.toLowerCase().slice(0, 3) === against.ability;
+  if (row.attackType || row.saveAbility) return false;
+  return event.kind === 'heal' ? !!row.healing : !row.damage || row.noCastDamage === true;
 }
 
 /** What a cast's options act on, once checked: the targets that pass by themselves, the one with disadvantage, the dice. */
@@ -857,6 +876,10 @@ async function checkAsker(member: CombatMember, request: CombatRequest, offered 
   if (actorId !== null && !actor) return refuse(NOT_FOUND);
   if (actor && !canControlToken(member.role, actor, member.userId)) return refuse('Only the creature\'s player or the DM can act with it');
   if (!gm && request.kind === 'save' && (request.dc !== undefined || request.onSuccess !== undefined)) return refuse('Only the DM sets a DC or what a passed save does');
+  if (!gm && request.kind === 'effect') {
+    const row = await spellRowOf(member.campaignId, request.spell);
+    if (row?.saveAbility || row?.attackType) return refuse(`${request.spell.name} asks for ${row.saveAbility ? 'a saving throw' : 'an attack'} first`);
+  }
   const ids = request.kind === 'attack' ? [request.targetTokenId] : request.targetTokenIds;
   const found = ids.map(find);
   if (found.some((t) => !t)) return refuse(NOT_FOUND);
@@ -1088,8 +1111,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(actor && now.active && { actorTurnsBegun: now.turnsBegun?.[actor.id] ?? 0 }),
     ...(request.kind === 'attack' && request.breakdown && { breakdown: request.breakdown }),
     secret, ...(asReaction?.redirected && { redirected: true as const }),
-    // A player has no other way to lower a creature's hit points (token.damage is the GM's, a token's `hp` a GM-only
-    // field): their event waits for the GM's `combat.apply`, as a zone a player placed does (areaZones.ts, owner 14.12.).
+    // The server compares the outcome, but never the dice and what is added with the player's sheet: their event waits for the GM's
+    // `combat.apply`, as a zone a player placed does (areaZones.ts, owner 14.12.), unless the campaign trusts them (heldOfPlayer).
     ...(member.role !== 'GM' && { byPlayer: true as const }),
     createdAt: new Date().toISOString(),
   };
@@ -2122,17 +2145,21 @@ const undecided = (event: CombatEvent, t: CombatTarget): boolean =>
  * The targets of a player's event (token ids) that stay with the DM where the campaign puts a player's results on at once
  * (`automation.playerResults`): what the server did not decide itself (undecided), who the actor's player is not sent, and who is caught by
  * what the app has nothing for. Every one of them where the player's own word (`versus`), the DM's judgement (GM_JUDGES) or a new form is
- * asked for. Null where nothing goes on now: the campaign waits for the DM or keeps effects or damage by hand, or the caster's sheet does
- * not hold the spell's concentration yet, which its page starts once the cast is answered (registerPlayerResultHooks goes on from there).
+ * asked for, where the request is not all the spell asks for (wholeByLibrary), or where it harms with nothing decided. The dice are the
+ * player's word, as those typed at the table are: nothing compares them with the sheet. Null where nothing goes on now: the campaign waits
+ * for the DM or keeps effects or damage by hand, or the caster's sheet does not hold the spell's concentration yet, which its page starts
+ * once the cast is answered (registerPlayerResultHooks goes on from there).
  */
 async function heldOfPlayer(campaignId: string, event: CombatEvent, mode: Awaited<ReturnType<typeof campaignEffectsMode>>): Promise<Set<string> | null> {
   const { automation } = await campaignSettings(campaignId);
   if (automation.playerResults !== 'apply' || mode === 'manual' || attackDamageMode(automation) === 'manual') return null;
   const actor = (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId);
   const spell = event.spell?.name;
-  // Whatever the player answered: only some answers waiting would tell what the creature is.
-  const judged = !actor || event.additions?.some((a) => a.versus) || (spell && (GM_JUDGES.has(spell.trim().toLowerCase()) || transformSpell(spell)));
   const effect = await spellEffectOf(campaignId, event);
+  // Harm with neither a save nor an attack has a limit only the DM can check: Sleep's pool of hit points, Power Word Stun's 150.
+  const limited = event.kind === 'effect' && !!effect && harmsItsTarget(effect);
+  // Whatever the player answered: only some answers waiting would tell what the creature is.
+  const judged = !actor || limited || !(await wholeByLibrary(campaignId, event)) || event.additions?.some((a) => a.versus) || (spell && (GM_JUDGES.has(spell.trim().toLowerCase()) || transformSpell(spell)));
   // Of the event, never of a target, as `puts` below: what waits for one that is immune alone would tell that it is.
   const nothing = !event.damage && !event.heal && !event.feature?.toZero && !effect && !event.targets.some((t) => t.followUps?.length);
   const missed = event.against?.kind === 'dc' ? 'success' : 'miss';
@@ -3036,10 +3063,16 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
 
 // ── Damage taken ──
 
-/** Offer each creature an applied event damaged what it can answer that with (Hellish Rebuke). The event is over: it waits for no answer. */
-async function offerToDamaged(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  if (event.stage !== 'applied' || !event.actor || !getCombatState(campaignId).active) return;
-  const hurt = event.targets.filter((t) => t.damage?.applied && t.damage.amount > 0 && t.creature.tokenId !== event.actor!.tokenId);
+/** Who took damage from an event already, as the rest of it was left to the GM: asked then (offerToDamaged), never again. */
+const damagedBefore = (event: CombatEvent): Set<string> => (event.open ? tokensWhere(event, (t) => !!t.damage?.applied) : new Set());
+
+/**
+ * Offer each creature an event damaged what it can answer that with (Hellish Rebuke), once its damage is on: also where the rest of the
+ * event is the GM's to decide (`open`). The event waits for no answer. `asked`: damagedBefore, as it stood before this part was put on.
+ */
+async function offerToDamaged(io: Server, campaignId: string, event: CombatEvent, asked: ReadonlySet<string> = new Set()): Promise<void> {
+  if ((event.stage !== 'applied' && !event.open) || !event.actor || !getCombatState(campaignId).active) return;
+  const hurt = event.targets.filter((t) => t.damage?.applied && t.damage.amount > 0 && t.creature.tokenId !== event.actor!.tokenId && !asked.has(t.creature.tokenId));
   if (hurt.length === 0) return;
   await bestEffort('combat.damaged', async () => {
     const { automation, rules } = await campaignSettings(campaignId);
@@ -3725,9 +3758,10 @@ export async function acceptEvent(io: Server, member: CombatMember, eventId: str
     const event = await readEvent(member.campaignId, eventId);
     if (!event) return refuse('That event is over');
     if (event.stage !== 'resolved') return refuse(event.stage === 'applied' ? 'That event is applied already' : event.stage === 'awaitingReaction' ? 'That event still waits for reactions' : event.awaitsDamage ? 'That event still waits for its damage' : 'That event still waits for saves');
+    const asked = damagedBefore(event);
     const done = await applyEvent(io, member.campaignId, event);
     await sendCombatEvent(io, member.campaignId, event, false, true);
-    await offerToDamaged(io, member.campaignId, event);
+    await offerToDamaged(io, member.campaignId, event, asked);
     return done ? { ok: true } : refuse('Not all of it could be applied. Apply it again for the rest.');
   });
 }

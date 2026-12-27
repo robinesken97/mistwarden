@@ -6,11 +6,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
-- **Player results** in the **Rules** tab: when a player's attack or spell takes effect. **Wait for the DM** is as before and stays set in every campaign, **Apply at once** puts it on without the DM's **Apply**. Reactions such as Shield and Uncanny Dodge are asked and answered first. What the app cannot decide still waits for the DM: an unknown Armor Class or save, the player's own word on what the creature is, a spell the DM judges, and any target the player does not see.
+- **Player results** in the **Rules** tab: when a player's attack or spell takes effect. **Wait for the DM** is as before and stays set in every campaign, **Apply at once** puts it on without the DM's **Apply**. Reactions such as Shield and Uncanny Dodge are asked and answered first. What the app cannot decide still waits for the DM: an unknown Armor Class or save, the player's own word on what the creature is, a spell the DM judges or the library has no entry for, and any target the player does not see. At once trusts the players' dice, rolled in the app or at the table: the app does not compare them with the character sheet.
 
 ### Fixed
 
 - A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.
+- A player can no longer ask for the bare effect of a spell that needs a saving throw or an attack (Hold Person): the server refuses it.
 
 ## [2.0.0] - 2026-12-27
 

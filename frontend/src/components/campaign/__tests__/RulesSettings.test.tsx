@@ -231,7 +231,9 @@ describe('the automation', () => {
   it('offers a player\'s results at once, waiting for the DM unless chosen', async () => {
     show([SRD], { automation: AUTOMATION_PRESETS.digital });
     expect(within(group('Player results')).getByRole('radio', { name: 'Wait for the DM' })).toBeChecked();
+    expect(screen.getByText('The DM applies every attack and spell.')).toBeInTheDocument();
     fireEvent.click(within(group('Player results')).getByRole('radio', { name: 'Apply at once' }));
+    expect(await screen.findByText('What the app cannot decide waits for the DM.')).toBeInTheDocument();
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.digital, reactionTimeout: 'none', playerResults: 'apply' } }));
     expect(preset('Digital')).toBeChecked();
   });

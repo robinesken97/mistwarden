@@ -598,7 +598,16 @@ describe('a player\'s results applied at once', () => {
   const stage = (who: Who, id?: string) => last(who, id!)?.stage;
   const putSheet = (data: object) => aliceRest.put(`/api/characters/${wizardId}`).send({ data });
 
-  beforeAll(async () => { await prisma.spellTemplate.create({ data: { name: BURST.name, campaignId, level: 3, saveAbility: 'dexterity', saveEffect: 'half' } }); });
+  /** The same, and no word on what a passed save leaves. */
+  const VAGUE = { name: `Vague burst ${runId}`, slotLevel: 3 };
+
+  beforeAll(async () => {
+    await prisma.spellTemplate.createMany({ data: [
+      { name: BURST.name, level: 3, saveAbility: 'dexterity', saveEffect: 'half' }, { name: VAGUE.name, level: 3, saveAbility: 'dexterity' },
+      { name: 'Hold Person', level: 2, saveAbility: 'wisdom' }, { name: 'Cure Wounds', level: 1, healing: '1d8+mod' }, { name: 'Fire Bolt', level: 0, attackType: 'ranged' },
+      { name: 'Heat Metal', level: 2, attackType: 'ranged' }, { name: 'Longstrider', level: 1 }, { name: 'Sleep', level: 1 },
+    ].map((row) => ({ ...row, campaignId })) });
+  });
   afterAll(async () => { await prisma.spellTemplate.deleteMany({ where: { campaignId } }); });
   beforeEach(async () => {
     await sheet(wizardId, easy());
@@ -640,7 +649,7 @@ describe('a player\'s results applied at once', () => {
     const { eventId } = await strike();
     expect(last('gm', eventId!)).toMatchObject({ stage: 'resolved', targets: [{ outcome: null }] });
     await orcIs({ statBlock: { ...block, savingThrows: { dex: 90 } } });
-    const guess = await burst(['orc', 'orc2'], { spell: undefined });
+    const guess = await burst(['orc', 'orc2'], { spell: VAGUE });
     expect(last('gm', guess.eventId!)).toMatchObject({ stage: 'resolved', open: ['orc'], targets: [{ outcome: 'success' }, { outcome: 'fail', damage: { applied: true } }] });
     expect([await hp('orc'), await hp('orc2')]).toEqual([15, 10]);
   });
@@ -659,6 +668,57 @@ describe('a player\'s results applied at once', () => {
     // Nor what a spell of the DM's judgement does (GM_JUDGES).
     expect(stage('gm', (await strike({ spell: { name: 'Heat Metal', slotLevel: 2 } })).eventId)).toBe('resolved');
     expect(await hp('orc')).toBe(9);
+  });
+
+  // Only the client keeps to what the spell asks for: the server must not take the request's word for it.
+  it('refuses the bare effect of a spell that asks for a save or an attack, by name and by id', async () => {
+    const hold = await prisma.spellTemplate.findFirstOrThrow({ where: { campaignId, name: 'Hold Person' } });
+    for (const spell of [{ name: 'Hold Person', slotLevel: 2 }, { name: 'Longstrider', id: hold.id, slotLevel: 2 }]) {
+      expect(await ask('alice', 'combat.request', { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], spell })).toMatchObject({ ok: false, error: expect.stringContaining('asks for a saving throw first') });
+    }
+    expect(await ask('alice', 'combat.request', { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], spell: { name: 'Fire Bolt' } })).toMatchObject({ ok: false, error: 'Fire Bolt asks for an attack first' });
+    expect(await rows()).toHaveLength(0);
+    // The DM's own still goes, and so does a player's where the spell asks for nothing.
+    expect((await ask('gm', 'combat.request', { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['orc'], spell: { name: 'Hold Person', slotLevel: 2 } })).ok).toBe(true);
+    const { eventId } = await ask('alice', 'combat.request', { kind: 'effect', mapId, actorTokenId: 'pc', targetTokenIds: ['pc'], spell: { name: 'Longstrider', slotLevel: 1 } });
+    expect(stage('gm', eventId)).toBe('applied');
+  });
+
+  const FIRE = { damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] } };
+  const CHOSEN = { actorTokenId: 'pc', targetTokenIds: ['orc'] };
+  const SAVE = { ...CHOSEN, kind: 'save', ability: 'dex', ...FIRE };
+  const ATTACK = { kind: 'attack', actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, ...FIRE };
+  it.each<[string, Record<string, unknown>]>([
+    ['attack: with a spell that asks for a save', { ...ATTACK, spell: { name: 'Hold Person', slotLevel: 2 } }],
+    ['attack: with a spell the library does not have', { ...ATTACK, spell: { name: 'Nobody knows this' } }],
+    ['save: against another ability than the spell\'s', { ...SAVE, ability: 'int', spell: BURST }],
+    ['save: with a spell that asks for an attack', { ...SAVE, spell: { name: 'Fire Bolt' } }],
+    ['save: with a spell the library does not have', { ...SAVE, spell: { name: 'Nobody knows this', slotLevel: 1 } }],
+    ['heal: with a spell that asks for a save', { ...CHOSEN, kind: 'heal', heal: { expression: '1d1+4' }, spell: VAGUE }],
+    ['heal: with a spell that heals nothing', { ...CHOSEN, kind: 'heal', heal: { expression: '1d1+4' }, spell: { name: 'Longstrider', slotLevel: 1 } }],
+    ['effect: of a spell the library does not have', { ...CHOSEN, kind: 'effect', spell: { name: 'Mage Armor', slotLevel: 1 } }],
+    ['effect: of a harmful spell with a limit of its own', { ...CHOSEN, kind: 'effect', spell: { name: 'Sleep', slotLevel: 1 } }],
+  ])('leaves to the DM what the library does not say is all there is to decide: %s', async (_what, request) => {
+    await orcIs({ hp: { current: 10, max: 15, temp: 0 } });
+    const { eventId, error } = await ask('alice', 'combat.request', { mapId, ...request });
+    expect(error).toBeUndefined();
+    await until(() => ['resolved', 'applied'].includes(stage('gm', eventId)!), 'the event');
+    await quiet();
+    expect(stage('gm', eventId)).toBe('resolved');
+    expect(await hp('orc')).toBe(10);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('leaves to the DM what goes by the id of another spell', async () => {
+    const { id } = await prisma.spellTemplate.findFirstOrThrow({ where: { campaignId, name: 'Longstrider' } });
+    const { eventId } = await ask('alice', 'combat.request', { mapId, ...CHOSEN, kind: 'effect', spell: { name: 'Mage Armor', id, slotLevel: 1 } });
+    expect(stage('gm', eventId)).toBe('resolved');
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('refuses a save by a feature the sheet does not have', async () => {
+    const { ok } = await ask('alice', 'combat.request', { mapId, ...CHOSEN, kind: 'save', feature: { index: 0, name: 'Nobody has this' } });
+    expect(ok).toBe(false);
   });
 
   it('leaves a creature the player is not sent to the DM, and says nothing of it: the rest reads applied', async () => {

@@ -73,7 +73,7 @@ export function ReactionTimeoutRow({ values, onChange }: { values: AutomationVal
 export function PlayerResultsRow({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
   return (
     <div className={BLOCK_ROW}>
-      <RowLabel label="Player results" hint="What the app cannot decide waits for the DM." />
+      <RowLabel label="Player results" hint={values.playerResults === 'apply' ? 'What the app cannot decide waits for the DM.' : 'The DM applies every attack and spell.'} />
       <ChoiceSegments label="Player results" hideLabel value={values.playerResults} options={PLAYER_RESULTS_OPTIONS} className={SEG}
         onChange={(playerResults) => onChange({ ...values, playerResults })} />
     </div>
