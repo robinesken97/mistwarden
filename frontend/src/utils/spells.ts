@@ -7,7 +7,7 @@ import { createContext } from 'react';
 import type { AoEConfig } from '@/components/campaign/map/layers';
 import type { AreaDamageWhen, AreaElement } from '@/constants/areaLimits';
 import type { SpellArea, SpellSummary } from '@/types/spells';
-import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
+import { DAMAGE_TYPES, type DamageType, type FeatureTeleport } from '@/utils/rules/effects/model';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import { joinedSpells } from '@/utils/rules/spellAbility';
 import { materialOf } from '@/utils/rules/spellComponents';
@@ -248,6 +248,15 @@ export const PLACE_SPELL_AREA_EVENT = 'mistwarden:place-spell-area';
 
 export function requestSpellArea(aoe: SpellAoE): void {
   window.dispatchEvent(new CustomEvent<SpellAoE>(PLACE_SPELL_AREA_EVENT, { detail: aoe }));
+}
+
+export const PLACE_TELEPORT_EVENT = 'mistwarden:place-teleport';
+
+/** A sheet's teleport by a feature: the map's Teleport card opens for its token. */
+export interface PlacedTeleport { tokenId: string; name: string; index: number; teleport: FeatureTeleport }
+
+export function requestTeleport(placed: PlacedTeleport): void {
+  window.dispatchEvent(new CustomEvent<PlacedTeleport>(PLACE_TELEPORT_EVENT, { detail: placed }));
 }
 
 /**

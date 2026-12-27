@@ -379,6 +379,15 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // Difficult terrain that costs nothing more (Land's Stride): services/movement.ts. A percentile roll (Divine Intervention): effects/chance.ts.
   z.object({ kind: z.literal('terrain'), ignores: z.enum(['nonmagical', 'dashing']) }).strict(),
   z.object({ kind: z.literal('chance'), atMost: formulaSchema, restDays: whole(1, 30).optional(), action: z.enum(['action', 'bonus']) }).strict(),
+  // A teleport by a feature's use (services/featureTeleport.ts). What it leaves on the user is a resistance or a roll's mode.
+  z.object({
+    kind: z.literal('teleport'), feet: whole(1, 1000), action: z.enum(['action', 'bonus', 'reaction']).optional(), cost: fromReader(readFeatureCost, 'cost').optional(),
+    who: z.enum(['swap', 'other']).optional(), surge: z.literal(true).optional(),
+    after: z.object({
+      modifiers: z.array(z.lazy(() => modifierSchema).refine((m) => ['resist', 'roll'].includes((m as { kind: string }).kind), { message: 'A resistance or a roll' })).min(1).max(4),
+      level: whole(1, 20).optional(),
+    }).strict().optional(),
+  }).strict(),
   // On the attacker's side: the target's resistance ignored, or its immunity counted as a resistance (effects/res.ts defensesAgainst).
   z.object({ kind: z.literal('concentrationHinder') }).strict(),
   z.object({ kind: z.literal('shieldSave') }).strict(),

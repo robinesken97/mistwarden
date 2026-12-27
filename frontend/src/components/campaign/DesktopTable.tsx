@@ -89,7 +89,7 @@ import { HANDLE_BAR_RING, UNDER_HANDLE } from '@/components/ui/PanelHeader';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
-import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
+import { PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT } from '@/utils/spells';
 import { PLACE_CREATURES_EVENT } from '@/utils/summoning';
 import { periodIcon } from '@/utils/periodPicture';
 
@@ -430,7 +430,7 @@ export default function DesktopTable({
   const fold = () => panel.choose({ open: false, part: panel.part });
   const onPlaceArea = useEffectEvent(() => { if (layout !== 'wide' && panel.open) fold(); });
   useEffect(() => {
-    const events = [PLACE_SPELL_AREA_EVENT, PLACE_CREATURES_EVENT];
+    const events = [PLACE_SPELL_AREA_EVENT, PLACE_CREATURES_EVENT, PLACE_TELEPORT_EVENT];
     events.forEach((name) => window.addEventListener(name, onPlaceArea));
     return () => events.forEach((name) => window.removeEventListener(name, onPlaceArea));
   }, []);

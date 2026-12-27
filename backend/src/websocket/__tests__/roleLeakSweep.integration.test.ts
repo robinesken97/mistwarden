@@ -1573,6 +1573,41 @@ describe('a spell\'s creatures placed hidden', () => {
   });
 });
 
+/** A hidden creature's teleport by a feature of its sheet, and the effect it puts on itself: the GM's alone. */
+describe('a hidden creature\'s teleport by a feature', () => {
+  const FEATURE = `Blink-Probe ${runId}`;
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let before: Prisma.JsonValue;
+
+  beforeAll(async () => {
+    // A sheet whose one token is hidden: an effect on a sheet shows on every token of it.
+    before = (await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } })).data;
+    const feature = { name: FEATURE, description: '', effects: [{ name: FEATURE, source: { kind: 'feature', name: FEATURE }, modifiers: [{ kind: 'teleport', feet: 30, action: 'bonus', after: { modifiers: [{ kind: 'resist', damage: ['fire'], level: 'resistance' }] } }] }] };
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson({ ...(before as object), featuresAndTraits: [feature] }) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'token.teleport', { tokenId: HIDDEN_TOKEN, mapId, spell: FEATURE, feature: 0, to: { x: 6, y: 3 } })).toMatchObject({ ok: true, moved: true });
+    await backgroundWork.finished();
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId, targetCharacterId: hiddenSheetId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(before) } });
+  });
+
+  it('is told to the GM with its effect, so their absence below is meaningful', () => {
+    expect(JSON.stringify(live.gm)).toContain(FEATURE);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of it', (who) => {
+    const text = JSON.stringify(live[who]);
+    for (const secret of [HIDDEN_NAME, HIDDEN_TOKEN, hiddenSheetId, FEATURE]) expect({ secret, found: text.includes(secret) }).toEqual({ secret, found: false });
+  });
+});
+
 /**
  * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
  * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. A spell's

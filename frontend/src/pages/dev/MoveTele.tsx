@@ -139,7 +139,7 @@ const teleportMarks = (ctx: CanvasRenderingContext2D, viewport: Viewport) => {
 const noop = () => {};
 /** The card's state as useTeleport would hold it after the server's preview. */
 const sample = (over: Partial<Teleport>): Teleport => ({
-  tokenId: 'ilse', open: noop, close: noop, tool: {}, spell: DEFAULT_TELEPORT_SPELL, setSpell: noop,
+  tokenId: 'ilse', open: noop, close: noop, tool: {}, spell: DEFAULT_TELEPORT_SPELL, setSpell: noop, feature: null,
   dest: null, reach: { rangeFt: 30, takeAlongMax: 0 }, check: null, problem: null, blocked: null,
   takeAlong: [], toggleTakeAlong: noop, vanish: false, setVanish: noop, busy: false, go: async () => {}, ...over,
 });

@@ -435,7 +435,7 @@ export async function objectSlot(campaignId: string, token: Token, asked?: 'acti
 }
 
 /** What a feature used on the turn asks of it (services/featureHeal.ts): its action or bonus action. Null as turnClaim's. */
-export function slotClaim(role: string | undefined, gameSystem: string | null, settings: CampaignSettings, slot: 'action' | 'bonus', spend: boolean | undefined): TurnClaim | null {
+export function slotClaim(role: string | undefined, gameSystem: string | null, settings: CampaignSettings, slot: 'action' | 'bonus' | 'reaction', spend: boolean | undefined): TurnClaim | null {
   const mode = modeOf(settings.automation, 'standardActions');
   if (mode === 'manual' || (gameSystem && gameSystem !== 'FIFTH_EDITION')) return null;
   return { cost: { kind: 'slot', slot }, problems: [], mode, spend: spendsSlot(mode, spend), strict: mode === 'auto' && role !== 'GM', hooks: [], frenzy: false };
@@ -464,7 +464,7 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
   // Refused as the other ki moves are off the monk's turn (the DM may).
   if (flurry && !claim.flurry!.gm && !ownTurn) return { ok: false, error: 'Not your turn' };
   const walk = !cost && claim.endsWalk ? state.combatants.find((c) => c.tokenId === tokenId)?.economy?.straight : undefined;
-  const counts = flurry || inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : cost?.kind === 'cast' && cost.slot === 'reaction');
+  const counts = flurry || inFight(state, tokenId) && (ownTurn ? !!cost || claim.hooks.length > 0 || !!walk : (cost?.kind === 'cast' || cost?.kind === 'slot') && cost.slot === 'reaction');
   if (!counts) return { ok: true, warnings: claim.problems, undo: null };
   const warnings = [...claim.problems];
   let open: OpenBonus | undefined;

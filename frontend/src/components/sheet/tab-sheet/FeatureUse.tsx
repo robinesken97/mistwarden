@@ -41,7 +41,9 @@ import { effectLeft } from '@/utils/effectView';
 import type { CreatureRef, EffectView } from '@/types/effects';
 import { featureChanceOf } from '@/utils/rules/effects/chance';
 import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
-import type { FeatureHeal } from '@/utils/rules/effects/model';
+import type { FeatureHeal, FeatureTeleport } from '@/utils/rules/effects/model';
+import { featureTeleportsOf } from '@/utils/rules/effects/teleport';
+import { requestTeleport } from '@/utils/spells';
 import { gearLeft, usedGearOf } from '@/utils/rules/itemUse';
 import { costAmount, costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
 import { chooseTargets } from '@/stores/targetStore';
@@ -51,7 +53,7 @@ import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
 type Turning = 'Turn Undead' | 'Turn the Unholy';
-type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; states: StateOffer[] };
+type TableUse = { kind: 'heal'; heal: FeatureHeal } | { kind: 'turn'; name: Turning } | { kind: 'surge' } | { kind: 'chance' } | { kind: 'state'; states: StateOffer[] } | { kind: 'teleport'; teleports: FeatureTeleport[] };
 type StateOffer = ReturnType<typeof switchableStates>[number];
 
 const CHANNEL = 'Channel Divinity';
@@ -64,6 +66,8 @@ function tableUseOf(sheet: FifthEditionCharacterData, feature: FeatureEntry): Ta
   const heal = featureHealOf(sheet, feature);
   if (heal) return { kind: 'heal', heal };
   if (featureChanceOf(sheet, feature)) return { kind: 'chance' };
+  const teleports = featureTeleportsOf(sheet, feature);
+  if (teleports.length > 0) return { kind: 'teleport', teleports };
   const name = TURNINGS.find((t) => t.toLowerCase() === bare(feature.name));
   if (name) return { kind: 'turn', name };
   if (bare(feature.name) === 'action surge') return { kind: 'surge' };
@@ -125,7 +129,7 @@ interface UseProps {
 export function featureUse(props: UseProps): { node: ReactElement; part?: string } | undefined {
   const { table, sheet, feature } = props;
   const use = tableUseOf(sheet, feature);
-  if (!use || (use.kind === 'turn' && !table.own) || (use.kind === 'surge' && !table.counts) || (use.kind === 'state' && table.effectsByHand)) return undefined;
+  if (!use || ((use.kind === 'turn' || use.kind === 'teleport') && !table.own) || (use.kind === 'surge' && !table.counts) || (use.kind === 'state' && table.effectsByHand)) return undefined;
   const spent = !!feature.uses && feature.uses.used >= feature.uses.max;
   if (use.kind === 'heal') {
     const { heal } = use;
@@ -137,6 +141,9 @@ export function featureUse(props: UseProps): { node: ReactElement; part?: string
     return { node: <HealUse {...props} heal={heal} off={off || noKit} />, part: noKit ? 'No healer\'s kit' : off && heal.cost ? 'No uses left' : heal.points === 'pool' && !feature.pool ? 'No points on the sheet' : undefined };
   }
   if (use.kind === 'chance') return { node: <ChanceUse {...props} off={spent} /> };
+  if (use.kind === 'teleport') {
+    return { node: <>{use.teleports.map((teleport, i) => <TeleportUse key={i} {...props} teleport={teleport} several={use.teleports.length > 1} spent={spent} />)}</> };
+  }
   if (use.kind === 'state') {
     const on = use.states.filter((state) => stateNow(props, state));
     const short = use.states.some((state) => tooLittle(sheet, state));
@@ -236,6 +243,18 @@ function SurgeUse({ table, index, feature, onSetUses, off }: UseProps & { off: b
     if (answer.warning) told(answer.warning);
   });
   return <SheetRowButton disabled={off || busy} aria-label={`Use ${feature.name}`} onClick={() => void press()}>Use</SheetRowButton>;
+}
+
+/**
+ * A feature's teleport (rules/effects/teleport.ts): the press opens the map's Teleport card for the own token, and the server takes
+ * the use and the action when the destination is confirmed there (services/featureTeleport.ts).
+ */
+function TeleportUse({ table, sheet, index, feature, teleport, several, spent }: UseProps & { teleport: FeatureTeleport; /** One of several: the word says which. */ several: boolean; spent: boolean }) {
+  const word = several ? { swap: 'Swap', other: 'Move' }[teleport.who!] ?? 'Use' : 'Use';
+  const left = teleport.cost ? namedLeft(collectSheetFeatures(sheet), costPayerNames(teleport.cost), sheet) : undefined;
+  const off = left === 0 || (!teleport.cost && spent);
+  const press = () => requestTeleport({ tokenId: table.own!.tokenId, name: feature.name, index, teleport });
+  return <SheetRowButton disabled={off} aria-label={`${word} ${feature.name}`} onClick={press}>{word}</SheetRowButton>;
 }
 
 /**

@@ -5,6 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { turnSheetKey } from '@/hooks/useSheetOf';
+import { PLACE_TELEPORT_EVENT } from '@/utils/spells';
 import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { useGameStore } from '@/stores/gameStore';
 import type { TurnEconomy } from '@/types/economy';
@@ -682,5 +683,37 @@ describe('the states of features', () => {
     expect(screen.getByRole('switch', { name: /Rage .*Greataxe|Greataxe.*Rage|Add Rage/ })).not.toBeChecked();
     withEffects(on('rage', 'Rage'));
     expect(screen.getByRole('switch', { name: /Rage .*Greataxe|Greataxe.*Rage|Add Rage/ })).toBeChecked();
+  });
+});
+
+describe('a teleport by a feature', () => {
+  const hop = (name: string, ...modifiers: object[]) => ({ name, ...uses(1), effects: [{ name, source: { kind: 'feature', name }, modifiers }] });
+  const asked = vi.fn();
+  const listen = (e: Event) => asked((e as CustomEvent).detail);
+  beforeEach(() => { asked.mockReset(); window.addEventListener(PLACE_TELEPORT_EVENT, listen); });
+  afterEach(() => window.removeEventListener(PLACE_TELEPORT_EVENT, listen));
+
+  it('asks the map for the card of its own token; two ways have a button each', async () => {
+    const own = { kind: 'teleport', feet: 60, action: 'bonus' };
+    const other = { kind: 'teleport', feet: 30, action: 'action', who: 'other' };
+    show(of('Druid', 3, [hop('Lantern Road', own, other)]));
+    await userEvent.click(button('Use Lantern Road'));
+    await userEvent.click(button('Move Lantern Road'));
+    expect(asked.mock.calls.map(([d]) => d)).toEqual([
+      { tokenId: 't', name: 'Lantern Road', index: 0, teleport: own },
+      { tokenId: 't', name: 'Lantern Road', index: 0, teleport: other },
+    ]);
+  });
+
+  it('is off with its uses spent; without a token the sheet only counts, as before', async () => {
+    const spent = { ...hop('Shadow Hop', { kind: 'teleport', feet: 30 }), ...uses(1, 1) };
+    show(of('Sorcerer', 3, [spent]));
+    expect(button('Use Shadow Hop')).toBeDisabled();
+    cleanup();
+    useGameStore.setState({ tokens: {}, combat: { active: false, combatants: [] } } as never);
+    show(of('Sorcerer', 3, [hop('Shadow Hop', { kind: 'teleport', feet: 30 })]));
+    await userEvent.click(button('Use Shadow Hop'));
+    expect(setUses).toHaveBeenCalled();
+    expect(asked).not.toHaveBeenCalled();
   });
 });

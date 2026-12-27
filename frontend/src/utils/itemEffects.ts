@@ -226,12 +226,21 @@ export function modifierTitle(m: Modifier): string | null {
     case 'resist': return m.ofAncestry ? null : `${LEVEL[m.level]} to ${m.damage.length === DAMAGE_TYPES.length ? 'all damage' : m.damage.join(', ')}`;
     case 'conditionImmunity': return `Cannot be ${m.conditions.join(', ')}`;
     case 'sense': return `${capital(m.sense)} ${m.feet} ft`;
+    case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
   }
 }
 
 /** When it counts: the row's second line. */
 export function modifierLine(m: Modifier): string {
+  if (m.kind === 'teleport') {
+    const after = m.after?.modifiers.map(modifierTitle).filter(Boolean).join(', ');
+    return [
+      m.surge ? 'With Action Surge' : m.action ? { action: 'Action', bonus: 'Bonus action', reaction: 'Reaction' }[m.action] : 'No action',
+      m.cost && `paid by ${m.cost.from}`,
+      after && `then ${low(after)} until your next turn${m.after?.level ? `, from level ${m.after.level}` : ''}`,
+    ].filter(Boolean).join(', ');
+  }
   const tags = JSON.parse(whenOf(m as { when?: When })) as string[];
   return [
     'While in use', ...tags.map((t) => low(tagWords(t))),
