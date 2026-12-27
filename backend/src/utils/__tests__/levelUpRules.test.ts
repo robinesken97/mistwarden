@@ -50,6 +50,15 @@ describe('a save that changes levels (a stand-in may not send one)', () => {
     expect(changesLevels({ ...stored, class: 'Fighter ' }, { ...stored, class: 'Fighter' })).toBe(false);
   });
 
+  it('is another subclass, one taken or one dropped', () => {
+    const of = (subclass?: string) => ({ ...stored, classes: [{ name: 'Fighter', level: 3, ...(subclass !== undefined && { subclass }) }] });
+    expect(changesLevels(of('Champion'), of('Thief'))).toBe(true);
+    expect(changesLevels(of(), of('Champion'))).toBe(true);
+    expect(changesLevels(of('Champion'), of())).toBe(true);
+    expect(changesLevels(of('Champion'), of(' Champion'))).toBe(false);
+    expect(changesLevels(of(), of(''))).toBe(false);
+  });
+
   it('is a plain level where the sheet has no classes', () => {
     expect(changesLevels({ level: 3 }, { level: 4 })).toBe(true);
     expect(changesLevels({ level: 3 }, { level: 3 })).toBe(false);

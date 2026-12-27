@@ -113,11 +113,11 @@ export class Api {
     }
   }
 
-  /** A request whose answer is JSON; a non-2xx answer becomes an ApiError with the server's message. */
+  /** A request whose answer is JSON (none for a 204); a non-2xx answer becomes an ApiError with the server's message. */
   async json<T>(method: string, path: string, body?: RequestBody): Promise<T> {
     const res = await this.request(method, path, body);
     if (!res.ok) throw new ApiError(res.status, `${method} ${path} failed (${res.status}): ${await errorMessage(res)}`, null);
-    return (await res.json()) as T;
+    return (res.status === 204 ? undefined : await res.json()) as T;
   }
 }
 

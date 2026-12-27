@@ -12,6 +12,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
 import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
 import { RING_TONE, type RingKind } from '@/utils/spellKinds';
+import Unfold, { UNFOLD_SURFACE } from '@/components/ui/Unfold';
 import { cn } from '@/utils/cn';
 
 export type ActionMark = 'bonus' | 'reaction' | 'long';
@@ -115,6 +116,7 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
       {...rowProps}
       className={cn(
         PLUS,
+        UNFOLD_SURFACE,
         aiming && !shown && 'mx-[-0.5rem] mt-2 [.group-head+&]:mt-3 mb-1 [&_.row-trail]:-my-0.5 rounded-xl bg-fill px-2 [&_button]:[--color-fill:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
         // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).
         shown && '[&_[role=switch][aria-checked=false]>span]:bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] mx-[-0.5rem] mt-1 mb-2 [.group-head+&]:mt-4 [.group-head+[data-attack-entry]>&:first-child]:mt-3 [.row-group>&:last-child]:mb-7 rounded-xl bg-fill-on px-2 pb-3 [&_button]:[--color-fill:color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] [&_button]:[--color-hover:color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
@@ -122,7 +124,7 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
       )}
     >
       <Row
-        className={cn(opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
+        className={cn(UNFOLD_SURFACE, opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
         lead={
           <span className="relative grid size-10">
             {bare ? symbol : <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? RING_TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>}
@@ -166,8 +168,8 @@ export default function SheetRow({ symbol, bare, tone, mark, title, titleLabel, 
         ) : undefined}
         trailing={chevron ? <Chevron aria-hidden="true" className="size-5 text-ink-secondary" /> : trailing}
       />
-      {shown && children ? <div className="pt-3">{children}</div> : children}
-      {shown && <Details id={panel} details={details} />}
+      {children && <div className={cn(UNFOLD_SURFACE, shown && 'pt-3')}>{children}</div>}
+      {opens && <Unfold open={shown}><Details id={panel} details={details} /></Unfold>}
     </div>
   );
 }

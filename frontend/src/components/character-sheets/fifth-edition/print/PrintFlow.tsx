@@ -92,11 +92,11 @@ function lay(root: HTMLElement) {
   src.style.width = '';
 }
 
-/** Whole paragraphs gathered up to about a third of a page each. */
-export function chunks(text: string): string[] {
+/** Whole paragraphs gathered up to `most` characters each; 2500 is about a third of a page. */
+export function chunks(text: string, most = 2500): string[] {
   return text.trim().split(/\n{2,}/).reduce<string[]>((done, part) => {
     const last = done[done.length - 1];
-    if (last !== undefined && last.length + part.length < 2500) done[done.length - 1] = `${last}\n\n${part}`;
+    if (last !== undefined && last.length + part.length < most) done[done.length - 1] = `${last}\n\n${part}`;
     else done.push(part);
     return done;
   }, []);

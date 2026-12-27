@@ -7,7 +7,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { PLAYER_EVENT_FIELDS, projectCombatEvent, type CombatViewer } from '../combatEventView';
+import { closedUnanswered, PLAYER_EVENT_FIELDS, projectCombatEvent, type CombatViewer } from '../combatEventView';
 import type { Seen } from '../effects';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 
@@ -327,6 +327,20 @@ describe('projectCombatEvent', () => {
     // Not a hit: no card, nothing to hide.
     const miss = { ...waiting(), targets: [{ ...waiting().targets[0], outcome: 'miss' as const }] };
     expect(projectCombatEvent(miss, player())!.stage).toBe('awaitingReaction');
+  });
+
+  it('says that nobody answered it, never where that would tell of an open reaction or of a save they are not sent, and asks no damage any more', () => {
+    const closed = (event: CombatEvent, viewer = player()) => closedUnanswered(projectCombatEvent(event, viewer)!, viewer.isGm);
+    const waiting: CombatEvent = { ...attack(), stage: 'awaitingReaction', awaitsDamage: true };
+    expect(closed(waiting, { ...player(), isGm: true })).toMatchObject({ stage: 'awaitingReaction', unanswered: true });
+    expect(closed(waiting, { ...player(), isGm: true })).not.toHaveProperty('awaitsDamage');
+    const { awaitsDamage: _asked, ...reacting } = waiting;
+    const masked = closed(reacting);
+    expect(masked.stage).toBe('rolled');
+    expect(masked).not.toHaveProperty('unanswered');
+    expect(closed(attack()).unanswered).toBe(true);
+    // A save they are sent as waiting ends for them too.
+    expect(closed(save()).unanswered).toBe(true);
   });
 
   it('sends the casting fields (passedBy, disadvantage, the event\'s options) to a player who is sent the target, and no field the list does not name', () => {

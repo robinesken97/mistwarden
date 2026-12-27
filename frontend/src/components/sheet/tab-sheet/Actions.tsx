@@ -6,6 +6,7 @@
  * waits in ambush.
  */
 
+import Unfold from '@/components/ui/Unfold';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { reachFt } from '@/components/campaign/map/grapples';
 import { useState, type FC, type ReactNode } from 'react';
@@ -288,11 +289,14 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
           {face(<Ellipsis aria-hidden="true" className="size-5" />, 'More', dim)}
         </Button>
       </div>
-      {open && rest.map(({ key, name, meta }) => {
+      {/* The 12 px over the first row stand inside, so they open and close with it. */}
+      <Unfold open={open}>
+      <div className="pt-3">
+      {rest.map(({ key, name, meta }) => {
         const until = activeUntil(key, economy, false);
         return (
           // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
-          <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0! [div:not([data-turn-action])+&]:mt-3">
+          <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0!">
             <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim}
               parts={[until ? <span className="text-brand-ink">{until}</span> : key === 'hide' ? hideLine(hiding.total) : byHand && (key === 'grapple' || key === 'shove') ? byHand : meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
@@ -313,12 +317,14 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand, s
           </div>
         );
       })}
-      {open && checks.map((c) => (
+      {checks.map((c) => (
         <div key={c.key} data-turn-action={c.key} className="border-t border-hairline last:[&_.row]:pb-0!">
           <SheetRow symbol={c.symbol} title={c.name} dim={dim} mark="bonus" parts={['Then roll the check.']}
             trailing={<SheetRowButton aria-label={`Use ${c.name}`} disabled={economy.bonus && mode !== 'manual'} onClick={() => void socket.takeStandardAction({ tokenId, action: c.key, slot: 'bonus' }).then(said)}>Use</SheetRowButton>} />
         </div>
       ))}
+      </div>
+      </Unfold>
     </div>
   );
 }

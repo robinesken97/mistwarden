@@ -62,6 +62,8 @@ export interface MapArea {
   damageWhen: string;
   /** The character whose concentration holds it; it ends with that concentration. */
   concentrationOf: string | null;
+  /** The caster's character, concentrating or not, to the DM alone. */
+  casterCharacterId?: string | null;
   /** `area`, or `trigger` (p10): a square that waits for a creature (backend services/areaTriggers.ts). */
   kind: string;
   /** A trigger's: `any` creature (also where null), or one `kind`, `triggerCreatureType`. */
@@ -143,6 +145,8 @@ export interface NewArea {
   conditionSave?: AbilityKey | null;
   /** The character whose concentration holds it: the server ends it with that concentration. */
   concentrationOf?: string | null;
+  /** The character that casts it, concentrating or not: whoever plays it is sent the save DC. */
+  casterCharacterId?: string | null;
   /** `trigger`: the DM's alone; no follow, wall or zone effect. */
   kind?: AreaKind;
   /** A trigger's: `any` (the default) or `kind`, which needs `triggerCreatureType` (SRD creature types, lower case). */

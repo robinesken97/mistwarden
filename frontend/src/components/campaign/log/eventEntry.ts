@@ -134,8 +134,8 @@ function notesOf(target: CombatTargetSent, row: CombatTargetRow, viewer: LogView
 }
 
 /** Who stopped it, and with what, is said as a reaction is (notesOf): to the DM, and to a player of their own creature's. */
-function statusOf({ cancelledBy, notApplied }: CombatEventHead, viewer: LogViewer): LogEntry['status'] {
-  if (!cancelledBy) return notApplied ? { kind: 'notApplied' } : null;
+function statusOf({ cancelledBy, notApplied, unanswered }: CombatEventHead, viewer: LogViewer): LogEntry['status'] {
+  if (!cancelledBy) return unanswered ? { kind: 'unanswered' } : notApplied ? { kind: 'notApplied' } : null;
   const told = viewer.isGm || isOwn(cancelledBy.by.tokenId, viewer);
   return told ? { kind: 'cancelled', name: cancelledBy.name, by: nameOf(cancelledBy.by) } : { kind: 'cancelled', name: null, by: null };
 }

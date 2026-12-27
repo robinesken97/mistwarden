@@ -538,6 +538,8 @@ export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' 
    * they read), so that they need not be asked; absent, the question is the same whatever the creature is.
    */
   damageQuestion?: { turnId?: string; targetType?: string };
+  /** Nobody answered it in time (services/unansweredCards.ts): it stays at its stage for the log, and nothing of it lands any more. */
+  unanswered?: true;
   /** Without `from` where the actor is masked: it may name a spell. */
   onSuccess?: { damage: CombatOnSuccess['damage']; from?: CombatOnSuccess['from'] };
   /** Without `slotLevel` where the viewer is not told the slot (a creature's cast); null stays a cantrip's. */

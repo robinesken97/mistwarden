@@ -49,6 +49,7 @@
  * shared with a player is listed among their notes, read-only and in no folder.
  */
 
+import Unfold from '@/components/ui/Unfold';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from '@/components/common/Markdown';
 import { ArrowDown, ArrowLeftRight, ArrowUp, CalendarDays, ChevronLeft, Ellipsis, Eye, FolderInput, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles, Trash2 } from 'lucide-react';
@@ -661,7 +662,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     return (
       <RowGroup as="div" key={path || 'none'}>
         <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} menuOpen={!!path && menuFolder === path} onToggle={() => toggleFolder(path)} />
-        {open && <div className="row-list">{here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm)).map((n) => noteRow(n))}</div>}
+        <Unfold open={open}>{open && <div className="row-list">{here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm)).map((n) => noteRow(n))}</div>}</Unfold>
       </RowGroup>
     );
   };

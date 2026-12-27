@@ -221,6 +221,7 @@ describe('the GM\'s copy and a player\'s', () => {
   it('says once on the head that a resolved event is not applied yet', () => {
     expect(eventHead(event('r', { stage: 'resolved' })).notApplied).toBe(true);
     expect(eventHead(event('r', { stage: 'rolled' })).notApplied).toBe(false);
+    expect(eventHead(event('r', { stage: 'resolved', unanswered: true }))).toMatchObject({ notApplied: false, unanswered: true });
   });
 
   it('marks a resistance and a vulnerability that met (`both`) as both, each mark once, and drops consequence kinds it does not know', () => {

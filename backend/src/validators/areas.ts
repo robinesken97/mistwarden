@@ -152,6 +152,8 @@ export const NewAreaSchema = z
       damageWhen: z.enum(AREA_DAMAGE_WHEN, { error: AREA_DAMAGE_WHEN_REFUSAL }).default('enter'),
       // The character whose concentration holds it (services/areaConcentration.ts): checked against the campaign by addArea.
       concentrationOf: z.string({ error: AREA_CONCENTRATION_REFUSAL }).min(1, { error: AREA_CONCENTRATION_REFUSAL }).max(100, { error: AREA_CONCENTRATION_REFUSAL }).nullable().default(null),
+      // The character that casts it, concentrating or not (services/mapAreas.ts casterOf checks it).
+      casterCharacterId: z.string().min(1).max(100).nullable().default(null),
       // Triggers (p10, services/areaTriggers.ts): the GM's alone.
       kind: z.enum(AREA_KINDS, { error: AREA_KIND_REFUSAL }).default('area'),
       triggerFiresOn: z.enum(TRIGGER_FIRES_ON, { error: TRIGGER_FIRES_ON_REFUSAL }).nullable().default(null),

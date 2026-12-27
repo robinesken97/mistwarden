@@ -19,6 +19,7 @@ import TokenSymbol from './TokenSymbol';
 import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
 import { creatureKind, creatureLine, itemSourceTitle } from '@/utils/libraryRowContent';
 import { RowGroup } from '@/components/ui/Row';
+import Unfold from '@/components/ui/Unfold';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import LibraryBlock from './map/creature/LibraryBlock';
 import ScenesMenu from './ScenesMenu';
@@ -693,12 +694,14 @@ function CreatureRow({ creature, open, onToggle, placing, onPlace, gameSystem, m
       onToggle={onToggle}
       details={{ source: creature.source === 'srd' ? 'SRD 5.1' : itemSourceTitle(creature, titles) }}
     >
-      {open ? (
-        // The creature block's own parts draw a 5E creature; the other systems keep their viewer.
-        creatureModel(creature.gameSystem ?? gameSystem) === 'derived'
-          ? <LibraryBlock statBlock={statBlock} />
-          : <StatBlockViewer statBlock={statBlock} tokenName={creature.name} gameSystem={gameSystem} />
-      ) : undefined}
+      <Unfold open={open}>
+        {open && (
+          // The creature block's own parts draw a 5E creature; the other systems keep their viewer.
+          creatureModel(creature.gameSystem ?? gameSystem) === 'derived'
+            ? <LibraryBlock statBlock={statBlock} />
+            : <StatBlockViewer statBlock={statBlock} tokenName={creature.name} gameSystem={gameSystem} />
+        )}
+      </Unfold>
     </SheetRow>
   );
 }

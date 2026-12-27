@@ -28,7 +28,7 @@ import type { Character } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { formatModifier, spellcastingAbilityKey, spellcastingAbilityModifier, ABILITY_LABELS } from '../utils/rules/fifthEdition';
+import { abilityTermOf, formatModifier, spellcastingAbilityKey, spellcastingAbilityModifier, ABILITY_LABELS, type BreakdownTerm } from '../utils/rules/fifthEdition';
 import { checkTerms, collectModifiers } from '../utils/rules/effects/evaluate';
 import { readEffects, type AbilityKey, type Effect } from '../utils/rules/effects/model';
 import { dispelNeed } from '../utils/rules/effects/dispel';
@@ -40,7 +40,7 @@ import { rollForMember } from './dice';
 import { effectsOn, skillCheck } from './effectClock';
 import { placedTokens } from './fogCover';
 import { clearEffectConditions } from './effectConditions';
-import { memberToldLevel, resendEffects, resolveTargets, type EffectMember, type EffectOutcome } from './effects';
+import { memberToldLevel, resendEffects, resolveTargets, termsReadBy, type EffectMember, type EffectOutcome } from './effects';
 import { sheetReadByAll } from './sheetHp';
 import { castingSheet } from './spellAbility';
 import { typedExpression, typedWords, type Asked } from './typedRolls';
@@ -56,13 +56,13 @@ const refuse = (error: string): { ok: false; error: string } => ({ ok: false, er
 export interface DispelResult { ended: boolean; check?: { dc?: number; total: number; bonus: number } }
 
 /** The caster's check: the ability's modifier and what effects add to its checks; undefined for no spellcasting ability. `applied`: the effects on the caster. */
-function casterCheck(sheet: unknown, applied: Effect[]): { bonus: number; ability: AbilityKey } | undefined {
+function casterCheck(sheet: unknown, applied: Effect[]): { bonus: number; ability: AbilityKey; terms: BreakdownTerm[] } | undefined {
   const name = spellcastingAbilityKey((sheet as { spellcasting?: { ability?: unknown } } | null)?.spellcasting?.ability);
   if (!name) return undefined;
   const ability = name.slice(0, 3) as AbilityKey;
   const mods = collectModifiers({ sheet, applied });
-  const bonus = spellcastingAbilityModifier(sheet) + checkTerms(sheet, ability, mods).reduce((t, term) => t + term.amount, 0);
-  return { bonus, ability };
+  const terms = [abilityTermOf(ability, spellcastingAbilityModifier(sheet)), ...checkTerms(sheet, ability, mods)];
+  return { bonus: terms.reduce((t, term) => t + term.amount, 0), ability, terms };
 }
 
 export async function dispelEffect(io: Server, member: EffectMember, data: EffectDispel): Promise<EffectOutcome<DispelResult | Asked>> {
@@ -106,10 +106,11 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
   }
   let expression = `1d20${formatModifier(own?.bonus ?? data.checkBonus ?? 0)}`;
   let floor: Awaited<ReturnType<typeof skillCheck>>['floor'];
+  let added: Awaited<ReturnType<typeof skillCheck>>['terms'];
   if (own) {
     // As every ability check: conditions, exhaustion and load, and the dice effects add. The token says whether a source of fear is in sight.
     const token = (await placedTokens(member.campaignId)).find((p) => p.token.characterId === data.casterCharacterId)?.token;
-    ({ expression, floor } = await skillCheck(member.campaignId, token ?? { id: '', characterId: data.casterCharacterId, conditions: [] }, '', own.ability, expression, hiddenToo, [], !data.ask));
+    ({ expression, floor, terms: added } = await skillCheck(member.campaignId, token ?? { id: '', characterId: data.casterCharacterId, conditions: [] }, '', own.ability, expression, hiddenToo, [], !data.ask));
   }
   // Answered whether or not this one takes a check, which the asker may not be told.
   if (data.ask) return { ok: true, expression, floor: floor?.value };
@@ -134,6 +135,7 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
     const { typed } = data;
     const rolled = await rollForMember(io, { campaignId: member.campaignId, userId: member.userId, role: member.role }, {
       expression: typed ? typedExpression(typed) : expression,
+      terms: own && !typed ? await termsReadBy(member.campaignId, member, { targetCharacterId: data.casterCharacterId!, targetTokenId: null }, [...own.terms, ...(added ?? [])]) : undefined,
       characterName: caster?.name ?? 'Dispel Magic',
       purpose: `Dispel Magic on ${effect.name}${own ? ` (${ABILITY_LABELS[own.ability]})` : ''}${typed ? typedWords(typed) : ''}`,
       kind: 'check',

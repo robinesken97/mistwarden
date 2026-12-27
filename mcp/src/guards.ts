@@ -6,7 +6,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { type Settings, writePrivateJson } from './config.ts';
 
-export const KINDS = ['map', 'token', 'wall', 'light', 'note', 'gallery', 'document', 'asset', 'area'] as const;
+export const KINDS = ['map', 'token', 'wall', 'light', 'note', 'gallery', 'document', 'asset', 'area', 'playlist', 'mood'] as const;
 export type Kind = (typeof KINDS)[number];
 
 export class GuardError extends Error {}

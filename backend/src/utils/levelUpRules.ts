@@ -37,10 +37,11 @@ export function addedLevelUps(stored: Sheet, next: Sheet): unknown[] {
   return at >= 0 ? now.slice(at + 1) : [];
 }
 
-/** Whether a save levels the character up or takes a level back: its classes, the class as written, its levels or its recorded level-ups change. */
+/** Whether a save levels the character up or takes a level back: its classes, a subclass, the class as written, its levels or its recorded level-ups change. */
 export function changesLevels(stored: unknown, next: unknown): boolean {
-  const written = (sheet: unknown) => { const text = rec(sheet).class; return typeof text === 'string' ? text.trim() : ''; };
-  const of = (sheet: unknown) => JSON.stringify([written(sheet), totalLevel(sheet), sheetClassLevels(sheet).map((c) => [c.name, c.level]), list(rec(sheet).levelUps).map(entryId)]);
+  const trimmed = (text: unknown) => (typeof text === 'string' ? text.trim() : '');
+  const subclasses = (sheet: unknown) => list(rec(sheet).classes).map((c) => [trimmed(rec(c).name), trimmed(rec(c).subclass)]).filter(([, subclass]) => subclass);
+  const of = (sheet: unknown) => JSON.stringify([trimmed(rec(sheet).class), subclasses(sheet), totalLevel(sheet), sheetClassLevels(sheet).map((c) => [c.name, c.level]), list(rec(sheet).levelUps).map(entryId)]);
   return of(stored) !== of(next);
 }
 

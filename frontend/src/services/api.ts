@@ -1196,6 +1196,11 @@ class ApiClient {
     return response.data;
   }
 
+  /** The DM's mark on a campaign's sheet: an NPC's or a player's character. It sends nothing else, so it overwrites no save. */
+  async setCharacterNpc(id: string, npc: boolean): Promise<void> {
+    await this.client.put(`/api/characters/${id}`, { npc });
+  }
+
   async deleteCharacter(id: string): Promise<{ message: string }> {
     const response = await this.client.delete(`/api/characters/${id}`);
     return response.data;

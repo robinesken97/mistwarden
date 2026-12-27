@@ -187,8 +187,8 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'place-area',
     title: 'A spell’s area',
-    body: 'A spell with an area has Place area behind its More button on the sheet. It shows the shape on the map and spends nothing.',
-    task: 'Press the Scout for its sheet, open Burning Hands under Spells, press More, then Place area.',
+    body: 'A spell with an area has a Place area button on the sheet. It shows the shape on the map and spends nothing.',
+    task: 'Press the Scout for its sheet, open Burning Hands under Spells, then press Place area.',
     targets: ['panel-sheet'],
     openers: RAIL('sheet'),
   },
@@ -288,8 +288,8 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   {
     id: 'place-area',
     title: 'A spell’s area',
-    body: 'A spell with an area has Place area behind its More button on the sheet. It shows the shape on the map and spends nothing.',
-    task: 'Open Burning Hands under Spells, press More, then Place area.',
+    body: 'A spell with an area has a Place area button on the sheet. It shows the shape on the map and spends nothing.',
+    task: 'Open Burning Hands under Spells, then press Place area.',
     targets: ['panel-sheet'],
     openers: RAIL('sheet'),
   },

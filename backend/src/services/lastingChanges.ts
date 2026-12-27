@@ -91,6 +91,9 @@ const holdsEntry = (sheet: Record<string, unknown>, entry: LastingEntry): { shee
   return { sheet: { ...sheet, activeEffects: [...held, entry] } };
 };
 
+/** Whether a change counts in the sheet's numbers. */
+const numbered = (e: LastingEntry): boolean => e.modifiers.some((m) => m.kind === 'bonus' || m.kind === 'set');
+
 /** Give a character a lasting change and send it. A curse it bears already is not given twice: `id` is then the one it bears. `within` as in changeSheet. */
 export async function giveLasting(
   io: Server, campaignId: string, characterId: string, change: LastingChange, given: { source: string; ends: LastingEnd },
@@ -105,7 +108,7 @@ export async function giveLasting(
   }, within && ((tx, { id }) => within(tx, id)));
   if ('error' in outcome) return outcome;
   const { character, answer: { id } } = outcome;
-  const hp = await sendSheet(io, campaignId, character);
+  const hp = await sendSheet(io, campaignId, character, id === entry.id && numbered(entry));
   const dies = (change.kind === 'hpMax' || (change.kind === 'score' && change.ability === 'con')) && hp?.max === 0;
   if (dies) await sayMaximumZero(campaignId, character.name, given.source);
   return { id, hp, dies, character };
@@ -120,7 +123,7 @@ export async function giveLastingChange(io: Server, member: EffectMember, data: 
 }
 
 /** The DMs' open cards drop these changes; with `eventId` the card of that cast, answered, goes from all of them. */
-const sayClosed = (campaignId: string, characterId: string, ids: string[], eventId?: string): Promise<void> =>
+export const sayClosed = (campaignId: string, characterId: string, ids: string[], eventId?: string): Promise<void> =>
   toGms(campaignId, 'character.lasting.closed', (s) => s.emit('character.lasting.closed', { characterId, ids, ...(eventId && { eventId }) }));
 
 type Ended = EffectOutcome<{ ended: string[]; hp: CharacterHpInfo | null }>;
@@ -141,7 +144,7 @@ async function end(io: Server, member: EffectMember, data: LastingEndRequest): P
   const outcome = await changeSheet<{ ended: string[] }>(member.campaignId, data.characterId, (sheet) => {
     const after = withoutLasting(sheet, named);
     if (after.ended.length === 0 && data.id !== undefined) return { error: data.by ? 'That spell does not end that change' : 'Lasting change not found' };
-    numbers = after.ended.some((e) => e.modifiers.some((m) => m.kind === 'bonus' || m.kind === 'set'));
+    numbers = after.ended.some(numbered);
     return { sheet: after.sheet, answer: { ended: after.ended.map((e) => e.id) } };
   });
   if ('error' in outcome) return refuse(outcome.error);
@@ -214,11 +217,13 @@ export async function passLasting(io: Server, campaignId: string, { minutes, res
     if (!lastingChanges(sheet.data).some(meant)) continue;
     await bestEffort('lasting.time', async () => {
       const was = (await hitPointsSent(campaignId, [sheet]))(id, true)?.max ?? 0;
+      let numbers = false;
       const outcome = await changeSheet<{ ended: string[]; said: Array<{ source: string; text: string }>; lowered?: string }>(campaignId, id, (stored) => {
         const said: Array<{ source: string; text: string }> = [];
         const over = (e: LastingEntry) => !!rest && endedByRest(e, rest);
         if (byHand) for (const e of lastingChanges(stored).filter(over)) said.push({ source: e.source, text: `${name}, ${e.name}: a ${rest} rest ends it. End it by hand.` });
         const { sheet, ended } = byHand ? { sheet: stored, ended: [] } : withoutLasting(stored, over);
+        numbers = ended.some(numbered);
         let lowered: string | undefined;
         const kept = new Set<unknown>(lastingChanges(sheet));
         const activeEffects = (Array.isArray(sheet.activeEffects) ? sheet.activeEffects : []).map((e: unknown) => {
@@ -240,7 +245,7 @@ export async function passLasting(io: Server, campaignId: string, { minutes, res
       if ('error' in outcome) return;
       const { ended, said, lowered } = outcome.answer;
       count += ended.length;
-      const hp = await sendSheet(io, campaignId, outcome.character);
+      const hp = await sendSheet(io, campaignId, outcome.character, numbers || !!lowered);
       if (ended.length > 0) await sayClosed(campaignId, id, ended);
       for (const { source, text } of said) await tellGms(campaignId, source, text);
       if (lowered && was > 0 && hp?.max === 0) await sayMaximumZero(campaignId, name, lowered);

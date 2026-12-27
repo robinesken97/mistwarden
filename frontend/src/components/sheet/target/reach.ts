@@ -12,7 +12,8 @@ import type { RollTable } from '@/components/character-sheets/RollTarget';
 import type { AttackSituation } from '@/utils/combatRequests';
 import type { SpellArea } from '@/types/spells';
 import { targetModeFor, type RollMode } from '@/utils/rollModes';
-import { rangeInFeet, spellRangeKind } from '@/utils/spells';
+import { AREA_ELEMENTS } from '@/constants/areaLimits';
+import { rangeInFeet, spellRangeKind, type SpellAoE } from '@/utils/spells';
 import { attackReach, type AttackReach, type SourcedModifier } from '@/utils/rules/effects';
 import { distantRange } from '@/utils/rules/effects/castingOptions';
 import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
@@ -60,6 +61,17 @@ export function actionArea(description: string): SpellArea | null {
   const shape = found[0][2].toLowerCase() as SpellArea['shape'];
   const width = shape === 'line' ? /\b(\d+)\s+(?:feet|foot|ft\.?)\s+wide\b/i.exec(description) : null;
   return { shape, sizeFt: Number(found[0][1]), ...(shape === 'line' && { widthFt: Number(width?.[1] ?? 5) }) };
+}
+
+/** What a creature action's Place area opens: the area its text names, as a template with no dice of its own. */
+export function actionAoE(name: string, description: string): SpellAoE | null {
+  const area = actionArea(description);
+  if (!area) return null;
+  const type = /\b(\w+) damage\b/i.exec(description)?.[1]?.toLowerCase();
+  return {
+    config: area, element: AREA_ELEMENTS.find((e) => e === type) ?? 'none', label: name, spellId: null, difficult: false,
+    zone: { rounds: null, damage: null, damageType: null, saveAbility: null },
+  };
 }
 
 /** A weapon row's reach, as its roll menu reads it. */

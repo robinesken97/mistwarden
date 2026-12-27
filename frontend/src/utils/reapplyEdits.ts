@@ -169,14 +169,21 @@ const NAMES: ReadonlyMap<string, string> = new Map([
   ['hp.temporary', 'Temporary HP'],
   ['deathSaves.successes', 'Death save successes'],
   ['deathSaves.failures', 'Death save failures'],
+  ['spellcasting.slots', 'Spell slots'],
+  ['spellcasting.pactSlots', 'Pact slots'],
+  ['spellcasting.createdSlots', 'Created spell slots'],
 ]);
 
 /** "hitDice" → "Hit dice"; an all-capitals key such as "STR" stays as it is. */
 function fieldWords(key: string): string {
   const word = WORDS.get(key.toLowerCase());
   if (word) return word;
+  // A spell level as the slot tables are keyed.
+  if (/^[1-9]$/.test(key)) return `Level ${key}`;
   if (key === key.toUpperCase()) return key;
-  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
+  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase()
+    // "Spell save DC", "AC mode": the short words stay written as the sheet writes them.
+    .split(' ').map((w) => WORDS.get(w) ?? w).join(' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 

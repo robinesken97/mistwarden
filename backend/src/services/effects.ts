@@ -430,18 +430,20 @@ function oneRowPerArea(rows: readonly ActiveEffect[], views: EffectView[]): Effe
  * less an obscured token they do not control. Another map's tokens are sent
  * to no player. It is what their page holds: for what a message may tell them of a creature ask seenBy.
  */
-export async function seenBy(campaignId: string, players: ReadonlyArray<Player>, /** Another fog than the map's: NO_COVER for what they would be sent without it. */ other?: FogCover): Promise<Map<string, Seen>> {
-  return (await seenUnder(campaignId, players, [other]))[0];
+export async function seenBy(campaignId: string, players: ReadonlyArray<Player>, /** Another fog than the map's: NO_COVER for what they would be sent without it. */ other?: FogCover,
+  /** Another map than the one shown: what they would be sent of it (the GM's player view). */ onMapId?: string): Promise<Map<string, Seen>> {
+  return (await seenUnder(campaignId, players, [other], onMapId))[0];
 }
 
 /** seenBy under several states of the fog at once, the map read once and each member's sight worked out once; undefined: the map's fog as it is. */
-export async function seenUnder(campaignId: string, players: ReadonlyArray<Player>, covers: ReadonlyArray<FogCover | undefined>): Promise<Array<Map<string, Seen>>> {
+export async function seenUnder(campaignId: string, players: ReadonlyArray<Player>, covers: ReadonlyArray<FogCover | undefined>, onMapId?: string): Promise<Array<Map<string, Seen>>> {
   const results = covers.map(() => new Map<string, Seen>());
   if (players.length === 0) return results;
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, ...TIME_OF_DAY_SELECT } });
-  const map = campaign?.currentMapId
+  const mapId = onMapId ?? campaign?.currentMapId;
+  const map = mapId
     ? await prisma.map.findFirst({
-      where: { id: campaign.currentMapId, campaignId },
+      where: { id: mapId, campaignId },
       select: { id: true, tokens: true, lightingEnabled: true, globalIllumination: true, wallSegments: true, lights: true, feetPerSquare: true, ...FOG_SELECT },
     })
     : null;

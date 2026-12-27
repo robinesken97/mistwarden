@@ -16,6 +16,7 @@ import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { onTurnChange } from '../../services/effectClock';
 import * as effectClock from '../../services/effectClock';
 import { clearTurnings } from '../../services/turnUndead';
+import { closeUnanswered } from '../../services/unansweredCards';
 import { clearState, getState, setState } from '../initiativeState';
 import { getSocketInstance } from '../utils';
 
@@ -341,6 +342,15 @@ describe('Intimidating Presence', () => {
     expect(await frighten('wolf', 'gm')).toMatchObject({ ok: true, warning: expect.stringMatching(/succeeded against/) });
     await barrier();
     expect(JSON.stringify([heard.player, heard.other])).not.toContain('Safe from');
+  });
+
+  it('that succeeded is safe no more once its event closed with nobody answering it', async () => {
+    await place(tok('wolf', 6, 5, saves(PASSES)));
+    const answer = await frighten();
+    expect((await eventOf(answer)).targets[0]).toMatchObject({ outcome: 'success', consequences: [{ status: 'proposed' }] });
+    expect((await frighten()).error).toMatch(/succeeded against/);
+    await closeUnanswered(new Date(Date.now() + 25 * 3_600_000), campaignId);
+    expect(await frighten()).toMatchObject({ ok: true });
   });
 
   it.each(['suggest', 'auto'])('that succeeded is refused by the name it had, and a player is not told whose another token is (effects %s)', async (effects) => {

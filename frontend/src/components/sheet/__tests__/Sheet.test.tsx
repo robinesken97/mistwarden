@@ -153,7 +153,8 @@ describe('Sheet', () => {
 
   it('hands the stubs what they need, the hit point panel under the hit points and the dying block', () => {
     const view = render(<Sheet character={character()} />);
-    const head = view.container.querySelector('[data-sheet-head]')!;
+    // The head's left side, which is no box of its own in this form.
+    const head = view.container.querySelector('[data-sheet-head] > :first-child')!;
     const at = [...head.children].findIndex((el) => el.matches('[data-stub="hp"]'));
     // The dying block draws nothing on a standing character, so the panel is then directly under the hit points.
     expect(head.children[at - 1]!.matches('[data-stub="down"]')).toBe(true);

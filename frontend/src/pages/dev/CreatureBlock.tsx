@@ -15,6 +15,7 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import TargetFoot from '@/components/campaign/TargetFoot';
 import { TABLE_CARD } from '@/constants/layout';
 import { ToastProvider } from '@/contexts/ToastContext';
+import { SpellAreaCampaign } from '@/utils/spells';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { api } from '@/services/api';
@@ -209,6 +210,8 @@ export default function CreatureBlock() {
   return (
     <ToastProvider>
       <CampaignContext.Provider value={CAMPAIGN}>
+      {/* A map is shown, so rows with an area offer Place area. */}
+      <SpellAreaCampaign.Provider value={CAMPAIGN_ID}>
       <WebSocketContext.Provider value={{ socket: { on: noop, off: noop, onCreatureState: noop, requestCombat: async () => ({ ok: true, eventId: 'e1' }), getCreature: async () => ({ ok: true, creature: dragonView() }), updateCreature: async (change: { slot?: { level: number; step: 1 | -1 }; spell?: { key: string; step: 1 | -1 } }) => {
         if (change.slot) used.slots[change.slot.level] = (used.slots[change.slot.level] ?? 0) + change.slot.step;
         if (change.spell) used.spells[change.spell.key] = (used.spells[change.spell.key] ?? (QUERY.get('spent') && change.spell.key === 'cone of cold' ? 1 : 0)) + change.spell.step;
@@ -226,6 +229,7 @@ export default function CreatureBlock() {
           )}
         </div>
       </WebSocketContext.Provider>
+      </SpellAreaCampaign.Provider>
       </CampaignContext.Provider>
     </ToastProvider>
   );

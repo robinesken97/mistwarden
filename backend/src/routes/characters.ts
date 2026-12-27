@@ -50,6 +50,8 @@ import {
 } from '../utils/gmNotes';
 import { sheetKeepingTravelFields } from '../utils/travelFields';
 import { keepLasting } from '../utils/lastingChanges';
+import { lastingChanges } from '../utils/rules/effects/lasting';
+import { sayClosed } from '../services/lastingChanges';
 import { tellSecondLongRest } from '../services/longRest';
 import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -1192,6 +1194,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     // A second long rest within 24 hours is told to the DM (services/longRest.ts).
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId && !isGm) await tellSecondLongRest(updatedCharacter.campaignId, updatedCharacter.name, character.data, sheetData);
+
+    // Lasting changes this save ended (a rest's) go from the DMs' open card of them, as those the DM ends do.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && updatedCharacter.campaignId) {
+      const kept = new Set(lastingChanges(updatedCharacter.data).map((e) => e.id));
+      const over = lastingChanges(character.data).map((e) => e.id).filter((entry) => !kept.has(entry));
+      if (over.length > 0) await sayClosed(updatedCharacter.campaignId, id, over);
+    }
 
     if (weaponLetGo && updatedCharacter.campaignId) {
       const { campaignId } = updatedCharacter;

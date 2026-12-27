@@ -12,18 +12,33 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - More of what a 5E feature does can be set up and then acts by itself: a hostile creature within 5 feet that gives no disadvantage on ranged and spell attacks, crossbows shot with every attack, advantage on the save that keeps a concentration, a hit that gives that save disadvantage, advantage on saves against the spells of a caster within 5 feet, a shield that adds to Dexterity saves against what targets its holder alone, and bonus shoves and attacks that wait for a shield or for a weapon in each hand. A way past a resistance can go by the damage type a feature was taken for, for spells alone, whose damage dice then count as at least a number. Worn armor can take a number off a nonmagical weapon's hit. A feature can count more Dexterity in medium armor and take away its disadvantage on Stealth checks. A feature can roll a melee weapon's damage dice twice once a turn and keep the higher total. A feature can allow two-weapon fighting with one-handed melee weapons that are not light. A feature can double the range of spells that make an attack roll. Grappler gives advantage on attacks against a creature its holder grapples. A feature can give proficiency with improvised weapons, thrown flasks included. A feature can keep any difficult terrain from slowing its holder on a turn it takes Dash. The save that keeps a concentration also counts the character's conditions where the campaign counts them on rolls.
 - A 5E feat can now be set up for nearly all it does: spells and rituals picked from another class's list, maneuvers that spend a die of its own, metamagic without being a sorcerer, healing with a kit, temporary hit points for a group, a luck point spent on an attack against you, a third die with advantage, more from a critical hit or once a turn by damage type, a push or pull on a failed save, and a turn with Dash that ignores difficult areas.
 
+- A creature's stat block has a "Place area" button in a row that has an area, and so has a spell on the sheet, where it was behind "..." before.
+- The DM marks a character as a player character or an NPC from its menu in the Party tab.
+- The MCP server also sets traps and triggers, paints difficult terrain, fits a map's grid to its picture, keeps playlists and moods, gives the campaign's own and imported creatures a picture, and reports what players are sent of a map.
+
 ### Changed
 
+- A character's own page on a wide screen is one page over the full width instead of five cards that each scroll: the head as a band that leaves one line with the hit points while you scroll, the tabs under it, and each tab's groups side by side. It starts at 1000 px; narrower screens and the panel beside the map are as before.
 - In the library the search row and the filters scroll away with the list, and "Back to top" brings you back to them. On a phone every panel and sheet has a closer head under its handle.
+- Rows that open in place (library entries, spells, features, attacks, log entries, folders) open and close with one short movement instead of jumping. With reduced motion they open at once. Long spell lists answer a press faster.
 - The print view: what to print stands in a column beside the paper (folded away on a narrow screen), the paper is as large as the room allows, and the head names the page in view.
 - The printed pages no longer depend on how wide the window was: on a phone they now come out as on a desktop.
 - The start page shows the campaign last played as a large tile. A short page ends with its content, and the night scene behind it, drawn anew, shows below and beside it.
 
 ### Fixed
 
+- The Asset Library and the token picker no longer list the pictures of the creature library to a user who runs no campaign. A figure on the map still shows its picture.
+- A Prone that only the DM sees no longer shows in the feet moved or in standing up. The DM is told that no extra feet were counted.
+- A stand-in sees the save DC of an area their character's spell placed without concentration, and what it does on a creature's turn. A stand-in can no longer change the subclass or the levels of the character they play.
+- Results and saves nobody answered no longer pile up for the DM. What is older than a day, or than the end of the session, closes as "Not answered", and nothing of it is applied.
+- Lasting changes: no message goes out when no number changed, and a rest taken from the sheet closes the DM's open card for what it ended.
 - The symbol of a smite spell covered the Spells list of the library.
 - A browser that had kept the old browser icon (the dark square) now loads the new one: the icon links have a new address.
 - Small flaws of look: ruled rows and clear lines in the roll windows, tighter spacing in Add token, one gap between a symbol and its label, phone windows close when their handle is pulled, readable field names when saving over newer changes, and a symbol of its own for Truesight and True Seeing.
+- The log rows of contest, Dispel Magic, reaction and scroll rolls open to show what their bonus is made of, each part with its symbol.
+- A check against a set DC (a scroll above the caster's level) shows the DC in the second line of its log row.
+- A very long note on a piece of gear runs over the printed pages in pieces instead of leaving a page unframed.
+- Flaming Sphere is 5 feet across on squares of 10 feet too.
 
 ## [2.0.0] - 2026-12-27
 

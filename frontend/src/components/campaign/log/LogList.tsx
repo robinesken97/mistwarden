@@ -6,7 +6,8 @@
 // scrolled into view. It takes hooks/useLogStream.ts' answer as it is.
 // ============================================
 
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, useEffect } from 'react';
+import { UNFOLD_MS } from '@/components/ui/Unfold';
 import { ArrowDown } from 'lucide-react';
 import type { useLogStream } from '@/hooks/useLogStream';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
@@ -87,6 +88,9 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
   const anchor = useRef<ReturnType<typeof anchorOf>>(null);
   /** The reader just opened or closed a row: the list leaves it where they pressed. */
   const pressed = useRef(false);
+  /** Ends it once what they pressed has finished opening or closing (ui/Unfold). */
+  const settled = useRef<number | undefined>(undefined);
+  const following = useRef(0);
   const [fresh, setFresh] = useState(false);
   const hidden = useRef(false);
   const [fade, setFade] = useState({ top: false, end: false });
@@ -144,8 +148,23 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
     const box = el.getBoundingClientRect();
     const at = row.getBoundingClientRect();
     const by = Math.min(at.bottom - box.bottom + FADE, at.top - box.top - FADE);
-    if (by > 0) el.scrollTo({ top: el.scrollTop + by, behavior: reduced ? 'auto' : 'smooth' });
+    if (by > 0) el.scrollTo({ top: el.scrollTop + by, behavior: 'auto' });
   };
+
+  /** Follows the row while it grows, frame by frame, so that the two are one movement. The next press ends it. */
+  const follow = (row: Element) => {
+    const end = performance.now() + (reduced ? 0 : UNFOLD_MS + 40);
+    const step = () => {
+      reveal(row);
+      if (performance.now() < end) following.current = requestAnimationFrame(step);
+    };
+    following.current = requestAnimationFrame(step);
+  };
+
+  useEffect(() => () => {
+    window.clearTimeout(settled.current);
+    cancelAnimationFrame(following.current);
+  }, []);
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -170,7 +189,6 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
     if (typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver((entries) => {
       if (!pressed.current || entries.some((e) => e.target === scroller.current)) stay();
-      pressed.current = false;
       measure();
     });
     watch.observe(scroller.current!);
@@ -199,9 +217,12 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
           const opener = (e.target as Element).closest('[aria-expanded]');
           if (!opener) return;
           pressed.current = true;
-          // A reader further up stays where they pressed. The next frame has the details in.
+          cancelAnimationFrame(following.current);
+          window.clearTimeout(settled.current);
+          settled.current = window.setTimeout(() => { pressed.current = false; }, UNFOLD_MS + 80);
+          // A reader further up stays where they pressed.
           const row = opener.closest('[data-log-row]');
-          if (row && atEnd.current) requestAnimationFrame(() => reveal(row));
+          if (row && atEnd.current) follow(row);
         }}
         className="min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
         style={{ maskImage: mask, WebkitMaskImage: mask }}

@@ -192,6 +192,9 @@ describe('the Spell Scroll', () => {
     const total = (answer.check as { total: number }).total;
     expect(answer.outcome).toBe(total >= 15 ? 'cast' : 'failed');
     expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(before + 1);
+    // The opened log row lists what the bonus is: the casting ability.
+    const filed = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
+    expect((filed.breakdown as { terms?: unknown }).terms).toEqual([expect.objectContaining({ kind: 'ability' })]);
     expect(await at('Spell Scroll (Cone of Cold)')).toBe(-1);
   });
 

@@ -4,6 +4,7 @@
  * figures in shared columns under a head each, each with its parts on hover, focus or a long press. From four classes on the rows stand behind a group head.
  */
 
+import Unfold from '@/components/ui/Unfold';
 import { createElement, useState, type ReactNode } from 'react';
 import { BookOpen, ChevronDown, ChevronRight, GraduationCap, ShieldCheck } from 'lucide-react';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
@@ -97,7 +98,7 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
           </button>
         </BlockHeader>
       )}
-      {shown && (
+      <Unfold open={shown}>
         <div className={cn('grid gap-x-1.5 text-base font-semibold text-ink lining-nums tabular-nums', prepares ? 'grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto_auto]')}>
           {/* With the first row's pt-2: 16 px of ink from the column words to the first row. */}
           <div className="col-span-full grid grid-cols-subgrid items-end pb-1.5 font-normal">
@@ -137,7 +138,7 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
             </div>
           )}
         </div>
-      )}
+      </Unfold>
       {tip && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
     </div>
   );

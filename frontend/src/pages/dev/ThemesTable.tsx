@@ -74,7 +74,7 @@ import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, 
 import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
-import { castSheet, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
+import { castSheet, INN_DOOR, readmeScene, SCENE_SPELLS } from './themes/readmeScenes';
 
 const Q = new URLSearchParams(window.location.search);
 const THEME = Q.get('theme') ?? 'mistwarden';
@@ -95,7 +95,8 @@ localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party:
 const SHEET = TAB === 'sheet' ? Q.get('sheet') ?? 'own' : null;
 const hp = (current: number, maximum: number) => ({ hp: { current, maximum, temporary: 0 }, armorClass: 16 });
 // A README scene (?scene=) shows the README's cast.
-const SHEETS = (SCENE ? ([['Aldric', 'p1'], ['Maren', 'p2'], ['Odo', 'p3']] as const).map(([name, userId]) => [castSheet(name), userId] as const) : ([
+const SHEET_OF = SCENE ? 'Corvin' : 'Aldric';
+const SHEETS = (SCENE ? ([['Corvin', 'p1'], ['Maren', 'p2'], ['Pell', 'p3']] as const).map(([name, userId]) => [castSheet(name), userId] as const) : ([
   [paladin(SHEET === 'down' ? 0 : 38), 'p1'],
   [sampleSheet('Maren', 'Fighter', 5, [16, 13, 14, 10, 12, 8], [0, 2], hp(27, 31)), SHEET === 'two' ? 'p1' : 'p2'],
   [sampleSheet('Odo', 'Rogue', 5, [10, 16, 12, 13, 11, 14], [1, 3], hp(9, 22)), 'p3'],
@@ -103,7 +104,7 @@ const SHEETS = (SCENE ? ([['Aldric', 'p1'], ['Maren', 'p2'], ['Odo', 'p3']] as c
 if (SHEET) {
   const key = `mistwarden.sheet.${CAMPAIGN_ID}.${PLAYER ? 'p1' : 'dm'}`;
   if (SHEET === 'empty' || PLAYER) localStorage.removeItem(key);
-  else localStorage.setItem(key, JSON.stringify({ characterId: 'Aldric' }));
+  else localStorage.setItem(key, JSON.stringify({ characterId: SHEET_OF }));
 }
 // Handouts as the sketch opens them: by folder, the last two folded.
 if (TAB === 'handouts') {
@@ -149,7 +150,8 @@ const fogState = () => ({
 const rawSocket = {
   on: (ev: string, cb: (data: unknown) => void) => listen(ev, cb),
   off: (ev: string, cb?: (data: unknown) => void) => unlisten(ev, cb),
-  emit: (ev: string) => { if (ev === 'fog:request_state') setTimeout(() => {
+  emit: (ev: string) => { if (ev === 'exploration:request' && SCENE) setTimeout(() => fire('exploration:state', { mapId: 'keep', userId: PLAYER ? 'p1' : null, cells: [] }), 50);
+    if (ev === 'fog:request_state') setTimeout(() => {
     const state = fogState();
     // As the server sends it: the DM the whole fog grid, a player the grid squares they may see (by their middles).
     const seen = (square: number) => state.revealed[Math.floor(((Math.floor(square / COLUMNS) + 0.5) * CELL) / 32) * FOG_COLS + Math.floor((((square % COLUMNS) + 0.5) * CELL) / 32)];
@@ -305,6 +307,13 @@ const SECOND: () => ReactionOffer = () => ({
 // ?video=1: a player that does nothing stands in for YouTube's, which loadYouTubeApi takes as loaded.
 if (Q.has('video')) window.YT = { Player: class { destroy() {} } } as never;
 
+// ?scene=night, for the README's film (scripts/readme-pictures.mjs): puts the torch bearer on a square counted from the
+// top left, and opens the inn's door.
+if (SCENE) Object.assign(window, {
+  readmeWalk: (column: number, row: number) => useGameStore.getState().applyTokenMove(TURN, { x: column, y: ROWS - row - 1 }),
+  readmeDoor: () => fire('wall:updated', { mapId: 'keep', segment: { ...INN_DOOR, type: 'door-open' } }),
+});
+
 const seed = () => {
   if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   // ?track=name plays a track, for the top bar's widest look.
@@ -319,8 +328,8 @@ const seed = () => {
         economy: SHEET ? { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } : { action: false, bonus: true, reaction: false, movementFt: 10, budgetFt: 30 },
       })),
     },
-    // In a scene the cast has one effect: Bless, which Aldric concentrates on.
-    ...(SHEET && { effects: [...new Map(EFFECTS.filter((e) => !SCENE || e.id === 'Bless').map((e) => [e.id, SCENE ? { ...e, concentration: true, sourceCharacterId: 'Aldric' } : e])).values()] }),
+    // In a scene the cast has one effect: Bless, which Corvin concentrates on.
+    ...(SHEET && { effects: [...new Map(EFFECTS.filter((e) => !SCENE || e.id === 'Bless').map((e) => [e.id, SCENE ? { ...e, targetCharacterId: SHEET_OF, concentration: true, sourceCharacterId: SHEET_OF } : e])).values()] }),
   } as never);
   useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
 };
@@ -367,7 +376,7 @@ function Inner() {
       fire('onAreasState', { mapId: 'keep', areas: AREAS });
       // Selecting an own token brings its sheet forward: another player's stays only without that.
       if (SHEET !== 'reader') useGameStore.getState().selectToken(TURN);
-      if (SHEET === 'reader' || SHEET === 'spectator') openSheet({ characterId: PLAYER ? 'Maren' : 'Aldric' });
+      if (SHEET === 'reader' || SHEET === 'spectator') openSheet({ characterId: PLAYER ? 'Maren' : SHEET_OF });
     }, 600);
     // The tab on the left: Party is the saved choice, any other is pressed once the tabs have drawn.
     const press = TAB === 'party' ? 0 : window.setTimeout(() => {

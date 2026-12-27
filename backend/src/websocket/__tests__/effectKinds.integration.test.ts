@@ -151,6 +151,9 @@ describe('effect.dispel', () => {
     const id = await put(castSpellEffect(srdSpellEffect('Barkskin')!, 5));
     const answer = await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar });
     expect(answer).toMatchObject({ ok: true, check: { dc: 15, bonus: 4 } });
+    const filed = await prisma.diceRoll.findFirstOrThrow({ where: { purpose: { startsWith: 'Dispel Magic on Barkskin' } }, orderBy: { rolledAt: 'desc' } });
+    const terms = (filed.breakdown as { terms?: Array<{ label: string; amount: number }> }).terms!;
+    expect([terms[0].label, terms.reduce((sum, t) => sum + t.amount, 0)]).toEqual(['Intelligence', 4]);
     expect(answer.ended).toBe(answer.check!.total >= 15);
     expect((await rowsOn({ targetTokenId: goblin })).length).toBe(answer.ended ? 0 : 1);
   });

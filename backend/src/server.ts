@@ -27,6 +27,7 @@ import { markConditionsHiddenBefore } from './services/effectConditions';
 import { endTokenFormsWithoutRow } from './services/transform';
 import { endForgottenSessions } from './services/sessionEnd';
 import { loadStandIns } from './services/standIn';
+import { closeUnanswered } from './services/unansweredCards';
 
 // An error nothing caught is written to the log before the process ends.
 onProcessFailure();
@@ -82,7 +83,7 @@ async function start(): Promise<void> {
   // Before anyone reads a sheet or a token; a failure is logged and the server starts all the same.
   await markConditionsHiddenBefore();
   await endTokenFormsWithoutRow().catch((err: unknown) => logger.error('Could not end the forms left over at start', { err }));
-  setInterval(() => inBackground('forgotten sessions ended', () => endForgottenSessions()), 5 * 60_000).unref();
+  setInterval(() => inBackground('forgotten sessions ended', async () => { await endForgottenSessions(); await closeUnanswered(); }), 5 * 60_000).unref();
   httpServer.listen(PORT, () => {
     logger.info(`Mistwarden Backend running on port ${PORT}`);
     logger.info(`Environment: ${process.env.NODE_ENV || 'development'}`);
@@ -92,6 +93,8 @@ async function start(): Promise<void> {
       .map(([type, bytes]) => `${type} ${Math.round(bytes / (1024 * 1024))}MB`)
       .join(', ');
     logger.info(`Upload limits: ${uploadLimits}`);
+
+    inBackground('unanswered cards closed', () => closeUnanswered());
 
     // A proxy body-size cap below the configured limits turns uploads into 413s
     // that never reach this process — surface it at startup rather than in a

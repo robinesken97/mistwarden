@@ -72,6 +72,7 @@ import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, pickAttuned, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
 import { levelLabel } from '@/utils/combatEventRows';
+import { PlaceAreaButton } from '@/components/sheet/AreaRow';
 import { requestSpellArea, SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import { useTabFoot } from '../SheetFrame';
@@ -310,7 +311,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   });
   // Rows are changed only where the sheet may be: someone who only looks gets no menu and no "Add item".
   const canChange = !!live?.changeItem && !!live.removeItem;
-  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu(canChange || !!areaCampaign);
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu(canChange);
   // Only for what a wand casts over an area, caltrops and ball bearings (utils/itemAreas): Place area in the row's menu.
   const areaSpells = useCampaignSpellsQuery(areaCampaign);
   const [library, setLibrary] = useState(false);
@@ -617,6 +618,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
           onBack={() => { answered(name); setAskingGear(null); }}
           onUse={(how, onWhom) => void kit.gear.use(index, name, { ...how, ...(askingGear.bonus && { slot: 'bonus' as const }) }, onWhom).then((taken) => { if (taken) { answered(name, true); setAskingGear(null); } })} />
       ),
+      // A sheet whose rows are not changed has no row menu: its area is a button of its own.
+      !canChange && areaOf(index) && <div key="area" className="relative z-10 flex"><PlaceAreaButton area={areaOf(index)!.aoe} hint={areaOf(index)!.hint} /></div>,
       // Over the quantity's tap area, which reaches up to it on touch.
       buttons.length > 0 && !usesAsk && !gearAsk && <div key="buttons" className="relative z-10 flex flex-wrap gap-2">{buttons}</div>,
       !usesAsk && !gearAsk && costs.length > 0 && <Fragment key="costs">{costs.map((a) => <Hint key={a.id} id={`${noteId}-${a.id}`}>{a.note}</Hint>)}</Fragment>,
@@ -692,8 +695,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const open = openRow.key === rowKey;
     const name = row.name;
     // Only the amount stands at a closed row's end; what is pressed is in the opened row (Robin 23.12.).
-    const hasMenu = canChange || !!areaOf(index);
-    const more = open && hasMenu;
+    const more = open && canChange;
     const amount = counts(group, index) && quantityControl(index, cn('slot-quantity [&_[role=combobox]]:font-semibold! [&_[role=combobox]_svg]:size-3.5!', !more && 'mr-[calc(.25rem_-_.5rem_-_var(--chevron-ink-in))]!'));
     // The menu's 44 px hang over the title line, so an opened row is as tall as without it.
     const trailing = more ? (
@@ -705,7 +707,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     return (
       <SheetRow
         key={rowKey}
-        menuKey={hasMenu ? rowKey : undefined}
+        menuKey={canChange ? rowKey : undefined}
         symbol={<SymbolGlyph src={carriedGlyph(row, link)} />}
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
@@ -775,8 +777,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const area = sameRow ? areaOf(menuIndex) : null;
   const placeArea: MenuItem[] = area ? [{ kind: 'command', id: 'place-area', label: 'Place area', note: area.hint, run: () => requestSpellArea(area.aoe) }] : [];
   const isDanger = (item: MenuItem) => item.kind === 'command' && item.tone === 'danger';
-  // A reader who cannot change the sheet has the menu for the area alone.
-  const menuItems: MenuItem[] = !menu || !menuRow ? [] : !canChange ? placeArea : [
+  const menuItems: MenuItem[] = !menu || !menuRow || !canChange ? [] : [
     ...menuActs.filter((item) => !isDanger(item)),
     ...placeArea,
     { kind: 'command', id: 'edit', label: 'Edit', run: () => setEditing({ index: menuIndex, start: menuRow, seen: seenRow(menuList.rows, menuIndex) }) },
@@ -875,6 +876,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     return foot ? createPortal(bar, foot) : bar;
   };
 
+  // Wide, the purse stands in the top row: there in the tab order too. Keyed, so that a turned screen only moves it.
+  const purse = (
+    <RowGroup key="purse" as="div" data-inventory-group="purse" title="Purse">
+      <Purse currency={data.currency ?? { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 }} live={live} />
+    </RowGroup>
+  );
+
   return (
     // An opened row's box is ink of its own: the sketch keeps 16 px from a head's words to it and 28 px from it to the next head.
     // The coins' letters are tinted by metal, as the sketch writes them.
@@ -883,13 +891,14 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && 'mt-3')}>{live?.equipNote}</p>
       {!inventory.length && !live?.addItems && <Hint className="mt-4">No items.</Hint>}
       {groups.held.length > 0 && (
-        <RowGroup as="div" title="Worn and held" className={cn(core.onOwnPage && OUT_OF_USE)}>
+        <RowGroup as="div" data-inventory-group="worn" title="Worn and held" className={cn(core.onOwnPage && OUT_OF_USE)}>
           {groups.held.map((index) => renderRow('held', index))}
         </RowGroup>
       )}
       {(groups.attuned.length > 0 || attunable.length > 0) && (
         <RowGroup
           as="div"
+          data-inventory-group="attuned"
           title="Attuned"
           className={cn(core.onOwnPage && OUT_OF_USE)}
           count={(
@@ -931,8 +940,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
           )}
         </RowGroup>
       )}
+      {props.wide && purse}
       {(carried.length > 0 || !!live?.addItems) && (
-        <RowGroup as="div">
+        <RowGroup as="div" data-inventory-group="carried">
           <CarriedHead
             sort={sort}
             showWeight={showWeight}
@@ -950,9 +960,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       )}
       {dm?.secrets.failed && <Hint role="alert" className="mt-4">The hidden notes on these items could not be read. Open the sheet again.</Hint>}
       {dm && <LostItems entries={dm.secrets.lost} onIdentify={(entry) => setIdentifying({ entry, row: null })} onForget={askForget} />}
-      <RowGroup as="div" title="Purse">
-        <Purse currency={data.currency ?? { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 }} live={live} />
-      </RowGroup>
+      {!props.wide && purse}
       {asking()}
       {windows()}
     </div>

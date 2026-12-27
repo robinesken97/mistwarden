@@ -5,6 +5,7 @@
  * (a spell by its id first); one without a match gets the generic symbol and no details.
  */
 
+import Unfold from '@/components/ui/Unfold';
 import { useState, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
@@ -56,7 +57,7 @@ export function Entry({ lead, title, line, control, children, below, peek }: {
         {control}
       </div>
       {/* A choice under the opened details keeps the closed row's air: the last line ends on its baseline, 12 px under it. */}
-      {shown && <div className={cn('ml-13 flex flex-col items-start gap-2 text-sm leading-5 text-ink-secondary empty:hidden', !!below && 'pb-3 [&>:last-child]:[text-box:trim-end_cap_alphabetic]')}>{children}</div>}
+      <Unfold open={shown}><div className={cn('ml-13 flex flex-col items-start gap-2 text-sm leading-5 text-ink-secondary empty:hidden', !!below && 'pb-3 [&>:last-child]:[text-box:trim-end_cap_alphabetic]')}>{children}</div></Unfold>
       {below && <div className="ml-13 pb-3">{below}</div>}
     </div>
   );

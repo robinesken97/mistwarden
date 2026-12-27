@@ -2,6 +2,7 @@
 /**
  * The head's abilities and saving throws: each under a small lined head, six columns on the same six places. A save is a
  * tile, a proficient one tinted; without `buttonProps` (another player's view, a dead creature) a value is a bare figure.
+ * `flat` (the wide page's band): no lined heads, the score beside the modifier, "Saves" left of its tiles.
  */
 
 import type { ReactNode } from 'react';
@@ -58,15 +59,18 @@ const nameOf = (ability: Ability) => ability[0].toUpperCase() + ability.slice(1)
 const COLUMN = 'w-[2.875rem] shrink-0';
 
 /** `creature`: a stat block's sketch draws 16.5 px over "Abilities", a sheet's 14. `quiet`: someone who only looks, no save has a fill. */
-export default function HeadAbilities({ abilities, saves, creature, quiet }: { abilities?: HeadAbility[]; saves?: HeadSave[]; creature?: boolean; quiet?: boolean }) {
+export default function HeadAbilities({ abilities, saves, creature, quiet, flat }: { abilities?: HeadAbility[]; saves?: HeadSave[]; creature?: boolean; quiet?: boolean; flat?: boolean }) {
+  const width = flat ? 'w-14 shrink-0' : COLUMN;
   return (
     <>
       {abilities && (
-        <div data-head-abilities className={creature ? 'mt-[1.03125rem]' : 'mt-3.5'}>
-          <LinedHead icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>
+        <div data-head-abilities className={flat ? 'flex' : creature ? 'mt-[1.03125rem]' : 'mt-3.5'}>
+          {/* The room of the word "Saves" under it. */}
+          {flat && <span aria-hidden="true" className="w-16 shrink-0" />}
+          {!flat && <LinedHead icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>
             Abilities
-          </LinedHead>
-          <div className="mt-2.75 flex justify-between">
+          </LinedHead>}
+          <div className={cn('flex justify-between', flat ? 'flex-1' : 'mt-2.75')}>
             {abilities.map(({ ability, modifier, score, dim, buttonProps }, index) => {
               const last = index === abilities.length - 1;
               const said = `${nameOf(ability)} check ${modifier}${score === undefined ? '' : `, score ${score}`}`;
@@ -77,11 +81,13 @@ export default function HeadAbilities({ abilities, saves, creature, quiet }: { a
                     <InkIcon size={12} cut="all"><AbilityIcon ability={ability} size={14} /></InkIcon>
                     <span ref={last ? endOnInk : undefined} className={INK}>{abilityCode(ability)}</span>
                   </span>
-                  <span className={cn('mt-2 text-2xl font-bold text-ink', INK)}>{modifier}</span>
-                  {score !== undefined && <span className={cn('mt-2 text-xs text-ink-muted', INK)}>{score}</span>}
+                  <span className={flat ? 'mt-2 flex items-center gap-1' : 'contents'}>
+                    <span className={cn(!flat && 'mt-2 block', 'text-2xl font-bold text-ink', INK)}>{modifier}</span>
+                    {score !== undefined && <span className={cn(!flat && 'mt-2 block', 'text-xs text-ink-muted', INK)}>{score}</span>}
+                  </span>
                 </>
               );
-              const column = cn(COLUMN, 'flex flex-col items-center', dim && OUT_OF_USE);
+              const column = cn(width, 'flex flex-col items-center', dim && OUT_OF_USE);
               return buttonProps ? (
                 <button key={ability} type="button" aria-label={said} title={nameOf(ability)} {...buttonProps} className={cn(column, PRESS, '-my-1.5 py-1.5')}>{content}</button>
               ) : (
@@ -92,13 +98,18 @@ export default function HeadAbilities({ abilities, saves, creature, quiet }: { a
         </div>
       )}
       {saves && (
-        <div data-head-saves className={abilities ? 'mt-[0.78125rem]' : 'mt-3.5'}>
-          <LinedHead icon={<ShieldCheck className="size-3.5" aria-hidden="true" />}>Saves</LinedHead>
-          <div className="mt-2.5 flex justify-between">
+        <div data-head-saves className={cn(flat ? 'mt-2 flex items-center' : abilities ? 'mt-[0.78125rem]' : 'mt-3.5')}>
+          {flat ? (
+            <h3 className="flex w-16 shrink-0 items-center gap-1.5 font-body text-sm text-ink-muted">
+              <InkIcon size={12} cut="all" line={false}><ShieldCheck className="size-3.5" aria-hidden="true" /></InkIcon>
+              <span className={INK}>Saves</span>
+            </h3>
+          ) : <LinedHead icon={<ShieldCheck className="size-3.5" aria-hidden="true" />}>Saves</LinedHead>}
+          <div className={cn('flex justify-between', flat ? 'flex-1' : 'mt-2.5')}>
             {saves.map(({ ability, bonus, proficient, fail, dim, still, buttonProps }) => {
               const said = `${still ? `${abilityCode(ability)} save, ${fail ? 'fails' : `d20 ${bonus}`}` : `${nameOf(ability)} saving throw ${fail ? 'fails' : bonus}`}${proficient ? ', proficient' : ''}`;
               const tile = cn(
-                COLUMN, 'relative flex h-10 items-center justify-center rounded-lg text-base',
+                width, 'relative flex h-10 items-center justify-center rounded-lg text-base',
 
                 proficient && !dim && !fail ? 'font-bold' : 'font-medium',
                 dim || fail ? 'text-ink-muted' : proficient ? 'text-brand-ink' : 'text-ink-secondary',

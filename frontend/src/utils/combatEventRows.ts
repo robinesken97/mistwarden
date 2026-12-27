@@ -93,6 +93,8 @@ export interface CombatEventHead {
   options: string[];
   /** Resolved and not applied yet: the log says so once, on the head. */
   notApplied: boolean;
+  /** Closed because nobody answered it in time. */
+  unanswered: boolean;
   /** A reaction stopped the whole event: who, with what. */
   cancelledBy: { name: string; by: RowCreature } | null;
   /** Targets still waiting for their save (`pending: true`). */
@@ -122,7 +124,8 @@ export function eventHead(event: CombatEventSent): CombatEventHead {
     damage: event.damage ? { rollId: event.damage.rollId, total: event.damage.total, parts: event.damage.parts } : null,
     heal: event.heal ? { rollId: event.heal.rollId, total: event.heal.total } : null,
     options: event.options ?? [],
-    notApplied: event.stage === 'resolved',
+    notApplied: event.stage === 'resolved' && !event.unanswered,
+    unanswered: event.unanswered === true,
     cancelledBy: cancel ? { name: cancel.name, by: rowCreature(cancel.by) } : null,
     waiting: event.targets.filter(isWaiting).length,
     gmCalls: event.targets.filter(isGmCall).length,
@@ -231,7 +234,8 @@ export interface RowOptions {
 
 export function targetRow(event: CombatEventSent, t: CombatTargetSent, index: number, opts: RowOptions = {}): CombatTargetRow {
   const creature = rowCreature(t.creature);
-  const state = saveState(t);
+  // Closed unanswered: it waits for nothing any more, the head says so.
+  const state = event.unanswered && isWaiting(t) ? 'none' : saveState(t);
   const rolled = event.damage?.total ?? null;
   const damage: RowDamage | null = t.damage
     ? {
