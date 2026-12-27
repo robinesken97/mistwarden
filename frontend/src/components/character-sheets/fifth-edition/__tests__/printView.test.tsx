@@ -19,6 +19,7 @@ import { PrintSheet } from '../print/PrintSheet';
 import { BlankEquipment, equipmentSection } from '../print/PrintEquipment';
 import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages, shareRoom, wordStart } from '@/utils/printSpells';
 import { PrintPages, section } from '../print/PrintPages';
+import { PageNumber } from '../print/PrintArt';
 import { evenSymbols } from '../print/PrintSymbol';
 import { contrastRatio } from '@/utils/color';
 import printCss from '@/styles/print.css?raw';
@@ -172,6 +173,10 @@ describe('the number of a page', () => {
     const numbers = (art: boolean) => [...render(<PrintPages groups={[[<p key="a">One</p>], [<p key="b">Two</p>]]} art={art} paper="a4" />).container.querySelectorAll('.pp-folio')];
     expect(numbers(true).map((n) => n.querySelector('[data-die-drawing]')?.getAttribute('data-die-drawing'))).toEqual(['d20-1', 'd20-2']);
     expect(numbers(false).map((n) => n.textContent)).toEqual(['1', '2']);
+    // A page past the die's own numbers stands on the same die.
+    const past = render(<PageNumber page={23} art />).container;
+    expect(past.querySelector('[data-die-drawing]')).toBeInTheDocument();
+    expect(past.querySelector('svg > g text')).toHaveTextContent('23');
   });
 });
 
@@ -921,7 +926,7 @@ describe('the printed equipment', () => {
   /** The pages of the equipment alone; `write`: with room to write by hand. */
   const pagesOf = (character: Character, write = false, linked?: unknown[], texts?: string[]) =>
     render(<PrintPages groups={[equipmentSection(character, linked as never, texts, write).blocks]} art={false} paper="a4" />).container;
-  const things = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.pp-inv-item:not(.pp-blank), [data-item-card]:not(:has(.pp-name-space)), .pp-gear-item:has(.pp-inv-name)')];
+  const things = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.pp-inv-item:not(.pp-blank, .pp-treasure), [data-item-card]:not(:has(.pp-name-space)), .pp-gear-item:has(.pp-inv-name)')];
   /** The name alone, without the second line a row has under it. */
   const nameIn = (thing: Element) => {
     const name = thing.querySelector('.pp-inv-name, .pp-card-name')!.cloneNode(true) as Element;
@@ -1255,6 +1260,21 @@ describe('the printed equipment', () => {
     expect(document.body.textContent).toContain('Strange ring');
     await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeEnabled());
     expect(api.getCampaignItem).toHaveBeenCalledWith('c1', 'secret');
+  });
+
+  it('sets the Treasure as the other tables: item at the left, value at the right', () => {
+    const container = pagesOf({ ...wizard(), data: { treasure: 'A locket.' } } as unknown as Character, true);
+    const head = container.querySelector('.pp-inv-head[data-table="treasure"]')!;
+    expect([...head.children].map((cell) => cell.textContent)).toEqual(['Item', 'Value']);
+    expect(head.lastElementChild!.querySelector('svg')).toBeInTheDocument();
+  });
+
+  it('keeps a thing\'s symbol beside its name and small print, the long text under them', () => {
+    const container = pagesOf(carrying([{ name: 'Spell Scroll', kind: 'scroll' }]), false, [scroll], ['It bears a single spell.']);
+    const cell = container.querySelector('.pp-inv-item .pp-inv-name')!;
+    expect(cell.children[1]).toHaveTextContent('Common, scroll');
+    expect(cell.children[1]).not.toHaveTextContent('single spell');
+    expect(cell.children[2]).toHaveTextContent('It bears a single spell.');
   });
 
   it('without the room to write, centres a treasure of one line and frames a longer one', () => {

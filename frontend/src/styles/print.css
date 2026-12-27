@@ -935,17 +935,18 @@ p.pp-coins {
    touch a hairline. A cell that wraps makes its row grow; the others stay on the row's middle. */
 .pp-inv {
   display: grid;
-  grid-template-columns: 58px minmax(0, 1fr) 97px 97px 74px 46px 62px;
+  grid-template-columns: 60px minmax(0, 1fr) 102px 102px 68px 44px 68px;
   box-sizing: border-box;
   min-height: 27px;
   font-size: 9pt;
   line-height: 1.25;
 }
-.pp-inv[data-weighs] { grid-template-columns: 58px minmax(0, 1fr) 97px 97px 74px 46px 62px 66px; }
-.pp-inv[data-table='used'] { grid-template-columns: 58px minmax(0, 1fr) 110px 62px; }
-.pp-inv[data-table='used'][data-weighs] { grid-template-columns: 58px minmax(0, 1fr) 110px 62px 66px; }
-.pp-inv[data-table='gear'] { grid-template-columns: minmax(0, 1fr) 62px; }
-.pp-inv[data-table='gear'][data-weighs] { grid-template-columns: minmax(0, 1fr) 62px 66px; }
+.pp-inv[data-weighs] { grid-template-columns: 60px minmax(0, 1fr) 102px 102px 68px 44px 68px 72px; }
+.pp-inv[data-table='used'] { grid-template-columns: 60px minmax(0, 1fr) 110px 68px; }
+.pp-inv[data-table='used'][data-weighs] { grid-template-columns: 60px minmax(0, 1fr) 110px 68px 72px; }
+.pp-inv[data-table='gear'] { grid-template-columns: minmax(0, 1fr) 68px; }
+.pp-inv[data-table='treasure'] { grid-template-columns: minmax(0, 1fr) 72px; }
+.pp-inv[data-table='gear'][data-weighs] { grid-template-columns: minmax(0, 1fr) 68px 72px; }
 .pp-inv > * {
   position: relative;
   display: flex;
@@ -975,6 +976,8 @@ p.pp-coins {
   padding: 5px 8px;
   text-align: left;
 }
+/* The texts under the name and its small print, clear of the symbol. */
+.pp-inv-name > .pp-inv-about { grid-column: 2; }
 .pp-inv-name .pp-ico {
   display: block;
   width: 16px;
@@ -1041,7 +1044,8 @@ p.pp-coins {
 /* A head: as a row, its words small and bold, a symbol before them. */
 .pp-inv.pp-inv-head {
   min-height: 24px;
-  font-size: 8pt;
+  /* Browsers set small type up to an eighth wider than each other: every word keeps 4 px and more to its lines. */
+  font-size: 7.5pt;
   font-weight: 600;
   color: var(--pp-muted);
   border-bottom: 0.75pt solid var(--pp-rule);
@@ -1051,7 +1055,8 @@ p.pp-coins {
   justify-content: flex-start;
   padding: 0 8px;
 }
-.pp-inv-head .pp-ico { display: block; width: 16px; height: 16px; }
+.pp-inv.pp-inv-head > * { column-gap: 4px; }
+.pp-inv-head .pp-ico { display: block; width: 15px; height: 15px; }
 /* 27 px from hairline to hairline, whatever width the line under the row comes out at. */
 .pp-inv-item {
   display: flex;
@@ -1175,29 +1180,8 @@ p.pp-coins {
 [data-item-card] .pp-parts > [data-first] {
   border-left-color: transparent;
 }
-/* The Treasure's lines, 8 mm apart as the notes': the text's column and a narrow one for what it is worth, as wide as Weight's. */
-.pp-treasure {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 14mm;
-  column-gap: 4mm;
-  font-size: 9pt;
-  text-align: left;
-}
-.pp-treasure.pp-inv-head {
-  text-align: right;
-}
-.pp-treasure:not(.pp-inv-head) > div {
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  box-sizing: border-box;
-  min-height: 8mm;
-  border-bottom: 0.5pt solid #ccc;
-}
-.pp-treasure p {
-  margin: 0;
-  padding-block: 1mm 0.8mm;
-}
+/* The Treasure's things have no symbol. */
+.pp-treasure .pp-inv-name { display: block; }
 .pp-inv-about > * + * {
   margin-top: 0.8mm;
 }
@@ -1290,12 +1274,21 @@ p.pp-coins {
   border-bottom: 0.75pt solid var(--pp-rule);
   padding-bottom: 1mm;
 }
-/* A label stays on one line, on a third of the page a little tighter. */
+/* A label stays on one line. A third of the page is narrow: smaller there, with room for a browser that sets it wider. */
 .pp-card-stats .pp-label {
   white-space: nowrap;
 }
+.pp-card[data-span='2'] .pp-card-stats {
+  column-gap: 1.5mm;
+}
 .pp-card[data-span='2'] .pp-card-stats .pp-label {
-  letter-spacing: 0.02em;
+  font-size: 6.5pt;
+  letter-spacing: 0;
+}
+.pp-card[data-span='2'] .pp-card-stats .pp-label svg {
+  width: 8pt !important;
+  height: 8pt !important;
+  margin-right: 4px;
 }
 /* From two thirds on the facts in one line (a half does not hold the four labels). */
 .pp-card:is([data-span='4'], [data-span='6']) .pp-card-stats {
