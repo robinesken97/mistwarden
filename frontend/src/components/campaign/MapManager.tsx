@@ -726,40 +726,12 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         onClose={onClose}
         className="flex h-full max-w-xl flex-col overflow-hidden bg-paper-white shadow-2xl"
       >
-        {/* The header and the tabs fold away together on a compact layout (SlideOver's PanelCollapseContext); the search row stays. */}
+        {/* The header and the tabs fold away together on a compact layout (SlideOver's PanelCollapseContext); the search row scrolls with the list, as in the Library. */}
         <PanelTabsContext.Provider value={header}>
           <SlideOverHeader title="Scenes" />
         </PanelTabsContext.Provider>
 
         <div {...sheetTabPanel('scenes', tab)} className="flex min-h-0 flex-1 flex-col">
-          <ListSearch
-            label={`Search ${tab}`}
-            value={search}
-            onChange={setSearch}
-            buttons={tab === 'tokens' ? (
-              <button type="button" aria-label="New token" title="New token." disabled={!viewedMap} onClick={() => setAddingToken(true)} className={PLUS_BUTTON}>
-                <Plus className="size-5" aria-hidden="true" />
-              </button>
-            ) : (
-              <>
-                {tab === 'scenes' && (
-                  <button type="button" className={cn(PLUS_BUTTON, 'aria-pressed:bg-brand-ink/22')} aria-label="All scenes in one list" title={flat ? 'All scenes in one list: press for the folders.' : 'Folders: press for all scenes in one list.'} aria-pressed={flat} onClick={toggleFlat}>
-                    <List className="size-5" aria-hidden="true" />
-                  </button>
-                )}
-                <ScenesMenu label="New scene" title="New scene." asPanel items={[
-                  { kind: 'command', id: 'new', label: 'New scene', icon: MapPin, run: () => setCreateStart('either') },
-                  {
-                    kind: 'command', id: 'uvtt', label: 'Import UVTT', icon: Upload, run: () => uvttInputRef.current?.click(),
-                    title: 'Import UVTT: a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)',
-                    busy: { active: isImportingUVTT, label: 'Importing UVTT' },
-                  },
-                ]} buttonClassName={PLUS_BUTTON}>
-                  <Plus className="size-5" aria-hidden="true" />
-                </ScenesMenu>
-              </>
-            )}
-          />
           <input ref={uvttInputRef} type="file" accept=".uvtt,.dd2vtt,.df2vtt" onChange={handleUVTTImport} className="hidden" />
 
           {(shownError ?? notice ?? importSuccess) && (
@@ -770,7 +742,36 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
             </div>
           )}
 
-          <LibraryScroll className={LIST_SCROLL}>
+          <LibraryScroll className={LIST_SCROLL} of={tab} head={(
+            <ListSearch
+              label={`Search ${tab}`}
+              value={search}
+              onChange={setSearch}
+              buttons={tab === 'tokens' ? (
+                <button type="button" aria-label="New token" title="New token." disabled={!viewedMap} onClick={() => setAddingToken(true)} className={PLUS_BUTTON}>
+                  <Plus className="size-5" aria-hidden="true" />
+                </button>
+              ) : (
+                <>
+                  {tab === 'scenes' && (
+                    <button type="button" className={cn(PLUS_BUTTON, 'aria-pressed:bg-brand-ink/22')} aria-label="All scenes in one list" title={flat ? 'All scenes in one list: press for the folders.' : 'Folders: press for all scenes in one list.'} aria-pressed={flat} onClick={toggleFlat}>
+                      <List className="size-5" aria-hidden="true" />
+                    </button>
+                  )}
+                  <ScenesMenu label="New scene" title="New scene." asPanel items={[
+                    { kind: 'command', id: 'new', label: 'New scene', icon: MapPin, run: () => setCreateStart('either') },
+                    {
+                      kind: 'command', id: 'uvtt', label: 'Import UVTT', icon: Upload, run: () => uvttInputRef.current?.click(),
+                      title: 'Import UVTT: a .uvtt or .dd2vtt file (Dungeondraft, DunGen, Dungeon Alchemist, etc.)',
+                      busy: { active: isImportingUVTT, label: 'Importing UVTT' },
+                    },
+                  ]} buttonClassName={PLUS_BUTTON}>
+                    <Plus className="size-5" aria-hidden="true" />
+                  </ScenesMenu>
+                </>
+              )}
+            />
+          )}>
             {tab === 'tokens' ? (
               <TokenRoster bare query={query} onEditToken={(token) => { if (viewedMap) setQuickEdit({ token, mapId: viewedMap.id }); }} />
             ) : (

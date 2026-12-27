@@ -20,9 +20,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Attack features can wait on the target and the fight: extra damage on a hurt or surprised target or on your first turn (Colossus Slayer adds its die by itself where the target's hit points are known to you, and stays your switch where not), advantage against a creature that has not taken a turn yet, a critical hit on a surprised one, and Sneak Attack while only the target stands within 5 feet of you.
 - Attack features can give one more attack a turn, which the turn then counts by itself: on the first turn of a fight, on a second creature next to the first (Horde Breaker), after a miss, for an advantage given up (a switch at the attack), or more Flurry of Blows strikes, each against another creature.
 - A feature that heals its user or gives temporary hit points on a hit does so by itself, also where the hit kills. A feature's own attack can be a bonus action whose use goes with the hit.
+- A feature of your own books can name a creature without gaining advantage against it: its extra damage, a wider critical range or its reaction then hold against that creature alone, and two such features never share their bonus.
+- A hit can leave a mark: the creature has disadvantage on attacks against others than who marked it (at any distance, or only near that one), what it hits besides that one takes half damage, or the next hit by an ally adds damage and ends the mark. A feature can also ask for a hit on its own turn, or for the first hit in the first round of a fight.
 
 ### Fixed
 
+- On a phone or tablet, a Library list no longer jumps by the height of the panel's header whenever scrolling changes direction: the rows stand still while the header comes and goes. On Scenes the search row scrolls with the list, as in the Library.
 - A sheet whose form names no creature of the library no longer takes the numbers or the picture of an unrelated one.
 - A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.
 - A player can no longer ask for the bare effect of a spell that needs a saving throw or an attack (Hold Person): the server refuses it.

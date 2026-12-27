@@ -381,7 +381,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('offhandAbility') }),
   z.object({ kind: z.literal('offhandAnyMelee') }).strict(),
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
-  z.object({ kind: z.literal('critRange'), min: whole(2, 19), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('critRange'), min: whole(2, 19), when: z.array(z.string().refine((tag) => tag === 'vsMarked' || isStateWhen(tag), { message: 'A critical range can only wait for a state (state:<key>) and the creature it names (vsMarked)' })).min(1).max(3).optional() }).strict(),
   // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.
   z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS), damageType: damageType.optional(), when: stateWhen }).strict(),
   z.object({ kind: z.literal('attackCount'), count: formulaSchema, onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
@@ -440,6 +440,8 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('shieldSave') }).strict(),
   z.object({ kind: z.literal('knack'), does: z.enum(KNACKS) }).strict(),
   // A melee weapon's damage dice rolled twice, once a turn (services/combatEvents.ts diceTwice).
+  z.object({ kind: z.literal('halfToOthers') }).strict(),
+  z.object({ kind: z.literal('nextHitTaken'), damage: diceFormula, type: damageType }).strict(),
   z.object({ kind: z.literal('weaponDiceTwice'), oneOf: damageType.optional(), when: stateWhen }).strict(),
   // Medium armor worn better (fifthEditionArmorClassBreakdown, evaluate.ts armorRollModifiers).
   z.object({ kind: z.literal('mediumArmor'), dexCap: whole(3, 10).optional(), quiet: z.literal(true).optional() }).strict()
@@ -513,10 +515,12 @@ const trigger = z.object({
   critical: z.literal(true).optional(),
   dealing: damageType.optional(),
   oncePerTurn: z.literal(true).optional(),
+  ownTurn: z.literal(true).optional(),
+  firstRound: z.literal(true).optional(),
   needsForm: z.literal(true).optional(),
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
   mark: z.object({ days: formulaSchema }).strict().optional(),
-}).refine((t) => !(t.critical || t.dealing || t.oncePerTurn) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing and oncePerTurn do not go with damage of the attack\'s own' })
+}).refine((t) => !(t.critical || t.dealing || t.oncePerTurn || t.ownTurn || t.firstRound) || !('damage' in t.action) || !!t.save || !!t.cost, { error: 'critical, dealing, oncePerTurn, ownTurn and firstRound do not go with damage of the attack\'s own' })
   .refine((t) => !t.die || ('damage' in t.action && typeof t.action.damage === 'object' && 'sides' in t.action.damage), { path: ['die'], error: 'die goes with damage dice' })
   .refine((t) => !('damage' in t.action) || 'type' in t.action || (t.on === 'hit' && (!!t.save || !!t.cost)), { error: 'Damage without a type follows a hit, behind a save or a cost' });
 
@@ -547,7 +551,8 @@ const featureState = z.object({
   noSpells: z.literal(true).optional(),
   note: shortText.min(1).max(200).optional(),
   foeWithin: whole(5, 1000).optional(),
-}).strict();
+  noAdvantage: z.literal(true).optional(),
+}).strict().refine((s) => !s.noAdvantage || s.foeWithin !== undefined, { path: ['noAdvantage'], message: 'Only a state that names a creature gives advantage to leave out' });
 
 const effectFields = {
   name: shortText.min(1),
@@ -567,7 +572,7 @@ const effectFields = {
   upcast: spellUpcast.optional(),
   // A definition's state, and the state an instance puts its creature in (rules/effects/states.ts).
   state: featureState.optional(),
-  inState: z.object({ key: stateKey, ends: stateEnds }).strict().optional(),
+  inState: z.object({ key: stateKey, ends: stateEnds, foe: z.literal(true).optional() }).strict().optional(),
   // The check that frees the creature (a grapple's escape DC).
   escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
 };

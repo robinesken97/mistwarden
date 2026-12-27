@@ -66,6 +66,14 @@ describe('the mode', () => {
     expect(against('wolf').reasons).toEqual([]);
   });
 
+  it('two states that name a creature each count against their own alone', () => {
+    const named = (name: string, foe: string, mode: 'adv' | 'dis'): Effect => ({ name, source: { kind: 'feature', name }, inState: { key: name.toLowerCase() }, markTargetId: foe, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode, when: ['vsMarked'] }] });
+    const effects = [named('Oath', 'orc', 'adv'), named('Dread', 'wolf', 'dis')];
+    const own = { sheet: {}, mods: collectModifiers({ sheet: {}, applied: effects }) } as unknown as OwnRoll;
+    const against = (id: string) => judge(table([token('orc', 5), token('wolf', 6)], { effects: effects.map((effect) => ({ effect, targetTokenId: 'pc' })) }), id, { own }).mode;
+    expect([against('orc'), against('wolf')]).toEqual(['advantage', 'disadvantage']);
+  });
+
   it('gives advantage against a creature whose first turn is still to come', () => {
     const effect: Effect = { name: 'Test Ambush', source: { kind: 'feature', name: 'Test Ambush' }, modifiers: [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsNotActed'] }] };
     const own = { sheet: {}, mods: collectModifiers({ sheet: {}, applied: [effect] }) } as unknown as OwnRoll;

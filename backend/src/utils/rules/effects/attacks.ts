@@ -34,6 +34,7 @@ import { isNet } from '../worldRules';
 import { sheetSpellAbility, sheetSpellsNamed, withNamedSpellAbility } from '../spellAbility';
 import { holds, rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
+import { againstFoe } from './states';
 import { DICE_SIDES, WEAPON_MARKS, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget, type SweepReach, type WeaponMark, type When } from './model';
 import { readDamageType, weaponHitTraits, type HitTraits } from './res';
 
@@ -435,9 +436,9 @@ export function ridersOf(mods: readonly SourcedModifier[], data: unknown, target
     if (m.kind !== 'rider') return [];
     const r = m.rider;
     if (r.when && !holds(r.when, sheetTags(data))) return [];
-    // A spell's rider, and an aura's (a generic aura's `weaponDie`, aura.ts), is on by default.
-    const spell = (source.kind === 'spell' || source.kind === 'area') && !r.slot && !r.oncePer;
-    const reasonOff = !spell || !r.onlyMarked ? undefined
+    // A spell's rider, an aura's (a generic aura's `weaponDie`, aura.ts) and one against a named creature are on by default.
+    const byDefault = (source.kind === 'spell' || source.kind === 'area' || !!r.onlyMarked) && !r.slot && !r.oncePer;
+    const reasonOff = !r.onlyMarked ? undefined
       : !targetIds.length ? RIDER_OFF_NO_TARGET
       : !markTargetId || !targetIds.includes(markTargetId) ? RIDER_OFF_NOT_MARKED
       : undefined;
@@ -446,7 +447,7 @@ export function ridersOf(mods: readonly SourcedModifier[], data: unknown, target
       name: source.name,
       damage,
       effectName,
-      on: spell && !reasonOff && 'expression' in damage,
+      on: byDefault && !reasonOff && 'expression' in damage,
       ...(reasonOff && { reasonOff }),
       type: r.type ?? null,
       ...(r.oneHit && { oneHit: true as const }),
@@ -488,11 +489,14 @@ export function attackDamage(attack: Pick<DerivedAttack, 'name' | 'damageRoll' |
   };
 }
 
-/** The lowest d20 that crits by the sheet's `critRange` modifiers (the lowest counts), or undefined for 20 alone. */
-export function critRangeOf(mods: readonly SourcedModifier[]): { min: number; from: string } | undefined {
+/**
+ * The lowest d20 that crits by the sheet's `critRange` modifiers (the lowest counts), or undefined for 20 alone. `against`: the ids
+ * of the creature attacked, for one that counts against a named creature alone; without them it does not count. A `spell` attack has only such a one.
+ */
+export function critRangeOf(mods: readonly SourcedModifier[], { against = [], spell }: { against?: ReadonlyArray<string | null | undefined>; spell?: boolean } = {}): { min: number; from: string } | undefined {
   let best: { min: number; from: string } | undefined;
-  for (const { source, modifier: m } of mods) {
-    if (m.kind !== 'critRange' || !Number.isInteger(m.min) || m.min < 2 || m.min > 19) continue;
+  for (const { source, modifier: m } of againstFoe(mods, against)) {
+    if (m.kind !== 'critRange' || (spell && !m.when?.includes('vsMarked')) || !Number.isInteger(m.min) || m.min < 2 || m.min > 19) continue;
     if (!best || m.min < best.min) best = { min: m.min, from: source.name };
   }
   return best;

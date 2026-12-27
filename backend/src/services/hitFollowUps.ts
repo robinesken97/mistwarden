@@ -64,11 +64,12 @@ import { tellGms } from './falls';
 import { giveLasting } from './lastingChanges';
 import { sheetReadByAll } from './sheetHp';
 import { gmRoller, rollForMember } from './dice';
-import { NAMED, applyEffect, campaignEffectsMode, endRows, sentToItsPlayers } from './effects';
+import { NAMED, applyEffect, campaignEffectsMode, endRows, resendEffects, sentToItsPlayers } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
 import { say } from './featureTurn';
+import { claimNextHits } from './markedFoes';
 import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
@@ -108,6 +109,11 @@ const netSwitchedOff = (sheet: unknown): boolean => {
 /** The turn each creature last used a feature's once-a-turn follow-up in, by campaign, token and feature. shortcut: a restart of the server forgets it; store it with the fight once that matters. */
 const usedInTurn = new Map<string, string>();
 const turnKey = (campaignId: string, actor: Token, plan: PlannedFollowUp) => `${campaignId}:${actor.id}:${plan.name}`;
+/** What a follow-up may follow once in: the turn now, or for one of the first round the fight, by its first turn. Undefined outside a fight, and for one with no such limit. */
+const onceIn = (campaignId: string, plan: PlannedFollowUp): string | undefined => {
+  const { turnId, turns } = getCombatState(campaignId);
+  return plan.firstRound ? turns?.[0]?.turnId ?? turnId : plan.oncePerTurn ? turnId : undefined;
+};
 
 /** What an attack event tells of its hit. */
 const factsOf = (event: CombatEvent): HitFacts => ({ critical: event.targets[0]?.critical === true, dealt: event.damage?.parts.filter((p) => p.amount > 0).map((p) => p.type) ?? [] });
@@ -119,10 +125,10 @@ async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; mel
   // As the attack's traits are read (combatEvents.ts traitAttack): a sheet acts from its form's stat block alone.
   const block = by.spell ? null : sheet ? (form && (await formCreatureOf(sheet))?.statBlock) : actor.statBlock;
   const entry = block ? actionFollowUps(block, by.entry, by.save ?? 'hit') : [];
-  const triggers = by.hit ? triggerFollowUps(collectTriggers({ sheet, applied: await heldBy(campaignId, actor), mind: form?.mind }, 'hit'), sheet, by.spell ? undefined : by.entry, by.melee, by.opportunity, by.bonus, by.facts) : [];
+  const fight = getCombatState(campaignId);
+  const triggers = by.hit ? triggerFollowUps(collectTriggers({ sheet, applied: await heldBy(campaignId, actor), mind: form?.mind }, 'hit'), sheet, by.spell ? undefined : by.entry, by.melee, by.opportunity, by.bonus, { ...by.facts, ownTurn: !fight.active || fight.currentTokenId === actor.id, firstRound: fight.active && fight.round === 1 }) : [];
   if (by.hit && !by.spell && entry.length === 0 && by.entry && isNet(by.entry) && !triggers.some((t) => t.name === 'Net') && !netSwitchedOff(sheet)) triggers.push(...triggerFollowUps(NET_TRIGGERS, sheet, undefined));
-  const { turnId } = getCombatState(campaignId);
-  return [...entry, ...triggers.filter((p) => !p.oncePerTurn || !turnId || usedInTurn.get(turnKey(campaignId, actor, p)) !== turnId)].slice(0, FOLLOW_UPS_MAX);
+  return [...entry, ...triggers.filter((p) => { const once = onceIn(campaignId, p); return !once || usedInTurn.get(turnKey(campaignId, actor, p)) !== once; })].slice(0, FOLLOW_UPS_MAX);
 }
 
 /** Whether a request is a melee weapon attack: its range says so (up to 10 ft), as for the extra dice of a critical hit. */
@@ -202,9 +208,9 @@ async function rollSaveOf(io: Server, campaignId: string, event: CombatEvent, to
   });
 }
 
-/** A follow-up's damage dice, a secret roll of who acts: the table reads the damage in the event. */
-async function rollDamageOf(io: Server, campaignId: string, event: CombatEvent, actor: Token, parts: DamageRollPart[], label = 'Damage'): Promise<{ rollId: string; parts: HitPart[] } | null> {
-  const roller = (event.byPlayer ? await playerController(campaignId, actor.controlledBy ?? null) : null) ?? await gmRoller(campaignId);
+/** A follow-up's damage dice, a secret roll of who acts: the table reads the damage in the event. Of what only the GMs may know of (`hidden`), a GM's: a player is sent their own secret rolls. */
+async function rollDamageOf(io: Server, campaignId: string, event: CombatEvent, actor: Token, parts: DamageRollPart[], label = 'Damage', hidden = false): Promise<{ rollId: string; parts: HitPart[] } | null> {
+  const roller = (event.byPlayer && !hidden ? await playerController(campaignId, actor.controlledBy ?? null) : null) ?? await gmRoller(campaignId);
   const rolled = roller && await rollForMember(io, roller, {
     expression: parts.map((p) => p.expression).join('+'), damageParts: parts, kind: 'damage', purpose: `${label} after a hit`, label,
     characterName: tokenDisplayName(actor), tokenId: actor.id, mapId: event.actor!.mapId, secret: true,
@@ -248,7 +254,7 @@ async function lastingFor(io: Server, campaignId: string, event: CombatEvent, ac
 async function run(io: Server, campaignId: string, event: CombatEvent, actor: Token, token: Token, plan: PlannedFollowUp, mode: Mode, rollsDamage: boolean, critical: boolean): Promise<{ said: CombatFollowUp; proposed: CombatConsequence[]; dealt: HitPart[] }> {
   const said: CombatFollowUp = {
     name: plan.name, from: plan.from, result: 'byHand', does: plan.does,
-    ...(plan.notes.length > 0 && { notes: plan.notes }), ...(plan.save && { save: { ability: plan.save.ability, dc: plan.save.dc } }),
+    ...(plan.notes.length > 0 && { notes: plan.notes }), ...(plan.save && { save: { ability: plan.save.ability, dc: plan.save.dc } }), ...(plan.hidden && { hidden: true }),
   };
   const nothing = (result: CombatFollowUp['result'], note?: string) => ({ said: { ...said, result, ...(note && { notes: [note, ...plan.notes].slice(0, 12) }) }, proposed: [], dealt: [] });
   if (mode === 'manual') return nothing('byHand');
@@ -276,7 +282,7 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
   let dealt: HitPart[] = [];
   let unrolled: string | null = null;
   if (plan.damage.length > 0 && (!passed || plan.save?.half)) {
-    const rolled = rollsDamage ? await rollDamageOf(io, campaignId, event, actor, critical && !plan.save ? plan.damage.map((d) => ({ ...d, expression: critExpression(d.expression) })) : plan.damage) : null;
+    const rolled = rollsDamage ? await rollDamageOf(io, campaignId, event, actor, critical && !plan.save ? plan.damage.map((d) => ({ ...d, expression: critExpression(d.expression) })) : plan.damage, undefined, plan.hidden) : null;
     if (rolled) {
       dealt = damageForOutcome(rolled.parts, passed ? 'success' : 'fail', plan.save?.half ? 'half' : 'none')?.parts ?? [];
       said.damage = { rollId: rolled.rollId, parts: dealt };
@@ -418,20 +424,24 @@ export async function proposeFollowUps(io: Server, campaignId: string, event: Co
     .filter((p) => stays(p) || caught.some(alive))
     // What costs something follows only once that is spent, one of several only once picked; by hand, it is said.
     .filter((p) => (!p.cost && !p.option) || mode === 'manual' || p.name === unasked?.name || event.offered?.some((o) => o.spent && o.name === p.name && o.option === p.option))];
-  if (plans.length === 0) return;
-  const { turnId } = getCombatState(campaignId);
-  if (turnId && mode !== 'manual') for (const p of plans) if (p.oncePerTurn) usedInTurn.set(turnKey(campaignId, actor, p), turnId);
+  if (!hit && plans.length === 0) return;
+  for (const p of mode === 'manual' ? [] : plans) {
+    const once = onceIn(campaignId, p);
+    if (once) usedInTurn.set(turnKey(campaignId, actor, p), once);
+  }
   const rollsDamage = hit && attackDamageMode((await campaignSettings(campaignId)).automation) !== 'manual';
   for (const target of caught) {
     const token = tokens.find((t) => t.id === target.creature.tokenId);
     if (!token || (await isDead(campaignId, token))) continue;
-    const ours = alive(target) ? plans : plans.filter(stays);
+    const next = hit && alive(target) ? await claimNextHits(campaignId, tokens, actor, token, mode !== 'manual') : [];
+    if (next.length > 0 && mode !== 'manual') await resendEffects(campaignId, io);
+    const ours = [...next, ...(alive(target) ? plans : plans.filter(stays))].slice(0, FOLLOW_UPS_MAX);
     if (ours.length === 0) continue;
     const done = [];
     for (const plan of ours) done.push(await run(io, campaignId, event, actor, token, plan, plan.name === unasked?.name ? 'manual' : mode, rollsDamage, target.critical === true));
     target.followUps = done.map((d) => d.said);
     // One that was not for this creature (its size, its type) has not been used this turn.
-    if (caught.length === 1) done.forEach((d, i) => { if (ours[i].oncePerTurn && d.said.result === 'notFor') usedInTurn.delete(turnKey(campaignId, actor, ours[i])); });
+    if (caught.length === 1) done.forEach((d, i) => { if ((ours[i].oncePerTurn || ours[i].firstRound) && d.said.result === 'notFor') usedInTurn.delete(turnKey(campaignId, actor, ours[i])); });
     await addDamage(campaignId, event, target, token, done.flatMap((d) => d.dealt));
     if (!alive(target)) {
       // The damage behind the save killed it: nothing else goes on it.

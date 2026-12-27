@@ -174,6 +174,19 @@ describe('the disadvantage taken off', () => {
     expect(await spent()).toBe(1);
   });
 
+  it.each(['orc', 'friend'])('a wider critical range against one named creature counts then against it alone (named: %s)', async (named) => {
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: gmId, effect: toJson({
+      name: 'Test Vow', source: { kind: 'feature', name: 'Test Vow' }, inState: { key: 'test-vow', foe: true }, duration: { rounds: 10 }, markTargetId: named,
+      modifiers: [{ kind: 'critRange', min: 19, when: ['vsMarked'] }],
+    }) } });
+    const missed = await attack('2d20kl1+5', { faces: [19, 3] });
+    expect(missed.targets[0].outcome).toBe('miss');
+    expect(await use('Calm')).toMatchObject({ ok: true });
+    const hit = (await eventually(() => last(missed.id), (e) => !!e?.damage))!;
+    expect([hit.roll!.face, hit.targets[0].outcome, hit.targets[0].critical === true]).toEqual([19, 'hit', named === 'orc']);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
   it('a first 20 makes a hit a critical one, whose dice the DM is told to add; a hit it changes nothing of costs nothing', async () => {
     const told: string[] = [];
     gm.on('effect.hook', (p: { text: string }) => { told.push(p.text); });

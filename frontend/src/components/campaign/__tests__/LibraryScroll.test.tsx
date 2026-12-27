@@ -154,12 +154,12 @@ describe('the panel header on a scrolling list', () => {
   it('slides up while the list is scrolled down on a compact layout, and returns on the first scroll up', () => {
     const { area, header } = panel(true);
     expect(header).not.toHaveAttribute('data-collapsed');
-    expect(header).toHaveClass('grid-rows-[1fr]');
+    expect(header.firstElementChild).not.toHaveClass('-translate-y-full');
 
     scrollTo(area, 100);
     scrollTo(area, 300);
     expect(header).toHaveAttribute('data-collapsed');
-    expect(header).toHaveClass('grid-rows-[0fr]', 'opacity-0');
+    expect(header.firstElementChild).toHaveClass('-translate-y-full', 'opacity-0');
     expect(header).toHaveAttribute('inert');
 
     // A finger's wobble is not a scroll up.
@@ -175,6 +175,53 @@ describe('the panel header on a scrolling list', () => {
     expect(panel(true).header.querySelector('.border-b')).toHaveClass('pt-1');
     cleanup();
     expect(panel(false).header.querySelector('.border-b')).not.toHaveClass('pt-1');
+  });
+
+  it('slides over a list that keeps its place and its height', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-panel-header') ? 120 : 0; });
+    try {
+      const { area, header } = panel(true);
+      const place = () => [area.parentElement!.style.marginTop, area.style.paddingTop];
+      expect(place()).toEqual(['-120px', 'calc(120px + var(--list-top, 0px))']);
+      expect(area.style.getPropertyValue('--under-head')).toBe('120px');
+      scrollTo(area, 300);
+      expect(header).toHaveAttribute('data-collapsed');
+      expect(place()).toEqual(['-120px', 'calc(120px + var(--list-top, 0px))']);
+      expect(area.style.getPropertyValue('--under-head')).toBe('0px');
+      cleanup();
+      expect(panel(false).area.parentElement!.style.marginTop).toBe('');
+    } finally {
+      height.mockRestore();
+    }
+  });
+
+  it('stays with its rows below it while a message stands between, and reaches a list one box further in', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-panel-header') ? 120 : this.role === 'status' ? 20 : 0; });
+    const drawn = (between: ReactNode) => (
+      <LayoutProvider compact>
+        <InPanelContext.Provider value>
+          <SlideOver open onClose={() => {}}>
+            <PanelTabsContext.Provider value={{ title: 'Library', subtitle: 'Yours', icon: Library, tabs: null }}><SlideOverHeader title="Library" /></PanelTabsContext.Provider>
+            <div>{between}<LibraryScroll><p>Rows</p></LibraryScroll></div>
+          </SlideOver>
+        </InPanelContext.Provider>
+      </LayoutProvider>
+    );
+    try {
+      const { container, rerender } = render(drawn(null));
+      const area = screen.getByText('Rows').parentElement!;
+      const header = container.querySelector('[data-panel-header]') as HTMLElement;
+      expect(area.parentElement!.style.marginTop).toBe('-120px');
+      scrollTo(area, 300);
+      expect(header).toHaveAttribute('data-collapsed');
+      rerender(drawn(<p role="status">Imported 3 spells.</p>));
+      expect(area.parentElement!.style.marginTop).toBe('');
+      expect(header).not.toHaveAttribute('data-collapsed');
+      scrollTo(area, 600);
+      expect(header).not.toHaveAttribute('data-collapsed');
+    } finally {
+      height.mockRestore();
+    }
   });
 
   it('returns at the top of the list', () => {
@@ -213,16 +260,16 @@ describe('the panel header on a scrolling list', () => {
     window.matchMedia = ((query: string) => ({ matches: query.includes('reduce'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
     try {
       const { area, header } = panel(true);
-      expect(header.className).not.toMatch(/transition/);
+      expect(header.innerHTML).not.toMatch(/transition-\[translate/);
       scrollTo(area, 300);
       expect(header).toHaveAttribute('data-collapsed');
-      expect(header.className).not.toMatch(/transition/);
+      expect(header.innerHTML).not.toMatch(/transition-\[translate/);
     } finally {
       window.matchMedia = matchMedia;
     }
     cleanup();
     const { header } = panel(true);
-    expect(header.className).toMatch(/transition-\[grid-template-rows,opacity\]/);
+    expect(header.firstElementChild!.className).toMatch(/transition-\[translate,opacity\]/);
   });
 });
 

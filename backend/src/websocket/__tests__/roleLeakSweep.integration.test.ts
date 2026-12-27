@@ -5330,6 +5330,40 @@ describe('a feature\'s state, one hidden and one on a hidden creature', () => {
   });
 });
 
+/** A state that names a creature the players are not sent, and marks (`halfToOthers`, `nextHitTaken`): from a hidden creature, on one, and one the DM hides. */
+describe('a named creature and a mark, hidden and shown', () => {
+  const stated = {} as Record<Who, string>;
+  const mark = (name: string, over: object, effect: object = { modifiers: [{ kind: 'halfToOthers' }, { kind: 'nextHitTaken', damage: { count: 2, sides: 8 }, type: 'psychic' }] }) => prisma.activeEffect.create({ data: {
+    campaignId, appliedById: ids.gm, ...over, effect: toJson({ name, source: { kind: 'feature', name }, ...effect }),
+  } });
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await mark('Test Names', { targetCharacterId: wizardId }, { modifiers: [], inState: { key: 'prey', foe: true }, markTargetId: HIDDEN_TOKEN });
+    await mark('Test Shown', { targetTokenId: 'orc', sourceCharacterId: wizardId });
+    await mark('Test From', { targetTokenId: 'orc', sourceTokenId: HIDDEN_TOKEN });
+    await mark('Test On', { targetTokenId: HIDDEN_TOKEN, sourceCharacterId: wizardId });
+    await mark('Test Kept', { targetTokenId: 'orc', sourceCharacterId: wizardId, hidden: true });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+    for (const who of WHO) stated[who] = JSON.stringify(heard[who].filter(([e]) => e === 'effects.state'));
+  });
+  afterAll(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+
+  it('sends the GM all of them', () => {
+    for (const name of ['Names', 'Shown', 'From', 'On', 'Kept']) expect(stated.gm).toContain(`Test ${name}`);
+    expect(stated.gm).toContain(HIDDEN_TOKEN);
+  });
+
+  it.each(MEMBERS)('%s is sent no hidden mark and no trace of the hidden creature', (who) => {
+    expect(stated[who]).toContain('Test Shown');
+    expect(stated[who]).not.toMatch(/Test (On|Kept)/);
+    expect(stated[who]).not.toContain(HIDDEN_TOKEN);
+  });
+});
+
 /**
  * Countercharm from a bard the players are not sent (SRD 5.1; rules/effects/srdFeatures.class.ts): an aura on their own characters
  * beside it, which they are told of as of any aura from a holder they are not sent: "Aura" from "Unknown". Then the orc performs, in everyone's sight, so what is missing before is meaningful.

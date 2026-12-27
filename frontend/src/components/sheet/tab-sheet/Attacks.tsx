@@ -72,7 +72,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
     const fresh = sheetRiders(data, { applied, target: there });
     return {
       targetType: there?.masked ? undefined : there?.creatureType,
-      holds: (need: RiderNeed) => riderNeedHolds(need, targetId ? useGameStore.getState().tokens[targetId] : null, useGameStore.getState().combat, characterId),
+      holds: (need: RiderNeed, mark?: string) => riderNeedHolds(need, targetId ? useGameStore.getState().tokens[targetId] : null, useGameStore.getState().combat, characterId, mark),
       riders: ringed.map((r) => ({ ...r, on: fresh.find((f) => f.effectId === r.effectId && f.name === r.name)?.on ?? r.on })),
     };
   };

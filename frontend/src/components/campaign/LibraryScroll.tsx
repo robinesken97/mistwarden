@@ -14,7 +14,9 @@
 // On a compact layout (a phone's or a tablet's sheet, where height is short)
 // scrolling the list down also slides the panel's header (title line and tab
 // tiles, SlideOver's PanelCollapseContext) up out of sight, so the list takes
-// the whole sheet; the first scroll up brings it back. On the wide layout the
+// the whole sheet; the first scroll up brings it back. The list reaches up to
+// the header's top all the time (its first row starts below it) and is cut off
+// where the header shows, so the rows stand still while it comes and goes. On the wide layout the
 // header stays: the side panel has the height, and 384 or 448 px wide is not
 // narrow enough to call for it. The scroll handler is passive and runs once
 // per frame.
@@ -26,7 +28,7 @@
 // reader may do none of it.
 // ============================================
 
-import { forwardRef, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { forwardRef, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { ArrowUp, Plus, Upload } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import ScenesMenu from './ScenesMenu';
@@ -38,28 +40,28 @@ import { cn } from '@/utils/cn';
 
 /** The round button's drawn size and the room kept under the last row for it. */
 const BACK_TO_TOP =
-  'touch-target absolute right-4 bottom-4 z-10 inline-flex size-11 items-center justify-center rounded-full border border-float-edge ' +
+  'touch-target pointer-events-auto absolute right-4 bottom-4 z-10 inline-flex size-11 items-center justify-center rounded-full border border-float-edge ' +
   'bg-fill text-ink shadow-md hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 
 /** How far the list moves, in one direction, before the header follows (px); a finger's wobble stays under it. */
 export const HEADER_SLACK = 8;
 /** The header stays while the list is this close to its top (px). */
 const HEADER_TOP = 48;
-/** The header folds only if the list is longer than the screen by more than the header gives back, or it would fit, clamp to the top and open again. */
+/** A list hardly longer than the screen keeps the header. */
 const HEADER_ROOM = 240;
 
 /**
  * Folds the panel's header while `area` is scrolled down and opens it on the
  * first scroll up, on a compact layout. Once per frame; passive.
  */
-function useHeaderCollapse(area: { current: HTMLDivElement | null }) {
+function useHeaderCollapse(area: { current: HTMLDivElement | null }, under: boolean) {
   const panel = useContext(PanelCollapseContext);
   const compact = useCompactLayout();
   const setCollapsed = panel?.setCollapsed;
   const collapsed = panel?.collapsed ?? false;
   useEffect(() => {
     const el = area.current;
-    if (!el || !setCollapsed || !compact) return undefined;
+    if (!el || !setCollapsed || !compact || !under) return undefined;
     let last = el.scrollTop;
     let run = 0;
     let frame = 0;
@@ -73,7 +75,7 @@ function useHeaderCollapse(area: { current: HTMLDivElement | null }) {
       const room = el.scrollHeight - el.clientHeight;
       if (top <= 4) setCollapsed(false);
       else if (run > HEADER_SLACK && top > HEADER_TOP && room > HEADER_ROOM) setCollapsed(true);
-      // Not at the end: a header that folds gives the list more height, which can pull the end of it up by itself.
+      // Not at the end, where the list springs back by itself.
       else if (run < -HEADER_SLACK && room - top > 2) setCollapsed(false);
     };
     const onScroll = () => { if (!frame) frame = requestAnimationFrame(step); };
@@ -84,12 +86,23 @@ function useHeaderCollapse(area: { current: HTMLDivElement | null }) {
       // A list that goes (a form takes its place) leaves the header as it was.
       setCollapsed(false);
     };
-  }, [area, compact, setCollapsed]);
+  }, [area, compact, under, setCollapsed]);
   // A search that leaves too few rows to scroll must not leave the header folded.
   useEffect(() => {
     const el = area.current;
     if (collapsed && el && el.scrollHeight <= el.clientHeight + 2) setCollapsed?.(false);
   });
+}
+
+/** Whether the panel's header is the last thing drawn above `list`, itself or a box it stands in. */
+function rightUnderHeader(list: HTMLElement): boolean {
+  for (let at: Element | null = list; at && at.tagName !== 'SECTION'; at = at.parentElement) {
+    for (let above = at.previousElementSibling; above; above = above.previousElementSibling) {
+      if (above.hasAttribute('data-panel-header')) return true;
+      if ((above as HTMLElement).offsetHeight > 0) return false;
+    }
+  }
+  return false;
 }
 
 interface LibraryScrollProps {
@@ -110,19 +123,32 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, LibraryScrollProp
   const [away, setAway] = useState(false);
   const headRow = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion();
-  useHeaderCollapse(area);
+  const panel = useContext(PanelCollapseContext);
+  const compact = useCompactLayout();
+  const frame = useRef<HTMLDivElement>(null);
+  // Nothing drawn between the header and the list (a message there keeps both where they are).
+  const [under, setUnder] = useState(true);
+  useLayoutEffect(() => {
+    setUnder(!!frame.current && rightUnderHeader(frame.current));
+    // The panel that shows a message draws its list anew with it.
+  }, [children]);
+  const header = compact && under ? (panel?.height ?? 0) : 0;
+  useHeaderCollapse(area, under);
   // Before it is painted, so the new list never shows from where the old one was left.
   useLayoutEffect(() => {
     if (area.current) area.current.scrollTop = 0;
   }, [of]);
   return (
-    <div className="relative min-h-0 flex-1">
+    // Only what it draws takes a touch: the part cut off lies over the header.
+    <div ref={frame} className={cn('relative min-h-0 flex-1', header > 0 && 'pointer-events-none')} style={header ? { marginTop: -header } : undefined}>
       <div
         ref={area}
         data-library-scroll
         // Offered once the head has gone; a list without one, once it is a screen down.
-        onScroll={(e) => setAway(headRow.current ? e.currentTarget.scrollTop >= headRow.current.offsetHeight : e.currentTarget.scrollTop > e.currentTarget.clientHeight)}
-        className={cn('h-full overflow-y-auto overscroll-contain', className, 'pb-16')}
+        onScroll={(e) => setAway(headRow.current ? e.currentTarget.scrollTop >= headRow.current.offsetHeight + (panel?.collapsed ? header : 0) : e.currentTarget.scrollTop > e.currentTarget.clientHeight - header)}
+        // --under-head: how much of the header shows now, for the cut and the fade at its top (index.css). --list-top: its own air over the first row.
+        style={header ? { pointerEvents: 'auto', clipPath: 'inset(var(--under-head) 0 0 0)', paddingTop: `calc(${header}px + var(--list-top, 0px))`, scrollPaddingTop: `calc(${header}px + 2rem)`, '--under-head': `${panel?.collapsed ? 0 : header}px` } as CSSProperties : undefined}
+        className={cn('h-full overflow-y-auto overscroll-contain', !reduced && 'transition-[--under-head] duration-200 ease-out', className, 'pb-16')}
       >
         {/* -mx-4: the head's line runs the panel's full width, past the list's own inset (LIST_SCROLL). */}
         {head && (
