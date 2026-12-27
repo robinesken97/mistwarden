@@ -926,7 +926,7 @@ describe('the printed equipment', () => {
   /** The pages of the equipment alone; `write`: with room to write by hand. */
   const pagesOf = (character: Character, write = false, linked?: unknown[], texts?: string[]) =>
     render(<PrintPages groups={[equipmentSection(character, linked as never, texts, write).blocks]} art={false} paper="a4" />).container;
-  const things = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.pp-inv-item:not(.pp-blank), [data-item-card]:not(:has(.pp-name-space)), .pp-gear-item:has(.pp-inv-name)')];
+  const things = (container: HTMLElement) => [...container.querySelectorAll<HTMLElement>('.pp-inv-item:not(.pp-blank, .pp-treasure), [data-item-card]:not(:has(.pp-name-space)), .pp-gear-item:has(.pp-inv-name)')];
   /** The name alone, without the second line a row has under it. */
   const nameIn = (thing: Element) => {
     const name = thing.querySelector('.pp-inv-name, .pp-card-name')!.cloneNode(true) as Element;
@@ -1260,6 +1260,21 @@ describe('the printed equipment', () => {
     expect(document.body.textContent).toContain('Strange ring');
     await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeEnabled());
     expect(api.getCampaignItem).toHaveBeenCalledWith('c1', 'secret');
+  });
+
+  it('sets the Treasure as the other tables: item at the left, value at the right', () => {
+    const container = pagesOf({ ...wizard(), data: { treasure: 'A locket.' } } as unknown as Character, true);
+    const head = container.querySelector('.pp-inv-head[data-table="treasure"]')!;
+    expect([...head.children].map((cell) => cell.textContent)).toEqual(['Item', 'Value']);
+    expect(head.lastElementChild!.querySelector('svg')).toBeInTheDocument();
+  });
+
+  it('keeps a thing\'s symbol beside its name and small print, the long text under them', () => {
+    const container = pagesOf(carrying([{ name: 'Spell Scroll', kind: 'scroll' }]), false, [scroll], ['It bears a single spell.']);
+    const cell = container.querySelector('.pp-inv-item .pp-inv-name')!;
+    expect(cell.children[1]).toHaveTextContent('Common, scroll');
+    expect(cell.children[1]).not.toHaveTextContent('single spell');
+    expect(cell.children[2]).toHaveTextContent('It bears a single spell.');
   });
 
   it('without the room to write, centres a treasure of one line and frames a longer one', () => {

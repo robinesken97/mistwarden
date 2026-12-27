@@ -167,10 +167,12 @@ function Count({ entry, column = false }: { entry: Entry; column?: boolean }) {
   return <><span className="pp-muted pp-one"> x {count}</span>{usedUp(entry) && !column && <> <i className="pp-write" /></>}</>;
 }
 
-const nameOf = (entry: Entry, column = false, under?: ReactNode) => (
+/** `under`: what stands in small print under the name, the symbol beside both; `below`: the texts under them. */
+const nameOf = (entry: Entry, column = false, under?: ReactNode, below?: ReactNode) => (
   <div className="pp-inv-name">
     <span><PrintPicture src={carriedGlyph(entry.item, entry.linked)} /></span>
     <div>{itemDisplayName(entry.item.name)}<Count entry={entry} column={column} />{under}</div>
+    {below}
   </div>
 );
 
@@ -251,6 +253,15 @@ const shortNote = ({ item, linked }: Entry) => {
   return !item.curse && notes.length <= 80 && !notes.includes('\n') ? notes : '';
 };
 
+const withoutNote = (entry: Entry): Entry => ({ ...entry, item: { ...entry.item, notes: '' } });
+/** What stands in small print under a name: its values, then the short note. */
+const smallPrint = (values: ReactNode[], note: string) => (values.length > 0 || note) && (
+  <span className="pp-inv-n">
+    {values.length > 0 && <Parts parts={values} />}
+    {note && <span className="pp-md"><Markdown>{note}</Markdown></span>}
+  </span>
+);
+
 /** One item's row: its values in their columns, everything else under the name. `uses`: the table of what is used up. */
 function itemBlock(entry: Entry, weighs: boolean, attacks: Attacks, uses: boolean): ReactNode {
   const { item } = entry;
@@ -270,28 +281,18 @@ function itemBlock(entry: Entry, weighs: boolean, attacks: Attacks, uses: boolea
     uses && wearable(entry) && tick('equipped', 'Equipped'), attunes(entry) && tick('attuned', 'Attuned'),
   ].filter(Boolean);
   const text = textOf(entry);
-  const own = about(note ? { ...entry, item: { ...item, notes: '' } } : entry);
-  const under = (
-    <>
-      {(more.length > 0 || note) && (
-        <span className="pp-inv-n">
-          {more.length > 0 && <Parts parts={more} />}
-          {note && <span className="pp-md"><Markdown>{note}</Markdown></span>}
-        </span>
-      )}
-      {(text || own) && (
-        <div className="pp-inv-about">
-          {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
-          {own}
-        </div>
-      )}
-    </>
+  const own = about(note ? withoutNote(entry) : entry);
+  const below = (text || own) && (
+    <div className="pp-inv-about">
+      {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
+      {own}
+    </div>
   );
   return (
     <div className="pp-inv-item print-keep">
       <div className="pp-inv" data-table={uses ? 'used' : 'weapons'} data-weighs={weighs || undefined}>
         <span className="pp-inv-tick">{rowTicks(entry, uses)}</span>
-        {nameOf(entry, uses, under)}
+        {nameOf(entry, uses, smallPrint(more, note), below)}
         {uses ? (
           <span className="pp-inv-effect">{dice(roll, type, heals)}</span>
         ) : (
@@ -386,14 +387,15 @@ const gearBlock = (pair: Entry[], weighs: boolean, attacks: Attacks) => (
       const entry = pair[at];
       const details = entry ? valuesOf(entry, attacks) : [];
       const text = entry ? textOf(entry) : null;
+      const note = entry ? shortNote(entry) : '';
+      const own = entry && about(note ? withoutNote(entry) : entry);
       return (
         <div className="pp-gear-item" key={at}>
           <div className="pp-inv" data-table="gear" data-weighs={weighs || undefined}>
-            {entry ? nameOf(entry, false, (
+            {entry ? nameOf(entry, false, smallPrint(details, note), (text || own) && (
               <div className="pp-inv-about">
-                {details.length > 0 && <span className="pp-inv-n"><Parts parts={details} /></span>}
                 {text && <div className="pp-inv-text pp-md"><Markdown terms>{text}</Markdown></div>}
-                {about(entry)}
+                {own}
               </div>
             )) : <span />}
             <span className="pp-inv-value">{entry && priceInBrief(costOf(entry))}</span>
@@ -473,17 +475,16 @@ const blankCards = (
   </div>
 );
 
-/** The Treasure's ruled lines: the text, and at the right what it is worth. */
+/** The Treasure's rows, as the other tables': the thing and its value, empty ones to write in. */
 export const treasureRow = (text?: string) => (
-  <div className="pp-treasure print-keep">
-    <div>{text && <p className="pp-text">{text}</p>}</div>
-    <div />
+  <div className="pp-treasure pp-inv-item print-keep">
+    <div className="pp-inv" data-table="treasure"><span className="pp-inv-name">{text}</span><span /></div>
   </div>
 );
 export const treasureHead = (title: ReactNode) => (
   <>
     {title}
-    <div className="pp-treasure pp-inv-head"><span /><span>Worth</span></div>
+    <div className="pp-inv pp-inv-head" data-table="treasure"><span className="pp-inv-name">Item</span>{valueHead}</div>
   </>
 );
 /** The ruled lines under what is printed, at least. */
