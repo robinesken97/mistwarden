@@ -12,6 +12,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed
 
+- A sheet whose form names no creature of the library no longer takes the numbers or the picture of an unrelated one.
 - A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.
 - A player can no longer ask for the bare effect of a spell that needs a saving throw or an attack (Hold Person): the server refuses it.
 - A feature whose own mapping gives its uses only from a later level gets them on levelling up to it, and offers or accepts nothing that spends them before that.
