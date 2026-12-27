@@ -8,7 +8,7 @@
 import fixture from '../../../services/__tests__/fixtures/open5eSrdSpells.json';
 import { effectSchema } from '../../../validators/effects';
 import { collectModifiers, defendedDamage, sheetRollReasons, type Effect } from '../effects';
-import { effectIsWholeSpell, SRD_SPELL_EFFECT_NAMES, srdSpellEffect, spellEffectFor } from '../effects/srdSpells';
+import { effectIsWholeSpell, SRD_SPELL_EFFECT_NAMES, srdSpellEffect, spellEffectFor, spellTakes } from '../effects/srdSpells';
 import { fifthEditionOtherSpeeds, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, fifthEditionSpeed } from '../fifthEdition';
 
 /** The entries this change adds, by table key. */
@@ -200,5 +200,14 @@ describe('DIE: a die added to one roll', () => {
   it('Guidance and Resistance stay out of the table: an effect cannot carry a one-roll die yet', () => {
     expect(srdSpellEffect('Guidance')).toBeUndefined();
     expect(srdSpellEffect('Resistance')).toBeUndefined();
+  });
+});
+
+describe('spellTakes: whom a spell works on', () => {
+  it('goes by the creature type; one that is not known, or a limit of another kind, is never enough', () => {
+    expect([spellTakes('Hold Person', 'humanoid'), spellTakes('Hold Person', 'beast'), spellTakes('Hold Person', null)]).toEqual([true, false, false]);
+    expect([spellTakes('hold monster', 'beast'), spellTakes('Hold Monster', 'undead'), spellTakes('Hold Monster', null)]).toEqual([true, false, false]);
+    expect(spellTakes('Hideous Laughter', 'humanoid')).toBe(false);
+    expect(spellTakes('Fireball', null)).toBe(true);
   });
 });

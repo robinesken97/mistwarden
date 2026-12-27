@@ -119,7 +119,7 @@ import { extractCharacterHp } from '../utils/characterHp';
 import { rollsVisibleTo, unnamedTo, type StoredRollFacts } from '../utils/logVisibility';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheetConditions';
-import { abilityTermOf, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel, type BreakdownTerm } from '../utils/rules/fifthEdition';
+import { abilityTermOf, creatureTypeWord, fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel, type BreakdownTerm } from '../utils/rules/fifthEdition';
 import { formulaTerms } from '../utils/rules/effects/formula';
 import { tableRulesOf } from '../utils/rules/tableRules';
 import { checkTerms, collectModifiers, defendedNpcHit, hasKnack, replacedFeatures, rollDiceTerms, rollReasons, sheetRollReasons, sourceTerm, type SourcedModifier } from '../utils/rules/effects/evaluate';
@@ -159,7 +159,8 @@ import {
 import { REACTION_MOMENTS, readEffects, type AbilityKey, type Effect, type Formula, type ReactionMoment } from '../utils/rules/effects/model';
 import { FOLLOW_UPS_MAX } from '../utils/hitFollowUps';
 import { baseEntryName, entriesOf } from '../utils/creatureActions';
-import { spellEffectFor } from '../utils/rules/effects/srdSpells';
+import { SRD_SPELL_NAMES } from '../utils/rules/effects/srdSpellNames';
+import { spellEffectFor, spellKey, spellTakes } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
 import { PLAIN_PLAYER, tokenForRecipient } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX, type EffectApply } from '../validators/effects';
@@ -275,10 +276,11 @@ export async function spellRowOf(campaignId: string, spell: NonNullable<CombatSa
 
 /**
  * Whether the library says a player's event is all there is to decide: the row of its spell makes the attack, asks for the save or
- * gives the healing the request named, and nothing besides. False for a spell with no row, and for a save or healing that names
- * neither a spell nor a feature. What a feature does is read off the stored sheet (featureSaveOf), what a weapon's hit asks for by the server.
+ * gives the healing the request named, and nothing besides. False for a spell with no row, for one whose words name a creature
+ * type a target is not known to be (spellTakes; of a book's spell its own text, which nobody has read for it), and for a save or
+ * healing that names neither a spell nor a feature. Healing goes by `withheld`. What a feature does is read off the stored sheet (featureSaveOf), what a weapon's hit asks for by the server.
  */
-async function wholeByLibrary(campaignId: string, event: CombatEvent): Promise<boolean> {
+async function wholeByLibrary(campaignId: string, event: CombatEvent, tokens: readonly Token[]): Promise<boolean> {
   if (event.feature) return true;
   if (!event.spell) return event.kind === 'attack';
   const { id, name } = event.spell;
@@ -286,7 +288,15 @@ async function wholeByLibrary(campaignId: string, event: CombatEvent): Promise<b
   // Its effect goes by the name, so an id of another spell decides nothing.
   if (!row || row.name.toLowerCase() !== name.toLowerCase()) return false;
   const { against } = event;
-  if (event.kind === 'attack') return !!row.attackType && !row.saveAbility;
+  if (event.kind !== 'heal') {
+    if (!SRD_SPELL_NAMES.has(spellKey(name)) && creatureTypeWord(row.description ?? undefined)) return false;
+    for (const { creature } of event.targets) {
+      const token = tokens.find((t) => t.id === creature.tokenId);
+      const sheet = token && (await sheetOf(campaignId, token));
+      if (!spellTakes(name, token ? knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet))) : null)) return false;
+    }
+  }
+  if (against?.kind === 'ac') return !!row.attackType && !row.saveAbility;
   if (against?.kind === 'dc') return !row.attackType && !against.abilities && row.saveAbility?.toLowerCase().slice(0, 3) === against.ability;
   if (row.attackType || row.saveAbility) return false;
   return event.kind === 'heal' ? !!row.healing : !row.damage || row.noCastDamage === true;
@@ -2153,13 +2163,14 @@ const undecided = (event: CombatEvent, t: CombatTarget): boolean =>
 async function heldOfPlayer(campaignId: string, event: CombatEvent, mode: Awaited<ReturnType<typeof campaignEffectsMode>>): Promise<Set<string> | null> {
   const { automation } = await campaignSettings(campaignId);
   if (automation.playerResults !== 'apply' || mode === 'manual' || attackDamageMode(automation) === 'manual') return null;
-  const actor = (await eventTokens(campaignId, event)).find((t) => t.id === event.actor?.tokenId);
+  const tokens = await eventTokens(campaignId, event);
+  const actor = tokens.find((t) => t.id === event.actor?.tokenId);
   const spell = event.spell?.name;
   const effect = await spellEffectOf(campaignId, event);
   // Harm with neither a save nor an attack has a limit only the DM can check: Sleep's pool of hit points, Power Word Stun's 150.
   const limited = event.kind === 'effect' && !!effect && harmsItsTarget(effect);
   // Whatever the player answered: only some answers waiting would tell what the creature is.
-  const judged = !actor || limited || !(await wholeByLibrary(campaignId, event)) || event.additions?.some((a) => a.versus) || (spell && (GM_JUDGES.has(spell.trim().toLowerCase()) || transformSpell(spell)));
+  const judged = !actor || limited || !(await wholeByLibrary(campaignId, event, tokens)) || event.additions?.some((a) => a.versus) || (spell && (GM_JUDGES.has(spell.trim().toLowerCase()) || transformSpell(spell)));
   // Of the event, never of a target, as `puts` below: what waits for one that is immune alone would tell that it is.
   const nothing = !event.damage && !event.heal && !event.feature?.toZero && !effect && !event.targets.some((t) => t.followUps?.length);
   const missed = event.against?.kind === 'dc' ? 'success' : 'miss';

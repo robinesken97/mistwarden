@@ -66,7 +66,7 @@ const AC = fifthEditionArmorClass(wizard()).value!;
 
 const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[], showHpBar: false };
 /** Every save of this block is a flat +0, so a DC of 35 fails them all and a Wisdom save of +90 passes. */
-const block = { ac: 13, savingThrows: { wis: 0, dex: 0 }, abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } };
+const block = { creatureType: 'Medium humanoid', ac: 13, savingThrows: { wis: 0, dex: 0 }, abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 } };
 const tokens = () => [
   { ...base, id: 'pc', name: 'Aldra', position: { x: 1, y: 1 }, characterId: wizardId, controlledBy: ids.alice, type: 'player', hp: null },
   { ...base, id: 'bob', name: 'Brannoc', position: { x: 2, y: 1 }, characterId: rogueId, controlledBy: ids.bob, type: 'player', hp: null },
@@ -601,11 +601,15 @@ describe('a player\'s results applied at once', () => {
   /** The same, and no word on what a passed save leaves. */
   const VAGUE = { name: `Vague burst ${runId}`, slotLevel: 3 };
 
+  /** Not the SRD's, and its text names creature types. */
+  const BOOK = { name: `Wither ${runId}`, slotLevel: 1 };
+
   beforeAll(async () => {
     await prisma.spellTemplate.createMany({ data: [
       { name: BURST.name, level: 3, saveAbility: 'dexterity', saveEffect: 'half' }, { name: VAGUE.name, level: 3, saveAbility: 'dexterity' },
       { name: 'Hold Person', level: 2, saveAbility: 'wisdom' }, { name: 'Cure Wounds', level: 1, healing: '1d8+mod' }, { name: 'Fire Bolt', level: 0, attackType: 'ranged' },
       { name: 'Heat Metal', level: 2, attackType: 'ranged' }, { name: 'Longstrider', level: 1 }, { name: 'Sleep', level: 1 },
+      { name: 'Blight', level: 4, saveAbility: 'constitution', saveEffect: 'half' }, { name: BOOK.name, level: 1, saveAbility: 'dexterity', saveEffect: 'half', description: 'Each beast or plant in the area makes the save.' },
     ].map((row) => ({ ...row, campaignId })) });
   });
   afterAll(async () => { await prisma.spellTemplate.deleteMany({ where: { campaignId } }); });
@@ -690,10 +694,12 @@ describe('a player\'s results applied at once', () => {
   const ATTACK = { kind: 'attack', actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, ...FIRE };
   it.each<[string, Record<string, unknown>]>([
     ['attack: with a spell that asks for a save', { ...ATTACK, spell: { name: 'Hold Person', slotLevel: 2 } }],
+    ['attack: with a spell that makes none', { ...ATTACK, spell: { name: 'Longstrider', slotLevel: 1 } }],
     ['attack: with a spell the library does not have', { ...ATTACK, spell: { name: 'Nobody knows this' } }],
     ['save: against another ability than the spell\'s', { ...SAVE, ability: 'int', spell: BURST }],
     ['save: with a spell that asks for an attack', { ...SAVE, spell: { name: 'Fire Bolt' } }],
     ['save: with a spell the library does not have', { ...SAVE, spell: { name: 'Nobody knows this', slotLevel: 1 } }],
+    ['save: with a book\'s spell whose text names a creature type', { ...SAVE, spell: BOOK }],
     ['heal: with a spell that asks for a save', { ...CHOSEN, kind: 'heal', heal: { expression: '1d1+4' }, spell: VAGUE }],
     ['heal: with a spell that heals nothing', { ...CHOSEN, kind: 'heal', heal: { expression: '1d1+4' }, spell: { name: 'Longstrider', slotLevel: 1 } }],
     ['effect: of a spell the library does not have', { ...CHOSEN, kind: 'effect', spell: { name: 'Mage Armor', slotLevel: 1 } }],
@@ -709,6 +715,39 @@ describe('a player\'s results applied at once', () => {
     expect(await rows()).toHaveLength(0);
   });
 
+  // Holding too much must fail as well.
+  it.each<[string, Record<string, unknown>, number]>([
+    ['a weapon\'s attack', { ...ATTACK, weapon: { name: 'Longsword' } }, 5],
+    ['a spell\'s attack', { ...ATTACK, spell: { name: 'Fire Bolt' } }, 5],
+    ['a spell\'s save with damage', { ...SAVE, spell: BURST }, 5],
+    ['a save of a spell that spares undead, on a humanoid', { ...SAVE, ability: 'con', spell: { name: 'Blight', slotLevel: 4 } }, 5],
+    ['healing', { ...CHOSEN, kind: 'heal', heal: { expression: '1d1+4' }, spell: { name: 'Cure Wounds', slotLevel: 1 } }, 15],
+    ['an effect without a save', { ...CHOSEN, kind: 'effect', spell: { name: 'Longstrider', slotLevel: 1 } }, 10],
+  ])('puts on by itself what the library says is all there is to decide: %s', async (_what, request, left) => {
+    await orcIs({ hp: { current: 10, max: 15, temp: 0 } });
+    const { eventId, error } = await ask('alice', 'combat.request', { mapId, ...request });
+    expect(error).toBeUndefined();
+    await until(() => ['resolved', 'applied'].includes(stage('gm', eventId)!), 'the event');
+    expect(stage('gm', eventId)).toBe('applied');
+    expect(await hp('orc')).toBe(left);
+    expect(await rows()).toHaveLength(request.kind === 'effect' ? 1 : 0);
+  });
+
+  it.each<[string, string | undefined, string, string]>([
+    ['Hold Person on a beast', 'Large beast', 'Hold Person', 'wis'], ['Hold Person on a creature of no known type', undefined, 'Hold Person', 'wis'],
+    ['Blight on an undead', 'Medium undead', 'Blight', 'con'],
+  ])('leaves to the DM a spell on a creature its words do not name: %s', async (_what, creatureType, name, ability) => {
+    await sheet(wizardId, { ...easy(), concentration: { spell: name, startedAt: new Date().toISOString() } });
+    await orcIs({ statBlock: { ...block, creatureType } });
+    const { eventId } = await save('alice', { targetTokenIds: ['orc'], ability, spell: { name, slotLevel: 4 }, ...(name === 'Blight' && FIRE) });
+    await quiet();
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'resolved', open: ['orc'] });
+    expect([await cond('orc'), await rows(), await hp('orc')]).toEqual([[], [], 15]);
+    // The very cast goes on where the creature is one.
+    await orcIs({ statBlock: { ...block, creatureType: 'Medium humanoid' } });
+    if (name === 'Hold Person') expect(stage('gm', (await save('alice', { targetTokenIds: ['orc'] })).eventId)).toBe('applied');
+  });
+
   it('leaves to the DM what goes by the id of another spell', async () => {
     const { id } = await prisma.spellTemplate.findFirstOrThrow({ where: { campaignId, name: 'Longstrider' } });
     const { eventId } = await ask('alice', 'combat.request', { mapId, ...CHOSEN, kind: 'effect', spell: { name: 'Mage Armor', id, slotLevel: 1 } });
@@ -717,8 +756,8 @@ describe('a player\'s results applied at once', () => {
   });
 
   it('refuses a save by a feature the sheet does not have', async () => {
-    const { ok } = await ask('alice', 'combat.request', { mapId, ...CHOSEN, kind: 'save', feature: { index: 0, name: 'Nobody has this' } });
-    expect(ok).toBe(false);
+    const { ok, error } = await ask('alice', 'combat.request', { mapId, ...CHOSEN, kind: 'save', requestId: randomUUID(), feature: { index: 0, name: 'Nobody has this' } });
+    expect({ ok, error }).toEqual({ ok: false, error: 'The features changed meanwhile: Nobody has this is no longer there' });
   });
 
   it('leaves a creature the player is not sent to the DM, and says nothing of it: the rest reads applied', async () => {

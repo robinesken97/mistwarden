@@ -547,7 +547,7 @@ beforeAll(async () => {
   const fireball = await ask('gm', 'combat.request', {
     kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc', 'bob', 'orc', 'warden'], ability: 'dex', dc: DC,
     area: { shape: 'sphere', anchorX: 250, anchorY: 300, sizeFt: 500 },
-    damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] }, spell: { name: 'Fireball', slotLevel: 3 },
+    damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] }, spell: { name: 'Fireball', slotLevel: 3 }, onSuccess: 'half',
   });
   expect(fireball).toMatchObject({ ok: true });
   made.fireball = fireball.eventId!;
@@ -7943,7 +7943,7 @@ describe('a past fight in the log, after the creatures were handed on, the map c
     await make('masked', 'gm', attack(HIDDEN_TOKEN, 'orc', 2, { secret: false }));
     await make('save', 'gm', {
       kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc', 'bob', 'warden'], ability: 'dex', dc: DC,
-      damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] }, spell: { name: 'Fireball', slotLevel: 3 },
+      damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] }, spell: { name: 'Fireball', slotLevel: 3 }, onSuccess: 'half',
     });
     await until(() => (['alice', 'bob'] as const).every((who) => of(who, 'combat.save.prompt').some((p) => (p as { eventId: string }).eventId === past.save)), 'the two save prompts');
     for (const reply of await Promise.all([['alice', 'pc'], ['bob', 'bob']].map(([who, tokenId]) => ask(who as Who, 'combat.save', { eventId: past.save, tokenId, choice: 'roll' })))) expect(reply).toMatchObject({ ok: true });
@@ -8988,7 +8988,7 @@ describe('a creature with traits, controlled by a player who is not sent its sta
     const bite = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'bob', roll: { expression: '1d20-30' }, damage: { expression: '1d1' } });
     expect(bite).toMatchObject({ ok: true });
     const save = await ask('gm', 'combat.request', {
-      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: DC, spell: { name: 'Fireball', slotLevel: 3 },
+      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: DC, spell: { name: 'Fireball', slotLevel: 3 }, onSuccess: 'half',
       damage: { expression: '1d1+29', parts: [{ expression: '1d1+29', type: 'fire' }] },
     });
     expect(save).toMatchObject({ ok: true });
@@ -9229,7 +9229,7 @@ describe('a creature that changes its form, controlled by a player', () => {
     expect(await ask('gm', 'token.creature.update', { mapId, tokenId: 'orc', form: 'mist' })).toMatchObject({ ok: true });
     expect(await ask('gm', 'token.damage', { mapId, tokenId: 'orc', parts: [{ amount: 5, type: 'slashing' }] })).toMatchObject({ ok: true, amount: 0 });
     const save = await ask('gm', 'combat.request', {
-      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: DC, spell: { name: 'Fireball', slotLevel: 3 },
+      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc'], ability: 'dex', dc: DC, spell: { name: 'Fireball', slotLevel: 3 }, onSuccess: 'half',
       damage: { expression: '1d1+1', parts: [{ expression: '1d1+1', type: 'fire' }] },
     });
     expect(save).toMatchObject({ ok: true });
@@ -9296,7 +9296,7 @@ describe('an object with a substance, controlled by a player', () => {
     expect(strike).toMatchObject({ ok: true });
     for (const parts of [[{ amount: 9, type: 'slashing' }], [{ amount: 90, type: 'poison' }], [{ amount: 40, type: 'slashing' }]]) expect(await ask('gm', 'token.damage', { mapId, tokenId: 'statue', parts })).toMatchObject({ ok: true });
     const save = await ask('gm', 'combat.request', {
-      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['statue'], ability: 'dex', dc: DC, spell: { name: 'Fireball', slotLevel: 3 },
+      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['statue'], ability: 'dex', dc: DC, spell: { name: 'Fireball', slotLevel: 3 }, onSuccess: 'half',
       damage: { expression: '1d1+49', parts: [{ expression: '1d1+49', type: 'fire' }] },
     });
     expect(save).toMatchObject({ ok: true });

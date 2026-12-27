@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
-- **Player results** in the **Rules** tab: when a player's attack or spell takes effect. **Wait for the DM** is as before and stays set in every campaign, **Apply at once** puts it on without the DM's **Apply**. Reactions such as Shield and Uncanny Dodge are asked and answered first. What the app cannot decide still waits for the DM: an unknown Armor Class or save, the player's own word on what the creature is, a spell the DM judges or the library has no entry for, and any target the player does not see. At once trusts the players' dice, rolled in the app or at the table: the app does not compare them with the character sheet.
+- **Player results** in the **Rules** tab: when a player's attack or spell takes effect. **Wait for the DM** is as before and stays set in every campaign, **Apply at once** puts it on without the DM's **Apply**. Reactions such as Shield and Uncanny Dodge are asked and answered first. What the app cannot decide still waits for the DM: an unknown Armor Class or save, the player's own word on what the creature is, a spell the DM judges or the library has no entry for, a spell on a creature not known to be of the type it names (Hold Person on a beast), and any target the player does not see. At once trusts the players' dice, rolled in the app or at the table: the app does not compare them with the character sheet, nor check a spell's range, area or number of targets.
 
 ### Fixed
 
