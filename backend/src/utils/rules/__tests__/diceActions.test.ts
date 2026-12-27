@@ -113,6 +113,41 @@ describe('choices for a roll', () => {
   });
 });
 
+describe('a flat number, a take-back of disadvantage, and rolls of either', () => {
+  const flat: DieAction = { do: 'add', on: ['attack'], flat: 10, whose: 'own', from: 'Spark' };
+  const spark = (used = 0) => ({ name: 'Spark', pool: { max: 5, used, recharge: 'short' } });
+
+  it('reads one of a die or a number, picks of a number alone, feet for another\'s roll alone', () => {
+    expect(readDieAction({ ...flat, picks: 3 })).toEqual({ ...flat, picks: 3 });
+    expect(readDieAction({ ...flat, whose: 'any', feet: 30, flat: { ability: 'int', min: 1 } })).toMatchObject({ whose: 'any', feet: 30, flat: { ability: 'int', min: 1 } });
+    expect(readDieAction({ ...flat, die: 6 })).toBeUndefined();
+    expect(readDieAction({ ...luck, picks: 3 })).not.toHaveProperty('picks');
+    expect(readDieAction({ ...flat, feet: 30 })).not.toHaveProperty('feet');
+    expect(readDieAction({ do: 'straight', on: ['attack', 'save'], whose: 'any', feet: 60 })).toEqual({ do: 'straight', on: ['attack', 'save'], whose: 'any', feet: 60 });
+    expect(readDieAction({ do: 'straight', on: ['damage'], whose: 'own' })).toBeUndefined();
+  });
+
+  it('is offered as often as its points last, each pick costs; a use of its own pays for all', () => {
+    const s = sheet([{ name: 'Aim', die: { ...flat, flat: 2, picks: 3 } }, spark(3)]);
+    const [aim] = dieChoices(s, 'attack', 'own');
+    expect(aim).toMatchObject({ flat: 2, picks: 2, left: 2 });
+    expect(dieChoiceText(aim)).toBe('Add 2 to the roll, up to 2 times');
+    const all = collectSheetFeatures(s);
+    expect(dieCostAfter(all, 0, s, 2)).toMatchObject({ features: [{}, { pool: { used: 5 } }] });
+    expect(dieCostAfter(all, 0, s, 3)).toHaveProperty('problem');
+    const own = sheet([{ name: 'Face', die: { do: 'add', on: ['save'], flat: 1, picks: 5, whose: 'own' }, uses: { max: 1, used: 0, recharge: 'short' } }]);
+    expect(dieChoices(own, 'save', 'own')[0].picks).toBe(5);
+    expect(dieCostAfter(collectSheetFeatures(own), 0, own, 5)).toMatchObject({ features: [{ uses: { used: 1 } }] });
+  });
+
+  it('fits one\'s own roll and another\'s where it is for either, and is not offered while it adds nothing', () => {
+    const s = sheet([{ name: 'Wit', die: { do: 'add', on: ['check'], flat: { ability: 'int' }, whose: 'any' } }], { stats: { intelligence: { score: 16, modifier: 3 } } });
+    expect(dieChoices(s, 'check', 'own')).toMatchObject([{ flat: 3 }]);
+    expect(dieChoices(s, 'check', 'other')).toMatchObject([{ flat: 3 }]);
+    expect(dieChoices({ ...s, stats: { intelligence: { score: 8, modifier: -1 } } }, 'check', 'own')[0].problem).toBe('Wit adds nothing now');
+  });
+});
+
 describe('the SRD mappings', () => {
   it('Stroke of Luck counts a check\'s d20 as 20, once until a short rest, from the 20th level', () => {
     const m = SRD_FEATURES['class:rogue:stroke of luck'];

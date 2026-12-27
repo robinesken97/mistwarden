@@ -38,7 +38,7 @@ import {
   type RiderNeed,
 } from '@/utils/rules/fifthEdition';
 import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
-import { MISS_HITS, dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
+import { MISS_HITS, NO_DISADVANTAGE, dieAmount, dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
 import { holds, sheetStates, sheetTags } from '@/utils/rules/effects/evaluate';
 import { isStateTag, settleStates, statesHold } from '@/utils/rules/effects/states';
 import type { Effect } from '@/utils/rules/effects/model';
@@ -162,7 +162,7 @@ export function dieRollKind(purpose: string): RerollRollKind | null {
 
 /** What a roll-menu row spends, as the host's roll needs it. */
 export type DieUse =
-  | { type: 'die'; index: number; name: string; do: DieDo; sides?: number }
+  | { type: 'die'; index: number; name: string; do: DieDo; sides?: number; /** How many times it takes its number, where it may more than once. */ picks?: number }
   | { type: 'granted'; die: HeldDie }
   | { type: 'extraD20'; index: number; name: string };
 
@@ -189,7 +189,10 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
   const plainD20 = FORETOLD_D20.test(expression.trim());
   const actions = dieChoices(sheet, kind, 'own').flatMap((c): DieRow[] => {
     if (c.problem || (c.action.do === 'set20' && !plainD20) || (c.action.do === 'reroll' && extraD20Expression(expression) === null)) return [];
-    const text = c.action.do === 'hit' ? MISS_HITS : c.action.do === 'set20' ? 'The d20 counts as 20' : c.action.do === 'reroll' ? rerollText(c.action) : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
+    if (c.picks) {
+      return Array.from({ length: c.picks }, (_, i) => i + 1).map((picks) => ({ key: `die-${c.index}-${picks}`, label: `Add ${dieAmount(c, picks)} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, picks } }));
+    }
+    const text = c.action.do === 'hit' ? MISS_HITS : c.action.do === 'straight' ? NO_DISADVANTAGE : c.action.do === 'set20' ? 'The d20 counts as 20' : c.action.do === 'reroll' ? rerollText(c.action) : `${c.action.do === 'add' ? 'Add' : 'Subtract'} ${dieAmount(c)}`;
     return [{ key: `die-${c.index}`, label: `${text} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, sides: c.sides } }];
   });
   const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d): DieRow => ({

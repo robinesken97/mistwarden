@@ -10,7 +10,7 @@ import { withEffectsOnSave } from '../services/itemEffects';
 import { FeatureSyncSchema } from '../validators/featureMappings';
 import { ChoiceRequestSchema, ChoicesQuerySchema, ImbueSchema, type ChoiceRequest } from '../validators/characterChoices';
 import { changeChoice, choicesOnSave, imbue, listChoices } from '../services/characterChoices';
-import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, fifthEditionAttunementMax, withOneBodyArmor } from '../utils/rules/fifthEdition';
+import { GRANT_DIE_SIDES, DIE_PICKS_MAX, REROLL_ROLL_KINDS, equipSlotsMode, fifthEditionAttunementMax, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
 import { normalizeAssetUrl } from '../utils/asset-urls';
@@ -1586,19 +1586,20 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
 });
 
 /**
- * POST /api/characters/:id/feature-dice/spend  { use: 'die' | 'extraD20', featureIndex, featureName, kind }
+ * POST /api/characters/:id/feature-dice/spend  { use: 'die' | 'extraD20', featureIndex, featureName, kind, picks? }
  * Pays for a feature's dice action ('die', rules/fifthEdition.ts DieAction) or a use that rolls an extra d20 ('extraD20')
  * outside a table roll: by a sheet with no table, which rolls the die itself. Answers the character and, for 'die', what
- * the action rolls (`{ do, sides }`). `kind` is the roll it is for (attack, check, save or damage).
+ * the action rolls or adds (`{ do, sides, flat }`; `picks`: how many times it takes its number, 1 where not given). `kind` is the roll it is for (attack, check, save or damage).
  * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
  */
 router.post('/:id/feature-dice/spend', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
-    const { use, featureIndex, featureName, kind } = (req.body ?? {}) as Record<string, unknown>;
+    const { use, featureIndex, featureName, kind, picks = 1 } = (req.body ?? {}) as Record<string, unknown>;
     if (
       (use !== 'die' && use !== 'extraD20') || typeof featureIndex !== 'number' || !Number.isInteger(featureIndex) || featureIndex < 0 || featureIndex > 1000
       || typeof featureName !== 'string' || !featureName || featureName.length > 1000 || typeof kind !== 'string' || !(REROLL_ROLL_KINDS as readonly string[]).includes(kind)
+      || typeof picks !== 'number' || !Number.isInteger(picks) || picks < 1 || picks > DIE_PICKS_MAX
     ) {
       return res.status(400).json({ error: 'Validation Error', message: `use ('die' or 'extraD20'), featureIndex (a whole number), featureName (text) and kind (${REROLL_ROLL_KINDS.join(', ')}) are required` });
     }
@@ -1615,13 +1616,13 @@ router.post('/:id/feature-dice/spend', authenticated, async (req: AuthenticatedR
     if (character.gameSystem !== 'FIFTH_EDITION') {
       return res.status(400).json({ error: 'Validation Error', message: 'Feature uses are for 5E characters only' });
     }
-    let rolls: { do: string; sides: number | undefined } | undefined;
+    let rolls: { do: string; sides: number | undefined; flat: number | undefined } | undefined;
     let taken;
     if (use === 'die') {
-      const found = await dieActionOf(req.params.id, featureIndex, featureName, kind);
+      const found = await dieActionOf(req.params.id, featureIndex, featureName, kind, picks);
       if (!found.ok) return res.status(found.status).json({ error: found.status === 404 ? 'Not Found' : 'Validation Error', message: found.error });
-      rolls = { do: found.action.do, sides: found.sides };
-      taken = await prisma.$transaction((tx) => takeDieCost(tx, req.params.id, featureIndex, featureName, { do: found.action.do, sides: found.sides }));
+      rolls = { do: found.action.do, sides: found.sides, flat: found.flat };
+      taken = await prisma.$transaction((tx) => takeDieCost(tx, req.params.id, featureIndex, featureName, { do: found.action.do, sides: found.sides, flat: found.flat }, picks));
     } else {
       taken = await prisma.$transaction((tx) => takeExtraD20Use(tx, req.params.id, featureIndex, featureName, kind));
     }

@@ -55,6 +55,19 @@ export function formulaValue(formula: unknown, data: unknown, depth = 0): number
   return level ? clamp(levelFormulaValue(level, data)) : 0;
 }
 
+/** A formula as stored, or undefined for one no reader knows: its parts are what formulaValue reads, a level formula by its own reader. */
+export function readFormula(raw: unknown, depth = 0): Formula | undefined {
+  if (typeof raw === 'number') return Number.isInteger(raw) && Math.abs(raw) <= FORMULA_VALUE_MAX ? raw : undefined;
+  const f = rec(raw);
+  if (isAbilityKey(f.ability)) return { ability: f.ability, ...(Number.isInteger(f.min) && { min: f.min as number }) };
+  if (Array.isArray(f.best)) return f.best.length > 1 && f.best.every(isAbilityKey) ? { best: f.best } : undefined;
+  if (f.proficiency === true) return { proficiency: true, ...(Number.isInteger(f.times) && { times: f.times as number }) };
+  if (f.totalLevel === true) return { totalLevel: true, ...(Number.isInteger(f.times) && { times: f.times as number }), ...(Number.isInteger(f.divideUp) && { divideUp: f.divideUp as number }) };
+  if (!Array.isArray(f.sum)) return readLevelFormula(raw) ?? undefined;
+  const parts = depth < FORMULA_DEPTH_MAX && f.sum.length >= 2 && f.sum.length <= 4 ? f.sum.map((part) => readFormula(part, depth + 1)) : [];
+  return parts.length > 0 && parts.every((p) => p !== undefined) ? { sum: parts } : undefined;
+}
+
 /** Whether a formula reads an ability modifier anywhere. */
 export function formulaReadsAbility(formula: unknown, depth = 0): boolean {
   const f = rec(formula);

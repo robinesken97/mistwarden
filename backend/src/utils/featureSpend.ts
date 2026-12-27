@@ -17,7 +17,7 @@ import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, usesNotBegun, type FeatureEntry } from './featureEntries';
-import { addGrantedDie, costAmount, costPayerNames, dieActionFor, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, REROLL_ROLL_KINDS, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
+import { addGrantedDie, costAmount, costPayerNames, dieActionFor, dieActionFlat, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, REROLL_ROLL_KINDS, sameGrantedDie, spendGrantedDie, type DieAction, type FeatureCost, type GrantedDie } from './rules/fifthEdition';
 import { dieCostAfter, namedCostAfter, namedCostBack, spellDie } from './rules/effects/dice';
 import type { AutomationMode } from './rules/hitPoints';
 import { playsSheet } from './standIns';
@@ -193,12 +193,12 @@ function withFeatures(sheet: Record<string, unknown>, features: FeatureEntry[]):
 
 /**
  * The dice action of feature `index` (`name`) on character `characterId`'s
- * sheet, as it reads now, with the die it rolls: for the roll to build its
+ * sheet, as it reads now, with the die it rolls or the number it adds with `picks` of it: for the roll to build its
  * expression before it spends. A refusal in words when the feature is not
  * there by that name, has no such action, or the action does not fit a roll
  * of `kind`.
  */
-export async function dieActionOf(characterId: string, index: number, name: string, kind: string | null): Promise<{ ok: true; action: DieAction; sides: number | undefined } | Refusal> {
+export async function dieActionOf(characterId: string, index: number, name: string, kind: string | null, picks = 1): Promise<{ ok: true; action: DieAction; sides: number | undefined; flat: number | undefined } | Refusal> {
   const found = await prisma.character.findUnique({ where: { id: characterId }, select: { data: true } });
   if (!found) return notHere;
   const entry = collectSheetFeatures(found.data)[index];
@@ -207,17 +207,20 @@ export async function dieActionOf(characterId: string, index: number, name: stri
   const action = dieActionFor(entry, kind);
   if (!action) return refused(`${entry.name} is not for this roll`);
   const sides = dieActionSides(action, found.data);
-  if (!dieRollsNone(action.do) && sides === undefined) return refused(`${entry.name} gives no die at this level`);
-  return { ok: true, action, sides };
+  const flat = dieActionFlat(action, found.data);
+  if (flat === 0) return refused(`${entry.name} adds nothing now`);
+  if (picks > (action.picks ?? 1)) return refused(`${entry.name} adds its number ${action.picks ?? 1} times at most`);
+  if (!dieRollsNone(action.do) && sides === undefined && flat === undefined) return refused(`${entry.name} gives no die at this level`);
+  return { ok: true, action, sides, flat: flat === undefined ? undefined : flat * picks };
 }
 
 /**
  * Pays for the dice action of feature `index` (`name`), under the row's lock:
  * refused when the feature is not there by that name, its action is not the
- * one the roll was built from (`sides` and `do` read before), or what pays
+ * one the roll was built from (`sides`, `flat` and `do` read before), or what pays
  * for it has too little left (rules/effects/dice.ts dieCostAfter).
  */
-export async function takeDieCost(tx: Prisma.TransactionClient, characterId: string, index: number, name: string, expected: { do: DieAction['do']; sides: number | undefined }): Promise<Spent> {
+export async function takeDieCost(tx: Prisma.TransactionClient, characterId: string, index: number, name: string, expected: { do: DieAction['do']; sides: number | undefined; flat?: number }, picks = 1): Promise<Spent> {
   const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
   if (!fresh) return notHere;
   const sheet = sheetOf(fresh);
@@ -226,8 +229,9 @@ export async function takeDieCost(tx: Prisma.TransactionClient, characterId: str
   // The same one the roll was built from: the feature's action, or the other its use buys.
   const action = entry?.die && (entry.die.do === expected.do ? entry.die : entry.die.on.concat(REROLL_ROLL_KINDS).map((kind) => dieActionFor(entry, kind)).find((a) => a?.do === expected.do));
   if (entry?.name !== name || !action) return refused(`The features changed meanwhile: ${name} is no longer there`);
-  if (action.do !== expected.do || dieActionSides(action, sheet) !== expected.sides) return refused(`${name} changed meanwhile`);
-  const charged = dieCostAfter(features, index, sheet);
+  const flat = dieActionFlat(action, sheet);
+  if (action.do !== expected.do || dieActionSides(action, sheet) !== expected.sides || (flat === undefined ? undefined : flat * picks) !== expected.flat) return refused(`${name} changed meanwhile`);
+  const charged = dieCostAfter(features, index, sheet, picks);
   if ('problem' in charged) return refused(charged.problem);
   return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(withFeatures(sheet, charged.features)) } }) };
 }

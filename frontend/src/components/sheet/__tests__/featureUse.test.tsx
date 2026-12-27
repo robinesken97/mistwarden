@@ -16,7 +16,7 @@ import { aldric, character } from './fixtures';
 
 const table = vi.hoisted(() => ({ on: true, role: 'PLAYER', automation: {} as object, map: { id: 'm1' } as object | null }));
 const socket = vi.hoisted(() => ({
-  healByFeature: vi.fn(), chanceByFeature: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(), rollStealth: vi.fn(), clearStealth: vi.fn(),
+  rollDice: vi.fn(), healByFeature: vi.fn(), chanceByFeature: vi.fn(), turnUndead: vi.fn(), takeStandardAction: vi.fn(), rollStealth: vi.fn(), clearStealth: vi.fn(),
   setEconomy: vi.fn(), isConnected: () => true, on: vi.fn(), off: vi.fn(), emitEffectEnd: vi.fn(), emitEffectApply: vi.fn(),
 }));
 vi.mock('@/contexts/WebSocketContext', async (real) => ({ ...(await real<object>()), useOptionalWebSocket: () => (table.on ? { socket } : null) }));
@@ -683,6 +683,71 @@ describe('the states of features', () => {
     expect(screen.getByRole('switch', { name: /Rage .*Greataxe|Greataxe.*Rage|Add Rage/ })).not.toBeChecked();
     withEffects(on('rage', 'Rage'));
     expect(screen.getByRole('switch', { name: /Rage .*Greataxe|Greataxe.*Rage|Add Rage/ })).toBeChecked();
+  });
+});
+
+describe('help for another creature\'s roll', () => {
+  const helper = (used = 0, die: object = {}) => of('Bard', 5, [{ name: 'Steady Word', ...uses(1, used), die: { do: 'add', on: ['check', 'attack'], flat: 10, whose: 'other', feet: 30, ...die } }]);
+
+  it('is asked of the server, which takes the use; a refusal is said', async () => {
+    socket.rollDice.mockReset().mockResolvedValueOnce({ ok: true, id: 'r' }).mockResolvedValue({ ok: false, error: 'That attack did not miss' });
+    show(helper());
+    await userEvent.click(button('Use Steady Word'));
+    expect(socket.rollDice).toHaveBeenCalledWith({ expression: '1d20', kind: 'attack', purpose: 'Another creature\'s attack', characterId: 'c1', dieAction: { characterId: 'c1', featureIndex: 0, featureName: 'Steady Word', other: true } });
+    await userEvent.click(button('Use Steady Word'));
+    expect(showToast).toHaveBeenCalledWith('That attack did not miss', 'error');
+    expect(setUses).not.toHaveBeenCalled();
+  });
+
+  it('is off with nothing left; one for its user\'s own rolls stands in the roll menu, not here', async () => {
+    show(helper(1));
+    expect(button('Use Steady Word')).toBeDisabled();
+    cleanup();
+    socket.rollDice.mockReset();
+    show(helper(0, { whose: 'own', feet: undefined }));
+    await userEvent.click(button('Use Steady Word'));
+    expect(socket.rollDice).not.toHaveBeenCalled();
+  });
+});
+
+describe('an effect a feature gives', () => {
+  const giving = (heal: object = {}, more: object = {}) => ({ name: 'Test Blessing', ...uses(1), ...more, effects: [{ name: 'Test Blessing', source: { kind: 'feature', name: 'Test Blessing' }, modifiers: [
+    { kind: 'heal', to: 'one', feet: 5, action: 'action', gives: { modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }], duration: { rounds: 10 } }, ...heal }, ...((more as { also?: object[] }).also ?? []),
+  ] }] });
+
+  it('asks whom, never its user where it is for others, and says Use', async () => {
+    show(of('Cleric', 5, [giving({ others: true, free: true }, uses(1, 1))]));
+    await openWindow('Use Test Blessing');
+    const dialog = within(screen.getByRole('dialog', { name: 'Test Blessing' }));
+    await userEvent.click(await dialog.findByRole('combobox', { name: 'Target' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Maren']);
+    await userEvent.click(screen.getByRole('option', { name: 'Maren' }));
+    await userEvent.click(dialog.getByRole('button', { name: 'Use' }));
+    expect(socket.healByFeature).toHaveBeenCalledWith(expect.objectContaining({ featureName: 'Test Blessing', targets: [{ characterId: 'maren' }] }));
+    expect(setUses).not.toHaveBeenCalled();
+  });
+
+  it('counts the creatures its formula says', async () => {
+    show(of('Cleric', 5, [giving({ to: 'several', atMost: { proficiency: true } })]));
+    await openWindow('Use Test Blessing');
+    expect(screen.getByText('0 of 3')).toBeTruthy();
+  });
+
+  it('where the campaign keeps effects by hand, Use only ticks the use off', async () => {
+    table.automation = { effects: 'manual' };
+    show(of('Cleric', 5, [giving()]));
+    await userEvent.click(button('Use Test Blessing'));
+    expect(socket.healByFeature).not.toHaveBeenCalled();
+    expect(setUses).toHaveBeenCalled();
+  });
+
+  it('stands beside the turning of the same row', async () => {
+    const turning = { kind: 'turning', types: ['fiend'], class: 'Paladin', cost: { from: 'Channel Divinity' } };
+    show(of('Paladin', 5, [{ ...giving({ cost: { from: 'Channel Divinity' } }, { also: [turning] }), name: 'Channel Divinity' }]));
+    await userEvent.click(button('Turn Channel Divinity'));
+    expect(socket.turnUndead).toHaveBeenCalledWith(expect.objectContaining({ feature: 'Channel Divinity' }));
+    await openWindow('Use Channel Divinity');
+    expect(screen.getByRole('dialog', { name: 'Channel Divinity' })).toBeTruthy();
   });
 });
 
