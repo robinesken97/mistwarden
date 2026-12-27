@@ -238,7 +238,7 @@ describe('uses a mapping gives only from a later level', () => {
     expect(recountedUses(added, rows, at(10), [added])).toBe(added);
   });
 
-  it('offers and accepts nothing that spends them: a once-per-creature heal, a die, a state, a cost paid from them', () => {
+  it('offers and accepts nothing that spends them: a once-per-creature heal, a die, a state, a cost taken from them', () => {
     const state = { kind: 'heal', amount: 5, to: 'self', action: 'bonus', oncePerTarget: 'long' };
     const rage = { name: 'Stone Mantle', source: { kind: 'feature', name: 'Stone Mantle' }, modifiers: [state], state: { key: 'stone-mantle', action: 'bonus' } };
     const mapping = { uses, die: { do: 'add', on: ['save'], die: 6, whose: 'own' }, effects: [rage] };

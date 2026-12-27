@@ -51,7 +51,8 @@ export interface FeatureNote { text: string; amount?: Formula }
 /** The blocks of a feature entry that a mapping can fill, each computed (from the mapping) or manual (edited by hand). */
 export const FEATURE_BLOCK_KEYS = ['uses', 'pool', 'grant', 'reroll', 'rider', 'die', 'cost', 'effects', 'listSpells', 'note'] as const;
 export type FeatureBlockKey = (typeof FEATURE_BLOCK_KEYS)[number];
-export type BlocksMode = Partial<Record<Exclude<FeatureBlockKey, 'uses'>, StatMode>> & { /** 'later': the instance's mapping counts uses from a level not reached yet. */ uses?: StatMode | 'later' };
+/** 'later' is for `uses` alone (readBlocksMode drops it elsewhere): the instance's mapping counts them from a level not reached yet. */
+export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode | 'later'>>;
 
 /**
  * The uses a feature starts with. `column` reads the count from the class
