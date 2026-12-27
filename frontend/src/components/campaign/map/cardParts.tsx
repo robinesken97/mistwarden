@@ -435,7 +435,9 @@ function useBesideRail(align: 'top' | 'bottom') {
     watch.observe(rail);
     // Beside a scrolled rail the cell's place moves.
     if (out) rail.addEventListener('scroll', place);
-    return () => { watch.disconnect(); rail.removeEventListener('scroll', place); };
+    // The cell has glided to its place as the rail folded or unfolded (MapRail).
+    rail.addEventListener('railsettled', place);
+    return () => { watch.disconnect(); rail.removeEventListener('scroll', place); rail.removeEventListener('railsettled', place); };
   }, [align, cover]);
   return { ref, box };
 }

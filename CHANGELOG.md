@@ -6,6 +6,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- The map's rail folds away: its top cell hides the tools and shows them again, for the DM and players, and the choice is kept on the device. A tool that is on and an open card keep their cell. Folding is animated, and the rail’s cards and popovers slide in and out (at once with reduced motion).
+- The zoom in percent is gone from the map's rail; on a phone and a tablet **Fit map** has its own symbol.
+- The square under the pointer is no longer shown. On a screen 1,024 pixels wide or more, how far a held token has come stands under the tabs on the left.
+- The DM switches the time of day from the top bar: it is a list there, with **Edit times of day** under it.
+- In the top bar a line stands between the campaign's name and its state, and the buttons on the right are ordered music, **View**, **Keyboard shortcuts** and **Campaign settings**, **⋯**.
+- The **Grid** popover is wider, and its heading **For everyone on this scene** stands on one line.
 - An aura of a feature of your own books can give half cover: the larger of it and the cover of walls and creatures counts, against attacks and against Dexterity saves for the damage of areas.
 - An aura of a feature of your own books can ask its save of a creature that moves into it, once a turn, in place of or besides as its turn starts there.
 - An aura of a feature of your own books can give disadvantage on some saves alone: those against its holder's own spells and features, or against damage of the types it names.

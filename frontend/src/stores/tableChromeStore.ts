@@ -59,6 +59,8 @@ interface TableChromeState {
   toolbarFoot: number | null;
   /** The DM looks at the map as a player (MapCanvas): what is told to the DM alone steps aside. */
   playerPreview: boolean;
+  /** The wide layout's tab rail: its left edge, its width and the height left under it, for the square under the pointer; null: no tab rail. */
+  tabCorner: { left: number; width: number; room: number } | null;
   /** The map rail's width while it stands (MapCanvas); 0: none. */
   rail: number;
   /** The Library panel shown in the panel slot or the sheet, in place of the tab panels; null: none. */
@@ -122,6 +124,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   sheetUp: false,
   toolbarFoot: null,
   playerPreview: false,
+  tabCorner: null,
   rail: 0,
   libraryClose: null,
   libraryLeaving: null,

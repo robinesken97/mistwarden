@@ -131,6 +131,9 @@ vi.mock('@/services/api', () => {
   return { api: client, default: client };
 });
 
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { PLACE_SPELL_AREA_EVENT } from '@/utils/spells';
+import { GM_TOUR, pageDom, revealStep } from '../tour/tourSteps';
 import MapCanvas from '../MapCanvas';
 import mapService from '@/services/map.service';
 import { choose, radio, switchOf, turn } from '@/test/railCards';
@@ -200,7 +203,7 @@ beforeEach(() => {
 const rail = () => screen.getByRole('navigation', { name: 'Map tools' });
 /** The rail's buttons, by their names, in the order they stand. */
 const railNames = (el: HTMLElement = rail()) =>
-  within(el).getAllByRole('button').filter((b) => b.closest('[data-rail-cell]')).map((b) => b.getAttribute('aria-label'));
+  within(el).getAllByRole('button').filter((b) => b.closest('[data-rail-cell]')).map((b) => b.getAttribute('aria-label')).filter(Boolean);
 /** Open the rail's popover behind the cell named `cell`. */
 function openPopover(cell: string) {
   fireEvent.click(within(rail()).getByRole('button', { name: cell }));
@@ -223,25 +226,6 @@ describe('the spirit layer switch', () => {
   });
 });
 
-describe('the zoom readout', () => {
-  it('takes a typed zoom on Enter, and leaves the zoom on Escape', () => {
-    render(<MapCanvas />);
-    fireEvent.click(screen.getByRole('button', { name: /^Zoom 100%/ }));
-    const field = screen.getByRole('textbox', { name: 'Zoom in percent' });
-    fireEvent.change(field, { target: { value: '137' } });
-    fireEvent.keyDown(field, { key: 'Enter' });
-    fireEvent.blur(field);
-    expect(screen.getByRole('button', { name: /^Zoom 137%/ })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /^Zoom 137%/ }));
-    const again = screen.getByRole('textbox', { name: 'Zoom in percent' });
-    fireEvent.change(again, { target: { value: '50' } });
-    fireEvent.keyDown(again, { key: 'Escape' });
-    fireEvent.blur(again);
-    expect(screen.getByRole('button', { name: /^Zoom 137%/ })).toBeInTheDocument();
-  });
-});
-
 describe("the rail's names", () => {
   // Each button shows only an icon; its name is its aria-label, and the
   // tooltip shows that name (on hover, focus or a finger's hold), so no
@@ -255,7 +239,7 @@ describe("the rail's names", () => {
       // The Measure card beside its cell is not the rail's: its Close has a title of its own.
       const cells = within(rail()).getAllByRole('button').filter((b) => !b.closest('section') && b.closest('[data-rail-cell]'));
       expect(cells.map((b) => b.getAttribute('aria-label'))).toEqual([
-        'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map',
+        'Hide tools', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map',
       ]);
       for (const button of cells) {
         expect(button).not.toHaveAttribute('title');
@@ -531,25 +515,26 @@ describe('the rail', () => {
     mapIsTall(800);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
-    expect(railNames()).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
-    const column = rail().lastElementChild!;
-    // A line before the GM's layers and before the view, the zoom between its buttons.
-    const cells = Array.from(column.children).map((c) => c.getAttribute('aria-hidden') === 'true' ? '---' : c.getAttribute('aria-label') ?? c.querySelector('button')?.getAttribute('aria-label') ?? c.textContent);
-    expect(cells).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', '---', 'Active effects', 'DM tools', '---', 'Grid', 'Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map']);
+    expect(railNames()).toEqual(['Hide tools', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', 'Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
+    // A line under the fold cell, before the GM's layers and before the view; no percent.
+    const cells = Array.from(rail().querySelectorAll('[data-rail-item]')).map((item) => item.querySelector('button')?.getAttribute('aria-label') ?? '---');
+    expect(cells).toEqual(['Hide tools', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens', '---', 'Active effects', 'DM tools', '---', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
+    expect(rail().textContent).not.toContain('%');
   });
 
-  // The floating card's cells are 44 px for a mouse too: one column of 13 is 638 pixels, and
-  // with 16 to spare it no longer fits a map 646 tall.
+  // The floating card's cells are 44 px for a mouse too: one column of 13 is 643 pixels, and
+  // with 16 to spare it no longer fits a map 656 tall.
   it('goes to two columns on a short map, the tools inside', () => {
     render(<MapCanvas />);
-    mapIsTall(646);
+    mapIsTall(656);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
-    const [left, right] = Array.from(rail().children) as HTMLElement[];
+    const [left, right] = Array.from(rail().querySelectorAll<HTMLElement>('[data-rail-col]'));
     expect(railNames(left)).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Laser pointer', 'Select tokens']);
+    // The fold cell stands alone over both.
     expect(railNames(right)).toEqual(['Active effects', 'DM tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
 
-    mapIsTall(656);
+    mapIsTall(660);
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
   });
 
@@ -557,23 +542,89 @@ describe('the rail', () => {
   it('gives a player the view and the tools, and no layers of the DM', () => {
     h.set({ userRole: 'PLAYER' });
     render(<MapCanvas />);
-    expect(railNames()).toEqual(['Measure', 'Spell area', 'Ping', 'Select tokens', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
+    expect(railNames()).toEqual(['Hide tools', 'Measure', 'Spell area', 'Ping', 'Select tokens', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
   });
 
   it('offers only the view with no map open', () => {
     h.set({ currentMap: null });
     render(<MapCanvas />);
-    expect(railNames()).toEqual(['Grid', 'Zoom out', 'Zoom in', 'Fit map']);
+    expect(railNames()).toEqual(['Hide tools', 'Grid', 'Zoom out', 'Zoom in', 'Fit map']);
   });
 
-  // Its readout is one cell, "300%" in 13 px type.
-  it('fits the zoom readout in one button cell, its type no smaller than 12 px', () => {
-    render(<MapCanvas />);
+  it('folds to the top cell, and stays folded on this device', () => {
+    const first = render(<MapCanvas />);
+    const fold = within(rail()).getByRole('button', { name: 'Hide tools' });
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(fold).not.toHaveAttribute('data-on');
+    fireEvent.click(fold);
+    expect(railNames()).toEqual(['Show tools']);
+    expect(within(rail()).getByRole('button', { name: 'Show tools' })).toHaveAttribute('aria-expanded', 'false');
+    first.unmount();
 
-    const readout = classesOf(screen.getByText(/^\d+%$/));
-    expect(readout).toEqual(expect.arrayContaining(['size-10', 'pointer-coarse:size-11', 'text-[0.8125rem]']));
-    expect(readout.filter((c) => /^(pointer-coarse:)?min-w-/.test(c))).toEqual([]);
-    expect(screen.getByText(/^\d+%$/)).not.toHaveAttribute('role');
+    render(<MapCanvas />);
+    expect(railNames()).toEqual(['Show tools']);
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Show tools' }));
+    expect(railNames()).toContain('Fit map');
+    expect(localStorage.getItem('mistwarden.railFolded')).toBe('0');
+  });
+
+  it('keeps a folded rail’s tool that is on, and what stands open', () => {
+    render(<MapCanvas />);
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Laser pointer' }));
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Hide tools' }));
+    expect(railNames()).toEqual(['Show tools', 'Laser pointer']);
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Laser pointer' }));
+    expect(railNames()).toEqual(['Show tools']);
+
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Show tools' }));
+    openPopover('Grid');
+    const hide = within(rail()).getByRole('button', { name: 'Hide tools' });
+    fireEvent.pointerDown(hide);
+    fireEvent.click(hide);
+    expect(railNames()).toEqual(['Show tools', 'Grid']);
+    expect(screen.getByRole('group', { name: 'Grid' })).toBeInTheDocument();
+  });
+
+  // In two columns a folded rail is one, and the map's notices and cards keep clear of one.
+  it('reserves one column while folded, a tool that is on under the fold cell', () => {
+    render(<MapCanvas />);
+    mapIsTall(656);
+    const open = useTableChrome.getState().rail;
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Laser pointer' }));
+    fireEvent.click(within(rail()).getByRole('button', { name: 'Hide tools' }));
+    expect(rail()).toHaveAttribute('data-rail-columns', '1');
+    expect(rail()).toHaveAttribute('data-shut');
+    expect(railNames()).toEqual(['Show tools', 'Laser pointer']);
+    expect(useTableChrome.getState().rail).toBeLessThan(open);
+    // One 44 px cell, 4 of padding and the border each side.
+    expect(useTableChrome.getState().rail).toBe(54);
+  });
+
+  it('shows the card a sheet opens on a folded rail, within reach', () => {
+    localStorage.setItem('mistwarden.railFolded', '1');
+    render(<MapCanvas />);
+    act(() => { window.dispatchEvent(new CustomEvent(PLACE_SPELL_AREA_EVENT, { detail: { config: { shape: 'circle', radius: 20 }, element: 'fire', label: 'Burning Hands', spellId: null } })); });
+    const card = screen.getByRole('region', { name: 'Spell area' });
+    expect(card.closest('[inert]')).toBeNull();
+    expect(rail()).toContainElement(card);
+    expect(railNames()).toContain('Spell area');
+  });
+
+  it('is opened by the tour for a step that points at one of its cells', async () => {
+    localStorage.setItem('mistwarden.railFolded', '1');
+    render(<MapCanvas />);
+    await act(() => revealStep(GM_TOUR.find((step) => step.id === 'grid')!, {
+      ...pageDom, shown: (el) => !el.closest('[inert]'), press: (el) => { fireEvent.click(el); },
+    }, () => false));
+    expect(within(rail()).getByRole('button', { name: 'Grid' })).toBeInTheDocument();
+    expect(within(rail()).getByRole('button', { name: 'Hide tools' })).toBeInTheDocument();
+  });
+
+  it('shows no hint while folded', () => {
+    coarsePointer();
+    localStorage.setItem('mistwarden.railFolded', '1');
+    render(<MapCanvas />);
+    expect(screen.queryByText('Press and hold for names.')).toBeNull();
   });
 
   it('tells a touch screen once to press and hold for names, until it is closed', () => {
@@ -662,7 +713,7 @@ describe('what sits at the map’s top', () => {
     showGmTools();
     const card = screen.getByRole('region', { name: 'DM tools' });
     const area = card.closest<HTMLElement>('[data-rail-area]')!;
-    const column = card.parentElement!.parentElement!;
+    const column = card.parentElement!.parentElement!.parentElement!;
     const cell = column.parentElement!;
     area.getBoundingClientRect = () => box(0, 0, 792, 800);
     rail().getBoundingClientRect = () => box(742, 300, 50, 400);

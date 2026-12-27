@@ -2,8 +2,8 @@
 // Desktop Table: the campaign table, in each of its four arrangements
 //
 // The title (back · campaign · connection · Live · time of day), the bar's
-// buttons (the GM's Atmosphere, naming the track that plays, and Settings, on
-// the wide layout everyone's Shortcuts, then AI · As player ▾ · ⋯) and the
+// buttons (Atmosphere, naming the track that plays, As player ▾, on the wide
+// layout everyone's Shortcuts, the GM's Settings and AI, then ⋯) and the
 // panel tabs in groups (Party │ Initiative, Log │ Notes, Handouts │ the
 // GM's Scenes, a Library │ Session; on a phone the GM's Scenes and Library
 // stay in ⋯), placed by `layout`:
@@ -93,6 +93,7 @@ import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
 import { PLACE_SPELL_AREA_EVENT, PLACE_TELEPORT_EVENT } from '@/utils/spells';
 import { PLACE_CREATURES_EVENT } from '@/utils/summoning';
+import TimeOfDayMenu from '@/components/campaign/TimeOfDayMenu';
 import { periodIcon } from '@/utils/periodPicture';
 
 interface DesktopTableProps {
@@ -111,6 +112,14 @@ interface DesktopTableProps {
 /** The thin line between two groups of a top card. */
 const BAR_LINE = <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true" data-bar-line="" />;
 // Where the map draws its controls into the bar; stable, so they are registered once.
+/**
+ * The same line, drawn before the view button: the map draws that one into its
+ * slot (and not always), so the slot brings the line with it.
+ */
+/** BAR_LINE drawn before a group that may stand empty, and gone with it. */
+const SLOT_LINE = "[&:not(:empty)]:before:h-5 [&:not(:empty)]:before:w-px [&:not(:empty)]:before:shrink-0 [&:not(:empty)]:before:bg-ink/20 [&:not(:empty)]:before:content-['']";
+/** The one between the campaign's name and what stands beside it: none on a phone's narrow card. */
+const STATE_LINE = `ml-auto pl-1 [&>span:first-child>.ml-1]:ml-0 [&:not(:empty)]:before:mr-1 @max-[17.5rem]:before:!hidden ${SLOT_LINE}`;
 const asPlayerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ asPlayerSlot: el }); };
 const mapmakerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ mapmakerSlot: el }); };
 
@@ -559,6 +568,9 @@ export default function DesktopTable({
       // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
       const rail = layout === 'wide' ? tabList.current : null;
       const edge = docked ? lying ?? tabList.current : (sideHeld ? sideCard.current : rail);
+      const corner = rail ? { left: rail.offsetLeft, width: rail.offsetWidth, room: room.clientHeight - rail.offsetTop - rail.offsetHeight } : null;
+      const corner0 = useTableChrome.getState().tabCorner;
+      if (corner0?.left !== corner?.left || corner0?.width !== corner?.width || corner0?.room !== corner?.room) useTableChrome.setState({ tabCorner: corner });
       if (edge && docked) next.bottom = room.clientHeight - edge.offsetTop;
       else if (edge) next.left = edge.offsetLeft + edge.offsetWidth;
       // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
@@ -582,7 +594,7 @@ export default function DesktopTable({
     for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
   }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, banner, drawnPeek, notices, mapRail, targetsOnMap]);
-  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null }); }, []);
+  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null, tabCorner: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
     if (dragged !== null) return { bottom: dockFoot, height: dragged };
@@ -845,21 +857,21 @@ export default function DesktopTable({
   // What has room leaves ⋯ for the bar: from tablet width the DM's Atmosphere and Settings, and Shortcuts on the wide layout.
   const barButtons = (
     <>
-      {/* Three groups with a line between: the note | settings, shortcuts, AI | the view and ⋯. */}
-      {!phone && (
-        <>
-          <AtmospherePill label={isGM ? undefined : 'Music'} onOpen={() => onOpenTool('atmosphere')} />
-          {BAR_LINE}
-        </>
+      {/* The note | the view | shortcuts, settings, AI | ⋯, a line between those that are there; a phone has none. */}
+      {!phone && <AtmospherePill label={isGM ? undefined : 'Music'} onOpen={() => onOpenTool('atmosphere')} />}
+
+      {/* As player ▾ runs on the map's preview, so the map draws it here (MapCanvas). */}
+      <span ref={asPlayerSlot} className={cn('contents', !phone && SLOT_LINE)} />
+
+      {!phone && (isGM || layout === 'wide' || aiOffered) && BAR_LINE}
+      {layout === 'wide' && (
+        <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_ICON}>
+          <Keyboard className="w-[18px] h-[18px]" aria-hidden="true" />
+        </button>
       )}
       {isGM && !phone && (
         <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign settings" title="Campaign settings" className={BAR_ICON}>
           <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
-        </button>
-      )}
-      {layout === 'wide' && (
-        <button type="button" onClick={onOpenShortcuts} aria-label="Keyboard shortcuts" title="Keyboard shortcuts" className={BAR_ICON}>
-          <Keyboard className="w-[18px] h-[18px]" aria-hidden="true" />
         </button>
       )}
 
@@ -880,11 +892,7 @@ export default function DesktopTable({
         </div>
       )}
 
-      {/* A player's tablet has nothing between the note and ⋯: one line, not two. */}
-      {!phone && (isGM || layout === 'wide') && BAR_LINE}
-
-      {/* As player ▾ runs on the map's preview, so the map draws it here (MapCanvas). */}
-      <span ref={asPlayerSlot} className="contents" />
+      {!phone && BAR_LINE}
 
       <TopBarMenu
         label="More"
@@ -995,18 +1003,20 @@ export default function DesktopTable({
         {layout === 'wide' && BAR_LINE}
         {title('ml-1', 'py-1.5 font-body text-base text-ink [text-box:trim-both_cap_alphabetic]')}
         {connection}
-        {/* At the card's right end where the card is wider than its content. */}
-        <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
+        {/* At the card's right end, behind a line where anything stands here. */}
+        <span data-table-state className={cn('flex shrink-0 items-center gap-2', STATE_LINE, layout === 'wide' && !isGM && 'pr-0.5')}>
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           <SceneLine conditions={viewedMap?.sceneConditions} narrowHidden={isGM} />
-          {campaign.currentVibe && (
+          {/* The DM's card is the narrowest: below 15.5rem the button would wrap the name, and the DM has the time in Session. */}
+          {isGM ? (
+            <TimeOfDayMenu campaign={campaign} className="-mr-[11px] @max-[20rem]:-mr-3.5 @max-[16rem]:-ml-2.5 @max-[15.5rem]:hidden [span:first-child]:-ml-1" />
+          ) : campaign.currentVibe && (
             <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
-              {/* The DM's card is the narrowest: below 15.5rem the symbol would wrap the name, and the DM has the time in Session. */}
-              <span className={cn('ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary', isGM && '@max-[15.5rem]:hidden')}>
+              <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary">
                 {createElement(periodIcon(campaign.currentVibe), { className: 'size-4 shrink-0', strokeWidth: 1.75, 'aria-hidden': true })}
                 <span className="sr-only">Time of day: </span>
-                <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>
+                <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[19rem]:sr-only">{campaign.currentVibe}</span>
               </span>
             </Tooltip>
           )}

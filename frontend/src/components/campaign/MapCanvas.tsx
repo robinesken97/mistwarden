@@ -14,9 +14,9 @@ import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import TopBarMenu, { MenuChoice, MenuHeading, MenuRow, MenuSeparator } from './TopBarMenu';
-import { MapRail, RailCell, RailHint, RailPopover, RailZoom, useRailHint } from './map/MapRail';
+import { MapRail, RailCell, RailHint, RailPopover, useRailFold, useRailSlide, RailSlide, useRailHint } from './map/MapRail';
 import { TokenActionBar, type BarAction } from './map/TokenActionBar';
-import { railRoom, railTwoColumns, railWidth } from './map/railLayout';
+import { railColumnHeight, railRoom, railTwoColumns, railWidth } from './map/railLayout';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -583,6 +583,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [railPopover, setRailPopover] = useState<'grid' | 'effects' | null>(null);
   const gmToolsButtonRef = useRef<HTMLButtonElement>(null);
   const railHint = useRailHint(coarsePointer);
+  const railFold = useRailFold();
   const asPlayerSlot = useTableChrome((st) => st.asPlayerSlot);
   const mapmakerSlot = useTableChrome((st) => st.mapmakerSlot);
   // The compact layout's dock at the map's foot, its height, and the height of what stays in it: the rail's columns count without the square under the pointer.
@@ -5858,17 +5859,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     ? NO_TOKEN_TO_SEE_THROUGH[viewerInSpiritRealm ? 'spirit' : 'material']
     : null;
 
-  // The square under the pointer, shown where the details card goes while
-  // no card shows.
-  const hoverCoordsShown = hoverCoords !== null && !hoverToken && !selectionDetails;
-  const hoverCoordsText = hoverCoords && (
-    <span className="text-xs text-stone-gray font-mono font-semibold">
-      ({hoverCoords.x}, {hoverCoords.y})
-    </span>
-  );
   // While a token is held, how far it has come from its square to where it
-  // would be put down, as the ruler measures (map/tokenHold.ts): beside the
-  // square under the pointer, or above the details card where one shows.
+  // would be put down, as the ruler measures (map/tokenHold.ts): in the map's
+  // bottom-left corner, or above the details card where one shows.
   // Nothing for a token the screen does not draw.
   const heldDistance = draggedToken && currentMap && drawnIds.has(draggedToken.id)
     ? carriedDistance(
@@ -5882,22 +5875,28 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     && (heldPath && currentMap && carrierSquare && dragOffset
       ? pastBudget(planMovePath(heldPath.from, heldDrawnAt({ position: heldPath.from, size: draggedToken!.size }, { square: carrierSquare, offset: dragOffset, free: freeCarry }, currentMap), heldPath.rules, heldPath.movedFt, heldPath.budgetFt, heldPath.map))
       : heldTurn.movedFt + heldDistance.feet > heldTurn.budgetFt);
-  const heldDistanceText = heldDistance && (
-    <span className={`text-xs font-semibold tabular-nums ${heldOver ? 'text-danger-ink' : 'text-stone-gray'}`}>Carried {gridDistanceLabel(heldDistance)}</span>
+  const heldDistanceIn = (word: ReactNode) => heldDistance && (
+    <span className={`text-xs font-semibold tabular-nums ${heldOver ? 'text-danger-ink' : 'text-stone-gray'}`}>{word}{gridDistanceLabel(heldDistance).replace(/ (?=ft|sq|hex)/g, '\u00a0')}</span>
   );
+  const heldDistanceText = heldDistance && heldDistanceIn('Carried ');
   // In the compact layout's dock a card of its own; on the wide layout a
   // pill in the token card's line, once the token has moved.
   const heldDistanceCard = heldDistanceText && (compact
     ? <div className="glass-panel px-3 py-1.5">{heldDistanceText}</div>
     : heldDistance.squares > 0 && <span className="rounded-full bg-ink/10 px-2 whitespace-nowrap">{heldDistanceText}</span>);
   const detailsCardShown = hoverCardShown || selectionDetails !== null;
-  const cornerPanelShown = hoverCoordsShown || (heldDistance !== null && !detailsCardShown);
-  const cornerPanelText = (
-    <>
-      {hoverCoordsShown && hoverCoordsText}
-      {!detailsCardShown && heldDistanceText}
-    </>
-  );
+  const cornerPanelShown = heldDistance !== null && !detailsCardShown;
+  // On the wide layout it stands under the tab rail, as wide as that at most, so it never runs under an open panel
+  // (that needs `tabCorner.room`: the chip's own height and 8 above and below, else it keeps the map's uncovered corner).
+  const tabCorner = useTableChrome((st) => st.tabCorner);
+  const cornerChipRef = useRef<HTMLDivElement>(null);
+  const [cornerChipFits, setCornerChipFits] = useState(true);
+  useLayoutEffect(() => {
+    const chip = cornerChipRef.current;
+    if (chip && tabCorner) setCornerChipFits(tabCorner.room >= chip.offsetHeight + 16);
+  }, [tabCorner, heldDistance, detailsCardShown, compact]);
+  const chipInTabCorner = !compact && tabCorner !== null && cornerPanelShown;
+  const cornerPanelText = heldDistanceIn(<span className="sr-only">Carried </span>);
   // ── The wide layout's rail (map/MapRail.tsx), and what it opens ──
   // One column of 44 px cells (40 on a phone layout with a mouse), or two where one does
   // not fit the map's height (map/railLayout.ts); its cells are in rem, so
@@ -5916,11 +5915,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const laserOffered = drawOffered && !eraseOnly;
   const railToolCount = mapToolsShown ? 4 + (drawOffered ? 1 : 0) + (laserOffered ? 1 : 0) : 0;
   const railGmCount = isGM && currentMap ? 2 : 0;
-  // A phone's rail: the zoom as a chip (pinch zooms; a tap fits) and Grid,
-  // then the tools; its group lines sit inside the gaps, so it is as tall as
-  // one group of its cells.
-  const railViewCount = compact ? 2 : 5;
-  const railGroups = compact ? [railViewCount + railToolCount + railGmCount] : [railViewCount, railToolCount, railGmCount];
+  // A phone's rail: Grid and Fit map (pinch zooms), then the tools; its group
+  // lines sit inside the gaps, so it is as tall as one group of its cells.
+  // The fold cell is a group of its own.
+  const railViewCount = compact ? 2 : 4;
+  const railGroups = compact ? [1 + railViewCount + railToolCount + railGmCount] : [1, railViewCount, railToolCount, railGmCount];
   // The map shown between what lies over it, and on a phone above the strip and
   // notes at the map's foot, which the rail fits into.
   // An upright phone's notices lie across its foot, the rail's too.
@@ -5929,9 +5928,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railCover = toolbarFoot !== null && dockStays <= 16 * rootScale ? toolbarFoot : mapCover.bottom;
   const railBottom = railCover + underNotices + (compact ? dockStays : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
-  const railHow = railRoom({ top: mapCover.top, bottom: railCover }, compact, [railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight, sheetUp || underNotices > 0);
-  const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
-  const railPx = railWidth(railTwoCol ? 2 : 1, railCell) * rootScale;
+  const railHow = railRoom({ top: mapCover.top, bottom: railCover }, compact, railFold.folded ? [2] : [1 + railToolCount, 1 + railViewCount + railGmCount], railCellPx, shownMapHeight, sheetUp || underNotices > 0);
+  const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight, compact ? 0 : undefined);
+  const railPx = railWidth(railTwoCol && !railFold.folded ? 2 : 1, railCell) * rootScale;
   // The notices' column stands beside the rail (TableNoticeHost).
   const railTaken = railHow === 'none' ? 0 : railPx;
   useLayoutEffect(() => { useTableChrome.setState({ rail: railTaken }); }, [railTaken]);
@@ -6239,28 +6238,35 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
     }
   };
+  // The card or popover on its way out stands until it is gone; the Grid popover is one of them.
+  const slide = useRailSlide<RailCardKey | 'grid'>(railCard ?? (railPopover === 'grid' ? 'grid' : null));
+  const stripLeaving = compact && slide.leaving !== 'grid' ? slide.leaving : null;
+  const stripCard = railCard ?? stripLeaving;
   // Beside the rail on the wide layout and a tablet, inside the cell's box.
-  const besideCell = (key: RailCardKey) => !compact && railCard === key && (
-    <BesideRail align="bottom">{railCardOf(key, false)}</BesideRail>
+  const besideCell = (key: RailCardKey) => !compact && (railCard === key || slide.leaving === key) && (
+    <BesideRail align="bottom">
+      <RailSlide key={key} from="rail" fresh={slide.fresh} leaving={slide.leaving === key}>{railCardOf(key, false)}</RailSlide>
+    </BesideRail>
   );
   const railView = [
     // Pressed only while its popover is open (whether the grid shows is in the popover), which opens upwards: the cell stands low on the rail.
     <RailCell key="grid" label="Grid" icon={Grid3x3} tour="grid" onNameHeld={railHint.dismiss}
       expanded={railPopover === 'grid'} onClick={() => { if (railPopover === 'grid') { closeRailPopover(); return; } putRailCardsAway('grid'); setRailPopover('grid'); }}>
-      {railPopover === 'grid' && (
+      {(railPopover === 'grid' || slide.leaving === 'grid') && (
         <BesideRail align="bottom">
-          <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[18.5rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0">
-            {gridPopover}
-          </RailPopover>
+          <RailSlide from="rail" fresh={slide.fresh} leaving={slide.leaving === 'grid'}>
+            <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[20rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0 [&_.group-line]:min-w-3!">
+              {gridPopover}
+            </RailPopover>
+          </RailSlide>
         </BesideRail>
       )}
     </RailCell>,
     ...(compact ? [
-      <RailCell key="fit" label="Fit map" text={`${Math.round(mapControls.zoom * 100)}%`} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
+      <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
     ] : [
       <RailCell key="zoom-out" label="Zoom out" icon={ZoomOut} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomOut(zoomCenter)} disabled={mapControls.zoom <= mapControls.minZoom} />,
-      <RailZoom key="zoom" zoom={mapControls.zoom} onSet={(percent) => mapControls.setZoomLevel(percent / 100, zoomCenter)} />,
       <RailCell key="zoom-in" label="Zoom in" icon={ZoomIn} onNameHeld={railHint.dismiss}
         onClick={() => mapControls.zoomIn(zoomCenter)} disabled={mapControls.zoom >= mapControls.maxZoom} />,
       <RailCell key="fit" label="Fit map" icon={Maximize2} onNameHeld={railHint.dismiss} onClick={mapControlActions.fit} />,
@@ -6428,6 +6434,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   return (
     <div
       ref={containerRef}
+      // The square under the pointer is shown nowhere; the tests read it here to see where the map stands.
+      data-pointed={hoverCoords ? `(${hoverCoords.x}, ${hoverCoords.y})` : undefined}
       // The map's box, which a card beside the rail stays inside (cardParts.tsx).
       data-rail-area=""
       className="relative w-full h-full bg-parchment"
@@ -6449,6 +6457,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         role="application"
         aria-label="Map"
         data-tour="map"
+        // The zoom in percent, for tests: nothing on screen says it.
+        data-zoom={Math.round(mapControls.zoom * 100)}
         aria-describedby={mapHintId}
         className="absolute inset-0 overflow-clip select-none [-webkit-touch-callout:none] outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
         style={{
@@ -6599,18 +6609,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* Not while the panel leaves no map to work on; a phone's, whose sheet at rest leaves a strip, not
           while even its two columns (the tools | the view and the DM's layers) find no room. */}
       {railHow !== 'none' && <MapRail scrolls={railHow === 'scroll'}
+          folded={railFold.folded}
+          onFold={railFold.toggle}
+          onNameHeld={railHint.dismiss}
           view={railView}
           tools={railTools}
           gm={railGm}
           twoColumns={railTwoCol}
           slim={compact}
+          openHeight={(railTwoCol ? Math.max(railColumnHeight([1 + railToolCount], railCellPx, 0), railColumnHeight([1 + railViewCount + railGmCount], railCellPx, 0)) : railColumnHeight(railGroups, railCellPx, 0)) + 2}
           // A phone's is centred on the shown map, above an open dock; elsewhere it stands at the top right.
           centred={compact}
           top={mapCover.top}
           right={mapCover.right}
           bottom={railBottom}
           // Out of the way of a card or popover beside the rail.
-          hint={railHint.shown && !railCard && !railPopover && !paint.on && !statCardsOpen && !(tableLayout === 'phone' && selectionDetails)
+          hint={railHint.shown && !railFold.folded && !railCard && !railPopover && !paint.on && !statCardsOpen && !(tableLayout === 'phone' && selectionDetails)
             ? <RailHint onDismiss={railHint.dismiss} /> : undefined}
         />}
       {asPlayerSlot && previewOffered && createPortal(viewMenu, asPlayerSlot)}
@@ -6866,24 +6880,35 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
       })()}
 
-      {/* Hover Coordinates, unless the selection's details sit there, and
-          how far a held token has come */}
-      {/* The map's bottom-left corner, above an open dock: the square under
-          the pointer and how far a held token has come, or the token card.
+      {/* The map's bottom-left corner, above an open dock: how far a held
+          token has come, or the token card.
           On a phone not while a strip is up, which leaves little map to draw on. */}
       {/* Left of the rail, which would lie over the card's X on a phone. */}
       <div className="pointer-events-none absolute" style={{ ...mapCover, right: mapCover.right + railTaken + BAND_GAP }}>
-        {cornerPanelShown && !compact && (
+        {cornerPanelShown && !compact && !(chipInTabCorner && cornerChipFits) && (
           <div className="absolute bottom-2 left-2 glass-panel px-3 py-1.5 flex items-baseline gap-3">
             {cornerPanelText}
           </div>
         )}
-        {!(compact && (railCard || paint.on)) && tokenDetails(false)}
+        {!(compact && (stripCard || paint.on)) && tokenDetails(false)}
       </div>
+
+      {chipInTabCorner && (
+        // Laid out even where it does not fit, so that its height stays measured.
+        <div
+          ref={cornerChipRef}
+          data-corner-chip=""
+          aria-hidden={cornerChipFits ? undefined : true}
+          className={cn('pointer-events-none absolute bottom-2 glass-panel flex flex-col items-center gap-2 px-1 py-2 text-center [&>span]:block [&>span]:[text-box:trim-both_cap_alphabetic]', !cornerChipFits && 'invisible')}
+          style={{ left: tabCorner.left, width: tabCorner.width }}
+        >
+          {cornerPanelText}
+        </div>
+      )}
 
       {/* The compact layout's dock at the foot of the map, from the top: why
           a lit map is dark for a player with no token, the ruler's hint, a
-          row of the square under the pointer at the left and the DM's
+          row of how far a held token has come at the left and the DM's
           Player Preview controls at the right, and the token's details.
           Laid out as a column from the foot, so each stands clear of the
           one below it whatever its height. It is the map's size, a size container, so the
@@ -6893,7 +6918,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div data-map-dock="" className="absolute z-30 flex flex-col justify-end pointer-events-none [container-type:size]" style={mapCover}>
           {/* What the dock holds, measured: the GM's stack stops above it. */}
           <div ref={dockContentRef} className="flex min-h-0 flex-col">
-            {/* The square under the pointer, over the token card's corner. */}
+            {/* How far a held token has come, over the token card's corner. */}
             {cornerPanelShown && (
               <div className={`${DOCK_ROW} flex shrink-0 ${noTokenNote || rulerNeedsToken ? 'pb-2' : ''}`}>
                 <div className="min-w-0 glass-panel px-3 py-1.5 flex items-baseline gap-3">
@@ -6906,8 +6931,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 {noTokenNote && <div className={`self-center ${MAP_NOTE}`}>{noTokenNote}</div>}
                 {rulerNeedsToken && <div className={`self-center ${MAP_NOTE}`}>{RULER_NEEDS_TOKEN}</div>}
               </div>
-              {railCard && railCardOf(railCard, true)}
-              {!railCard && !paint.on && summonBar('border-t border-hairline')}
+              {stripCard && (
+                <RailSlide key={stripCard} from="below" fresh={slide.fresh} leaving={!railCard}>{railCardOf(stripCard, true)}</RailSlide>
+              )}
+              {!stripCard && !paint.on && summonBar('border-t border-hairline')}
               {paint.on && currentMap && (
                 <PaintControls
                   strip

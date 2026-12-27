@@ -21,6 +21,12 @@ function setup() {
   return renderHook(() => useMapControls(CONFIG));
 }
 
+/** To an exact zoom, as a pinch gets there. */
+function zoomAt(result: { current: ReturnType<typeof useMapControls> }, value: number) {
+  result.current.pinchStart();
+  result.current.pinchBy(value / result.current.viewRef.current.zoom, { x: 0, y: 0 }, 0, 0);
+}
+
 describe('screenToGrid', () => {
   it('maps the TOP-LEFT pixel to the TOP grid row, not row 0', () => {
     // The convention that matters: grid Y counts up from the bottom, so the
@@ -60,7 +66,7 @@ describe('screenToGrid / gridToScreen round-trip', () => {
   it('survives a round-trip under zoom and pan', () => {
     const { result } = setup();
     act(() => {
-      result.current.setZoomLevel(2);
+      zoomAt(result, 2);
     });
     act(() => {
       result.current.startDrag({ clientX: 0, clientY: 0 } as MouseEvent);
@@ -77,7 +83,7 @@ describe('screenToGrid / gridToScreen round-trip', () => {
   it('keeps grid Y 0 at the bottom of the map under zoom', () => {
     const { result } = setup();
     act(() => {
-      result.current.setZoomLevel(2);
+      zoomAt(result, 2);
     });
     // Bottom row must still be further down the screen than the top row.
     const bottom = result.current.gridToScreen({ x: 0, y: 0 });
@@ -101,15 +107,15 @@ describe('isWithinBounds', () => {
 describe('zoom', () => {
   it('clamps to the configured bounds', () => {
     const { result } = setup();
-    act(() => { result.current.setZoomLevel(99); });
+    act(() => { zoomAt(result, 99); });
     expect(result.current.zoom).toBe(result.current.maxZoom);
-    act(() => { result.current.setZoomLevel(0.001); });
+    act(() => { zoomAt(result, 0.001); });
     expect(result.current.zoom).toBe(result.current.minZoom);
   });
 
   it('scales the on-screen grid size', () => {
     const { result } = setup();
-    act(() => { result.current.setZoomLevel(2); });
+    act(() => { zoomAt(result, 2); });
     expect(result.current.getScaledGridSize()).toBe(100);
   });
 });
@@ -213,7 +219,7 @@ describe('a zoom floor that rose over the view', () => {
       ({ minZoom }) => useMapControls({ ...CONFIG, minZoom }),
       { initialProps: { minZoom: 0.02 } }
     );
-    act(() => { result.current.setZoomLevel(0.02); });
+    act(() => { zoomAt(result, 0.02); });
     rerender({ minZoom: 0.05 });
 
     act(() => { result.current.zoomOut(); });

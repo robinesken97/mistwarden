@@ -1066,7 +1066,7 @@ describe('with part of the map covered', () => {
     const menu = menuRow('Rotate').closest<HTMLElement>('.fixed')!;
     return [parseFloat(menu.style.left), parseFloat(menu.style.top)];
   };
-  const zoomShown = () => screen.getByRole('button', { name: /^Zoom \d+%/ }).textContent;
+  const zoomShown = () => `${document.querySelector('[data-tour="map"]')!.getAttribute('data-zoom')}%`;
   const railColumns = () => screen.getByRole('navigation', { name: 'Map tools' }).getAttribute('data-rail-columns');
 
   it.each([
@@ -1184,7 +1184,10 @@ describe('with part of the map covered', () => {
   it('stands its corner panel in the uncovered part', () => {
     render(<MapCanvas />);
 
-    mouse.move(surface(), { clientX: page.left + 300, clientY: page.top + 300 });
+    show(goblin());
+    const on = (x: number, y: number) => ({ clientX: page.left + at(x, y).clientX, clientY: page.top + at(x, y).clientY });
+    mouse.down(surface(), on(0, 19));
+    mouse.move(surface(), on(5, 14), 1);
 
     const panel = document.querySelector<HTMLElement>('.glass-panel.bottom-2.left-2')!;
     // And left of the rail, which stands 8 px in from the free part's edge.
