@@ -122,6 +122,8 @@ const weaponMatches = z.array(z.object({
 const bonusAttackHook = z.object({
   on: z.enum(BONUS_EVENTS),
   with: weaponMatches.optional(),
+  list: shortText.min(1).max(40).optional(),
+  from: shortText.min(1).max(100).optional(),
   unlock: z.discriminatedUnion('do', [
     z.object({
       do: z.literal('attack'), with: weaponMatches.optional(),
@@ -134,7 +136,9 @@ const bonusAttackHook = z.object({
   ]),
 }).strict()
   .refine((h) => h.on === 'dash' || !('straight' in h.unlock && h.unlock.straight), { message: 'Only what the Dash action opens counts a straight walk' })
-  .refine((h) => h.on !== 'dash' || !h.with, { message: 'The Dash action is taken with no weapon' });
+  .refine((h) => !h.with || ['meleeCritOrZero', 'attackAction', 'hit'].includes(h.on), { message: 'Only an attack is made with a weapon' })
+  .refine((h) => !h.list || h.on === 'cast' || h.on === 'cantrip', { message: 'Only a spell is of a class\'s list' })
+  .refine((h) => (h.on === 'spend') === !!h.from, { message: 'What is spent names what it is spent from, and nothing else does' });
 
 const ABILITY = ABILITY_KEYS.join('|');
 const STAT_TARGET = new RegExp(

@@ -327,7 +327,7 @@ describe('a bonus action opened by something done this turn', () => {
     expect(opens({ on: 'meleeCritOrZero' })).toBe(true);
     expect(opens({ on: 'meleeCritOrZero' }, { melee: false })).toBe(false);
     expect(opens({ on: 'meleeCritOrZero' }, { unarmed: true })).toBe(false);
-    expect(opens({ on: 'dash' })).toBe(false);
+    for (const on of ['dash', 'cast', 'cantrip', 'spend'] as const) expect(opens({ on })).toBe(false);
   });
 
   type Damage = Parameters<typeof unlockedDamage>[0];

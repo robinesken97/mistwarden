@@ -160,6 +160,44 @@ describe('what opens a bonus action attack', () => {
     expect(await unlocked(glaive)).toMatchObject({ ok: false });
   });
 
+  describe('a spell cast with the action', () => {
+    const cast = (name: string, extra: Extra = {}) => call(player, 'combat.request', { kind: 'cast', mapId, actorTokenId: 'brann', targetTokenIds: [], spell: { name: `${name} ${runId}`, ...(name !== 'Spark' && { slotLevel: 1 }) }, ...extra });
+    beforeAll(async () => {
+      const spell = (name: string, level: number, castingTime = '1 action') => ({ campaignId, name: `${name} ${runId}`, level, castingTime, classes: ['Wizard'] });
+      await prisma.spellTemplate.createMany({ data: [spell('Spark', 0), spell('Blast', 1), spell('Quickstep', 1, '1 bonus action')] });
+    });
+    afterAll(() => prisma.spellTemplate.deleteMany({ where: { campaignId } }));
+
+    it('opens an attack after a cantrip where the hook names cantrips, and after any spell where it names spells', async () => {
+      const opened = async (on: string, name: string, more: Extra = {}, extra: Extra = {}) => {
+        fight();
+        await feat({ on, unlock: { do: 'attack' }, ...more });
+        expect(await cast(name, extra)).toMatchObject({ ok: true });
+        return (await unlocked()).ok;
+      };
+      expect(await opened('cantrip', 'Spark')).toBe(true);
+      expect(await opened('cantrip', 'Blast')).toBe(false);
+      expect(await opened('cast', 'Spark')).toBe(true);
+      expect(await opened('cast', 'Blast')).toBe(true);
+      expect(await opened('cast', 'Blast', { list: 'wizard' })).toBe(true);
+      expect(await opened('cast', 'Blast', { list: 'Bard' })).toBe(false);
+      // With the bonus action, or from an item: not the action's own spell.
+      expect(await opened('cast', 'Quickstep')).toBe(false);
+      expect(await opened('cast', 'Blast', {}, { castFrom: 'item' })).toBe(false);
+    });
+
+    it('stays open once a spell attack has hit or missed, and is no Attack action', async () => {
+      for (const roll of [HIT, MISS]) {
+        fight();
+        await feat({ on: 'cantrip', unlock: { do: 'attack' } }, { on: 'attackAction', unlock: { do: 'shove' } });
+        expect(await swing({ ...roll, weapon: undefined, weaponAttack: undefined, spell: { name: `Spark ${runId}` } })).toMatchObject({ ok: true });
+        await new Promise((r) => setTimeout(r, 100));
+        expect(await shove()).toMatchObject({ ok: false });
+        expect(await unlocked()).toMatchObject({ ok: true });
+      }
+    });
+  });
+
   it('counts one sent twice with one id once, and gives one of two clients at once the attack', async () => {
     await feat(POLE);
     await swing({ ...HIT, ...glaive });

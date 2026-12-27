@@ -175,6 +175,9 @@ describe('effect schemas', () => {
       expect(hook({ on: 'hit', with: [{ kind: 'improvised' }], unlock: { do: 'grapple' } })).toBe(true);
       expect(hook({ on: 'dash', unlock: { do: 'attack', straight: { damage: 5 } } })).toBe(true);
       expect(hook({ on: 'dash', unlock: { do: 'shove', straight: { push: 10 } } })).toBe(true);
+      expect(hook({ on: 'cantrip', unlock: { do: 'attack' } })).toBe(true);
+      expect(hook({ on: 'cast', list: 'Bard', unlock: { do: 'attack' } })).toBe(true);
+      expect(hook({ on: 'spend', from: 'Ki', unlock: { do: 'attack', with: [{ kind: 'unarmed' }] } })).toBe(true);
       expect(ok({ kind: 'bonusAction', does: ['dash', 'disengage', 'hide'] })).toBe(true);
     });
     it.each<[string, unknown]>([
@@ -188,6 +191,10 @@ describe('effect schemas', () => {
       ['21 damage for the straight walk', { on: 'dash', unlock: { do: 'attack', straight: { damage: 21 } } }],
       ['another push', { on: 'dash', unlock: { do: 'shove', straight: { push: 30 } } }],
       ['a straight walk without Dash', { on: 'hit', unlock: { do: 'attack', straight: { damage: 5 } } }],
+      ['a weapon for a cast', { on: 'cast', with: [{ melee: true }], unlock: { do: 'attack' } }],
+      ['a list for an attack', { on: 'hit', list: 'Bard', unlock: { do: 'attack' } }],
+      ['points of nothing', { on: 'spend', unlock: { do: 'attack' } }],
+      ['points for a cast', { on: 'cast', from: 'Ki', unlock: { do: 'attack' } }],
       ['a weapon for Dash', { on: 'dash', with: [{ melee: true }], unlock: { do: 'attack' } }],
       ['a field it does not know', { on: 'hit', unlock: { do: 'attack' }, twice: true }],
     ])('refuses %s', (_name, value) => { expect(hook(value)).toBe(false); });

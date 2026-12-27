@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * What an attack did, written into the attacker's turn (websocket/initiativeState.ts TurnEvent), so it can open a bonus
+ * What an attack did, or what was spent as part of the action, written into the attacker's turn (websocket/initiativeState.ts TurnEvent), so it can open a bonus
  * action attack, shove or grapple (utils/rules/effects/bonusAttacks.ts). services/combatCosts.ts records the attack before
  * it rolls, and only for a creature with a feature that fits its weapon; here its outcome follows once it is settled, and
  * once its damage is on. Nothing is written once the turn has passed or the attack was taken back.
@@ -14,10 +14,12 @@ import type { Server } from 'socket.io';
 import type { CombatEvent, CombatEventSent } from '../utils/rules/effects/combatEvent';
 import type { BonusEvent } from '../utils/rules/effects/bonusAttacks';
 import { getState, type TurnEvent } from '../websocket/initiativeState';
+import type { Token } from '../websocket/shared';
 import { ChangedOnly } from '../websocket/changedOnly';
 import { bestEffort } from '../websocket/utils';
 import { resendInitiativeState } from './initiative';
-import { changeEconomy, mapTokens } from './turnEconomy';
+import { actionEvent } from './combatCosts';
+import { changeEconomy, mapTokens, tokenSheet } from './turnEconomy';
 import { tokenPlayers } from '../utils/standIns';
 
 /** The attack of this turn an event is, with what it can open. */
@@ -45,10 +47,20 @@ export async function noteOutcome(io: Server, campaignId: string, event: CombatE
     const hidden = did.filter((on) => !told.includes(on));
     const before = recordOf(campaignId, event);
     if (!before || (did.every((on) => before.on.includes(on)) && hidden.length === (before.hidden?.length ?? 0))) return;
-    const noted: TurnEvent = { id: before.id, hooks: before.hooks, on: ['attackAction', ...did], ...(hidden.length > 0 && { hidden }) };
+    const noted: TurnEvent = { id: before.id, hooks: before.hooks, on: [...before.on.filter((on) => on !== 'hit' && on !== 'meleeCritOrZero'), ...did], ...(hidden.length > 0 && { hidden }) };
     // Of what is hidden the players read nothing, not even that the order was sent again.
     const changed = new ChangedOnly();
     await changed.prime(() => resendInitiativeState(io, campaignId, changed));
     if (changeEconomy(campaignId, actor.tokenId, (e) => ({ ...e, events: e.events?.map((o) => (o.id === event.id ? noted : o)) })).ok) await resendInitiativeState(io, campaignId, changed);
+  });
+}
+
+/** Points of a feature of these names, spent on its turn as part of its action: what that opens, once a turn. */
+export async function noteSpent(io: Server, campaignId: string, token: Token, payers: readonly string[]): Promise<void> {
+  if (!getState(campaignId).active || getState(campaignId).currentTokenId !== token.id) return;
+  await bestEffort('combat.turnEvents', async () => {
+    const spent = await actionEvent(campaignId, token, await tokenSheet(campaignId, token), 'spend', payers);
+    if (!spent || getState(campaignId).currentTokenId !== token.id) return;
+    if (changeEconomy(campaignId, token.id, (e) => ({ ...e, events: [...(e.events ?? []).filter((o) => o.id !== spent.id), spent] })).ok) await resendInitiativeState(io, campaignId);
   });
 }
