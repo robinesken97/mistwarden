@@ -15,7 +15,7 @@
  * Styles: styles/print.css.
  */
 
-import { Fragment, memo, useMemo, type ComponentProps, type ReactNode } from 'react';
+import { Fragment, useMemo, type ComponentProps, type ReactNode } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { ArrowRightFromLine, BookOpenCheck, CircleStar, Clock, Crosshair, Hand, Hourglass, Ruler, ShieldCheck, WandSparkles } from 'lucide-react';
 import { api } from '@/services/api';
@@ -230,14 +230,8 @@ function CastLine({ cast }: { cast: NonNullable<PrintSpell['cast']> }) {
   );
 }
 
-/** All a card shows of its spell; the symbol of its source (`from`) goes by the name beside it. */
-const cardKey = ({ cast, ...rest }: PrintSpell) => JSON.stringify([rest, cast && { ...cast, from: undefined }]);
-
-/**
- * `span`: the card's width in sixths of the page. Drawn anew only when its spell says something else: a wizard's cards at
- * three widths took seconds at every press of a switch beside the paper.
- */
-const SpellCard = memo(function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
+/** `span`: the card's width in sixths of the page. */
+function SpellCard({ spell, span }: { spell: PrintSpell; span: CardWidth }) {
   const facts = stats(spell);
   // The same object while its numbers stay: a page is drawn many times while it is measured.
   const figuresKey = JSON.stringify(spell.figures);
@@ -265,7 +259,7 @@ const SpellCard = memo(function SpellCard({ spell, span }: { spell: PrintSpell; 
       </div>
     </PrintCard>
   );
-}, (old, now) => old.span === now.span && (old.spell === now.spell || cardKey(old.spell) === cardKey(now.spell)));
+}
 
 /**
  * Per casting class its ability, save DC, attack and how many spells it may prepare:
