@@ -12,10 +12,17 @@ import { formulaValue } from './formula';
 import { readEffects, type FeatureHeal } from './model';
 import { baseFeatureName } from './srdFeatures';
 
+/**
+ * Effects copied from an instance mapping onto an entry that counts no uses (yet: its level steps start later, or removed by
+ * hand): a use that costs one is not offered. The SRD's are not copied and keep their own way.
+ */
+export const noCountToPay = (entry: Pick<FeatureEntry, 'uses' | 'blocksMode'>): boolean => !entry.uses && entry.blocksMode?.effects === 'computed';
+
 /** The healing of a feature the sheet lists: its own effects', else its mapping's; undefined for a feature that heals nobody. */
-export function featureHealOf(sheet: unknown, entry: Pick<FeatureEntry, 'name' | 'effects'>): FeatureHeal | undefined {
+export function featureHealOf(sheet: unknown, entry: Pick<FeatureEntry, 'name' | 'effects' | 'uses' | 'blocksMode'>): FeatureHeal | undefined {
   const own = readEffects(entry.effects)?.flatMap((e) => (e.off ? [] : e.modifiers)).find((m) => m.kind === 'heal');
-  if (own?.kind === 'heal') return own;
+  // The same uses `healSpent` would refuse for want of a count.
+  if (own?.kind === 'heal') return noCountToPay(entry) && !own.cost && own.points !== 'pool' && !own.oncePerTarget && (!healsNothing(own) || own.cure === 'spell') ? undefined : own;
   const name = baseFeatureName(entry.name);
   for (const { source, modifier } of sheetModifiers(sheet)) if (modifier.kind === 'heal' && baseFeatureName(source.name) === name) return modifier;
   return undefined;

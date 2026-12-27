@@ -270,16 +270,19 @@ export function mappedEntry(entry: FeatureEntry, origin: FeatureOrigin, rows: re
 
 /**
  * A feature already on the sheet after a level gained: a count of uses the instance's mapping gives (`max` the proficiency bonus)
- * follows the sheet as it is now, spent ones kept. One set by hand stays; the SRD table's are the level-up's own (featureUses.ts).
+ * follows the sheet as it is now, spent ones kept, and one it gives only from this level appears. One set or removed by hand
+ * stays; a later entry of a tracker `before` it gets none; the SRD table's are the level-up's own (featureUses.ts).
  */
-export function recountedUses<T>(entry: T, rows: readonly MappingRow[], sheet: unknown): T {
+export function recountedUses<T>(entry: T, rows: readonly MappingRow[], sheet: unknown, before: readonly unknown[] = []): T {
   const read = entry && typeof entry === 'object' ? readFeatureEntries([entry])[0] : undefined;
-  if (!read?.uses || !read.origin || read.blocksMode?.uses !== 'computed') return entry;
+  if (!read?.origin || (read.blocksMode?.uses ?? (read.uses ? 'manual' : 'computed')) !== 'computed') return entry;
   const resolved = resolveMapping(read.origin, read.name, rows);
   if (resolved?.from !== 'instance' || !resolved.mapping.uses) return entry;
+  const key = trackerKey(read.name, resolved.mapping);
+  if (!read.uses && readFeatureEntries(before).some((e) => trackerKey(e.name, resolved.mapping) === key)) return entry;
   if (usesUnlimited(resolved.mapping.uses, sheet)) return (({ uses: _counted, ...rest }) => rest)(entry as T & { uses?: unknown }) as T;
   const uses = blockFor('uses', resolved.mapping, read, sheet);
-  return uses === undefined || same(uses, read.uses) ? entry : { ...entry, uses };
+  return uses === undefined || same(uses, read.uses) ? entry : { ...entry, uses, blocksMode: { ...read.blocksMode, uses: 'computed' } };
 }
 
 // ── The re-sync ──

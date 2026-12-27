@@ -5,7 +5,11 @@
  * counters kept, hand-set blocks left byte for byte, a second run changing
  * nothing. SRD 5.1 names only.
  */
-import { inferOrigin, otherConflicts, resolveMapping, resyncFeatures, type MappingRow, type OriginLibrary } from '../effects';
+import { inferOrigin, mappedEntry, otherConflicts, recountedUses, resolveMapping, resyncFeatures, type MappingRow, type OriginLibrary } from '../effects';
+import { featureChanceOf } from '../effects/chance';
+import { featureHealOf } from '../effects/heal';
+import { saveAttackOf } from '../effects/saveAttack';
+import type { FeatureEntry } from '../../featureEntries';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
 const sheet = (extra: Record<string, unknown>) => ({
@@ -195,5 +199,40 @@ describe('resyncFeatures', () => {
     });
     expect(otherConflicts(s)).toEqual([{ kind: 'save', key: 'dexterity', other: 1, effects: ['Ring of Protection'] }]);
     expect(resyncFeatures(s, [], library).otherConflicts).toHaveLength(1);
+  });
+});
+
+describe('uses a mapping gives only from a later level', () => {
+  const uses = { max: { class: 'fighter', steps: [{ level: 10, value: 1 }, { level: 15, value: 2 }] }, recharge: 'long' as const };
+  const modifiers = [
+    { kind: 'heal', amount: 5, to: 'self', action: 'bonus' },
+    { kind: 'saveAttack', area: { shape: 'radius', feet: 10 }, ability: 'wis', dc: 12, action: 'action' },
+    { kind: 'chance', atMost: 50, action: 'action' },
+  ];
+  const rows = [{ kind: 'class', owner: 'fighter', name: 'stone mantle', mapping: { uses, effects: [{ name: 'Stone Mantle', source: { kind: 'feature', name: 'Stone Mantle' }, modifiers }] } }] as unknown as MappingRow[];
+  const at = (level: number) => sheet({ level, classes: [{ name: 'Fighter', level }] });
+  const added = mappedEntry({ name: 'Stone Mantle', description: '' }, { kind: 'class', owner: 'Fighter', level: 1 }, rows, at(1));
+  const offered = (entry: FeatureEntry, level: number) => [featureHealOf(at(level), entry), saveAttackOf(at(level), entry), featureChanceOf(at(level), entry)].map(Boolean);
+
+  it('offers no use below the first step', () => {
+    expect(added.uses).toBeUndefined();
+    expect(offered(added, 1)).toEqual([false, false, false]);
+    expect(recountedUses(added, rows, at(9))).toBe(added);
+  });
+
+  it('counts them in full at that level, and offers the use from then on', () => {
+    const counted = recountedUses(added, rows, at(10));
+    expect(counted).toMatchObject({ uses: { max: 1, used: 0, recharge: 'long' }, blocksMode: { uses: 'computed' } });
+    expect(offered(counted, 10)).toEqual([true, true, true]);
+    const spent = { ...counted, uses: { ...counted.uses!, used: 1 } };
+    expect(recountedUses(spent, rows, at(15)).uses).toMatchObject({ max: 2, used: 1 });
+  });
+
+  it('leaves a count removed or set by hand, and a later entry of the same tracker', () => {
+    const removed: FeatureEntry = { ...added, blocksMode: { ...added.blocksMode, uses: 'manual' } };
+    expect(recountedUses(removed, rows, at(10))).toBe(removed);
+    const typed: FeatureEntry = { ...removed, uses: { max: 4, used: 3, recharge: 'short' } };
+    expect(recountedUses(typed, rows, at(10))).toBe(typed);
+    expect(recountedUses(added, rows, at(10), [added])).toBe(added);
   });
 });

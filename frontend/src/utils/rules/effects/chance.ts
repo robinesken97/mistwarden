@@ -7,13 +7,14 @@
 import type { FeatureEntry } from '../../featureEntries';
 import { sheetModifiers } from './evaluate';
 import { formulaValue } from './formula';
+import { noCountToPay } from './heal';
 import { readEffects, type Effect, type FeatureChance } from './model';
 import { baseFeatureName } from './srdFeatures';
 
 /** The chance of a feature the sheet lists: its own effects', else its mapping's; undefined for a feature that has none. */
-export function featureChanceOf(sheet: unknown, entry: Pick<FeatureEntry, 'name' | 'effects'>): FeatureChance | undefined {
+export function featureChanceOf(sheet: unknown, entry: Pick<FeatureEntry, 'name' | 'effects' | 'uses' | 'blocksMode'>): FeatureChance | undefined {
   const own = readEffects(entry.effects)?.flatMap((e) => (e.off ? [] : e.modifiers)).find((m) => m.kind === 'chance');
-  if (own?.kind === 'chance') return own;
+  if (own?.kind === 'chance') return noCountToPay(entry) ? undefined : own;
   const name = baseFeatureName(entry.name);
   for (const { source, modifier } of sheetModifiers(sheet)) if (modifier.kind === 'chance' && baseFeatureName(source.name) === name) return modifier;
   return undefined;
