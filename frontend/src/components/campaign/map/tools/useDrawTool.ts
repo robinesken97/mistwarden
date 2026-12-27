@@ -469,7 +469,6 @@ export function useDrawTool(options: DrawToolOptions) {
     move(at: PointerAt) {
       if (panningRef.current) {
         mapControls.handleDrag(at.e);
-        markDirty('terrain', 'tokens', 'overlay');
         return true;
       }
       if (kind === 'polygon' && cornersRef.current) {

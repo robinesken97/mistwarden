@@ -11,7 +11,7 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { useEffect, useState } from 'react';
-import { render, screen, fireEvent, act, createEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, act, createEvent, within, waitFor } from '@testing-library/react';
 import { FileText } from 'lucide-react';
 import { TokenLayer, TokenType, type CampaignMap, type Token } from '@/types';
 import type { LightSource, WallSegment } from '@/types/walls';
@@ -686,6 +686,39 @@ describe('a token selected by a tap, and the next finger', () => {
 
     expect(sentOf('token.move.start')).toHaveLength(1);
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 4, y: 19 }]);
+  });
+});
+
+describe('what a moving pointer costs', () => {
+  const drawing = recordDrawing();
+  const layers = () => [...document.querySelectorAll('canvas')].slice(0, 3);
+  const settle = async () => { await nextFrame(); await nextFrame(); await nextFrame(); };
+  /** How often each layer was drawn since the last take, and the pans it was drawn at. */
+  const pans = () => layers().map((layer) => drawing.take(layer)
+    .filter((c) => c.method === 'setTransform' && c.args[4] !== 0).map((c) => c.args[4]));
+
+  it('draws a drag of many steps once a layer, at its last step', async () => {
+    render(<MapCanvas />);
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
+    await settle();
+    pans();
+    mouse.down(surface(), px(500, 500));
+    for (const x of [510, 530, 550]) mouse.move(surface(), px(x, 500), 1);
+    await settle();
+    expect(pans()).toEqual([[50], [50], [50]]);
+  });
+
+  it('draws nothing while the pointer crosses empty squares', async () => {
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 0, 19));
+    mouse.move(surface(), square(5, 5), 0);
+    await settle();
+    layers().forEach((layer) => drawing.take(layer));
+    mouse.move(surface(), square(6, 5), 0);
+    mouse.move(surface(), square(7, 5), 0);
+    await settle();
+    expect(layers().map((layer) => drawing.take(layer).length)).toEqual([0, 0, 0]);
+    expect(readout()).toBe('(7, 5)');
   });
 });
 
@@ -2024,13 +2057,13 @@ describe('the keys and a finger', () => {
 describe('two fingers', () => {
   // In the app the canvas sits beside the sidebar and under the header, so
   // the fingers' page position is not the canvas's.
-  const original = HTMLCanvasElement.prototype.getBoundingClientRect;
+  const original = HTMLDivElement.prototype.getBoundingClientRect;
   beforeEach(() => {
-    HTMLCanvasElement.prototype.getBoundingClientRect = () =>
+    HTMLDivElement.prototype.getBoundingClientRect = () =>
       ({ left: 100, top: 50, right: 1100, bottom: 1050, width: 1000, height: 1000, x: 100, y: 50, toJSON: () => ({}) }) as DOMRect;
   });
   afterEach(() => {
-    HTMLCanvasElement.prototype.getBoundingClientRect = original;
+    HTMLDivElement.prototype.getBoundingClientRect = original;
   });
   const onPage = (x: number, y: number) => px(x + 100, y + 50);
 
@@ -2072,7 +2105,7 @@ describe('two fingers', () => {
     expect(readout()).toBe('(5, 13)');
   });
 
-  it('zoom no further than 300%', () => {
+  it('zoom no further than 300%', async () => {
     render(<MapCanvas />);
 
     const a = contact('touch', 1);
@@ -2082,7 +2115,8 @@ describe('two fingers', () => {
     a.move(surface(), onPage(0, 500));
     b.move(surface(), onPage(1000, 500));
 
-    expect(zoom()).toBe('300%');
+    // The label follows once the fingers rest.
+    await waitFor(() => expect(zoom()).toBe('300%'));
   });
 });
 

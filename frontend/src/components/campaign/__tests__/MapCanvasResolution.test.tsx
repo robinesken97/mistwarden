@@ -270,7 +270,7 @@ function surface(): HTMLCanvasElement {
   return input;
 }
 
-/** Each layer as [pixels wide, pixels high, CSS width, CSS height]. */
+/** Each layer as [pixels wide, pixels high, CSS width, CSS height]: the container and a quarter of it more on each side (map/useMovingView.ts). */
 function sizes() {
   return layers().map((c) => [c.width, c.height, c.style.width, c.style.height]);
 }
@@ -296,18 +296,18 @@ const cleared = (w: number, h: number) => [
 ];
 
 describe('the canvases at the screen ratio', () => {
-  it('at ratio 1 are the container size, as before', () => {
+  it('at ratio 1 are the container size and its margin', () => {
     render(<MapCanvas />);
 
     expect(layers()).toHaveLength(3);
-    expect(sizes()).toEqual(Array(3).fill([800, 600, '800px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([1200, 900, '1200px', '900px']));
   });
 
-  it('at ratio 2 hold twice the container size in pixels and keep its CSS size', () => {
+  it('at ratio 2 hold twice their CSS size in pixels', () => {
     setRatio(2);
     render(<MapCanvas />);
 
-    expect(sizes()).toEqual(Array(3).fill([1600, 1200, '800px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([2400, 1800, '1200px', '900px']));
   });
 
   it('drop the fraction of a pixel the layout gives the container', () => {
@@ -315,7 +315,7 @@ describe('the canvases at the screen ratio', () => {
     container.height = 600.25;
     render(<MapCanvas />);
 
-    expect(sizes()).toEqual(Array(3).fill([812, 600, '812px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([1218, 900, '1218px', '900px']));
   });
 
   it('follow the container when it grows', () => {
@@ -324,7 +324,7 @@ describe('the canvases at the screen ratio', () => {
 
     resizeContainer(1000, 700);
 
-    expect(sizes()).toEqual(Array(3).fill([2000, 1400, '1000px', '700px']));
+    expect(sizes()).toEqual(Array(3).fill([3000, 2100, '1500px', '1050px']));
   });
 });
 
@@ -334,18 +334,18 @@ describe('a change of ratio', () => {
   it('resizes the canvases and draws them again when the window moves to a screen of another density', async () => {
     render(<MapCanvas />);
     await nextFrame();
-    expect(sizes()[0]).toEqual([800, 600, '800px', '600px']);
+    expect(sizes()[0]).toEqual([1200, 900, '1200px', '900px']);
     for (const layer of layers()) drawing.take(layer);
 
     moveToScreen(2);
-    expect(sizes()).toEqual(Array(3).fill([1600, 1200, '800px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([2400, 1800, '1200px', '900px']));
     // Resizing a canvas empties it, so each layer is drawn again at once.
     await nextFrame();
-    for (const layer of layers()) expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(1600, 1200));
+    for (const layer of layers()) expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(2400, 1800));
 
     // The query is asked again for the new ratio, so a move back is heard too.
     moveToScreen(1);
-    expect(sizes()).toEqual(Array(3).fill([800, 600, '800px', '600px']));
+    expect(sizes()).toEqual(Array(3).fill([1200, 900, '1200px', '900px']));
   });
 
   it('keeps one listener on the screen resolution, and none once the map is closed', () => {
@@ -368,7 +368,7 @@ describe('a change of ratio', () => {
     container.height = 480;
     act(() => { window.dispatchEvent(new Event('resize')); });
 
-    expect(sizes()).toEqual(Array(3).fill([960, 720, '640px', '480px']));
+    expect(sizes()).toEqual(Array(3).fill([1440, 1080, '960px', '720px']));
   });
 });
 
@@ -407,10 +407,10 @@ describe('each layer at ratio 2', () => {
 
     const [terrain, tokensLayer, top] = layers();
     const drawn = drawing.take(terrain);
-    expect(drawn.slice(0, 2)).toEqual(cleared(1600, 1200));
+    expect(drawn.slice(0, 2)).toEqual(cleared(2400, 1800));
     expect(drawn.some((c) => c.method === 'fillText')).toBe(false);
     for (const layer of [tokensLayer, top]) {
-      expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(1600, 1200));
+      expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(2400, 1800));
     }
   });
 
@@ -423,7 +423,8 @@ describe('each layer at ratio 2', () => {
     // Fitted to 800 by 600 with a 5% margin: 54%, centred.
     expect(screen.getByText(/^\d+%$/).textContent).toBe('54%');
     const zoom = (600 * 0.9) / 1000;
-    const pan = { x: (800 - 1000 * zoom) / 2, y: (600 - 1000 * zoom) / 2 };
+    // 200 by 150 of margin beside the container.
+    const pan = { x: 200 + (800 - 1000 * zoom) / 2, y: 150 + (600 - 1000 * zoom) / 2 };
     for (const layer of layers()) {
       const transforms = drawing.take(layer).filter((c) => c.method === 'setTransform').map((c) => c.args);
       expect(transforms).toContainEqual([2 * zoom, 0, 0, 2 * zoom, 2 * pan.x, 2 * pan.y]);
@@ -432,7 +433,7 @@ describe('each layer at ratio 2', () => {
 
   // The memory pass works on canvases the size of the screen's pixels, so the
   // ratio the map draws at has to reach it.
-  it('builds the explored-memory mask of a lit map through the same transform', async () => {
+  it('draws the remembered ground of a lit map through the same transform', async () => {
     setRatio(2);
     h.set({
       userRole: 'PLAYER',
@@ -440,20 +441,87 @@ describe('each layer at ratio 2', () => {
     });
     render(<MapCanvas />);
     act(() => { useGameStore.getState().setTokens([{ ...token('tok-me', 'Me', 5, 13), controlledBy: 'me' } as Token]); });
-    fire('exploration:state', { mapId: 'map-a', userId: 'me', cells: [0, 1, 2, 21] });
+    fire('exploration:state', { mapId: 'map-a', userId: 'me', cols: 160, rows: 160, whole: true, runs: [0, 24] });
     pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
     await nextFrame();
 
-    // The remembered squares, one pixel each, drawn onto a screen-sized mask.
-    const isExplored = (src: unknown) => src instanceof HTMLCanvasElement && src.width === 20 && src.height === 20;
-    const mask = [...drawing.recorded].find(([canvas, calls]) =>
-      !canvas.isConnected && canvas.width === 1600 && canvas.height === 1200
-      && calls.some((c) => c.method === 'drawImage' && isExplored(c.args[0])))?.[0];
-    expect(mask).toBeDefined();
+    // The screen-sized grey copy of the ground, kept only where the darkness is.
+    const memory = [...drawing.recorded].find(([canvas, calls]) =>
+      !canvas.isConnected && canvas.width === 2400 && canvas.height === 1800
+      && calls.some((c) => c.method === 'drawImage' && c.args[3] === 1000))?.[0];
+    expect(memory).toBeDefined();
     const zoom = (600 * 0.9) / 1000;
-    const pan = { x: (800 - 1000 * zoom) / 2, y: (600 - 1000 * zoom) / 2 };
-    const transforms = drawing.take(mask!).filter((c) => c.method === 'setTransform').map((c) => c.args);
+    // 200 by 150 of margin beside the container.
+    const pan = { x: 200 + (800 - 1000 * zoom) / 2, y: 150 + (600 - 1000 * zoom) / 2 };
+    const transforms = drawing.take(memory!).filter((c) => c.method === 'setTransform').map((c) => c.args);
     expect(transforms).toContainEqual([2 * zoom, 0, 0, 2 * zoom, 2 * pan.x, 2 * pan.y]);
+  });
+});
+
+describe("a player's fog and darkness while the map moves", () => {
+  const drawing = recordDrawing();
+  const transforms = () => layers().map((c) => c.style.transform);
+  const drawn = () => layers().map((c) => drawing.take(c).length > 0);
+  /** Every frame the drawing takes until it rests. */
+  const settle = async () => { for (let i = 0; i < 6; i++) await nextFrame(); drawn(); };
+
+  beforeEach(async () => {
+    h.set({
+      userRole: 'PLAYER',
+      currentMap: mapWith({ fogEnabled: true, lightingEnabled: true, explorationEnabled: true, globalIllumination: false }),
+    });
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([{ ...token('tok-me', 'Me', 5, 13), controlledBy: 'me' } as Token], 'map-a'); });
+    fire('exploration:state', { mapId: 'map-a', userId: 'me', cols: 160, rows: 160, whole: true, runs: [0, 24] });
+    pictures.find((p) => p.src === '/api/assets/maps/x?size=4096')!.load();
+    await settle();
+  });
+
+  /** Press the empty map at (400, 100) and carry it `x` to the right. */
+  const press = () => mouse.down(surface(), onPage(400, 100));
+  const carryTo = (x: number) => mouse.move(surface(), onPage(400 + x, 100), 1);
+
+  it('lie on the map as it was drawn, and are drawn in the frame that would bare a strip beside them', async () => {
+    press();
+    carryTo(40);
+    await nextFrame();
+    expect(drawn()).toEqual([false, false, false]);
+    expect(new Set(transforms())).toEqual(new Set(['translate(40px) scale(1)']));
+
+    // Past the margin at once: nothing below is left without them.
+    carryTo(390);
+    await nextFrame();
+    expect(drawn()).toEqual([true, true, true]);
+    expect(new Set(transforms())).toEqual(new Set(['translate(0px) scale(1)']));
+  });
+
+  it('are drawn at once when the fog changes under the hand, still lying on the map', async () => {
+    press();
+    carryTo(40);
+    await nextFrame();
+    drawn();
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [182] });
+    await nextFrame();
+    expect(drawn()[2]).toBe(true);
+    expect(new Set(transforms())).toEqual(new Set(['translate(40px) scale(1)']));
+
+    // A token the server hides goes in the same frame as its news.
+    fire('fog:cells', { mapId: 'map-a', revealedCells: [], tokens: { appeared: [], gone: ['tok-me'] } });
+    await nextFrame();
+    expect(drawn().slice(1)).toEqual([true, true]);
+  });
+
+  it('hide the map and the tokens while their canvas is lost, until it is drawn again', async () => {
+    const [terrain, tokensLayer, top] = layers();
+    const seen = () => [terrain, tokensLayer].map((c) => c.style.visibility);
+    act(() => { top.dispatchEvent(new Event('contextlost')); });
+    expect(seen()).toEqual(['hidden', 'hidden']);
+
+    act(() => { top.dispatchEvent(new Event('contextrestored')); });
+    expect(seen()).toEqual(['hidden', 'hidden']);
+    await nextFrame();
+    expect(drawn()[2]).toBe(true);
+    expect(seen()).toEqual(['', '']);
   });
 });
 

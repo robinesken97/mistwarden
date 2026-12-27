@@ -12,6 +12,7 @@ import type { CreatureCombatState } from '../utils/creatureState';
 import type { TokenSummon } from '../validators/tokens';
 import type { TokenObject } from '../utils/rules/worldRules';
 import type { FormSight } from '../utils/visibilityRule';
+import type { SentMemory } from '../utils/exploredMemory';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
@@ -790,16 +791,15 @@ export async function broadcastFogState(io: Server, campaignId: string, mapId: s
  * Send a user's explored memory to those who show it: that user's own
  * sockets in the campaign, so a second tab stays in step, and the GM sockets
  * whose Player Preview is on that user (previewingMemoryOf), so the preview
- * follows the memory as it grows. Each send is the whole memory, a few times
- * a second while a player moves, so a GM socket not previewing them is not
- * sent it. Nobody else: one player's memory is never another's to see.
+ * follows the memory as it grows. A whole memory replaces one not yet sent;
+ * what was newly seen is only that, so each send of it counts. Nobody else: one player's memory is never another's to see.
  */
 export async function broadcastExplorationState(
   io: Server,
   campaignId: string,
   mapId: string,
   userId: string,
-  cells: number[]
+  memory: SentMemory
 ): Promise<void> {
   const sockets = await campaignSockets(io, campaignId);
   // The user's own screens only for a map they may read: a write queued
@@ -809,7 +809,9 @@ export async function broadcastExplorationState(
     const member = s as unknown as AuthenticatedSocket;
     const own = member.userId === userId && canReadMap(member.role, mapId, campaign?.currentMapId);
     if (own || (member.role === 'GM' && member.previewingMemoryOf === userId)) {
-      emitNewestState(s, 'exploration:state', { mapId, userId, cells }, `${mapId}:${userId}`);
+      const state = { mapId, userId, ...memory };
+      if (memory.whole) emitNewestState(s, 'exploration:state', state, `${mapId}:${userId}`);
+      else s.emit('exploration:state', state);
     }
   }
 }
