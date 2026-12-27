@@ -12,7 +12,7 @@ import { moveIsSlowed, moveMultiplier } from '../../movementCost';
 import { rollModeFor } from '../fifthEdition';
 import { attackOutcome, attackerWeapon } from '../attackAutomation';
 import { attackSituation, targetContext, targetReasons, withSituation, type AttackSurroundings, type ContextArea, type ContextEffect, type ContextMap, type ContextToken } from '../targetContext';
-import type { Side } from '../effects/aura';
+import { auraGrantEffect, type Side } from '../effects/aura';
 
 const tok = (id: string, x: number, extra: Partial<ContextToken> = {}): ContextToken => ({
   id, position: { x, y: 10 }, size: { width: 1, height: 1 }, conditions: [], visible: true, layer: 'token', type: 'npc', ...extra,
@@ -278,6 +278,22 @@ describe('an effect against its holder that waits for something', () => {
     const sides = (priest: Side) => new Map<string, Side>([['priest', priest], [hero().id, 'party']]);
     expect([said(placed, {}, sides('party')), said(placed, {}, sides('hostile'))]).toEqual([[{ label: 'Target in an aura', effect: 'adv' }], []]);
     for (const hidden of [{ visible: false }, { obscured: true }, { layer: 'spirit' }, null]) expect(said(hidden)).toEqual([]);
+  });
+
+  it('from an aura for melee attacks alone, and never for its holder\'s own', () => {
+    const grants = { attackedAdvantage: { melee: true as const, notOwn: true as const } };
+    const mark = on('orc', { name: 'Test Dread', source: { kind: 'area', name: 'Test Dread', id: 'aura:m:priest:g-test-dread' }, modifiers: auraGrantEffect(grants, null).modifiers } as Effect);
+    const priest = { ...orc(4), id: 'priest', characterId: 'p', disposition: 'friendly' } as ContextToken;
+    const said = (attacker: ContextToken, attack?: Parameters<typeof targetContext>[4], x = 3) => {
+      const b = orc(x);
+      return targetContext(attacker, b, board(b, priest, ...(attacker === priest ? [] : [attacker])), [mark], attack).against;
+    };
+    const counts = [{ label: 'Target in an aura', effect: 'adv' }];
+    const thrown = { reach: 5, range: { normal: 20, long: 60 } };
+    expect([said(hero(), { reach: 5 }), said(hero(), thrown)]).toEqual([counts, counts]);
+    expect([said(hero(), { range: { normal: 80, long: 320 } }), said(hero(), thrown, 9)]).toEqual([[], []]);
+    expect(said(hero())).toEqual([{ ...counts[0], conditional: 'with a melee attack' }]);
+    expect([said(priest, { reach: 5 }), said({ ...priest, id: 'copy' }, { reach: 5 })]).toEqual([[], []]);
   });
 
   it('is only told, never counted, where the table cannot know it', () => {

@@ -55,6 +55,10 @@ describe('in words', () => {
     [{ kind: 'reaction', reaction: { on: 'allyHit', do: 'instead', half: true } }, 'Reaction: take half of the damage in its place', 'While in use, when another creature is hit'],
     [{ kind: 'reaction', reaction: { on: 'damaged', do: 'damage', amount: 5, type: 'radiant', attack: 'melee' } }, 'Reaction: 5 radiant damage back', 'While in use, when damaged, melee attacks only'],
     [{ kind: 'reaction', reaction: { on: 'allyDamaged', do: 'save', ability: 'wis', amount: 'same', type: 'radiant' } }, 'Reaction: WIS save against the damage taken as radiant', 'While in use, when another creature is damaged'],
+    [{ kind: 'reaction', reaction: { on: 'attackOver', do: 'attack', feet: 5, minSize: 'Large' } }, 'Reaction: an attack on that creature', 'While in use, when a foe attacked you, Large or larger, within 5 ft'],
+    [{ kind: 'reaction', reaction: { on: 'foeHit', do: 'attack', feet: 5 } }, 'Reaction: an attack on that creature', 'While in use, when another creature hits a foe, within 5 ft'],
+    [{ kind: 'reaction', reaction: { on: 'savePassed', do: 'save', ability: 'wis', gives: ['charmed', 'frightened'], feet: 60 } }, 'Reaction: WIS save or charmed or frightened', 'While in use, when you or another creature saves against being charmed or frightened, within 60 ft'],
+    [{ kind: 'reaction', reaction: { on: 'castSpell', do: 'save', ability: 'cha', alone: true } }, 'Reaction: CHA save or the spell fails', 'While in use, when a spell targets you alone'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

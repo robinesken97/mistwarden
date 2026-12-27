@@ -485,6 +485,33 @@ describe('at a creature\'s turn, and as it rolls initiative', () => {
     });
   });
 
+  it('waits for a condition where the grants say so: on who has it, from whichever source, and as long as it does', async () => {
+    const waits = { ...ring({ speed: 0, onlyIf: 'frightened' }, 'all'), name: 'Leaden Fear' };
+    expect(await call(gm, 'effect.apply', { targets: [{ characterId: clericChar }], effect: waits, sourceCharacterId: clericChar })).toMatchObject({ ok: true });
+    expect(await areaRows()).toEqual([]);
+    // Another effect frightens the token, then ends.
+    const fear = { name: 'Test Fear', source: { kind: 'spell', name: 'Test Fear' }, modifiers: [{ kind: 'condition', condition: 'frightened' }] };
+    const put = await call(gm, 'effect.apply', { targets: [{ tokenId: foe }], effect: fear });
+    const [row] = await eventually(() => rowsOn({ tokenId: foe }), (r) => r.length === 1);
+    expect([effectOf(row).modifiers, row.hidden]).toEqual([[{ kind: 'speedScale', factor: 0 }], false]);
+    expect(await areaRows()).toHaveLength(1);
+    await call(gm, 'effect.end', { id: put.applied![0] });
+    await eventually(areaRows, (r) => r.length === 0);
+    // One only the DM sees leaves a row only the DM sees; shown, the row is shown.
+    const secret = await call(gm, 'effect.apply', { targets: [{ tokenId: foe }], effect: fear, hidden: true });
+    expect(secret).toMatchObject({ ok: true });
+    expect((await eventually(() => rowsOn({ tokenId: foe }), (r) => r.length === 1))[0].hidden).toBe(true);
+    await call(gm, 'effect.end', { id: secret.applied![0] });
+    await eventually(areaRows, (r) => r.length === 0);
+    // On a sheet, by hand.
+    await prisma.character.update({ where: { id: allyChar }, data: { data: toJson({ ...allySheet(), conditions: ['frightened'], hiddenConditions: ['frightened'] }) } });
+    await zonesAfterCharacter(getSocketInstance(), campaignId, allyChar);
+    expect((await rowsOn({ characterId: allyChar })).map((r) => r.hidden)).toEqual([true]);
+    await prisma.character.update({ where: { id: allyChar }, data: { data: toJson({ ...allySheet(), conditions: ['frightened'] }) } });
+    await zonesAfterCharacter(getSocketInstance(), campaignId, allyChar);
+    expect((await rowsOn({ characterId: allyChar })).map((r) => r.hidden)).toEqual([false]);
+  });
+
   it('with effects on suggest only says the damage a player\'s own aura deals to another\'s creature; the DM\'s own and the SRD\'s act', async () => {
     const BURN = ring({ turns: [{ at: 'turnStart', damage: 3, type: 'fire' }] }, 'all');
     const onCleric = async (socket: ClientSocket) => {
