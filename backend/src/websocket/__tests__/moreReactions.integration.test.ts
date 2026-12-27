@@ -384,6 +384,38 @@ describe('two that can answer the same', () => {
     expect(economy('pc')?.reaction ?? false).toBe(false);
   });
 
+  it('Hellish Rebuke: asked once, as the damage lands, where the rest of a player\'s cast is left to the DM; nothing says that it is', async () => {
+    const name = `Fireball ${runId}`;
+    const spell = await prisma.spellTemplate.create({ data: { name, campaignId, level: 3, saveAbility: 'dexterity', saveEffect: 'half' } });
+    try {
+      await automation({ effects: 'auto', playerResults: 'apply' });
+      await setSheet(aliceId, { ...casts('Wizard', name, 3, { 3: { total: 2, expended: 0 } }, 'intelligence'), proficiencyBonus: 25 });
+      await setSheet(bobId, rebuker());
+      // One nobody is sent: its damage is the DM's to put on.
+      await setTokens((t) => (t.id === 'orc' ? { ...t, visible: false } : ['dog', 'knight'].includes(t.id) ? { ...t, position: { x: 4, y: 12 } } : t));
+      const { eventId, error } = await ask('alice', 'combat.request', {
+        kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['bob'], area: { shape: 'sphere', anchorX: 225, anchorY: 925, sizeFt: 10 }, ability: 'dex',
+        damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] }, spell: { name, slotLevel: 3 },
+      });
+      expect(error).toBeUndefined();
+      await until(() => heard.bob.some(([e]) => e === 'combat.save.prompt'), 'the save prompt');
+      expect(await ask('bob', 'combat.save', { eventId, tokenId: 'bob', choice: 'roll' })).toEqual({ ok: true });
+      await until(() => offersTo('bob').length === 1, 'the card as the damage lands');
+      expect(last('gm', eventId!)).toMatchObject({ stage: 'resolved', open: ['orc'] });
+      await quiet();
+      expect(last('bob', eventId!)?.stage).toBe('applied');
+      expect(JSON.stringify([...heard.alice, ...heard.bob])).not.toMatch(/"open"|"orc"/);
+      // Answered or not, the DM's Apply of the rest asks no second time.
+      expect(await ask('bob', 'reaction.resolve', { id: offersTo('bob')[0].id, choice: 'skip' })).toEqual({ ok: true });
+      expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+      await until(() => last('gm', eventId!)?.stage === 'applied', 'the rest');
+      await quiet();
+      expect([offersTo('bob').length, offersTo('gm').length]).toEqual([1, 1]);
+    } finally {
+      await prisma.spellTemplate.delete({ where: { id: spell.id } });
+    }
+  });
+
   it('Hellish Rebuke: each whom one spell damaged answers for itself', async () => {
     await setSheet(aliceId, rebuker());
     await setSheet(bobId, rebuker());

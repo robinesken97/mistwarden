@@ -61,6 +61,7 @@ describe('the standard actions automation', () => {
   it('and the time to react are stored settings', () => {
     expect(AutomationSchema.safeParse({ standardActions: 'manual', reactionTimeout: '60s' }).success).toBe(true);
     expect(AutomationSchema.safeParse({ reactionTimeout: '10s' }).success).toBe(false);
+    expect(['wait', 'apply', 'auto'].map((playerResults) => AutomationSchema.safeParse({ playerResults }).success)).toEqual([true, true, false]);
     expect([reactionTimeoutMs({}), reactionTimeoutMs({ reactionTimeout: 'none' }), reactionTimeoutMs({ reactionTimeout: '30s' }), reactionTimeoutMs({ reactionTimeout: '60s' })])
       .toEqual([null, null, 30_000, 60_000]);
   });

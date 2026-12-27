@@ -11,7 +11,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
 import { BLOCK_ROW, RowLabel, SEG } from '@/components/ui/SettingsBlocks';
 import {
-  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, AUTOMATION_TWO_STATE, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
+  AUTOMATION_ALWAYS, AUTOMATION_GROUPS, AUTOMATION_PRESETS, AUTOMATION_PRESET_NOTES, AUTOMATION_PRESET_OPTIONS, AUTOMATION_TWO_STATE, PLAYER_RESULTS_OPTIONS, REACTION_TIMEOUT_OPTIONS, deriveAutomationPreset,
 } from '@/constants/automation';
 import type { AutomationKey, AutomationValues } from '@/constants/automation';
 
@@ -69,7 +69,18 @@ export function ReactionTimeoutRow({ values, onChange }: { values: AutomationVal
   );
 }
 
-/** Every group of the automation, a section header (16/600, round 7) over its rows; the time to react after Opportunity attacks. */
+/** When a player's attack or spell takes effect: with the DM's Apply, or at once where the server decided it. No preset changes it. */
+export function PlayerResultsRow({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
+  return (
+    <div className={BLOCK_ROW}>
+      <RowLabel label="Player results" hint={values.playerResults === 'apply' ? 'What the app cannot decide waits for the DM.' : 'The DM applies every attack and spell.'} />
+      <ChoiceSegments label="Player results" hideLabel value={values.playerResults} options={PLAYER_RESULTS_OPTIONS} className={SEG}
+        onChange={(playerResults) => onChange({ ...values, playerResults })} />
+    </div>
+  );
+}
+
+/** Every group of the automation, a section header (16/600, round 7) over its rows; the time to react after Opportunity attacks, the player results after Effects on others. */
 export function AutomationGroups({ values, onChange }: { values: AutomationValues; onChange: (next: AutomationValues) => void }) {
   return (
     <>
@@ -79,6 +90,7 @@ export function AutomationGroups({ values, onChange }: { values: AutomationValue
             <Fragment key={key}>
               <AutomationRuleRow ruleKey={key} label={label} note={note} values={values} onChange={onChange} />
               {key === 'opportunityAttacks' && <ReactionTimeoutRow values={values} onChange={onChange} />}
+              {key === 'effects' && <PlayerResultsRow values={values} onChange={onChange} />}
             </Fragment>
           ))}
         </RowGroup>

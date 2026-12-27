@@ -7,16 +7,19 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added
 
 - A feature of your own books can keep a character at 1 hit point instead of 0: for a use of its own, for another feature's points, or on a save whose DC grows with the damage and which some damage types or a critical hit rule out. It acts by itself where **Death saves** are automatic, and is only said otherwise.
+- **Player results** in the **Rules** tab: when a player's attack or spell takes effect. **Wait for the DM** is as before and stays set in every campaign, **Apply at once** puts it on without the DM's **Apply**. Reactions such as Shield and Uncanny Dodge are asked and answered first. What the app cannot decide still waits for the DM: an unknown Armor Class or save, the player's own word on what the creature is, a spell the DM judges or the library has no entry for, a spell on a creature not known to be of the type it names (Hold Person on a beast), and any target the player does not see. At once trusts the players' dice, rolled in the app or at the table: the app does not compare them with the character sheet, nor check a spell's range, area or number of targets.
 
 ### Fixed
 
+- A saving throw that nothing decides no longer changes hit points on its own. Where neither the spell nor the area says what a passed save leaves of the damage, the half stays a proposal and waits for the DM's **Apply**, also with **Effects on others** on Auto. The other targets still take theirs at once. The same holds for the damage of a zone whose save has no DC. The DM's card says which half is a guess.
+- A player can no longer ask for the bare effect of a spell that needs a saving throw or an attack (Hold Person): the server refuses it.
 - A feature whose own mapping gives its uses only from a later level gets them on levelling up to it, and offers or accepts nothing that spends them before that.
 
 ## [2.0.0] - 2026-12-27
 
 ### Upgrading from 1.2.0
 
-Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
+Take a backup first: `./backend/scripts/backup.sh` (the database and the uploaded files). Then update as under "Updating Mistwarden" in `docs/DEPLOYMENT.md`. The database migrations run by themselves on the first start. Until step 1 is done, do not hand a campaign's GM seat to someone else.
 
 After the update, once, in this order. A build of `main` newer than 1.2.0 takes the same steps: each can be run twice.
 
@@ -64,7 +67,7 @@ To clean up by hand:
 - Delete areas on maps that instant spells left (Fireball, Thunderwave, Cone of Cold). Old ones keep their dice and go on hitting.
 - Place lasting Web, Entangle, Grease, Sleet Storm and Black Tentacles areas again: one placed before gives no condition.
 
-Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet, and overwrites the ground players have explored. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`.
+Going back means restoring the backup, not only checking out the older code: an older version does not know what this one saves, and refuses or drops parts of a sheet, and overwrites the ground players have explored. The commands are under "Going back to the version you came from" in `docs/DEPLOYMENT.md`; from 1.2.0 the version to check out is `v1.2.0`.
 
 ### What Mistwarden can do now
 
@@ -76,7 +79,7 @@ Mistwarden 2.0 is a virtual tabletop you host yourself, for playing by the SRD 5
 - On a wide screen a character's own page uses the full width: tabs with their groups side by side, and a head that stays as one line with the hit points while you scroll.
 - Armor Class, speed, initiative, attacks, spell slots and how many spells can be prepared are worked out from the character. Armor Class, speed, initiative, attacks and spell DCs show where they come from.
 - Features keep count of their uses and have Use buttons; items, charges and active effects work from the sheet.
-- Class features and feats can be given rules that then act by themselves: extra dice, rerolls, reactions, auras, bonus attacks, maneuvers, metamagic, spells from another list, healing, a push on a hit, a state against one named creature. What stays by hand is said on the row of the feature.
+- SRD class features act by themselves where the app has a rule for them. For the features and feats of your own books an administrator imports rules (**Administration**, **Library**, **Feature rules**): extra dice, rerolls, reactions, auras, bonus attacks, maneuvers, metamagic, spells from another list, healing, a push on a hit, a state against one named creature. What stays by hand is said on the row of the feature.
 - A character in another form (Wild Shape, Polymorph) has that form's sheet.
 
 #### Building and levelling

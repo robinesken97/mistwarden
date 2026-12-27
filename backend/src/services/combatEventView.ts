@@ -57,6 +57,8 @@
  *   itself; the effect's name only to who may know of it (CombatRollDice `from`), never where the actor is masked.
  * - Where its area lies (`area`), as what the actor acts with: to none who are sent the actor masked. To nobody, a GM included, while the
  *   event waits before its roll, nor once the area is over (combatEvent.ts shapeStands).
+ * - An event whose rest the server put on (`open`) stands `applied` to who is sent none of the targets left to the DM, or
+ *   its waiting would tell of a creature they do not see, or of a trait they are not told (`waitsFor`).
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
@@ -234,7 +236,7 @@ export const PLAYER_EVENT_FIELDS: Readonly<Record<keyof CombatEvent, 'plain' | '
   kind: 'shaped', groupId: 'shaped', actor: 'shaped', targets: 'shaped', against: 'shaped', roll: 'shaped', damage: 'shaped', awaitsDamage: 'shaped', awaitsForm: 'shaped',
   heal: 'shaped', spell: 'shaped', weapon: 'shaped', feature: 'shaped', options: 'shaped', onSuccess: 'shaped', reactions: 'shaped', turn: 'shaped', breakdown: 'shaped', action: 'shaped', area: 'shaped',
   missed: 'kept', missedDown: 'kept', hit: 'kept', additions: 'kept', redirect: 'kept', redirected: 'kept', flask: 'kept', melee: 'kept', attackKind: 'kept',
-  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', byPlayer: 'kept',
+  opportunity: 'kept', bonusAttack: 'kept', announced: 'kept', dmWindow: 'kept', offered: 'kept', actorTurnsBegun: 'kept', byPlayer: 'kept', open: 'kept',
 };
 const PLAIN_EVENT_FIELDS: ReadonlySet<string> = new Set(Object.entries(PLAYER_EVENT_FIELDS).flatMap(([key, how]) => (how === 'plain' ? [key] : [])));
 
@@ -259,12 +261,25 @@ export const toldAtOnce = ({ byPlayer, announced }: CombatEvent): boolean => byP
  * by the copy alone, so that the two look the same. A GM is always told.
  */
 export function closedUnanswered({ area: _area, awaitsDamage, damageQuestion: _question, ...copy }: CombatEventSent, isGm = false): CombatEventSent {
-  const nothingWaits = copy.stage === 'rolled' && !awaitsDamage && !copy.targets.some((t) => t.pending);
+  const nothingWaits = copy.stage === 'applied' || (copy.stage === 'rolled' && !awaitsDamage && !copy.targets.some((t) => t.pending));
   return { ...copy, ...((isGm || !nothingWaits) && { unanswered: true as const }) };
 }
 
+/** Whether a player may know that the DM still decides on one of the targets the server left open: one they are sent, and not for a half only Evasion explains (targetFor). */
+const waitsFor = (event: CombatEvent, viewer: CombatViewer): boolean => event.targets.some((t) => {
+  const id = t.creature.tokenId;
+  if (!event.open?.includes(id)) return false;
+  if (!sees(viewer, id)) return viewer.controlsActor && !t.added && !!event.against;
+  const kept = (t.outcome === 'fail' && t.damage?.half) || t.damage?.unread?.length || t.traitsNotRolled?.length;
+  return !kept || viewer.seeDefenses || viewer.readByAll(id);
+});
+
+/** Whether a member (no GM) reads this event as applied since the server put on all but what is `open`. */
+export const restTold = (event: CombatEvent, viewer: CombatViewer): boolean => !viewer.isGm && !!event.open && !waitsFor(event, viewer);
+
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
+  if (stored.stage === 'resolved' && restTold(stored, viewer)) return projectCombatEvent({ ...stored, stage: 'applied' }, viewer);
   const { area, ...plain } = stored;
   const event: CombatEvent = area && !stored.announced && shapeStands(stored) ? stored : plain;
   if (event.announced) {

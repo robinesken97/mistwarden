@@ -31,6 +31,8 @@ const heard: CombatEventSent[] = [];
 const BLAST = `Blast ${runId}`;
 const CHARM = `Charm ${runId}`;
 const HIGH = `Flare ${runId}`;
+/** Asks for neither a save nor an attack. */
+const WARD = `Ward ${runId}`;
 
 // Charisma 20 (+5): a spell save DC of 16 or more, Careful Spell protects up to 5.
 const caster = {
@@ -86,6 +88,7 @@ beforeAll(async () => {
   await prisma.spellTemplate.createMany({ data: [
     { name: BLAST, campaignId, level: 3, school: 'Evocation', classes: ['Sorcerer', 'Wizard'], range: '150 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', saveAbility: 'dexterity', saveEffect: 'half' },
     { name: HIGH, campaignId, level: 6, school: 'Evocation', classes: ['Wizard'], range: '150 feet', duration: 'Instantaneous', castingTime: '1 action', components: 'V, S', saveAbility: 'dexterity', saveEffect: 'half' },
+    { name: WARD, campaignId, level: 2, school: 'Abjuration', classes: ['Sorcerer', 'Wizard'], range: '60 feet', duration: '1 hour', castingTime: '1 action', components: 'V, S' },
     { name: CHARM, campaignId, level: 2, school: 'Enchantment', classes: ['Sorcerer', 'Wizard'], range: '60 feet', duration: 'Concentration, up to 1 minute', castingTime: '1 action', components: 'V, S', saveAbility: 'dexterity', saveEffect: 'none' },
   ] });
   mapId = (await prisma.map.create({
@@ -173,8 +176,8 @@ describe('Metamagic on a save', () => {
     expect(await ask({ targetTokenIds: ['a', 'b', 'c'], spell, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/two/) });
     // Healing and an effect are twinned as a save is; an effect on two goes through and names the option.
     expect(await ask({ kind: 'heal', ability: undefined, heal: { expression: '1d4' }, targetTokenIds: ['a', 'b', 'c'], spell, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/two/) });
-    expect(await ask({ kind: 'effect', ability: undefined, targetTokenIds: ['a', 'b', 'c'], spell, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/two/) });
-    const twinned = await ask({ kind: 'effect', ability: undefined, targetTokenIds: ['a', 'b'], spell, casting: { metamagic: ['Twinned Spell'] } });
+    expect(await ask({ kind: 'effect', ability: undefined, targetTokenIds: ['a', 'b', 'c'], spell: { name: WARD, slotLevel: 2 }, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/two/) });
+    const twinned = await ask({ kind: 'effect', ability: undefined, targetTokenIds: ['a', 'b'], spell: { name: WARD, slotLevel: 2 }, casting: { metamagic: ['Twinned Spell'] } });
     expect(twinned).toMatchObject({ ok: true });
     expect(await resolved(twinned.eventId!)).toMatchObject({ kind: 'effect', options: ['Twinned Spell'] });
     expect(await ask({ targetTokenIds: ['a'], casting: { metamagic: ['Careful Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/with a spell/) });

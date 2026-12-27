@@ -204,8 +204,8 @@ describe('the automation', () => {
     expect(preset('Digital')).toBeEnabled();
     expect(preset('Custom')).toBeEnabled();
     fireEvent.click(preset('Hybrid'));
-    // The time to react is no preset's: it is kept as it was.
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.hybrid, reactionTimeout: 'none' } }));
+    // The time to react and the player results are no preset's: they are kept as they were.
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.hybrid, reactionTimeout: 'none', playerResults: 'wait' } }));
     expect(preset('Hybrid')).toBeChecked();
     expect(screen.getByText(/^Hybrid: dice at the table/)).toBeInTheDocument();
     expect(within(group('Rolls')).getByRole('radio', { name: 'At the table' })).toBeChecked();
@@ -218,7 +218,7 @@ describe('the automation', () => {
     show([SRD], { automation: AUTOMATION_PRESETS.table });
     expect(preset('Table')).toBeChecked();
     fireEvent.click(within(group('Reactions')).getByRole('radio', { name: 'Suggest' }));
-    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.table, reactionTimeout: 'none', reactions: 'suggest' } }));
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.table, reactionTimeout: 'none', playerResults: 'wait', reactions: 'suggest' } }));
     await waitFor(() => expect(preset('Custom')).toBeChecked());
   });
 
@@ -226,6 +226,16 @@ describe('the automation', () => {
     show([SRD]);
     fireEvent.click(within(group('Rolls')).getByRole('radio', { name: 'At the table' }));
     await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_DEFAULTS, dice: 'table' } }));
+  });
+
+  it('offers a player\'s results at once, waiting for the DM unless chosen', async () => {
+    show([SRD], { automation: AUTOMATION_PRESETS.digital });
+    expect(within(group('Player results')).getByRole('radio', { name: 'Wait for the DM' })).toBeChecked();
+    expect(screen.getByText('The DM applies every attack and spell.')).toBeInTheDocument();
+    fireEvent.click(within(group('Player results')).getByRole('radio', { name: 'Apply at once' }));
+    expect(await screen.findByText('What the app cannot decide waits for the DM.')).toBeInTheDocument();
+    await waitFor(() => expect(updateCampaign).toHaveBeenCalledWith('c1', { automation: { ...AUTOMATION_PRESETS.digital, reactionTimeout: 'none', playerResults: 'apply' } }));
+    expect(preset('Digital')).toBeChecked();
   });
 
   it('goes back as it was, saying why, when the save fails', async () => {

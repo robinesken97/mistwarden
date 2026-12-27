@@ -768,14 +768,20 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret }, sight?.seen);
   const savedAs = ability && { save: { ability, dc, total: saved?.total ?? null, passed: saved?.passed ?? null } };
   let prone = false;
+  let open = false;
   if (rolled) {
     // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
     // Black Tentacles: "or take 3d6 ... and be restrained", nothing on a success.
     const spellTakesNone = !!condition && !!spellAreaCondition(await areaSpellName(prisma, area))?.damage;
-    const bySpell = saved && !spellTakesNone ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : null;
-    const onSuccess = spellTakesNone || bySpell === 'none' ? 'none' : 'half';
+    const bySpell = saved && !spellTakesNone ? await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name }) : null;
+    const onSuccess = spellTakesNone || bySpell?.damage === 'none' ? 'none' : 'half';
     const outcome = saved?.passed == null ? null : saved.passed ? 'success' : 'fail';
-    const amounts = takenOnSave(parts, rolledAmounts(parts, rolled.roll), outcome, onSuccess, await evadesSave(campaignId, token, ability));
+    const evades = await evadesSave(campaignId, token, ability);
+    const amounts = takenOnSave(parts, rolledAmounts(parts, rolled.roll), outcome, onSuccess, evades);
+    // Nothing judged the save, or it halves (Evasion halves a failure) where the zone's spell does not say what a pass leaves: the DM's call.
+    // An area the DM drew without a spell halves as its card says.
+    const guess = !!area.spellId && bySpell?.from === 'default' && parts.some((p) => !p.onSave) && (outcome === 'success' || (outcome === 'fail' && evades));
+    if (mode === 'auto' && ((saved && outcome === null) || guess)) open = true;
     const amount = amounts.reduce((sum, n) => sum + n, 0);
     const hits = mergedByType(parts.map((p, i) => ({ amount: amounts[i], type: p.type })));
     // Only a trap's attack roll is an attack: a fall and a save meet no defense "from nonmagical attacks" (utils/rules/effects/res.ts).
@@ -785,7 +791,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     const fell = parts.findIndex((p) => p.fall);
     prone = !objectOf(token) && fell >= 0 && amounts[fell] > 0 && (await defend(campaignId, token, [{ amount: amounts[fell], type: 'bludgeoning' }], traits, acts, [])).amount > 0;
     let applied = false;
-    if (mode === 'auto' && amount > 0) {
+    if (mode === 'auto' && !open && amount > 0) {
       if (row.targetCharacterId) {
         // The caster's damage: a kill is theirs (services/featureKill.ts).
         const [{ type: only }] = hits;
@@ -797,7 +803,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
         applied = !('error' in hit);
       }
     }
-    await tellGms(io, campaignId, { ...base, rolled: rolled.roll.result, amount, applied, ...partsTold(amounts), ...savedAs, ...(mode === 'suggest' && amount > 0 && { shareId: randomUUID() }) });
+    await tellGms(io, campaignId, { ...base, ...(open && { mode: 'suggest' as const }), rolled: rolled.roll.result, amount, applied, ...partsTold(amounts), ...savedAs, ...((mode === 'suggest' || open) && amount > 0 && { shareId: randomUUID() }) });
   } else if (condition || ability) {
     await tellGms(io, campaignId, { ...base, ...savedAs });
   }
@@ -808,7 +814,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   }
   if (always) await giveSurely(io, campaignId, { ...area, condition: always }, row, token, name, mode !== 'auto');
   // The check to get free is not for standing up.
-  if (prone) await giveSurely(io, campaignId, { ...area, condition: 'prone', escapeAbility: null, escapeDc: null }, row, token, name, mode !== 'auto');
+  if (prone) await giveSurely(io, campaignId, { ...area, condition: 'prone', escapeAbility: null, escapeDc: null }, row, token, name, mode !== 'auto' || open);
   if (!gives || !owed || saved?.passed === true) {
     if (gives && saved?.passed) await sayCondition(io, campaignId, row, token, name, `${owed}: success.`);
     return;

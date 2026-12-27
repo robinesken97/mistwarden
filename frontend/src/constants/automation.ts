@@ -7,14 +7,14 @@
  */
 
 import { movementRule } from '@/utils/movementCost';
-import type { AutomationDice, AutomationMode, AutomationRule, CampaignAutomation, ReactionTimeout } from '@/types/librarySources';
+import type { AutomationDice, AutomationMode, AutomationRule, CampaignAutomation, PlayerResults, ReactionTimeout } from '@/types/librarySources';
 
 export type AutomationKey = AutomationRule | 'dice';
 export type AutomationPreset = 'digital' | 'hybrid' | 'table' | 'custom';
 /** Every setting with a value: what the Rules tab and the presets work with. */
-export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout };
-/** What a preset sets: everything but the time to react, which no preset changes. */
-export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout'>;
+export type AutomationValues = Record<AutomationRule, AutomationMode> & { dice: AutomationDice; reactionTimeout: ReactionTimeout; playerResults: PlayerResults };
+/** What a preset sets: everything but the time to react and the player results, which no preset changes. */
+export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout' | 'playerResults'>;
 
 /**
  * What a rule the campaign never set does. The first six are the original defaults; do not change them, but for
@@ -23,11 +23,14 @@ export type AutomationPresetValues = Omit<AutomationValues, 'reactionTimeout'>;
 export const AUTOMATION_DEFAULTS: AutomationValues = {
   attackDamage: 'suggest', conditionsOnRolls: 'auto', concentration: 'suggest', deathSaves: 'auto', slotsOnCast: 'auto', ammoCharges: 'auto',
   effectClock: 'auto', damageDefenses: 'suggest', standardActions: 'suggest', opportunityAttacks: 'suggest', reactions: 'suggest', effects: 'suggest', equipSlots: 'suggest', movement: 'auto', dice: 'app',
-  reactionTimeout: 'none',
+  reactionTimeout: 'none', playerResults: 'wait',
 };
 
 /** The choices of the time to react, for its row. */
 export const REACTION_TIMEOUT_OPTIONS = [['none', 'No limit'], ['30s', '30 s'], ['60s', '1 min']] as const;
+
+/** The choices of the player results, for their row. */
+export const PLAYER_RESULTS_OPTIONS = [['wait', 'Wait for the DM'], ['apply', 'Apply at once']] as const;
 
 /**
  * Rules whose tile has no mode: nothing reads the stored mode, and the table does the work whatever it says.
@@ -61,15 +64,15 @@ export const AUTOMATION_GROUPS: ReadonlyArray<{ title: string; rules: ReadonlyAr
     { key: 'reactions', label: 'Reactions', note: 'Asks when a trigger fits a reaction (Shield, Parry).' },
   ] },
   { title: 'Effects', rules: [
-    { key: 'effects', label: 'Effects on others', note: "A player's spell or feature on another creature. The result of a player's attack or spell always waits for the DM's Apply." },
+    { key: 'effects', label: 'Effects on others', note: "A player's spell or feature on another creature." },
   ] },
 ];
 
 const allModes = (mode: AutomationMode, dice: AutomationDice): AutomationPresetValues => ({
-  ...(Object.fromEntries(Object.keys(AUTOMATION_DEFAULTS).filter((k) => k !== 'dice' && k !== 'reactionTimeout').map((k) => [k, mode])) as Record<AutomationRule, AutomationMode>), dice,
+  ...(Object.fromEntries(Object.keys(AUTOMATION_DEFAULTS).filter((k) => !['dice', 'reactionTimeout', 'playerResults'].includes(k)).map((k) => [k, mode])) as Record<AutomationRule, AutomationMode>), dice,
 });
 
-/** What picking a preset saves, every setting at once but the time to react: pick with `{ ...values, ...preset }`. */
+/** What picking a preset saves, every setting at once but the time to react and the player results: pick with `{ ...values, ...preset }`. */
 export const AUTOMATION_PRESETS: Record<Exclude<AutomationPreset, 'custom'>, AutomationPresetValues> = {
   digital: allModes('auto', 'app'),
   hybrid: {
@@ -94,7 +97,7 @@ export const AUTOMATION_PRESET_NOTES: Record<AutomationPreset, string> = {
 /** A campaign's settings as stored: one left out has its default, the movement rule the one its other rules give it, so a campaign from before it keeps its preset. */
 export const withAutomationDefaults = (stored?: CampaignAutomation | null): AutomationValues => ({ ...AUTOMATION_DEFAULTS, ...stored, movement: movementRule(stored) });
 
-/** The preset the values make: the first whose every setting matches, else Custom. The time to react does not count. */
+/** The preset the values make: the first whose every setting matches, else Custom. The time to react and the player results do not count. */
 export function deriveAutomationPreset(values: AutomationPresetValues): AutomationPreset {
   const hit = (Object.keys(AUTOMATION_PRESETS) as Array<keyof typeof AUTOMATION_PRESETS>)
     .find((p) => (Object.keys(AUTOMATION_PRESETS[p]) as AutomationKey[]).every((k) => AUTOMATION_PRESETS[p][k] === values[k]));
