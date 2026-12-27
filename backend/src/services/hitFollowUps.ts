@@ -208,9 +208,9 @@ async function rollSaveOf(io: Server, campaignId: string, event: CombatEvent, to
   });
 }
 
-/** A follow-up's damage dice, a secret roll of who acts: the table reads the damage in the event. */
-async function rollDamageOf(io: Server, campaignId: string, event: CombatEvent, actor: Token, parts: DamageRollPart[], label = 'Damage'): Promise<{ rollId: string; parts: HitPart[] } | null> {
-  const roller = (event.byPlayer ? await playerController(campaignId, actor.controlledBy ?? null) : null) ?? await gmRoller(campaignId);
+/** A follow-up's damage dice, a secret roll of who acts: the table reads the damage in the event. Of what only the GMs may know of (`hidden`), a GM's: a player is sent their own secret rolls. */
+async function rollDamageOf(io: Server, campaignId: string, event: CombatEvent, actor: Token, parts: DamageRollPart[], label = 'Damage', hidden = false): Promise<{ rollId: string; parts: HitPart[] } | null> {
+  const roller = (event.byPlayer && !hidden ? await playerController(campaignId, actor.controlledBy ?? null) : null) ?? await gmRoller(campaignId);
   const rolled = roller && await rollForMember(io, roller, {
     expression: parts.map((p) => p.expression).join('+'), damageParts: parts, kind: 'damage', purpose: `${label} after a hit`, label,
     characterName: tokenDisplayName(actor), tokenId: actor.id, mapId: event.actor!.mapId, secret: true,
@@ -254,7 +254,7 @@ async function lastingFor(io: Server, campaignId: string, event: CombatEvent, ac
 async function run(io: Server, campaignId: string, event: CombatEvent, actor: Token, token: Token, plan: PlannedFollowUp, mode: Mode, rollsDamage: boolean, critical: boolean): Promise<{ said: CombatFollowUp; proposed: CombatConsequence[]; dealt: HitPart[] }> {
   const said: CombatFollowUp = {
     name: plan.name, from: plan.from, result: 'byHand', does: plan.does,
-    ...(plan.notes.length > 0 && { notes: plan.notes }), ...(plan.save && { save: { ability: plan.save.ability, dc: plan.save.dc } }),
+    ...(plan.notes.length > 0 && { notes: plan.notes }), ...(plan.save && { save: { ability: plan.save.ability, dc: plan.save.dc } }), ...(plan.hidden && { hidden: true }),
   };
   const nothing = (result: CombatFollowUp['result'], note?: string) => ({ said: { ...said, result, ...(note && { notes: [note, ...plan.notes].slice(0, 12) }) }, proposed: [], dealt: [] });
   if (mode === 'manual') return nothing('byHand');
@@ -282,7 +282,7 @@ async function run(io: Server, campaignId: string, event: CombatEvent, actor: To
   let dealt: HitPart[] = [];
   let unrolled: string | null = null;
   if (plan.damage.length > 0 && (!passed || plan.save?.half)) {
-    const rolled = rollsDamage ? await rollDamageOf(io, campaignId, event, actor, critical && !plan.save ? plan.damage.map((d) => ({ ...d, expression: critExpression(d.expression) })) : plan.damage) : null;
+    const rolled = rollsDamage ? await rollDamageOf(io, campaignId, event, actor, critical && !plan.save ? plan.damage.map((d) => ({ ...d, expression: critExpression(d.expression) })) : plan.damage, undefined, plan.hidden) : null;
     if (rolled) {
       dealt = damageForOutcome(rolled.parts, passed ? 'success' : 'fail', plan.save?.half ? 'half' : 'none')?.parts ?? [];
       said.damage = { rollId: rolled.rollId, parts: dealt };

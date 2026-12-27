@@ -59,6 +59,8 @@ export interface PlannedFollowUp {
   push?: number;
   /** `effect` is a mark its creature does not notice, on one creature at a time. */
   mark?: true;
+  /** It comes from an effect only the DMs may know of. */
+  hidden?: true;
   /** What it leaves on a character until a rest or a spell ends it. */
   lasting?: PlannedLasting;
   /** Hit points it gives the attacker, `temp`orary ones or healing: a number or dice. */

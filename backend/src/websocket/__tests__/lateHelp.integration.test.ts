@@ -172,6 +172,19 @@ describe('the disadvantage taken off', () => {
     expect(await spent()).toBe(1);
   });
 
+  it.each(['orc', 'friend'])('a wider critical range against one named creature counts then against it alone (named: %s)', async (named) => {
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, appliedById: gmId, effect: toJson({
+      name: 'Test Vow', source: { kind: 'feature', name: 'Test Vow' }, inState: { key: 'test-vow', foe: true }, duration: { rounds: 10 }, markTargetId: named,
+      modifiers: [{ kind: 'critRange', min: 19, when: ['vsMarked'] }],
+    }) } });
+    const missed = await attack('2d20kl1+5', { faces: [19, 3] });
+    expect(missed.targets[0].outcome).toBe('miss');
+    expect(await use('Calm')).toMatchObject({ ok: true });
+    const hit = (await eventually(() => last(missed.id), (e) => !!e?.damage))!;
+    expect([hit.roll!.face, hit.targets[0].outcome, hit.targets[0].critical === true]).toEqual([19, 'hit', named === 'orc']);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
   it('is refused, and free, for a roll that had none; a check\'s is a line of its own', async () => {
     await attack('1d1+5');
     expect(await use('Calm')).toMatchObject({ ok: false, error: 'That roll had no disadvantage' });

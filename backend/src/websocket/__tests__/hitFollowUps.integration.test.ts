@@ -1309,15 +1309,18 @@ describe('a mark that the next hit of an ally uses up', () => {
     expect(psychic(await landed())).toBeUndefined();
   });
 
-  it.each([{ playerResults: 'apply' }, { playerResults: 'wait' }])('tells no player its name where the DM hides it (%o)', async (rules) => {
+  it.each([{ playerResults: 'apply' }, { playerResults: 'wait' }])('tells no player its name, damage type or share where the DM hides it (%o)', async (rules) => {
     await automation(rules);
     await curse({ hidden: true });
     for (const who of WHO) heard[who] = [];
     const id = await strike('hero', 'Club', { targetTokenId: 'ghoul' }, 'alice');
     await eventAt(id, rules.playerResults === 'apply' ? 'applied' : 'resolved');
     await quiet();
-    const reads = (who: Who) => JSON.stringify(heard[who]).includes('Test Doom');
-    expect([reads('gm'), reads('alice'), reads('bob')]).toEqual([true, false, false]);
+    const reads = (who: Who, what: string) => JSON.stringify(heard[who]).includes(what);
+    for (const what of ['Test Doom', 'psychic']) expect([what, reads('gm', what), reads('alice', what), reads('bob', what)]).toEqual([what, true, false, false]);
+    const whole = last(id)!.damage!;
+    expect(whole.parts).toHaveLength(2);
+    for (const who of ['alice', 'bob'] as const) expect(last(id, who)!.damage).toMatchObject({ total: whole.total, parts: [{ amount: whole.total, type: null }] });
   });
 });
 

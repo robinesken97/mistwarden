@@ -39,11 +39,13 @@ export async function wardedByMark(campaignId: string, tokens: readonly Token[],
 /**
  * What the effects on `target` add to this hit of `actor` (`nextHitTaken`), each taken off the target with it (`take`), so that of two
  * hits at once one has it. Only for an ally of who put it there: one on its side, both on the map and neither neutral.
+ * shortcut: spent on the hit, before the event is stored and applied, as who takes it decides whose dice are rolled; an error in
+ * between, or a DM who does not apply the hit, leaves it spent. Claim and store in one transaction once both can hold the rolls.
  */
 export async function claimNextHits(campaignId: string, tokens: readonly Token[], actor: Token, target: Token, take: boolean): Promise<PlannedFollowUp[]> {
   const rows = (await prisma.activeEffect.findMany({
     where: { campaignId, pending: false, ...(target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.id }) },
-    select: { id: true, effect: true, sourceTokenId: true, sourceCharacterId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, effect: true, hidden: true, sourceTokenId: true, sourceCharacterId: true }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   })).flatMap((row) => (readEffects([row.effect]) ?? []).flatMap((effect) => nextHitPlan(effect) ?? []).map((plan) => ({ row, plan })));
   if (rows.length === 0) return [];
   const sides = await sidesOf(campaignId, tokens);
@@ -54,7 +56,7 @@ export async function claimNextHits(campaignId: string, tokens: readonly Token[]
     const side = source && sides.get(source.id);
     if (!source || source.id === actor.id || (!!source.characterId && source.characterId === actor.characterId)) continue;
     if (!side || side === 'neutral' || side !== sides.get(actor.id)) continue;
-    if (!take || (await endRows(prisma, { campaignId, id: row.id }, ended)) === 1) claimed.push(plan);
+    if (!take || (await endRows(prisma, { campaignId, id: row.id }, ended)) === 1) claimed.push({ ...plan, ...(row.hidden && { hidden: true }) });
   }
   if (ended.length > 0) await clearEffectConditions(ended);
   return claimed;

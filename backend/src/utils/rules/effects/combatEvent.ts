@@ -242,6 +242,8 @@ export interface CombatFollowUp {
   clock?: 'source' | 'target';
   /** Its effect is a mark the creature does not notice, on one creature at a time (model.ts Trigger `mark`). */
   mark?: true;
+  /** It comes from an effect only the GMs may know of: a player reads the event's damage as one number (combatEventView.ts). */
+  hidden?: true;
   /** Feet it is pushed straight away from the attacker as the event is applied. */
   push?: number;
   /** What applying the event keeps on the character's sheet until a rest or a spell ends it. */

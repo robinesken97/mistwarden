@@ -276,6 +276,7 @@ const followUp = z.object({
   effect: storedEffect,
   clock: z.enum(['source', 'target']).optional(),
   mark: z.literal(true).optional(),
+  hidden: z.literal(true).optional(),
   push: whole(5, 1000).optional(),
   lasting: lasting.optional(),
   gains: z.object({ amount, temp: z.literal(true).optional() }).strict().optional(),

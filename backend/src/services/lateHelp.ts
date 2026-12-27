@@ -118,7 +118,7 @@ export async function helpAttack<T extends Rolled>(io: Server, member: CombatMem
     const [target] = event.targets;
     if (target?.outcome === 'miss') {
       const mods = await attackerModifiers(campaignId, actor);
-      const now = attackResult(event.roll, typeof target.ac === 'number' ? target.ac : null, event.spell ? undefined : critRangeOf(mods)?.min, false);
+      const now = attackResult(event.roll, typeof target.ac === 'number' ? target.ac : null, critRangeOf(mods, { against: [target.creature.tokenId, target.creature.characterId], spell: !!event.spell })?.min, false);
       if (now.outcome === 'hit') {
         const sheet = now.critical && event.missed ? await sheetOf(campaignId, actor) : null;
         if (now.critical) target.critical = true;
