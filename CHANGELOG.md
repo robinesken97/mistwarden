@@ -30,6 +30,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A feature of your own books can name a creature without gaining advantage against it: its extra damage, a wider critical range or its reaction then hold against that creature alone, and two such features never share their bonus.
 - A hit can leave a mark: the creature has disadvantage on attacks against others than who marked it (at any distance, or only near that one), what it hits besides that one takes half damage, or the next hit by an ally adds damage and ends the mark. A feature can also ask for a hit on its own turn, or for the first hit in the first round of a fight.
 
+### Changed
+
+- The panels beside the table's tabs and the Library's sheet open and close with a short movement, and what a panel shows fades in from one tab to the next. With reduced motion on they change at once.
+
 ### Fixed
 
 - On a phone, the Draw card can no longer be pushed sideways.

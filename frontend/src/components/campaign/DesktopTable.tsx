@@ -42,7 +42,8 @@
 // once and moved into this arrangement's slots (tableHosts.tsx), so they
 // outlive it. A folded panel stays laid out, clipped to nothing and inert,
 // so the chat keeps scrolling to its newest message and the roster keeps
-// filling the hit points the map's bars read. The windows the bar opens are
+// filling the hit points the map's bars read. A panel or a sheet comes and
+// goes with a short movement (ui/slideAway.ts). The windows the bar opens are
 // the page's too, so its buttons only ask the page to open them.
 // ============================================
 
@@ -56,6 +57,7 @@ import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
 import { ABOVE_PHONE_TABS_CLASS, DOCK_FOOT, TABLE_CARD, type TableLayout, CARD_COLUMN } from '@/constants/layout';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
+import { useContentFade, useKept, useSlideAway } from '@/components/ui/slideAway';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
@@ -244,6 +246,7 @@ export default function DesktopTable({
   // A Library panel (Scenes, Tokens, ...) shows in the panel slot, or a sheet
   // on the dock, without choosing a tab: closing it shows what was there.
   const library = useTableChrome((s) => s.library);
+  const libraryLeaving = useTableChrome((s) => s.libraryLeaving);
 
   const sessionTab = useGameStore((s) => s.sessionTab);
   const setSessionTab = useGameStore((s) => s.setSessionTab);
@@ -276,6 +279,7 @@ export default function DesktopTable({
   useEffect(() => () => {
     useGameStore.setState({ sessionShown: true });
     closeLibrary();
+    useTableChrome.setState({ libraryLeaving: null });
   }, []);
 
   // The Documents panel, remembered from an earlier visit, is the Handouts tab now, for every role.
@@ -356,19 +360,13 @@ export default function DesktopTable({
     document.getElementById(`session-tab-${next}`)?.focus();
   };
 
-  // The open panel's header takes its count and actions (such as the Log).
-  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
-  useEffect(() => {
-    useTableChrome.setState({ panelHeader: headerSlot && panel.open && library === null ? { tab: activeTab, el: headerSlot } : null });
-    return () => useTableChrome.setState({ panelHeader: null });
-  }, [headerSlot, panel.open, activeTab, library]);
-
   // A Library panel's close names where it leads: the tab under it, or folding the panel.
   const underLabel = WIDE_TAB_LOOKS[activeTab].label;
+  // A panel that leaves keeps the close button it had.
   useEffect(() => {
-    useTableChrome.setState({ libraryClose: layout !== 'wide' ? null : panel.open ? { back: underLabel } : 'fold' });
-    return () => useTableChrome.setState({ libraryClose: null });
-  }, [layout, panel.open, underLabel]);
+    if (!libraryLeaving) useTableChrome.setState({ libraryClose: layout !== 'wide' ? null : panel.open ? { back: underLabel } : 'fold' });
+  }, [layout, panel.open, underLabel, libraryLeaving]);
+  useEffect(() => () => useTableChrome.setState({ libraryClose: null }), []);
 
   // The ⋯ menu shows its rows, or Display on this device in their place.
   const [moreView, setMoreView] = useState<'rows' | 'display'>('rows');
@@ -387,6 +385,21 @@ export default function DesktopTable({
   const tabList = useRef<HTMLElement>(null);
   const sideCard = useRef<HTMLElement>(null);
   const dockPanel = useRef<HTMLElement>(null);
+  // The panel beside the tabs comes from the rail, the docked one from the tab card, and each goes back the same way.
+  // The map's cover reads offsets, so it changes once a press whatever the transform does.
+  const sideHeld = useSlideAway(sideCard, sideShown, 'translateX(-0.75rem)');
+  const dockHeld = useSlideAway(dockPanel, panel.open, 'translateY(0.75rem)');
+  const sideClosing = !docked && sideHeld && !sideShown;
+  const dockClosing = docked && dockHeld && !panel.open;
+  // The open panel's header takes its count and actions (such as the Log), and keeps them until it is gone.
+  const headed = panel.open || sideClosing || dockClosing;
+  const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    useTableChrome.setState({ panelHeader: headerSlot && headed && library === null ? { tab: activeTab, el: headerSlot } : null });
+    return () => useTableChrome.setState({ panelHeader: null });
+  }, [headerSlot, headed, activeTab, library]);
+  useContentFade(sideCard, libraryTab ?? activeTab, sideShown);
+  useContentFade(dockPanel, activeTab, panel.open);
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const drag = useRef<{ y: number; height: number; moved: boolean } | null>(null);
   /** A phone's: how much of the screen's foot its on-screen keyboard covers (Safari; Chrome resizes the page). */
@@ -407,6 +420,8 @@ export default function DesktopTable({
   const [lies, setLies] = useState(false);
   const cardsLie = layout === 'phone' || (layout === 'tablet' && lies);
   const peek = cardsLie && panel.open && waiting > 0 && held !== 'sheet' && dragHeight === null;
+  // What the panel draws: a head alone that closes stays a head alone.
+  const drawnPeek = useKept(dockClosing, peek);
   // Folded, it stands in front of nothing: the next card opens again.
   useEffect(() => { if (!panel.open && held === 'sheet') holdNotices(null); }, [panel.open, held]);
   // The chat counts as read only while its panel shows; folded, on Party or
@@ -458,6 +473,16 @@ export default function DesktopTable({
   // backdrop and its × close it, and a tab shows its own panel in its place.
   const libraryShown = docked && library !== null;
   const librarySheetRef = useSheet(libraryShown, true, closeLibrary);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const sheetHeld = useSlideAway(librarySheetRef, libraryShown, 'translateY(0.75rem)');
+  useSlideAway(backdrop, libraryShown, 'none');
+  useContentFade(librarySheetRef, libraryTab ?? '', libraryShown);
+  // A Library panel that was closed stays drawn only while its card or sheet is on its way out.
+  const libraryGoes = sideClosing || (sheetHeld && !libraryShown);
+  useLayoutEffect(() => {
+    if (libraryLeaving && !libraryGoes) useTableChrome.setState({ libraryLeaving: null });
+  }, [libraryLeaving, libraryGoes]);
+  const sideLibrary = useKept(sideClosing, library);
   /** The grip resizes the Library sheet while it shows, else the dock; both share the dock's size. */
   const gripTarget = () => (libraryShown ? librarySheetRef.current : dockPanel.current);
   const dockDrag = libraryShown ? null : dragHeight;
@@ -512,7 +537,8 @@ export default function DesktopTable({
     const measure = () => {
       if (drag.current) return;
       const next = { ...NO_COVER };
-      const sheet = docked && dock.open ? dockPanel.current : null;
+      // What goes still covers until it is gone, so a card on the map moves once it is free and not under the fading panel.
+      const sheet = docked && dockHeld ? dockPanel.current : null;
       // A choice's bar over the tabs covers the map as a sheet does; empty, it is hidden and covers nothing.
       const foot = docked && targetCard.current?.offsetHeight ? targetCard.current : null;
       const lying = sheet ?? foot;
@@ -524,7 +550,7 @@ export default function DesktopTable({
       next.top = bar ? bar.offsetTop + bar.offsetHeight + banner : 0;
       // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
       const rail = layout === 'wide' ? tabList.current : null;
-      const edge = docked ? lying ?? tabList.current : (sideShown ? sideCard.current : rail);
+      const edge = docked ? lying ?? tabList.current : (sideHeld ? sideCard.current : rail);
       if (edge && docked) next.bottom = room.clientHeight - edge.offsetTop;
       else if (edge) next.left = edge.offsetLeft + edge.offsetWidth;
       // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
@@ -546,7 +572,7 @@ export default function DesktopTable({
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
-  }, [layout, docked, dock.open, dock.size, dragHeight, keyboard, sideShown, banner, peek, notices, mapRail, targetsOnMap]);
+  }, [layout, docked, dockHeld, dock.size, dragHeight, keyboard, sideHeld, banner, peek, notices, mapRail, targetsOnMap]);
   useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
@@ -660,7 +686,7 @@ export default function DesktopTable({
   );
   // The sheet's own head stands in for the panel's, with the fold button in it (SheetHost).
   const foldSlot = useTableChrome((s) => s.sheetFoldSlot);
-  const inSheet = part === 'sheet' && !peek ? foldSlot : null;
+  const inSheet = part === 'sheet' && !drawnPeek ? foldSlot : null;
   const foldButton = (
     <button
       type="button"
@@ -681,7 +707,7 @@ export default function DesktopTable({
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
   const panelHeader = inSheet ? createPortal(foldButton, inSheet) : (
     <PanelHeader
-      className={cn(peek ? 'border-transparent' : 'border-ink/20', layout === 'phone' && UNDER_HANDLE)}
+      className={cn(drawnPeek ? 'border-transparent' : 'border-ink/20', layout === 'phone' && UNDER_HANDLE)}
       icon={WIDE_TAB_LOOKS[activeTab].icon}
       title={WIDE_TAB_LOOKS[activeTab].label}
       subtitle={wideTabSubtitle(activeTab, isGM)}
@@ -705,12 +731,12 @@ export default function DesktopTable({
         'absolute top-17 z-[35] overflow-hidden [&_.overflow-y-auto]:overscroll-contain',
         'bottom-[max(0.5rem,env(safe-area-inset-bottom))]',
         layout === 'wide' ? 'left-[calc(max(0.5rem,env(safe-area-inset-left))+5.375rem)]' : EDGE_LEFT,
-        sideShown ? cn(TABLE_CARD, 'w-96') : 'w-0',
+        sideHeld ? cn(TABLE_CARD, 'w-96') : 'w-0',
       )}
     >
       {/* A Library panel over the tab's, which stays laid out under it. */}
-      {library && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex flex-col overflow-y-auto bg-inherit', panelWidth, layout !== 'wide' && 'finger-controls')} />}
-      <div className={cn('flex h-full flex-col', panelWidth, library && 'invisible')} inert={library !== null || undefined}>
+      {sideLibrary && <div ref={librarySlot.ref} className={cn('absolute inset-y-0 left-0 z-10 flex flex-col overflow-y-auto bg-inherit', panelWidth, layout !== 'wide' && 'finger-controls')} />}
+      <div className={cn('flex h-full flex-col', panelWidth, sideLibrary && 'invisible')} inert={sideLibrary !== null || undefined}>
         {panelHeader}
         {panelBody}
         {targetsInPanel && <TargetFoot className="shrink-0 border-t border-hairline" />}
@@ -746,6 +772,9 @@ export default function DesktopTable({
     </div>
   );
 
+  // Its head alone: a phone's stands on the cards, a tablet's stays at the foot under them. Closing, it keeps the height it
+  // had, one let go by the grip too.
+  const drawnStyle = useKept(dockClosing, peek ? { bottom: layout === 'phone' && notices ? notices + 8 : dockFoot } : dockStyle());
   const dockSection = (
     <section
       ref={dockPanel}
@@ -757,22 +786,21 @@ export default function DesktopTable({
       // A prompt that arrives while someone types in it leaves it open (noticeFold `typingIn`).
       data-holds={cardsLie ? 'sheet' : undefined}
       onClick={peek ? (e) => { if (!(e.target as HTMLElement).closest('button')) holdNotices('sheet'); } : undefined}
-      // Its head alone: a phone's stands on the cards, a tablet's stays at the foot under them.
-      style={peek ? { bottom: layout === 'phone' && notices ? notices + 8 : dockFoot } : dockStyle()}
-      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40', peek && 'cursor-pointer', !panel.open && dockDrag === null && 'invisible')}
+      style={drawnStyle}
+      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40', drawnPeek && 'cursor-pointer', !dockHeld && dockDrag === null && 'invisible')}
     >
       {grip}
       {panelHeader}
       {/* Kept mounted, so what was typed stays. */}
-      <div className={peek ? 'h-0 overflow-hidden' : 'contents'} inert={peek || undefined}>{panelBody}</div>
+      <div className={drawnPeek ? 'h-0 overflow-hidden' : 'contents'} inert={drawnPeek || undefined}>{panelBody}</div>
       {targetsInPanel && !peek && <TargetFoot className="shrink-0 border-t border-hairline" />}
     </section>
   );
 
-  const librarySheet = libraryShown && (
+  const drawnSheet = useKept(!libraryShown, (
     <>
       {/* Fixed, so it covers the top cards too, under the sheet; the tabs stay in sight (their card lies over it). */}
-      <div aria-hidden="true" onClick={closeLibrary} className="fixed inset-0 z-[42] bg-black/40" />
+      <div ref={backdrop} aria-hidden="true" onClick={closeLibrary} className="fixed inset-0 z-[42] bg-black/40" />
       <div
         ref={librarySheetRef}
         role="dialog"
@@ -787,7 +815,9 @@ export default function DesktopTable({
         <div ref={librarySlot.ref} className="finger-controls flex min-h-0 flex-1 flex-col overflow-y-auto" />
       </div>
     </>
-  );
+  ));
+  // On its way out it takes no press and no focus.
+  const librarySheet = docked && sheetHeld && <div className="contents" inert={!libraryShown || undefined}>{drawnSheet}</div>;
 
   // ── On the GM's phone the Library tabs are tiles at the top of ⋯ ──
   const libraryTiles = (

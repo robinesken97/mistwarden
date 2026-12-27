@@ -895,3 +895,136 @@ describe('the tour’s anchors', () => {
     expect(inDom()).not.toContain('fold-panel');
   });
 });
+
+describe('the panels come and go with a movement', () => {
+  // jsdom has no Web Animations: each call is held here and ended by hand.
+  type Run = { el: Element; frames: Keyframe[]; cancelled: boolean; playState: string; onfinish: (() => void) | null; cancel: () => void; pause: () => void; play: () => void };
+  const runs: Run[] = [];
+  const of = (el: Element) => runs.filter((r) => r.el === el);
+  const last = (el: Element) => of(el)[of(el).length - 1];
+  const finish = (el: Element) => act(() => last(el).onfinish!());
+  const cover = () => useTableChrome.getState().mapCover;
+  const reducedMotion = () => vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), addEventListener: () => {}, removeEventListener: () => {} }));
+  beforeEach(() => {
+    runs.length = 0;
+    Object.assign(HTMLElement.prototype, {
+      animate(this: Element, frames: Keyframe[]) {
+        const run: Run = { el: this, frames, cancelled: false, playState: 'running', onfinish: null, cancel() { this.cancelled = true; this.playState = 'idle'; }, pause() { this.playState = 'paused'; }, play() { this.playState = 'running'; } };
+        runs.push(run);
+        return run;
+      },
+    });
+  });
+  afterEach(() => {
+    delete (HTMLElement.prototype as { animate?: unknown }).animate;
+    vi.restoreAllMocks();
+  });
+  const shown = () => panel().className.split(/\s+/).includes('w-96');
+
+  it('keeps the closing card, out of reach, with its Library panel in it until it has gone', () => {
+    renderTable();
+    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Library'));
+    const slot = panel().firstElementChild!;
+    fireEvent.click(tab('Library'));
+    expect(shown()).toBe(true);
+    expect(panel()).toHaveAttribute('inert');
+    expect(panel().firstElementChild).toBe(slot);
+    // The page's libraries (CampaignPage) go on drawing what was there.
+    expect(useTableChrome.getState()).toMatchObject({ library: null, libraryLeaving: 'tokens' });
+    expect(last(panel()).frames[1]).toMatchObject({ opacity: 0.01 });
+    finish(panel());
+    expect(folded()).toBe(true);
+    expect(panel().firstElementChild).not.toBe(slot);
+    expect(useTableChrome.getState().libraryLeaving).toBeNull();
+  });
+
+  it('drops the Library panel at once where the card stays with the panel under it', () => {
+    renderTable();
+    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Library'));
+    fireEvent.click(tab('Log'));
+    expect(shown()).toBe(true);
+    expect(useTableChrome.getState().libraryLeaving).toBeNull();
+  });
+
+  it('starts an opening movement only once what appears has been painted', async () => {
+    renderTable();
+    fireEvent.click(tab('Log'));
+    const opening = last(panel());
+    expect(opening.playState).toBe('paused');
+    await waitFor(() => expect(opening.playState).toBe('running'));
+  });
+
+  it('turns round mid-way from where it stands', () => {
+    renderTable();
+    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Log'));
+    const closing = last(panel());
+    panel().style.opacity = '0.4';
+    fireEvent.click(tab('Log'));
+    expect(closing.cancelled).toBe(true);
+    expect(last(panel()).frames[0]).toMatchObject({ opacity: '0.4' });
+    expect(last(panel()).frames[1]).toMatchObject({ opacity: 1, transform: 'none' });
+    expect(shown()).toBe(true);
+    expect(panel()).not.toHaveAttribute('inert');
+  });
+
+  it('opens and closes at once for who asks for less motion', () => {
+    reducedMotion();
+    renderTable();
+    fireEvent.click(tab('Log'));
+    expect(shown()).toBe(true);
+    fireEvent.click(tab('Log'));
+    expect(folded()).toBe(true);
+    expect(runs).toHaveLength(0);
+  });
+
+  it('fades what the card shows from one tab to the next, without moving the card', () => {
+    renderTable();
+    fireEvent.click(tab('Log'));
+    runs.length = 0;
+    fireEvent.click(tab('Party'));
+    expect(of(panel())).toHaveLength(0);
+    expect(runs.length).toBeGreaterThan(0);
+    for (const run of runs) expect(run.frames).toEqual([{ opacity: 0.4 }, { opacity: 1 }]);
+  });
+
+  it('changes the map’s cover once a press: at once as the panel comes, when it is gone as it goes', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) { return this.id === 'wide-panel' ? 94 : 8; });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.id === 'wide-panel' ? (this.classList.contains('w-96') ? 384 : 0) : 78; });
+    renderTable();
+    const covers: number[] = [];
+    const off = useTableChrome.subscribe((s, was) => { if (s.mapCover !== was.mapCover) covers.push(s.mapCover.left); });
+    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Log'));
+    expect(covers).toEqual([478]);
+    finish(panel());
+    off();
+    expect(covers).toEqual([478, 86]);
+    expect(cover().left).toBe(86);
+  });
+
+  it('keeps a tablet’s sheet in sight while it goes down', () => {
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Log'));
+    expect(panel()).toHaveAttribute('inert');
+    expect(panel()).not.toHaveClass('invisible');
+    finish(panel());
+    expect(panel()).toHaveClass('invisible');
+  });
+
+  it('keeps the Library sheet and its dimming until they have gone', () => {
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Library'));
+    const sheet = screen.getByRole('dialog', { name: 'Library' });
+    fireEvent.click(tab('Library'));
+    expect(sheet).toBeInTheDocument();
+    expect(sheet.closest('[inert]')).toBeTruthy();
+    expect(useTableChrome.getState().libraryLeaving).toBe('tokens');
+    finish(sheet);
+    expect(sheet).not.toBeInTheDocument();
+    expect(useTableChrome.getState().libraryLeaving).toBeNull();
+  });
+});

@@ -1,0 +1,70 @@
+// Added for Mistwarden on 2026-12-27.
+// ============================================
+// The table's side panels come and go as Unfold does: 180 ms ease-out, what they show is held until they are gone, a new
+// press mid-way turns round from where it stands, reduced motion: at once. Only transform and opacity move.
+// ============================================
+
+import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { still, UNFOLD_MS } from './Unfold';
+
+const TIMING = { duration: UNFOLD_MS, easing: 'ease-out' } as const;
+const THERE = { opacity: 1, transform: 'none' };
+// Never 0: WebKit then drops what the box painted and draws it anew, 100 ms with a long list in it.
+const FAINT = 0.01;
+
+/** What appears can take longer to lay out and paint than the whole movement: it starts once that frame is out. */
+function afterPaint(run: Animation) {
+  run.pause();
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (run.playState === 'paused') run.play(); }));
+}
+
+/** True while `ref`'s box shows or is on its way out; `away` is the transform it comes from and goes back to. */
+export function useSlideAway(ref: RefObject<HTMLElement | null>, shown: boolean, away: string): boolean {
+  const [held, setHeld] = useState(shown);
+  if (shown && !held) setHeld(true);
+  const was = useRef(shown);
+  const run = useRef<Animation | null>(null);
+
+  useLayoutEffect(() => {
+    if (was.current === shown) return;
+    was.current = shown;
+    const el = ref.current;
+    if (!el?.animate || still()) {
+      run.current?.cancel();
+      if (!shown) setHeld(false);
+      return;
+    }
+    const gone = { opacity: FAINT, transform: away };
+    // Read before the cancel: turned mid-way, it goes on from where it stands.
+    const now = ['running', 'paused'].includes(run.current?.playState ?? '') ? getComputedStyle(el) : null;
+    const from = now ? { opacity: now.opacity, transform: now.transform } : shown ? gone : THERE;
+    run.current?.cancel();
+    // Gone it stays gone until `held` has gone, a render later.
+    run.current = el.animate([from, shown ? THERE : gone], { ...TIMING, fill: shown ? 'none' : 'forwards' });
+    if (shown) afterPaint(run.current);
+    else run.current.onfinish = () => setHeld(false);
+  }, [shown, ref, away]);
+
+  useLayoutEffect(() => { if (!held) run.current?.cancel(); }, [held]);
+  return held;
+}
+
+/** `value`, or while `keep` the one given last before: what closes shows what it showed. */
+export function useKept<T>(keep: boolean, value: T): T {
+  const last = useRef(value);
+  if (!keep) last.current = value;
+  return last.current;
+}
+
+/** A light fade of the box's content as `key` changes while the box stays: no slide, and never empty. */
+export function useContentFade(ref: RefObject<HTMLElement | null>, key: string, shown: boolean) {
+  const last = useRef({ key, shown });
+  useLayoutEffect(() => {
+    const was = last.current;
+    last.current = { key, shown };
+    const el = ref.current;
+    if (!shown || !was.shown || was.key === key || !el?.animate || still()) return;
+    // A `contents` box has nothing to fade: what stands in it does.
+    for (const part of el.querySelectorAll(':scope > :not(.contents), :scope > .contents > *')) afterPaint(part.animate([{ opacity: 0.4 }, { opacity: 1 }], TIMING));
+  }, [ref, key, shown]);
+}
