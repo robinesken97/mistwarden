@@ -209,6 +209,7 @@ import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogCont
 import GmTerrainControls from '@/components/campaign/GmTerrainControls';
 import type { FogShape } from '@/components/campaign/map/tools/useFogTool';
 import { fogMistMode, FOG_MIST_EVENT } from '@/components/campaign/DiceOverlay';
+import { THEME_EVENT } from '@/themes';
 import { heldLightSquares, lightsFollowDrag, LIGHTS_FOLLOW_EVENT } from './map/lightsFollow';
 import { gmFogTint, gmHiddenTokensShown, gmLightingPreview, gmMarkersShown, GM_VIEW_EVENT, setGmFogTint, setGmHiddenTokensShown, setGmLightingPreview, setGmMarkersShown } from './map/gmView';
 import GmWallControls, { type WallToolMode } from '@/components/campaign/GmWallControls';
@@ -3251,6 +3252,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useEffect(() => {
     markDirty('terrain', 'tokens', 'overlay');
   }, [markDirty, currentMap, terrainSource, mist]);
+
+  useEffect(() => {
+    const repaint = () => markDirty('terrain', 'tokens', 'overlay');
+    window.addEventListener(THEME_EVENT, repaint);
+    return () => window.removeEventListener(THEME_EVENT, repaint);
+  }, [markDirty]);
 
   // Terrain-only content.
   useEffect(() => {

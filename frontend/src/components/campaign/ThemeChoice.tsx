@@ -10,7 +10,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import { api } from '@/services/api';
 import { currentThemeId, PRESET_THEMES } from '@/themes';
 import { apiErrorMessage } from '@/utils/errors';
-import { BlockRows, Hint } from '@/components/ui/Block';
+import { BlockRows } from '@/components/ui/Block';
 import { CardSelect } from './map/cardParts';
 
 export default function ThemeChoice() {
@@ -39,18 +39,22 @@ export default function ThemeChoice() {
       setError(apiErrorMessage(err) || 'Could not save the theme.');
       setChosen(null);
       applyUserPreferences(user.preferences ?? null);
+      // An earlier choice may have been saved: the account says which theme stands.
+      void auth.refreshUser();
     }
   };
 
   return (
-    <>
-      <BlockRows>
-        <CardSelect label="Color theme" value={themeId} onChange={(next) => { void choose(next); }}>
-          {PRESET_THEMES.map((theme) => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
-          {(stored.customThemeColors || themeId === 'custom') && <option value="custom">Own colors</option>}
-        </CardSelect>
-      </BlockRows>
-      <Hint role={error ? 'alert' : undefined} className={error ? 'text-danger-ink!' : undefined}>{error || 'For your account, on every device.'}</Hint>
-    </>
+    <BlockRows>
+      <CardSelect
+        label="Color theme"
+        hint={error ? <span role="alert" className="text-danger-ink">{error}</span> : 'On every device.'}
+        value={themeId}
+        onChange={(next) => { void choose(next); }}
+      >
+        {PRESET_THEMES.map((theme) => <option key={theme.id} value={theme.id}>{theme.name}</option>)}
+        {(stored.customThemeColors || themeId === 'custom') && <option value="custom">Own colors</option>}
+      </CardSelect>
+    </BlockRows>
   );
 }

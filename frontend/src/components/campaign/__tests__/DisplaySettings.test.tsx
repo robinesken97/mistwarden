@@ -3,7 +3,7 @@
  * The desk header's "Display on this device" button opens this device's fog
  * and dice choices in a small panel, which Escape or a press outside closes.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DisplaySettingsButton } from '../DisplaySettings';
 import { areaDrawn, areaShow } from '../map/areaDisplay';
@@ -101,6 +101,7 @@ it('keeps which spell areas, names and zone dots this device draws (Show on map)
 });
 
 describe('Color theme', () => {
+  beforeEach(() => { refreshUser.mockClear(); });
   const colors = { accent: '#fff' };
   const refreshUser = vi.fn(async () => {});
   const shown = (preferences: object | null) => render(
@@ -129,6 +130,7 @@ describe('Color theme', () => {
     fireEvent.click(screen.getByRole('option', { name: 'Warm Earth' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(applyUserPreferences).toHaveBeenLastCalledWith({ themeId: 'slate-modern' });
+    expect(refreshUser).toHaveBeenCalled();
     expect(screen.getByRole('combobox', { name: 'Color theme' })).toHaveTextContent('Slate Modern');
   });
 });
