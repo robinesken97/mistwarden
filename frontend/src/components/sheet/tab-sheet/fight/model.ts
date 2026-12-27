@@ -196,12 +196,13 @@ export function riderFact(rider: AttackRider, view: EffectView | undefined, { on
 }
 
 /** What an option does while on; in yellow, after it, why it is off. */
-export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 'reckless' | 'sweep'>): string[] {
+export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 'reckless' | 'sweep' | 'forgo'>): string[] {
   return [
     ...(offer.toHit ? [`${signed(offer.toHit)} to hit`] : []),
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
     ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
     ...(offer.sweep ? sweepParts(offer.sweep) : []),
+    ...(offer.forgo ? ['Gives up advantage', 'One more attack on the target', 'Once per turn'] : []),
   ];
 }
 

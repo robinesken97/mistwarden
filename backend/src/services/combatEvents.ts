@@ -186,7 +186,7 @@ import { attackerModifiers, isDead, isMeleeAttack, offerFollowUps, onNaturalOne,
 import { canControlToken, canReadMap } from './permissions';
 import { transformable, transformLeftOut } from './castForms';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
-import { giveBack } from './turnCosts';
+import { giveBack, type ExtraAttack } from './turnCosts';
 import { attackMade } from './idleTurn';
 import { fireShot, giveThrownBack, offerShot, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear } from './bindingSources';
@@ -1146,7 +1146,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const thrownBy = thrown ? await objectSlot(campaignId, actor!, request.kind === 'attack' && request.bonus ? 'bonus' : undefined) : 'action';
   if (typeof thrownBy === 'object') return refuse(thrownBy.error);
   const claim = asReaction ? null : ask ? slotClaim(member.role, table.map.campaign.gameSystem, settings, ask.slot, request.spend) : thrown ? slotClaim(member.role, table.map.campaign.gameSystem, settings, thrownBy, request.spend) : actor && await turnClaim({ campaignId, role: member.role, gameSystem: table.map.campaign.gameSystem }, request, actor, {
-    sheet: actorSheet?.data ?? null, spellRow: () => spellRowOf(campaignId, request.spell!), groupId, rayOfThisTurn, settings,
+    sheet: actorSheet?.data ?? null, spellRow: () => spellRowOf(campaignId, request.spell!), groupId, rayOfThisTurn, settings, sent: checked.seen?.tokenIds ?? null,
   });
   // The slot goes to every player who is sent the creature: a DM's secret attack or cast marks nothing.
   const unseen = member.role === 'GM' && request.secret === true;
@@ -1255,7 +1255,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     if (actor!.characterId) await castHeld(campaignId, actor!.characterId, actor!.id, claim.uses, request.spell!);
     else if (!concentration) await settleHeldSpell(campaignId, null, actor!.id);
   };
-  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings];
+  const warnings = [...[warning, charm.warning, ward.warning, raging, misfit, walled, unspoken.warning, materials?.warning, thrown?.warning, readsSheet ? piece?.warning : undefined, ...(ask?.warnings ?? [])].flatMap((w) => w?.replace(/\.$/, '') ?? []), ...counted.warnings,
+    ...(counted.extra?.dice && !(request.kind === 'attack' && request.damage) ? [`${counted.extra.feature}: on a hit, roll ${counted.extra.dice.count}d${counted.extra.dice.sides} more damage`] : [])];
   const told = { ...(warnings.length > 0 && { warning: warnings.join('. ') }), ...(counted.ki !== undefined && { ki: counted.ki }), ...(readsSheet && piece?.offer && { ammo: piece.offer }) };
   // The use, or the material, is taken in the step that makes the card; over an empty area alone, as nothing says that it was empty.
   let spent = false;
@@ -1282,7 +1283,8 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     }
   }
   // The damage of a bonus attack that something this turn opened is worked out here, once: rolled now, or once nobody answers it any more.
-  const carried = request.kind === 'attack' && request.damage && counted.open ? { ...request, damage: unlockedDamage(request.damage, counted.open) } : request;
+  const carried = request.kind === 'attack' && request.damage && counted.open ? { ...request, damage: unlockedDamage(request.damage, counted.open) }
+    : request.kind === 'attack' && request.damage && counted.extra?.dice ? { ...request, damage: withMoreDice(request.damage, counted.extra) } : request;
   // What it waits with, should somebody be able to answer it before its roll.
   const waiting: Omit<CombatAnnounced, 'at'> = {
     request: carried, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' }, ...at,
@@ -1588,6 +1590,24 @@ async function rollHealing(io: Server, asked: Asked, event: CombatEvent, { expre
   return true;
 }
 
+/** An attack's damage with the dice an extra attack adds, of the weapon's type, and their name in the log. */
+function withMoreDice(damage: NonNullable<CombatAttackRequest['damage']>, { feature, dice }: ExtraAttack): NonNullable<CombatAttackRequest['damage']> {
+  const more = `${dice!.count}d${dice!.sides}`;
+  return {
+    ...damage, expression: `${damage.expression}+${more}`, ...(damage.parts?.[0] && { parts: [...damage.parts, { expression: more, type: damage.parts[0].type }] }),
+    ...(damage.terms && { terms: [...damage.terms, { label: feature, amount: 0, kind: 'effect' as const, dice: more }] }),
+  };
+}
+
+/** The feature this attack gives up its advantage for (model.ts attackOption `forgo`), or null; without advantage there is nothing to give up, and it gains no attack. */
+function givenUpFor(campaignId: string, actor: Token | null, eventId: string, expression: string): string | null {
+  const feature = actor && getCombatState(campaignId).combatants.find((c) => c.tokenId === actor.id)?.economy?.counted?.find((p) => p.id === eventId)?.forgo;
+  if (!feature) return null;
+  if (/^\s*2d20kh1(?!\w)/i.test(expression)) return feature;
+  changeEconomy(campaignId, actor.id, (e) => ({ ...e, counted: e.counted?.map(({ forgo, ...p }) => (p.id === eventId || !forgo ? p : { ...p, forgo })) }));
+  return null;
+}
+
 async function resolveAttack(
   io: Server, asked: Asked, event: CombatEvent, sent: CombatAttackRequest, actorSheet: { data: unknown } | null,
   mode: ReturnType<typeof attackDamageMode>, audience: Awaited<ReturnType<typeof audiences>>, cast: CastDice | null, at: CardMoment, atOnce: boolean,
@@ -1611,7 +1631,9 @@ async function resolveAttack(
   const warded = hindered !== ruled && !request.roll.settled && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto' && (await wardedAgainst(asked, token));
   const close = hindered !== ruled && lanceTooClose(asked, token, request);
   const dice = await effectDice(asked, event, request, token, actorSheet, audience.event);
-  const withMode = heavy || escapes || close || warded || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  const inMode = heavy || escapes || close || warded || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  const givenUp = givenUpFor(campaignId, asked.actor, event.id, inMode);
+  const withMode = givenUp ? withDisadvantage(inMode, false) : inMode;
   const d20s = (await rollsThird(asked, request, withMode)) ? withMode.replace(/2d20/i, '3d20') : withMode;
   // The dice the server adds join the request's terms, in place of the one the asker's page put in for the same die (withEffectDice); one only the DM knows of is not named to a player.
   const own = [...(request.roll.terms ?? [])];
@@ -1624,7 +1646,7 @@ async function resolveAttack(
     expression: withEffectDice(d20s, dice.map((d) => d.dice)), terms, kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
-  const counted = [...unseen, ...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(close ? [LANCE_TOO_CLOSE] : []), ...(warded ? ['Protected against creatures of its type'] : [])];
+  const counted = [...unseen, ...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : []), ...(close ? [LANCE_TOO_CLOSE] : []), ...(warded ? ['Protected against creatures of its type'] : []), ...(givenUp ? [`${givenUp}: advantage given up for one more attack`] : [])];
   if (counted.length > 0) target.byTraits = [...(target.byTraits ?? []), ...counted];
   const rolledMode = d20Mode(roll.breakdown);
   event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(rolledMode && { mode: rolledMode }), ...(roll.secret && { secret: true as const }) };

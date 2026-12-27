@@ -45,6 +45,8 @@ describe('in words', () => {
     [{ kind: 'knack', does: 'critSurprised' }, 'Hits on a surprised creature are critical', 'While in use'],
     [{ kind: 'knack', does: 'sneakAlone' }, 'Sneak Attack while only the target is within 5 ft', 'While in use'],
     [{ kind: 'roll', on: { kind: 'attack' }, mode: 'adv', when: ['vsNotActed'] }, 'Advantage on attack rolls', 'While in use, against a creature that has not taken a turn yet'],
+    [{ kind: 'extraAttack', after: 'firstTurn', dice: { count: 1, sides: 8 } }, 'One more weapon attack, +1d8 damage', 'With the Attack action on the first turn of a fight'],
+    [{ kind: 'extraAttack', after: 'flurry', attacks: 3 }, 'Up to 3 more strikes with Flurry of Blows', 'Each strike against another creature'],
   ])('%j', (m, title, line) => { expect([modifierTitle(m), modifierLine(m)]).toEqual([title, line]); });
 
   it('has words for the SRD items that only change numbers, and goes by the name where it has none', () => {

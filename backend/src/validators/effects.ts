@@ -38,6 +38,7 @@ import {
   ROLL_SELECTOR_KINDS,
   SENSES,
   ATTACK_ONS,
+  EXTRA_ATTACK_AFTER,
   ATTACK_IGNORES,
   KNACKS,
   HEAL_NOT_ON,
@@ -367,7 +368,11 @@ const modifierUnion = z.discriminatedUnion('kind', [
     kind: z.literal('attackOption'), on: z.enum(ATTACK_ONS), toHit: whole(-10, 10).optional(), damage: whole(1, 20).optional(),
     proficient: z.literal(true).optional(), reckless: z.literal(true).optional(),
     sweep: z.union([z.object({ ofSelf: whole(5, 100) }).strict(), z.object({ ofPoint: whole(5, 100) }).strict()]).optional(),
+    forgo: z.literal(true).optional(),
   }).strict(),
+  // One more attack on the turn: services/turnCosts.ts.
+  z.object({ kind: z.literal('extraAttack'), after: z.enum(EXTRA_ATTACK_AFTER), dice: z.object({ count: whole(1, 4), sides: z.union([z.literal(4), z.literal(6), z.literal(8), z.literal(10), z.literal(12)]) }).strict().optional(), attacks: whole(1, 5).optional() }).strict()
+    .refine((m) => (m.after === 'flurry') === (m.attacks !== undefined) && !(m.dice && m.attacks), { message: 'Only Flurry of Blows has a number of attacks, and no dice' }),
   z.object({ kind: z.literal('attackNote'), on: z.enum(ATTACK_ONS), text: shortText.min(1).max(200), after: z.literal('critOrKill').optional(), damageType: damageType.optional(), realDice: z.literal(true).optional() }).strict(),
   // A rule the attack does not follow (no disadvantage at long range, half and three-quarters cover ignored): effects/attacks.ts attackIgnores.
   z.object({ kind: z.literal('attackIgnore'), on: z.enum([...ATTACK_ONS, 'spell']), ignore: z.enum(ATTACK_IGNORES) }).strict(),

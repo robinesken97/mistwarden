@@ -264,6 +264,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
   const range = situation.thrownRange ?? attack.range;
   const name = attack.name.trim();
   const sweep = onOptions.find((offer) => offer.sweep);
+  const forgo = onOptions.find((offer) => offer.forgo);
   const request: CombatAttackRequest = {
     kind: 'attack', mapId: ctx.mapId, actorTokenId: ctx.actorTokenId, targetTokenId, roll,
     ...(damage && { damage }),
@@ -276,6 +277,7 @@ export function weaponAttackRequest(ctx: RequestContext, targetTokenId: string, 
     }),
     ...(!o.spell && name && name.length <= NAME_MAX && { weapon: { name } }),
     ...(sweep && { sweep: sweep.name }),
+    ...(forgo && { forgo: forgo.name }),
     ...(o.reaction && { reaction: true as const }),
     ...(damage && o.stopAfterHit && { stopAfterHit: true as const }),
     ...secretOf(ctx),

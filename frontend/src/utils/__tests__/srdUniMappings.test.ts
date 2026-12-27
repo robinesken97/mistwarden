@@ -71,7 +71,7 @@ describe('riders', () => {
     const origin = { kind: 'subclass' as const, owner: 'Hunter' };
     const hit = resolveMapping(origin, "Hunter's Prey: Colossus Slayer", []);
     expect(hit?.key).toBe('subclass:hunter:colossus slayer');
-    expect(hit?.mapping.rider).toEqual({ dice: { count: 1, sides: 8 }, oncePer: 'turn' });
+    expect(hit?.mapping.rider).toEqual({ dice: { count: 1, sides: 8 }, oncePer: 'turn', needs: ['hurt'] });
     expect(resolveMapping(origin, "Hunter's Prey", [])?.mapping.rider).toBeUndefined();
   });
 });

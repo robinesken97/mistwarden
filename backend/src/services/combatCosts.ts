@@ -31,14 +31,14 @@ import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/e
 import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove, type BonusAttackHook } from '../utils/rules/effects/bonusAttacks';
 import { attackIgnores, attackOptions, attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE, type AttackOptionOffer } from '../utils/rules/effects/attacks';
 import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
-import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
+import type { CombatAttackRequest, CombatEvent, CombatRequest } from '../utils/rules/effects/combatEvent';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { RAGE_STATE, statesOn } from '../utils/rules/effects/states';
 import { fifthEditionPreparedMax, isPrepared, sheetClassLevel, spellCostKind, spellIsToPrepare } from '../utils/rules/fifthEdition';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
 import { sheetTotalLevel } from '../utils/rules/effects/formula';
 import { sheetSpellsNamed, spellClass } from '../utils/rules/spellAbility';
-import { getState, type CombatState, type OpenBonus, type TurnEconomy, type TurnEvent } from '../websocket/initiativeState';
+import { getState, type CombatState, type CountedAct, type OpenBonus, type TurnEconomy, type TurnEvent } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import type { CastFrom, TurnFields } from '../validators/combatEvent';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
@@ -49,7 +49,7 @@ import { playerController } from './effectClock';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
-import { castAnyway, giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
+import { castAnyway, flurryGoesOn, giveBack, giveRayBack, NET_ALONE, NOT_OPEN, sweepTargets, takeTurn, type BonusAttack, type ExtraAttack, type TurnCost } from './turnCosts';
 import { campaignSettings, changeEconomy, HELPED_AGAINST, mapTokens, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
@@ -293,12 +293,38 @@ async function sweepProblem(campaignId: string, request: CombatAttackRequest, ac
   return map.tokens.some((t) => before.includes(t.id) && tokenDistanceFt(t, target, map) > 2 * sweep.ofPoint) ? `The targets of ${name} stand within ${sweep.ofPoint} feet of one point` : null;
 }
 
+/**
+ * The extra attacks (model.ts `extraAttack`, and one an advantage was given up for) this weapon attack may be, by what the turn holds:
+ * whether one is left, and is needed, is turnCosts.ts's. `sent`: the tokens the asker is sent, null for the DM; an earlier target
+ * that has gone from their sight stands near nobody. shortcut: it is measured from where that one stands now; keep the place once something moves a creature that was hit.
+ */
+async function extrasFor(campaignId: string, mods: readonly SourcedModifier[], aim: NonNullable<CountedAct['aim']>, actor: Token, map: { id: string; sent: ReadonlySet<string> | null }): Promise<ExtraAttack[]> {
+  const { round, combatants } = getState(campaignId);
+  const acts = (combatants.find((c) => c.tokenId === actor.id)?.economy?.counted ?? []).filter((p) => p.attack);
+  const out: ExtraAttack[] = acts.flatMap((p) => (p.forgo && p.aim?.target === aim.target ? [{ feature: p.forgo }] : []));
+  for (const { source, modifier: m } of mods) {
+    if (m.kind !== 'extraAttack' || m.after === 'flurry' || acts.length === 0) continue;
+    let holds = m.after === 'firstTurn' && round === 1;
+    if (m.after === 'miss') {
+      const rows = await prisma.combatEvent.findMany({ where: { campaignId, id: { in: acts.map((p) => p.id) } }, select: { data: true } });
+      holds = rows.some(({ data }) => (data as unknown as CombatEvent).targets[0]?.outcome === 'miss');
+    } else if (m.after === 'nearTarget') {
+      const before = acts.flatMap((p) => (p.aim && p.aim.weapon === aim.weapon && p.aim.target !== aim.target && (!map.sent || map.sent.has(p.aim.target)) ? [p.aim.target] : []));
+      const table = before.length > 0 ? await mapTokens(campaignId, map.id) : null;
+      const target = table?.tokens.find((t) => t.id === aim.target);
+      holds = !!table && !!target && table.tokens.some((t) => before.includes(t.id) && tokenDistanceFt(t, target, table) <= 5);
+    }
+    if (holds) out.push({ feature: source.name, ...(m.dice && { dice: m.dice }) });
+  }
+  return out;
+}
+
 /** What `request` by `actor` asks of its turn. `rayOfThisTurn`: a later attack of a cast begun this turn. Null where the campaign counts nothing (manual, or no 5E). */
 export async function turnClaim(
   { campaignId, role, gameSystem }: { campaignId: string; role: string | undefined; gameSystem: string | null },
   request: CombatRequest & TurnFields,
   actor: Token,
-  { sheet, spellRow, groupId, rayOfThisTurn, settings }: { sheet: unknown; spellRow: () => Promise<CostRow | null>; groupId: string | null; rayOfThisTurn: boolean; settings: CampaignSettings },
+  { sheet, spellRow, groupId, rayOfThisTurn, settings, sent }: { /** The tokens the asker is sent; null for the DM. */ sent: ReadonlySet<string> | null; sheet: unknown; spellRow: () => Promise<CostRow | null>; groupId: string | null; rayOfThisTurn: boolean; settings: CampaignSettings },
 ): Promise<TurnClaim | null> {
   const mode = modeOf(settings.automation, 'standardActions');
   if (gameSystem && gameSystem !== 'FIFTH_EDITION') return null;
@@ -395,7 +421,8 @@ export async function turnClaim(
   if (by) {
     const missing = bonusProblem(by, facts, sheet, held);
     problem(missing);
-    claim.cost = { kind: 'bonusAttack', by, light: facts.light };
+    const more = by === 'flurry' ? modifiersOf(sheet, held).flatMap(({ source, modifier: m }) => (m.kind === 'extraAttack' && m.after === 'flurry' ? [{ feature: source.name, attacks: m.attacks ?? 1 }] : []))[0] : undefined;
+    claim.cost = { kind: 'bonusAttack', by, light: facts.light, ...(more && { more, aim: { target: request.targetTokenId, weapon: lower(facts.name) } }) };
     claim.frenzy = by === 'frenzy' && !missing && !!sheet;
     return claim;
   }
@@ -406,11 +433,17 @@ export async function turnClaim(
   }
   claim.hooks = bonusHooks(mods).flatMap(({ feature, hook }) => (opensBonus(hook, facts) ? [{ feature, on: hook.on, unlock: hook.unlock }] : []));
   if (manual) return claim;
+  const aim = { target: request.targetTokenId, weapon: lower(facts.name) };
+  // One net is all of its action, and one made with Haste is asked for as that.
+  const extras = isNet(facts.name) || request.haste ? [] : await extrasFor(campaignId, mods, aim, actor, { id: request.mapId, sent });
+  const forgo = request.forgo && attackOptions({ ...request.weaponAttack }, mods).find((o) => o.forgo && lower(o.name) === lower(request.forgo))?.name;
+  if (request.forgo && !forgo) problem(`${request.forgo} is no feature of this creature for that attack`);
   claim.cost = {
     kind: 'attack', ...await attackCountOf(block, sheet, held, request.weapon?.name), light: facts.light, monk: facts.monk, ...(isNet(facts.name) && { net: true }),
     hasted: isHasted(sheet, held), ...(request.haste && { haste: true }),
     // A stat block's Multiattack says itself how often its weapon shoots.
     ...loading,
+    ...((forgo || mods.some(({ modifier: m }) => m.kind === 'extraAttack' || (m.kind === 'attackOption' && m.forgo))) && { aim }), ...(extras.length > 0 && { extras }), ...(forgo && { forgo }),
   };
   return claim;
 }
@@ -443,9 +476,9 @@ export function slotClaim(role: string | undefined, gameSystem: string | null, s
 
 /**
  * Pay a claim, in one synchronous step with the check: a refusal takes nothing, `warnings` are what the asker is told, and
- * `undo` gives the payment back (null where nothing was counted). `open`: the opened bonus attack it is.
+ * `undo` gives the payment back (null where nothing was counted). `open`: the opened bonus attack it is, `extra`: the one beyond the action's.
  */
-export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus; ki?: boolean } | { ok: false; error: string; anyway?: true } {
+export function takeClaim(campaignId: string, tokenId: string, eventId: string, claim: TurnClaim): { ok: true; warnings: string[]; undo: (() => boolean) | null; open?: OpenBonus; extra?: ExtraAttack; ki?: boolean } | { ok: false; error: string; anyway?: true } {
   if (claim.strict && claim.problems.length > 0) return { ok: false, error: claim.problems[0] };
   const { cost } = claim;
   const state = getState(campaignId);
@@ -468,18 +501,22 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
   if (!counts) return { ok: true, warnings: claim.problems, undo: null };
   const warnings = [...claim.problems];
   let open: OpenBonus | undefined;
+  let extra: ExtraAttack | undefined;
   let ki: boolean | undefined;
   const counted = changeEconomy(campaignId, tokenId, (before) => {
     const e: TurnEconomy = claim.hooks.length > 0 ? { ...before, events: [...(before.events ?? []), { id: eventId, on: claim.opens ?? ['attackAction'], hooks: claim.hooks }] } : before;
     if (walk) delete e.straight;
-    const struck = flurry ? { ...e, flurry: [...(e.flurry ?? []), eventId] } : e;
-    if (flurry) ki = (e.flurry?.length ?? 0) % 2 === 0;
+    // A strike beyond the two costs no ki, and is no part of a pair.
+    const goesOn = flurry && ownTurn && claim.spend && flurryGoesOn(e, cost);
+    const struck = flurry && !goesOn ? { ...e, flurry: [...(e.flurry ?? []), eventId] } : e;
+    if (flurry) ki = !goesOn && (e.flurry?.length ?? 0) % 2 === 0;
     // Off its turn (the DM) nothing of a turn is taken.
     if (!cost || (flurry && !ownTurn)) return struck;
-    const { economy, problems, open: taken } = takeTurn(struck, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
+    const { economy, problems, open: taken, extra: more } = takeTurn(struck, eventId, cost.kind === 'cast' && !ownTurn ? { ...cost, offTurn: true } : cost, claim.spend);
     if (claim.strict && problems.some((p) => p !== NET_ALONE || !claim.anyway)) return problems[0];
     warnings.push(...problems.map(castAnyway));
     open = taken;
+    extra = more;
     return economy;
   });
   if (!counted.ok) return counted.error === NET_ALONE ? { ok: false, error: NET_ALONE, anyway: true } : counted;
@@ -488,7 +525,7 @@ export function takeClaim(campaignId: string, tokenId: string, eventId: string, 
     const given = giveBack(e, eventId);
     return walk && !e.straight ? { ...(given ?? e), straight: walk } : given;
   };
-  return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok), ...(open && { open }), ...(flurry && { ki }) };
+  return { ok: true, warnings, undo: back && (() => changeEconomy(campaignId, tokenId, back).ok), ...(open && { open }), ...(extra && { extra }), ...(flurry && { ki }) };
 }
 
 // ── Help and Frenzy ──

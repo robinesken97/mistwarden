@@ -214,6 +214,10 @@ const MODE: Partial<Record<string, string>> = { adv: 'Advantage on', dis: 'Disad
 const KNACK_WORDS: Partial<Record<Knack, string>> = {
   critSurprised: 'Hits on a surprised creature are critical', sneakAlone: 'Sneak Attack while only the target is within 5 ft',
 };
+const EXTRA_AFTER = {
+  firstTurn: 'With the Attack action on the first turn of a fight', miss: 'Once per turn, after a weapon attack that missed',
+  nearTarget: 'Once per turn, with the same weapon on another creature within 5 ft of the first', flurry: 'Each strike against another creature',
+} as const;
 const count = (n: unknown): string | null => (whole(n) ? String(n) : null);
 
 /** What a modifier does, as a row's title ("+1 to Armor Class"); null for one the app has no words for. */
@@ -234,6 +238,7 @@ export function modifierTitle(m: Modifier): string | null {
     case 'reflect': return m.amount === 'half' ? `Half the damage taken goes back as ${m.type}` : m.amount === 'same' ? `The damage taken goes back as ${m.type}` : whole(m.amount) ? `${m.amount} ${m.type} damage back` : null;
     case 'zeroHpStay': return 'Stay at 1 hit point instead of 0';
     case 'turning': return `Turns ${m.one ? 'one of ' : ''}${m.types.join(', ')}`;
+    case 'extraAttack': return m.after === 'flurry' ? `Up to ${m.attacks} more strikes with Flurry of Blows` : `One more weapon attack${m.dice ? `, +${m.dice.count}d${m.dice.sides} damage` : ''}`;
     case 'knack': return KNACK_WORDS[m.does] ?? null;
     case 'teleport': return m.who === 'other' ? `Teleport a willing creature ${m.feet} ft` : `Teleport ${m.feet} ft${m.who === 'swap' ? ' or swap places' : ''}`;
     default: return null;
@@ -256,6 +261,7 @@ export function modifierLine(m: Modifier): string {
       after && `then ${low(after)} until your next turn${m.after?.level ? `, from level ${m.after.level}` : ''}`,
     ].filter(Boolean).join(', ');
   }
+  if (m.kind === 'extraAttack') return EXTRA_AFTER[m.after];
   const tags = JSON.parse(whenOf(m as { when?: When })) as string[];
   return [
     'While in use', ...tags.map((t) => low(tagWords(t))),

@@ -40,10 +40,15 @@ export type TurnCost =
     hasted?: boolean; haste?: boolean;
     /** One of the attacks of a feature that takes the whole action for one against each creature near (Whirlwind Attack, Volley), and on which creature. */
     sweep?: { feature: string; target: string };
+    /** The attacks beyond the action's that this one may be (combatCosts.ts extrasFor): taken in this order, each once a turn. */
+    extras?: ExtraAttack[];
+    /** The feature it gives up its advantage for. */
+    forgo?: string;
+    aim?: CountedAct['aim'];
   }
   /** Part of the Multiattack that is no attack ("can use its Frightful Presence"): it opens the action and takes no attack. */
   | { kind: 'multiattackUse'; count: number | null; multi: true }
-  | { kind: 'bonusAttack'; by: BonusAttack; light?: boolean; /** Goes with `by` 'unlocked'. */ wants?: UnlockedWish }
+  | { kind: 'bonusAttack'; by: BonusAttack; light?: boolean; /** Goes with `by` 'unlocked'. */ wants?: UnlockedWish; /** Flurry of Blows may go on for this many strikes, each against another creature. */ more?: { feature: string; attacks: number }; aim?: CountedAct['aim'] }
   /** A cast: `slot` null where its casting time is not known. `rays`: how many attacks the spell gives, where it says so. */
   | { kind: 'cast'; slot: 'action' | 'bonus' | 'reaction' | null; cantrip: boolean; group?: string; rays?: number; /** A reaction on another creature's turn: the rule of the bonus action spell is for the caster's own. */ offTurn?: boolean }
   /** A later attack of a cast counted this turn. */
@@ -54,8 +59,11 @@ export type TurnCost =
 /** An attack, shove or grapple said to be opened this turn: by `feature` where it is named; `all`: the DM's, who knows of every event; `at`: where the token stands. */
 export interface UnlockedWish { do: OpenBonus['do']; feature?: string; attack?: AttackFacts; all: boolean; at?: { x: number; y: number } }
 
-/** `open`: the opened attack, shove or grapple that was taken. */
-export interface Taking { economy: TurnEconomy; problems: string[]; open?: OpenBonus }
+/** One more attack a feature gives (model.ts `extraAttack`), and the dice it adds to that attack's damage. */
+export interface ExtraAttack { feature: string; dice?: { count: number; sides: number } }
+
+/** `open`: the opened attack, shove or grapple that was taken. `extra`: the attack beyond the action's that was. */
+export interface Taking { economy: TurnEconomy; problems: string[]; open?: OpenBonus; extra?: ExtraAttack }
 
 /** The record keeps this many: a turn has far fewer, and the DM's has no end. */
 const COUNTED_MAX = 60;
@@ -77,8 +85,15 @@ export const LOADED_ONCE = 'A weapon with the loading property makes one shot an
 const shotMade = (e: TurnEconomy, { loading }: Extract<TurnCost, { kind: 'attack' }>, act: Pick<CountedAct, 'took' | 'second'>): boolean =>
   !!loading && (e.counted ?? []).filter((p) => p.loaded === loading.weapon && p.took === act.took && p.second === act.second).length >= loading.shots;
 
-/** One weapon attack out of the Attack action, Action Surge's or Haste's; null where none is left. */
-function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>): { economy: TurnEconomy; act: Omit<CountedAct, 'id'> } | null {
+/** Whether this strike goes on with a Flurry of Blows whose two are made: every one of them, and this, against another creature. */
+export function flurryGoesOn(e: TurnEconomy, cost: TurnCost | null): boolean {
+  if (cost?.kind !== 'bonusAttack' || cost.by !== 'flurry' || !cost.more || !cost.aim || e.bonusAttacks?.left !== 0) return false;
+  const at = (e.counted ?? []).flatMap((p) => (p.took === 'bonus' && p.aim ? [p.aim.target] : []));
+  return at.length < e.bonusAttacks.of + cost.more.attacks && new Set([...at, cost.aim.target]).size === at.length + 1;
+}
+
+/** One weapon attack out of the Attack action, an extra one, Action Surge's or Haste's; null where none is left. */
+function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>): { economy: TurnEconomy; act: Omit<CountedAct, 'id'>; extra?: ExtraAttack } | null {
   const byHaste = () => ({ economy: { ...e, hasteUsed: true as const }, act: { took: 'haste' as const } });
   if (cost.haste) return cost.hasted && !e.hasteUsed ? byHaste() : null;
   // Haste's action gives the net the one attack it has.
@@ -98,6 +113,9 @@ function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>)
   if (open && !(cost.contest && open.multi) && (open.left === null || open.left > 0)) {
     return { economy: { ...e, attacks: { ...open, left: open.left === null ? null : open.left - 1 } }, act: { took: 'attack', ...(open.second && { second: true }) } };
   }
+  // Before another action is begun for it: what lets it be made may not hold for a later attack.
+  const extra = (e.counted ?? []).some((p) => p.attack && p.took === 'attack') ? cost.extras?.find((x) => !e.counted!.some((p) => p.extra === x.feature)) : undefined;
+  if (extra) return { economy: e, act: { took: 'attack', ...(open?.second && { second: true }), extra: extra.feature }, extra };
   if (!e.action) return { economy: opened(e, cost, 1), act: { took: 'attack', ...second(e) } };
   return cost.hasted && !e.hasteUsed ? byHaste() : null;
 }
@@ -192,10 +210,11 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
         if (made) return pay(e, { sweep, took: 'attack', ...second(e) }, made.includes(sweep.target) ? `${sweep.feature} makes one attack against each creature` : null, cost.loading && made.length >= cost.loading.shots ? LOADED_ONCE : null);
         return e.action ? pay(e, { sweep }, USED.action) : pay(opened(e, { count: 1 }, 1), { sweep, took: 'attack', ...second(e) });
       }
-      const facts = { attack: true as const, ...(cost.light && { light: true as const }), ...(cost.monk && { monk: true as const }), ...(cost.loading && { loaded: cost.loading.weapon }) };
+      const facts = { attack: true as const, ...(cost.light && { light: true as const }), ...(cost.monk && { monk: true as const }), ...(cost.loading && { loaded: cost.loading.weapon }), ...(cost.aim && { aim: cost.aim }),
+        ...(cost.forgo && !counted.some((p) => p.forgo === cost.forgo) && { forgo: cost.forgo }) };
       if (!spend) return pay(e, facts);
       const taken = takeAttack(e, cost);
-      if (taken) return pay(taken.economy, { ...facts, ...taken.act }, cost.net && taken.act.took === 'attack' && attacked(e) ? NET_ALONE : null, shotMade(e, cost, taken.act) ? LOADED_ONCE : null);
+      if (taken) return { ...pay(taken.economy, { ...facts, ...taken.act }, cost.net && taken.act.took === 'attack' && attacked(e) ? NET_ALONE : null, shotMade(e, cost, taken.act) ? LOADED_ONCE : null), ...(taken.extra && { extra: taken.extra }) };
       return pay(e, facts, cost.haste ? (cost.hasted ? 'Haste\'s extra action is used this turn' : 'Haste is not on this creature') : e.attacks ? 'The attacks of this turn are used' : USED.action);
     }
     case 'multiattackUse':
@@ -204,13 +223,14 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
     case 'bonusAttack': {
       // The second strike of one Flurry of Blows: counted with the first.
       if (cost.by === 'flurry' && e.bonusAttacks && e.bonusAttacks.left > 0) {
-        return pay({ ...e, bonusAttacks: { ...e.bonusAttacks, left: e.bonusAttacks.left - 1 } }, { took: 'bonus' });
+        return pay({ ...e, bonusAttacks: { ...e.bonusAttacks, left: e.bonusAttacks.left - 1 } }, { took: 'bonus', ...(cost.aim && { aim: cost.aim }) });
       }
+      if (spend && flurryGoesOn(e, cost)) return pay(e, { took: 'bonus', aim: cost.aim, extra: cost.more!.feature });
       if (cost.by === 'unlocked') {
         const open = cost.wants && opensFor(e, cost.wants);
         return { ...slotOf('bonus', open ? { unlocked: open.feature } : {}, open ? null : NOT_OPEN), ...(open && { open }) };
       }
-      const done = slotOf('bonus', {}, bonusNeeds(counted, cost.by, cost.light === true));
+      const done = slotOf('bonus', cost.aim ? { aim: cost.aim } : {}, bonusNeeds(counted, cost.by, cost.light === true));
       return cost.by === 'flurry' && spend && !e.bonus ? { ...done, economy: { ...done.economy, bonusAttacks: { left: 1, of: 2 } } } : done;
     }
     case 'cast': {
@@ -254,6 +274,7 @@ export function giveBack(e: TurnEconomy, id: string): TurnEconomy | null {
   const { counted: _all, ...rest } = e;
   const counted = e.counted!.filter((p) => p !== act);
   const next: TurnEconomy = { ...rest, ...(counted.length > 0 && { counted }) };
+  if (act.extra) return next;
   const others = (took: CountedAct['took']) => counted.some((p) => p.took === took && p.second === act.second);
   /** The action free again. Where it is free already (Action Surge's was not used yet), the surge is what comes back. */
   const freeAction = () => {
@@ -295,7 +316,7 @@ export function clearedByHand(e: TurnEconomy, patch: { action?: boolean; bonus?:
     delete next.bonusAttacks;
     delete next.flurry;
   }
-  if (next.counted) next.counted = next.counted.map(({ took, unlocked, ...p }) => (free(took) ? p : { ...p, ...(took && { took }), ...(unlocked && { unlocked }) }));
+  if (next.counted) next.counted = next.counted.map(({ took, unlocked, extra, ...p }) => (free(took) ? p : { ...p, ...(took && { took }), ...(unlocked && { unlocked }), ...(extra && { extra }) }));
   return next;
 }
 

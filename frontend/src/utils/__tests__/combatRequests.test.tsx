@@ -243,6 +243,14 @@ describe('`damage.weapon` marks a melee weapon (a critical hit\'s extra dice), `
     return { weapon: built.request.damage?.weapon, twoHanded: built.request.weaponAttack?.twoHanded, range: built.request.weaponAttack?.range, notCarried: built.notCarried };
   };
   const vest = (expression: string, label = 'Divine Smite') => ({ name: label, damage: { expression, dice: 2, sides: 8, bonus: 0, label }, effectName: label, on: true, type: 'radiant' as const, effectId: 'fx-1' });
+
+  it('an advantage given up goes by its feature with the attack', () => {
+    const offer = { name: 'Test Extra', toHit: 0, damage: 0, reckless: false, forgo: true } as AttackOptionOffer;
+    const [plain, forgone] = [{}, { options: [offer] }].map((o) => weaponAttackRequest(ctx, 'tok-orc', { name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 }, o));
+    if (!plain.ok || !forgone.ok) throw new Error('not built');
+    expect(forgone.request).toEqual({ ...plain.request, forgo: 'Test Extra' });
+  });
+
   it('a sweep switched on goes by its name with the attack; the option changes no number', () => {
     const sweep = { name: 'Whirlwind Attack', toHit: 0, damage: 0, reckless: false, sweep: { ofSelf: 5 } } as AttackOptionOffer;
     const [plain, swept] = [{}, { options: [sweep] }].map((o) => weaponAttackRequest(ctx, 'tok-orc', { name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5 }, o));
