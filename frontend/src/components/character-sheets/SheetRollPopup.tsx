@@ -263,7 +263,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
   const target = options.find((o) => o.token.id === targetId)?.token;
   const targeted = !!target;
   useEffect(() => { onTargeted?.(targeted); }, [targeted, onTargeted]);
-  const ctx = table && target ? targetContext(table.attacker, target, table.map, table.effects) : null;
+  const ctx = table && target ? targetContext(table.attacker, target, table.map, table.effects, rules?.attack) : null;
   const auto = rules?.automation === 'auto';
   // Range, cover and flanking (Mistwarden, 2026-12-14): what the map gives this attack under the campaign's optional rules.
   // shortcut: only the roll menu has a target, so a plain click on To hit counts none of them; and a spell attack names no range, so it gets cover alone.

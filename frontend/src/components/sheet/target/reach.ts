@@ -170,7 +170,7 @@ export function judgeTarget(table: RollTable, targetId: string, { reach, automat
   if (!target) return null;
   const { map, effects } = table;
   const attacker = { ...table.attacker, statBlock: undefined, formStatBlock: undefined };
-  const ctx = targetContext(attacker, target, map, effects);
+  const ctx = targetContext(attacker, target, map, effects, reach);
   const placed = attackSituation(attacker, target, map, reach ?? undefined, table.optionalRules ?? OPTIONAL_RULE_DEFAULTS,
     passed && around ? { ...around, areas: hidingAttacker(around, attacker, map) } : around);
   const cover = passed ? null : placed.cover;

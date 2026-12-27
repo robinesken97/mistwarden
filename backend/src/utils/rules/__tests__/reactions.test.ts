@@ -290,6 +290,9 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'allyHit', do: 'ac', dice: { count: 1, sides: 8 }, orHalve: true }, { on: 'allyHit', do: 'instead', whole: true }, { on: 'allyHit', do: 'instead', half: true },
       { on: 'allyDamaged', do: 'save', ability: 'wis', amount: 'same', type: 'radiant', half: true, dc: 'cha' },
       { on: 'damaged', do: 'damage', amount: { sum: [5, { ability: 'wis' }] }, type: 'radiant', attack: 'melee' },
+      { on: 'attackOver', do: 'attack', feet: 5, minSize: 'Large' }, { on: 'foeHit', do: 'attack', feet: 5, sees: true },
+      { on: 'savePassed', do: 'save', ability: 'wis', dc: 'cha', gives: ['charmed', 'frightened'], feet: 120, sees: true },
+      { on: 'castSpell', do: 'save', ability: 'cha', dc: 'cha', alone: true, sees: true, costs: 'Test Pool' },
     ];
     for (const reaction of good) {
       const read = hook(reaction, { when: ['state:rage'] });
@@ -300,6 +303,9 @@ describe('reactions of one feature, for others, and of a type of damage', () => 
       { on: 'allyHit', do: 'ac' }, { on: 'allyHit', do: 'ac', amount: 2, dice: { count: 1, sides: 8 } }, { on: 'allyHit', do: 'ac', amount: 2, rounds: 1 },
       { on: 'hit', do: 'halve', self: true }, { on: 'hit', do: 'reduce', perSlotLevel: 5, costs: 'Test Pool' }, { on: 'damaged', do: 'save', ability: 'wis', type: 'radiant' },
       { on: 'allyDamaged', do: 'damage', amount: 5, type: 'fire' }, { on: 'hit', do: 'halve', types: ['sharp'] },
+      { on: 'foeHit', do: 'attack', minSize: 'Large' }, { on: 'foeHit', do: 'attack', marked: true }, { on: 'attackOver', do: 'attack', minSize: 'Big' }, { on: 'attackOver', do: 'damage', amount: 5, type: 'fire' },
+      { on: 'savePassed', do: 'save', ability: 'wis', gives: [] }, { on: 'savePassed', do: 'save', ability: 'wis', gives: ['stunned'] }, { on: 'savePassed', do: 'attack' },
+      { on: 'castSpell', do: 'save', ability: 'cha', gives: ['charmed'] }, { on: 'damaged', do: 'save', ability: 'wis', amount: 5, type: 'fire', alone: true },
     ]) expect([bad, hook(bad).success]).toEqual([bad, false]);
     expect(hook(good[0], { when: ['noHeavyArmor'] }).success).toBe(false);
   });

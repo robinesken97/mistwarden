@@ -29,6 +29,8 @@ import { toJson } from '../../utils/prisma-json';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { switchableStates } from '../../utils/rules/effects/evaluate';
 import { onTurnChange, runHook } from '../../services/effectClock';
+import { afterTokenMoved } from '../../services/tokenMoved';
+import type { Effect } from '../../utils/rules/effects/model';
 import { readEffects } from '../../utils/rules/effects/model';
 import { endConcentrationOf } from '../../services/concentration';
 import { settleIncapacitated } from '../../services/bindingConditions';
@@ -842,6 +844,46 @@ describe('Quivering Palm (Way of the Open Hand)', () => {
   });
 });
 
+describe('an aura that gives half cover', () => {
+  const apply = (target: object, modifiers: unknown[], extra: Extra = {}) => call(gm, 'effect.apply', { targets: [target], effect: { name: 'Test Bulwark', source: { kind: 'feature', name: 'Test Bulwark' }, modifiers }, ...extra });
+  const struck = async (more: Extra = {}) => {
+    const { eventId, ...answer } = await call(player, 'combat.request', { kind: 'attack', mapId, actorTokenId: 'hero', targetTokenId: 'firm', roll: { expression: '1d1+4' }, weapon: { name: 'Longbow' }, weaponAttack: { range: 150, properties: ['ammunition'] }, ...more });
+    expect(answer).toMatchObject({ ok: true });
+    return (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.roll))!.targets[0];
+  };
+
+  it('counts the larger of it and the cover of the attack, never both, and nothing where the attack ignores cover', async () => {
+    await store(sheet('Fighter', 5));
+    await place(hero(), foe('orc', 5, { visible: false }), foe('firm', 6));
+    expect((await struck()).ac).toBe(10);
+    expect(await apply({ tokenId: 'orc' }, [{ kind: 'aura', feet: 10, grants: { cover: 'half' } }])).toMatchObject({ ok: true });
+    await eventually(() => rowsOn({ targetTokenId: 'firm' }), (r) => r.length === 1);
+    // A holder the players are not sent: the number they read would tell of it.
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
+    seenByPlayer.length = 0;
+    expect((await struck()).ac).toBe(10);
+    expect(seenByPlayer.join()).toMatch(/"ac":10/);
+    expect(seenByPlayer.join()).not.toMatch(/"ac":12|orc|Test Bulwark|cover/i);
+    // One effect on the target the DM alone knows of, as well.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    expect(await apply({ tokenId: 'firm' }, [{ kind: 'cover', level: 'half' }], { hidden: true })).toMatchObject({ ok: true });
+    expect((await struck()).ac).toBe(10);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false } });
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await place(hero(), foe('orc', 5), foe('firm', 6));
+    expect(await apply({ tokenId: 'orc' }, [{ kind: 'aura', feet: 10, grants: { cover: 'half' } }])).toMatchObject({ ok: true });
+    await eventually(() => rowsOn({ targetTokenId: 'firm' }), (r) => r.length === 1);
+    seenByPlayer.length = 0;
+    const plain = await struck();
+    expect([plain.ac, plain.cover]).toEqual([12, undefined]);
+    // The attacker reads neither the number nor why.
+    expect(seenByPlayer.filter((t) => t.startsWith('["combat.event"')).join()).not.toMatch(/"ac":\d|orc|Test Bulwark|cover/i);
+    expect([(await struck({ cover: 'half' })).ac, (await struck({ cover: 'threeQuarters' })).ac]).toEqual([12, 15]);
+    expect(await apply({ characterId: heroId }, [{ kind: 'attackIgnore', on: 'any', ignore: 'cover' }])).toMatchObject({ ok: true });
+    expect((await struck()).ac).toBe(10);
+  });
+});
+
 describe('Draconic Presence (Draconic Bloodline)', () => {
   const sorcerer = (points = 18) => sheet('Sorcerer', 18, { classes: [{ name: 'Sorcerer', level: 18, subclass: 'Draconic Bloodline' }], concentration: null, featuresAndTraits: [{ name: 'Draconic Presence', description: '' }, { name: 'Sorcery Points', description: '', pool: { max: 18, used: 18 - points, recharge: 'long' } }] });
   type Held = { concentration?: { spell: string } | null; featuresAndTraits: Array<{ pool?: { used: number } }> };
@@ -876,6 +918,134 @@ describe('Draconic Presence (Draconic Bloodline)', () => {
     await press('draconic-awe');
     await turn('weak', 'firm');
     expect(await on('firm')).toEqual(['Safe from Draconic Presence']);
+  });
+
+  describe('an aura that asks its save on entering', () => {
+    const rolls = () => prisma.diceRoll.count({ where: { campaignId } });
+    const said: string[] = [];
+    const hear = (p: { text?: string }) => { if (p.text) said.push(p.text); };
+    beforeAll(() => { gm.on('effect.hook', hear); });
+    afterAll(() => { gm.off('effect.hook', hear); });
+    const aura = async (on: 'enter' | 'both', extra: Extra = {}, reach = 'enemies') => {
+      expect(await call(gm, 'effect.apply', { targets: [{ characterId: heroId }], effect: { name: 'Test Dread', source: { kind: 'feature', name: 'Test Dread' }, modifiers: [{ kind: 'aura', feet: 10, reach, grants: { save: { ability: 'wis', dc: 15, gives: 'frightened', immuneRounds: 14400, on }, ...extra } }] } })).toMatchObject({ ok: true });
+      said.length = 0;
+    };
+    /** The aura reaches two columns either side of its holder. */
+    const stand = async (id: string, x: number, change: Extra = {}) => {
+      const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((tokens as unknown as Array<{ id: string; position: object }>).map((t) => (t.id === id ? { ...t, ...change, position: { ...t.position, x } } : t))) } });
+    };
+    const yOf = async (id: string) => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as unknown as Array<{ id: string; position: { y: number } }>).find((t) => t.id === id)!.position.y;
+    const walk = async (id: string, from: number, to: number, path?: number[], group?: string[]) => {
+      await stand(id, to);
+      const y = await yOf(id);
+      await afterTokenMoved({ campaignId, mapId, tokenId: id, from: { x: from, y }, to: { x: to, y }, kind: path ? 'push' : 'move', ...(path && { path: path.map((x) => ({ x, y })) }), ...(group && { group }) } as never);
+    };
+    beforeEach(async () => {
+      await place(hero(), foe('weak', 12, body(-40)), foe('firm', 12, body(60)), tok('friend', 12, { characterId: friendId, controlledBy: playerId, type: 'player' }));
+      fightOf('hero', 'weak', 'firm', 'friend');
+    });
+
+    it('has the condition on a failure and is safe for a day on a success; not as its turn starts, not for an ally or a step inside', async () => {
+      await aura('enter');
+      await walk('weak', 12, 3);
+      await eventually(async () => (await tokenNow('weak')).conditions, (c) => c.join() === 'Frightened');
+      await walk('firm', 12, 3);
+      expect(await on('firm')).toEqual(['Safe from Test Dread']);
+      expect(await rolls()).toBe(2);
+      await turn('hero', 'firm');
+      await walk('firm', 3, 12);
+      await walk('firm', 12, 3);
+      await walk('friend', 12, 3);
+      expect(await rolls()).toBe(2);
+      // Nothing is asked of who stands in it as its turn starts.
+      await prisma.activeEffect.deleteMany({ where: { targetTokenId: 'firm', effect: { path: ['name'], equals: 'Safe from Test Dread' } } });
+      await turn('hero', 'firm');
+      await walk('firm', 3, 2);
+      expect(await rolls()).toBe(2);
+    });
+
+    it('is asked once a turn, on a walk through it as well, and again on the next turn', async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'suggest' } } });
+      await stand('hero', 10);
+      await aura('enter');
+      await walk('weak', 5, 15, [6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+      expect(await rolls()).toBe(1);
+      await walk('weak', 15, 12, [14, 13, 12]);
+      expect(await rolls()).toBe(1);
+      expect(said.filter((s) => s.includes('put it on by hand'))).toHaveLength(1);
+      setState(campaignId, { ...getState(campaignId), round: 2 });
+      await walk('weak', 12, 15, [13, 14, 15]);
+      await walk('weak', 15, 12, [14, 13, 12]);
+      expect(await rolls()).toBe(2);
+    });
+
+    it('asks nothing of its own holder, pushed or not', async () => {
+      await aura('enter', {}, 'all');
+      await walk('hero', 9, 5, [8, 7, 6, 5]);
+      expect(await rolls()).toBe(0);
+      await walk('weak', 12, 6);
+      expect(await rolls()).toBe(1);
+    });
+
+    it('is made with disadvantage where the holder\'s aura gives it against its own saves', async () => {
+      expect(await call(gm, 'effect.apply', { targets: [{ characterId: heroId }], effect: { name: 'Test Hex Ring', source: { kind: 'feature', name: 'Test Hex Ring' }, modifiers: [{ kind: 'aura', feet: 60, reach: 'enemies', grants: { saveDisadvantage: { ofHolder: true } } }] } })).toMatchObject({ ok: true });
+      await aura('enter');
+      await eventually(() => rowsOn({ targetTokenId: 'weak' }), (r) => r.length > 0);
+      await walk('weak', 12, 3);
+      expect((await prisma.diceRoll.findFirstOrThrow({ where: { campaignId } })).expression).toMatch(/^2d20kl1/);
+    });
+
+    it('is only said where the way is a guess or the setting is manual', async () => {
+      await stand('hero', 10);
+      await aura('enter');
+      await walk('weak', 5, 15);
+      expect(said.join()).toMatch(/weak, may have gone through the aura: if it did, ask it for a DC 15 Wisdom save/);
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'manual' } } });
+      await walk('weak', 15, 12);
+      expect(said.join()).toMatch(/make a Wisdom saving throw, DC 15, or be frightened/);
+      expect([await rolls(), (await tokenNow('weak')).conditions]).toEqual([0, []]);
+    });
+
+    it('asks nothing of who its holder comes to, of who moves along with it, or while its holder is unconscious', async () => {
+      await aura('enter');
+      await walk('hero', 1, 10);
+      expect(await rolls()).toBe(0);
+      await stand('hero', 2);
+      await walk('weak', 12, 3, undefined, ['hero', 'weak']);
+      expect(await rolls()).toBe(0);
+      await walk('weak', 3, 12);
+      await store({ ...sorcerer(), conditions: ['Unconscious'] });
+      await walk('weak', 12, 3);
+      expect(await rolls()).toBe(0);
+    });
+
+    it('tells the holder\'s player nothing of a hidden creature that enters', async () => {
+      await aura('enter');
+      await stand('weak', 12, { visible: false });
+      seenByPlayer.length = 0;
+      await walk('weak', 12, 3);
+      await eventually(async () => (await tokenNow('weak')).conditions, (c) => c.join() === 'Frightened');
+      expect(await rolls()).toBe(1);
+      expect(seenByPlayer.join()).not.toMatch(/weak/);
+      // The aura is its own effect; beside that, no message names it.
+      expect(seenByPlayer.filter((s) => /Test Dread|frightened/i.test(s) && !s.startsWith('["effects.state"'))).toEqual([]);
+    });
+
+    it('asks at either with `both`, and waits for a condition where the aura does', async () => {
+      await aura('both', { onlyIf: 'poisoned' });
+      await walk('weak', 12, 3);
+      expect(await rolls()).toBe(0);
+      await stand('weak', 12, { conditions: ['Poisoned'] });
+      await walk('weak', 12, 3);
+      expect(await rolls()).toBe(1);
+      await stand('firm', 12, { conditions: ['Poisoned'] });
+      await walk('firm', 12, 3);
+      expect(await rolls()).toBe(2);
+      await prisma.activeEffect.deleteMany({ where: { targetTokenId: 'firm', effect: { path: ['name'], equals: 'Safe from Test Dread' } } });
+      await turn('hero', 'firm');
+      expect(await rolls()).toBe(3);
+    });
   });
 
   it('the aura over, by a lost concentration or by hand, nobody is frightened any more', async () => {
@@ -970,6 +1140,48 @@ describe('Holy Nimbus: saves against the spells of fiends and undead', () => {
     // A hidden caster's event is the DM's alone, so is its roll.
     expect(await cast('shade')).toBe('2d20kh1');
     expect(seenByPlayer.join()).not.toMatch(/shade/);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  });
+
+  it('are made with disadvantage in the caster\'s own aura where it says so, for damage of the types it names alone', async () => {
+    await store(sheet('Fighter', 5));
+    const aura = (name: string, tokenId: string, saveDisadvantage: unknown) => call(gm, 'effect.apply', { targets: [{ tokenId }], effect: { name, source: { kind: 'feature', name }, modifiers: [{ kind: 'aura', feet: 60, reach: 'enemies', grants: { saveDisadvantage } }] } });
+    const near = async (n: number) => eventually(() => rowsOn({ targetCharacterId: heroId }), (r) => r.length === n);
+    const save = async (from: string, more: Record<string, unknown>) => {
+      const { eventId } = await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: from, targetTokenIds: ['hero'], ability: 'wis', dc: 15, ...more });
+      await call(gm, 'combat.save', { eventId, tokenId: 'hero', choice: 'roll' });
+      const { targets } = (await eventually(() => events.filter((e) => e.id === eventId).at(-1), (e) => !!e?.targets[0].roll))!;
+      return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: targets[0].roll!.rollId! } })).expression.split(/[+-]/)[0].trim();
+    };
+    await place(hero(), foe('orc', 2), foe('lich', 3), foe('shade', 4, { visible: false }));
+    expect(await aura('Test Hex Ring', 'orc', { ofHolder: true })).toMatchObject({ ok: true });
+    await near(1);
+    expect([await cast('orc'), await cast('lich')]).toEqual(['2d20kl1', '1d20']);
+    // A save with neither a spell nor a feature behind it is not the holder's to weaken.
+    expect(await save('orc', {})).toBe('1d20');
+    // A running effect of the holder's asks its own save later.
+    const again = async (sourceTokenId: string) => {
+      const effect = { name: 'Test Snare', source: { kind: 'spell', name: 'Test Snare' }, modifiers: [], hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 12 } } }] } as unknown as Effect;
+      const row = await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: heroId, sourceTokenId, effect: toJson(effect) } });
+      await prisma.diceRoll.deleteMany({ where: { campaignId } });
+      await runHook(server.io, campaignId, { row, effect, hook: effect.hooks![0] });
+      await prisma.activeEffect.delete({ where: { id: row.id } });
+      return (await prisma.diceRoll.findFirstOrThrow({ where: { campaignId } })).expression.split(/[+-]/)[0].trim();
+    };
+    expect([await again('orc'), await again('lich')]).toEqual(['2d20kl1', '1d20']);
+
+    // A holder the player is not sent: the player's roll stands, a cast of the DM's alone counts it, and the DM is told.
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await aura('Test Veil', 'shade', { ofHolder: true });
+    await near(1);
+    expect([await cast('shade'), await again('shade')]).toEqual(['2d20kl1', '1d20']);
+
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await aura('Test Embers', 'orc', { damage: ['fire', 'acid'] });
+    await near(1);
+    const hurts = (type: string) => save('lich', { damage: { expression: '1d4', parts: [{ expression: '1d4', type }] } });
+    expect([await hurts('fire'), await hurts('cold')]).toEqual(['2d20kl1', '1d20']);
+    expect(seenByPlayer.join()).not.toMatch(/shade|Test Veil/);
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
   });
 

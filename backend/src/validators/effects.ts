@@ -86,6 +86,7 @@ function fromReader<T>(reader: (raw: unknown) => T | undefined, what: string) {
 
 /** The schools of magic, as the library's spells name them in lower case. */
 const SPELL_SCHOOLS = ['abjuration', 'conjuration', 'divination', 'enchantment', 'evocation', 'illusion', 'necromancy', 'transmutation'] as const;
+const creatureSize = z.enum(['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']);
 const abilityKey = z.enum(ABILITY_KEYS as unknown as [AbilityKey, ...AbilityKey[]]);
 const recharge = z.enum(FEATURE_RECHARGES as [FeatureRecharge, ...FeatureRecharge[]]);
 const whole = (min: number, max: number) => z.number().int().min(min).max(max);
@@ -198,18 +199,22 @@ const auraGrants = z.object({
     type: damageType,
   }).strict().optional(),
   zeroHpRegain: formulaSchema.optional(),
-  hpMaxKept: z.literal(true).optional(),
-  attackedAdvantage: z.literal(true).optional(),
-  saveDisadvantage: z.union([z.literal('all'), z.array(abilityKey).min(1).max(ABILITY_KEYS.length)]).optional(),
+  hpMaxKept: z.literal(true).optional(), cover: z.literal('half').optional(),
+  attackedAdvantage: z.union([z.literal(true), z.object({ melee: z.literal(true).optional(), notOwn: z.literal(true).optional() }).strict().refine((a) => !!a.melee || !!a.notOwn, { message: 'Name a limit, or write true' })]).optional(),
+  attackOthersDisadvantage: z.literal(true).optional(),
+  saveDisadvantage: z.union([z.literal('all'), z.array(abilityKey).min(1).max(ABILITY_KEYS.length), z.object({
+    abilities: z.array(abilityKey).min(1).max(ABILITY_KEYS.length).optional(), ofHolder: z.literal(true).optional(), damage: z.array(damageType).min(1).max(DAMAGE_TYPES.length).optional(),
+  }).strict().refine((d) => !!d.ofHolder || !!d.damage, { message: 'Name a limit, or write the abilities alone' })]).optional(),
   initiative: formulaSchema.optional(),
   speed: z.union([z.literal(0), z.object({ turnStart: formulaSchema }).strict()]).optional(),
   turns: z.array(z.union([
     z.object({ at: z.enum(['turnStart', 'turnEnd']), tempHp: z.union([formulaSchema, diceFormula.strict()]) }).strict(),
     z.object({ at: z.enum(['turnStart', 'turnEnd']), damage: z.union([formulaSchema, diceFormula.strict()]), type: damageType }).strict(),
   ])).min(1).max(2).optional(),
-  save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('spellDC')]), class: shortText.min(1).max(40).optional(), gives: z.enum(EFFECT_CONDITIONS), immuneRounds: whole(1, 14400).optional() }).strict().optional(),
+  save: z.object({ ability: abilityKey, dc: z.union([formulaSchema, z.literal('spellDC')]), class: shortText.min(1).max(40).optional(), gives: z.enum(EFFECT_CONDITIONS), immuneRounds: whole(1, 14400).optional(), on: z.enum(['enter', 'both']).optional() }).strict().optional(),
   heard: z.literal(true).optional(),
-}).strict().refine((g) => !g.fromSpells || !!g.resist, { path: ['fromSpells'], message: 'Only a resistance is limited to spells' }).refine(({ heard: _only, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
+  onlyIf: z.enum(EFFECT_CONDITIONS).optional(),
+}).strict().refine((g) => !g.fromSpells || !!g.resist, { path: ['fromSpells'], message: 'Only a resistance is limited to spells' }).refine(({ heard: _only, onlyIf: _if, ...g }) => Object.values(g).some((v) => v !== undefined), { message: 'A generic aura grants something' });
 
 /** Only where another creature is attacked: there is nobody else to share it. */
 const unlessShared = { unlessShared: z.literal(true).optional() };
@@ -238,6 +243,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     .refine((m) => (m.effect === undefined) !== (m.grants === undefined), { message: 'An aura gives an area effect or grants, not both' })
     .refine((m) => m.reach === undefined || m.grants !== undefined, { message: 'Only a generic aura (grants) names its reach' }),
   z.object({ kind: z.literal('hpMaxKept') }).strict(),
+  z.object({ kind: z.literal('cover'), level: z.literal('half') }).strict(),
   // No reactions while it lasts (Confusion, Slow): services/reactions.ts reactionsBarred.
   z.object({ kind: z.literal('noReactions') }).strict(),
   z.object({ kind: z.literal('set'), target: statTarget, value: formulaSchema, plusAbility: abilityKey.optional(), ifHigher: z.literal(true).optional(), asWalk: z.literal(true).optional(), when: when.optional() })
@@ -349,8 +355,10 @@ const modifierUnion = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('reaction'),
     reaction: z.discriminatedUnion('do', [
-      z.object({ on: z.enum(['castSpell', 'allyAttacked', 'attacked', 'damaged']), do: z.literal('attack'), ...reactionNeeds, ...unlessShared }).strict()
-        .refine((r) => !r.unlessShared || r.on === 'allyAttacked', { error: 'unlessShared is for an attack on another creature' }),
+      z.object({ on: z.enum(['castSpell', 'allyAttacked', 'attacked', 'damaged', 'attackOver', 'foeHit']), do: z.literal('attack'), minSize: creatureSize.optional(), ...reactionNeeds, ...unlessShared }).strict()
+        .refine((r) => !r.unlessShared || r.on === 'allyAttacked', { error: 'unlessShared is for an attack on another creature' })
+        .refine((r) => !r.minSize || r.on === 'attackOver', { path: ['minSize'], error: 'minSize is for who attacked the holder' })
+        .refine((r) => !r.marked || r.on !== 'foeHit', { path: ['marked'], error: 'marked is for who set the reaction off by acting' }),
       z.object({ on: z.literal('attacked'), do: z.literal('d20'), free: z.literal(true).optional(), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('missed'), do: z.literal('redirect'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
@@ -373,9 +381,14 @@ const modifierUnion = z.discriminatedUnion('kind', [
       z.object({ on: z.literal('castSpell'), do: z.literal('counter'), level: whole(0, 9), ...reactionNeeds }).strict(),
       z.object({ on: z.enum(['allyAttacked', 'attacked']), do: z.literal('disadvantage'), ...reactionNeeds, ...unlessShared, toAttacker: z.literal(true).optional() }).strict()
         .refine((r) => (!r.unlessShared && !r.toAttacker) || r.on === 'allyAttacked', { error: 'unlessShared and toAttacker are for an attack on another creature' }),
-      z.object({ on: z.enum(['damaged', 'allyDamaged']), do: z.literal('save'), ability: abilityKey, dice: diceFormula.optional(), amount: z.union([formulaSchema, z.literal('same')]).optional(), type: damageType, dc: abilityKey.optional(), perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds, ...savesToo }).strict()
-        .refine((r) => r.dice !== undefined || r.amount !== undefined, { error: 'Damage needs dice or an amount' })
-        .refine((r) => !r.saves || r.on === 'allyDamaged', { path: ['saves'], error: 'Damage to the holder counts from a save too' }),
+      // Four shapes of one `do`, told apart by `on`.
+      z.discriminatedUnion('on', [
+        z.object({ on: z.literal('castSpell'), do: z.literal('save'), ability: abilityKey, dc: abilityKey.optional(), alone: z.literal(true).optional(), ...reactionNeeds }).strict(),
+        z.object({ on: z.literal('savePassed'), do: z.literal('save'), ability: abilityKey, dc: abilityKey.optional(), gives: z.array(z.enum(['charmed', 'frightened'])).min(1).max(2), ...reactionNeeds }).strict(),
+        z.object({ on: z.enum(['damaged', 'allyDamaged']), do: z.literal('save'), ability: abilityKey, dice: diceFormula.optional(), amount: z.union([formulaSchema, z.literal('same')]).optional(), type: damageType, dc: abilityKey.optional(), perSlot: whole(1, 10).optional(), half: z.literal(true).optional(), ...reactionNeeds, ...savesToo }).strict()
+          .refine((r) => r.dice !== undefined || r.amount !== undefined, { error: 'Damage needs dice or an amount' })
+          .refine((r) => !r.saves || r.on === 'allyDamaged', { path: ['saves'], error: 'Damage to the holder counts from a save too' }),
+      ]),
     ]),
     when: stateWhen,
   }).strict(),
@@ -512,7 +525,7 @@ const trigger = z.object({
   option: shortText.min(1).max(60).optional(),
   cost: fromReader(readFeatureCost, 'feature cost').optional(),
   die: levelFormula.refine((f) => !!f.steps?.length && f.steps.every((s) => (DICE_SIDES as readonly number[]).includes(s.value)), { message: `die needs steps whose values are ${DICE_SIDES.join(', ')}` }).optional(),
-  maxSize: z.enum(['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan', 'oneLarger']).optional(),
+  maxSize: z.union([creatureSize, z.literal('oneLarger')]).optional(),
   critical: z.literal(true).optional(),
   dealing: damageType.optional(),
   oncePerTurn: z.literal(true).optional(),

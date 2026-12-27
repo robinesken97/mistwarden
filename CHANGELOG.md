@@ -6,6 +6,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added
 
+- An aura of a feature of your own books can give half cover: the larger of it and the cover of walls and creatures counts, against attacks and against Dexterity saves for the damage of areas.
+- An aura of a feature of your own books can ask its save of a creature that moves into it, once a turn, in place of or besides as its turn starts there.
+- An aura of a feature of your own books can give disadvantage on some saves alone: those against its holder's own spells and features, or against damage of the types it names.
+- An aura of a feature of your own books can be limited: advantage for melee attacks alone or for others than its holder, disadvantage for foes that attack anybody but its holder, and effects only on creatures with a condition, for as long as they have it.
+- A feature of your own books can answer an attack once it is over: after an attack on its holder, hit or miss (on request only by a creature of a given size or larger), and after a hit by somebody else on a foe near its holder. The card goes to its holder's player and the DM, and using it spends the reaction.
+- A feature of your own books can answer a save made against being charmed or frightened, its holder's own or one near it: its holder picks another creature it sees, that one makes the save, and a failure charms or frightens it for a minute.
+- A feature of your own books can ask a caster for a save as a reaction, on request only when the spell targets its holder alone: on a failure the spell fails, its slot stays spent.
 - **Laser pointer** has its own button on the map's rail, under **Draw**: one press and it is on, without a card. It is no longer among the tools of **Draw**.
 - The map's rail is ordered by use: the tools on top, the DM's below them, **Grid** and the zoom last; in two columns the tools stand inside. The laser pointer's symbol is a comet.
 - **Spirit layer** switch in the campaign's **Rules** settings, off by default. The spirit layer has no button on the rail any more: its controls are a **Spirit** tab of the DM tools, there while the switch is on, while players see the layer or while the map has a spirit layer picture or a token on it. The menus and texts call it the spirit layer everywhere.

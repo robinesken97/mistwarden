@@ -10,7 +10,7 @@
 import { fifthEditionSpellSaveDC } from '../fifthEdition';
 import { withSpellAbility } from '../spellAbility';
 import { formulaValue } from './formula';
-import { AURA_SAVE_CONDITIONS, type AuraGrants, type AuraReach, type DiceFormula, type Effect, type Formula, type Modifier, type TurnHook } from './model';
+import { AURA_SAVE_CONDITIONS, type AbilityKey, type AuraGrants, type AuraReach, type DiceFormula, type Effect, type Formula, type Modifier, type TurnHook, type When } from './model';
 
 /** What a creature in a generic aura carries: its modifiers and turn hooks; `holderHooks` go on the holder's own row alone. */
 export interface AuraGrantEffect { modifiers: Modifier[]; hooks: TurnHook[]; holderHooks: TurnHook[]; /** It harms who is in it. */ harmful?: true }
@@ -83,9 +83,19 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
   else for (const c of adv ?? []) if (AURA_SAVE_CONDITIONS[c]) modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'adv', when: [AURA_SAVE_CONDITIONS[c], ...(grants.heard ? ['hears' as const] : [])] });
   if (grants.weaponDie) modifiers.push({ kind: 'rider', rider: { dice: { count: grants.weaponDie.dice.count, sides: grants.weaponDie.dice.sides }, type: grants.weaponDie.type } });
   if (grants.hpMaxKept) modifiers.push({ kind: 'hpMaxKept' });
-  if (grants.attackedAdvantage) modifiers.push({ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide'] });
-  if (grants.saveDisadvantage === 'all') modifiers.push({ kind: 'roll', on: { kind: 'save' }, mode: 'dis' });
-  else for (const ability of grants.saveDisadvantage ?? []) modifiers.push({ kind: 'roll', on: { kind: 'save', ability }, mode: 'dis' });
+  if (grants.cover) modifiers.push({ kind: 'cover', level: grants.cover });
+  const attacked = grants.attackedAdvantage;
+  if (attacked) modifiers.push({ kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv', when: ['fromAuraSide', ...(attacked !== true && attacked.notOwn ? ['notByAuraHolder' as const] : []), ...(attacked !== true && attacked.melee ? ['byMelee' as const] : [])] });
+  if (grants.attackOthersDisadvantage) modifiers.push({ kind: 'roll', on: { kind: 'attack' }, mode: 'dis', when: ['notVsMarker'] });
+  const dis = grants.saveDisadvantage;
+  if (dis) {
+    const { abilities, ofHolder, damage }: Exclude<typeof dis, 'all' | AbilityKey[]> = dis === 'all' ? {} : Array.isArray(dis) ? { abilities: dis } : dis;
+    // One modifier for each ability and type: any of them will do.
+    for (const ability of abilities ?? [undefined]) for (const type of damage ?? [undefined]) {
+      const when: When = [...(ofHolder ? ['vsAuraHolder' as const] : []), ...(type ? [`vsDamage:${type}` as const] : [])];
+      modifiers.push({ kind: 'roll', on: { kind: 'save', ...(ability && { ability }) }, mode: 'dis', ...(when.length > 0 && { when }) });
+    }
+  }
   const initiative = grants.initiative === undefined ? 0 : formulaValue(grants.initiative, holder);
   if (initiative) modifiers.push({ kind: 'bonus', target: 'initiative', amount: initiative });
   if (grants.speed === 0) modifiers.push({ kind: 'speedScale', factor: 0 });
@@ -112,7 +122,7 @@ export function auraGrantEffect(grants: AuraGrants, holder: unknown): AuraGrantE
     const how = grants.healPrompt.action === 'bonus' ? 'As a bonus action' : 'As an action';
     holderHooks.push({ at: 'turnStart', of: 'target', action: { prompt: `${how}, one creature in the aura can regain ${count}d${grants.healPrompt.dice.sides} hit points.` } });
   }
-  const harmful = !!grants.attackedAdvantage || !!grants.saveDisadvantage || initiative < 0 || grants.speed === 0 || !!grants.save || !!grants.turns?.some((t) => 'damage' in t);
+  const harmful = !!grants.attackedAdvantage || !!grants.attackOthersDisadvantage || !!grants.saveDisadvantage || initiative < 0 || grants.speed === 0 || !!grants.save || !!grants.turns?.some((t) => 'damage' in t);
   return { modifiers, hooks, holderHooks, ...(harmful && { harmful }) };
 }
 
