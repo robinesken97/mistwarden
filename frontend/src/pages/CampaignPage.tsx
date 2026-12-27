@@ -148,7 +148,7 @@ function CampaignPageContent() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   // Scenes, the Library tab's panels and Documents: shown in the panel slot,
   // or a sheet on a compact layout (DesktopTable).
-  const library = useTableChrome((s) => s.library);
+  const library = useTableChrome((s) => s.library ?? s.libraryLeaving);
   const libraryClose = useTableChrome((s) => s.libraryClose);
   // The token in the quick editor, with the map it was opened on, which its
   // saves name: the map on screen can change under it (the table moved from

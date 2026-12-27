@@ -250,17 +250,7 @@ describe('the phone rail', () => {
       return () => { vi.restoreAllMocks(); vi.unstubAllGlobals(); };
     });
 
-    it('stays in one column while the square under the pointer shows', () => {
-      render(<MapCanvas />);
-      relayout();
-      expect(rail()).toHaveAttribute('data-rail-columns', '1');
-      mouse.move(surface(), { clientX: 125, clientY: 125 });
-      relayout();
-      expect(chip()).not.toBeNull();
-      expect(rail()).toHaveAttribute('data-rail-columns', '1');
-    });
-
-    it('shows no square and stays in one column while a finger pans', () => {
+    it('points at no square and stays in one column while a finger pans', () => {
       render(<MapCanvas />);
       relayout();
       const finger = contact('touch', 5);

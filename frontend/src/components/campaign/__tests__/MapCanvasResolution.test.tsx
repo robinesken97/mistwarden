@@ -280,7 +280,7 @@ const sentOf = (event: string) => h.sent.filter(([e]) => e === event).map(([, p]
 function fire(event: string, payload: unknown) {
   act(() => { h.handlers.get(event)?.forEach((fn) => (fn as (data: unknown) => void)(payload)); });
 }
-const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
+const readout = () => document.querySelector('[data-pointed]')?.getAttribute('data-pointed') ?? null;
 
 /** Page position of map pixel (x, y) at 100% with no pan. */
 const onPage = (x: number, y: number) => ({ clientX: x + 100, clientY: y + 50 });

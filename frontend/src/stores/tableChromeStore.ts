@@ -65,6 +65,8 @@ interface TableChromeState {
   rail: number;
   /** The Library panel shown in the panel slot or the sheet, in place of the tab panels; null: none. */
   library: LibraryPanel | null;
+  /** The Library panel just closed, still drawn while its card or sheet goes (DesktopTable); null: none. */
+  libraryLeaving: LibraryPanel | null;
   /** The Library tab's panel last shown, which the tab opens again; null: none yet this visit. */
   libraryTab: LibraryTabPanel | null;
   /** What a Library panel's close does on the wide layout: back to the tab under it, or fold the panel; null: an X (compact sheet). */
@@ -125,6 +127,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   tabCorner: null,
   rail: 0,
   libraryClose: null,
+  libraryLeaving: null,
   partyShown: true,
   sheetShown: false,
   sheetFoldSlot: null,
@@ -148,8 +151,8 @@ export function floatingBanner(el: HTMLElement | null) {
 }
 
 /** Set the Library panels and remember them. */
-function setLibrary(next: Partial<Pick<TableChromeState, 'library' | 'libraryTab'>>) {
-  useTableChrome.setState(next);
+function setLibrary(next: Partial<Pick<TableChromeState, 'library' | 'libraryTab' | 'libraryLeaving'>>) {
+  useTableChrome.setState({ libraryLeaving: null, ...next });
   const { library, libraryTab } = useTableChrome.getState();
   optionalStorage.setItem(LIBRARY_KEY, JSON.stringify({ library, libraryTab }));
 }
@@ -185,4 +188,7 @@ export function libraryTabPanel(isGM: boolean): LibraryTabPanel {
   return last ?? 'tokens';
 }
 /** Close the Library panel: the tab that was open shows again. */
-export const closeLibrary = () => setLibrary({ library: null });
+export const closeLibrary = () => {
+  const { library, libraryLeaving } = useTableChrome.getState();
+  setLibrary({ library: null, libraryLeaving: library ?? libraryLeaving });
+};

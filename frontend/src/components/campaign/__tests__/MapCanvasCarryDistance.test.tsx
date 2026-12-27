@@ -205,7 +205,7 @@ afterEach(() => {
 const cardOf = (el: HTMLElement) => el.closest<HTMLElement>('.rounded-2xl')!;
 
 describe('with a mouse', () => {
-  it('shows how far the carried token has come beside the square under the pointer, and goes as it is put down', () => {
+  it('shows how far the carried token has come in the corner, and goes as it is put down', () => {
     render(<MapCanvas />);
     show(goblin());
     mouse.move(surface(), at(0, 19));
@@ -217,7 +217,6 @@ describe('with a mouse', () => {
     mouse.move(surface(), at(3, 17), 1);
 
     expect(carried()).toBe('Carried 15 ft (3 sq)');
-    expect(screen.getByText('(3, 17)').parentElement).toBe(screen.getByText(heldLine).parentElement);
 
     mouse.up(surface(), at(3, 17));
     expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 17 }]);

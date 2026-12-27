@@ -518,7 +518,7 @@ function surface(): HTMLCanvasElement {
   return input;
 }
 
-const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
+const readout = () => document.querySelector('[data-pointed]')?.getAttribute('data-pointed') ?? null;
 const added = () => sentOf('drawing:add') as DrawingAddEvent[];
 const frames = () => (sentOf('drawing:preview') as DrawingPreviewEvent[]);
 const ends = () => frames().filter((f) => f.preview.end);

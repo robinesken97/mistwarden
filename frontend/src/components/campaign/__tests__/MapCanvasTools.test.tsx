@@ -240,7 +240,7 @@ function wallTool(mode: string) {
   gmMode('Walls', mode);
 }
 
-const readout = () => screen.queryByText(/^\(-?\d+, -?\d+\)$/)?.textContent ?? null;
+const readout = () => document.querySelector('[data-pointed]')?.getAttribute('data-pointed') ?? null;
 const rulerOn = () => screen.getByRole('button', { name: 'Measure' }).getAttribute('aria-pressed') === 'true';
 const aoeOn = () => screen.getByRole('button', { name: 'Spell area' }).getAttribute('aria-pressed') === 'true';
 

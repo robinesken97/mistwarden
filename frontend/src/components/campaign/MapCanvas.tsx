@@ -5859,17 +5859,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     ? NO_TOKEN_TO_SEE_THROUGH[viewerInSpiritRealm ? 'spirit' : 'material']
     : null;
 
-  // The square under the pointer, shown where the details card goes while
-  // no card shows.
-  const hoverCoordsShown = hoverCoords !== null && !hoverToken && !selectionDetails;
-  const hoverCoordsText = hoverCoords && (
-    <span className="text-xs text-stone-gray font-mono font-semibold">
-      ({hoverCoords.x}, {hoverCoords.y})
-    </span>
-  );
   // While a token is held, how far it has come from its square to where it
-  // would be put down, as the ruler measures (map/tokenHold.ts): beside the
-  // square under the pointer, or above the details card where one shows.
+  // would be put down, as the ruler measures (map/tokenHold.ts): in the map's
+  // bottom-left corner, or above the details card where one shows.
   // Nothing for a token the screen does not draw.
   const heldDistance = draggedToken && currentMap && drawnIds.has(draggedToken.id)
     ? carriedDistance(
@@ -5893,7 +5885,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     ? <div className="glass-panel px-3 py-1.5">{heldDistanceText}</div>
     : heldDistance.squares > 0 && <span className="rounded-full bg-ink/10 px-2 whitespace-nowrap">{heldDistanceText}</span>);
   const detailsCardShown = hoverCardShown || selectionDetails !== null;
-  const cornerPanelShown = hoverCoordsShown || (heldDistance !== null && !detailsCardShown);
+  const cornerPanelShown = heldDistance !== null && !detailsCardShown;
   // On the wide layout it stands under the tab rail, as wide as that at most, so it never runs under an open panel
   // (that needs `tabCorner.room`: the chip's own height and 8 above and below, else it keeps the map's uncovered corner).
   const tabCorner = useTableChrome((st) => st.tabCorner);
@@ -5902,14 +5894,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   useLayoutEffect(() => {
     const chip = cornerChipRef.current;
     if (chip && tabCorner) setCornerChipFits(tabCorner.room >= chip.offsetHeight + 16);
-  }, [tabCorner, hoverCoordsShown, heldDistance, detailsCardShown, compact]);
+  }, [tabCorner, heldDistance, detailsCardShown, compact]);
   const chipInTabCorner = !compact && tabCorner !== null && cornerPanelShown;
-  const cornerPanelText = (
-    <>
-      {hoverCoordsShown && hoverCoordsText}
-      {!detailsCardShown && heldDistanceIn(<span className="sr-only">Carried </span>)}
-    </>
-  );
+  const cornerPanelText = heldDistanceIn(<span className="sr-only">Carried </span>);
   // ── The wide layout's rail (map/MapRail.tsx), and what it opens ──
   // One column of 44 px cells (40 on a phone layout with a mouse), or two where one does
   // not fit the map's height (map/railLayout.ts); its cells are in rem, so
@@ -6447,6 +6434,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   return (
     <div
       ref={containerRef}
+      // The square under the pointer is shown nowhere; the tests read it here to see where the map stands.
+      data-pointed={hoverCoords ? `(${hoverCoords.x}, ${hoverCoords.y})` : undefined}
       // The map's box, which a card beside the rail stays inside (cardParts.tsx).
       data-rail-area=""
       className="relative w-full h-full bg-parchment"
@@ -6891,10 +6880,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         );
       })()}
 
-      {/* Hover Coordinates, unless the selection's details sit there, and
-          how far a held token has come */}
-      {/* The map's bottom-left corner, above an open dock: the square under
-          the pointer and how far a held token has come, or the token card.
+      {/* The map's bottom-left corner, above an open dock: how far a held
+          token has come, or the token card.
           On a phone not while a strip is up, which leaves little map to draw on. */}
       {/* Left of the rail, which would lie over the card's X on a phone. */}
       <div className="pointer-events-none absolute" style={{ ...mapCover, right: mapCover.right + railTaken + BAND_GAP }}>
@@ -6921,7 +6908,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       {/* The compact layout's dock at the foot of the map, from the top: why
           a lit map is dark for a player with no token, the ruler's hint, a
-          row of the square under the pointer at the left and the DM's
+          row of how far a held token has come at the left and the DM's
           Player Preview controls at the right, and the token's details.
           Laid out as a column from the foot, so each stands clear of the
           one below it whatever its height. It is the map's size, a size container, so the
@@ -6931,7 +6918,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <div data-map-dock="" className="absolute z-30 flex flex-col justify-end pointer-events-none [container-type:size]" style={mapCover}>
           {/* What the dock holds, measured: the GM's stack stops above it. */}
           <div ref={dockContentRef} className="flex min-h-0 flex-col">
-            {/* The square under the pointer, over the token card's corner. */}
+            {/* How far a held token has come, over the token card's corner. */}
             {cornerPanelShown && (
               <div className={`${DOCK_ROW} flex shrink-0 ${noTokenNote || rulerNeedsToken ? 'pb-2' : ''}`}>
                 <div className="min-w-0 glass-panel px-3 py-1.5 flex items-baseline gap-3">
