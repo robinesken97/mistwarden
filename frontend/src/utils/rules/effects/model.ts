@@ -50,7 +50,7 @@ export type Formula =
   | { proficiency: true; times?: number }
   | { totalLevel: true; times?: number; divideUp?: number }
   | { sum: Formula[] };
-export const DICE_SIDES = [4, 6, 8, 10, 12, 20] as const;
+export const DICE_SIDES = [3, 4, 6, 8, 10, 12, 20] as const;
 export type DiceFormula = { count: Formula; sides: (typeof DICE_SIDES)[number] };
 
 export const SPEED_KINDS = ['walk', 'fly', 'swim', 'climb', 'burrow'] as const;
