@@ -76,13 +76,14 @@ export function otherCastingSheets(data: FifthEditionCharacterData): Array<{ nam
 }
 
 /**
- * The printed paper (mm): its width, the @page margin, and the framed box that fills it, so that the white above and below
- * the frame is equal. WebKit puts a box on a second page unless it is about 2 mm shorter than the printable height
- * (measured: A4 at 8 mm holds 279 mm, not 280), which Letter's smaller foot margin allows for.
+ * The printed paper (mm): its width, the white round the framed box (its padding, print.css; never a @page margin, which Safari
+ * moves by the window's page zoom), and that box. WebKit puts a box on a second page unless it is about 2 mm shorter than
+ * the sheet (measured: A4 with 8 mm holds 279 mm, not 280), which Letter's smaller foot allows for. `page`: the sheet's height
+ * less the 1.8 to 2 mm that Safari needs to keep a page on its sheet.
  */
 export const PAPERS = {
-  a4: { sheet: 210, margin: '8mm', width: 193, height: 279 },
-  letter: { sheet: 216, margin: '10mm 10mm 8mm', width: 195, height: 258 },
+  a4: { sheet: 210, margin: '8mm', width: 193, height: 279, page: 295 },
+  letter: { sheet: 216, margin: '10mm 10mm 8mm', width: 195, height: 258, page: 277.6 },
 } as const;
 export type PaperSize = keyof typeof PAPERS;
 

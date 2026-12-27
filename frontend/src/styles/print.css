@@ -8,13 +8,8 @@
  * Page breaks: a part starts a new page (.print-page), a box never splits
  * (.print-keep), and a heading stays with what follows (.print-heading). Sizes are in mm; the
  * paper's measures and the @page rule of the chosen paper come from the page
- * (utils/printSpells PAPERS). The spellbook fits both A4 and Letter at a 10 mm
- * margin with room to spare.
+ * (utils/printSpells PAPERS). The spellbook fits both A4 and Letter.
  */
-
-@page {
-  margin: 10mm;
-}
 
 /* Read by printSpells typeLift: the smallest type Safari draws. */
 .pp-type-probe {
@@ -113,10 +108,28 @@
 @media print {
   .print-paper {
     overflow: visible;
+    /* The whole sheet: Safari scales what it prints until its widest box fills the page. */
+    box-sizing: border-box;
+    width: var(--pp-sheet, 210mm);
     max-width: none;
     margin: 0;
-    padding: 0;
     box-shadow: none;
+    /* A block longer than a page keeps the white at every break.
+       shortcut: not in Safari, which has neither this nor pages of their own margin; the long texts are cut before (PrintFlow chunks). */
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  /* The white reaches the last sheet's foot: with no page margin it covers the browser's own head and foot lines. */
+  .print-root {
+    padding-bottom: 1.8mm;
+  }
+  /* The frame is moved to its place: under a padding Safari counts an unbreakable box too long and opens an empty sheet. */
+  .print-paper:has(> .pp-framed) {
+    height: var(--pp-page, 295mm);
+    padding-block: 0;
+  }
+  .print-paper > .pp-framed {
+    top: var(--pp-top, 8mm);
   }
 }
 
@@ -158,6 +171,7 @@
 .pp-framed,
 .pp-unframed {
   width: var(--pp-width, 193mm);
+  margin-inline: auto;
   padding-inline: 8mm;
   box-sizing: border-box;
 }
