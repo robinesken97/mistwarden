@@ -896,14 +896,14 @@ p.pp-marks-grid {
 /* Equipment: one list, every item on the same columns (the head's too), in the look of the Attacks table. */
 .pp-inv {
   display: grid;
-  grid-template-columns: 15mm 48mm minmax(0, 1fr) 13mm;
+  grid-template-columns: 15mm 48mm minmax(0, 1fr);
   column-gap: 2mm;
   align-items: baseline;
   font-size: 9pt;
   padding: 0.8mm 1mm;
 }
 .pp-inv[data-weighs] {
-  grid-template-columns: 15mm 48mm minmax(0, 1fr) 13mm 14mm;
+  grid-template-columns: 15mm 48mm minmax(0, 1fr) 14mm;
 }
 .pp-inv-head {
   font-weight: 600;
@@ -911,8 +911,15 @@ p.pp-marks-grid {
   border-bottom: 0.75pt solid var(--pp-rule);
   padding-block: 0.5mm;
 }
-.pp-inv-head .pp-inv-item-head {
-  padding-left: 5mm;
+/* Under a group's head: what its circles and its weights are, quieter than the head. */
+.pp-inv-cols {
+  padding-block: 0;
+  border-bottom: 0;
+  font-size: 7.5pt;
+  font-weight: 400;
+}
+.pp-inv-cols > .pp-inv-weight {
+  grid-column: -2;
 }
 .pp-inv-item {
   border-bottom: 0.5pt solid #ddd;

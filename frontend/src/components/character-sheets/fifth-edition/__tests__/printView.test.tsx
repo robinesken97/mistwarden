@@ -883,19 +883,22 @@ describe('the printed equipment', () => {
     const container = pagesOf(carrying([
       { name: 'Rope' },
       { name: 'Gold bar', kind: 'trade' },
-      { name: 'Potion of Healing', kind: 'potion', quantity: 6 },
+      { name: 'Potion of Healing', kind: 'potion', quantity: 4 },
+      { name: 'Oil', kind: 'potion', quantity: 6 },
       { name: 'Ring of Jumping', kind: 'ring', attuned: true, rarity: 'rare' },
       { name: 'Ioun Stone', kind: 'wondrous', requiresAttunement: true },
       { name: 'Longsword', kind: 'weapon', equipped: true },
       { name: 'Dagger', equippable: true, weight: 1, quantity: 2 },
     ], { treasure: 'A silver locket.' }));
     expect(groups(container)).toEqual(['Weapons and Armor', 'Potions and Scrolls', 'Magic Items', 'Gear', 'Treasure']);
-    expect(things(container).map(nameIn)).toEqual(['Longsword', 'Dagger x 2', 'Potion of Healing', 'Ring of Jumping', 'Ioun Stone', 'Rope', 'Gold bar']);
+    expect(things(container).map(nameIn)).toEqual(['Longsword', 'Dagger x 2', 'Potion of Healing', 'Oil x 6', 'Ring of Jumping', 'Ioun Stone', 'Rope', 'Gold bar']);
     const ticked = (label: string) => things(container).filter((found) => found.querySelector(`[aria-label="1 ${label}"]`)).map(nameIn);
     expect(ticked('equipped')).toEqual(['Longsword', 'Dagger x 2', 'Ring of Jumping']);
     expect(ticked('attuned')).toEqual(['Ring of Jumping', 'Ioun Stone']);
-    expect(details(container, 'Potion of Healing').querySelector('[aria-label="6 left"]')).not.toBeNull();
-    expect([...container.querySelectorAll('.pp-inv-head > span')].map((cell) => cell.textContent)).toEqual(['Equipped', 'Item', 'Details', 'Attuned', 'Weight']);
+    // Up to four pieces are circles in the first column, more a box for the number left.
+    expect(thing(container, 'Potion of Healing').querySelector('.pp-inv-tick [aria-label="4 left"]')).not.toBeNull();
+    expect(thing(container, 'Oil x 6').querySelector('.pp-inv-tick .pp-write')).not.toBeNull();
+    expect([...container.querySelectorAll('.pp-inv-head > span')].map((cell) => cell.textContent)).toEqual(['Equipped', 'Weight', 'Used', 'Weight']);
     expect(container).toHaveTextContent('Up to 3 attuned');
     expect(container).toHaveTextContent('2 lb');
     const text = container.textContent!;

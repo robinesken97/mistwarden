@@ -35,7 +35,7 @@ import { InstanceLibraryContext, useItemTexts, useLinkedItems } from '@/componen
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
-import { useOriginTexts, usePointerTexts, type Found } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
+import { paperText, useOriginTexts, usePointerTexts, type Found } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { toldBySpellcasting } from '@/utils/printFeatures';
 import { useServerConfigQuery } from '@/hooks/queries';
@@ -190,7 +190,7 @@ function PrintView({ character }: { character: Character }) {
               title="More."
               asPanel
               buttonClassName={MORE_BUTTON}
-              items={[{ kind: 'command', id: 'form', label: 'Form PDF', icon: FileText, note: 'The server\'s fillable sheet form, filled with this character.', busy: { active: form.busy, label: 'Filling' }, run: form.fill }]}
+              items={[{ kind: 'command', id: 'form', label: 'Form PDF', icon: FileText, note: 'The server\'s fillable sheet form, filled with this character.', busy: { active: form.busy || textsLoading, label: form.busy ? 'Filling' : 'Loading' }, run: form.fill }]}
             >
               <Ellipsis className="size-5" aria-hidden="true" />
             </ScenesMenu>
@@ -287,7 +287,7 @@ function useFormPdf(character: Character, derived: DerivedAttack[], texts: Reado
     setState({ busy: true });
     try {
       const [{ fillSheetForm }, form] = await Promise.all([import('@/utils/sheetForm/fillSheetForm'), api.getSheetForm()]);
-      const { bytes } = await fillSheetForm(form, character.data as FifthEditionCharacterData, derived, texts.map((t) => t?.short || t?.text));
+      const { bytes } = await fillSheetForm(form, character.data as FifthEditionCharacterData, derived, texts.map((t) => t && (t.short || paperText(t, ''))));
       const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/pdf' }));
       if (tab) tab.location.href = url;
       setState({ busy: false, url });
