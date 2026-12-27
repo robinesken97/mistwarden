@@ -116,15 +116,21 @@ describe('the item picker', () => {
     expect((await save()).inventory.map((r) => [r.name, r.quantity])).toEqual([['Rope', expect.any(Number)], ['Moth Lamp', 1]]);
   });
 
-  it('is not offered for a character in no campaign; free-text rows stay', () => {
+  it('reads the instance\'s library for a character in no campaign, spells too', async () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <FifthEditionCharacterEditor character={fifthEditionCharacter()} onSave={vi.fn()} onCancel={vi.fn()} />
+        <FifthEditionCharacterEditor character={fifthEditionCharacter({ spellcasting: { ability: 'Intelligence', spells: [] } })} onSave={vi.fn()} onCancel={vi.fn()} />
       </QueryClientProvider>
     );
     tab(/Inventory/);
-    expect(screen.queryByRole('button', { name: 'Add from library' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Add an item' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
+    expect(await screen.findByText('Ironwood Staff')).toBeInTheDocument();
+    expect(api.listCampaignItems).toHaveBeenCalledWith(null);
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    tab(/Spell/);
+    fireEvent.click(screen.getByRole('button', { name: 'Add from library' }));
+    expect(await screen.findByText('Sleet Lance')).toBeInTheDocument();
   });
 });
 

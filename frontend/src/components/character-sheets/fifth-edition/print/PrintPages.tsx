@@ -12,6 +12,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { CARD_WIDTHS, columnLists, deckRows, packPages, shareRoom, type CardWidth, type PaperSize } from '@/utils/printSpells';
 import { PrintArt } from './PrintArt';
+import { layFlows } from './PrintFlow';
 import { atFullSize, evenSymbols, levelSymbols, quietLineStarts } from './PrintSymbol';
 
 /** Cards that stand in rows: `head` over the first row, `again` over the rows a next page takes, a card drawn at a width. */
@@ -85,6 +86,7 @@ export function PrintPages({ groups, art, paper, heads, probe, offFirst, part = 
     const pages = root.current;
     if (!pages) return;
     atFullSize(pages, () => {
+      layFlows();
       evenSymbols(pages);
       quietLineStarts(pages);
       levelSymbols(pages);

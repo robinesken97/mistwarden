@@ -1252,7 +1252,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         </div>
       </div>
       {campaignId && <RefreshLibraryLists campaignId={campaignId} />}
-      {campaignId && picker?.what === 'items' && (
+      {/* Without a campaign the pickers read the instance's library (null). */}
+      {picker?.what === 'items' && (
         <ItemPicker
           campaignId={campaignId}
           subtitle={pickerSubtitle(formData.characterName || '', formData)}
@@ -1267,7 +1268,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           }}
         />
       )}
-      {campaignId && picker?.what === 'spells' && (
+      {picker?.what === 'spells' && (
         <SpellPicker
           campaignId={campaignId}
           subtitle={pickerSubtitle(formData.characterName || '', formData)}

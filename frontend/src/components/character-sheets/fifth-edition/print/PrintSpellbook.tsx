@@ -108,7 +108,8 @@ const NO_LEVEL = 10;
 export function usePrintSpells(character: Character): { spells: PrintSpell[]; ready: boolean } {
   const campaignId = character.campaignId ?? null;
   const data = character.data as FifthEditionCharacterData;
-  const own = collectPrintSpells(data);
+  // A cantrip kept as a bare name has no link: the library knows it by its name.
+  const own = collectPrintSpells(data).map((row) => (row.level === 0 && !row.librarySpellId && !row.description ? { ...row, byName: row.name } : row));
   // The spells a feature gives without a slot, at the level they are cast at; the library knows them by name.
   const innate = innateEntries(data);
   const named: Array<Omit<PrintSpellRow, 'level'> & { level?: number; byName?: string; from?: string; uses?: number; per?: string }> = [...own, ...innate.map((i) => ({

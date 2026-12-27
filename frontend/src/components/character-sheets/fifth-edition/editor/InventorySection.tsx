@@ -63,11 +63,9 @@ export default function InventorySection({ form, onRemove, onAddFromLibrary }: P
           </ListRow>
         );
       })}
-      {campaignId && (
-        <AddRow onClick={onAddFromLibrary}>
-          <span className="inline-flex items-center gap-1.5"><BookOpen aria-hidden="true" className="size-4" />Add from library</span>
-        </AddRow>
-      )}
+      <AddRow onClick={onAddFromLibrary}>
+        <span className="inline-flex items-center gap-1.5"><BookOpen aria-hidden="true" className="size-4" />Add from library</span>
+      </AddRow>
       <AddRow disabled={listIsFull(data.inventory)} onClick={() => { setOpen(items.length); update('inventory', [...items, newRow({ ...NEW_ITEM })]); }}>
         Add an item
       </AddRow>
